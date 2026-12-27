@@ -16,6 +16,7 @@ export class UnsentMarks {
   private readonly marks = new Map<string, Mark>();
   private readonly client: Pick<Client, "call">;
   private readonly read: (key: string) => Words;
+  private readonly unsubscribe: () => void;
   private readonly gone: (id: string) => void;
 
   /** gone hears of an artifact whose words here went, for the other tabs: the server knows the browser, not its tabs. */
@@ -28,9 +29,15 @@ export class UnsentMarks {
     this.client = client;
     this.read = read;
     this.gone = gone;
-    subscribe(() => {
+    this.unsubscribe = subscribe(() => {
       for (const id of this.marks.keys()) void this.tell(id);
     });
+  }
+
+  /** This source's session ended, including any call that may still answer. */
+  stop(): void {
+    this.unsubscribe();
+    this.marks.clear();
   }
 
   /** The artifact is on screen: again is true when it was just opened, which renews the mark. */
@@ -75,6 +82,7 @@ export class UnsentMarks {
         mark.told = before;
         break; // the next change, or opening it again, tries again
       }
+      if (this.marks.get(id) !== mark) return;
       if (!unsent) this.gone(id);
     }
     mark.busy = false;

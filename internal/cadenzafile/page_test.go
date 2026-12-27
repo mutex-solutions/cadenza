@@ -71,7 +71,7 @@ func referencePage(t testing.TB, m Manifest, c Content) string {
 	}
 	var b strings.Builder
 	err := reference.Execute(&b, map[string]any{
-		"Title": m.Artifact.Title, "Version": m.Artifact.Version, "Sender": m.Sender.Name, "Fingerprint": m.Sender.Fingerprint(),
+		"Lang": m.Artifact.Lang, "Title": m.Artifact.Title, "Version": m.Artifact.Version, "Sender": m.Sender.Name, "Fingerprint": m.Sender.Fingerprint(),
 		"When": time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006"), "Body": c.Body, "Text": c.Text, "Files": files,
 	})
 	if err != nil {
@@ -92,7 +92,7 @@ func comparePages(t *testing.T, s string, when int64) {
 		"text only":   {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: 1}}, Content{Body: s}},
 		"filled only": {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: -3}}, Content{Text: s}},
 		"files only":  {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: 40, Files: files[:1]}}, Content{}},
-		"everything":  {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Version: 2, Files: files}}, Content{Body: s, Text: s + s}},
+		"everything":  {Manifest{Sender: sender, CreatedAt: when, Artifact: Artifact{Title: s, Lang: s, Version: 2, Files: files}}, Content{Body: s, Text: s + s}},
 	}
 	for name, c := range cases {
 		got, err := Page(c.m, c.c)
@@ -127,4 +127,17 @@ func FuzzPageMatchesTheTemplate(f *testing.F) {
 		f.Add(s, int64(0))
 	}
 	f.Fuzz(func(t *testing.T, s string, when int64) { comparePages(t, s, when) })
+}
+
+func TestArtifactLanguage(t *testing.T) {
+	m := Manifest{Artifact: Artifact{Lang: "vi", Title: "Chào", Files: []media.FileRef{{Name: "plan.html"}}}}
+	b, err := Page(m, Content{Body: "Xin chào"})
+	if err != nil || !strings.Contains(string(b), `<div lang="vi"><pre>Xin chào`) {
+		t.Fatal("missing language on exported body")
+	}
+	for _, want := range []string{`<h1 lang="vi">Chào</h1>`, `<h2 lang="en">Files</h2>`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("missing %s", want)
+		}
+	}
 }

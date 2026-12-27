@@ -1,4 +1,4 @@
-/** What is asked before a link changes: its end and name, a new address, or Delete. Whoever came by it stays. */
+/** What is asked before a link changes: its expiry and name, Reset link or Delete. People who joined keep access. */
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import {
@@ -6,7 +6,6 @@ import {
   deleteShareLink,
   endLine,
   endsAfter,
-  newAddressAsk,
   renewShareLink,
   setShareLink,
   shareLinkLine,
@@ -96,7 +95,7 @@ export function AskShareLink({
       onPut(made);
     });
     if (!done) return;
-    if (made?.address) await copyLink(made.address, words.addressMade);
+    if (made?.address) await copyLink(made.address, words.resetCopied);
     else say(words.deleted);
     onDone();
   };
@@ -106,11 +105,11 @@ export function AskShareLink({
         <Cell title={shareLinkTitle(link)} sub={shareLinkLine(link, sharing.people)} testID="link-asked" />
       </CellGroup>
       <Text style={[styles.line, { color: colors.text2 }]}>
-        {[kind === "delete" ? words.deleteAsk : newAddressAsk, stays && `${stays} ${words.removeThem}`].filter(Boolean).join(" ")}
+        {[kind === "delete" ? words.deleteAsk : words.resetLine, stays].filter(Boolean).join(" ")}
       </Text>
       <Failed>{act.error}</Failed>
       <Button
-        title={kind === "delete" ? words.deleteLink : words.makeAddress}
+        title={kind === "delete" ? words.deleteLink : words.resetLink}
         kind={kind === "delete" ? "danger" : "primary"}
         busy={act.busy}
         onPress={() => void go()}

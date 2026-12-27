@@ -8,6 +8,7 @@ import type { ReadingPlace } from "../../../lib/readingPlace";
 import type { QuestionView, ThreadView } from "@cadenza/app-transport/api";
 import type { HostQuestion, QuestionAct } from "../../../lib/hostQuestions";
 import { colorsFor } from "../../../lib/palette";
+import { pickFiles } from "../../../native/files";
 import { unsent } from "../../../lib/unsent";
 import { screenReaderProblems } from "../../../test/a11y";
 import { aQuestion, aReply, aView } from "../../../test/artifact";
@@ -26,6 +27,7 @@ jest.mock("react-native-webview", () => {
   }
   return { WebView };
 });
+jest.mock("../../../native/files", () => ({ pickFiles: jest.fn() }));
 jest.mock("../../../native/bridgeKey", () => ({ newBridgeKey: () => "test-key" }));
 
 const p1 = {
@@ -57,7 +59,7 @@ const taps = (id: string, tap: QuestionAct, choice?: number) =>
 function drawn(): HostQuestion[] {
   const calls = mockInject.mock.calls.map(([js]) => js).filter((js) => js.includes("questions("));
   const js = calls[calls.length - 1] ?? "";
-  const list = /questions\("p1",\s*(\[.*\])\)/s.exec(js)?.[1];
+  const list = /questions\("p1",\s*(\[.*\])[,)]/s.exec(js)?.[1];
   return list ? (JSON.parse(list) as HostQuestion[]) : [];
 }
 
@@ -275,7 +277,7 @@ describe("your own words", () => {
   it("say in the list what Add to queue and Skip do, while a question is open", async () => {
     await openArtifact(asking([ask("a"), ask("b")]), {}, ["questions"]);
     await press("question-list");
-    expect(within(screen.getByTestId("question-sheet")).getByText(/until Send all\. Skip tells the agent/)).toBeTruthy();
+    expect(within(screen.getByTestId("question-sheet")).getByText("Queue for later. Skip tells the agent.")).toBeTruthy();
   });
 
   it("can't change while they are on their way, and sending closes only its own sheet", async () => {
@@ -307,6 +309,20 @@ describe("your own words", () => {
 
 describe("questions at a part of the post", () => {
   const two = () => asking([ask("top"), ask("goal", { at: at("goal") }), ask("plan", { at: at("plan") })]);
+
+  it("opens Files for the tapped part and leaves the other answer alone on cancel", async () => {
+    unsent.keep("src1", "goal", { files: JSON.stringify([{ id: "1", name: "map.pdf", size: 4, type: "application/pdf" }]) });
+    unsent.keep("src1", "plan", { note: "Later" });
+    jest.mocked(pickFiles).mockResolvedValueOnce([]);
+    await openArtifact(two());
+    await pageSays({ type: "ready" });
+    expect(drawn().map((q) => q.attach?.count)).toEqual([1, 0]);
+    await taps("plan", "files");
+    await fireEvent(screen.getByTestId("answer-sheet-root").parent!, "show");
+    expect(pickFiles).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("answer-text").props.value).toBe("Later");
+    expect(drawn().map((q) => q.attach?.count)).toEqual([1, 0]);
+  });
 
   it("are drawn by the page, and the arrows scroll to them", async () => {
     const scrollTo = jest
@@ -452,6 +468,14 @@ describe("questions at a part of the post", () => {
     };
     afterEach(() => scrollTo.mockRestore());
 
+    it("counts open questions on the page the viewer opened", async () => {
+      await setup([ask("top"), ask("goal", { at: at("goal") })]);
+      expect(screen.getByTestId("question-count")).toHaveTextContent("1 question here · 1 left");
+      expect(screen.getByText("2 left overall")).toBeTruthy();
+      await opens("two");
+      expect(screen.getByTestId("question-count")).toHaveTextContent("None here · 2 left overall");
+    });
+
     it("the arrow ends at the question, not at the start of its part, once the page is laid out", async () => {
       await setup();
       await press("question-previous");
@@ -502,13 +526,13 @@ describe("questions at a part of the post", () => {
     expect(bar().getByText("1 waiting")).toBeTruthy();
   });
 
-  it("come after the page they are about, and go to the top when the viewer can't find it", async () => {
+  it("come before the first block of the page, and go to the top when the viewer can't find it", async () => {
     const data = { ...(p1.attachments[0]!.data as object), pages: [{ id: "one", slots: ["goal"] }] };
     const paged = { ...p1, attachments: [{ ...p1.attachments[0]!, data }] };
     const q = ask("a", { at: { attachment: 0, page: "one" } });
     await openArtifact(asking([q], { posts: [paged] }));
     await pageSays({ type: "ready" });
-    expect(drawn().map((d) => [d.id, d.at])).toEqual([["a", at("goal")]]);
+    expect(drawn().map((d) => [d.id, d.at])).toEqual([["a", { ...at("goal"), page: "one" }]]);
     await pageSays({ type: "unplaced", postId: "p1", ids: ["a"] });
     expect(screen.getByTestId("ask-card")).toBeTruthy();
   });

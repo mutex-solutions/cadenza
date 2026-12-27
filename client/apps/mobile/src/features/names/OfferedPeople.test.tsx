@@ -53,8 +53,8 @@ describe("OfferedPeople", () => {
     expect(screen.getByRole("button", { name: /^Mai Tran/ }).parent).not.toBe(screen.getByTestId("offered-people"));
   });
 
-  it("doesn't offer who is in the field already", async () => {
-    const s = await show(() => ({ people: [MAI, PHAM] }), { chosen: ["@mai.tran"] });
+  it.each(["@mai.tran", "@Mai.Tran"])("doesn't offer %s when already chosen", async (chosen) => {
+    const s = await show(() => ({ people: [MAI, PHAM] }), { chosen: [chosen] });
     await s.type("mai");
     expect(screen.queryByRole("button", { name: /^Mai Tran/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Mai Pham/ })).toBeTruthy();

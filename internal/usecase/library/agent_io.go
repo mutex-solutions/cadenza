@@ -18,6 +18,7 @@ const (
 // ShowInput posts work. With neither ThreadID nor NewThread, the post goes to
 // the session's most recent open thread, or a new thread named Title.
 type ShowInput struct {
+	Lang        string            `json:"lang,omitempty"`
 	ThreadID    string            `json:"thread_id,omitempty" jsonschema:"post to this thread"`
 	NewThread   bool              `json:"new_thread,omitempty" jsonschema:"always start a new thread"`
 	Title       string            `json:"title" jsonschema:"thread title when starting one; also the post title"`

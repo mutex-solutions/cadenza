@@ -37,9 +37,8 @@ const catchUpPage = 500
 // Run handles events from the bus until ctx ends, one queue per owner, and
 // checks quiet hours every TickEvery. Sends happen off the request that
 // caused the event, so a slow provider never blocks it.
-func (s *Service) Run(ctx context.Context, bus *eventlog.Bus) {
-	d := &dispatcher{s: s, queues: map[kernel.OwnerID]chan eventlogdomain.Event{}}
-	defer d.wg.Wait()
+func (s *Service) Run(ctx context.Context, bus *eventlog.Bus, settings Settings) {
+	d := &dispatcher{s: s, settings: settings, queues: map[kernel.OwnerID]chan eventlogdomain.Event{}}
 	d.wg.Add(1)
 	go d.tick(ctx)
 	d.follow(ctx, bus, bus.Subscribe(busQueue))
@@ -48,10 +47,11 @@ func (s *Service) Run(ctx context.Context, bus *eventlog.Bus) {
 // dispatcher hands each event to its owner's worker, starting one when
 // needed. Every worker stops when Run's ctx ends; Run waits for them.
 type dispatcher struct {
-	s      *Service
-	wg     sync.WaitGroup
-	mu     sync.Mutex
-	queues map[kernel.OwnerID]chan eventlogdomain.Event
+	s        *Service
+	settings Settings
+	wg       sync.WaitGroup
+	mu       sync.Mutex
+	queues   map[kernel.OwnerID]chan eventlogdomain.Event
 	// missed is what each owner's full queue had no room for (behind.go).
 	missed map[kernel.OwnerID]missed
 }
@@ -59,40 +59,32 @@ type dispatcher struct {
 // follow routes live events from sub, and when sub lags resubscribes and
 // catches up from the event log so no committed event is lost.
 func (d *dispatcher) follow(ctx context.Context, bus *eventlog.Bus, sub *eventlog.Subscription) {
-	defer sub.Close()
-	after := sub.From
-	for {
+	after, loaded := d.resume(ctx, sub.From)
+	defer func() {
+		sub.Close()
+		d.wg.Wait()
+		if loaded {
+			d.savePosition(ctx, after)
+		}
+	}()
+	for loaded && ctx.Err() == nil {
+		if after < sub.From {
+			if !d.retry(ctx, func() error { return d.catchUp(ctx, after, sub.From) }) {
+				return
+			}
+			after = sub.From
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-sub.Lagged:
-			d.s.log.Warn("notifications fell behind; catching up from the event log")
+			d.s.log.WarnContext(ctx, "notifications fell behind; catching up from the event log")
 			next := bus.Subscribe(busQueue)
-			for {
-				err := d.catchUp(ctx, after, next.From)
-				if err == nil {
-					break
-				}
-				if ctx.Err() != nil {
-					next.Close()
-					return
-				}
-				d.s.log.Warn("notification catch-up failed; retrying", "error", err)
-				select {
-				case <-ctx.Done():
-					next.Close()
-					return
-				case <-time.After(time.Second):
-				}
-			}
-			after = next.From
 			sub.Close()
 			sub = next
 		case e := <-sub.C:
 			d.route(ctx, e)
-			if e.Seq > after {
-				after = e.Seq
-			}
+			after = max(after, e.Seq)
 		}
 	}
 }
@@ -129,7 +121,7 @@ func (d *dispatcher) catchUp(ctx context.Context, after, upTo int64) error {
 // route queues e for its owner. When the queue is full, or its worker is still
 // catching up, the worker reads e from the event log later.
 func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
-	if !notifies(e) {
+	if !d.s.notifies(e) {
 		return
 	}
 	d.mu.Lock()
@@ -147,7 +139,7 @@ func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
 			d.missed = map[kernel.OwnerID]missed{}
 		}
 		d.missed[e.Owner] = missed{after: e.Seq - 1, upTo: e.Seq}
-		d.s.log.Info("an account's notifications fell behind; catching up from the event log", "event", e.Seq)
+		d.s.log.InfoContext(ctx, "an account's notifications fell behind; catching up from the event log", "event", e.Seq)
 	}
 }
 
@@ -170,7 +162,7 @@ func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan even
 	defer d.wg.Done()
 	idle := time.NewTimer(idleAfter)
 	defer idle.Stop()
-	for {
+	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 			return
@@ -211,7 +203,7 @@ func (d *dispatcher) tick(ctx context.Context) {
 			return
 		case <-t.C:
 			if err := d.s.Tick(ctx); err != nil {
-				d.s.log.Warn("quiet hours check failed", "error", err)
+				d.s.log.WarnContext(ctx, "quiet hours check failed", "error", err)
 			}
 		}
 	}

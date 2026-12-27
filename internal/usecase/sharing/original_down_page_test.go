@@ -180,6 +180,7 @@ func TestAlwaysAcceptLeavesATakenDownArtifact(t *testing.T) {
 	f := setup(t)
 	closed := f.artifact
 	f.gives(t, "@bao", librarydomain.RoleView)
+	f.Sharing.FinishMail() // The notification must not arrive after the invitation read below.
 	f.gives(t, "chi@example.com", librarydomain.RoleView)
 	token := tokenIn(t, f.lastMail(t))
 	f.adminCloses(t)

@@ -91,7 +91,7 @@ describe("the line beside Allow", () => {
 
   it("says reading includes publishing", async () => {
     await renderInApp(card, { client: fakeClient(newer()).client, shell: fakeShell() });
-    expect(await screen.findByText("It can also publish pages anybody can open.")).toBeTruthy();
+    expect(await screen.findByText("It can also publish pages anyone can open.")).toBeTruthy();
   });
 
   it("isn't there when agents may publish nowhere", async () => {

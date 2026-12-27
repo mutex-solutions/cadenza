@@ -7,7 +7,6 @@ import { useAnswers } from "../cards/answers.ts";
 import type { Notify } from "../notify.ts";
 import { barBottom } from "../post/pagesHost.ts";
 import type { AccessData } from "../useArtifactAccess.ts";
-import { useCommentHint } from "./hint.ts";
 
 const BlockComments = lazy(() => import("./BlockComments.tsx"));
 
@@ -41,7 +40,6 @@ export function useBlockComments({
   notify: Notify;
 }): { buttons?: CommentsHost; dialog: ReactNode } {
   const may = commenting(view, post, viewsOnly);
-  const hint = useCommentHint(view.thread.id, may === "write");
   const answers = useAnswers();
   const [pointing, setPointing] = useState(false);
   const pressed = useRef<HTMLElement>(null);
@@ -54,12 +52,10 @@ export function useBlockComments({
 
   const buttons: CommentsHost = {
     open: (at) => {
-      hint.over();
       pressed.current = document.querySelector<HTMLElement>(".cz-comment:focus");
       onPlace({ ...at, postId: post.id });
     },
     readOnly: () => may === "read",
-    hint: hint.show,
   };
   const point = async () => {
     if (!viewer || !place) return;

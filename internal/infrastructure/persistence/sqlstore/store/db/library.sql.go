@@ -174,11 +174,11 @@ func (q *Queries) CreateAttachment(ctx context.Context, arg CreateAttachmentPara
 }
 
 const createPost = `-- name: CreatePost :exec
-INSERT INTO posts (id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question,
+INSERT INTO posts (id, owner_id, thread_id, seq, title, lang, summary, summary_html, session_id, retry_id, created_at, question,
   base_seq, by_grant, by_agent, by_machine, restored_from, author_id, author_agent)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11,
-  ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7,
+  ?8, ?9, ?10, ?11, ?12,
+  ?13, ?14, ?15, ?16, ?17, ?18, ?19)
 `
 
 type CreatePostParams struct {
@@ -187,6 +187,7 @@ type CreatePostParams struct {
 	ThreadID     string
 	Seq          int64
 	Title        string
+	Lang         string
 	Summary      string
 	SummaryHtml  string
 	SessionID    string
@@ -209,6 +210,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) error {
 		arg.ThreadID,
 		arg.Seq,
 		arg.Title,
+		arg.Lang,
 		arg.Summary,
 		arg.SummaryHtml,
 		arg.SessionID,
@@ -413,7 +415,7 @@ func (q *Queries) GetCursor(ctx context.Context, sessionID string) (int64, error
 }
 
 const getPost = `-- name: GetPost :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent FROM posts WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetPostParams struct {
@@ -443,12 +445,13 @@ func (q *Queries) GetPost(ctx context.Context, arg GetPostParams) (Post, error) 
 		&i.ByMachine,
 		&i.AuthorID,
 		&i.AuthorAgent,
+		&i.Lang,
 	)
 	return i, err
 }
 
 const getPostByRetry = `-- name: GetPostByRetry :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent FROM posts WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = ?1 AND session_id = ?2 AND retry_id = ?3
 `
 
 type GetPostByRetryParams struct {
@@ -479,6 +482,7 @@ func (q *Queries) GetPostByRetry(ctx context.Context, arg GetPostByRetryParams) 
 		&i.ByMachine,
 		&i.AuthorID,
 		&i.AuthorAgent,
+		&i.Lang,
 	)
 	return i, err
 }
@@ -699,6 +703,23 @@ func (q *Queries) GetThreadRow(ctx context.Context, arg GetThreadRowParams) (Get
 	return i, err
 }
 
+const latestLanguage = `-- name: LatestLanguage :one
+SELECT lang FROM posts WHERE owner_id = ?1 AND thread_id = ?2
+  AND NOT question ORDER BY seq DESC LIMIT 1
+`
+
+type LatestLanguageParams struct {
+	OwnerID  string
+	ThreadID string
+}
+
+func (q *Queries) LatestLanguage(ctx context.Context, arg LatestLanguageParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, latestLanguage, arg.OwnerID, arg.ThreadID)
+	var lang string
+	err := row.Scan(&lang)
+	return lang, err
+}
+
 const latestOpenThread = `-- name: LatestOpenThread :one
 SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads
 WHERE owner_id = ?1 AND session_id = ?2 AND status <> 'archived'
@@ -741,7 +762,7 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 }
 
 const latestPost = `-- name: LatestPost :one
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent FROM posts WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq DESC LIMIT 1
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq DESC LIMIT 1
 `
 
 type LatestPostParams struct {
@@ -771,6 +792,7 @@ func (q *Queries) LatestPost(ctx context.Context, arg LatestPostParams) (Post, e
 		&i.ByMachine,
 		&i.AuthorID,
 		&i.AuthorAgent,
+		&i.Lang,
 	)
 	return i, err
 }
@@ -817,7 +839,7 @@ func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams
 }
 
 const listPosts = `-- name: ListPosts :many
-SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent FROM posts WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
 `
 
 type ListPostsParams struct {
@@ -853,6 +875,7 @@ func (q *Queries) ListPosts(ctx context.Context, arg ListPostsParams) ([]Post, e
 			&i.ByMachine,
 			&i.AuthorID,
 			&i.AuthorAgent,
+			&i.Lang,
 		); err != nil {
 			return nil, err
 		}

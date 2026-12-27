@@ -16,12 +16,12 @@ func (p *Pages) invitation(w http.ResponseWriter, r *http.Request, viewer kernel
 		p.notLetIn(w, r, err)
 		return
 	}
-	seen := "they see your name"
+	seen := "your name"
 	if as != "" {
-		seen = "they will see you as @" + as
+		seen = "you as @" + as
 	}
-	p.render(w, http.StatusOK, view{Title: "Accept this copy?", Message: fmt.Sprintf("%s shares %s with whoever has this link. "+
-		"When you accept, it is in your Shared with you, and %s.", sender(it.From), article(it.Kind), seen),
+	p.render(w, http.StatusOK, view{Title: "Accept this copy?", Message: fmt.Sprintf("Accept to add a copy of %s to Shared with you. "+
+		"%s will see %s.", article(it.Kind), sender(it.From), seen),
 		Form:   &form{Action: "/s/" + token + "/accept", CSRF: p.formToken(w, r), Button: "Accept", As: as},
 		Report: reportLink(p.d.PublicURL, "/s/"+token, 0), App: p.appBar(r)})
 }
@@ -60,10 +60,9 @@ func (p *Pages) accept(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) notLetIn(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case kernel.HasReason(err, kernel.ReasonOff):
-		p.render(w, http.StatusForbidden, view{Title: "This link is no longer active", Message: "Ask the person who gave it to you for a new one.", App: p.appBar(r)})
+		p.render(w, http.StatusForbidden, view{Title: "This link is no longer active", Message: "Ask the sender for a new link.", App: p.appBar(r)})
 	case kernel.HasReason(err, kernel.ReasonUsed):
-		p.render(w, http.StatusConflict, view{Title: "This link was already used", Message: "It was for one person, and somebody accepted it. " +
-			"Ask the person who gave it to you for a new one.", App: p.appBar(r)})
+		p.render(w, http.StatusConflict, view{Title: "This link was already used", Message: "It was for one person only. Ask the sender for a new link.", App: p.appBar(r)})
 	case kernel.HasReason(err, kernel.ReasonHandleChanged):
 		p.render(w, http.StatusConflict, view{Title: "Your @name changed", Message: "Open the link again to see how they will see you.", App: p.appBar(r)})
 	default:

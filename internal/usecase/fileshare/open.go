@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -93,6 +94,9 @@ func checkManifest(m cadenzafile.Manifest) (string, error) {
 	if len(m.Artifact.ID) > maxArtifactID {
 		return "", kernel.Invalid("not a valid Cadenza file: its artifact id is too long")
 	}
+	if err := artifactlang.Check(m.Artifact.Lang); err != nil {
+		return "", err
+	}
 	for _, ref := range m.Artifact.Files {
 		if err := media.RefuseSecretFile(ref.Name); err != nil {
 			return "", err
@@ -171,7 +175,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err != nil {
 		return "", err
 	}
-	out, err := s.d.Library.Import(ctx, owner, library.Imported{Title: m.Artifact.Title, Body: f.Body, Files: m.Artifact.Files, Blocks: blocks})
+	out, err := s.d.Library.Import(ctx, owner, library.Imported{Lang: m.Artifact.Lang, Title: m.Artifact.Title, Body: f.Body, Files: m.Artifact.Files, Blocks: blocks})
 	if err != nil {
 		return "", err
 	}

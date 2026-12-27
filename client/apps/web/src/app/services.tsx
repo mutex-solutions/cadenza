@@ -2,9 +2,19 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { goneLine } from "./gone.ts";
 import { ownWork, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import { LibraryStore } from "@cadenza/app-state/web";
-import { createClient, csrfFromCookies, indexedDBStorage, SyncEngine, type Client, type KV, type SyncState } from "@cadenza/app-transport";
+import {
+  createClient,
+  csrfFromCookies,
+  deviceChange,
+  indexedDBStorage,
+  SyncEngine,
+  type Client,
+  type KV,
+  type SyncState,
+} from "@cadenza/app-transport";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
 import { Toaster } from "@cadenza/ui-web";
+import { forgetMarks } from "./activeMarks.ts";
 import { withEarly } from "./early.ts";
 import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
@@ -103,14 +113,19 @@ export function createServices(o: ServiceOptions = {}): Services {
   };
   const recent = browserRecent();
   const sync = new SyncEngine({
+    libraryOnly: true,
     onGone: (id) => recent.gone("", id),
     client,
     storage,
-    onClear: kept.forget,
+    onClear: () => {
+      forgetMarks(client);
+      toaster.clear();
+      return kept.forget();
+    },
     eventSource: liveStream(o.eventSource),
     pollMs: o.pollMs,
     onEvent: (e) => {
-      library.changed(own(e));
+      if (!deviceChange(e.kind)) library.changed(own(e));
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);
       arrived(client, e);
@@ -171,7 +186,8 @@ export function useServices(): Services {
   return s;
 }
 
-export function useSync(): SyncState {
+/** Subscribe to the value the screen uses, not every change to the inbox. */
+export function useSync<T>(select: (state: SyncState) => T): T {
   const { sync } = useServices();
-  return useSyncExternalStore(sync.subscribe, sync.getState);
+  return useSyncExternalStore(sync.subscribe, () => select(sync.getState()));
 }

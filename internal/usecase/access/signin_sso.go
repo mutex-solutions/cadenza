@@ -99,6 +99,13 @@ func checkClaims(c *SSOClaims, issuer, nonce string) error {
 // signed in in this browser, or makes a new account if the person may join
 // and nobody has their email yet. Roles follow the groups each time.
 func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, bool, error) {
+	if s.d.Invites != nil {
+		release, err := s.d.Invites.HoldMode()
+		if err != nil {
+			return nil, false, err
+		}
+		defer release()
+	}
 	var acct *Account
 	made := false
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
@@ -152,6 +159,9 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 			return nil, err
 		}
 		return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
+	}
+	if s.localMode() {
+		return nil, kernel.Conflict("Local mode has no other accounts")
 	}
 	if err := cfg.checkJoin(c); err != nil {
 		return nil, err

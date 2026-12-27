@@ -150,23 +150,32 @@ func (s *Signin) view(ctx context.Context, st Settings) (SigninSettings, error) 
 		return SigninSettings{}, err
 	}
 	v.OwnerPassword = err == nil && o.PasswordHash != ""
-	v.OwnerPasswordOnly, err = s.passwordOnly(ctx, s.d.Store)
+	if s.localMode() {
+		on := s.homePassword(st)
+		v.HomePassword = &on
+		v.HomePasswordLocked = s.d.HomePassword != nil
+		v.HomePasswordBlocked = s.d.HomePasswordBlocked
+	}
+	if !v.OwnerPassword || o.EmailSetup {
+		return v, nil
+	}
+	v.OwnerPasswordOnly, err = s.withoutPasskey(ctx, o.ID)
 	return v, err
 }
 
 // SetSettings replaces the sign-in settings and logs who did it. They are the
 // whole server's, so only the owner or an admin changes them.
 func (s *Signin) SetSettings(ctx context.Context, p *accessdomain.Principal, in SigninSettings) (SigninSettings, error) {
-	return s.saveSettings(ctx, p, func(Settings) SigninSettings { return in })
+	return s.saveSettings(ctx, p, func(_ Repo, cur Settings) (Settings, error) { return cur.Apply(in, s.d.AllowHTTPIssuer) })
 }
 
 // ChangeSettings changes only the settings c names, so an admin's old page
 // never undoes what another admin changed since.
 func (s *Signin) ChangeSettings(ctx context.Context, p *accessdomain.Principal, c SigninSettingsChange) (SigninSettings, error) {
-	return s.saveSettings(ctx, p, func(now Settings) SigninSettings { return now.with(c) })
+	return s.saveSettings(ctx, p, func(_ Repo, cur Settings) (Settings, error) { return cur.Apply(cur.with(c), s.d.AllowHTTPIssuer) })
 }
 
-func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, change func(now Settings) SigninSettings) (SigninSettings, error) {
+func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, change func(Repo, Settings) (Settings, error)) (SigninSettings, error) {
 	if !p.Admin() {
 		return SigninSettings{}, kernel.Forbidden("only admins change how people sign in").WithFix("ask the server's owner or an admin")
 	}
@@ -178,7 +187,7 @@ func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, ch
 		if err != nil {
 			return err
 		}
-		if next, err = cur.Apply(change(cur), s.d.AllowHTTPIssuer); err != nil {
+		if next, err = change(r, cur); err != nil {
 			return err
 		}
 		raw, err := jsonBytes(next)
@@ -196,14 +205,28 @@ func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, ch
 	return s.view(ctx, next)
 }
 
+// RequestMe describes the person just authenticated for this request. Unlike
+// Me it must not be used after changing the account or on a later request.
+func (s *Signin) RequestMe(ctx context.Context, p *accessdomain.Principal) (account.Me, error) {
+	d := p.Details
+	if d == nil {
+		return s.Me(ctx, p)
+	}
+	return s.describeMe(ctx, p, &Account{ID: p.Owner, Role: AccountRole(p.Role), Email: d.Email, PendingEmail: d.PendingEmail, Name: d.Name})
+}
+
 // Me describes the signed-in account, and says whether to offer it a passkey.
 func (s *Signin) Me(ctx context.Context, p *accessdomain.Principal) (account.Me, error) {
 	acct, err := s.account(ctx, p.Owner)
 	if err != nil {
 		return account.Me{}, err
 	}
+	return s.describeMe(ctx, p, acct)
+}
+
+func (s *Signin) describeMe(ctx context.Context, p *accessdomain.Principal, acct *Account) (account.Me, error) {
 	offer, err := s.offerPasskey(ctx, p, acct)
-	return account.Me{OwnerID: string(p.Owner), Email: acct.Email, PendingEmail: acct.PendingEmail, NeedsPasskey: offer}, err
+	return account.Me{OwnerID: string(p.Owner), Role: string(acct.Role), Name: acct.Name, Email: acct.Email, PendingEmail: acct.PendingEmail, NeedsPasskey: offer}, err
 }
 
 // offerPasskey reports whether to offer an account its first passkey: only

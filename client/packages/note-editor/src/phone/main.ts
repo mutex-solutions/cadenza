@@ -47,6 +47,7 @@ class Page {
   private editor: NoteEditor | null = null;
   private sent = "";
   private count = 0;
+  private mentions?: { names: Record<string, string>; pattern: RegExp };
   private pictures: Record<string, string> = {};
 
   private open(message: Extract<ToPage, { type: "open" }>): void {
@@ -64,6 +65,8 @@ class Page {
       titleLine: message.titleLine,
       readOnly: message.readOnly,
       vim: message.vim,
+      mentions: () => this.mentions,
+      onMention: (handle) => send({ type: "mention", handle }),
       pictureUrl: (name) => (Object.hasOwn(this.pictures, name) ? (this.pictures[name] ?? null) : null),
       onChange: (change) => this.changed(change.fromVersion, change.composing),
       onSelection: (selection) => send({ type: "selection", selection }),
@@ -109,9 +112,13 @@ class Page {
     if (message.type === "fonts") return setFonts(message.fonts);
     if (message.type === "open") return this.open(message);
     if (message.type === "pictures") this.pictures = message.urls;
+    if (message.type === "mentions")
+      this.mentions = Object.keys(message.names).length ? { names: message.names, pattern: new RegExp(message.pattern, "gu") } : undefined;
     const editor = this.editor;
     if (!editor) return;
     switch (message.type) {
+      case "mentions":
+        return editor.refreshMentions?.();
       case "pictures":
         return editor.refreshPictures();
       case "apply":

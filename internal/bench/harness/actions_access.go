@@ -3,7 +3,6 @@ package harness
 import (
 	"context"
 	"fmt"
-	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/bench/dataset"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -29,6 +28,9 @@ func accessActions() []Action {
 			return sessionKeyCall(w.machines[0], "bench-key-probe")
 		}, Background: func(w *World, i int) Call {
 			return sessionKeyCall(w.machines[i%len(w.machines)], "bench-key-load")
+		}},
+		{Name: "session-end", Endpoint: "session-end", Setup: sessionsToEnd, Call: func(w *World, i int) Call {
+			return Call{Method: "DELETE", Path: "/api/v1/session", Token: w.queue[i]}
 		}},
 		{Name: "session-revoke", Endpoint: "session-revoke", Setup: newSessions, Call: func(w *World, i int) Call {
 			return Call{Method: "DELETE", Path: "/api/v1/sessions/" + w.queue[i], Token: w.owner}
@@ -72,13 +74,18 @@ func (w *World) from(endpoint string, perAddr int) string {
 	return addr
 }
 
-// revokeRound keeps session ids new on every setup: a revoked id cannot be started again.
-var revokeRound atomic.Int64
-
 // newSessions starts n agent sessions on the first machine for revoking.
 func newSessions(ctx context.Context, w *World, n int) error {
+	return queueSessions(ctx, w, n, false)
+}
+
+func sessionsToEnd(ctx context.Context, w *World, n int) error {
+	return queueSessions(ctx, w, n, true)
+}
+
+func queueSessions(ctx context.Context, w *World, n int, byKey bool) error {
 	w.queue = w.queue[:0]
-	round := revokeRound.Add(1)
+	round := w.seq.Add(1)
 	for i := range n {
 		var out spec.SessionKeyOutput
 		call := Call{Method: "POST", Path: "/api/v1/sessions", Token: w.machines[0],
@@ -86,7 +93,11 @@ func newSessions(ctx context.Context, w *World, n int) error {
 		if _, err := w.c.Do(ctx, call, &out); err != nil {
 			return err
 		}
-		w.queue = append(w.queue, out.SessionID)
+		if byKey {
+			w.queue = append(w.queue, out.SessionKey)
+		} else {
+			w.queue = append(w.queue, out.SessionID)
+		}
 	}
 	return nil
 }

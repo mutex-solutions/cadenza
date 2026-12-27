@@ -11,7 +11,7 @@ const row = {
   title: "Publish on Mutex",
   name: "Mutex",
   address: "mutex.test",
-  line: "A public page goes on Mutex (mutex.test). Anybody with the address can read it, without an account.",
+  line: "A public page goes on Mutex (mutex.test). Anyone with the link can view it without signing in.",
   dest: "mutex.test",
 };
 const publish = { "POST /api/v1/artifacts/t_1/copies": () => ({ body: sent() }) };

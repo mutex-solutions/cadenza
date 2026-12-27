@@ -15,6 +15,8 @@ type Dropper struct {
 	repo  Repo
 	blobs BlobStore
 	locks shaLocks
+	// Each pin count is guarded by the corresponding stripe.
+	pins [shaStripeCount]int
 	// imports counts the imports that held LockFiles and ended.
 	imports atomic.Uint64
 }
@@ -27,14 +29,22 @@ func NewDropper(repo Repo, blobs BlobStore) *Dropper {
 // Lock locks sha's stripe and returns its unlock.
 func (d *Dropper) Lock(sha string) func() { return d.locks.lock(sha) }
 
-// LockFiles locks the stripe of every distinct sha in sha256s once, in
-// stripe order so operations sharing hashes or stripes cannot deadlock, and
-// returns its unlock. Imports hold it until their rows are stored or refused.
+// LockFiles pins the stripes against deletion until the import commits or
+// fails. Take one stripe at a time to wait out any delete already under way,
+// without holding upload locks while the import writes to storage.
 func (d *Dropper) LockFiles(sha256s []string) func() {
-	unlock := d.locks.lockAll(sha256s)
+	stripes := d.locks.indices(sha256s)
+	pin := func(delta int) {
+		for _, i := range stripes {
+			d.locks.stripes[i].Lock()
+			d.pins[i] += delta
+			d.locks.stripes[i].Unlock()
+		}
+	}
+	pin(1)
 	return func() {
 		d.imports.Add(1)
-		unlock()
+		pin(-1)
 	}
 }
 
@@ -115,7 +125,7 @@ func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
 // out, and makes every new use look for the bytes.
 func (d *Dropper) dropIfUnused(ctx context.Context, sha string, imports uint64) error {
 	defer d.locks.lock(sha)()
-	if d.imports.Load() != imports {
+	if d.pins[d.locks.stripe(sha)] != 0 || d.imports.Load() != imports {
 		return nil
 	}
 	n, err := d.repo.FileHolders(ctx, sha)

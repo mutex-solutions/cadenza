@@ -24,7 +24,7 @@ const PostCooldown = 2 * time.Minute
 // approves it; a repeat request merges into the first and a muted
 // agent's is refused, so neither makes an event.
 func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
-	if !notifies(e) {
+	if !s.notifies(e) {
 		return nil
 	}
 	n, ok, err := s.compose(ctx, e)
@@ -67,7 +67,12 @@ func (n note) claimSequence(e eventlogdomain.Event) int64 {
 	return e.Seq
 }
 
-func notifies(e eventlogdomain.Event) bool {
+// Skip old events before starting workers during catch-up, and check again
+// on delivery in case the event waited in a busy account's queue.
+func (s *Service) notifies(e eventlogdomain.Event) bool {
+	if !e.At.IsZero() && s.clock.Now().Sub(e.At) > time.Hour {
+		return false
+	}
 	switch e.Kind {
 	case eventlogdomain.EventQuestionAsked, eventlogdomain.EventPostAdded, eventlogdomain.EventThreadReady,
 		eventlogdomain.EventAccessRequested, eventlogdomain.EventPublishRequested, eventlogdomain.EventCopyPublished,
@@ -109,7 +114,7 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 	case eventlogdomain.EventQuestionAsked:
 		return questionNote(info), true, nil
 	case eventlogdomain.EventThreadReady:
-		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReady, body: bodyReady}, true, nil
+		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReady, body: bodyReady}, info.ThreadStatus == librarydomain.ThreadReady, nil
 	case eventlogdomain.EventCopyPublished:
 		n := note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}
 		if info.Synced {

@@ -12,5 +12,6 @@ export { base64Bytes, uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";
 export type { KV } from "./storage.ts";
+export { deviceChange } from "./sync/changeFeed.ts";
 export { SyncEngine } from "./sync/SyncEngine.ts";
 export type { SyncState } from "./sync/types.ts";

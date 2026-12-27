@@ -8,7 +8,9 @@ import (
 // Settings are the parts of the server's configuration the use cases need;
 // the composition root fills them from the environment.
 type Settings struct {
-	Account account.Config
+	HomePassword        *bool
+	HomePasswordBlocked bool
+	Account             account.Config
 	// PublicURL is how phones and agents reach the API (sign-in links, SSO).
 	PublicURL string
 	// WebURL is where people open the web app (links in artifacts).

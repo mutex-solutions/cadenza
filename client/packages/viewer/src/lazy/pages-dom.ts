@@ -11,7 +11,7 @@ export const GO = "data-go";
 const CSS = `
 .cz-pagebar{position:sticky;top:var(--cz-head,0px);z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;margin:0 0 14px;background:var(--cz-page,var(--_bg));border-bottom:1px solid var(--_line)}
 .cz-has-pages .cz-nav{display:none}
-.cz-has-pages .cz-track{flex-direction:column;overflow:visible}
+.cz-has-pages .cz-track{flex-direction:column;align-items:stretch;overflow:visible}
 .cz-has-pages .cz-attachment{flex:none}
 .cz-pagebar button,.cz-pagefoot button{font:inherit;font-size:calc(14*var(--_u));min-height:44px;min-width:44px;white-space:nowrap;padding:8px 12px;border:1px solid var(--_line);border-radius:8px;background:var(--_bg);color:var(--_text);cursor:pointer}
 .cz-pagebar button:disabled{opacity:.4;cursor:default}
@@ -25,6 +25,8 @@ const CSS = `
 .cz-contents ul{list-style:none;margin:0;padding:0}
 .cz-contents-group{font-size:calc(12*var(--_u));font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--_muted);padding:18px 4px 6px}
 .cz-contents a{display:block;padding:12px 4px;border-top:1px solid var(--_line);color:inherit;text-decoration:none;cursor:pointer}
+.cz-contents a.cz-contents-page{display:flex;align-items:center}
+.cz-page-left{flex:none;margin-inline-start:.65em;padding:0 .55em;border-radius:1em;background:color-mix(in srgb,var(--_accent) 12%,var(--_bg));color:var(--_accent);font-size:.85em;font-weight:600}
 .cz-contents a:hover{background:var(--_surface)}
 .cz-contents a[aria-current]{font-weight:600}
 .cz-contents a.cz-contents-part{padding-left:20px;font-size:.94em}
@@ -82,13 +84,13 @@ export function buildChrome(doc: Document): Chrome {
   const prev = button("‹", "Previous page");
   const next = button("›", "Next page");
   // Back after Contents: when it goes away, nothing takes its place under a second click.
-  const bar = h(doc, "nav", { class: "cz-pagebar", attrs: { "aria-label": "Pages" } }, contents, back, pos, prev, next);
-  const note = h(doc, "p", { class: "cz-page-note", attrs: { role: "status" } });
+  const bar = h(doc, "nav", { class: "cz-pagebar", attrs: { lang: "en", "aria-label": "Pages" } }, contents, back, pos, prev, next);
+  const note = h(doc, "p", { class: "cz-page-note", attrs: { lang: "en", role: "status" } });
   note.hidden = true;
-  const panelTitle = h(doc, "h2", { class: "cz-page-title", text: "Contents", attrs: { tabindex: "-1" } });
-  const query = h(doc, "input", { attrs: { type: "search", placeholder: FIND, "aria-label": FIND, autocomplete: "off" } });
+  const panelTitle = h(doc, "h2", { class: "cz-page-title", text: "Contents", attrs: { lang: "en", tabindex: "-1" } });
+  const query = h(doc, "input", { attrs: { lang: "en", type: "search", placeholder: FIND, "aria-label": FIND, autocomplete: "off" } });
   const list = h(doc, "ul");
-  const none = h(doc, "p", { class: "cz-page-note", text: "Nothing found", attrs: { role: "status" } });
+  const none = h(doc, "p", { class: "cz-page-note", text: "Nothing found", attrs: { lang: "en", role: "status" } });
   const panel = h(doc, "div", { class: "cz-contents" }, panelTitle, query, list, none);
   const footPrev = button("");
   const footNext = button("");

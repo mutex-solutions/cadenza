@@ -26,6 +26,7 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 import { enterAccount } from "./account.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
 import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
 import { matchRoute } from "./registry.ts";
@@ -90,11 +91,12 @@ const whoIsIn = (client: Client): Promise<Output<"me">> =>
  * signed in just now, not when they, rather than somebody else, were signed in here before. A page that only opened
  * keeps the mark of its sign-in; a new sign-in gets its own.
  */
-async function enterAs(services: Services, opened?: boolean): Promise<{ role?: string } | undefined> {
+async function enterAs(services: Services, setRole: (role: string) => void, opened?: boolean): Promise<{ role?: string } | undefined> {
   const before = read(SIGNED_IN);
   const account = read(ACCOUNT_KEY);
   const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
+  setRole(me.role);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
@@ -152,6 +154,7 @@ function useReconnect(
   hear: ReturnType<typeof useServer>["hear"],
   check: () => Promise<void>,
   setUnheard: (value: boolean) => void,
+  setRole: (role: string) => void,
 ) {
   const services = useServices();
   // The server is back: the app learns behind the screens what it could not ask as it opened.
@@ -173,6 +176,7 @@ function useReconnect(
         // Reconnecting checks the existing sign-in. Only a full check may start another one.
         if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
         services.sources.setAccount(me.owner_id);
+        setRole(me.role);
         setUnheard(false);
       } catch {
         // The next change tries again.
@@ -184,7 +188,43 @@ function useReconnect(
       live = false;
       stop();
     };
-  }, [check, enabled, hear, services, setUnheard, turn]);
+  }, [check, enabled, hear, services, setRole, setUnheard, turn]);
+}
+
+function useLiveSources(signedIn: boolean, services: Services) {
+  const { sync } = services;
+  useEffect(() => {
+    if (!signedIn) return;
+    const group = () => services.library.setGroupBy(groupByPref.get());
+    group();
+    const stopGrouping = groupByPref.subscribe(group);
+    void sync.start();
+    const stopResting = restWhenHidden(sync);
+    // Without another server in the list nothing shows of them: what talks to them can come later.
+    const { sources } = services;
+    const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
+    const online = () => {
+      sync.reconnect();
+      services.sources.retrySignOuts();
+      for (const v of services.sources.getState().sources) {
+        if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
+      }
+    };
+    const storage = (event: StorageEvent) => {
+      if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
+    };
+    window.addEventListener("storage", storage);
+    window.addEventListener("online", online);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("storage", storage);
+      stopGrouping();
+      stopResting();
+      unstarted?.();
+      sync.stop();
+      services.sources.stop();
+    };
+  }, [signedIn, sync, services]);
 }
 
 /** Everything behind sign-in: first run, log in, then the app. */
@@ -192,6 +232,7 @@ function SignedIn() {
   const services = useServices();
   const { client, sync } = services;
   const [auth, setAuth] = useState<Auth>("checking");
+  const [role, setRole] = useState<string>();
   const [error, setError] = useState<unknown>(null);
   const { hear, version } = useServer();
   /** The app opened while the server was away: what it says of itself is still to be heard. */
@@ -205,6 +246,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
     write(SIGNED_IN, null);
+    setRole(undefined);
     setUnheard(false);
     endSearches();
     signedOut().then(
@@ -221,7 +263,7 @@ function SignedIn() {
     if (mine === turn.current) setAuth("login");
   }, [services, sync]);
 
-  const enter = useCallback((opened?: boolean) => enterAs(services, opened), [services]);
+  const enter = useCallback((opened?: boolean) => enterAs(services, setRole, opened), [services]);
 
   const open = useCallback(
     async (now?: { role?: string }) => {
@@ -239,6 +281,7 @@ function SignedIn() {
     async (e: unknown) => {
       if (e instanceof ApiError && e.unauthorized) return await resetSession();
       if (e instanceof ApiError && e.offline && read(SIGNED_IN)) {
+        setRole(undefined);
         setUnheard(true);
         return setAuth("in"); // offline: show the saved copy
       }
@@ -276,7 +319,7 @@ function SignedIn() {
     void check();
   }, [check, resetSession, services]);
 
-  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard);
+  useReconnect(auth === "in" && unheard, turn, hear, check, setUnheard, setRole);
 
   useEffect(() => {
     const elsewhere = (e: StorageEvent) =>
@@ -319,34 +362,7 @@ function SignedIn() {
 
   useUnsavedCanvases(auth === "in", services);
 
-  useEffect(() => {
-    if (auth !== "in") return;
-    void sync.start();
-    const stopResting = restWhenHidden(sync);
-    // Without another server in the list nothing shows of them: what talks to them can come later.
-    const { sources } = services;
-    const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
-    const online = () => {
-      sync.reconnect();
-      services.sources.retrySignOuts();
-      for (const v of services.sources.getState().sources) {
-        if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
-      }
-    };
-    const storage = (event: StorageEvent) => {
-      if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
-    };
-    window.addEventListener("storage", storage);
-    window.addEventListener("online", online);
-    return () => {
-      window.removeEventListener("online", online);
-      window.removeEventListener("storage", storage);
-      stopResting();
-      unstarted?.();
-      sync.stop();
-      services.sources.stop();
-    };
-  }, [auth, sync, services]);
+  useLiveSources(auth === "in", services);
 
   const signedIn = useCallback(() => void enter().then(open).catch(failed), [enter, failed, open]);
 
@@ -364,6 +380,7 @@ function SignedIn() {
       await resetSession();
     };
     return {
+      role,
       logout,
       accountDeleted: async () => {
         await logout();
@@ -371,7 +388,7 @@ function SignedIn() {
         await import("./forgetAccount.ts").then((m) => m.forgetDeletedAccount(services)).catch(() => undefined);
       },
     };
-  }, [client, resetSession, services]);
+  }, [client, resetSession, role, services]);
 
   switch (auth) {
     case "checking":

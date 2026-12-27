@@ -23,7 +23,8 @@ import {
 import type { Look } from "@cadenza/tokens";
 import { currentLook, onLookChange, setLook } from "../theme/look.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
-import { applyTextSize, textSizePref } from "./prefs.ts";
+import { followSetting, readingOtherTab } from "./otherTabs.ts";
+import { textSizePref } from "./prefs.ts";
 
 const CHOICE = "cadenza.settings-sync";
 const STAMPS = "cadenza.settings-sync.appearance";
@@ -56,6 +57,15 @@ const changed = () => {
   for (const f of listeners) f();
 };
 
+followSetting(CHOICE, () => {
+  choice = parseSyncChoice(load(CHOICE));
+  changed();
+});
+followSetting(LAST, () => {
+  last = Number(load(LAST) ?? 0);
+  changed();
+});
+
 function appearanceValues(): Values {
   const l = currentLook();
   return { appearance: l.appearance, scheme: l.scheme, font: l.font, style: l.style, textSize: textSizePref.get() };
@@ -64,10 +74,7 @@ function appearanceValues(): Values {
 function applyAppearance(v: Values) {
   const { textSize, ...look } = v;
   if (Object.keys(look).length) setLook(look as Partial<Look>);
-  if (textSize === "s" || textSize === "m" || textSize === "l") {
-    textSizePref.set(textSize);
-    applyTextSize(textSize);
-  }
+  if (textSize === "s" || textSize === "m" || textSize === "l") textSizePref.set(textSize);
 }
 
 function loadJSON<T>(key: string): T | null {
@@ -89,8 +96,10 @@ let applying = false;
 function track() {
   if (applying) return;
   const [look, notes] = [appearanceValues(), noteValues()];
-  save(STAMPS, JSON.stringify(stampChanges(before, look, stamps(), Date.now())));
-  save(NOTES_STAMPS, JSON.stringify(stampChanges(notesBefore, notes, stamps(NOTES_STAMPS), Date.now())));
+  if (!readingOtherTab) {
+    save(STAMPS, JSON.stringify(stampChanges(before, look, stamps(), Date.now())));
+    save(NOTES_STAMPS, JSON.stringify(stampChanges(notesBefore, notes, stamps(NOTES_STAMPS), Date.now())));
+  }
   [before, notesBefore] = [look, notes];
 }
 
@@ -221,7 +230,7 @@ export function startSettingsSync(client: Client, sources: SyncSources): () => v
   });
   const chosen = () => {
     track();
-    if (!applying) soon();
+    if (!applying && !readingOtherTab) soon();
   };
   const off = [onLookChange(chosen), ...[textSizePref, notesStartPref, everythingSeenPref].map((p) => p.subscribe(chosen))];
   const onFocus = () => void now();

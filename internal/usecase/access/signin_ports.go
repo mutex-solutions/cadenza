@@ -129,6 +129,10 @@ type Accounts interface {
 // account for an address an emailed code proved; when one already exists,
 // as when two sign-ups race, it returns that one.
 type Invites interface {
+	HoldMode() (release func(), err error)
+	NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in account.InviteLinkInput) (account.InviteLinkOutput, error)
+	JoinByLink(ctx context.Context, r account.JoinRepo, token, name string) (kernel.OwnerID, error)
+	LinkJoined()
 	InviteEmail(ctx context.Context, token string) (string, error)
 	AcceptInvite(ctx context.Context, token, email, name string) (*account.Account, error)
 	SignUp(ctx context.Context, email string) (*account.Account, error)

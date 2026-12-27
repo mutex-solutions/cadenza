@@ -19,9 +19,9 @@ describe("share requests", () => {
     expect(canUndoAnswer(item({ what: "original" }), "once")).toBe(false);
     expect(canUndoAnswer(item({ what: "original" }), "decline")).toBe(true);
     expect(shareAnswerLine(item(), "once")).toBe("Accepted");
-    expect(shareAnswerLine(item(), "always")).toBe("Mai can now share with you directly");
-    expect(shareAnswerLine(item(), "decline")).toBe("Declined. Mai isn't told");
-    expect(shareAnswerLine(item(), "block")).toBe("Blocked Mai and reported them. They can't send to you again");
+    expect(shareAnswerLine(item(), "always")).toBe("Accepted all requests from Mai. New shares will be accepted automatically.");
+    expect(shareAnswerLine(item(), "decline")).toBe("Declined. Mai won't be told");
+    expect(shareAnswerLine(item(), "block")).toBe("Blocked and reported Mai");
   });
 });
 

@@ -13,6 +13,7 @@ import (
 
 // Config is how the server's operator set accounts up (CADENZA_* settings).
 type Config struct {
+	FairUseOff bool
 	// ModeEnv is CADENZA_MODE: "local" or "public" locks the mode; "" lets
 	// the setting decide.
 	ModeEnv string
@@ -70,6 +71,7 @@ type Deps struct {
 type Service struct {
 	d         Deps
 	mode      atomic.Value // string
+	modeMu    sync.RWMutex // SetMode and HoldMode
 	mu        sync.RWMutex
 	suspended map[kernel.OwnerID]bool
 	quotas    map[kernel.OwnerID]Quota         // accounts with their own limits
@@ -111,6 +113,9 @@ type Service struct {
 	// importCheckTime replaces importCheckTime in tests.
 	importCheckTime time.Duration
 }
+
+// FairUse reports whether the fixed invitation and contribution rates apply.
+func (s *Service) FairUse() bool { return !s.d.Config.FairUseOff }
 
 // DefaultQuota is the limits of accounts without their own.
 func (s *Service) DefaultQuota() Quota { return s.d.Config.DefaultQuota }
@@ -214,16 +219,6 @@ func (s *Service) Suspended(id kernel.OwnerID) bool {
 	return s.suspended[id]
 }
 
-// Role is the account's role. It reads storage, so a role an admin changes
-// applies from the person's next request (access.Gate).
-func (s *Service) Role(ctx context.Context, id kernel.OwnerID) (string, error) {
-	a, err := s.get(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	return a.Role, nil
-}
-
 // Get returns one account.
 func (s *Service) Get(ctx context.Context, id kernel.OwnerID) (*Account, error) {
 	return s.get(ctx, id)
@@ -283,9 +278,13 @@ func (s *Service) labels(ctx context.Context) (map[kernel.OwnerID]string, error)
 	if err != nil {
 		return nil, err
 	}
+	return accountLabels(all), nil
+}
+
+func accountLabels(all []Account) map[kernel.OwnerID]string {
 	out := make(map[kernel.OwnerID]string, len(all))
 	for i := range all {
 		out[all[i].ID] = all[i].Label()
 	}
-	return out, nil
+	return out
 }

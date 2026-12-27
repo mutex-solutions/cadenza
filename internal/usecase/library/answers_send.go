@@ -291,7 +291,7 @@ func (s *Service) storeComment(ctx context.Context, r Repo, rec *recorder, w hel
 	}
 	rep := &Reply{ID: kernel.NewID("r"), Owner: t.Owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
 		Kind: c.Kind, Text: c.Text, Spot: c.Spot, Files: c.Files, SendID: in.id, CreatedAt: in.now, Author: w.by.author()}
-	if err := s.saveReply(ctx, r, rec, w, rep, in.now); err != nil {
+	if err := s.saveReply(ctx, r, rec, w, rep, nil); err != nil {
 		return SentReply{}, err
 	}
 	return SentReply{ReplyID: rep.ID, SessionID: to}, nil

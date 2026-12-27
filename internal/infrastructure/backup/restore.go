@@ -81,6 +81,9 @@ func restore(ctx context.Context, t Target, file string, force bool, beforeFiles
 
 // fits checks that the backup can go into t before anything is written.
 func fits(m Manifest, t Target, force bool) error {
+	if m.SecretsWrapped != (m.KeyFingerprint != "") || m.SecretsWrapped && m.KeyFingerprint != t.KeyFingerprint {
+		return fmt.Errorf("restore stopped: supply CADENZA_SECRET_KEY or CADENZA_SECRET_KEY_FILE (fingerprint %s); without it the server cannot start, sign files, show saved addresses, use company sign-in, publish to other servers or send notifications", m.KeyFingerprint)
+	}
 	engine, _ := t.engine()
 	if m.Engine != engine {
 		return kernel.Invalid("this is a %s backup and the server uses %s", m.Engine, engine).

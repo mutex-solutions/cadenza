@@ -2,11 +2,14 @@ package sqlcount
 
 import (
 	"context"
+	"database/sql/driver"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/sqlwatch"
 )
 
 // maxSQL is how much of a statement the slow-query log keeps.
@@ -17,7 +20,7 @@ type Counter struct {
 	slowOver time.Duration
 
 	statements atomic.Int64
-	open       atomic.Int64
+	watch      sqlwatch.Watch
 	tracing    atomic.Bool
 
 	mu    sync.Mutex
@@ -80,12 +83,25 @@ type SlowQuery struct {
 
 // New returns a Counter that logs statements slower than slowOver.
 func New(slowOver time.Duration) *Counter {
-	return &Counter{slowOver: slowOver, slow: map[string]*SlowQuery{}}
+	c := &Counter{slowOver: slowOver, slow: map[string]*SlowQuery{}}
+	c.watch.Record = func(ctx context.Context, query string, args []driver.NamedValue, result driver.Result) {
+		callOf(ctx).record(query, args, result)
+	}
+	c.watch.Observe = func(ctx context.Context, query string, start time.Time) {
+		c.observe(callOf(ctx), query, time.Since(start))
+	}
+	return c
 }
 
 // Call counts the statements of one call: those run with its context, and not
 // what the server does on its own meanwhile.
-type Call struct{ statements atomic.Int64 }
+type Call struct {
+	statements atomic.Int64
+	trace      callTrace
+	// Trace opts in to argument comparison outside timed benchmarks. Set
+	// it before WithCall. It includes last-use writes omitted by Statements.
+	Trace func(Execution)
+}
 
 type callKey struct{}
 
@@ -113,7 +129,16 @@ func (c *Call) count(query string) {
 		return
 	}
 	// sqlc begins each statement with "-- name: Name :kind".
-	if words := strings.Fields(query); len(words) > 2 && words[1] == "name:" && lastUse[words[2]] {
+	var words [3]string
+	n := 0
+	for word := range strings.FieldsSeq(query) {
+		words[n] = word
+		n++
+		if n == len(words) {
+			break
+		}
+	}
+	if words[1] == "name:" && lastUse[words[2]] {
 		return
 	}
 	c.statements.Add(1)
@@ -124,7 +149,7 @@ func (c *Call) count(query string) {
 func (c *Counter) Statements() int64 { return c.statements.Load() }
 
 // OpenConns is the number of driver connections open now.
-func (c *Counter) OpenConns() int64 { return c.open.Load() }
+func (c *Counter) OpenConns() int64 { return c.watch.Open.Load() }
 
 // Slow returns up to n slow statements, slowest first.
 func (c *Counter) Slow(n int) []SlowQuery {
@@ -184,3 +209,6 @@ func normalize(query string) string {
 	}
 	return s
 }
+
+// Wrap times the statements of every connection.
+func (c *Counter) Wrap(d driver.Driver) driver.Driver { return c.watch.Wrap(d) }

@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 )
 
 // Copy is a frozen version held on this server: a public copy another
@@ -41,7 +42,7 @@ func NewCopy(owner kernel.OwnerID, audience string, c CopyContent, o CopyOrigin,
 		return nil, kernel.Invalid("a copy is %q, %q or %q, not %q", sharingdomain.AudiencePublic, sharingdomain.AudiencePerson,
 			sharingdomain.AudienceLink, audience)
 	}
-	if err := checkContent(c); err != nil {
+	if err := c.prepare(); err != nil {
 		return nil, err
 	}
 	return &Copy{ID: kernel.NewID("c"), Owner: owner, Slug: newSlug(), Audience: audience, Content: c, Origin: o,
@@ -52,17 +53,24 @@ func NewCopy(owner kernel.OwnerID, audience string, c CopyContent, o CopyOrigin,
 func newSlug() string { return strings.TrimPrefix(kernel.NewID("x"), "x_") }
 
 // path is the copy's page on this server.
-func (c *Copy) path() string {
-	if c.Audience == sharingdomain.AudiencePublic {
-		return "/p/" + c.Slug
+func (c *Copy) path() string { return copyPath(c.Audience, c.Slug) }
+
+func copyPath(audience, slug string) string {
+	if audience == sharingdomain.AudiencePublic {
+		return "/p/" + slug
 	}
-	return "/s/" + c.Slug
+	return "/s/" + slug
 }
 
-func checkContent(c CopyContent) error {
+func (c *CopyContent) prepare() error {
+	if err := artifactlang.Check(c.Post.Lang); err != nil {
+		return err
+	}
 	if err := kernel.CheckChars("title", c.Title, library.MaxTitle); err != nil {
 		return err
 	}
+	c.Title = kernel.CleanTitle(c.Title)
+	c.Post.Title = kernel.CleanTitle(c.Post.Title)
 	if c.Version < 1 {
 		return kernel.Invalid("a copy holds a published version (1 or more), not %d", c.Version)
 	}
@@ -76,7 +84,7 @@ func (c *Copy) Replace(content CopyContent, origin CopyOrigin, now time.Time) er
 	if c.Removed() {
 		return kernel.NotFound("copy %s was removed", c.ID).WithFix("publish a new copy")
 	}
-	if err := checkContent(content); err != nil {
+	if err := content.prepare(); err != nil {
 		return err
 	}
 	same, err := sameContent(c.Content, content)

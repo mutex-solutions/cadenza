@@ -365,7 +365,9 @@ func DeletedBeforeUndo(t *testing.T, s Store, forget func() error) {
 // artifactLimit is a library.Quota with one limit for everyone.
 type artifactLimit int64
 
-func (l artifactLimit) ArtifactLimit(kernel.OwnerID) int64 { return int64(l) }
+func (l artifactLimit) Limits(kernel.OwnerID) kernel.AccountLimits {
+	return kernel.AccountLimits{MaxArtifacts: int64(l)}
+}
 
 func limited(s Store, n int64) *library.Service {
 	return library.NewService(library.Deps{Store: s.Library(), Files: storedFiles{}, Renderer: plainText{},

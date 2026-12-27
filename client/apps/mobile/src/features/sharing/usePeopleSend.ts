@@ -4,7 +4,7 @@ import { AccessibilityInfo } from "react-native";
 import { copiesNotSentLine, copiesSentLine, type PeopleList, type SendResult } from "@cadenza/app-state";
 import { useSay } from "./said";
 
-export function usePeopleSend(people: PeopleList, sendAll: () => Promise<SendResult | undefined>, onDone: () => void) {
+export function usePeopleSend(people: PeopleList, sendAll: () => Promise<SendResult | undefined>, onDone: () => void, hasReceipt = false) {
   const say = useSay();
   const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
   const [failed, setFailed] = useState({ line: "", typed: "" });
@@ -23,7 +23,10 @@ export function usePeopleSend(people: PeopleList, sendAll: () => Promise<SendRes
     if (inBox && open.current) AccessibilityInfo.announceForAccessibility(line);
     setFailed({ line: inBox ? "" : line, typed: people.getState().typed });
     if (done.failed.length && !open.current) say(copiesNotSentLine(done, true));
-    else if (done.sent.length) say(copiesSentLine(done));
+    else {
+      const receipt = copiesSentLine(done, hasReceipt && open.current);
+      if (receipt) say(receipt);
+    }
   }
   return {
     busy,

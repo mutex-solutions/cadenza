@@ -325,8 +325,8 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 	if err != nil {
 		return delivered{}, err
 	}
-	if n >= sharingdomain.SendsPerHour {
-		return delivered{}, kernel.Forbidden("you sent %d copies to people in the last hour, the most allowed", sharingdomain.SendsPerHour).
+	if limit := s.limits(c.Owner).CopiesPerHour; limit > 0 && n >= limit {
+		return delivered{}, kernel.Forbidden("you sent %d copies to people in the last hour, the most allowed", limit).
 			WithFix("wait an hour and send again")
 	}
 	p := to.person

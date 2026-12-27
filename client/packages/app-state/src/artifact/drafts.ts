@@ -154,12 +154,12 @@ export class DraftHold {
       this.madeFrom(saved);
       return { text: this.follow(saved) };
     }
-    const v = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" } });
+    const v = await this.client.call("thread-view", { params: { id: this.artifactId ?? "" }, query: { view: "latest" } });
     const latest = latestOf(v);
     this.base = latest.version || undefined;
     this.openedTitle = latest.text.title;
     this.canvasTitle = latest.text.title;
-    return { text: latest.text, version: v.posts.length };
+    return { text: latest.text, version: latest.version };
   }
 
   /**
@@ -169,7 +169,7 @@ export class DraftHold {
   async look(now: () => { text: DraftText; written: boolean }): Promise<{ text: DraftText; said: string } | undefined> {
     const canvas = this.artifactId;
     if (!canvas || !(this.base || (await this.versionUnknown()))) return undefined;
-    const newest = latestOf(await this.client.call("thread-view", { params: { id: canvas } }));
+    const newest = latestOf(await this.client.call("thread-view", { params: { id: canvas }, query: { view: "latest" } }));
     // Meanwhile the text left this canvas, or a version was published here or is about to be.
     if (this.artifactId !== canvas || this.publishing || (this.base && newest.version <= this.base)) return undefined;
     // Answers can overtake each other: the person is asked about the newest version seen.

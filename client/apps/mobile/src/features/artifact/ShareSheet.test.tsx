@@ -96,7 +96,7 @@ describe("ShareSheet", () => {
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, s);
     expect(screen.getByText("Loading…")).toBeTruthy();
     expect(screen.queryByText("Publish")).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Copy: Link for yourself" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Copy: Link for people with access" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(expect.stringContaining("/a/t1"));
   });
 
@@ -116,7 +116,7 @@ describe("ShareSheet", () => {
     await renderInApp(<ShareSheet id="t1" title="Plan" onClose={jest.fn()} />, setup([HOSTED], [COPY]));
     expect(
       await screen.findByText(
-        "A public page is on Cadenza Hosted (cadenza.mutex.solutions). Anybody with the address can read it, without an account.",
+        "A public page is on Cadenza Hosted (cadenza.mutex.solutions). Anyone with the link can view it without signing in.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("cadenza.mutex.solutions/p/plan")).toBeTruthy();
@@ -198,7 +198,7 @@ describe("ShareSheet", () => {
     expect(await screen.findByTestId("share-load-error")).toBeTruthy();
     expect(screen.getByText("Try again")).toBeTruthy();
     // As while it loads: nothing turns into the older sheet.
-    expect(screen.getByText("Link for yourself")).toBeTruthy();
+    expect(screen.getByText("Link for people with access")).toBeTruthy();
     expect(screen.queryByRole("header", { name: "Links" })).toBeNull();
   });
 

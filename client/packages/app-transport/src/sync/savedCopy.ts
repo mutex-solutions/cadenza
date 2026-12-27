@@ -1,11 +1,11 @@
 /** The offline copy the sync engine keeps in storage: the inbox, recent threads and the cursor. */
-import type { ThreadSummary, ThreadView } from "../api.gen.ts";
+import type { ThreadView } from "../api.gen.ts";
 import type { KV } from "../storage.ts";
 import type { SyncState } from "./types.ts";
 
 export interface SavedCopy {
   v: 1;
-  inbox: ThreadSummary[];
+  inbox: SyncState["inbox"];
   threads: Record<string, ThreadView>;
   /** Thread ids, most recently opened first. */
   order: string[];
@@ -51,6 +51,7 @@ export class CopyKeeper {
   private saving: Promise<void> | null = null;
   /** How many loads are still reading; nothing is written meanwhile, or it would replace what is being read. */
   private reading = 0;
+  private deferred = false;
 
   constructor(
     private storage: KV,
@@ -61,6 +62,7 @@ export class CopyKeeper {
     this.reading++;
     const saved = await loadSavedCopy(this.storage);
     this.reading--;
+    if (!this.reading && this.deferred) this.saveSoon();
     return saved;
   }
 
@@ -71,7 +73,8 @@ export class CopyKeeper {
 
   saveNow(): void {
     this.cancel();
-    if (this.reading > 0) return;
+    this.deferred = this.reading > 0;
+    if (this.deferred) return;
     const saving = writeSavedCopy(this.storage, this.copy());
     this.saving = saving;
     void saving.finally(() => {
@@ -87,6 +90,7 @@ export class CopyKeeper {
   /** Deletes the copy, after a save still on its way. */
   async drop(): Promise<void> {
     this.cancel();
+    this.deferred = false;
     await this.saving;
     await deleteSavedCopy(this.storage);
   }

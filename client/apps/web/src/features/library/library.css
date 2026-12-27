@@ -49,6 +49,22 @@
   color: var(--muted);
   letter-spacing: 0;
 }
+.lib-usage {
+  display: block;
+  width: fit-content;
+  min-height: 2.75rem;
+  margin-top: 0.625rem;
+  padding-block: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.lib-usage:is(:hover, :focus-visible) {
+  color: var(--ink);
+  text-decoration: underline;
+}
 .lib-msg,
 .lib-empty {
   padding: 3rem 1rem;

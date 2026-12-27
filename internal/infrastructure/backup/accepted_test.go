@@ -1,6 +1,8 @@
 package backup_test
 
 import (
+	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -159,5 +161,113 @@ func checkReturn(t *testing.T, svc *sharing.Service, id kernel.OwnerID, state st
 	}
 	if err != nil || item.Role != want {
 		t.Errorf("%s: accepted with %q, %v, want %s", id, item.Role, err, want)
+	}
+}
+
+func TestLaterPasswordSurvivesSecondClose(t *testing.T) {
+	for _, eng := range engines() {
+		t.Run(eng.name, func(t *testing.T) {
+			live := eng.fresh(t)
+			change(t, eng, live,
+				`INSERT INTO accounts(id,email,name,role,created_at) VALUES ('o','o@example.test','','owner',1)`,
+				`INSERT INTO owners(id,password_hash,created_at) VALUES ('o','old',1)`)
+			restored, saved := restoreBefore(t, eng, live, `UPDATE owners SET password_hash='changed'`)
+			if got := checkAndClose(t, restored, saved); got[1].Access["owner_password"] != 1 || len(got[2].Access) != 0 {
+				t.Fatal("first close did not clear the restored password")
+			}
+			change(t, eng, restored, `UPDATE owners SET password_hash='fresh'`)
+			check, err := backup.CheckOpen(ctx, restored, saved)
+			if err != nil || len(check.Access) != 0 || strings.Contains(check.Warning, "reset-password") {
+				t.Errorf("check flags the replacement password: %+v, %v", check, err)
+			}
+			closed, err := backup.CloseAgain(ctx, restored, saved, true, time.UnixMilli(8))
+			if err != nil || len(closed.Access) != 0 {
+				t.Errorf("second close reports access changes: %+v, %v", closed, err)
+			}
+			var fresh bool
+			if err := eng.raw(t, restored).QueryRow(`SELECT password_hash='fresh' FROM owners`).Scan(&fresh); err != nil || !fresh {
+				t.Fatalf("second close cleared fresh owner password: %v", err)
+			}
+			later := filepath.Join(t.TempDir(), "later.json")
+			if _, _, err := backup.SaveOpen(ctx, live, later, time.UnixMilli(9)); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := backup.CheckOpen(ctx, restored, later); err != nil || got.Access["owner_password"] != 1 {
+				t.Errorf("a different list skipped the password check: %+v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestGoingBackKeepsSignouts(t *testing.T) {
+	for _, eng := range engines() {
+		t.Run(eng.name, func(t *testing.T) {
+			live := eng.fresh(t)
+			changeAt(t, eng, live, 70,
+				`INSERT INTO accounts(id,email,name,role,created_at) VALUES ('o','o@example.test','','owner',1)`,
+				`INSERT INTO machines(id,owner_id,name,key_hash,created_at,last_seen_at) VALUES ('m','o','','hash',1,1),('live','o','','other',1,1)`,
+				`INSERT INTO signin_devices(id,owner_id,kind,name,location,method,token_hash,token_expires_at,created_at,last_used_at,expires_at,idle_ms) VALUES ('d','o','','','','','token',10,1,1,10,0)`,
+				`INSERT INTO agent_sessions(id,owner_id,machine_id,agent,external_id,cwd,repo,key_hash,created_at,last_used_at) VALUES ('a','o','live','agent','ext','','','session',1,1)`,
+				`INSERT INTO passkeys (id,owner_id,name,public_key,sign_count,aaguid,transports,backup_eligible,backup_state,created_at,last_used_at) VALUES ('p','o','','public',0,'','',FALSE,FALSE,1,1)`,
+				`INSERT INTO recovery_codes(code_hash,owner_id,created_at) VALUES ('code','o',1)`,
+				`INSERT INTO owners(id,password_hash,created_at) VALUES ('o','old',1)`)
+			restored, saved := restoreBefore(t, eng, live, `UPDATE machines SET removed_at=3 WHERE id='m'`, `UPDATE signin_devices SET ended_at=3`, `UPDATE recovery_codes SET used_at=3`, `UPDATE owners SET password_hash='new'`, `DELETE FROM passkeys`, `UPDATE agent_sessions SET revoked_at=3`)
+			checkAndClose(t, restored, saved)
+			db := eng.raw(t, restored)
+			for _, q := range []string{`machines WHERE removed_at IS NULL AND id='m'`, `machines WHERE removed_at IS NOT NULL AND id='live'`, `signin_devices WHERE ended_at IS NULL`, `recovery_codes WHERE used_at IS NULL`, `owners WHERE password_hash<>''`, `agent_sessions WHERE revoked_at IS NULL`, `passkeys`} {
+				var n int
+				if err := db.QueryRow("SELECT COUNT(*) FROM " + q).Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				if n != 0 {
+					t.Errorf("unexpected access: %s", q)
+				}
+			}
+		})
+	}
+}
+
+func TestKeySnapshot(t *testing.T) {
+	for _, eng := range engines() {
+		t.Run(eng.name, func(t *testing.T) {
+			live := eng.fresh(t)
+			s := eng.open(t, live)
+			defer s.Close()
+			keys, ok := s.(interface {
+				ConfigureSecrets(context.Context, []byte, []byte, map[string]string) error
+			})
+			if !ok {
+				t.Fatal("store cannot wrap secrets")
+			}
+			key := make([]byte, 32)
+			if err := s.Access().SaveSigninSettings(ctx, []byte(`{"sso":{"client_secret":"example"}}`), time.UnixMilli(1)); err != nil {
+				t.Fatal(err)
+			}
+			if err := keys.ConfigureSecrets(ctx, nil, key, nil); err != nil {
+				t.Fatal(err)
+			}
+			next := make([]byte, 32)
+			next[0] = 1
+			if err := keys.ConfigureSecrets(ctx, key, next, nil); err != nil {
+				t.Fatal(err)
+			}
+			var value string
+			if err := eng.raw(t, live).QueryRow(`SELECT data FROM signin_settings`).Scan(&value); err != nil || !strings.HasPrefix(value, "v1.") {
+				t.Fatalf("sign-in settings not wrapped: %v", err)
+			}
+			file := filepath.Join(t.TempDir(), "backup.tar.gz")
+			m, err := backup.Create(ctx, live, file, "0.3.11")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := json.Marshal(m)
+			if err != nil || !strings.Contains(string(b), `"secrets_wrapped":true`) || !strings.Contains(string(b), `"key_fingerprint":`) {
+				t.Fatal("missing backup fingerprint")
+			}
+			restored := eng.fresh(t)
+			if _, err := backup.Restore(ctx, restored, file, false); err == nil || !strings.Contains(err.Error(), "CADENZA_SECRET_KEY") {
+				t.Errorf("restore without a key: %v", err)
+			}
+		})
 	}
 }

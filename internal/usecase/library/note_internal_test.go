@@ -56,4 +56,6 @@ func TestPublishRefusesADraftThatGotItsCanvasMeanwhile(t *testing.T) {
 // oneArtifact is a limit of one artifact.
 type oneArtifact struct{}
 
-func (oneArtifact) ArtifactLimit(kernel.OwnerID) int64 { return 1 }
+func (oneArtifact) Limits(kernel.OwnerID) kernel.AccountLimits {
+	return kernel.AccountLimits{MaxArtifacts: 1}
+}

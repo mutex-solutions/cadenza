@@ -79,3 +79,15 @@ func TestEnvVarsAreDocumented(t *testing.T) {
 		t.Error("envDefault")
 	}
 }
+
+func TestFairUseSetting(t *testing.T) {
+	if _, err := LoadConfig(env(map[string]string{"CADENZA_FAIR_USE": "no"})); err == nil {
+		t.Error("invalid fair use setting accepted")
+	}
+	for _, v := range []string{"", "on", "off"} {
+		c := containerConfig(t, map[string]string{"CADENZA_FAIR_USE": v})
+		if usecaseSettings(c).Account.FairUseOff != (v == "off") {
+			t.Errorf("unexpected policy for %q", v)
+		}
+	}
+}

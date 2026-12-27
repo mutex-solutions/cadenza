@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // endpoint is compiled into every build.
@@ -62,6 +64,8 @@ var httpClient = func() *http.Client {
 // Ask sends one request. The result is ok, unreachable, http_<status> or
 // bad_answer; latest is "" when it is not known.
 func (c *Client) Ask(ctx context.Context, id, mode string) (result, latest string) {
+	ctx, end := tracework.Start(ctx, "server.update")
+	defer end()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(mode), nil)
 	if err != nil {
 		return "unreachable", ""

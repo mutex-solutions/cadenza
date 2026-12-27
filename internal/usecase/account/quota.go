@@ -61,7 +61,7 @@ func (s *Service) readSuspended(ctx context.Context, id kernel.OwnerID, stored b
 	if a, err := s.d.Store.GetAccount(context.WithoutCancel(ctx), id); err == nil {
 		stored = a.Suspended()
 	} else {
-		s.d.Log.Error("an account could not be read after its suspension changed", "account", id, "suspended", stored, "error", err)
+		s.d.Log.ErrorContext(ctx, "an account could not be read after its suspension changed", "account", id, "suspended", stored, "error", err)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -140,24 +140,25 @@ func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in Quo
 	return err
 }
 
-// quota is an account's limits: its own where set, else the defaults. It
-// reads memory only.
-func (s *Service) quota(id kernel.OwnerID) Quota {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	if q, ok := s.quotas[id]; ok {
-		return q
+// Limits answers from memory, including within another service's transaction.
+func (s *Service) Limits(id kernel.OwnerID) kernel.AccountLimits {
+	l := kernel.DefaultLimits(s.d.Config.FairUseOff)
+	if s.FairUse() {
+		l.InvitesPerDay = s.d.Config.InvitesPerDay
 	}
-	return s.d.Config.DefaultQuota
+	s.mu.RLock()
+	q, ok := s.quotas[id]
+	s.mu.RUnlock()
+	if !ok {
+		q = s.d.Config.DefaultQuota
+	}
+	l.MaxArtifacts, l.MaxBytes = q.MaxArtifacts, q.MaxBytes
+	return l
 }
-
-// ArtifactLimit is the most artifacts the account may have; 0 for no limit
-// (library.Quota).
-func (s *Service) ArtifactLimit(id kernel.OwnerID) int64 { return s.quota(id).MaxArtifacts }
 
 // StorageLimit is the most bytes the account may store; 0 for no limit
 // (files.Quota).
-func (s *Service) StorageLimit(id kernel.OwnerID) int64 { return s.quota(id).MaxBytes }
+func (s *Service) StorageLimit(id kernel.OwnerID) int64 { return s.Limits(id).MaxBytes }
 
 // Usage is what an account stores against its limits.
 func (s *Service) Usage(ctx context.Context, id kernel.OwnerID) (Usage, error) {
@@ -165,7 +166,7 @@ func (s *Service) Usage(ctx context.Context, id kernel.OwnerID) (Usage, error) {
 	if err != nil {
 		return Usage{}, err
 	}
-	q := s.quota(id)
+	q := s.Limits(id)
 	u.MaxArtifacts, u.MaxBytes = q.MaxArtifacts, q.MaxBytes
 	return u, nil
 }
@@ -183,33 +184,26 @@ func (s *Service) Totals(ctx context.Context) (accounts, bytes int64, err error)
 // AllowBytes refuses new files that would take the account over its storage
 // limit (files.Quota). Without a limit it reads nothing.
 func (s *Service) AllowBytes(ctx context.Context, id kernel.OwnerID, add int64) error {
-	q := s.quota(id)
-	if q.MaxBytes <= 0 {
-		return nil
-	}
-	u, err := s.d.Store.Usage(ctx, id)
-	if err != nil {
-		return err
-	}
-	if u.Bytes+add > q.MaxBytes {
-		return kernel.Forbidden("this account has reached its storage limit of %d MB", q.MaxBytes>>20).
-			WithFix("delete files you no longer need, or ask the server's admins for more")
-	}
-	return nil
+	return s.allowUsage(ctx, s.d.Store, id, Usage{Bytes: add})
 }
 
-func (s *Service) allowArtifacts(ctx context.Context, id kernel.OwnerID, n int64) error {
-	limit := s.quota(id).MaxArtifacts
-	if limit <= 0 || n == 0 {
+func (s *Service) allowUsage(ctx context.Context, r Repo, id kernel.OwnerID, add Usage) error {
+	q := s.Limits(id)
+	checkPlaces := q.MaxArtifacts > 0 && add.Artifacts > 0
+	if q.MaxBytes <= 0 && !checkPlaces {
 		return nil
 	}
-	u, err := s.d.Store.Usage(ctx, id)
+	u, err := r.Usage(ctx, id)
 	if err != nil {
 		return err
 	}
-	if u.Artifacts+n > limit {
-		return kernel.Forbidden("this account's limit is %d artifacts", limit).
-			WithFix("ask the server's admins for more, or import into another account")
+	if q.MaxBytes > 0 && add.Bytes > q.MaxBytes-u.Bytes {
+		return kernel.Forbidden("this would exceed the storage limit: %s", storageUsage(u.Bytes, q.MaxBytes)).
+			WithFix("delete artifacts you no longer need, then try again")
+	}
+	if checkPlaces && add.Artifacts > q.MaxArtifacts-u.Artifacts {
+		return kernel.Forbidden("this import would exceed the artifact limit: %s", kernel.ArtifactUsage(u.Artifacts, q.MaxArtifacts)).
+			WithFix("delete artifacts you no longer need, then try again")
 	}
 	return nil
 }

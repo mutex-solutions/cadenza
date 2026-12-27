@@ -63,7 +63,7 @@ func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (stri
 		id = kernel.NewID("r")
 		rep := &Reply{ID: id, Owner: x.owner, ThreadID: x.id, PostID: p.ID, SessionID: to,
 			Kind: librarydomain.ReplyNote, Text: text, CreatedAt: now, Author: x.caller, AuthorAgent: w.authorAgent}
-		if err := s.saveReply(ctx, r, rec, w, rep, now); err != nil {
+		if err := s.saveReply(ctx, r, rec, w, rep, nil); err != nil {
 			return err
 		}
 		return w.wrote(ctx, r, now)

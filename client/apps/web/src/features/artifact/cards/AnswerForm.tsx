@@ -205,6 +205,7 @@ export function AnswerForm({
         keepAs={key}
         attached={attached}
         off={busy}
+        inline={goes.to?.choices.length === 0}
         needsWords={!enough}
         said={failed ? errorLine(failed) : undefined}
         computer={computerOf(goes, agent)}

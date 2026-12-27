@@ -27,7 +27,7 @@ const (
 )
 
 // ShareLink lets people into an artifact: whoever signs in and accepts it. It
-// only stops newcomers: switching it off, its end, a new address and deleting
+// only stops newcomers: switching it off, its expiry, a reset and deleting
 // it put nobody out.
 type ShareLink struct {
 	ID         string

@@ -1,0 +1,77 @@
+import type { SharedWith } from "@cadenza/app-transport/api";
+import type { Owner } from "./theirRow.ts";
+
+/** Only current people can light up, never unresolved names or pending decisions. */
+export function mentionPeople(people: SharedWith[] = [], owner?: Owner) {
+  const all = new Map<string, SharedWith>();
+  for (const p of people) if (p.person?.handle && !p.closed && (p.state === "in" || p.state === "invited")) all.set(p.person.handle, p);
+  if (owner?.handle) all.set(owner.handle, { role: "owner", state: "in", person: { id: "", server: "", ...owner } });
+  return all;
+}
+
+/** Candidate in running prose, not part of an address. The apps still require a person on this original. */
+const excluded =
+  `charset container counter-style font-face font-feature-values import keyframes layer media namespace starting-style supports
+apply extend forward include mixin tailwind abstract deprecated override param params return returns see since throws todo typedef
+ts-check ts-expect-error ts-ignore ts-nocheck autowired bean component entity interface nonnull nullable classmethod dataclass property staticmethod 2x 3x`
+    .split(/\s+/)
+    .join("|");
+// As on the server, punctuation ends a name unless it continues an address, code or the handle itself.
+const boundary = /(?=\.*(?:$|\s(?![ \t]*\{)|:(?=\s|[*_]|$)|(?![.\-_:/\\@([{=+#$%&`^])[\p{P}\p{S}]))/u.source;
+const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))(?=[a-z0-9_.-]*[a-z])([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9_-])/.source;
+const name = /(?:^|\s)[([{*~]*@/.source + `(?!(?:${excluded})${boundary})${handle}${boundary}`;
+
+// Replies may contain literal Markdown even when the post has already been rendered.
+// Consume markup without capturing a handle. Keep the pattern portable to the phone's WebView.
+const skip = [
+  // A fenced block can also be nested in a list or quote. If unsure where it ends, leave it plain.
+  /(?:^|\n)```(?!`)[^\n]*\n[\s\S]*?(?=\n```[ \t]*(?:\n|$))\n```/,
+  /(?:```|~~~)[\s\S]*/,
+  /``[\s\S]*?``|`[^`]*`/,
+  /(?:^|\n\n)(?: {4}|\t)[^\n]*(?:\n(?: {4}|\t)[^\n]*)*/,
+  /(?:^|\n)\|[^\n]*/,
+  // Links, pictures, references and their definitions, including a title on the next line.
+  /\s?\[(?!\^)[^[\]\n]*\](?:\([^)]*\)|\[[^\]\n]*\]|:[^\n]*(?:\n[ \t]+[^\n]*)?|(?=\n\n\[))/,
+  /<!--[\s\S]*?(?:-->|$)/,
+  /<(?:div|script|[cC][oO][dD][eE]|[aA])\b[\s\S]*?(?:<\/(?:div|script|[cC][oO][dD][eE]|[aA])>|$)/,
+  /<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*')*>/,
+  // An underscore may close emphasis rather than belong to the name.
+  /(?:^|\s)_[^\n_]*_[^\n_]*@[a-z0-9.-]+_/,
+];
+export const mentionPattern = [...skip.map((part) => part.source), name].join("|");
+
+const mask = (text: string) => "#".repeat(text.length);
+const label = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Raw replies have no rendered Markdown. Mask non-prose without moving the offsets of the writer's words. */
+export function mentionProse(text: string): string {
+  const labels = new Set<string>();
+  let fence = "";
+  let paragraph = false;
+  const lines = text.split("\n").map((line) => {
+    const mark = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(line);
+    if (fence) {
+      if (mark?.[1]?.startsWith(fence) && !mark[2]?.trim()) fence = "";
+      return mask(line);
+    }
+    if (mark?.[1] && !(mark[1][0] === "`" && mark[2]?.includes("`"))) {
+      fence = mark[1];
+      paragraph = false;
+      return mask(line);
+    }
+    if (!paragraph && /^(?: {4}| {0,3}\t)/.test(line)) return mask(line);
+    const def = /^ {0,3}\[(?!\^)([^\]]+)\]:\s*\S/.exec(line);
+    if (def?.[1]) {
+      labels.add(label(def[1]));
+      paragraph = false;
+      return line;
+    }
+    paragraph = !!line.trim();
+    return line;
+  });
+  // Leave backticks and definitions (including next-line titles) intact for the shared pattern.
+  return lines.join("\n").replace(/\[([^\][\n]*)\](?!:)(?:\([^)]*\)|\[[^\]\n]*\])?/g, (all: string, words: string) => {
+    if (all.length > words.length + 2 || labels.has(label(words))) return mask(all);
+    return all;
+  });
+}

@@ -1,4 +1,4 @@
-/** The row of signs under an opened picture, and the "…" menu that has the rest in words. */
+/** The row of signs above an opened picture, and the "…" menu that has the rest in words. */
 import { PICTURES } from "@cadenza/strings";
 import { h } from "../dom.ts";
 import { icon } from "./media-icons.ts";
@@ -21,6 +21,8 @@ export class ActionBar {
   readonly el: HTMLElement;
   private readonly doc: Document;
   private readonly more: HTMLButtonElement;
+  readonly details: HTMLElement;
+  private readonly choices: HTMLElement;
   private readonly menu: HTMLElement;
   private readonly buttons = new Map<Act, HTMLButtonElement>();
   private readonly items = new Map<Act, HTMLButtonElement>();
@@ -29,7 +31,7 @@ export class ActionBar {
   constructor(doc: Document, run: Record<Act, () => void>) {
     this.doc = doc;
     this.more = this.sign("more", () => this.toggle());
-    for (const [k, v] of Object.entries({ "aria-haspopup": "menu", "aria-expanded": "false" })) this.more.setAttribute(k, v);
+    this.more.setAttribute("aria-expanded", "false");
     name(this.more, PICTURES.more);
     for (const act of ROW) this.buttons.set(act, this.sign(act, run[act]));
     for (const act of MENU) {
@@ -41,12 +43,14 @@ export class ActionBar {
       });
       this.items.set(act, item);
     }
-    this.menu = h(doc, "div", { class: "cz-over-menu", attrs: { role: "menu", "aria-label": PICTURES.more } }, ...this.items.values());
+    this.choices = h(doc, "div", { attrs: { role: "menu", "aria-label": PICTURES.more } }, ...this.items.values());
+    this.details = h(doc, "div", { class: "cz-over-details", attrs: { tabindex: "-1" } });
+    this.menu = h(doc, "div", { class: "cz-over-menu" }, this.choices, this.details);
     this.menu.hidden = true;
     this.el = h(doc, "div", { class: "cz-over-acts" }, ...this.buttons.values(), this.more, this.menu);
   }
 
-  /** A button that shows its name above it on hover, until it is pressed: what the press did is said there. */
+  /** A button that shows its name below it on hover, until it is pressed: what the press did is said there. */
   private sign(what: Act | "more", press: () => void): HTMLButtonElement {
     const hint = h(this.doc, "span", { class: "cz-over-hint", attrs: { "aria-hidden": "true" } });
     const b = h(this.doc, "button", { attrs: { type: "button" } }, icon(this.doc, what), hint);
@@ -80,16 +84,12 @@ export class ActionBar {
   fit(): void {
     const { activeElement } = this.doc;
     const row = ROW.filter((act) => this.shown.has(act));
-    this.more.hidden = false;
     const wide = this.more.offsetWidth;
-    const room = wide ? Math.floor((this.el.clientWidth - 16) / wide) : Infinity;
-    const extra = [...this.shown].some((act) => !ROW.includes(act));
-    const over = row.length + (extra ? 1 : 0) > room ? row.length + 1 - room : 0;
-    const left = row.slice(0, over);
+    const room = wide ? Math.max(1, Math.floor(this.el.clientWidth / wide)) : Infinity;
+    const left = row.slice(0, Math.max(0, row.length + 1 - room));
     for (const [act, b] of this.buttons) b.hidden = !row.includes(act) || left.includes(act);
     for (const [act, item] of this.items) item.hidden = !this.shown.has(act) || (row.includes(act) && !left.includes(act));
-    this.more.hidden = !extra && !left.length;
-    if (this.more.hidden) this.close(false);
+    this.choices.hidden = !left.length && !this.shown.has("background");
     if (activeElement instanceof HTMLElement && activeElement.hidden && this.el.contains(activeElement)) this.more.focus();
   }
 
@@ -103,7 +103,8 @@ export class ActionBar {
     if (this.open) return this.close(true);
     this.menu.hidden = false;
     this.more.setAttribute("aria-expanded", "true");
-    (this.stops()[0] ?? this.more).focus({ preventScroll: true });
+    this.menu.scrollTop = 0;
+    (this.stops()[0] ?? this.details).focus({ preventScroll: true });
   }
 
   close(focus: boolean): void {
@@ -123,7 +124,13 @@ export class ActionBar {
       this.close(true);
       return true;
     }
-    const stops = this.stops();
+    const stops: HTMLElement[] = this.stops();
+    if (this.doc.activeElement === this.details) {
+      if (key !== "ArrowUp" || this.menu.scrollTop > 0 || !stops.length) return false;
+      stops.at(-1)?.focus();
+      return true;
+    }
+    if (this.menu.scrollHeight > this.menu.clientHeight) stops.push(this.details);
     const at = stops.indexOf(this.doc.activeElement as HTMLButtonElement);
     const to = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[key];
     if (to === undefined) return false;

@@ -107,6 +107,38 @@ const keptNotes = () =>
     .join();
 
 describe("someone else signs in on this browser", () => {
+  it("uses only the current account's role in More", async () => {
+    let owner = true;
+    const { at, expire } = start({
+      "GET /api/v1/me": () => ({ body: owner ? { owner_id: "ana", role: "owner" } : { owner_id: "ben", role: "member" } }),
+    });
+    const more = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "More" }));
+      await screen.findByRole("menu");
+    };
+    await more();
+    expect(await screen.findByText("Admin")).toBeTruthy();
+    await expire();
+    at.next = "ben";
+    owner = false;
+    await signIn();
+    await more();
+    expect(screen.queryByText("Admin")).toBeNull();
+  });
+
+  it("removes held and queued messages as soon as the session ends", async () => {
+    const { services, expire } = start();
+    await screen.findByText(/Nothing here yet/);
+    const { toaster } = services;
+    act(() => {
+      toaster.show("Removed", () => undefined);
+      toaster.hold(true);
+      toaster.news("Waiting");
+    });
+    await expire();
+    expect(toaster.getState()).toBeNull();
+  });
+
   it("does not show them what the last person opened", async () => {
     localStorage.setItem(RECENT_KEY, serializeRecent([opened("Ana's salary review")]));
     const { at, expire, services } = start();
@@ -499,14 +531,14 @@ describe("another tab", () => {
     const reload = vi.spyOn(location, "reload").mockImplementation(() => undefined);
     const { f } = start();
     const page = await screen.findByText(/Nothing here yet/);
-    // The app as it opens, then its menu and the passkey note, which load after the first screen and ask once each.
+    // The app as it opens, then the passkey note. The closed menu does not ask.
     const asked = () => f.of("GET", "/api/v1/me").length;
-    await waitFor(() => expect(asked()).toBe(3));
+    await waitFor(() => expect(asked()).toBe(2));
     await tell("cadenza.signedIn", null, "1");
     // What follows other tabs has its own file: it has heard of it by now.
     await act(() => import("./signedOut.ts").then(() => new Promise((ok) => setTimeout(ok))));
     expect(screen.getByText(/Nothing here yet/)).toBe(page);
-    expect(asked()).toBe(3);
+    expect(asked()).toBe(2);
     expect(reload).not.toHaveBeenCalled();
   });
 

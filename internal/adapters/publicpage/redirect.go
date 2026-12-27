@@ -13,7 +13,7 @@ import (
 func (p *Pages) redirect(w http.ResponseWriter, target string) {
 	u, ok := p.allowed(target)
 	if !ok {
-		p.d.Log.Error("public page file: refused a redirect", "host", hostOf(target))
+		p.logger(w).Error("public page file: refused a redirect", "host", hostOf(target))
 		http.Error(w, "something went wrong", http.StatusInternalServerError)
 		return
 	}

@@ -58,8 +58,8 @@ func (s *Service) address(ctx context.Context, c *Copy) (string, error) {
 	token, err := s.d.Sealer.Open(c.Door.Sealed, c.ID)
 	if err != nil {
 		// The key is another one, as after an import into another server.
-		s.log.Error("the link of a copy can't be read", "copy", c.ID, "error", err)
-		return "", kernel.Conflict("this server can't show the link of this copy any more; it still works").WithFix("give the copy a new address")
+		s.log.ErrorContext(ctx, "the link of a copy can't be read", "copy", c.ID, "error", err)
+		return "", kernel.Conflict("this server can't show the link of this copy any more; it still works").WithFix("reset the copy link")
 	}
 	return s.base(ctx) + "/s/" + token, nil
 }

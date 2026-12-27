@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -175,6 +176,7 @@ func (s *Service) IncomingHandle(ctx context.Context, k *sharingdomain.HostKey) 
 // in away, who blocked them, they know the handle from then and no newer one.
 type viewer struct {
 	profiles map[kernel.OwnerID]sharingdomain.Profile
+	rendered map[kernel.OwnerID]Person
 	server   string
 	now      time.Time
 	contacts []sharingdomain.Profile
@@ -185,22 +187,37 @@ type viewer struct {
 // load reads the profiles for a list together. Render only the people the
 // viewer may see, and keep the result local to this request.
 func (v *viewer) load(ctx context.Context, r Repo, ids []kernel.OwnerID) error {
-	profiles, err := r.Profiles(ctx, ids)
+	if v.profiles == nil {
+		v.profiles = make(map[kernel.OwnerID]sharingdomain.Profile, len(v.contacts))
+		for _, p := range v.contacts {
+			v.profiles[p.Owner] = p
+		}
+		v.rendered = make(map[kernel.OwnerID]Person)
+	}
+	missing := slices.DeleteFunc(ids, func(id kernel.OwnerID) bool { _, loaded := v.profiles[id]; return loaded })
+	if len(missing) == 0 {
+		return nil
+	}
+	profiles, err := r.Profiles(ctx, missing)
 	if err != nil {
 		return err
 	}
-	v.profiles = profiles
+	maps.Copy(v.profiles, profiles)
 	return nil
 }
 
 func (v *viewer) lookup(ctx context.Context, r Repo, id kernel.OwnerID) (Person, error) {
-	p, ok := v.profiles[id]
-	if !ok {
-		var err error
-		p, err = r.GetProfile(ctx, id)
-		if err != nil {
-			return Person{}, err
-		}
+	if who, ok := v.rendered[id]; ok {
+		return who, nil
+	}
+	if p, ok := v.profiles[id]; ok {
+		who := v.person(p)
+		v.rendered[id] = who
+		return who, nil
+	}
+	p, err := r.GetProfile(ctx, id)
+	if err != nil {
+		return Person{}, err
 	}
 	return v.person(p), nil
 }

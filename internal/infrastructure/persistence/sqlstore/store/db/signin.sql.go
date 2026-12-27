@@ -40,17 +40,6 @@ func (q *Queries) AppendSecurityLog(ctx context.Context, arg AppendSecurityLogPa
 	return err
 }
 
-const countOldRecoveryCodes = `-- name: CountOldRecoveryCodes :one
-SELECT COUNT(*) FROM recovery_codes WHERE owner_id = ?1 AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
-`
-
-func (q *Queries) CountOldRecoveryCodes(ctx context.Context, ownerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countOldRecoveryCodes, ownerID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createPasskey = `-- name: CreatePasskey :exec
 INSERT INTO passkeys (id, owner_id, name, public_key, sign_count, aaguid, transports, backup_eligible, backup_state, created_at, last_used_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
@@ -349,6 +338,66 @@ func (q *Queries) ListSecurityLog(ctx context.Context, arg ListSecurityLogParams
 			&i.Device,
 			&i.Location,
 			&i.Detail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const passkeySettings = `-- name: PasskeySettings :many
+SELECT codes.remaining, p.id, p.owner_id, p.name, p.public_key, p.sign_count, p.aaguid, p.transports, p.backup_eligible, p.backup_state, p.created_at, p.last_used_at FROM (
+  SELECT COUNT(*) AS remaining FROM recovery_codes
+  WHERE recovery_codes.owner_id = ?1 AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
+) codes LEFT JOIN passkeys p ON p.owner_id = ?1
+ORDER BY p.created_at
+`
+
+type PasskeySettingsRow struct {
+	Remaining      int64
+	ID             sql.NullString
+	OwnerID        sql.NullString
+	Name           sql.NullString
+	PublicKey      sql.NullString
+	SignCount      sql.NullInt64
+	Aaguid         sql.NullString
+	Transports     sql.NullString
+	BackupEligible sql.NullBool
+	BackupState    sql.NullBool
+	CreatedAt      sql.NullInt64
+	LastUsedAt     sql.NullInt64
+}
+
+// Keep the reminder even if the account has no passkeys.
+func (q *Queries) PasskeySettings(ctx context.Context, ownerID string) ([]PasskeySettingsRow, error) {
+	rows, err := q.db.QueryContext(ctx, passkeySettings, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PasskeySettingsRow{}
+	for rows.Next() {
+		var i PasskeySettingsRow
+		if err := rows.Scan(
+			&i.Remaining,
+			&i.ID,
+			&i.OwnerID,
+			&i.Name,
+			&i.PublicKey,
+			&i.SignCount,
+			&i.Aaguid,
+			&i.Transports,
+			&i.BackupEligible,
+			&i.BackupState,
+			&i.CreatedAt,
+			&i.LastUsedAt,
 		); err != nil {
 			return nil, err
 		}

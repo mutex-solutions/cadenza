@@ -43,12 +43,16 @@ beforeEach(() => {
 });
 afterEach(() => unsent.forget("src1"));
 
-const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const button = (name: string | RegExp) => {
+  const sheet = screen.queryByTestId("answer-sheet");
+  return (sheet ? within(sheet) : screen).getByRole("button", { name });
+};
 const off = (id: string) => screen.getByTestId(id).props.accessibilityState.disabled as boolean;
 async function attach(from: "Take a photo or video" | "Photos and videos" | "Files", ...files: Picked[]) {
   if (from === "Files") jest.mocked(pickFiles).mockResolvedValueOnce(files);
   else jest.mocked(pickToAttach).mockResolvedValueOnce(files);
-  await fireEvent.press(button("Attach"));
+  if (from === "Files") return fireEvent.press(button(/^Attach files/));
+  await fireEvent.press(button("Photos and videos"));
   await fireEvent.press(screen.getByRole("menuitem", { name: from }));
 }
 const asking = (...ids: string[]) =>
@@ -62,9 +66,38 @@ async function answering(handlers = {}, features?: string[]) {
 }
 
 describe("files with an answer", () => {
+  it("opens the library from the card without picking a document", async () => {
+    await openArtifact(asking("a"));
+    jest.mocked(pickToAttach).mockResolvedValueOnce([photo]);
+    await fireEvent.press(button("Photos and videos"));
+    await fireEvent(screen.getByTestId("answer-sheet-root").parent!, "show");
+    expect(pickToAttach).toHaveBeenCalledWith("library");
+    expect(pickFiles).not.toHaveBeenCalled();
+    expect(await screen.findByText("4 B · ready")).toBeTruthy();
+  });
+
+  it("opens Files from the card and counts only this answer's files after reopening", async () => {
+    await openArtifact(asking("a", "b"));
+    jest.mocked(pickFiles).mockResolvedValueOnce([a("one.pdf"), a("two.pdf")]);
+    await fireEvent.press(button("Attach files"));
+    await fireEvent(screen.getByTestId("answer-sheet-root").parent!, "show");
+    expect(pickFiles).toHaveBeenCalledTimes(1);
+    expect(await screen.findAllByText("4 B · ready")).toHaveLength(2);
+    expect(unsent.read("src1", "b").files).toBeUndefined();
+    await fireEvent.press(within(screen.getByTestId("answer-sheet")).getByRole("button", { name: "Close" }));
+    expect(button("Attach files, 2 attached")).toHaveTextContent("2");
+    await fireEvent.press(screen.getByTestId("ask-note"));
+    await attach("Files");
+    expect(button("Attach files, 2 attached")).toBeTruthy();
+    await fireEvent.press(button("Remove one.pdf"));
+    expect(button("Attach files, 1 attached")).toHaveTextContent("1");
+    await fireEvent.press(button("Remove two.pdf"));
+    expect(button("Attach files")).toBeTruthy();
+  });
+
   it("come from the camera, the library or Files, and are sent with it", async () => {
     const s = await answering();
-    await fireEvent.press(button("Attach"));
+    await fireEvent.press(button("Photos and videos"));
     expect(screen.getByText("Pictures up to 25 MB, MP4 videos up to 500 MB, other files up to 25 MB.")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(within(screen.getByTestId("attach-sheet")).getByRole("button", { name: "Close" }));
@@ -200,7 +233,7 @@ describe("files with an answer", () => {
     await attach("Files");
     expect(screen.queryByRole("alert")).toBeNull();
     jest.mocked(pickToAttach).mockRejectedValueOnce(new Error("Camera access is off"));
-    await fireEvent.press(button("Attach"));
+    await fireEvent.press(button("Photos and videos"));
     await fireEvent.press(screen.getByRole("menuitem", { name: "Take a photo or video" }));
     expect(await screen.findByText("Camera access is off.")).toBeTruthy();
   });
@@ -425,7 +458,7 @@ it("files go with a request for changes, and none with an approval", async () =>
   const client = fakeClient({ answer: () => ({ reply: "r9" }), version: () => ({ features: [] }) });
   const q = aQuestion({ review: true, choices: undefined });
   await renderInApp(<ReviewCard q={q} agent="codex" onDone={jest.fn()} />, { client });
-  expect(screen.queryByRole("button", { name: "Attach" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Attach files/ })).toBeNull();
   await fireEvent.press(screen.getByTestId("ask-changes"));
   await attach("Photos and videos", photo);
   await screen.findByText("4 B · ready");

@@ -104,7 +104,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   const ssoOnly = !!b?.sso && !!methods?.sso_only;
   if (consenting) return <AppConsent go={go} onCancel={onDone} />;
   const none = !!b && !b.passkey && !b.sso && !b.email && !b.password;
-  // A Local server signs in only its own computer with the password; elsewhere this browser connects by code.
+  // Away from the server, keep code approval first even when the owner allows passwords at home.
   const connectFirst = !!b && local && !here;
   const connect = !!b && (connectFirst || none || (local && !b.passkey && !b.password));
   const emailFirst = !!b?.email && !local && !b.sso && !passkeyUsed;

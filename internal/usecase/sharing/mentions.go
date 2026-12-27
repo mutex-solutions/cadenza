@@ -1,0 +1,259 @@
+package sharing
+
+import (
+	"context"
+	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+const (
+	mentionAsked   = "asked"
+	mentionShared  = "shared"
+	mentionRefused = "refused"
+	maxAsks        = 3
+	agentInvites   = 5
+	mentionLife    = 7 * 24 * time.Hour
+)
+
+type mentionCounts struct {
+	asked, invited int
+	previous       bool
+}
+
+func (w *mentionWork) check(rows []Mention, now time.Time) (mentionCounts, bool) {
+	var counts mentionCounts
+	found := false
+	for _, row := range rows {
+		if row.Person == w.m.Person {
+			found = true
+			if !w.deciding {
+				counts.previous = true
+				return counts, row.Place != w.m.Place
+			}
+			if row.State != mentionAsked {
+				return counts, false
+			}
+			w.m = row
+		}
+		if row.State == mentionAsked {
+			counts.asked++
+		}
+		if row.By.Kind == librarydomain.ActorAgent && row.InvitedAt.After(now.Add(-24*time.Hour)) {
+			counts.invited++
+		}
+	}
+	return counts, found == w.deciding
+}
+
+func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *mentionWork) error {
+	m := &w.m
+	rows, err := r.ListMentions(ctx, m.Owner, m.ArtifactID)
+	if err != nil {
+		return err
+	}
+	now := s.d.Clock.Now()
+	counts, ok := w.check(rows, now)
+	if !ok {
+		if w.deciding {
+			return missingShare()
+		}
+		return nil
+	}
+	if w.deciding && !w.allow {
+		return w.record(ctx, r, rec, mentionRefused, now)
+	}
+	allowed, err := s.mentionAllowed(ctx, r, w)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		if w.deciding {
+			return w.record(ctx, r, rec, mentionRefused, now)
+		}
+		return nil
+	}
+	had, err := personOn(ctx, r, m.ArtifactID, m.Person, now)
+	if err != nil {
+		return err
+	}
+	if had.State == librarydomain.ShareIn {
+		return w.notifyMember(ctx, r, rec, counts.previous, now)
+	}
+	if counts.previous {
+		return nil
+	}
+	// No mention revives an invitation, changes a role or undoes a removal.
+	if had.State != "" {
+		return w.record(ctx, r, rec, mentionRefused, now)
+	}
+	return s.newMention(ctx, r, rec, w, counts, now)
+}
+
+// A fresh message to a member never replaces the first decision.
+func (w *mentionWork) notifyMember(ctx context.Context, r Repo, rec *recorder, previous bool, now time.Time) error {
+	m := w.m
+	if err := rec.add(ctx, m.Person, sharingdomain.EventSharedChanged, m.ArtifactID, library.MentionRef, now); err != nil {
+		return err
+	}
+	if !previous {
+		return w.record(ctx, r, rec, "in", now)
+	}
+	if m.By.Kind == librarydomain.ActorAgent {
+		return r.MarkMentionMember(ctx, w.job.Seq)
+	}
+	return nil
+}
+
+func (s *Service) newMention(ctx context.Context, r Repo, rec *recorder, w *mentionWork, counts mentionCounts, now time.Time) error {
+	m := w.m
+	role, err := w.role(ctx, r)
+	if err != nil {
+		return err
+	}
+	switch role {
+	case mentionAsked:
+		if counts.asked >= maxAsks {
+			available, err := s.makeQuestionRoom(ctx, r, m)
+			if err != nil {
+				return err
+			}
+			if !available {
+				return w.dropped(ctx, r, now)
+			}
+		}
+		return w.record(ctx, r, rec, mentionAsked, now)
+	case librarydomain.RoleView, librarydomain.RoleEdit:
+		if m.By.Kind == librarydomain.ActorAgent && counts.invited >= agentInvites {
+			if w.deciding {
+				return kernel.Conflict("this agent has reached the daily invitation limit for this artifact")
+			}
+			return w.dropped(ctx, r, now)
+		}
+		return s.inviteMention(ctx, r, rec, w, role, now)
+	default:
+		return nil
+	}
+}
+
+func (s *Service) mentionAllowed(ctx context.Context, r Repo, w *mentionWork) (bool, error) {
+	m := w.m
+	if !s.publicMode() || s.suspended(m.Owner) || s.suspended(m.Person) {
+		return false, nil
+	}
+	if down, err := r.ArtifactDown(ctx, m.Owner, m.ArtifactID); err != nil || down {
+		return false, err
+	}
+	if blocked, err := r.IsBlocked(ctx, m.Owner, m.Person); err != nil || blocked {
+		return false, err
+	}
+	if blocked, err := r.IsBlocked(ctx, m.Person, m.Owner); err != nil || blocked {
+		return false, err
+	}
+	p, err := r.GetProfile(ctx, m.Person)
+	w.to.person = p
+	return p.Handle != "" && p.Handle == m.Handle, err
+}
+
+func (w *mentionWork) role(ctx context.Context, r Repo) (string, error) {
+	m := w.m
+	if w.deciding {
+		return librarydomain.RoleView, nil
+	}
+	switch m.By.Kind {
+	case librarydomain.ActorPerson:
+		if m.By.ID == string(m.Owner) {
+			return librarydomain.RoleView, nil
+		}
+		return mentionAsked, nil
+	case librarydomain.ActorAgent:
+		if m.By.ForPerson != m.Owner {
+			return "", nil
+		}
+		known, err := r.AcceptedFromOwner(ctx, m.Owner, m.Person, w.job.NameSeq)
+		if err != nil || !known {
+			return mentionAsked, err
+		}
+		return w.agentRole(ctx, r)
+	default:
+		return "", nil
+	}
+}
+
+// A setting can narrow a pending invitation, never widen it.
+func (w *mentionWork) agentRole(ctx context.Context, r Repo) (string, error) {
+	now, err := r.MentionLevel(ctx, w.m.Owner)
+	if err != nil || now == "off" || w.job.Level == "off" {
+		return mentionAsked, err
+	}
+	if now == librarydomain.RoleEdit && w.job.Level == librarydomain.RoleEdit {
+		return librarydomain.RoleEdit, nil
+	}
+	return librarydomain.RoleView, nil
+}
+
+func (w *mentionWork) record(ctx context.Context, r Repo, rec *recorder, state string, now time.Time) error {
+	m := w.m
+	m.State = state
+	if state != mentionAsked {
+		m.Excerpt = ""
+	}
+	if err := r.StoreMention(ctx, m); err != nil {
+		return err
+	}
+	if state == mentionAsked {
+		return rec.add(ctx, m.Owner, sharingdomain.EventSharingChanged, m.ArtifactID, mentionAskRef+string(m.Person), now)
+	}
+	if w.deciding {
+		return rec.add(ctx, m.Owner, sharingdomain.EventSharingChanged, m.ArtifactID, m.ArtifactID, now)
+	}
+	return nil
+}
+
+func (w *mentionWork) dropped(ctx context.Context, r Repo, now time.Time) error {
+	m := w.m
+	// No target or word in the trace. One line per omitted invitation.
+	return library.WriteTrace(ctx, r, library.TraceLine{Owner: m.Owner, ArtifactID: m.ArtifactID, By: m.By, Action: librarydomain.TraceMentionDropped, At: now})
+}
+
+func (s *Service) inviteMention(ctx context.Context, r Repo, rec *recorder, w *mentionWork, role string, now time.Time) error {
+	m := w.m
+	from, err := r.GetProfile(ctx, m.Owner)
+	if err != nil {
+		return err
+	}
+	if from.Handle == "" {
+		if w.deciding {
+			return kernel.Conflict("choose your @name before sharing")
+		}
+		return nil
+	}
+	g := giving{owner: m.Owner, artifactID: m.ArtifactID, to: w.to, role: role, now: now, ends: now.Add(sharingdomain.InviteTTL)}
+	if err := s.room(ctx, r, g); err != nil {
+		if !w.deciding && (kernel.Is(err, kernel.KindInvalid) || kernel.Is(err, kernel.KindForbidden)) {
+			return w.dropped(ctx, r, now)
+		}
+		return err
+	}
+	line := g.line(librarydomain.TraceMentionShared).About(librarydomain.SubjectPerson, string(m.Person))
+	line.By = m.By
+	if err := s.gave(ctx, r, rec, g, line); err != nil {
+		return err
+	}
+	row := g.row(CameByHandle)
+	shown, err := s.ask(ctx, r, rec, &row, SharePerson{}, g)
+	if err != nil {
+		return err
+	}
+	if shown {
+		w.sent.mail, err = s.givenMail(ctx, r, from, g, "")
+		if err != nil {
+			return err
+		}
+	}
+	w.m.InvitedAt = now
+	return w.record(ctx, r, rec, mentionShared, now)
+}

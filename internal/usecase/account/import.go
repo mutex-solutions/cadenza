@@ -48,22 +48,12 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	if err != nil {
 		return ImportOutput{}, err
 	}
-	// Hold the dropper's file locks until the rows are committed (or the
-	// import failed), so a concurrent import or sweep cannot delete the bytes
-	// between writing them and recording their holder.
-	unlock := s.d.Sweeper.LockFiles(blobHashes(blobs))
-	written, putErr := s.putFiles(ctx, blobs)
-	var rowsErr error
-	if putErr == nil {
-		rowsErr = s.d.Archive.ImportRows(ctx, owner, tables)
-	}
-	unlock()
-	if err := errors.Join(putErr, rowsErr); err != nil {
+	if written, err := s.storeImport(ctx, owner, tables, blobs); err != nil {
 		return ImportOutput{}, errors.Join(err, s.dropBlobs(ctx, written))
 	}
 	if handle := exportedHandle(ra, size); handle != "" && s.onHandle != nil {
 		if err := s.onHandle(ctx, owner, handle); err != nil {
-			s.d.Log.Warn("offering an imported handle failed", "error", err) // everything else is in
+			s.d.Log.WarnContext(ctx, "offering an imported handle failed", "error", err) // everything else is in
 		}
 	}
 	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files")), Missing: missing}, nil
@@ -101,7 +91,7 @@ func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.R
 	if err := s.renderImported(ctx, tables); err != nil {
 		return nil, nil, 0, err
 	}
-	if err := s.checkImportQuota(ctx, owner, tables); err != nil {
+	if err := s.checkImportQuota(ctx, s.d.Store, owner, tables); err != nil {
 		return nil, nil, 0, err
 	}
 	return tables, blobs, missing, nil
@@ -473,25 +463,22 @@ func rowsOf(tables []Table, name string) []Row {
 	return nil
 }
 
-// checkImportQuota refuses an import that takes the account over its limits.
-func (s *Service) checkImportQuota(ctx context.Context, owner kernel.OwnerID, tables []Table) error {
-	var bytes int64
-	for _, t := range tables {
-		if t.Name != "files" {
-			continue
+// Check before writing files and again under the account lock when adding rows.
+func (s *Service) checkImportQuota(ctx context.Context, r Repo, owner kernel.OwnerID, tables []Table) error {
+	add := Usage{Artifacts: int64(len(rowsOf(tables, "threads")))}
+	for _, draft := range rowsOf(tables, "drafts") {
+		if id, _ := draft["artifact_id"].(string); id == "" {
+			add.Artifacts++
 		}
-		for _, r := range t.Rows {
-			if n, ok := r["size"].(json.Number); ok {
-				v, err := n.Int64()
-				if err != nil {
-					return kernel.Invalid("the export is damaged: files size %v", n)
-				}
-				bytes += v
+	}
+	for _, file := range rowsOf(tables, "files") {
+		if n, ok := file["size"].(json.Number); ok {
+			v, err := n.Int64()
+			if err != nil {
+				return kernel.Invalid("the export is damaged: files size %v", n)
 			}
+			add.Bytes += v
 		}
 	}
-	if err := s.AllowBytes(ctx, owner, bytes); err != nil {
-		return err
-	}
-	return s.allowArtifacts(ctx, owner, int64(len(rowsOf(tables, "threads"))))
+	return s.allowUsage(ctx, r, owner, add)
 }

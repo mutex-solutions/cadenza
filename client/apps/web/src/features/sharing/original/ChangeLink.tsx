@@ -26,7 +26,7 @@ export function ChangeLink({ link, onPut, onClose }: { link: ShareLink; onPut: (
     onClose();
   });
   return (
-    <Dialog className="share-dlg" title={S.shareOriginal.changeTitle} onClose={onClose}>
+    <Dialog className="share-dlg" title={S.shareOriginal.access} onClose={onClose}>
       <UntilField days={days} endNow={endLine(was.ends_at)} onChange={setDays} />
       <LinkNameField value={name} onChange={setName} />
       <ErrorText error={done.error} />

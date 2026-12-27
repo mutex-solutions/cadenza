@@ -83,8 +83,9 @@ export function QuestionCard(props: {
         onChangeText={setText}
         style={styles.input}
       />
-      <AttachRow attached={attached} off={busy} needsWords={!enough} said={error} />
-      <ArtifactsRow words={words} off={busy} onChange={(artifacts) => write({ artifacts })} />
+      <AttachRow attached={attached} off={busy} needsWords={!enough} said={error}>
+        <ArtifactsRow words={words} off={busy} onChange={(artifacts) => write({ artifacts })} />
+      </AttachRow>
       <RecipientLine {...to.line} />
       {error ? <Message kind="error">{error}</Message> : null}
       {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}

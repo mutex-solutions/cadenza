@@ -2,9 +2,7 @@ package cli
 
 import (
 	"context"
-	"math"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -145,17 +143,13 @@ func (o *cliOpener) List(ctx context.Context) (spec.ArtifactList, error) {
 }
 
 func (o *cliOpener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
-	var out struct {
-		spec.ArtifactContent
-		CanEdit *bool `json:"can_edit"` // in place of the content's own
-	}
+	var out artifactRead
 	q := url.Values{"originals": {"true"}}
 	if o.before != "" {
 		q.Set("decisions_before", o.before)
 	}
 	err := o.call(ctx, "artifact", map[string]string{"id": id}, q, nil, &out)
-	o.canEdit = out.CanEdit
-	out.ArtifactContent.CanEdit = out.CanEdit != nil && *out.CanEdit
+	o.canEdit = out.canEdit
 	return out.ArtifactContent, err
 }
 
@@ -173,10 +167,8 @@ func (o *cliOpener) RequestState(ctx context.Context, id string, d time.Duration
 	}
 	retry := pollRetry{delay: waitRetryInitial}
 	for {
-		hold := min(serverWait, max(time.Until(deadline), 0))
-		q := url.Values{"timeout": {strconv.Itoa(int(math.Ceil(hold.Seconds())))}}
 		var out spec.OpenRequestOutput
-		if err := o.c.poll(ctx, "access-request-wait", id, q, &out, &out.Status); err != nil {
+		if err := o.c.poll(ctx, "access-request-wait", id, pollWindow{deadline, true, retry.deleted}, &out, &out.Status); err != nil {
 			if rerr := retry.fail(ctx, o.c.a, "open wait poll", err, deadline, true); rerr != nil {
 				return out, rerr
 			}
@@ -228,7 +220,7 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}
-	latest := latestPosts(ct.Posts)
+	latest := ct.Posts
 	if !html {
 		if err := mcptools.OmitHTML(latest); err != nil {
 			return out, err
@@ -276,20 +268,4 @@ func (c *client) openedFile(ctx context.Context, artifact spec.ArtifactEntry, ha
 		params["id"] = artifact.ID
 	}
 	return u, c.call(ctx, route, params, nil, nil, &u)
-}
-
-// latestPosts are the latest version, and the last post when it is only a
-// question asked after it; just the question when there is no version yet.
-func latestPosts(posts []spec.PostView) []spec.PostView {
-	last := posts[len(posts)-1:]
-	for i := len(posts) - 1; i >= 0; i-- {
-		if posts[i].QuestionOnly {
-			continue
-		}
-		if i == len(posts)-1 {
-			break
-		}
-		return []spec.PostView{posts[i], last[0]}
-	}
-	return last
 }

@@ -44,7 +44,7 @@ type Thread struct {
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
 		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: permissiondomain.AuthorAgent,
-		Kind: librarydomain.KindPost, Title: title, Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
+		Kind: librarydomain.KindPost, Title: kernel.CleanTitle(title), Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
 

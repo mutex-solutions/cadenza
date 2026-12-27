@@ -8,7 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Another role, a removal with a new address and an invitation taken back,
+// Another role, removal with a link reset and an invitation taken back,
 // over the API.
 func TestChangingAPersonOverTheAPI(t *testing.T) {
 	h := newHarness(t)

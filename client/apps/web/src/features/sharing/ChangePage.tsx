@@ -66,9 +66,9 @@ function ChangeDialog({
         </p>
       ) : (
         <div className="fld">
-          <span className="fld-l">When it ends</span>
+          <span className="fld-l">Expires</span>
           <Segmented
-            label="When it ends"
+            label="Expires"
             options={ENDS}
             value={f.days === undefined ? "" : String(f.days)}
             disabled={!canSet}
@@ -78,8 +78,8 @@ function ChangeDialog({
             {f.days === undefined
               ? `${endNow}. After its end nobody can open it.`
               : f.days
-                ? "Counted from now, then nobody can open it."
-                : "It stays open until you switch it off."}
+                ? "Counted from now."
+                : "Open until you turn it off."}
           </p>
         </div>
       )}

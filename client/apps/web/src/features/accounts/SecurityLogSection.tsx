@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
 import type { AdminAction } from "@cadenza/app-transport/api";
 import { ErrorText } from "@cadenza/ui-web";
+import { linkReference } from "./InviteReceipt.tsx";
 import { SecurityEntries } from "../signin/index.ts";
 import { useServices } from "../../app/services.tsx";
 
@@ -13,6 +14,8 @@ const ACTIONS: Record<string, string> = {
   delete: "Deleted an account",
   "delete-self": "Deleted their own account",
   quota: "Changed a quota",
+  "invite-link": "Made an invite link",
+  "invite-link-end": "Ended an invite link",
   invite: "Invited someone",
   "invite-revoke": "Revoked an invite",
   "handle-remove": "Took a @name away",
@@ -30,6 +33,11 @@ function actionText(action: string): string {
   if (known) return known;
   const words = action.replace(/[._-]+/g, " ").trim();
   return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function actionDetails({ actor, action, target, detail }: AdminAction) {
+  if (target && (action === "invite-link" || action === "invite-link-end")) return `${actor} → Link ${linkReference(target)}`;
+  return actor + (target ? ` → ${target}` : "") + (detail ? ` · ${detail}` : "");
 }
 
 /** Admin → Security log: what admins did on this server, newest first. */
@@ -62,11 +70,7 @@ export function SecurityLogSection() {
               <li key={`${it.at}-${n}`} className="set-cell">
                 <span className="set-tx">
                   <span className="set-wrap">{actionText(it.action)}</span>
-                  <small>
-                    {it.actor}
-                    {it.target ? ` → ${it.target}` : ""}
-                    {it.detail ? ` · ${it.detail}` : ""}
-                  </small>
+                  <small>{actionDetails(it)}</small>
                 </span>
                 <time className="adm-log-when" dateTime={new Date(it.at).toISOString()}>
                   {timeAgo(it.at)}

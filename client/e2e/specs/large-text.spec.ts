@@ -306,7 +306,7 @@ peopleTest("Shared with you and a share request fit at 200 % text", async ({ app
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
   await app.gotoLibrary();
-  await expect(app.button("Accept this time")).toBeVisible();
+  await expect(app.button("Accept once")).toBeVisible();
   await doubleText(page);
   expect.soft(await cut(page)).toEqual([]);
 });
@@ -551,7 +551,10 @@ test("the question bar keeps its arrows beside the count at 200 % text, and scro
   await expect(bar).toBeVisible();
   // What the buttons do is said once, not under every question.
   await expect(page.getByRole("button", { name: "Skip" })).toHaveCount(2);
-  await expect.soft(page.getByText(/^Add to queue keeps your answer/)).toHaveCount(1);
+  const hint = page.locator("p.cz-hint").filter({ hasText: "Skip" });
+  await expect(hint).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  expect.soft(await hint.evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)))).toBe(1);
   const bottom = () => bar.evaluate((el) => el.getBoundingClientRect().bottom);
   const toEnd = () => page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await toEnd();

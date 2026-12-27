@@ -321,24 +321,24 @@ it("says before sending when the list is over what is left, without saying who h
   const { list } = setup("a@x.com, b@x.com, @bao");
   list.type("c@x.com");
   expect(limitLine(list, "", { copies: 4, invites: 3 })).toBe("");
-  expect(limitLine(list, "", { copies: 3, invites: 9 })).toBe("Only 3 can go out this hour. The rest stay here.");
-  expect(limitLine(list, "", { copies: 0, invites: 9 })).toBe("No more can go out this hour.");
-  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe("2 sends to an email address left today. Use @names for the rest.");
-  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("No sends to an email address left today. Use @names for the rest.");
+  expect(limitLine(list, "", { copies: 3, invites: 9 })).toBe("You can send 3 more this hour. The rest stay here.");
+  expect(limitLine(list, "", { copies: 0, invites: 9 })).toBe("Hourly limit reached. Try again later.");
+  expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe("2 email invitations left today. Use @names for the rest.");
+  expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("No email invitations left today. Use @names for the rest.");
   expect(limitLine(new PeopleList(readRecipient), "", { copies: 0, invites: 0 })).toBe("");
 });
 
-it("goes by the usual limits for another server, and for one that doesn't say", () => {
+it("does not guess limits for another server or one that does not say", () => {
   const { list } = setup(Array.from({ length: 21 }, (_, i) => `p${i}@x.com`).join(", "));
-  const usual = "20 sends to an email address left today. Use @names for the rest.";
-  expect(limitLine(list, "h1", { copies: 1, invites: 1 })).toBe(usual);
-  expect(limitLine(list, "", undefined)).toBe(usual);
+  expect(limitLine(list, "", { copies: 60, invites: 20 })).toBe("20 email invitations left today. Use @names for the rest.");
+  expect(limitLine(list, "h1", { copies: 1, invites: 1 })).toBe("");
+  expect(limitLine(list, "", undefined)).toBe("");
 });
 
 it("counts the addresses of the next press, also when several are still typed", () => {
   const { list } = setup(Array.from({ length: 62 }, (_, i) => `p${i}@x.com`).join(", "));
   for (const b of list.ready()) list.done(b.id);
-  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe("1 send to an email address left today. Use @names for the rest.");
+  expect(limitLine(list, "", { copies: 5, invites: 1 })).toBe("1 email invitation left today. Use @names for the rest.");
   expect(limitLine(list, "", { copies: 5, invites: 2 })).toBe("");
 });
 
@@ -435,7 +435,13 @@ it("tells each person about a page with one call, keeps who failed, and says whe
   ]);
   expect(done).toEqual({ sent: ["mai@example.com"], failed: ["@bao"], noMail: true });
   expect(list.getState().boxes.map((b) => b.name)).toEqual(["@bao"]);
-  expect(copiesSentLine({ sent: ["@bao"], failed: [], noMail: true })).toBe("Sent to @bao. No email went out: this server sends none");
+  expect(copiesSentLine({ sent: ["@bao"], failed: [], noMail: true })).toBe("Sent to @bao. No email sent: this server doesn't send email");
+});
+
+it("counts links separately from people, even before anyone accepts", () => {
+  const link = { audience: "link", version: 1 };
+  expect(copiesSentCount([link])).toBe("1 link");
+  expect(copiesSentCount([link, link, { to: "@mai", version: 2 }])).toBe("To @mai · version 2 · 2 links");
 });
 
 it("says who has a copy, or how many people", () => {
@@ -463,7 +469,7 @@ it("says that no email went out when the server that holds the copies sends none
     hostId: "",
     line: nameless(),
   });
-  expect(copiesSentLine(done!)).toBe("Sent to @lan. No email went out: this server sends none");
+  expect(copiesSentLine(done!)).toBe("Sent to @lan. No email sent: this server doesn't send email");
 });
 
 it("makes the page only when somebody can be told, and tells those who were in the field at the press", async () => {

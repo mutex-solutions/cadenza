@@ -28,16 +28,18 @@ interface Sections {
 
 /** The headings and rows to show; `also` names groups that show with no rows. */
 export function useSections(state: LibraryState, also = "", currentId?: string): Sections {
-  const { items, groupBy, counts, filters, starred, view, brought } = state;
+  const { items, groupBy, counts, filters, searched, starred, view, brought } = state;
   // One source alone is a filter too.
   const oneSource = useSources().only !== null;
   return useMemo(() => {
-    const boxes = hasBoxes(filters, groupBy) && !oneSource;
-    const known = isFiltered(filters) ? items : [...items, ...view.waiting, ...starred, ...(view.open ? [view.open] : [])];
+    // Keep the current rows in their groups until the search results replace them.
+    const answered = { ...filters, q: searched };
+    const boxes = hasBoxes(answered, groupBy) && !oneSource;
+    const known = isFiltered(answered) ? items : [...items, ...view.waiting, ...starred, ...(view.open ? [view.open] : [])];
     const always = [...new Set([currentId, brought])].flatMap((id) => known.find((i) => i.id === id) ?? []);
     const sections = buildSections(items, groupBy, {
       counts,
-      searching: filters.q.trim() !== "",
+      searching: searched.trim() !== "",
       also: also ? also.split("\n") : [],
       beyond: starred,
       view,
@@ -45,7 +47,7 @@ export function useSections(state: LibraryState, also = "", currentId?: string):
       always,
     });
     return { sections, rows: rowOrder(sections), limited: boxes, always };
-  }, [items, groupBy, counts, filters, starred, view, brought, also, oneSource, currentId]);
+  }, [items, groupBy, counts, filters, searched, starred, view, brought, also, oneSource, currentId]);
 }
 
 /** A CLI's name for filter tags, from the counts the server sent. */

@@ -16,7 +16,7 @@ export function ChangeChoices({
 }) {
   const [c, setC] = useState(choices);
   return (
-    <Dialog className="share-dlg" title={S.shareOriginal.changeTitle} onClose={onClose}>
+    <Dialog className="share-dlg" title={S.shareOriginal.access} onClose={onClose}>
       <ShareFields value={c} onChange={setC} />
       <div className="dlg-actions">
         <Button

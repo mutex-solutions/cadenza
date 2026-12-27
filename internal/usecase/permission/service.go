@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -42,6 +43,8 @@ func (s *Service) Policy(ctx context.Context, v permissiondomain.Viewer, artifac
 }
 
 func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error) {
+	ctx, endSpan := tracework.Start(ctx, "permission.policy")
+	defer endSpan()
 	d, err := r.PolicyFor(ctx, v, artifactID)
 	if err != nil {
 		return nil, err

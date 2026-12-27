@@ -22,6 +22,7 @@ import { AddMenu } from "../artifact/AddMenu.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
 // The notice after an update is rare: it loads after the first screen, not with it.
+const AccountUsage = lazy(() => import("../../app/AccountUsage.tsx"), byItself());
 const AgentPublishNotice = lazy(
   () => import("../sharing/AgentPublishNotice.tsx").then((m) => ({ default: m.AgentPublishNotice })),
   byItself(),
@@ -67,6 +68,7 @@ export default function LibraryPage() {
         </div>
         <AddressHint q={state.filters.q} />
         <FilterLine state={state} compact={false} />
+        <Suspense fallback={null}>{later && <AccountUsage brief refresh={state.counts?.total ?? state.items.length} />}</Suspense>
         {recent.showing ? (
           <RecentList compact={false} q={state.filters.q} />
         ) : (

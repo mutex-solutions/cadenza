@@ -4,14 +4,27 @@ Cadenza's server is measured on every pull request and every night, so a
 change that makes it slower is caught before it ships. The code
 lives in `internal/bench` and runs through `cmd/cadenza-bench`.
 
+For a call tree of ten real requests, see [Trace a server request](tracing.md).
+
 ## What is measured
 
 - **Latency of every action** at p50, p95 and p99: the owner's library (the whole list, and the paged API: first page with counts, scrolling, the filter line and search, [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/)) and
   artifacts, posting, asking, answering, waiting, replies, the live stream,
-  file links, pairing, keys and sign-in. Each action is called 200 times (1,000
-  in the full tier) over real HTTP against the real server running in the
+  file links, pairing, keys, sign-in, settings and sharing. Most actions run
+  200 times (1,000 in the full tier) over HTTP against the real server in the
   same process, while twenty agents and an owner on two devices keep up the
-  expected background load.
+  expected background load. The client reads through the last byte, but
+  does not keep successful responses it will not use. `first-share` takes 100
+  samples across seven owners with 30 versions each. Profile calls and
+  warmups also count toward each account's limit of 20 per minute.
+- **Prepared calls**: `send-answers` sends two fresh answers together. At
+  most 120 pairs wait at once. `post-answers` reads a post with both answers
+  ready. `access-request-wait` reads the owner's decision, not the time the
+  owner took to decide. The measured inbox has one pending reply in a fresh
+  session at both library sizes. `files` refreshes a reply's download link.
+  `withdraw`, `reply-take-back` and `session-end` each get a fresh question,
+  note or session per call. These setups run outside the timed calls, and
+  none of these one-use actions runs as background traffic.
 - **Cost per call**: SQL statements, bytes allocated and CPU time, measured
   by calling the server's handler directly with nothing else running.
 - **Queries that grow with the library**: every action is profiled on a
@@ -44,7 +57,13 @@ arrived twice (to a handle and to an email) and shows once. It is built
 through the real services (never raw SQL) from a fixed seed and cached under
 `~/.cache/cadenza-build/bench`, keyed on the schema and the generator.
 
-Budgets are in `internal/bench/budget`. Loosening one is a decision: say why
+Every route needs a budget in `internal/bench/budget`. Add an action in
+`internal/bench/harness` and give each variant its own entry in `budget.Actions`.
+If the regular suite cannot exercise it, name the reason in `harness.Unmeasured`
+and set a limit in `budget/standalone.go` under the route's spec name. The Go
+checks require the limit, but the nightly run does not time those routes.
+
+Loosening a budget is a decision: say why
 in the pull request. Postgres gets 2.5 times SQLite's latency budgets. Two of
 its budgets were lowered on 2026-12-22, to what main reaches on the shared
 runners with a quarter to spare, and are to be raised after optimisation: an
@@ -64,6 +83,34 @@ one side than on the other. Those actions (`library-page`, `library-scroll`,
 earlier nights, and the comment says so; their budgets, and every other
 action's comparison, still hold.
 
+## MCP calls and waiting agents
+
+```sh
+go run ./cmd/cadenza-bench mcp -agents 64 -waiters 200 -rate 50 -max-rate 6400 -step 5s
+CADENZA_PERF=1 go test ./internal/bench/harness -run '^TestMCPExchange$' -count=1 -v
+```
+
+The load run uses a throwaway server and starts with 100 artifacts. Each
+session initializes over HTTP, lists the tools and posts a note with a
+question. Waiting sessions renew 45-second waits. The others send calls
+at the given total rate: 50% inbox, 25% open, 10% artifacts, 10% tools/list
+and 5% new posts. Calls can overlap. The first call is due at the start
+of each step. A call due exactly at the end is outside that step. The rate
+doubles up to `-max-rate` (default: `-rate`). The first step must pass.
+The first failure ends the search: p99 over 500 ms from scheduled arrival,
+any errors or drops, or less than 95% of the rate scheduled. Waiting time
+is not part of p99.
+Live bytes per waiter include the HTTP client and Go stacks, not kernel
+socket buffers. Client and server share CPUs.
+
+The nightly job requires 50 calls/s for ten seconds with 200 waits on each
+engine. The exchange test checks SQL statements and allocations per remote
+tool, including SDK overhead, and caps the serialized remote tools at 3,000
+`o200k_base` tokens (a fixed comparison, not a provider's billing count).
+It also runs the local stdio server and the CLI with `--json`. HTTP bytes
+are response bodies only, through the real handlers without network or
+process startup. `CADENZA_PERF=1` adds a one-second unanswered wait.
+
 ## Running it
 
 ```sh
@@ -77,7 +124,7 @@ go run ./cmd/cadenza-bench prune                  # drop cached data sets unused
 ```
 
 `run` exits 1 when a budget or health check fails. `-only thread-view,library`
-limits the actions.
+limits the actions. An unknown name stops the run before server startup.
 
 **Finding a cause.** `CADENZA_BENCH_TRACE=<folder>` makes `run` also write, for each action, its CPU profile
 (`<action>.pprof`, for `go tool pprof`) and its SQL statements with calls and time per call (`<action>.sql`),

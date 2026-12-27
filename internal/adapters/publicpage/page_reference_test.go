@@ -77,7 +77,7 @@ func views(s string) map[string]view {
 	named := &form{Action: s, CSRF: s, Button: s, As: s}
 	check := &form{Action: "/i/" + s, Token: s, CSRF: s, Button: s, TurnstileKey: s + "k", TurnstileAction: s}
 	cp := func(version int) *sharing.Copy {
-		return &sharing.Copy{Content: sharing.CopyContent{Title: s, Version: version}}
+		return &sharing.Copy{Content: sharing.CopyContent{Title: s, Version: version, Post: library.PostView{Lang: s}}}
 	}
 	parts := []part{{Image: true, Href: s, Name: s}, {Href: s + "x", Name: s}, {Name: s, Slots: markup("<div>" + s + "</div>")},
 		{Image: true, Name: s}, {}}

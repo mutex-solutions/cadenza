@@ -12,6 +12,7 @@ const status = {
   storage: { configured: true, ok: true, detail: "S3" },
   push: { configured: false, ok: false },
   turnstile: { configured: true, ok: true },
+  fair_use: false,
   quotas: { max_artifacts: 5000, max_bytes: 0 },
 };
 
@@ -29,6 +30,7 @@ describe("ServerSection", () => {
     expect(screen.getByText("Working")).toBeTruthy();
     expect(await screen.findByText("0.2.7")).toBeTruthy();
     expect(screen.getByText("Invite only")).toBeTruthy();
+    expect(screen.getByText("Fair use limits").closest("li")?.textContent).toContain("Off");
     expect(screen.getByText("5,000 artifacts, no file limit")).toBeTruthy();
   });
 

@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 // KeepAfter is how long a live draft rests before the server keeps it.
@@ -47,7 +48,7 @@ const untitled = "Untitled canvas"
 // one the first line of its text, or the first file's name; "" when the
 // draft holds nothing.
 func (d *Draft) versionTitle() string {
-	if t := strings.TrimSpace(d.Title); t != "" {
+	if t := strings.TrimSpace(kernel.CleanTitle(d.Title)); t != "" {
 		return t
 	}
 	for _, line := range strings.Split(d.Body, "\n") {
@@ -67,10 +68,7 @@ func (d *Draft) versionTitle() string {
 
 // cutTitle is s, at most as long as a title may be.
 func cutTitle(s string) string {
-	if r := []rune(s); len(r) > MaxTitle {
-		return string(r[:MaxTitle])
-	}
-	return s
+	return kernel.CleanTitle(kernel.ClipChars(s, MaxTitle))
 }
 
 // kept is what keeping a draft gave: the canvas, and its latest version.
@@ -90,7 +88,7 @@ type kept struct {
 func (s *Service) keepIn(ctx context.Context, r Repo, rec *recorder, t *Thread, d *Draft, now time.Time) (kept, error) {
 	var out kept
 	var err error
-	v := version{title: d.versionTitle(), body: d.Body, files: d.Files, at: now}
+	v := version{draftSeq: d.MentionSeq, title: d.versionTitle(), body: d.Body, files: d.Files, at: now}
 	if t != nil {
 		v.title = cmp.Or(v.title, untitled)
 	}
@@ -266,6 +264,8 @@ func (s *Service) keepBeforeEdit(ctx context.Context, a Actor, g *gate, id strin
 // returns how many it looked at and the first error. One that fails is tried
 // again in the next pass and holds up no other: the pass goes on after it.
 func (s *Service) KeepResting(ctx context.Context) (int, error) {
+	ctx, end := tracework.Start(ctx, "job.keepNotes")
+	defer end()
 	now := s.clock.Now()
 	n := 0
 	var first error

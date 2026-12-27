@@ -16,6 +16,7 @@ type placedAsk struct {
 	in       AskInput
 	at       placed
 	replaced *Question
+	posted   bool // the decision already saved the thread in this transaction
 }
 
 // placeAsk finds and locks the thread of a question that brings no version.
@@ -62,7 +63,6 @@ func (s *Service) postDecision(ctx context.Context, r Repo, rec *recorder, a Act
 	if err != nil {
 		return placedAsk{}, err
 	}
-	at.created = false // stored with the version
 	in.ThreadID, in.PostID, in.NewThread = posted.ThreadID, posted.PostID, false
-	return placedAsk{in: in, at: at, replaced: replaced}, nil
+	return placedAsk{in: in, at: at, replaced: replaced, posted: true}, nil
 }

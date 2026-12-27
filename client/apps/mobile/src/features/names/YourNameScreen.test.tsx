@@ -83,12 +83,12 @@ describe("YourNameScreen", () => {
     await fireEvent.changeText(field(), "mai");
     expect(s.saved()).toEqual([]);
     await press("Continue");
-    expect((await screen.findByText("@mai is not free here.")).props.accessibilityLiveRegion).toBe("polite");
+    expect((await screen.findByText("@mai isn't available.")).props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByRole("button", { name: "@mai.82" })).toBeTruthy();
     expect(s.onDone).not.toHaveBeenCalled();
     await press("@mai.47");
     expect(field().props.value).toBe("mai.47");
-    expect(screen.queryByText("@mai is not free here.")).toBeNull();
+    expect(screen.queryByText("@mai isn't available.")).toBeNull();
     await press("Continue");
     await waitFor(() => expect(s.onDone).toHaveBeenCalledTimes(1));
     expect(s.saved()).toEqual(["mai", "mai.47"]);

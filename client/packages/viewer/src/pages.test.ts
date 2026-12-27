@@ -93,7 +93,8 @@ describe("a paged post where pages can't show", () => {
     setLazyLoaders({ chart: never, diagram: never, pages: () => Promise.reject(new Error("offline")) });
     const el = document.createElement("div");
     const viewer = renderPost(el, [templateAttachment(pagedView)], options({ pages: {} }));
-    expect(el.querySelector(".cz-paging .cz-loading")).not.toBeNull();
+    el.lang = "vi";
+    expect(el.querySelector(".cz-paging .cz-loading")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
     await flush();
     expect(el.querySelector(".cz-paging, .cz-loading")).toBeNull();
     expect(el.querySelectorAll(".cz-slot")).toHaveLength(4);
@@ -334,6 +335,22 @@ describe("pages", () => {
 });
 
 describe("contents", () => {
+  it("reads navigation and search in English but page and fold titles in the artifact language", async () => {
+    const { el, viewer } = await paged();
+    el.lang = "vi";
+    viewer.placeAfter(0, "checks");
+    viewer.setMarkers([{ id: "r1", label: "1", spot: { attachment: 0, block: "checks" } }]);
+    click(button(el, "Contents"));
+    const language = (item: Element) => item.closest("[lang]")?.getAttribute("lang");
+    expect.soft([...el.querySelectorAll(".cz-pagebar button")].map(language)).toEqual(["en", "en", "en", "en"]);
+    for (const selector of [".cz-pagepos", ".cz-page-note", ".cz-contents input", ".cz-contents h2", ".cz-marker", ".cz-place"]) {
+      expect.soft(language(el.querySelector(selector)!), selector).toBe("en");
+    }
+    for (const selector of [".cz-contents-page", ".cz-pagefoot button", ".cz-fold", ".cz-page h2"]) {
+      expect(language(el.querySelector(selector)!), selector).toBe("vi");
+    }
+  });
+
   it("lists every page under its group, marks the open one and opens the one picked", async () => {
     const { el } = await paged();
     click(button(el, "Contents"));

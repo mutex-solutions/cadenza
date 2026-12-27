@@ -117,7 +117,7 @@ func (w *leftoverWorld) inUse(t *testing.T) map[string]media.FileRef {
 	// Another account's content names a file this account has on record.
 	rows := sheetExport(add("named by another account"))
 	delete(rows, "files")
-	must(t, w.s.Archive().ImportRows(ctx, "o_2", tablesOf(rows)))
+	must(t, w.s.Archive().ImportRows(ctx, "o_2", nil, tablesOf(rows)))
 	// A table that isn't about files at all, in capitals and quoted twice.
 	must(t, w.s.Settings().SetSetting(ctx, "note", `kept "`+strings.ToUpper(add("in a setting, in capitals").SHA256)+`"`))
 	twice := add("quoted twice")

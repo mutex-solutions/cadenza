@@ -39,7 +39,7 @@ async function openPaged(page: Page, app: App): Promise<void> {
 const box = async (page: Page, selector: string) => (await page.locator(selector).boundingBox())!;
 
 /** A new artifact of an agent with two open questions, shown with pages. */
-async function openPagedWithQuestions(page: Page, app: App): Promise<string> {
+async function openPagedWithQuestions(page: Page, app: App, longTitles = false): Promise<string> {
   const ask = JSON.stringify([
     { text: "Ship on Monday?", choices: ["Yes", "No"] },
     { text: "Keep the old logs?", choices: ["Yes", "No"] },
@@ -51,7 +51,15 @@ async function openPagedWithQuestions(page: Page, app: App): Promise<string> {
   await page.route("**/api/v1/threads/*", async (route) => {
     const res = await route.fetch();
     const view = await res.json();
-    for (const p of view.posts ?? []) p.attachments = [{ index: 0, template: "@pages", version: 1, data: paged }];
+    const data = structuredClone(paged);
+    if (longTitles) {
+      data.pages[0]!.title = "Đường lên Đà Lạt và những điều cần chuẩn bị";
+      data.pages[1]!.title = "Những địa điểm ngắm bình minh trên đường về thành phố Hồ Chí Minh cùng gia đình";
+      data.slots[0] = text("intro", "<p>Pack a raincoat.</p>", { heading: "Equipment" });
+      view.questions[0].at = { attachment: 0, page: "start" };
+      view.questions[1].at = { attachment: 0, page: "plan" };
+    }
+    for (const p of view.posts ?? []) p.attachments = [{ index: 0, template: "@pages", version: 1, data }];
     await route.fulfill({ response: res, json: view });
   });
   await page.goto(`/a/${posted.thread}`);
@@ -173,3 +181,31 @@ for (const width of [390, 1440]) {
     });
   });
 }
+
+test("page questions and comment buttons stay inside the column beside long titles", async ({ page, app }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPagedWithQuestions(page, app, true);
+  const send = page.locator(".cz-page:visible .cz-send button[type=submit]");
+  await expect(send).toBeVisible();
+  const track = page.locator(".cz-track");
+  const comment = page.locator(".cz-page:visible .cz-comment").first();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    if (width === 320)
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "32px";
+      });
+    expect.soft(await track.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    for (const control of [send, comment]) {
+      expect.soft(await control.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await comment.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName(/Equipment, page Đường/);
+  expect.soft(await dialog.locator("h2").innerText()).toBe("Equipment");
+  const background = (el: Element) => getComputedStyle(el).backgroundColor;
+  expect.soft(await dialog.locator(".cz-clip").evaluate(background)).not.toBe(await dialog.evaluate(background));
+  await page.keyboard.press("Escape");
+});

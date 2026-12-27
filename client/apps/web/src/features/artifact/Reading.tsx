@@ -55,9 +55,9 @@ export function Reading({
 }) {
   const { round, pick, newer, showNewer } = shown;
   const post = view.posts[round];
-  const [drawn, setDrawn] = useState<{ postId: string; viewer: PostViewer }>();
+  const [drawn, setDrawn] = useState<{ postId: string; viewer: PostViewer; page?: string }>();
   const viewer = drawn && drawn.postId === post?.id ? drawn.viewer : null;
-  const questions = useQuestions({ view, postId: post?.id, viewer, agent, notify });
+  const questions = useQuestions({ view, postId: post?.id, viewer, page: viewer ? drawn?.page : undefined, agent, notify });
   const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify, viewsOnly });
   const [listed, setListed] = useState(false);
   const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
@@ -104,11 +104,11 @@ export function Reading({
         attempt={attempt}
         pictures={pictures}
         comments={comments.buttons}
-        onViewer={(postId, v) => setDrawn(v ? { postId, viewer: v } : undefined)}
+        onViewer={(postId, v, page) => setDrawn(v ? { postId, viewer: v, page } : undefined)}
       />
       {viewer &&
         spots.map((s) => {
-          const place = s.at && viewer.placeAfter(s.at.attachment, s.at.block);
+          const place = s.at && viewer.placeAfter(s.at.attachment, s.at.block, s.at.page);
           return place && createPortal(<QuestionSpot spot={s} {...spot} />, place, s.key);
         })}
       {comments.dialog}

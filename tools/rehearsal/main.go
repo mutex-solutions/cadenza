@@ -168,7 +168,7 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	if err := r.allRead(ctx, r.site, srv); err != nil {
 		return b, srv, err
 	}
-	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, answerRules))
+	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, b.upgradeAnswers()))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
 	for _, w := range waiting {

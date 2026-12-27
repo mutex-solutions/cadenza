@@ -1,0 +1,19 @@
+/* Inline names keep the surrounding type and line height. */
+.cz-col button.cz-mention {
+  color: var(--pencil);
+  background: var(--pencilSoft);
+  border: 0;
+  border-radius: 0.3em;
+  padding: 0 0.12em;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cz-col button.cz-mention.waiting {
+  text-decoration: underline dotted;
+  text-underline-offset: 0.2em;
+}
+.cz-mention-ask {
+  overflow-wrap: anywhere;
+}

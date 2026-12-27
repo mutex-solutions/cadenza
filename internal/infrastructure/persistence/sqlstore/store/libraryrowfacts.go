@@ -113,7 +113,7 @@ func RowFactsSQL(d sqlstore.Dialect, n, invited int) string {
 	}
 	if n > 0 {
 		branches = []string{
-			`SELECT -1, '', '', '', '', '', CAST(level AS BIGINT), '' FROM access_levels WHERE owner_id = ` + owner,
+			`SELECT -1, '', '', '', '', '', level, '' FROM access_levels WHERE owner_id = ` + owner,
 			`SELECT 1, aa.artifact_id, CAST(aa.rule AS TEXT), CAST(COALESCE(m.name, '') AS TEXT), CAST(aa.hidden AS TEXT), ` + empty + `,
 CAST(0 AS BIGINT), ` + empty + ` FROM artifact_access aa LEFT JOIN machines m ON m.id = aa.machine_id
 WHERE aa.owner_id = ` + owner + ` AND aa.artifact_id IN (` + in + `)`,
@@ -154,7 +154,12 @@ AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = p.thread_id)`
 CAST(q.created_at AS BIGINT), CAST(q.id AS TEXT) FROM questions q LEFT JOIN agent_sessions s ON s.id = q.session_id
 WHERE (`+questions+`) AND q.status = '`+librarydomain.QuestionOpen+`'`,
 	)
-	return prefix + strings.Join(branches, "\nUNION ALL\n") + "\nORDER BY 1, 2, 7, 8"
+	query := strings.Join(branches, "\nUNION ALL\n")
+	if prefix != "" {
+		// Keep SELECT outermost so the pool recognizes a read.
+		query = "SELECT * FROM (" + prefix + query + ") facts"
+	}
+	return query + "\nORDER BY 1, 2, 7, 8"
 }
 
 // rowFactScans apply one row of each fact kind (RowFactsSQL) to the facts.

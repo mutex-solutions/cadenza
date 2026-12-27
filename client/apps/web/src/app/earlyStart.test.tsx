@@ -1,5 +1,5 @@
 // What public/start.js asks for as the page opens, and that the app takes exactly those answers.
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { groupByPref } from "./prefs.ts";
@@ -57,8 +57,29 @@ describe("what the page asks for before the app has loaded", () => {
     expect(window.cadenzaEarly?.answers).toEqual({});
   });
 
+  it("the first Admin key uses the role from sign-in without waiting for another read", async () => {
+    const { services } = open(fakeFetch({ ...routes, "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "owner" } }) }), {
+      ...routes,
+      "GET /api/v1/me": () => new Promise<never>(() => undefined),
+    });
+    renderWith(<App />, services);
+    await screen.findByRole("link", { name: /^Early plan/ });
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.keyDown(await screen.findByRole("menu"), { key: "a" });
+    expect(location.pathname).toBe("/admin");
+  });
+
   it("asks for the first library page only once when the server offers shared originals", async () => {
+    // Separate consuming the early page from catching up once changes are being followed.
+    let connected!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      connected = resolve;
+    });
     const sharedRoutes: Routes = {
+      "GET /api/v1/events": async () => {
+        await ready;
+        return { body: { events: [], last: 1 } };
+      },
       ...routes,
       "GET /api/v1/version": () => ({
         body: { server: "1.0.0", api: 1, mode: "public", setup_needed: false, features: ["give", "share"] },
@@ -70,6 +91,24 @@ describe("what the page asks for before the app has loaded", () => {
     const lists = [...asked(page), ...asked(f)].filter((url) => url.startsWith("/api/v1/library?"));
     expect(lists, lists.join(", ")).toHaveLength(1);
     expect(asked(page)).toContain(`${library}&originals=true`);
+    connected();
+    await waitFor(() => expect(f.of("GET", "/api/v1/library")).toHaveLength(1));
+  });
+
+  it("asks for waiting devices alongside the Local library and uses the answer once", async () => {
+    const devices = "/api/v1/trusted-devices/requests";
+    const local: Routes = {
+      ...routes,
+      "GET /api/v1/version": () => ({ body: { server: "1.0.0", api: 1, mode: "local", features: ["share"] } }),
+      [`GET ${devices}`]: () => ({ body: { requests: [] } }),
+    };
+    const { page, services, f } = open(fakeFetch(local), local);
+    await window.cadenzaEarly?.answers["/api/v1/version"];
+    expect(asked(page)).toContain(devices);
+    renderWith(<App />, services);
+    expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
+    expect(asked(f)).not.toContain(devices);
+    expect(window.cadenzaEarly?.answers).toEqual({});
   });
 
   it("asks for waiting devices alongside the Local library and uses the answer once", async () => {
@@ -165,4 +204,13 @@ it("the app opens what it kept when the early requests found no server", async (
   renderWith(<App />, services);
   expect(await screen.findByRole("heading", { name: /^Library/ })).toBeTruthy();
   await waitFor(() => expect(window.cadenzaEarly?.answers).toEqual({}));
+});
+
+it("follows the grouping another tab chose after the library opened", async () => {
+  const { services } = open();
+  renderWith(<App />, services);
+  await screen.findByRole("link", { name: /^Early plan/ });
+  localStorage.setItem(groupByPref.key, "author");
+  act(() => void window.dispatchEvent(new StorageEvent("storage", { key: groupByPref.key, storageArea: localStorage })));
+  expect(services.library.getState().groupBy).toBe("author");
 });

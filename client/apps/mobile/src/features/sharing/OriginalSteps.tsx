@@ -22,7 +22,6 @@ export function OriginalSteps(props: {
   copies: readonly SentCopy[];
   closed: string;
   before: BeforeFirst;
-  kind?: string;
   onLook: () => void;
   maker: LinkMaker;
   choices: ShareChoices;
@@ -68,15 +67,7 @@ export function OriginalSteps(props: {
     case "new-link":
       if (step.at === "links" || closed) return <ShareLinksList closed={closed} sharing={sharing} onStep={onStep} onChanged={onChanged} />;
       return (
-        <NewShareLink
-          before={props.before}
-          kind={props.kind}
-          onLook={props.onLook}
-          id={id}
-          maker={props.maker}
-          onMade={props.onMade}
-          onChanged={onChanged}
-        />
+        <NewShareLink before={props.before} onLook={props.onLook} id={id} maker={props.maker} onMade={props.onMade} onChanged={onChanged} />
       );
     case "person":
       return person ? (

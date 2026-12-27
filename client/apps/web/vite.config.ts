@@ -20,7 +20,15 @@ export default defineConfig({
   server: {
     // client/, the one file beside it that the licences page shows, and in tests the words the server records
     // (trace.test.tsx reads them from its Go file).
-    fs: { allow: ["../..", "../../../THIRD_PARTY_LICENSES", ...(process.env.VITEST ? ["../../../internal/domain/librarydomain"] : [])] },
+    fs: {
+      allow: [
+        "../..",
+        // Vite checks both the file path and the full import id.
+        "../../../THIRD_PARTY_LICENSES",
+        "../../../THIRD_PARTY_LICENSES?raw",
+        ...(process.env.VITEST ? ["../../../internal/domain/librarydomain"] : []),
+      ],
+    },
     proxy: {
       "/api/v1": { target: api, ws: false },
       "/blob": { target: api },

@@ -113,7 +113,7 @@ describe("somebody else's artifact in the library", () => {
     await fireEvent.press(screen.getByTestId("row-leave"));
     expect(screen.getByRole("header", { name: "Leave?" })).toBeTruthy();
     // A heading shows two lines at most, so the whole title stands in the message.
-    const asked = screen.getByText(/^“Pricing”\s+You can't open it any more\. Long sees that you left\. What you wrote in it stays\.$/);
+    const asked = screen.getByText(/^“Pricing”\s+You'll lose access\. Long will see that you left\. What you wrote stays\.$/);
     expect(asked).not.toHaveProp("numberOfLines");
     expect(s.call).not.toHaveBeenCalledWith("shared-leave", expect.anything());
     await fireEvent.press(screen.getByTestId("confirm-action"));
@@ -167,9 +167,7 @@ describe("an invitation to an artifact itself", () => {
 
   it("says what you may do before you accept, and offers no title", async () => {
     await invited();
-    expect(
-      screen.getByText("You can edit it. You will see everything in it, also older versions. Everybody who has it sees your name."),
-    ).toBeTruthy();
+    expect(screen.getByText("You can edit it and view older versions. Everyone with access will see your name.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show title" })).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -211,10 +209,10 @@ describe("an invitation to an artifact itself", () => {
     const s = await invited();
     await fireEvent.press(screen.getByRole("button", { name: /^Block/ }));
     // The heading has room for two lines: who it is stands whole in the message.
-    expect(screen.getByText(/^Long \(@long\)\s+Everything they shared with you closes/)).toBeTruthy();
+    expect(screen.getByText(/^Long \(@long\)\s+You'll lose access to everything they shared/)).toBeTruthy();
     expect(s.call).not.toHaveBeenCalledWith("shared-decide", expect.anything());
     await fireEvent.press(screen.getByTestId("confirm-cancel"));
-    expect(screen.queryByText(/Everything they shared with you closes/)).toBeNull();
+    expect(screen.queryByText(/You'll lose access to everything they shared/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: /^Block/ }));
     expect(screen.getByRole("header", { name: "Block and report?" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("confirm-action"));

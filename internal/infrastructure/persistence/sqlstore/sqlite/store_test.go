@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
@@ -33,6 +35,28 @@ func openMemory(t *testing.T) *Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// SQLite can store text in a BIGINT column. No read should take a numeric
+// prefix of that text for the owner's access level.
+func TestMalformedAccessLevelIsRejected(t *testing.T) {
+	ctx, s := t.Context(), openMemory(t)
+	const owner = "o_1"
+	if _, err := s.p.ExecContext(ctx, `INSERT INTO access_levels (owner_id, level, updated_at) VALUES (?, '4invalid', 0)`, owner); err != nil {
+		t.Fatal(err)
+	}
+	if level, err := s.Permission().GetLevel(ctx, owner); err == nil {
+		t.Errorf("GetLevel accepted level %d", level)
+	}
+	if facts, err := s.Library().LibraryRowFacts(ctx, owner, []string{"t_1"}, time.Time{}); err == nil {
+		t.Errorf("LibraryRowFacts accepted level %d", facts["t_1"].Level)
+	}
+	if policy, err := s.Permission().PolicyFor(ctx, permissiondomain.Viewer{Owner: owner}, "t_1"); err == nil {
+		t.Errorf("PolicyFor accepted level %d", policy.Level)
+	}
+	if policy, err := s.Permission().PolicyFor(ctx, permissiondomain.Viewer{Owner: owner}, ""); err == nil {
+		t.Errorf("whole-library policy accepted level %d", policy.Level)
+	}
 }
 
 // An account exported from one server imports whole into another.

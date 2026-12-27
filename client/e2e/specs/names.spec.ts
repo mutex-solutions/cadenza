@@ -71,7 +71,7 @@ peopleTest("a @name that is not free is said, with two that are; a press on one 
   await signUp(page, sink(cadenza), "dung@acme.dev");
   await field(page).fill("mai");
   await go(page).click();
-  await expect(page.getByRole("alert")).toHaveText("@mai is not free here.");
+  await expect(page.getByRole("alert")).toHaveText("@mai isn't available.");
   const free = page.getByRole("button", { name: /^@mai\./ });
   await expect(free).toHaveCount(2);
   const name = (await free.first().textContent())!.slice(1);
@@ -216,12 +216,12 @@ peopleTest("somebody who signs up from a share's invitation goes past the screen
   const link = await mail.linkFor("vananh@acme.dev", "/invites/", before);
   await page.context().clearCookies();
   await page.goto(link);
-  await expect(page.getByRole("button", { name: "Collect it" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get it" })).toBeVisible();
   await signUp(page, mail, "vananh@acme.dev");
   await expect(library(page)).toBeVisible();
   await expect(title(page)).toHaveCount(0);
   await page.goto(link);
-  await page.getByRole("button", { name: "Collect it" }).click();
+  await page.getByRole("button", { name: "Get it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
   await expect(card).toContainText("The others there will see you as @vananh");
 });
@@ -233,11 +233,11 @@ peopleTest("somebody invited by a share sees their @name on the card, and Accept
   const link = await people!.sink.linkFor("nga@acme.dev", "/invites/", before);
   await app.become((await people!.arrive("nga@acme.dev")).token);
   await page.goto(link);
-  await page.getByRole("button", { name: "Collect it" }).click();
+  await page.getByRole("button", { name: "Get it" }).click();
   const card = page.getByRole("region", { name: "Share requests" }).getByRole("listitem");
   await expect(card).toContainText("The others there will see you as @nga");
   await expect(title(page)).toHaveCount(0);
-  await card.getByRole("button", { name: "Accept this time" }).click();
+  await card.getByRole("button", { name: "Accept once" }).click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => me(page)).toMatchObject({ live: "nga" });
 });
@@ -265,7 +265,7 @@ peopleTest("an account without a live @name reads it once before the first send"
   const to = dialog.getByRole("combobox", { name: "Email or @name" });
   await to.fill("@alex");
   await send.click();
-  await expect(dialog.getByRole("alert").filter({ hasText: "@mai is not free here." })).toBeVisible();
+  await expect(dialog.getByRole("alert").filter({ hasText: "@mai isn't available." })).toBeVisible();
   await expect(dialog.getByRole("list", { name: "People added" })).toContainText("@alex");
   await expect(to).toHaveValue("");
   expect(await me(page)).toMatchObject({ live: "" });

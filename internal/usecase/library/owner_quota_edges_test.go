@@ -24,7 +24,7 @@ func uploaded(t *testing.T, f *fixture, bob kernel.OwnerID, c, words string) med
 
 func wantRefused(t *testing.T, err error, what string) {
 	t.Helper()
-	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "its limit of") {
+	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "artifact limit reached:") {
 		t.Fatalf("%s over the limit: %v", what, err)
 	}
 }

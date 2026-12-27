@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -81,12 +82,19 @@ func testCopies(t *testing.T, s Store) {
 	sent := createDueSent(t, s, c)
 	checkSent(t, st, sent, 1)
 	rows, err := st.ListShared(ctx, "bao", "", nil, 10)
-	if err != nil || len(rows) != 1 || rows[0].Copy.Content.Title != "Checkout" || rows[0].Recipient.State != sharingdomain.ShareRequest {
+	if err != nil || len(rows) != 1 || rows[0].Title != "Checkout" || rows[0].State != sharingdomain.ShareRequest {
 		t.Fatalf("shared: %+v %v", rows, err)
+	}
+	if bytes := reflect.TypeOf(rows).Elem().Size(); bytes > 256 {
+		t.Errorf("shared list copies %d bytes per item, want at most 256 for a header", bytes)
+	}
+	if row := rows[0]; row.Version != 2 || row.Kind != "post" {
+		t.Error("shared list should load the copy head, not the body and origin")
 	}
 	if rows, _ := st.ListShared(ctx, "bao", "someone-else", nil, 10); len(rows) != 0 {
 		t.Fatalf("filtered by another sender: %+v", rows)
 	}
+	checkSharedListRefresh(t, st, c, rows)
 	checkRemovedByPerson(t, st, c.ID)
 	checkDueCursor(t, st, sent)
 	if n, err := st.CountPersonCopiesSince(ctx, owner, at); err != nil || n != 1 {
@@ -428,5 +436,29 @@ func testPublishReasonAndUndo(t *testing.T, st sharing.Repo, r *sharingdomain.Pu
 	must(t, st.CreatePublishRequest(ctx, stored))
 	if got, err := st.GetPublishRequest(ctx, "o1", "pr_4"); err != nil || got.Reason != stored.Reason {
 		t.Fatalf("stored reason: %+v %v", got, err)
+	}
+}
+
+// A list belongs to one recipient. Sorting or filtering it must not change
+// the next read. A new title counts even if the clock has not advanced.
+func checkSharedListRefresh(t *testing.T, st sharing.Store, c *sharing.Copy, rows []sharing.SharedRow) {
+	t.Helper()
+	rows[0].Title = "local edit"
+	check := func(title string) {
+		t.Helper()
+		got, err := st.ListShared(ctx, "bao", "", nil, 10)
+		must(t, err)
+		if len(got) != 1 || got[0].Title != title {
+			t.Fatalf("want one shared row named %q", title)
+		}
+	}
+	check(c.Content.Title)
+	c.Content.Title = "New title"
+	must(t, st.UpdateCopy(ctx, c))
+	check(c.Content.Title)
+	other, err := st.ListShared(ctx, "someone-else", "", nil, 10)
+	must(t, err)
+	if len(other) != 0 {
+		t.Fatal("another recipient received the saved page")
 	}
 }

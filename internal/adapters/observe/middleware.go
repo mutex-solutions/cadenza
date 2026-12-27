@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -24,6 +25,9 @@ func Handler(next http.Handler, log *slog.Logger, m *Requests, quiet ...string) 
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		if m.Work != nil {
+			r = r.WithContext(m.Work.Request(r.Context(), r.Header.Get("traceparent")))
+		}
 		id := r.Header.Get(spec.HeaderRequestID)
 		if !acceptableID(id) {
 			id = newID()
@@ -33,6 +37,9 @@ func Handler(next http.Handler, log *slog.Logger, m *Requests, quiet ...string) 
 		defer func() {
 			if p := recover(); p != nil {
 				if p == any(http.ErrAbortHandler) {
+					if m.Work != nil {
+						tracework.Finish(r.Context(), routeOf(r))
+					}
 					panic(p) // net/http's way to drop a connection on purpose
 				}
 				o.recovered(rec, r, id, p)
@@ -70,7 +77,12 @@ func routeOf(r *http.Request) string {
 
 func (o *observer) finish(rec *recorder, r *http.Request, id string, d time.Duration) {
 	route, status := routeOf(r), rec.statusCode()
-	o.m.Observe(route, status, d)
+	h := o.m.observe(route, status, d)
+	if o.m.Work != nil {
+		n, q := tracework.Finish(r.Context(), route)
+		h.statements.Add(n)
+		h.queued.Add(q)
+	}
 	level := slog.LevelInfo
 	if o.quiet[route] {
 		level = slog.LevelDebug

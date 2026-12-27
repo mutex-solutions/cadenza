@@ -212,7 +212,7 @@ func SearchAfterImport(t *testing.T, from, to Store) {
 	ths := createTitled(t, from, norm.NFD.String(plan))
 	must(t, from.Library().CreatePost(ctx, &library.Post{ID: "p_1", Owner: owner, ThreadID: ths[0].ID, Seq: 1, SessionID: ths[0].SessionID,
 		RetryID: "r_1", CreatedAt: t0, Attachments: []library.Attachment{{Template: "checklist"}}}))
-	must(t, to.Archive().ImportRows(ctx, mover, tablesOf(export(t, from, owner))))
+	must(t, to.Archive().ImportRows(ctx, mover, nil, tablesOf(export(t, from, owner))))
 	checkSearches(t, to, mover, []search{{"kế", []string{plan}}, {"da nang", []string{plan}}, {"check", []string{plan}}})
 }
 

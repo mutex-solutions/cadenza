@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -127,9 +125,18 @@ func (c *client) withdraw(ctx context.Context, ids []string) (spec.WithdrawOutpu
 	return out, c.call(ctx, "withdraw", nil, nil, spec.WithdrawInput{IDs: ids}, &out)
 }
 
-// version asks the server what it is and can do.
-func (c *client) version(ctx context.Context) (v spec.Version, err error) {
-	return v, c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v)
+// Each command or local MCP call has its own client. Reuse only a
+// successful feature check, and only within that call.
+func (c *client) version(ctx context.Context) (spec.Version, error) {
+	if c.capabilities != nil {
+		return *c.capabilities, nil
+	}
+	var v spec.Version
+	err := c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v)
+	if err == nil {
+		c.capabilities = &v
+	}
+	return v, err
 }
 
 // needQuestions refuses what a server from before questions came with posts
@@ -194,14 +201,10 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 	deadline := time.Now().Add(limit)
 	retry := pollRetry{delay: waitRetryInitial}
 	gone := 0
+	saved := make(map[string]*pickedUp)
 	for {
-		hold := serverWait
-		if !forever {
-			hold = max(min(hold, time.Until(deadline)), 0)
-		}
-		q := url.Values{"timeout": {strconv.Itoa(int(retry.hold(hold).Round(time.Second) / time.Second))}}
 		var out spec.PostAnswers
-		err := c.poll(ctx, "post-answers", id, q, &out, &out.Status)
+		last, err := c.pollPost(ctx, id, pollWindow{deadline, !forever, retry.deleted}, &out)
 		if kernel.Is(err, kernel.KindNotFound) && !kernel.HasReason(err, kernel.ReasonDeleted) {
 			// An older server doesn't know the call. Asked only now: a server
 			// that restarts must not end the wait.
@@ -211,11 +214,11 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 			return out, err
 		}
 		if err == nil {
-			if out.Status != spec.AnswersClosed && (forever || time.Now().Before(deadline)) {
+			if !last && out.Status != spec.AnswersClosed && (forever || time.Now().Before(deadline)) {
 				retry.ok()
 				continue
 			}
-			err = c.pickUp(ctx, &out)
+			err = c.pickUp(ctx, &out, saved)
 			if err == nil {
 				return out, nil
 			}
@@ -230,20 +233,43 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 	}
 }
 
+// A post may already have answers while the server waits for the rest.
+// Reserve part of the last hold for one unheld read before the deadline.
+// Otherwise the local timeout can discard every answer the server has.
+func (c *client) pollPost(ctx context.Context, id string, window pollWindow, out *spec.PostAnswers) (last bool, err error) {
+	left := time.Until(window.deadline)
+	if !window.limited || window.immediate || left <= 0 || left > serverWait {
+		return false, c.poll(ctx, "post-answers", id, window, out, &out.Status)
+	}
+	hold := window
+	hold.deadline = window.deadline.Add(-min(left/4, 500*time.Millisecond))
+	err = c.poll(ctx, "post-answers", id, hold, out, &out.Status)
+	if err != nil || out.Status != spec.AnswersOpen || time.Now().Before(hold.deadline) {
+		return false, err
+	}
+	if out.Items != nil || !time.Now().Before(window.deadline) {
+		return true, nil
+	}
+	window.immediate = true
+	*out = spec.PostAnswers{} // discard the synthetic status before decoding
+	return true, c.poll(ctx, "post-answers", id, window, out, &out.Status)
+}
+
 // pickUp saves the files of out's answers and acknowledges all of them, or
 // none when one is gone. Repeating it is safe.
-func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers) error {
+func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers, saved map[string]*pickedUp) error {
 	files := 0
 	for _, it := range out.Items {
 		if it.Answer == nil {
 			continue
 		}
 		files += len(it.Answer.Files)
-		if err := c.a.saveResponseFiles(ctx, it.Answer); err != nil {
-			if kernel.Is(err, kernel.KindUnavailable) {
-				return err
-			}
-			c.a.warnResponseSave(it.Answer.ID, err)
+		id := it.Answer.ID
+		if saved[id] == nil {
+			saved[id] = &pickedUp{}
+		}
+		if err := saved[id].save(ctx, c.a, it.Answer); err != nil {
+			return err
 		}
 	}
 	out.NextStep = media.WithFilesStep(out.NextStep, files) // an older server doesn't say it

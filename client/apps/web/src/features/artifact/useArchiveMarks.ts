@@ -1,16 +1,19 @@
 import { useEffect, useRef } from "react";
 import { UnsentMarks, type Words } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
+import { activeMarks } from "../../app/activeMarks.ts";
 import { useServices } from "../../app/services.tsx";
 import { subscribeAnswers, useAnswers } from "./cards/answers.ts";
 
-const marks = new WeakMap<object, UnsentMarks>();
-
 /** The marks of one server. The tabs of this browser tell each other whose words are gone, as they share one mark there. */
-function marksOf(client: ConstructorParameters<typeof UnsentMarks>[0], read: (key: string) => Words): UnsentMarks {
+function marksOf(client: Client, read: (key: string) => Words): UnsentMarks {
+  const active = activeMarks.get(client);
+  if (active) return active.marks;
   const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("cadenza.unsent") : undefined;
   const made = new UnsentMarks(client, read, subscribeAnswers, (id) => tabs?.postMessage(id));
   if (tabs) tabs.onmessage = (e) => made.goneElsewhere(String(e.data));
+  activeMarks.set(client, { marks: made, tabs });
   return made;
 }
 
@@ -22,9 +25,7 @@ export function useUnsentMark(id: string, view: ThreadView | undefined): void {
   const opened = useRef<string>(undefined);
   useEffect(() => {
     if (!view || view.thread.id !== id) return;
-    const of = marks.get(client) ?? marksOf(client, read);
-    marks.set(client, of);
-    of.shown(view, opened.current !== id);
+    marksOf(client, read).shown(view, opened.current !== id);
     opened.current = id;
   }, [client, read, id, view]);
 }

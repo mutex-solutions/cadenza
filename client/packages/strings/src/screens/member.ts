@@ -3,10 +3,10 @@ const count = (n: number) => `Shared with ${n - 1}`;
 /** An artifact with other people in it: yours, or somebody else's opened to you as itself. */
 export const member = {
   crumb: "Shared with you",
-  checkFailed: "Could not check sharing.",
+  checkFailed: "Couldn't load sharing.",
   requestsFailed: "Could not check agent requests.",
   people: "Who can see it",
-  all: "You see everything in it, also older versions. Everybody who has it sees your name.",
+  all: "You can see all versions. Everyone with access sees your name.",
   owner: "Owner",
   agentSwitch: "Your agents can open this",
   agentHint: "Your access rules still apply. The owner sees when an agent opens it.",
@@ -35,5 +35,5 @@ export const member = {
   oldPage: "This page needs an update to open this artifact: others wrote in it, and the page can't show who.",
   reload: "Reload",
   blocking:
-    "Everything they shared with you closes, and they can't share with you again. The server's admins get a report about their account, not the artifact. You can unblock them in Settings → People.",
+    "You'll lose access to everything they shared. They can't share with you again. Admins get a report about their account, not the artifact. Unblock in Settings → People.",
 } as const;

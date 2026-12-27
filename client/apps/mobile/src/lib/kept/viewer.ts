@@ -1,5 +1,6 @@
 // The shared viewer's script, kept from the server so an artifact opened before draws without it. Its parts (charts,
 // diagrams) are kept the first time the viewer needs them, since the diagram part alone is a few megabytes.
+import { withTimeLimit } from "@cadenza/app-transport";
 import type { Disk } from "./disk";
 
 const VIEWER = "viewer.js";
@@ -10,13 +11,56 @@ interface Options {
   disk: Disk;
   /** Where the server serves the script; its parts are next to it. */
   url: string;
-  fetch: (url: string) => Promise<Response>;
+  fetch?: (url: string) => Promise<Response>;
+}
+
+const SCRIPT_IDLE = 120_000;
+
+/** The phone has no response streams. XHR reports progress even while the script is still arriving. */
+function download(url: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("GET", url);
+    const stop = () => {
+      x.abort();
+      resolve("");
+    };
+    let timer = setTimeout(stop, SCRIPT_IDLE);
+    let bytes = 0;
+    x.onprogress = (e) => {
+      if (e.loaded <= bytes) return;
+      bytes = e.loaded;
+      clearTimeout(timer);
+      timer = setTimeout(stop, SCRIPT_IDLE);
+    };
+    x.onerror = x.onabort = () => {
+      clearTimeout(timer);
+      resolve("");
+    };
+    x.onload = () => {
+      clearTimeout(timer);
+      resolve(x.status === 200 && /javascript/i.test(x.getResponseHeader("Content-Type") ?? "") ? x.responseText : "");
+    };
+    try {
+      x.send();
+    } catch (err) {
+      clearTimeout(timer);
+      reject(err);
+    }
+  });
 }
 
 /** Is this the server's script, or something else answering at its address (a sign-in page on hotel Wi-Fi)? */
-async function script(res: Response, mark: string): Promise<string | undefined> {
-  const text = res.ok ? await res.text() : "";
-  return /javascript/i.test(res.headers.get("Content-Type") ?? "") && text.includes(mark) ? text : undefined;
+async function script(o: Options, url: string, mark: string): Promise<string | undefined> {
+  const text =
+    !o.fetch && typeof XMLHttpRequest !== "undefined"
+      ? await download(url)
+      : await withTimeLimit(SCRIPT_IDLE, async (signal) => {
+          const res = await (o.fetch ? o.fetch(url) : globalThis.fetch(url, { signal }));
+          const body = res.ok ? await res.text() : "";
+          return /javascript/i.test(res.headers.get("Content-Type") ?? "") ? body : "";
+        });
+  return text.includes(mark) ? text : undefined;
 }
 
 export class KeptViewer {
@@ -58,13 +102,13 @@ export class KeptViewer {
   private async loadPart(name: string): Promise<string | undefined> {
     const kept = await this.o.disk.read(partFile(name)).catch(() => undefined);
     if (kept !== undefined) return kept;
-    const text = await script(await this.o.fetch(new URL(partFile(name), this.o.url).href), "CadenzaViewerLazy");
+    const text = await script(this.o, new URL(partFile(name), this.o.url).href, "CadenzaViewerLazy");
     if (text !== undefined) await this.o.disk.write(partFile(name), text).catch(() => undefined);
     return text;
   }
 
   private async ask(): Promise<void> {
-    const text = await script(await this.o.fetch(this.o.url), "CadenzaViewer");
+    const text = await script(this.o, this.o.url, "CadenzaViewer");
     if (text === undefined || text === (await this.get())) return;
     this.text = text;
     await this.o.disk.write(VIEWER, text);

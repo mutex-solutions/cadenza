@@ -6,6 +6,7 @@ import { S } from "@cadenza/strings";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { OwnName } from "../names/OwnName.tsx";
+import { MentionSetting } from "./MentionSetting.tsx";
 import { PersonDialog } from "./PersonDialog.tsx";
 
 const SENDERS: [value: string, label: string][] = [
@@ -90,8 +91,8 @@ export function PeopleSection() {
             />
           </li>
         )}
-        <li className="set-cell set-request">
-          <label className="set-tx" htmlFor="people-senders">
+        <li className="set-cell set-request share-senders">
+          <label className="set-tx" id="senders-label" htmlFor="people-senders">
             Who can send to you
           </label>
           <select
@@ -106,8 +107,24 @@ export function PeopleSection() {
               </option>
             ))}
           </select>
+          <div role="radiogroup" aria-labelledby="senders-label">
+            {SENDERS.map(([value, label]) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="senders"
+                  value={value}
+                  checked={people.who_can_send === value}
+                  disabled={save.busy}
+                  onChange={() => void save.run({ who_can_send: value })}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
         </li>
       </ul>
+      <MentionSetting />
       <h2 className="set-lbl">Always accept</h2>
       <ul className="set-cells">
         {people.contacts.map((p) => (

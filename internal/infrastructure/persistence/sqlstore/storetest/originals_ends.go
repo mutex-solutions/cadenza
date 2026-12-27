@@ -192,7 +192,7 @@ func checkImportedApproval(t *testing.T, s Store) {
 	tables := tablesOf(moved)
 	_, err = s.Archive().DeleteAccount(ctx, account.Deletion{Owner: owner, Email: "ana@example.com", Role: account.RoleMember, Actor: owner, Log: account.Action{ID: "al_move", At: t0}})
 	must(t, err)
-	must(t, s.Archive().ImportRows(ctx, mover, tables))
+	must(t, s.Archive().ImportRows(ctx, mover, nil, tables))
 	replies, err := s.Library().ListReplies(ctx, mover, w.thread)
 	must(t, err)
 	if len(replies) != 1 || replies[0].Verdict != librarydomain.VerdictApprove {

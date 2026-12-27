@@ -1,3 +1,4 @@
+import { renderTrace } from "../../test/renderTrace";
 import { describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
@@ -10,6 +11,21 @@ import { useUnsent } from "./useWords";
 import { unsent } from "../../lib/unsent";
 
 describe("CommentSheet", () => {
+  it("draws only the draft when typing and makes no request", async () => {
+    const client = fakeClient();
+    const trace = renderTrace("CommentSheet", () => client.call.mock.calls.map(([name]) => name));
+    await renderInApp(
+      trace.wrap(<CommentSheet target={{ postId: "p1", label: "Body" }} agent="Agent" onClose={jest.fn()} onSent={jest.fn()} />),
+      { client },
+    );
+    trace.step("comment open", 1);
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "A");
+    expect(screen.getByTestId("comment-send")).toBeEnabled();
+    trace.step("comment key", 2);
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Ab");
+    trace.step("second key", 1);
+  });
+
   it("keeps the access reminder beside Send instead of offering a queue that cannot carry artifacts", async () => {
     const client = fakeClient({ library: () => ({ items: [{ id: "prices", kind: "canvas", author: "you", title: "Price list" }] }) });
     const target = { postId: "p1", spot: { attachment: 0, block: "Summary" } };

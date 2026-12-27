@@ -22,15 +22,15 @@ const (
 // person sent them. The report is stored already, so nothing here fails it;
 // past the limit it still counts as open, only its email is left out.
 func (s *Service) AccountReported(ctx context.Context, id string, by kernel.OwnerID) {
-	s.d.Log.Warn("content reported; an admin must decide it", "report", id)
+	s.d.Log.WarnContext(ctx, "content reported; an admin must decide it", "report", id)
 	if s.d.Notify == nil {
 		return
 	}
 	if !s.mails.allow(by, s.d.Clock.Now()) {
-		s.d.Log.Warn("too many reports from one account; no email about this one", "report", id)
+		s.d.Log.WarnContext(ctx, "too many reports from one account; no email about this one", "report", id)
 		return
 	}
-	s.logUnsent(id, s.d.Notify.AccountReported(context.WithoutCancel(ctx), id))
+	s.logUnsent(ctx, id, s.d.Notify.AccountReported(context.WithoutCancel(ctx), id))
 }
 
 // mailLimit counts the emails each reporter caused in fixed windows. It

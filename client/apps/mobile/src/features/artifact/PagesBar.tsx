@@ -28,7 +28,10 @@ export function PagesBar({ nav }: { nav: PagesNav | null }) {
       <View style={styles.fill} />
       {nav.count > 1 ? (
         <>
-          <Text accessibilityLabel={`Page ${nav.index + 1} of ${nav.count}`} style={[styles.text, { color: colors.muted }]}>
+          <Text
+            accessibilityLabel={`Page ${nav.index + 1} of ${nav.count}`}
+            style={[styles.text, styles.position, { color: colors.muted }]}
+          >
             {nav.index + 1} of {nav.count}
           </Text>
           {button("‹", "Previous page", () => nav.press("previous"), nav.contents || nav.index === 0)}
@@ -43,18 +46,19 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 4,
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   fill: { flex: 1 },
+  position: { flexShrink: 1, textAlign: "center" },
   button: {
     minWidth: 44,
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     borderWidth: 1,
     borderRadius: 10,
   },

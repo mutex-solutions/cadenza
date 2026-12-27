@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
@@ -27,12 +28,23 @@ func (s *Service) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var errs []error
-	for _, owner := range owners {
-		if err := s.summarize(ctx, owner); err != nil {
-			errs = append(errs, fmt.Errorf("quiet-hours summary for %s: %w", owner, err))
+	errs := make([]error, len(owners))
+	var wg sync.WaitGroup
+	for i, owner := range owners {
+		select {
+		case s.summarySlots <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return errors.Join(ctx.Err(), errors.Join(errs...))
 		}
+		wg.Go(func() {
+			defer func() { <-s.summarySlots }()
+			if err := s.summarize(ctx, owner); err != nil {
+				errs[i] = fmt.Errorf("quiet-hours summary for %s: %w", owner, err)
+			}
+		})
 	}
+	wg.Wait()
 	return errors.Join(errs...)
 }
 

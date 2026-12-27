@@ -43,7 +43,10 @@ export class FoldStore {
   /** Reads the saved folds once; a tap waits for them. */
   load(): Promise<void> {
     this.loading ??= this.store.getItemAsync(STORE_KEYS.folded).then(
-      (raw) => this.set(parse(raw)),
+      (raw) => {
+        const keys = parse(raw);
+        if (keys.length) this.set(keys);
+      },
       () => undefined,
     );
     return this.loading;

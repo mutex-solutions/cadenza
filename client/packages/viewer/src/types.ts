@@ -104,8 +104,6 @@ export interface CommentsHost {
   open: (place: CommentPlace) => void;
   /** The person can only read comments: only parts that have some show a button. Asked again at every count. */
   readOnly?: () => boolean;
-  /** Whether the first button also says "Comment", to show once what it is. */
-  hint?: (() => boolean) | undefined;
   /** What the headings of the post's own text are called (HeadingButtons): those of a text among its parts get other names. */
   taken?: readonly string[];
 }
@@ -180,11 +178,10 @@ export interface PostViewer {
   setMarkers(markers: Marker[]): void;
   /** Shows how many comments each heading has, by its label, in a post whose only part is a text. */
   countHeadings(counts: Readonly<Record<string, number>>): void;
-  /**
-   * The empty box right after a part (a slot, or a whole attachment without one), where the app puts what belongs
-   * there; the same box each time. Null when the post has no such part.
-   */
-  placeAfter(attachment: number, block?: string): HTMLElement | null;
+  /** Open questions beside each page in Contents. */
+  countQuestions(counts: Record<string, number>): void;
+  /** One box per anchor: before a page's first block or HTML file, otherwise after the block or file. */
+  placeAfter(attachment: number, block?: string, page?: string): HTMLElement | null;
   /**
    * Opens files over the page, starting with files[at]. Does nothing without ViewerOptions.media. without runs when the
    * code for it can't be loaded; by default the file's link opens.
@@ -199,7 +196,7 @@ export interface PostViewer {
   /** Does what a button of the pages' bar does, for a host that shows its own. */
   pressPage(what: PageButton): void;
   /** Shows the part a comment points at: its page, with a folded part open. replace: Back has no step for it. */
-  showSpot(spot: Spot, how?: "push" | "replace"): void;
+  showSpot(spot: Spot & { page?: string }, how?: "push" | "replace"): void;
   destroy(): void;
 }
 
@@ -212,6 +209,7 @@ export interface DiagramModule {
 
 /** One paged attachment on screen. */
 export interface PagedView {
+  countQuestions(counts: Record<string, number>): void;
   open(place: PagePlace, how?: "push" | "replace"): boolean;
   back(): boolean;
   press(what: PageButton): void;

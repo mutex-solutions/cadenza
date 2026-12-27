@@ -1,3 +1,4 @@
+import { renderTrace } from "../../test/renderTrace";
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { libItem } from "../../test/library";
@@ -14,6 +15,20 @@ const keeper = (kept?: string) => ({
 const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
 
 describe("Thumb", () => {
+  it("draws a text-only thumbnail once without looking for a file", async () => {
+    const thumbs = keeper();
+    const trace = renderTrace("Thumb", () => thumbs.get.mock.calls.map(() => "get"));
+    await render(trace.wrap(<Thumb item={libItem("text")} thumbs={thumbs} />));
+    trace.step("text thumbnail", 1);
+  });
+
+  it("requests a sized decode for both remote and kept row images", async () => {
+    await render(<Thumb item={item(URL)} thumbs={keeper(KEPT)} />);
+    expect(image().props.resizeMethod).toBe("resize");
+    await fireEvent(image(), "error");
+    expect(image().props.resizeMethod).toBe("resize");
+  });
+
   it("keeps a file's type whole in its small picture; the row says it in large text too", async () => {
     await render(
       <Thumb item={libItem("a1", { title: "Plan", files: { count: 1, ext: "docx", type: "application/x", size: 9 } })} thumbs={keeper()} />,

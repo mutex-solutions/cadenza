@@ -8,6 +8,19 @@ import { ev } from "./test/fakeEventSource.ts";
 const full = (from: number) => Array.from({ length: 500 }, (_, i) => ev(from + i, "post.added"));
 
 describe("newestChange", () => {
+  it("asks once for the latest cursor instead of transferring 10,000 changes", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/events": ({ url }) => {
+        const query = new URL(url, "http://x").searchParams;
+        const after = Number(query.get("after"));
+        const events = query.has("latest") || after === 10_000 ? [] : full(after + 1);
+        return { body: { events, last: events.at(-1)?.seq ?? 10_000 } };
+      },
+    });
+    expect(await newestChange(createClient({ fetch: f.fetch }))).toBe(10_000);
+    expect(f.calls).toHaveLength(1);
+  });
+
   it("reads full pages until a short one", async () => {
     const pages: Record<string, EventList> = {
       "0": { events: full(1), last: 500 },

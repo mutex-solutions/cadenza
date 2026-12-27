@@ -23,7 +23,7 @@ async function artifact(look: { width: number; dark: boolean }) {
   open.push(b);
   const page = await b.tab(`/a/${q.thread}`);
   const card = page.getByRole("region", { name: /asks$/ });
-  await card.getByRole("button", { name: "Attach", exact: true }).waitFor();
+  await card.getByRole("button", { name: "Attach files", exact: true }).waitFor();
   return { q, page, card };
 }
 const text = (name: string, body = name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(body) });
@@ -75,33 +75,44 @@ test("dropped, pasted and picked files go with the answer, and the agent gets ea
   await expect(page.getByRole("button", { name: "picked.txt" })).toBeVisible();
 });
 
-test("on a narrow dark screen Send waits for a file that goes up, and the keyboard takes it off again", async () => {
-  const { page, card } = await artifact({ width: 390, dark: true });
-  let held: Route | undefined;
-  await page.route(
-    (url) => !url.pathname.startsWith("/api/v1/uploads"),
-    (r) => (r.request().method() === "PUT" ? void (held = r) : r.fallback()),
-  );
-  await card.getByRole("textbox").fill("See this");
-  await card.locator('input[type="file"]').setInputFiles(text("a-very-long-name-".repeat(8) + ".txt"));
-  const send = card.getByRole("button", { name: /^Send/ });
-  await expect(card.getByText("1 file still going up")).toBeVisible();
-  await expect(send).toBeDisabled();
-  await expect(card.getByRole("progressbar")).toBeVisible();
-  // The buttons stand where they will stand once the file is up.
-  const places = async () => [await send.boundingBox(), await card.getByRole("button", { name: /^Add to queue/ }).boundingBox()];
-  const before = await places();
-  await expect.poll(() => !!held).toBe(true);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await held!.continue();
-  await expect(card.getByText(/· ready$/)).toBeVisible();
-  await expect(send).toBeEnabled();
-  expect(await places()).toEqual(before);
-  await card.getByRole("button", { name: /^Remove a-very/ }).focus();
-  await page.keyboard.press("Enter");
-  await expect(card.getByRole("button", { name: "Attach", exact: true })).toBeFocused();
-  await expect(card.getByRole("listitem")).toHaveCount(0);
-});
+for (const scale of [100, 200])
+  test(`on a narrow dark screen at ${scale}% Send waits for a file that goes up, and the keyboard takes it off again`, async () => {
+    const { page, card } = await artifact({ width: 390, dark: true });
+    if (scale === 200) await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+    let held: Route | undefined;
+    await page.route(
+      (url) => !url.pathname.startsWith("/api/v1/uploads"),
+      (r) => (r.request().method() === "PUT" ? void (held = r) : r.fallback()),
+    );
+    await card.getByRole("textbox").fill("See this");
+    const choosing = page.waitForEvent("filechooser");
+    await card.getByRole("button", { name: "Attach files", exact: true }).click();
+    await (await choosing).setFiles(text("a-very-long-name-".repeat(8) + ".txt"));
+    await expect(card.getByRole("button", { name: "Attach files, 1 attached" })).toHaveText("1");
+    const send = card.getByRole("button", { name: /^Send/ });
+    if (scale === 100) await expect(card.getByText("1 file still going up")).toBeVisible();
+    await expect(card.getByText(/· \d+%$/)).toBeVisible();
+    await expect(send).toBeDisabled();
+    await expect(card.getByRole("progressbar")).toBeVisible();
+    // The buttons stand where they will stand once the file is up.
+    const places = async () => [await send.boundingBox(), await card.getByRole("button", { name: /^Add to queue/ }).boundingBox()];
+    const before = await places();
+    await expect.poll(() => !!held).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await held!.continue();
+    await expect(card.getByText(/· ready$/)).toBeVisible();
+    await expect(send).toBeEnabled();
+    expect(await places()).toEqual(before);
+    for (const b of await card.locator(".cz-attach button").all()) {
+      const rect = (await b.boundingBox())!;
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+    }
+    await card.getByRole("button", { name: /^Remove a-very/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(card.getByRole("button", { name: "Attach files", exact: true })).toBeFocused();
+    await expect(card.getByRole("listitem")).toHaveCount(0);
+  });
 
 test("with large text on a narrow screen a file's name has the whole width, and nothing leaves the dialog", async () => {
   const { page } = await artifact({ width: 390, dark: false });

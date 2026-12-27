@@ -23,7 +23,7 @@ func NewOwnerArtifact(owner kernel.OwnerID, kind, title string, now time.Time) (
 	if err := checkText("title", title, true, MaxTitle); err != nil {
 		return nil, err
 	}
-	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: title,
+	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: kernel.CleanTitle(title),
 		Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now, ReadAt: now}, nil
 }
 
@@ -56,7 +56,7 @@ func (t *Thread) PublishVersion(title string, now time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	t.Title, t.Unpublished, t.ReadAt = title, false, now
+	t.Title, t.Unpublished, t.ReadAt = kernel.CleanTitle(title), false, now
 	return seq, nil
 }
 
@@ -85,7 +85,7 @@ func (t *Thread) Rename(title string, now time.Time) error {
 	if err := checkText("title", title, true, MaxTitle); err != nil {
 		return err
 	}
-	t.Title = title
+	t.Title = kernel.CleanTitle(title)
 	t.touchByOwner(now)
 	return nil
 }

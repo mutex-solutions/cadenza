@@ -89,7 +89,7 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 	if err := s.d.Store.CreateReport(ctx, r); err != nil {
 		return ReportOutput{}, err
 	}
-	s.d.Log.Warn("content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
+	s.d.Log.WarnContext(ctx, "content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
 	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
 }
@@ -101,12 +101,12 @@ func (s *Service) notify(ctx context.Context, r Report) {
 	if s.d.Notify == nil {
 		return
 	}
-	s.logUnsent(r.ID, s.d.Notify.ReportReceived(context.WithoutCancel(ctx), r))
+	s.logUnsent(ctx, r.ID, s.d.Notify.ReportReceived(context.WithoutCancel(ctx), r))
 }
 
-func (s *Service) logUnsent(report string, err error) {
+func (s *Service) logUnsent(ctx context.Context, report string, err error) {
 	if err != nil {
-		s.d.Log.Error("emailing the admins about a report failed", "report", report, "err", err)
+		s.d.Log.ErrorContext(ctx, "emailing the admins about a report failed", "report", report, "err", err)
 	}
 }
 
@@ -123,14 +123,14 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 	if err := s.d.Store.UpdateReport(ctx, r, from); err != nil {
 		return CounterOutput{}, err
 	}
-	s.d.Log.Warn("counter-notice received", "report", r.ID, "restore_after", r.Counter.RestoreAfter)
+	s.d.Log.WarnContext(ctx, "counter-notice received", "report", r.ID, "restore_after", r.Counter.RestoreAfter)
 	// The notice is stored: a failure here only leaves the page offering one.
 	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
-		s.d.Log.Error("reloading what is taken down failed", "report", r.ID, "err", err)
+		s.d.Log.ErrorContext(ctx, "reloading what is taken down failed", "report", r.ID, "err", err)
 	}
 	if s.d.Notify != nil {
 		if err := s.d.Notify.CounterReceived(context.WithoutCancel(ctx), *r); err != nil {
-			s.d.Log.Error("emailing the reporter and the admins about a counter-notice failed", "report", r.ID, "err", err)
+			s.d.Log.ErrorContext(ctx, "emailing the reporter and the admins about a counter-notice failed", "report", r.ID, "err", err)
 		}
 	}
 	return CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
@@ -198,7 +198,7 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 		}
 		return OperatorReport{}, err
 	}
-	s.d.Log.Info("report decided", "report", r.ID, "action", in.Action, "status", r.Status)
+	s.d.Log.InfoContext(ctx, "report decided", "report", r.ID, "action", in.Action, "status", r.Status)
 	// The decision is stored: the caller hanging up must not leave the page as it was.
 	if err := s.reload(context.WithoutCancel(ctx)); err != nil {
 		return OperatorReport{}, err
@@ -209,7 +209,7 @@ func (s *Service) Decide(ctx context.Context, id string, in DecideReportInput) (
 	}
 	if s.d.TellReaders != nil && isDown(from) != isDown(r.Status) {
 		if err := s.d.TellReaders(context.WithoutCancel(ctx), r.Path); err != nil {
-			s.d.Log.Error("telling the readers about a takedown failed", "report", r.ID, "err", err)
+			s.d.Log.ErrorContext(ctx, "telling the readers about a takedown failed", "report", r.ID, "err", err)
 		}
 	}
 	return toSpec(*r), nil
@@ -247,7 +247,7 @@ func (s *Service) traceTakedown(ctx context.Context, r Report, was bool) {
 		return
 	}
 	if err := s.d.TraceTakedown(ctx, r.Path, down); err != nil {
-		s.d.Log.Error("writing a takedown into the trace failed", "report", r.ID, "err", err)
+		s.d.Log.ErrorContext(ctx, "writing a takedown into the trace failed", "report", r.ID, "err", err)
 	}
 }
 
@@ -260,20 +260,23 @@ func (s *Service) tellTakenDown(ctx context.Context, r Report) {
 	}
 	account, err := s.d.TellTakenDown(ctx, r.Path)
 	if err != nil {
-		s.d.Log.Error("telling the account about a takedown failed", "report", r.ID, "err", err)
+		s.d.Log.ErrorContext(ctx, "telling the account about a takedown failed", "report", r.ID, "err", err)
 		return
 	}
 	if s.d.Notify == nil {
 		return
 	}
 	if err := s.d.Notify.TakenDown(ctx, r, account); err != nil {
-		s.d.Log.Error("emailing the account about a takedown failed", "report", r.ID, "err", err)
+		s.d.Log.ErrorContext(ctx, "emailing the account about a takedown failed", "report", r.ID, "err", err)
 	}
 }
 
 // Down reports whether the content at link, an address on this server, is
 // taken down.
 func (s *Service) Down(link string) bool {
+	if len(*s.down.Load()) == 0 {
+		return false
+	}
 	p, err := TargetPath(link, s.d.Hosts)
 	if err != nil {
 		return false

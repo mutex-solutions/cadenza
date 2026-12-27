@@ -194,8 +194,8 @@ func testOneRowPerOriginal(t *testing.T, s Store) {
 		if len(rows) == 0 {
 			break
 		}
-		inbox = append(inbox, rows[0].Copy.ID)
-		after = &sharing.SharedCursor{ReceivedAt: rows[0].Recipient.CreatedAt, ID: rows[0].Copy.ID}
+		inbox = append(inbox, rows[0].ID)
+		after = &sharing.SharedCursor{ReceivedAt: rows[0].ReceivedAt, ID: rows[0].ID}
 	}
 	if want := []string{"c_1_new", "c_3_B", "c_2_first"}; !slices.Equal(inbox, want) {
 		t.Fatalf("inbox %v, want %v", inbox, want)

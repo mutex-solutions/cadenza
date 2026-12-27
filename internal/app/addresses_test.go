@@ -11,10 +11,49 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
+
+func TestVersionSharesOnlyTheInterfaceScan(t *testing.T) {
+	c := Config{Addr: ":20123", Mode: spec.ModeLocal, Discovery: true}
+	now := time.Unix(100, 0)
+	var scans atomic.Int32
+	lookup := c.versionAddresses(func(string) []netip.Addr {
+		scans.Add(1)
+		if now.Unix() == 100 {
+			return []netip.Addr{netip.MustParseAddr("192.168.1.2")}
+		}
+		return nil
+	}, func() time.Time { return now })
+	var wg sync.WaitGroup
+	for range 8 {
+		for _, used := range []string{"http://10.0.0.1:80", "http://10.0.0.2:80"} {
+			wg.Go(func() {
+				list, d := lookup(used)
+				other := slices.ContainsFunc(list, func(a spec.ServerAddress) bool {
+					return strings.HasPrefix(a.URL, "http://10.") && a.URL != used
+				})
+				if !d.On || !slices.Contains(list, spec.ServerAddress{Kind: "lan", URL: used}) || other {
+					t.Errorf("addresses for %s: %v, discovery: %+v", used, list, d)
+				}
+			})
+		}
+	}
+	wg.Wait()
+	if n := scans.Load(); n != 1 {
+		t.Errorf("16 version checks made %d interface scans, want 1", n)
+	}
+	now = now.Add(5 * time.Second)
+	list, d := lookup("")
+	if scans.Load() != 2 || d.On || len(list) != 1 || list[0].Kind != "this_computer" {
+		t.Errorf("network change: %v, discovery: %+v, scans: %d", list, d, scans.Load())
+	}
+}
 
 func TestTunnelAddresses(t *testing.T) {
 	var addrs []net.Addr

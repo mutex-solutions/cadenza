@@ -5,6 +5,7 @@ import type { FileURL } from "@cadenza/app-transport/api";
  * @internal Exported for its tests.
  */
 export const URL_MARGIN_MS = 60_000;
+const MAX_LINKS = 128;
 
 /**
  * Remembers signed download links per file and the name it downloads as until shortly before they expire,
@@ -24,11 +25,18 @@ export class FileUrlCache {
     const key = `${of ?? ""}/${sha256}/${name ?? ""}`;
     const hit = this.urls.get(key);
     if (hit && hit.expires - URL_MARGIN_MS > this.now()) return hit.url;
+    if (hit) this.urls.delete(key);
     const running = this.inflight.get(key);
     if (running) return running;
     const p = this.fetchUrl(sha256, name, of)
       .then((u) => {
-        this.urls.set(key, u);
+        const cutoff = this.now() + URL_MARGIN_MS;
+        for (const [k, link] of this.urls) if (link.expires <= cutoff) this.urls.delete(k);
+        if (u.expires > cutoff) this.urls.set(key, u);
+        if (this.urls.size > MAX_LINKS) {
+          const oldest = this.urls.keys().next();
+          if (!oldest.done) this.urls.delete(oldest.value);
+        }
         return u.url;
       })
       .finally(() => this.inflight.delete(key));

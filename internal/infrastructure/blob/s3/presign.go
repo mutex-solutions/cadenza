@@ -14,6 +14,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -64,6 +65,8 @@ func (s *Store) PresignStagedPut(ctx context.Context, uploadID string, ref media
 func stagedKey(uploadID string) string { return "staged/" + uploadID }
 
 func (s *Store) presignPut(ctx context.Context, key, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
+	ctx, endSpan := tracework.Start(ctx, "storage.presignPut")
+	defer endSpan()
 	if err := checkTTL(ttl); err != nil {
 		return files.Upload{}, err
 	}
@@ -104,6 +107,8 @@ func (s *Store) presignPut(ctx context.Context, key, uploadID string, ref media.
 // PresignGet signs a GET that the store answers with contentType and a
 // Content-Disposition from disposition(contentType, name).
 func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl time.Duration) (files.FileURL, error) {
+	ctx, endSpan := tracework.Start(ctx, "storage.presignGet")
+	defer endSpan()
 	if err := checkTTL(ttl); err != nil {
 		return files.FileURL{}, err
 	}

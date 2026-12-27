@@ -89,7 +89,7 @@ describe("the @name screen after signing up", () => {
     await screenShown();
     fireEvent.change(field(), { target: { value: "mai" } });
     press("Continue");
-    expect((await screen.findByRole("alert")).textContent).toBe("@mai is not free here.");
+    expect((await screen.findByRole("alert")).textContent).toBe("@mai isn't available.");
     expect(field().getAttribute("aria-invalid")).toBe("true");
     press("@mai.47");
     expect(field().value).toBe("mai.47");

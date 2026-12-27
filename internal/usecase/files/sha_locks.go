@@ -35,6 +35,18 @@ func (l *shaLocks) lock(sha string) func() {
 // so two operations sharing hashes cannot deadlock and a hash that shares a
 // stripe with another is locked only once. It returns its unlock.
 func (l *shaLocks) lockAll(shas []string) func() {
+	stripes := l.indices(shas)
+	for _, i := range stripes {
+		l.stripes[i].Lock()
+	}
+	return func() {
+		for i := len(stripes) - 1; i >= 0; i-- {
+			l.stripes[stripes[i]].Unlock()
+		}
+	}
+}
+
+func (l *shaLocks) indices(shas []string) []int {
 	seen := make(map[int]struct{}, min(len(shas), shaStripeCount))
 	stripes := make([]int, 0, min(len(shas), shaStripeCount))
 	for _, sha := range shas {
@@ -46,12 +58,5 @@ func (l *shaLocks) lockAll(shas []string) func() {
 		stripes = append(stripes, i)
 	}
 	sort.Ints(stripes)
-	for _, i := range stripes {
-		l.stripes[i].Lock()
-	}
-	return func() {
-		for i := len(stripes) - 1; i >= 0; i-- {
-			l.stripes[stripes[i]].Unlock()
-		}
-	}
+	return stripes
 }

@@ -66,7 +66,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 		// The source answered and refused: a copy first asked for now isn't there.
 		if fresh && !kernel.Is(err, kernel.KindUnavailable) {
 			if dropErr := s.d.Store.DropUnfinishedSent(ctx, sent.Owner, sent.ID); dropErr != nil {
-				s.log.Warn("forgetting a copy its source refused", "copy", sent.ID, "error", dropErr)
+				s.log.WarnContext(ctx, "forgetting a copy its source refused", "copy", sent.ID, "error", dropErr)
 			}
 			return out, err
 		}
@@ -75,7 +75,7 @@ func (s *Service) createOn(ctx context.Context, h *sharingdomain.Host, sent *sha
 			return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, s.d.Clock.Now())
 		})
 		if told != nil {
-			s.log.Warn("telling the apps of a copy that was not confirmed", "copy", sent.ID, "error", told)
+			s.log.WarnContext(ctx, "telling the apps of a copy that was not confirmed", "copy", sent.ID, "error", told)
 		}
 		return out, err
 	}
@@ -188,7 +188,7 @@ func (s *Service) finish(ctx context.Context, sent *sharingdomain.Sent, source s
 		return err
 	}
 	if err := s.removeRemote(ctx, sent); err != nil {
-		s.log.Warn("removing a copy that was removed here while it was made", "copy", sent.ID, "error", err)
+		s.log.WarnContext(ctx, "removing a copy that was removed here while it was made", "copy", sent.ID, "error", err)
 		return kernel.Conflict("the copy was removed while it was made, and the copy on %s could not be removed", source).
 			WithFix("ask an admin of %s to remove %s", source, sent.Link)
 	}

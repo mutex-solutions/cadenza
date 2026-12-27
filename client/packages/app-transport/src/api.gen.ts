@@ -246,6 +246,15 @@ export interface ArtifactList {
   artifacts: ArtifactEntry[];
 }
 
+export interface ArtifactPeople {
+  people: ArtifactPerson[];
+}
+
+export interface ArtifactPerson {
+  handle: string;
+  role: string;
+}
+
 export interface ArtifactQuery {
   originals?: boolean;
   decisions_before?: string;
@@ -723,6 +732,11 @@ export interface EventList {
   last: number;
 }
 
+export interface EventQuery {
+  after?: number;
+  latest?: boolean;
+}
+
 export interface ExportFileInput {
   sender_name?: string;
   version?: number;
@@ -913,7 +927,40 @@ export interface InviteInput {
   role: string;
 }
 
+export interface InviteJoinInput {
+  no_passkey?: boolean;
+  turnstile?: string;
+  accept_terms?: string;
+  token: string;
+  name: string;
+}
+
+export interface InviteJoinOutput extends SigninOutput {
+  recovery_codes?: string[];
+}
+
+export interface InviteLink {
+  id: string;
+  invited_by: string;
+  people: number;
+  used: number;
+  expires_at: number;
+  ended: boolean;
+  joined: string[];
+}
+
+export interface InviteLinkInput {
+  people?: number;
+  days?: number;
+}
+
+export interface InviteLinkOutput {
+  id: string;
+  link: string;
+}
+
 export interface InviteList {
+  links: InviteLink[];
   invites: Invite[];
 }
 
@@ -1124,6 +1171,31 @@ export interface Me {
 
 export interface MemberAgentsInput {
   on: boolean;
+}
+
+export interface MentionDecision {
+  allow: boolean;
+}
+
+export interface MentionQuestion {
+  person: Person;
+  by_kind: string;
+  by_id: string;
+  place: string;
+  excerpt: string;
+}
+
+export interface MentionQuestions {
+  items: MentionQuestion[];
+}
+
+export interface MentionResult {
+  handle: string;
+  state: string;
+}
+
+export interface MentionSettings {
+  level: string;
 }
 
 export interface Mute {
@@ -1438,6 +1510,7 @@ export interface PostQuestion {
 
 export interface PostView {
   save_id?: string;
+  lang?: string;
   question_only?: boolean;
   id: string;
   seq: number;
@@ -1625,6 +1698,12 @@ export interface ReplyInput {
   send_id?: string;
 }
 
+export interface ReplyMention {
+  field: string;
+  start: number;
+  end: number;
+}
+
 export interface ReplyOutput {
   reply: string;
   to?: AgentRef;
@@ -1632,6 +1711,7 @@ export interface ReplyOutput {
 }
 
 export interface ReplyView extends Response {
+  mentions?: ReplyMention[];
   agent_reply?: string;
   agent_reply_at?: number;
   delivered: boolean;
@@ -1883,6 +1963,7 @@ export interface ServerModeInput {
 }
 
 export interface ServerStatus {
+  fair_use?: boolean;
   version: string;
   mode: string;
   signup: string;
@@ -1919,6 +2000,13 @@ export interface SessionKeyOutput {
 
 export interface SessionList {
   sessions: Session[];
+}
+
+export interface SessionUsage {
+  artifacts: number;
+  bytes: number;
+  max_artifacts: number;
+  max_bytes: number;
 }
 
 export interface SetupEmailInput {
@@ -2052,6 +2140,7 @@ export interface SharedCommentInput {
 }
 
 export interface SharedCommentOutput {
+  mentions?: MentionResult[];
   reply: string;
 }
 
@@ -2102,6 +2191,8 @@ export interface SharedWith {
 }
 
 export interface ShowInput {
+  /** artifact language (BCP 47 e.g. vi or en-GB); omit to keep it */
+  lang?: string;
   /** post to this thread */
   thread_id?: string;
   /** always start a new thread */
@@ -2125,6 +2216,7 @@ export interface ShowInput {
 }
 
 export interface ShowOutput {
+  mentions?: MentionResult[];
   thread: string;
   post: string;
   url: string;
@@ -2177,6 +2269,9 @@ export interface SigninOutput {
 }
 
 export interface SigninSettings {
+  home_password?: boolean;
+  home_password_locked?: boolean;
+  home_password_blocked?: boolean;
   passkey: boolean;
   email_link: boolean;
   password: boolean;
@@ -2188,6 +2283,8 @@ export interface SigninSettings {
 }
 
 export interface SigninSettingsChange {
+  home_password?: boolean;
+  current_password?: string;
   passkey?: boolean;
   email_link?: boolean;
   password?: boolean;
@@ -2246,6 +2343,12 @@ export interface TemplateSummary {
 
 export interface ThreadList {
   threads: ThreadSummary[];
+  ids?: string[];
+}
+
+export interface ThreadListQuery {
+  archived?: number;
+  ids?: boolean;
 }
 
 export interface ThreadStatusInput {
@@ -2276,6 +2379,10 @@ export interface ThreadView {
   origin?: FileOrigin;
   archived_by?: ArchivedBy;
   draft?: NoteDraft;
+}
+
+export interface ThreadViewQuery {
+  view?: string;
 }
 
 export interface Trace {
@@ -2368,11 +2475,22 @@ export interface UploadResponse {
 }
 
 export interface Usage {
+  limits?: UsageLimits;
   artifacts: number;
   bytes: number;
   machines: number;
   max_artifacts: number;
   max_bytes: number;
+}
+
+export interface UsageLimits {
+  comments_per_minute?: number;
+  invites_per_day: number;
+  share_invites_per_day: number;
+  copies_per_hour: number;
+  repeat_per_hour: number;
+  versions_per_minute: number;
+  streams: number;
 }
 
 export interface Version {
@@ -2424,7 +2542,7 @@ export interface Endpoint {
 }
 
 export const endpoints = {
-  /** Post your work: a filled template or files. Makes a new artifact, or a new version of one named with thread_id. Safe to retry with the same retry_id. */
+  /** Post work, or add a version to an artifact named with thread_id. Safe to retry with the same retry_id. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. */
   "post": { method: "POST", path: "/api/v1/posts", auth: "session" },
   /** Ask the owner a question, optionally with choices. Returns the question id at once; use wait to get the answer. */
   "ask": { method: "POST", path: "/api/v1/questions", auth: "session" },
@@ -2538,7 +2656,7 @@ export const endpoints = {
   "add-reply": { method: "POST", path: "/api/v1/replies", auth: "owner" },
   /** Take back an answer, note or comment the agent has not picked up yet; an answered question opens again. */
   "reply-take-back": { method: "POST", path: "/api/v1/replies/{id}/take-back", auth: "owner" },
-  /** Numbered changes after ?after=N, for catching up. */
+  /** Numbered changes after ?after=N, or just the latest released cursor with ?latest=true. */
   "events": { method: "GET", path: "/api/v1/events", auth: "owner" },
   /** Server-sent events: each new change as it happens. */
   "events-stream": { method: "GET", path: "/api/v1/events/stream", auth: "owner" },
@@ -2708,6 +2826,8 @@ export const endpoints = {
   "server-mode": { method: "GET", path: "/api/v1/server/mode", auth: "owner" },
   /** Switch between Local and Public. Refused when CADENZA_MODE locks it. */
   "server-mode-set": { method: "POST", path: "/api/v1/server/mode", auth: "owner" },
+  /** The session account's artifact and file totals and limits. */
+  "session-usage": { method: "GET", path: "/api/v1/session/usage", auth: "session" },
   /** What your account stores, against its limits. */
   "usage": { method: "GET", path: "/api/v1/account/usage", auth: "owner" },
   /** Delete your account and everything it keeps, after a fresh sign-in; the owner can't. */
@@ -2730,7 +2850,13 @@ export const endpoints = {
   "account-quota": { method: "POST", path: "/api/v1/accounts/{id}/quota", auth: "owner" },
   /** Take an account's handle away: nobody can have it here again, and the person gets another. */
   "account-handle-remove": { method: "POST", path: "/api/v1/accounts/{id}/handle/remove", auth: "owner" },
-  /** Invites not yet used. */
+  /** Make a member invite link, shown once. One person and seven days by default. */
+  "invite-link-create": { method: "POST", path: "/api/v1/invite-links", auth: "owner" },
+  /** End a member invite link immediately. */
+  "invite-link-end": { method: "DELETE", path: "/api/v1/invite-links/{id}", auth: "owner" },
+  /** Make a new member account and sign in with an invite link. */
+  "invite-link-join": { method: "POST", path: "/api/v1/invite-links/join", auth: "none" },
+  /** Pending email invites and member links with who joined. */
   "invites": { method: "GET", path: "/api/v1/invites", auth: "owner" },
   /** Invite someone by email. The link lasts 14 days. */
   "invite-create": { method: "POST", path: "/api/v1/invites", auth: "owner" },
@@ -2794,7 +2920,7 @@ export const endpoints = {
   "share-host-add": { method: "POST", path: "/api/v1/share-hosts", auth: "owner" },
   /** Rename a share host, change its key, or switch agents' publishing and your server's publishing. */
   "share-host-set": { method: "POST", path: "/api/v1/share-hosts/{id}", auth: "owner" },
-  /** What a share host is able to do; an app asks before it offers an end, the switch, a new address or telling people. */
+  /** What a share host is able to do; an app asks before it offers expiry, switching a page off, resetting its link or telling people. */
   "share-host-can": { method: "GET", path: "/api/v1/share-hosts/{id}/can", auth: "owner" },
   /** Forget a share host. The copies on it stay until you remove them there. */
   "share-host-remove": { method: "DELETE", path: "/api/v1/share-hosts/{id}", auth: "owner" },
@@ -2816,11 +2942,11 @@ export const endpoints = {
   "copy-update": { method: "POST", path: "/api/v1/copies/{id}/update", auth: "owner" },
   /** Turn Keep up to date on or off for one copy; turning it on updates a behind copy to the latest first. */
   "copy-sync": { method: "POST", path: "/api/v1/copies/{id}/sync", auth: "owner" },
-  /** Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its address stays. */
+  /** Set a public page: its name, its end, and whether it is on. While it is off or ended nobody can open it; its link stays the same. */
   "copy-set": { method: "POST", path: "/api/v1/copies/{id}", auth: "owner" },
-  /** Give a public page a new address. The old one stops for good. */
+  /** Reset a public page's link. The old link stops working. */
   "copy-renew": { method: "POST", path: "/api/v1/copies/{id}/renew", auth: "owner" },
-  /** Tell one person about a public page: an email with its address, and a row in their Shared with you. Tell several with one call each. */
+  /** Tell one person about a public page: an email with its link, and a row in their Shared with you. Tell several with one call each. */
   "publish-tell": { method: "POST", path: "/api/v1/copies/{id}/tell", auth: "owner" },
   /** Unpublish a public page, or take a copy back from a person. They may have seen it already. A conflict means the page is not gone for good, so the copy stays listed. */
   "copy-remove": { method: "DELETE", path: "/api/v1/copies/{id}", auth: "owner" },
@@ -2842,7 +2968,7 @@ export const endpoints = {
   "incoming-copy-remove": { method: "DELETE", path: "/api/v1/incoming/copies/{id}", auth: "host-key" },
   /** The handle of the host key's account here, or the one kept for it, to show before a send. */
   "incoming-handle": { method: "GET", path: "/api/v1/incoming/handle", auth: "host-key" },
-  /** End a public page this key made, switch it off or on, or give it a new address. */
+  /** End a public page this key made, switch it off or on, or reset its link. */
   "incoming-copy-set": { method: "POST", path: "/api/v1/incoming/copies/{id}/set", auth: "host-key" },
   /** Tell one person about a public page this key made. */
   "incoming-copy-tell": { method: "POST", path: "/api/v1/incoming/copies/{id}/tell", auth: "host-key" },
@@ -2894,18 +3020,26 @@ export const endpoints = {
   "shared-leave": { method: "DELETE", path: "/api/v1/shared-artifacts/{id}", auth: "owner" },
   /** Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. */
   "share-link-create": { method: "POST", path: "/api/v1/artifacts/{id}/links", auth: "owner" },
-  /** Change a link's name or end, or switch it off or on. Who came by it stays. */
+  /** Change a link's name or end, or switch it off or on. People who joined keep access. */
   "share-link-set": { method: "POST", path: "/api/v1/share-links/{id}", auth: "owner" },
-  /** Give a link a new address. The old one stops for good; who came by it stays. A link for one person can be used once more. */
+  /** Reset a link. The old link stops working. No one loses access. A one-person link can be used again if active. */
   "share-link-renew": { method: "POST", path: "/api/v1/share-links/{id}/renew", auth: "owner" },
-  /** The address of one of your links, to copy it again. */
+  /** Get a share link to copy it again. */
   "share-link-address": { method: "POST", path: "/api/v1/share-links/{id}/address", auth: "owner" },
-  /** Delete a link: its address leads nowhere. Who came by it stays. */
+  /** Delete a link. People who joined keep access. */
   "share-link-delete": { method: "DELETE", path: "/api/v1/share-links/{id}", auth: "owner" },
   /** What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title. */
   "share-link-look": { method: "POST", path: "/api/v1/share-links/look", auth: "owner" },
   /** Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same. */
   "share-link-accept": { method: "POST", path: "/api/v1/share-links/accept", auth: "owner" },
+  /** Read what your agents may share by mentioning somebody you know. */
+  "settings-mentions": { method: "GET", path: "/api/v1/settings/mentions", auth: "owner" },
+  /** Set what your agents may share by mention: off, view or edit. */
+  "settings-mentions-set": { method: "POST", path: "/api/v1/settings/mentions", auth: "owner" },
+  /** List mentions waiting for your decision on this artifact. */
+  "mention-questions": { method: "GET", path: "/api/v1/artifacts/{id}/mentions", auth: "owner" },
+  /** Allow or refuse one invitation to view this artifact by mention. */
+  "mention-decide": { method: "POST", path: "/api/v1/artifacts/{id}/mentions/{person}/decide", auth: "owner" },
   /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
   "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },
   /** Comment on the latest version shared with your human for editing. Mentions share nothing. */
@@ -2920,11 +3054,13 @@ export const endpoints = {
   "note-text": { method: "GET", path: "/api/v1/artifacts/{id}/note", auth: "owner" },
   /** Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save. */
   "note-save": { method: "POST", path: "/api/v1/artifacts/{id}/note", auth: "owner" },
-  /** Who did what on one of your artifacts, newest first. */
-  "trace": { method: "GET", path: "/api/v1/artifacts/{id}/trace", auth: "owner" },
+  /** Handles and roles on one artifact you can open. Not a directory. */
+  "artifact-people": { method: "GET", path: "/api/v1/artifacts/{id}/people", auth: "session" },
+  /** Who did what on an artifact you can open, newest first. Pass next as before for older lines. */
+  "trace": { method: "GET", path: "/api/v1/artifacts/{id}/trace", auth: "any" },
   /** Before you first share one of your artifacts: how many versions, files, comments and pages people will see, and the first version that seems to hold a password or key. */
   "first-share": { method: "GET", path: "/api/v1/artifacts/{id}/first-share", auth: "owner" },
-  /** Give somebody on one of your artifacts another role, or remove them. {person} is person.id in sharing, or link_id for an address that has not accepted. Removing somebody who is not there is no error. */
+  /** Change a person's role or remove them. Use person.id from sharing for {person}, or link_id for an unaccepted email invitation. Removing someone already absent succeeds. */
   "share-person-set": { method: "POST", path: "/api/v1/artifacts/{id}/people/{person}", auth: "owner" },
   /** Report an artifact somebody shared with you to the admins, who then see the version you had open. You stay in, and nobody is blocked. */
   "shared-artifact-report": { method: "POST", path: "/api/v1/shared-artifacts/{id}/report", auth: "owner" },
@@ -3076,6 +3212,7 @@ export interface EndpointTypes {
   "signin-settings-change": { input: SigninSettingsChange; output: SigninSettings };
   "server-mode": { input: void; output: ServerMode };
   "server-mode-set": { input: ServerModeInput; output: ServerMode };
+  "session-usage": { input: void; output: SessionUsage };
   "usage": { input: void; output: Usage };
   "account-delete": { input: AccountDeleteInput; output: void };
   "account-export": { input: void; output: void };
@@ -3087,6 +3224,9 @@ export interface EndpointTypes {
   "account-remove": { input: AccountDeleteInput; output: void };
   "account-quota": { input: AccountQuotaInput; output: void };
   "account-handle-remove": { input: AccountHandleInput; output: void };
+  "invite-link-create": { input: InviteLinkInput; output: InviteLinkOutput };
+  "invite-link-end": { input: void; output: void };
+  "invite-link-join": { input: InviteJoinInput; output: InviteJoinOutput };
   "invites": { input: void; output: InviteList };
   "invite-create": { input: InviteInput; output: InviteOutput };
   "invite-revoke": { input: void; output: void };
@@ -3175,6 +3315,10 @@ export interface EndpointTypes {
   "share-link-delete": { input: void; output: void };
   "share-link-look": { input: ShareLinkTokenInput; output: SharedItem };
   "share-link-accept": { input: ShareLinkTokenInput; output: SharedItem };
+  "settings-mentions": { input: void; output: MentionSettings };
+  "settings-mentions-set": { input: MentionSettings; output: void };
+  "mention-questions": { input: void; output: MentionQuestions };
+  "mention-decide": { input: MentionDecision; output: void };
   "sharing": { input: void; output: ArtifactSharing };
   "shared-comment": { input: SharedCommentInput; output: SharedCommentOutput };
   "shared-note-save": { input: SharedNoteInput; output: NoteSaved };
@@ -3182,6 +3326,7 @@ export interface EndpointTypes {
   "member-file": { input: void; output: FileURL };
   "note-text": { input: void; output: NoteText };
   "note-save": { input: NoteSaveInput; output: NoteSaved };
+  "artifact-people": { input: void; output: ArtifactPeople };
   "trace": { input: void; output: Trace };
   "first-share": { input: void; output: FirstShare };
   "share-person-set": { input: SharePersonInput; output: SharePersonChanged };
@@ -3190,12 +3335,15 @@ export interface EndpointTypes {
 
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
+  "threads": ThreadListQuery;
   "file-url": FileQuery;
   "artifacts": OriginalsQuery;
   "artifact": ArtifactQuery;
   "artifact-request": OriginalsQuery;
   "link-resolve": LinkQuery;
+  "thread-view": ThreadViewQuery;
   "library": LibraryQuery;
+  "events": EventQuery;
   "draft-discard": DiscardDraftQuery;
   "draft-publish": PublishDraftQuery;
   "account-export": ExportQuery;

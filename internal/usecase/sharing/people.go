@@ -24,10 +24,7 @@ func (s *Service) People(ctx context.Context, owner kernel.OwnerID) (PeopleSetti
 	if err != nil {
 		return PeopleSettings{}, err
 	}
-	contacts, err := s.d.Store.ListContacts(ctx, owner)
-	if err != nil {
-		return PeopleSettings{}, err
-	}
+	contacts := v.contacts
 	blocked, err := s.d.Store.ListBlocked(ctx, owner)
 	if err != nil {
 		return PeopleSettings{}, err
@@ -56,18 +53,25 @@ func (s *Service) sentTo(ctx context.Context, owner kernel.OwnerID, listed ...[]
 			seen[p.Owner] = true
 		}
 	}
-	var out []sharingdomain.Profile
+	var ids []kernel.OwnerID
 	for i := range sent {
 		x := &sent[i]
 		if x.Recipient == "" || seen[x.Recipient] || sharingdomain.ByEmail(x.To) {
 			continue
 		}
 		seen[x.Recipient] = true
-		p, err := s.d.Store.GetProfile(ctx, x.Recipient)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, p)
+		ids = append(ids, x.Recipient)
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	profiles, err := s.d.Store.Profiles(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]sharingdomain.Profile, len(ids))
+	for i, id := range ids {
+		out[i] = profiles[id]
 	}
 	return out, nil
 }
@@ -127,7 +131,7 @@ func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (
 		}
 		page.Sent = append(page.Sent, w)
 	}
-	received, err := s.Shared(ctx, owner, id)
+	received, err := s.receivedItems(ctx, owner, id, s.d.Store.ListShared, v)
 	if err != nil {
 		return PersonPage{}, err
 	}

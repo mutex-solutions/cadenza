@@ -6,6 +6,7 @@ import {
   agentLabel,
   agentReasonNote,
   agoText,
+  publishAnswerLine,
   publishDecision,
   publishPages,
   publishScope,
@@ -67,11 +68,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
       else if (!(await sendAs(line, answer))) return;
       // Only a no has Undo: an allowed copy is out already. An older server can't take a no back.
       const undo = decision === "deny" && (await serverHas(client, "undo-deny")) ? () => void reopen(pressed) : undefined;
-      toast(
-        decision === "allow" ? (person ? "Sent" : `Public on ${req.host ?? "the public server"}`) : "Not allowed",
-        undo,
-        undo && NO_TOLD_AFTER_MS,
-      );
+      toast(publishAnswerLine(req, decision), undo, undo && NO_TOLD_AFTER_MS);
       props.onDone();
     } catch (err) {
       setError(errorText(err));
@@ -120,7 +117,7 @@ export function PublishCard(props: { req: PublishRequest; session?: Session; abo
       <Text style={[reqStyle.small, { color: colors.mutedOnFill }]}>
         {person
           ? "They get a read-only copy."
-          : "Anyone with the address could read it. A public page can't be taken back from people who already saw it."}
+          : "Anyone with the link can view it. A public page can't be taken back from people who already saw it."}
       </Text>
       <SeenAs line={line} where="agent" busy={busy} />
       {error ? <LiveText style={[reqStyle.small, { color: colors.danger }]}>{error}</LiveText> : null}

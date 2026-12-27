@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -21,7 +22,7 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration, ready mc
 	}
 	if strings.HasPrefix(id, spec.PublishRequestPrefix) {
 		var out spec.AgentShareOutput
-		err := b.hold(d, spec.EventPublishDecided, id, func() (bool, error) { //nolint:contextcheck // hold follows the client, see backend.client
+		err := b.hold(ctx, d, spec.EventPublishDecided, id, func(ctx context.Context) (bool, error) {
 			o, err := b.d.Sharing.PublishRequestState(ctx, b.actor(), id)
 			out = specmap.AgentShareOutputToSpec(o)
 			return o.Status == spec.ShareWaiting, err
@@ -29,7 +30,7 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration, ready mc
 		return out, err
 	}
 	var out library.WaitOutput
-	err := b.hold(d, spec.EventQuestionChanged, id, func() (waiting bool, err error) { //nolint:contextcheck // hold follows the client, see backend.client
+	err := b.hold(ctx, d, spec.EventQuestionChanged, id, func(ctx context.Context) (waiting bool, err error) {
 		out, _, err = b.d.Library.QuestionState(ctx, b.actor(), id)
 		if err == nil && out.Answer != nil {
 			ready(ctx, specmap.WaitOutputToSpec(out))
@@ -59,12 +60,10 @@ func (b *backend) waitPosted(ctx context.Context, id string, d time.Duration, re
 	}
 	defer stop()
 	deadline := time.Now().Add(d)
-	sub := b.subscribe()
+	sub := b.subscribe(spec.EventQuestionChanged, "")
 	defer sub.close()
-	return b.waitPost(ctx, listening, id, deadline, ready, func(thread string) bool {
-		return sub.napFor(listening, deadline, func(e eventlogdomain.Event) bool {
-			return e.Kind == spec.EventQuestionChanged && e.ThreadID == thread
-		})
+	return b.waitPost(ctx, listening, id, deadline, ready, func(thread string) (int64, bool) {
+		return sub.napFor(listening, deadline, thread)
 	})
 }
 
@@ -75,7 +74,7 @@ func (b *backend) takeAnswer(ctx context.Context, out library.WaitOutput) (_ lib
 	if out.Answer == nil {
 		return out, true, nil
 	}
-	err = b.d.Library.AckReplies(ctx, b.actor(), 0, []string{out.Answer.ID})
+	err = b.acknowledge(ctx, spec.AckInput{ReplyIDs: []string{out.Answer.ID}})
 	if kernel.Is(err, kernel.KindNotFound) {
 		return library.WaitOutput{QuestionID: out.QuestionID, Status: spec.QuestionOpen}, false, nil
 	}
@@ -85,7 +84,7 @@ func (b *backend) takeAnswer(ctx context.Context, out library.WaitOutput) (_ lib
 // RequestState holds the call until the owner answers the request or d passes.
 func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (spec.OpenRequestOutput, error) {
 	var out spec.OpenRequestOutput
-	err := o.b.hold(d, spec.EventAccessDecided, id, func() (bool, error) { //nolint:contextcheck // hold follows the client, see backend.client
+	err := o.b.hold(ctx, d, spec.EventAccessDecided, id, func(ctx context.Context) (bool, error) {
 		s, err := o.b.d.Library.AccessRequestState(ctx, o.b.actor(), id)
 		out = specmap.OpenRequestOutputToSpec(s)
 		return s.Status == spec.OpenWaiting, err
@@ -101,7 +100,8 @@ func (o opener) RequestState(ctx context.Context, id string, d time.Duration) (s
 // delete counts once the owner can hardly undo it (library.DeleteWatch). take,
 // if any, takes the answer while the caller still listens; when the owner took
 // it back just then the state is read once more, and else the wait goes on.
-func (b *backend) hold(d time.Duration, kind, id string, state func() (waiting bool, err error), take func(context.Context) (taken bool, err error)) error {
+func (b *backend) hold(opening context.Context, d time.Duration, kind, id string,
+	state func(context.Context) (waiting bool, err error), take func(context.Context) (taken bool, err error)) error {
 	if b.d.HoldOpen != nil {
 		leave, err := b.d.HoldOpen(b.p.Owner)
 		if err != nil {
@@ -109,41 +109,50 @@ func (b *backend) hold(d time.Duration, kind, id string, state func() (waiting b
 		}
 		defer leave()
 	}
-	ctx, stop := b.client, func() {}
+	listening, stop := b.client, func() {}
 	if b.d.StreamContext != nil {
-		ctx, stop = b.d.StreamContext(ctx)
+		listening, stop = b.d.StreamContext(listening)
 	}
 	defer stop()
 	deadline := time.Now().Add(d)
-	sub := b.subscribe()
+	sub := b.subscribe(kind, id)
 	defer sub.close()
 	var deleted library.DeleteWatch
+	var work tracework.Wait
+	defer work.End()
+	read := opening
 	reread := false
 	for {
-		waiting, err := state()
+		waiting, err := state(read)
 		if err != nil {
-			if err = b.refused(ctx, &deleted, err, deadline); err != nil {
-				return err
+			if refused := b.refused(tracework.WithSpan(listening, read), &deleted, err, deadline); refused != nil {
+				return refused
 			}
-			if !sub.nap(ctx, deadline, kind, id) {
+		} else {
+			deleted = library.DeleteWatch{}
+			if !waiting {
+				taken, err := b.handOver(tracework.WithSpan(listening, read), take)
+				if taken || err != nil {
+					return err
+				}
+				if !reread {
+					reread = true
+					continue
+				}
+			}
+			if !time.Now().Before(deadline) {
+				return nil
+			}
+		}
+		work.Pause(opening, "/api/mcp")
+		seq, ok := sub.napFor(listening, deadline, "") //nolint:contextcheck // only the client context ends on disconnect
+		if !ok {
+			if err != nil {
 				return stopped()
 			}
-			continue
-		}
-		deleted = library.DeleteWatch{}
-		if !waiting {
-			taken, err := b.handOver(ctx, take)
-			if taken || err != nil {
-				return err
-			}
-			if !reread {
-				reread = true
-				continue
-			}
-		}
-		if !time.Now().Before(deadline) || !sub.nap(ctx, deadline, kind, id) {
 			return nil
 		}
+		read = work.Resume(opening, seq)
 	}
 }
 
@@ -192,15 +201,16 @@ func (b *backend) endedOr(ctx context.Context, err error) error {
 // waker wakes a polling wait when an event names what it waits on; without
 // a bus it only sleeps.
 type waker struct {
-	bus   *eventlog.Bus
-	owner kernel.OwnerID
-	sub   *eventlog.Subscription
+	bus               *eventlog.Bus
+	owner             kernel.OwnerID
+	sub               *eventlog.Subscription
+	kind, ref, thread string
 }
 
-func (b *backend) subscribe() *waker {
-	w := &waker{bus: b.d.Bus, owner: b.p.Owner}
+func (b *backend) subscribe(kind, ref string) *waker {
+	w := &waker{bus: b.d.Bus, owner: b.p.Owner, kind: kind, ref: ref}
 	if w.bus != nil {
-		w.sub = w.bus.SubscribeTo(w.owner, 64)
+		w.sub = w.bus.SubscribeChange(w.owner, w.kind, w.ref, w.thread)
 	}
 	return w
 }
@@ -211,34 +221,34 @@ func (w *waker) close() {
 	}
 }
 
-// nap waits up to a second (or until deadline) for an event of kind about
-// ref; false when ctx ended.
-func (w *waker) nap(ctx context.Context, deadline time.Time, kind, ref string) bool {
-	return w.napFor(ctx, deadline, func(e eventlogdomain.Event) bool { return e.Kind == kind && e.RefID == ref })
-}
-
-// napFor is nap for the events about says it waits on.
-func (w *waker) napFor(ctx context.Context, deadline time.Time, about func(eventlogdomain.Event) bool) bool {
+// napFor wakes on a matching change or after a second to check for changes
+// without events, never past deadline. It returns the event sequence or zero for a recheck.
+func (w *waker) napFor(ctx context.Context, deadline time.Time, thread string) (int64, bool) {
+	defer tracework.Waiting(ctx)()
 	t := time.NewTimer(min(time.Second, time.Until(deadline)))
 	defer t.Stop()
 	var events <-chan eventlogdomain.Event
 	var lagged <-chan struct{}
 	if w.sub != nil {
+		if thread != "" && w.thread == "" {
+			w.thread = thread
+			w.sub.LimitToThread(thread)
+		}
 		events, lagged = w.sub.C, w.sub.Lagged
 	}
 	for {
 		select {
 		case <-ctx.Done():
-			return false
+			return 0, false
 		case <-t.C:
-			return ctx.Err() == nil
+			return 0, ctx.Err() == nil
 		case <-lagged:
 			w.sub.Close()
-			w.sub = w.bus.SubscribeTo(w.owner, 64)
-			return ctx.Err() == nil
+			w.sub = w.bus.SubscribeChange(w.owner, w.kind, w.ref, w.thread)
+			return 0, ctx.Err() == nil
 		case e := <-events:
-			if about(e) {
-				return ctx.Err() == nil
+			if w.ref != "" || e.ThreadID == thread {
+				return e.Seq, ctx.Err() == nil
 			}
 		}
 	}

@@ -13,6 +13,8 @@ import (
 	"context"
 	"database/sql"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
 const (
@@ -39,12 +41,12 @@ const WaitingKeys = `SELECT x.search_key` + waitingFrom
 
 // Soon says that a transaction may have left artifacts waiting: Run looks, and
 // writes their rows within a second. On PostgreSQL none ever waits.
-func (f *SearchFill) Soon() {
+func (f *SearchFill) Soon(ctx context.Context) {
 	if f.d != SQLite {
 		return
 	}
 	select {
-	case f.soon <- struct{}{}:
+	case f.soon <- tracework.Capture(ctx):
 	default:
 	}
 }

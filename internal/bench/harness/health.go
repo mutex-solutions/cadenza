@@ -13,8 +13,8 @@ const (
 	settleTimeout  = 15 * time.Second
 	settlePoll     = 100 * time.Millisecond
 	goroutineSlack = 5
-	// idleConnsAllowed is the largest idle pool of either engine (Postgres's 4)
-	// plus the connection that holds the writer claim for as long as it runs.
+	// Allow four idle connections plus the writer claim once settled.
+	// Postgres can hold more during bursts, but expires them before settleTimeout.
 	idleConnsAllowed = 5
 )
 

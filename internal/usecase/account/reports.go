@@ -186,14 +186,11 @@ func (s *Service) Reports(ctx context.Context, admin kernel.OwnerID) (ReportList
 	if err != nil {
 		return ReportList{}, err
 	}
-	names, err := s.labels(ctx)
+	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {
 		return ReportList{}, err
 	}
-	other, err := s.OtherAdmin(ctx, admin)
-	if err != nil {
-		return ReportList{}, err
-	}
+	names, other := accountLabels(all), hasOtherAdmin(all, admin)
 	out := ReportList{Reports: make([]ReportSummary, 0, len(list))}
 	for i := range list {
 		r := summary(&list[i], names)
@@ -235,12 +232,16 @@ func otherAdmin(ctx context.Context, r Repo, admin kernel.OwnerID) (bool, error)
 	if err != nil {
 		return false, err
 	}
+	return hasOtherAdmin(all, admin), nil
+}
+
+func hasOtherAdmin(all []Account, admin kernel.OwnerID) bool {
 	for _, a := range all {
 		if a.ID != admin && a.Admin() && !a.Suspended() {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }
 
 // OpenReport shows one report with its snapshot and, while it is open, what
@@ -370,7 +371,7 @@ func (s *Service) actStored(ctx context.Context, rep *Report, action string, fir
 	case action == ReportRemoved && s.onRemoved != nil:
 		// The copy is gone whether or not its readers hear of it, so the answer stands.
 		if err := s.onRemoved(context.WithoutCancel(ctx), rep.AccountID, rep.TargetRef); err != nil {
-			s.d.Log.Error("the readers of a removed copy were not told", "copy", rep.TargetRef, "error", err)
+			s.d.Log.ErrorContext(ctx, "the readers of a removed copy were not told", "copy", rep.TargetRef, "error", err)
 		}
 	}
 	return nil

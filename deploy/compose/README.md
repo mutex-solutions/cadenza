@@ -164,6 +164,48 @@ machine's addresses. The first start prints a setup token in the logs (`docker c
 that sets your password asks for it, because a browser reaches a container through Docker, not from the
 server's own computer.
 
+## Sign in with the owner password at home
+
+In Local mode other browsers and phones normally need approval by code. Docker can make even a browser on
+this computer look like another device. To allow the owner password as well, open **Settings → Server → Security**
+(**Settings → Security** on a phone) and confirm with your password. This does not change first-run setup.
+
+**Only turn this on if the internet cannot reach the server, even through a tunnel or proxy.** Without HTTPS,
+others on the network could read your password. Docker or a relay can hide the original address. Keep the
+published port private. Use a private IP, `localhost` or a `.local` name for `CADENZA_PUBLIC_URL` and `CADENZA_WEB_URL`.
+Direct private addresses (including Docker's bridge) work. A trusted proxy must supply one private client in
+`X-Forwarded-For`, without other forwarding headers. Otherwise use approval by code.
+
+To lock the switch on, put this in `compose.override.yml` and run `docker compose up -d`. Use `off` to lock it
+off. Remove the variable to use the saved choice again (off by default).
+
+```yaml
+services:
+  cadenza:
+    environment:
+      CADENZA_HOME_PASSWORD: "on"
+```
+
+## The server key
+
+The server can wrap the secrets it stores with a key of its own
+([Keep the server key](../../docs/reference/server-commands.md#keep-the-server-key)).
+
+- **SQLite stacks** make `/data/secret.key` on the first start, beside the database in the `cadenza-data` volume.
+  Copy it to a private place apart from your backups: `docker compose cp cadenza:/data/secret.key .`
+- **Postgres stacks** make no key. Make one with `openssl rand -hex 32`, keep a copy in a private place apart from
+  your backups, put it in `compose.override.yml` and run `docker compose up -d`:
+
+```yaml
+services:
+  cadenza:
+    environment:
+      CADENZA_SECRET_KEY: "the 64 hexadecimal digits"
+```
+
+Without a key the server runs as before, and Admin reminds you to set one. A backup names the key it needs, and a
+restore does not work without that key.
+
 ## Upgrade, stop, remove
 
 Back up before you upgrade: a new version updates the database when it starts, and an older one will not start on it

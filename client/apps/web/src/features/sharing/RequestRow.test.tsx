@@ -23,17 +23,15 @@ describe("RequestRow", () => {
     const { services } = makeServices({});
     renderWith(<RequestRow item={shared({ what: "original", kind: "canvas", role: "edit" })} onAnswered={() => {}} />, services);
     expect(screen.getByText(/Mai wants to share a note/)).toBeTruthy();
-    expect(
-      screen.getByText("You can edit it. You will see everything in it, also older versions. Everybody who has it sees your name."),
-    ).toBeTruthy();
+    expect(screen.getByText("You can edit it and view older versions. Everyone with access will see your name.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Show title" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
-    expect(screen.getByRole("dialog").textContent).toContain("Everything they shared with you closes");
+    expect(screen.getByRole("dialog").textContent).toContain("You'll lose access to everything they shared");
   });
   it("fills the answer that promises nothing for later", () => {
     renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, makeServices({}).services);
     const filled = screen.getAllByRole("button").filter((b) => b.classList.contains("pri"));
-    expect(filled.map((b) => b.textContent)).toEqual(["Accept this time"]);
+    expect(filled.map((b) => b.textContent)).toEqual(["Accept once"]);
   });
   it("warns when the sender looks like a contact", () => {
     const { services } = makeServices({});
@@ -67,7 +65,8 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     const dialog = screen.getByRole("dialog", { name: /^Block and report @/ });
     expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(0);
-    fireEvent.change(within(dialog).getByLabelText(/Why\?/), { target: { value: "  spam  " } });
+    expect(dialog.textContent).toContain("You can undo the block, but not the report.");
+    fireEvent.change(within(dialog).getByLabelText(/Reason for admins/), { target: { value: "  spam  " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Block and report" }));
     await waitFor(() => expect(answered).toHaveBeenCalledWith(expect.objectContaining({ id: "c1" }), "block"));
     expect(f.of("POST", "/api/v1/shared/c1/decide")[0]?.body).toEqual({ decision: "block", reason: "spam" });
@@ -79,11 +78,11 @@ describe("RequestRow", () => {
     renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     const dialog = screen.getByRole("dialog");
-    const why = within(dialog).getByLabelText(/Why\?/) as HTMLTextAreaElement;
+    const why = within(dialog).getByLabelText(/Reason for admins/) as HTMLTextAreaElement;
     const send = within(dialog).getByRole("button", { name: "Block and report" });
     expect(why.maxLength).toBe(-1); // a browser would cut, and count some characters twice
     fireEvent.change(why, { target: { value: "𠀀".repeat(1001) } });
-    expect(within(dialog).getByRole("status").textContent).toContain("At most 1,000 characters fit here, and this is 1,001.");
+    expect(within(dialog).getByRole("status").textContent).toContain("1,001 of 1,000 characters.");
     expect(why.getAttribute("aria-invalid")).toBe("true");
     fireEvent.click(send);
     expect(f.of("POST", "/api/v1/shared/c1/decide")).toHaveLength(0);

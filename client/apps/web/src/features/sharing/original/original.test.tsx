@@ -74,23 +74,21 @@ describe("the tab Share", () => {
       },
     );
     fireEvent.click(await screen.findByRole("radio", { name: "Share", checked: false }));
-    expect(await screen.findByText(/can be opened only by you/)).toBeTruthy();
+    expect(await screen.findByText(/is private/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
   });
 
   it("says before the first share how much they see and that no password was found, and lets you look first", async () => {
     const { onClose } = open();
-    expect(
-      await screen.findByText(/all 3 versions and 2 comments, also what you said to agents, and the note as you write it/),
-    ).toBeTruthy();
-    expect(screen.getByText("No password or key was found.")).toBeTruthy();
-    await press("Look through it");
+    expect(await screen.findByText(/all 3 versions and 2 comments, your answers to agents, and later changes/)).toBeTruthy();
+    expect(screen.getByText("No passwords or keys found.")).toBeTruthy();
+    await press("Review it first");
     expect(onClose).toHaveBeenCalled();
   });
 
   it("names the version a key was found in, and still lets you share", async () => {
     open({}, { first: { ...CLEAN, check: { state: "found", version: 2, number: 2, kind: "api-key", where: "text" } } });
-    expect(await screen.findByText(/Version 2 seems to hold an API key/)).toBeTruthy();
+    expect(await screen.findByText(/Version 2 seems to contain an API key/)).toBeTruthy();
     expect(((await button("Copy link")) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -103,8 +101,8 @@ describe("the tab Share", () => {
   it("gives it with the role that was chosen, and shows who has it", async () => {
     const { f } = open();
     await press("Change what they may do and more");
-    fireEvent.click(inDialog("Change").getByRole("radio", { name: "Can edit" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("radio", { name: "Can edit" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     expect(screen.getByText("Can edit")).toBeTruthy();
     await press("Add @mai");
     await press("Send");
@@ -117,7 +115,7 @@ describe("the tab Share", () => {
     open();
     await press("Change what they may do and more");
     fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     const field = screen.getByRole("combobox");
     for (const to of ["@mai", "@hoa"]) {
       fireEvent.change(field, { target: { value: to } });
@@ -136,7 +134,7 @@ describe("the tab Share", () => {
     const { f } = open();
     await press("Change what they may do and more");
     fireEvent.click(screen.getByRole("switch", { name: "Only for one person" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     await press("Copy link");
     await press("Copied");
     await waitFor(() => expect(clipboard).toHaveBeenCalledTimes(2));
@@ -173,15 +171,15 @@ describe("Who can see it", () => {
     const rows = inDialog("Who can see it").getAllByRole("listitem");
     expect(rows.map((r) => r.textContent?.replaceAll("\u00a0", " "))).toEqual([
       "You@longOwner",
-      expect.stringMatching(/^Mai@mai · you sent it · today.*Can edit$/),
-      expect.stringMatching(/^Khoa@khoa · link “Binh” · today.*Can edit$/),
-      expect.stringMatching(/^Hoa@hoa · link “Customer” · today.*Can view$/),
-      expect.stringMatching(/^thu@example\.com.*invited.*Can view$/),
+      expect.stringMatching(/^Mai@mai · invited by you · today.*Can edit$/),
+      expect.stringMatching(/^Khoa@khoa · joined via “Binh” · today.*Can edit$/),
+      expect.stringMatching(/^Hoa@hoa · joined via “Customer” · today.*Can view$/),
+      expect.stringMatching(/^thu@example\.comInvited.*Can view$/),
     ]);
-    expect((await button(/^Links/)).textContent?.replaceAll("\u00a0", " ")).toContain("1 active · 1 not active");
+    expect((await button(/^Links/)).textContent?.replaceAll("\u00a0", " ")).toContain("1 active · 1 inactive");
     await press(/^Public pages/);
     await press("Back");
-    await press(/^Agents/);
+    await press(/^Agent access/);
     expect(onDialog).toHaveBeenLastCalledWith("who");
     await press(/^Trace/);
     expect(onDialog).toHaveBeenLastCalledWith("trace");
@@ -192,7 +190,7 @@ describe("Who can see it", () => {
     await toWho();
     await press(/^Hoa/);
     fireEvent.click(inDialog("Hoa").getByRole("radio", { name: "Can edit" }));
-    expect(screen.getByText(/Your public pages and copies will stop updating/)).toBeTruthy();
+    expect(screen.getByText(/Your public pages and sent copies stop updating/)).toBeTruthy();
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/o_hoa")[0]?.body).toEqual({ role: "edit" }));
     await press("Back");
     await waitFor(async () => expect((await button(/^Hoa/)).textContent).toContain("Can edit"));
@@ -222,8 +220,8 @@ describe("Who can see it", () => {
     await press(/^Khoa/);
     await press(/^Remove/);
     const ask = inDialog("Remove Khoa?");
-    expect(ask.getByText("What they already saw can't be taken back.")).toBeTruthy();
-    expect(ask.getByRole("switch", { name: "New address for “Binh”" }).getAttribute("aria-checked")).toBe("true");
+    expect(ask.getByText("They may have kept what they saw.")).toBeTruthy();
+    expect(ask.getByRole("switch", { name: "Also reset “Binh”" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(ask.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/o_khoa")[0]?.body).toEqual({ removed: true, renew_link: true }));
     await screen.findByRole("dialog", { name: "Who can see it" });
@@ -244,18 +242,17 @@ describe("Who can see it", () => {
     await toWho();
     await press(/^thu@example\.com/);
     // The heading may have no room for a long address: the first row says it, once.
-    expect(inDialog("Invite").getByText("thu@example.com").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(
-      /^invited, not accepted yet · today/,
-    );
-    await press(/^Take back/);
-    fireEvent.click(inDialog("Take it back?").getByRole("button", { name: "Take back" }));
+    expect(inDialog("Invite").getByText("thu@example.com").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(/^Invited today/);
+    await press("Revoke invitation");
+    expect(inDialog("Revoke invitation?").getByText("thu@example.com won't be able to accept it.")).toBeTruthy();
+    fireEvent.click(inDialog("Revoke invitation?").getByRole("button", { name: "Revoke" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/people/sl_m")[0]?.body).toEqual({ removed: true }));
   });
 
   it("says once that somebody known is invited, and that no agent reads it", async () => {
     open({ people: [person("mai", "Mai", { state: "invited" })] });
     await toWho();
-    expect((await button(/^Agents/)).textContent).toBe("AgentsNo agent reads it");
+    expect((await button(/^Agent access/)).textContent).toBe("Agent accessNo agent access");
     await press(/^Mai/);
     expect(inDialog("Mai").getByText("Invited").nextSibling?.textContent?.replaceAll("\u00a0", " ")).toMatch(/^@mai · today/);
   });
@@ -289,10 +286,10 @@ describe("the links", () => {
     const { f } = open(start());
     await toLinks();
     expect(screen.getAllByRole("listitem").map((r) => r.textContent?.replaceAll("\u00a0", " "))).toEqual([
-      expect.stringMatching(/^Customercan\sview · Hoa came · ends\sin\s7\sdays.*Copy$/),
+      expect.stringMatching(/^Customercan\sview · Hoa joined · expires\sin\s7\sdays.*Copy$/),
       expect.stringMatching(/^Binh.*Used$/),
       expect.stringMatching(/^Partners.*Off$/),
-      expect.stringMatching(/^Sales.*Ended$/),
+      expect.stringMatching(/^Sales.*Expired$/),
     ]);
     expect(f.of("POST", "/api/v1/share-links/sl_c/address")).toEqual([]);
     await press("Copy Customer");
@@ -305,38 +302,38 @@ describe("the links", () => {
     await press("New link");
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Lan" } });
     fireEvent.click(screen.getByRole("radio", { name: "Never" }));
-    await press("Make and copy link");
+    await press("Create and copy link");
     expect(await screen.findByRole("dialog", { name: "Lan" })).toBeTruthy();
     expect(f.of("POST", LINKS)[0]?.body).toMatchObject({ name: "Lan", role: "view", ends_at: 0 });
     expect(clipboard).toHaveBeenCalledWith("https://c.test/l/sl_1");
   });
 
-  it("switch off and on, end later, move to a new address and are deleted; who came stays", async () => {
+  it("switch off and on, expire later, reset and delete without removing anyone", async () => {
     const { f, now } = open(start());
     await toLinks();
     await press(/^Customer/);
     const one = inDialog("Customer");
-    await waitFor(() => expect((one.getByRole("textbox", { name: "Address" }) as HTMLInputElement).value).toBe("https://c.test/l/sl_c"));
-    fireEvent.click(one.getByRole("switch", { name: "It lets new people in" }));
-    expect(await one.findByText("Nobody new can come. The address stays.")).toBeTruthy();
+    await waitFor(() => expect((one.getByRole("textbox", { name: "Link" }) as HTMLInputElement).value).toBe("https://c.test/l/sl_c"));
+    fireEvent.click(one.getByRole("switch", { name: "Allow new people to join" }));
+    expect(await one.findByText("The same link works again when you turn it on.")).toBeTruthy();
     fireEvent.click(one.getByRole("switch"));
     expect(await one.findByText("Active")).toBeTruthy();
 
     fireEvent.click(one.getByRole("button", { name: "Change" }));
-    fireEvent.click(inDialog("Change").getByRole("radio", { name: "Never" }));
-    fireEvent.click(inDialog("Change").getByRole("button", { name: "Done" }));
-    expect(await one.findByText(/never ends/)).toBeTruthy();
+    fireEvent.click(inDialog("Access").getByRole("radio", { name: "Never" }));
+    fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
+    expect(await one.findByText(/never expires/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/share-links/sl_c").at(-1)?.body).toEqual({ ends_at: 0 });
 
-    fireEvent.click(one.getByRole("button", { name: /^New address/ }));
-    const ask = inDialog("Make a new address?");
-    expect(ask.getByText(/Hoa stays in\./)).toBeTruthy();
-    fireEvent.click(ask.getByRole("button", { name: "Make a new address" }));
-    await waitFor(() =>
-      expect((one.getByRole("textbox", { name: "Address" }) as HTMLInputElement).value).toBe("https://c.test/l/sl_c-new"),
-    );
+    expect(one.queryByText(/won't be removed/)).toBeNull();
+    fireEvent.click(one.getByRole("button", { name: /^Reset link/ }));
+    const ask = inDialog("Reset this link?");
+    expect(ask.getByText(/Hoa won't be removed\./)).toBeTruthy();
+    fireEvent.click(ask.getByRole("button", { name: "Reset link" }));
+    await waitFor(() => expect((one.getByRole("textbox", { name: "Link" }) as HTMLInputElement).value).toBe("https://c.test/l/sl_c-new"));
 
     fireEvent.click(one.getByRole("button", { name: /^Delete link/ }));
+    expect(inDialog("Delete this link?").getByText(/Hoa won't be removed\./)).toBeTruthy();
     fireEvent.click(inDialog("Delete this link?").getByRole("button", { name: "Delete link" }));
     expect(await screen.findByRole("dialog", { name: "Links" })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Customer/ })).toBeNull());
@@ -372,19 +369,19 @@ describe("the links", () => {
     expect(screen.getByRole("dialog", { name: "Offer" })).toBeTruthy();
   });
 
-  it("offer a new address when the server can't read the old one any more", async () => {
+  it("offer a reset when the server can't read the old one any more", async () => {
     open(start(), {
       routes: {
         "POST /api/v1/share-links/sl_c/address": () => ({
           status: 409,
-          body: { error: { kind: "conflict", message: "this server can't show the address of this link any more; it still works" } },
+          body: { error: { kind: "conflict", message: "this server can't show this link any more; it still works" } },
         }),
       },
     });
     await toLinks();
     await press(/^Customer/);
-    expect((await screen.findByRole("alert")).textContent).toMatch(/can't show the address/i);
-    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
-    expect(await button(/^New address/)).toBeTruthy();
+    expect((await screen.findByRole("alert")).textContent).toMatch(/can't show this link/i);
+    expect(screen.queryByRole("textbox", { name: "Link" })).toBeNull();
+    expect(await button(/^Reset link/)).toBeTruthy();
   });
 });

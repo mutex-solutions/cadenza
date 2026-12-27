@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -88,6 +89,8 @@ func (m *Mailer) Problem() error {
 // Send delivers one message. Over the internet the connection is always
 // encrypted; only a server on this computer may be reached in plain text.
 func (m *Mailer) Send(ctx context.Context, mail account.Mail) error {
+	ctx, endSpan := tracework.Start(ctx, "mail.send")
+	defer endSpan()
 	err := m.send(ctx, mail)
 	if err != nil {
 		m.failed.Add(1)

@@ -333,7 +333,7 @@ func (q *Queries) HasOpened(ctx context.Context, arg HasOpenedParams) (int64, er
 }
 
 const listSharePeople = `-- name: ListSharePeople :many
-SELECT p.owner_id, p.artifact_id, p.person_id, p.role, p.state, p.came_by, p.link_id, p.sent_to_sealed, p.ends_at, p.owner_set, p.agents_off, p.created_at, p.accepted_at, CAST(CASE WHEN m.id IS NULL OR m.suspended_at IS NOT NULL
+SELECT p.owner_id, p.artifact_id, p.person_id, p.role, p.state, p.came_by, p.link_id, p.sent_to_sealed, p.ends_at, p.owner_set, p.agents_off, p.created_at, p.accepted_at, p.mention_seq, CAST(CASE WHEN m.id IS NULL OR m.suspended_at IS NOT NULL
     OR EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
     OR EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
   THEN 1 ELSE 0 END AS BIGINT) AS closed
@@ -376,6 +376,7 @@ func (q *Queries) ListSharePeople(ctx context.Context, arg ListSharePeopleParams
 			&i.SharePerson.AgentsOff,
 			&i.SharePerson.CreatedAt,
 			&i.SharePerson.AcceptedAt,
+			&i.SharePerson.MentionSeq,
 			&i.Closed,
 		); err != nil {
 			return nil, err
@@ -392,7 +393,7 @@ func (q *Queries) ListSharePeople(ctx context.Context, arg ListSharePeopleParams
 }
 
 const listSharedByOwner = `-- name: ListSharedByOwner :many
-SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, agents_off, created_at, accepted_at FROM share_people WHERE owner_id = ?1 AND state IN ('in', 'invited') ORDER BY artifact_id, person_id
+SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, agents_off, created_at, accepted_at, mention_seq FROM share_people WHERE owner_id = ?1 AND state IN ('in', 'invited') ORDER BY artifact_id, person_id
 `
 
 // Everybody who is in an artifact of the owner's, or invited to one.
@@ -419,6 +420,7 @@ func (q *Queries) ListSharedByOwner(ctx context.Context, ownerID string) ([]Shar
 			&i.AgentsOff,
 			&i.CreatedAt,
 			&i.AcceptedAt,
+			&i.MentionSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -434,7 +436,7 @@ func (q *Queries) ListSharedByOwner(ctx context.Context, ownerID string) ([]Shar
 }
 
 const listSharedWith = `-- name: ListSharedWith :many
-SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, agents_off, created_at, accepted_at FROM share_people WHERE owner_id = ?1 AND person_id = ?2 ORDER BY artifact_id
+SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, agents_off, created_at, accepted_at, mention_seq FROM share_people WHERE owner_id = ?1 AND person_id = ?2 ORDER BY artifact_id
 `
 
 type ListSharedWithParams struct {
@@ -465,6 +467,7 @@ func (q *Queries) ListSharedWith(ctx context.Context, arg ListSharedWithParams) 
 			&i.AgentsOff,
 			&i.CreatedAt,
 			&i.AcceptedAt,
+			&i.MentionSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -485,13 +488,15 @@ FROM trace x
 LEFT JOIN agent_sessions s ON x.actor_kind = 'agent' AND s.id = x.actor_id AND s.owner_id = x.for_person
 LEFT JOIN sent_copies c ON x.actor_kind = 'agent' AND x.subject_kind = 'copy' AND c.id = x.subject_id AND c.owner_id = x.owner_id
 WHERE x.owner_id = ?1 AND x.artifact_id = ?2 AND x.seq < ?3
-ORDER BY x.seq DESC LIMIT CAST(?4 AS BIGINT)
+  AND x.action <> ?4
+ORDER BY x.seq DESC LIMIT CAST(?5 AS BIGINT)
 `
 
 type ListTraceParams struct {
 	OwnerID    string
 	ArtifactID string
 	Before     int64
+	OmitAction string
 	RowLimit   int64
 }
 
@@ -507,6 +512,7 @@ func (q *Queries) ListTrace(ctx context.Context, arg ListTraceParams) ([]ListTra
 		arg.OwnerID,
 		arg.ArtifactID,
 		arg.Before,
+		arg.OmitAction,
 		arg.RowLimit,
 	)
 	if err != nil {

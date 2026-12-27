@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -56,9 +57,9 @@ func FilesInNewContent(ctx context.Context, q Querier, d Dialect, owner kernel.O
 	if len(sha256s) == 0 {
 		return out, nil
 	}
-	known, want := before.Artifacts, make(map[string]bool, len(sha256s))
+	known, want := before.Artifacts, make(map[string]string, len(sha256s))
 	for _, sha := range sha256s {
-		want[sha] = true
+		want[sha] = sha
 		if _, ok := before.Named[sha]; !ok {
 			known = nil
 		}
@@ -74,8 +75,9 @@ func FilesInNewContent(ctx context.Context, q Querier, d Dialect, owner kernel.O
 		}
 	}
 	found := func(_, sha string) {
-		if want[sha] {
-			out[sha] = true
+		// Store the candidate, not a substring that keeps a whole copy alive.
+		if candidate, ok := want[sha]; ok {
+			out[candidate] = true
 		}
 	}
 	slices.Sort(fresh)
@@ -87,7 +89,8 @@ func FilesInNewContent(ctx context.Context, q Querier, d Dialect, owner kernel.O
 	if err := searchCopies(ctx, q, d, owner, sha256s, found); err != nil {
 		return nil, err
 	}
-	return out, searchEscaped(ctx, q, d, owner, found)
+	drafts := `SELECT files FROM drafts WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "files") + `)`
+	return out, searchEscaped(ctx, q, owner, drafts, found)
 }
 
 // artifactsOf are the owner's artifacts with content, and whether each is
@@ -156,10 +159,34 @@ func NamedFiles(content string) []string {
 	return out
 }
 
-// searchCopies calls fn for those of the owner's files a held copy names as
-// they are. A copy holds its files until it is emptied, also once it is
-// removed. The database does the search, so no copy's text leaves it.
-func searchCopies(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, sha256s []string, fn func(thread, sha string)) error {
+// searchCopies checks the held files after the purge has claimed their records.
+// For one file the database can stop at the first match. For a batch, stream
+// the owner's copies once, including removed ones not emptied yet.
+func searchCopies(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, shas []string, fn func(thread, sha string)) error {
+	if len(shas) == 1 || slices.ContainsFunc(shas, func(s string) bool { return !media.ValidSHA256(s) }) {
+		return searchCopiesByHash(ctx, q, d, owner, shas, fn)
+	}
+	query := `SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND octet_length(content) >= ` + placeholder(d, 2)
+	err := eachRow(ctx, q, query, []any{string(owner), hashLen}, func(rows *sql.Rows) error {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			return err
+		}
+		// LIKE also finds a hash inside a longer run. Only SQLite ignores case.
+		found := func(sha string) { fn("", sha) }
+		eachHexWindow(text, d == SQLite, found)
+		if strings.Contains(text, `\u00`) {
+			eachNamed(text, found)
+		}
+		return nil
+	})
+	if err != nil {
+		return kernel.Internal(err, "look for files in copies")
+	}
+	return nil
+}
+
+func searchCopiesByHash(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, sha256s []string, fn func(thread, sha string)) error {
 	for batch := range slices.Chunk(sha256s, lockBatch) {
 		args := []any{string(owner)}
 		query := `SELECT f.sha256 FROM files f WHERE f.owner_id = ` + placeholder(d, 1) + ` AND f.sha256 IN (` + marks(d, &args, batch) + `)
@@ -174,25 +201,22 @@ AND EXISTS (SELECT 1 FROM copies c WHERE c.owner_id = f.owner_id AND c.content L
 			return kernel.Internal(err, "look for files in copies")
 		}
 	}
-	return nil
+	copies := `SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "content") + `)`
+	return searchEscaped(ctx, q, owner, copies, fn)
 }
 
-// searchEscaped is searchContent for the owner's drafts and held copies, of
-// which it reads only those that escape a digit of a hash.
-func searchEscaped(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, fn func(thread, sha string)) error {
-	for _, query := range []string{
-		`SELECT files FROM drafts WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "files") + `)`,
-		`SELECT content FROM copies WHERE owner_id = ` + placeholder(d, 1) + ` AND (` + escapesDigit(d, "content") + `)`,
-	} {
-		err := eachRow(ctx, q, query, []any{string(owner)}, func(rows *sql.Rows) error {
-			var text string
-			err := rows.Scan(&text)
-			eachNamed(text, func(sha string) { fn("", sha) })
+// searchEscaped reads only rows that escape a digit of a hash.
+func searchEscaped(ctx context.Context, q Querier, owner kernel.OwnerID, query string, fn func(thread, sha string)) error {
+	err := eachRow(ctx, q, query, []any{string(owner)}, func(rows *sql.Rows) error {
+		var text string
+		if err := rows.Scan(&text); err != nil {
 			return err
-		})
-		if err != nil {
-			return kernel.Internal(err, "look for files in drafts and copies")
 		}
+		eachNamed(text, func(sha string) { fn("", sha) })
+		return nil
+	})
+	if err != nil {
+		return kernel.Internal(err, "look for files in drafts and copies")
 	}
 	return nil
 }

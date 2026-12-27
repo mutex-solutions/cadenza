@@ -46,5 +46,17 @@ func (a *API) threadView(w http.ResponseWriter, r *http.Request, x library.Reach
 	if err != nil {
 		return err
 	}
-	return ok(w, view)
+	switch part := r.URL.Query().Get("view"); part {
+	case "summary", "latest":
+		posts := []spec.PostView{}
+		if part == "latest" {
+			for i, p := range view.Posts {
+				if len(posts) == 0 || p.Seq > posts[0].Seq {
+					posts = view.Posts[i : i+1]
+				}
+			}
+		}
+		view = spec.ThreadView{Thread: view.Thread, Posts: posts, Questions: []spec.QuestionView{}, Replies: []spec.ReplyView{}}
+	}
+	return readingJSON(w, r, view)
 }

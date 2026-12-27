@@ -302,6 +302,7 @@ const question = (id: string, attachment: number, block: string): HostQuestion =
     { text: "Account by account over a week", on: false },
   ],
   reason: "It is the shortest time with two systems.",
+  attach: { count: 2, label: "Attach files, 2 attached", picture: "Photos and videos", artifact: "Attach an artifact" },
   words: { text: "Add your own words", empty: true, label: "Add your own words" },
   buttons: [
     { act: "skip", label: "Skip" },
@@ -334,6 +335,11 @@ for (const [name, size] of Object.entries(SIZES)) {
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x + box.width).toBeLessThanOrEqual(card.x + card.width);
     }
+    const clip = phone.web.getByRole("button", { name: "Attach files, 2 attached" });
+    await expect(clip).toHaveText("2");
+    await clip.click();
+    await phone.web.getByRole("button", { name: "Photos and videos" }).click();
+    await phone.web.getByRole("button", { name: "Attach an artifact" }).click();
     await phone.web.getByRole("radio", { name: /Account by account/ }).click();
     await phone.web.getByRole("button", { name: "Add your own words" }).click();
     await phone.web.getByRole("button", { name: "Send" }).click();
@@ -342,6 +348,9 @@ for (const [name, size] of Object.entries(SIZES)) {
     await phone.call("where", "q1");
     await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeCloseTo(card.y, 0);
     expect(phone.heard.filter((m) => m.type === "question").map((m) => [m.act, m.choice])).toEqual([
+      ["files", undefined],
+      ["picture", undefined],
+      ["artifact", undefined],
       ["choose", 1],
       ["write", undefined],
       ["send", undefined],
@@ -619,3 +628,40 @@ if (process.env.CADENZA_SHOTS)
           animations: "disabled",
         });
       });
+
+test("a page question stays above its first block and Contents counts open questions", async ({ page }) => {
+  const phone = new Phone(page, FOLD_CLOSED);
+  await phone.open([DRAWN]);
+  const ask = question("q1", 0, "goal");
+  ask.at.page = "aims";
+  await phone.call("questions", "p1", [ask, question("q2", 0, "goal"), question("q3", 0, "details")], { aims: 2, money: 1 });
+  const parts = phone.web.locator('[data-page="aims"] > .cz-place, [data-page="aims"] > .cz-slot');
+  await expect(parts.first()).toHaveClass("cz-place");
+  await phone.call("pressPage", "p1", "contents");
+  await expect(phone.web.locator(".cz-contents-page")).toHaveText(["Aims2", "Money1"]);
+  await phone.call("questions", "p1", [ask], { aims: 1 });
+  await expect(phone.web.locator(".cz-contents-page")).toHaveText(["Aims1", "Money"]);
+  await phone.call("pageBack", "p1");
+  await expect(phone.web.locator('[data-q="q1"]')).toHaveCount(1);
+});
+
+test("Contents keeps the open count beside a wrapping page title", async ({ page }) => {
+  const phone = new Phone(page, { width: 390, height: 844 });
+  const pages = [
+    { ...PAGES[0], title: "Đường lên Đà Lạt và những điều cần chuẩn bị" },
+    { ...PAGES[1], title: "Những địa điểm ngắm bình minh trên đường về thành phố Hồ Chí Minh cùng gia đình" },
+  ];
+  await phone.open([{ ...DRAWN, data: { ...DRAWN.data, pages } }]);
+  const ask = question("q1", 0, "goal");
+  ask.at.page = "aims";
+  await phone.call("questions", "p1", [ask], { aims: 1 });
+  const look = hostLook({ theme: "dark", type: { scale: 2, sans: "", mono: "" } });
+  await phone.call("look", look.theme, look.css);
+  const send = phone.web.getByRole("button", { name: "Send", exact: true });
+  await expect(send).toBeVisible();
+  expect.soft(await send.evaluate((el) => el.getBoundingClientRect().right)).toBeLessThanOrEqual(390);
+  await phone.call("pressPage", "p1", "contents");
+  const badge = await phone.box(".cz-page-left");
+  const link = (await phone.web.locator(".cz-contents-page").first().boundingBox())!;
+  expect.soft(Math.abs(badge.y + badge.height / 2 - link.y - link.height / 2)).toBeLessThan(2);
+});

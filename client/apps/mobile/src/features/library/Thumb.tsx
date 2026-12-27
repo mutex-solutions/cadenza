@@ -22,7 +22,7 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const url = t.kind === "image" ? t.url : "";
   const { thumbs } = props;
   // The picture to draw; undefined while the phone looks for its kept copy.
-  const [shown, setShown] = useState<string | undefined>(thumbs ? undefined : url);
+  const [shown, setShown] = useState<string | undefined>(thumbs && url ? undefined : url);
   // Each reload signs the link anew: only another picture starts over, or every reload would blank it for a moment.
   const picture = pictureOf(url);
   const link = useRef(url);
@@ -66,6 +66,7 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
             }}
             onLoad={() => failedPictures.delete(picture)}
             style={StyleSheet.absoluteFill}
+            resizeMethod="resize"
             resizeMode="cover"
           />
         ) : null

@@ -39,7 +39,7 @@ const selected = (tab: RegExp) => screen.getByRole("tab", { name: tab }).props.a
 /** The questions the page was last told to draw. */
 function drawn(): HostQuestion[] {
   const calls = mockInject.mock.calls.map(([s]) => s).filter((s) => s.includes("questions("));
-  const list = /questions\("p1",\s*(\[.*\])\)/s.exec(calls.at(-1) ?? "")?.[1];
+  const list = /questions\("p1",\s*(\[.*\])[,)]/s.exec(calls.at(-1) ?? "")?.[1];
   return list ? (JSON.parse(list) as HostQuestion[]) : [];
 }
 const comment = { list: JSON.stringify([{ id: "c1", text: "Shorter" }]) };

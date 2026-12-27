@@ -38,6 +38,7 @@ func smallShape() dataset.Shape {
 }
 
 func smallOptions(t *testing.T) Options {
+	t.Setenv(TraceEnv, "") // Never overwrite profiles from a developer's benchmark run.
 	o := QuickOptions()
 	o.Shape = smallShape()
 	o.CacheDir, o.WorkDir = cacheDir, t.TempDir()

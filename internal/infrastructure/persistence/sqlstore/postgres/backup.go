@@ -23,7 +23,7 @@ const migrationsTable = "schema_migrations"
 // version, the tables in an order they can be loaded in, and the distinct
 // SHA-256 hashes the files table references. A database with tables that are
 // not Cadenza's is refused: no restore would take the copy.
-func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, error) {
+func Snapshot(ctx context.Context, url, dir string, fingerprint ...*string) (int64, []string, []string, error) {
 	conn, err := pgx.Connect(ctx, url)
 	if err != nil {
 		return 0, nil, nil, fmt.Errorf("connect to postgres: %w", err)
@@ -38,6 +38,11 @@ func Snapshot(ctx context.Context, url, dir string) (int64, []string, []string, 
 	var version int64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(version), 0) FROM schema_migrations`).Scan(&version); err != nil {
 		return 0, nil, nil, fmt.Errorf("read the schema version: %w", err)
+	}
+	if len(fingerprint) > 0 {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(value),'') FROM settings WHERE key='secret_key_fingerprint'`).Scan(fingerprint[0]); err != nil {
+			return 0, nil, nil, err
+		}
 	}
 	tables, err := loadOrder(ctx, tx)
 	if err != nil {

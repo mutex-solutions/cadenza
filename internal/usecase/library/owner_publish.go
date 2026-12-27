@@ -211,7 +211,7 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
-	v := version{title: d.Title, body: d.Body, html: RenderWithFiles(s.render, d.Body, d.Files), files: d.Files, at: now}
+	v := version{draftSeq: d.MentionSeq, title: d.Title, body: d.Body, html: RenderWithFiles(s.render, d.Body, d.Files), files: d.Files, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, created, err := s.draftCanvas(ctx, r, d, in.BaseVersion, now)
@@ -353,8 +353,8 @@ func unseen(ctx context.Context, r Repo, t *Thread, d *Draft, base int) error {
 // version is what one publish adds: the title, a canvas's Markdown body
 // and its HTML, and the files, at the time of the publish.
 type version struct {
-	title, body, html string
-	files             []media.FileRef
+	title, body, html, lang string
+	files                   []media.FileRef
 	// blocks are filled templates, each at its Index among the attachments
 	// with the files around them; blockFiles are the files they point to.
 	blocks     []Attachment
@@ -362,7 +362,8 @@ type version struct {
 	retryID    string
 	at         time.Time
 	// kept: the server keeps it by itself (Thread.KeepVersion).
-	kept bool
+	kept     bool
+	draftSeq int64
 }
 
 // attachments are the version's files in order, around its filled
@@ -402,8 +403,8 @@ func (s *Service) publishIn(ctx context.Context, r Repo, rec *recorder, t *Threa
 		return PublishOutput{}, err
 	}
 	used := withPreviews(append(slices.Clone(v.files), v.blockFiles...))
-	post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: v.title, Summary: v.body, SummaryHTML: v.html, CreatedAt: now,
-		Attachments: v.attachments()}
+	post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: t.Title, Lang: v.lang, Summary: v.body, SummaryHTML: v.html, CreatedAt: now,
+		Attachments: v.attachments(), draftSeq: v.draftSeq}
 	if v.retryID != "" {
 		post.RetryID = ownerRetryKey(t.Owner, v.retryID)
 	}

@@ -18,7 +18,7 @@ const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText(
 /** What somebody without an account gets at an address. */
 const visit = async (page: Page, link: string) => (await page.request.get(link, { headers: { cookie: "" } })).status();
 
-test("a page is published with an end, switched off and on, moved to a new address and unpublished", async ({ app, page, cadenza }) => {
+test("a page is published with an end, switched off and on, given a new link and unpublished", async ({ app, page, cadenza }) => {
   await share(app, page, cadenza, "Offer for Lan");
   const sheet = app.dialog("Offer for Lan");
   await sheet.getByRole("radio", { name: "Publish" }).click();
@@ -27,7 +27,7 @@ test("a page is published with an end, switched off and on, moved to a new addre
   await change.getByRole("radio", { name: "7 days" }).click();
   await change.getByRole("textbox", { name: "Name, only you see it" }).fill("Customer");
   await change.getByRole("button", { name: "Done" }).click();
-  await expect(sheet).toContainText("Ends in 7 days");
+  await expect(sheet).toContainText("Expires in 7 days");
   await sheet.getByRole("button", { name: "Publish and copy link" }).click();
   await expect(sheet).toContainText("Version 1 is public“Customer”");
   const first = await copied(page);
@@ -39,17 +39,17 @@ test("a page is published with an end, switched off and on, moved to a new addre
     .getByRole("button", { name: /^Customer/ })
     .click();
   const one = app.dialog("Customer");
-  const open = one.getByRole("switch", { name: "Anybody can open it" });
+  const open = one.getByRole("switch", { name: "Anyone with the link" });
   await app.setSwitch(open, false);
-  await expect(one).toContainText("Nobody can open it.");
+  await expect(one).toContainText("The same link works again when you turn it on.");
   expect(await visit(page, first)).toBe(403);
   await app.setSwitch(open, true);
   expect(await visit(page, first)).toBe(200);
 
-  await one.getByRole("button", { name: /^New address/ }).click();
-  await app.dialog("Make a new address?").getByRole("button", { name: "Make a new address" }).click();
-  await expect(one.getByRole("textbox", { name: "Address" })).not.toHaveValue(first);
-  const second = await one.getByRole("textbox", { name: "Address" }).inputValue();
+  await one.getByRole("button", { name: /^Reset link/ }).click();
+  await app.dialog("Reset this link?").getByRole("button", { name: "Reset link" }).click();
+  await expect(one.getByRole("textbox", { name: "Link" })).not.toHaveValue(first);
+  const second = await one.getByRole("textbox", { name: "Link" }).inputValue();
   expect([await visit(page, first), await visit(page, second)]).toEqual([404, 200]);
 
   await one.getByRole("button", { name: /^Unpublish/ }).click();
@@ -95,7 +95,7 @@ for (const colorScheme of ["light", "dark"] as const)
     await page.getByRole("button", { name: /^Public pages/ }).click();
     await check();
     await page.getByRole("button", { name: /^Page on / }).click();
-    await expect(page.getByRole("switch", { name: "Anybody can open it" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Anyone with the link" })).toBeVisible();
     await check();
   });
 

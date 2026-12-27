@@ -138,7 +138,7 @@ func testExportUnrecordedFiles(t *testing.T, s Store) {
 		return r.CreateDraft(ctx, &library.Draft{ID: "d_gap", Owner: owner, Title: "Gap", Body: "text",
 			Files: []media.FileRef{inDraft}, CreatedAt: t0, UpdatedAt: t0})
 	}))
-	must(t, s.Archive().ImportRows(ctx, owner, tablesOf(map[string][]account.Row{
+	must(t, s.Archive().ImportRows(ctx, owner, nil, tablesOf(map[string][]account.Row{
 		"artifact_files": {{"owner_id": "o_x", "sha256": onlyListed.SHA256, "thread_id": id}}})))
 	st, in, _ := w.moved(t, &byteBlobs{objs: map[string]string{good.SHA256: "good"}})
 	if want := (account.ExportStatus{State: account.ExportDone, Files: 1, Missing: 6}); st != want {

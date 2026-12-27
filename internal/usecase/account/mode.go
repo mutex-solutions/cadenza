@@ -46,6 +46,15 @@ func (s *Service) ServerMode() ServerMode {
 		Email: s.d.Mailer != nil && s.d.Mailer.Enabled(), OpenSignup: s.d.Config.OpenSignup}
 }
 
+// HoldMode keeps the mode stable while an account may be created. Take it
+// before opening the transaction and release it only after commit.
+func (s *Service) HoldMode() (release func(), err error) {
+	if !s.modeMu.TryRLock() {
+		return nil, kernel.Conflict("the server is changing mode").WithFix("try again in a moment")
+	}
+	return s.modeMu.RUnlock, nil
+}
+
 // SetMode switches the mode. CADENZA_MODE, when set, wins. Local is one
 // person's space, so a server with other accounts stays Public.
 func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string) (ServerMode, error) {
@@ -60,6 +69,8 @@ func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string
 		return ServerMode{}, kernel.Invalid("Local mode refuses a public address, but %s is public", s.d.Config.PublicAddress).
 			WithFix("use a private CADENZA_PUBLIC_URL and CADENZA_ADDR, or keep Public mode")
 	}
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		if mode == ModeLocal {
 			n, err := r.CountAccounts(ctx)

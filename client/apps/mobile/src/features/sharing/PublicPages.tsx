@@ -42,7 +42,7 @@ export function PublicPages({ here, data, onOpen, onNew }: GiveProps & { onOpen:
     <>
       {active.length ? <SectionLabel inSheet>Active</SectionLabel> : null}
       {active.length ? <CellGroup testID="pages-active">{active.map(row)}</CellGroup> : null}
-      {shut.length ? <SectionLabel inSheet>Not active</SectionLabel> : null}
+      {shut.length ? <SectionLabel inSheet>Inactive</SectionLabel> : null}
       {shut.length ? <CellGroup testID="pages-shut">{shut.map(row)}</CellGroup> : null}
       <CellGroup>
         <Cell icon="plus" tone="add" title="New page" onPress={onNew} testID="page-new" />

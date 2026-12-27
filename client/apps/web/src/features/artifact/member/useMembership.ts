@@ -9,7 +9,8 @@ export interface Member extends Membership {
   people?: ArtifactSharing["people"];
 }
 
-type Asked = { member?: Member; count?: number; answering?: string; links?: number } | undefined;
+type Roster = Pick<ArtifactSharing, "people" | "links">;
+type Asked = { roster?: Roster; member?: Member; count?: number; answering?: string; links?: number } | undefined;
 
 /** Gives the id a file has to be asked for with: that of somebody else's artifact, nothing for your own. */
 export const FilesOf = createContext<(() => Promise<string | undefined>) | undefined>(undefined);
@@ -23,6 +24,9 @@ export function useFileLinks(): (sha256: string, name?: string) => Promise<strin
 
 /** Whose the artifact on screen is. */
 interface Whose {
+  /** The membership check has heard that this server supports sharing. */
+  shares: boolean;
+  roster?: Roster;
   /** Set on somebody else's. It stays after the artifact closed, so the page can say whose it was. */
   member?: Member;
   /** How many can open it, its owner too; undefined until the server said. */
@@ -81,11 +85,13 @@ export function useMembership(id: string, listed: LibraryItem | undefined, machi
   const pending = !asked && !member && !listed && !offlineOwner && shares !== false;
   return {
     member,
+    roster: asked?.roster,
     count: asked?.count,
     links: asked?.links,
     answering: asked?.answering ?? "",
     pending,
     unsure: pending && (!!error || !!shares),
+    shares: !!shares,
     known: theirs || !!asked || !!listed || !pending,
     error: pending || member || shares ? error : undefined,
     ask,

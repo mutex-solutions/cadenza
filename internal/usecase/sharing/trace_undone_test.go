@@ -140,6 +140,7 @@ func says(err error, words string) bool {
 // can't be written, what it records didn't happen either.
 func TestNothingIsDoneWithoutItsLine(t *testing.T) {
 	l := setupLedger(t)
+	l.mentions(t)
 	l.asksAndAnswers(t)
 	l.ownersWork(t)
 	l.agentsAccess(t)
@@ -163,6 +164,26 @@ func TestNothingIsDoneWithoutItsLine(t *testing.T) {
 			t.Errorf("no step here writes %q: add one", w[1])
 		}
 	}
+}
+
+func (l *ledger) mentions(t *testing.T) {
+	t.Helper()
+	f := *l.fixture
+	f.artifact = f.publish(t, "")
+	for _, name := range []string{"lan", "mai", "minh", "linh"} {
+		f.Person(t, name)
+	}
+	f.mentionPost(t, "@lan @mai @minh")
+	if len(f.mentionQuestions(t)) != 3 {
+		t.Fatal("expected three open questions")
+	}
+	process := func() error { return f.Sharing.ProcessMentions(ctx) }
+	f.mentionPost(t, "@linh")
+	l.step(t, "agent mention_dropped", process)
+	known, _ := f.Person(t, "anh")
+	f.previously(t, known, false)
+	f.mentionPost(t, "@anh")
+	l.step(t, "agent mention_shared", process)
 }
 
 func (l *ledger) asksAndAnswers(t *testing.T) {
@@ -274,7 +295,7 @@ func (l *ledger) agentsAccess(t *testing.T) {
 
 // hostKeeps is what the host of a page keeps: it did its part, which this side
 // can't take back, before the list and the trace here say so.
-var hostKeeps = []string{"copies", "copy_heads", "host_keys"}
+var hostKeeps = []string{"copies", "copy_heads", "shared_revision", "host_keys"}
 
 func (l *ledger) pagesAndCopies(t *testing.T) (host string) {
 	t.Helper()

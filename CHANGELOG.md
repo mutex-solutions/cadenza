@@ -3,6 +3,65 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.11
+
+### What you notice
+
+- **Share says things plainly.** Web, Phone: Share tells you who sees later versions, Send a copy names the read-only version it sends, and Publish says who can open the page. A link has a **Link**, **Reset link** and **Expires**. Reset link stops the old link and removes nobody who joined. Somebody who has not accepted yet reads **Invited**, and a public page is taken down with **Unpublish**.
+- **Mention somebody to share with them.** Write @name in a note, an answer or a comment, and that person is invited to view the artifact. They still choose whether to accept. Taking the name out again removes nobody. A highlighted @name shows what that person can do, and a dotted line under it means the invitation waits.
+- **Mentions by agents.** When your agent writes @name, people who accepted something from you before are invited as you chose in Settings → People: Off, Can view or Can edit. For somebody new you are asked first, and you can take an invitation back from its notice. An agent of somebody you invited shares with nobody.
+- **How many questions are left.** Web, Phone: you see how many questions are open on this page and in the whole artifact. Contents shows which pages still need an answer. Questions about a page stand under its title, and questions about an HTML file stand before it. A question you skipped does not count as answered.
+- **Attach with the paperclip.** Web, Phone: the paperclip on an answer, a comment or a reply picks files, on the phone too. The number on it says how many are attached.
+- **Usage and limits.** Settings → Account shows your artifacts and stored files against their limits. The library warns you from 80%.
+- **Links to join a server.** Web: an admin of a server with accounts can invite members by link, without email and with sign-up closed. Choose how many people may join and when the link expires, see who joined, or end it early.
+- **Sign in with the owner password at home.** In Local mode the owner can allow the password from other browsers and phones on the home network, also with Docker. It is off until you turn it on in Settings → Server → Security, or Settings → Security on the phone.
+- Share says what happens when you revoke an invitation, and whether a public page follows new versions. Web: Share and Send a copy offer the same choices for when a link expires.
+- Web, Phone: on an artifact shared with you, **Who can see it** lets you keep your agents out or let them ask. The owner's trace shows when somebody else's agent opened the artifact.
+- A name in a copy, on a public page, in an export, in an import or in a version put back is plain text and invites nobody. So is a name in code or in a link.
+- Web, Phone: the controls of a picture are at the top. **More** shows its title, file name, caption and number.
+- Long page titles no longer push Send or the comment button off the screen. Comment buttons show the icon and a count.
+- One question above an HTML file leaves more room for the file. The hint under your first question takes less room on a small screen.
+- If you use several servers, Send a copy says which server the artifact comes from.
+- Web: a shared note you open again with unsaved changes says whether you can still edit it. If you can, Save shares them.
+- Web: open tabs follow a change of settings: appearance, how the library is grouped, Only you for new canvases.
+- Web: widening the window while you scroll no longer jumps back to an earlier file.
+- Web: a wrong password leaves the switch for the password at home in its place.
+- Phone: changing one source no longer interrupts an artifact that is open from another. A chart that stopped loading can be tried again.
+- When the connection drops while you change something, the apps tell you to check whether it went through before you try again.
+- After a long time offline the apps bring open artifacts up to date, also when the server has dropped its record of changes.
+- A file name with line breaks or hidden direction marks must be renamed before it is uploaded.
+- Screen readers read an artifact in its own language when the agent names one, also in copies and exported files.
+- Faster: the apps ask the server less when they start, open the library, search, answer, comment and share. Long notes open sooner. Web: a large library scrolls without drawing every row again, and typing in a note no longer draws the whole page on each key. Phone: moving the cursor in a note, and thumbnails in the library, cost less.
+- Phone: this version fits the app of v0.3.7, so it can come without a new install.
+
+### For agents
+
+- CLI, MCP: `cadenza people ID` says who has access to an artifact, and `cadenza trace ID` what happened in it.
+- A post says which @names were invited and which wait for your human. A name that already has access is said at once.
+- CLI: `cadenza post --lang vi` (or `en-GB`) sets the language of an artifact or a new version. Without it the language stays.
+- CLI: `cadenza status` gives the same usage and limits as Settings → Account.
+- A plan review keeps the whole text. If the checklist can't hold it, the CLI sends the plan as a note, and asks for a shorter plan only when a note is too small as well.
+- `cadenza wait` with a time limit also brings answers that are already there while other questions are open, and stops at its end.
+- The CLI checks the limit of 20 attachments before it uploads. A transfer stops after a minute without progress; a slow one goes on.
+- MCP: clients can tell which tools only read, which remove or replace work, and which send it elsewhere. `open`, `inbox` and `wait` say what they mark as read or picked up.
+- MCP: a tool that fails gives the agent an error, and other calls go on. A remote agent whose session key stopped working gets the reason and the next step.
+- The CLI and local MCP open the latest version of an artifact also after a long history of large posts.
+
+### If you run your own server
+
+- Three migrations (0071 to 0073). An older server can't open the database afterwards, so make a backup first. Going back to v0.3.10 means restoring that backup.
+- **The server key.** Stored server secrets can be wrapped with a key of their own. With SQLite, Docker and a new install with `install-server.sh` make `secret.key` beside the database. With Postgres the server makes none: set `CADENZA_SECRET_KEY` or `CADENZA_SECRET_KEY_FILE`. A server without a key runs as before, and Admin and the log remind you.
+- Keep the key apart from your backups. `cadenza-server backup` leaves it out and names the key it needs, and a restore needs that key. Without it the server can't start from the backup.
+- `cadenza-server keys rewrap FILE` changes the key and `cadenza-server keys renew NAME` replaces one of the server's own keys. Stop the server first.
+- **Limits.** `CADENZA_FAIR_USE=off` takes away the limits on invitations, copies, repeat sends, and comments and versions by invited people. Use it only on a trusted internal server. Sign-in, codes, passwords and links stay protected. Admin → Server says whether the limits are on.
+- **The password at home.** `CADENZA_HOME_PASSWORD=on` or `off` overrides the switch in Settings. Turn it on only where the internet can't reach the server, not through a tunnel or proxy either. Without HTTPS other people on the network could read the password.
+- **Tracing.** Set `OTEL_EXPORTER_OTLP_ENDPOINT` to send OpenTelemetry traces to your own collector. It is off by default and sends no request data, SQL text or user ids. `/metrics` also counts database statements per route, time waiting to write, streams and waiting agents.
+- After a restore, `cadenza-server open-links` can also keep signed-out devices signed out and removed computers removed. Use v0.3.11 for `save`, `check` and `close`.
+- After a restart the server sends notifications that still waited and are no more than an hour old. Shutdown waits for open requests and share emails.
+- In Local mode, asking for the server's version no longer scans the network each time. After a change of network, the addresses for pairing can take five seconds to follow.
+- Fewer database calls when the app opens, a note is read, people and links are listed, and an agent opens an artifact or asks. On Postgres more connections are reused, and uploads go on while another account imports its library.
+- A rejected Android notification no longer stops later ones, and a lost receipt no longer sends one twice.
+
 ## v0.3.10
 
 ### What you notice

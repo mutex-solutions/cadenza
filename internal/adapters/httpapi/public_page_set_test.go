@@ -26,7 +26,7 @@ func TestAPageOnAnotherServerIsSwitchedOff(t *testing.T) {
 		t.Fatalf("switched off: %+v", set)
 	}
 	code, body := w.page(t, pub.Link, "")
-	if code != http.StatusForbidden || !strings.Contains(body, "This page is closed") || !strings.Contains(body, "Ask the person who gave you the address.") || strings.Contains(body, "Checkout redesign") ||
+	if code != http.StatusForbidden || !strings.Contains(body, "This page is closed") || !strings.Contains(body, "Ask the person who gave you the link.") || strings.Contains(body, "Checkout redesign") ||
 		strings.Contains(body, "/remove") {
 		t.Errorf("a visitor gets %d: %s", code, body)
 	}
@@ -41,7 +41,7 @@ func TestAPageOnAnotherServerIsSwitchedOff(t *testing.T) {
 	}
 }
 
-// A page on another server moves to a new address once, however often the same
+// A page on another server gets a new link once, however often the same
 // link is replaced, and the app learns what that server is able to do.
 func TestAPageOnAnotherServerMovesOnce(t *testing.T) {
 	w := newWorld(t)
@@ -50,7 +50,7 @@ func TestAPageOnAnotherServerMovesOnce(t *testing.T) {
 	at := "/api/v1/copies/" + pub.ID
 	w.home.mustCall(t, "POST", at+"/renew", w.owner, spec.CopyRenewInput{Link: pub.Link}, &moved)
 	if code, body := w.page(t, pub.Link, ""); code != http.StatusNotFound || strings.Contains(body, "switched off") {
-		t.Errorf("the old address answers %d: %s", code, body)
+		t.Errorf("the old link answers %d: %s", code, body)
 	}
 	var again spec.SentCopy
 	w.home.mustCall(t, "POST", at+"/renew", w.owner, spec.CopyRenewInput{Link: pub.Link}, &again)
@@ -63,7 +63,7 @@ func TestAPageOnAnotherServerMovesOnce(t *testing.T) {
 		t.Errorf("the host can %+v", can)
 	}
 	if code, body := w.page(t, moved.Link, ""); code != http.StatusOK || strings.Contains(body, "Secret customer") {
-		t.Errorf("the new address answers %d", code)
+		t.Errorf("the new link answers %d", code)
 	}
 }
 

@@ -50,8 +50,8 @@ describe("@names", () => {
 
   it("says one thing for every name that can't be had, with the free ones", () => {
     expect(nameRefusal(notFree("mai.47", "mai.82"), "mai")).toEqual({
-      error: "@mai is not free here.",
-      offer: "Free:",
+      error: "@mai isn't available.",
+      offer: "Available:",
       names: ["mai.47", "mai.82"],
     });
     expect(nameRefusal(new ApiError("rate_limited", "x", 429, "y", undefined, { retryAfter: 2400 }), "mai")?.error).toBe(

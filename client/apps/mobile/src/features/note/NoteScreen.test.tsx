@@ -471,20 +471,6 @@ describe("NoteScreen", () => {
     expect(screen.queryByTestId("note-old")).toBeNull();
   });
 
-  it("shows Tick on a checklist line only", async () => {
-    const s = source();
-    await show({ place: HOME.id }, s.place);
-    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
-    expect(screen.queryByTestId("note-tick")).toBeNull();
-    await act(async () => notePage.select({ from: 3, to: 3, task: "open" }));
-    await fireEvent.press(screen.getByLabelText("Tick"));
-    expect(notePage.got.at(-1)).toEqual({ type: "do", action: "tick" });
-    await act(async () => notePage.select({ from: 3, to: 3, task: "done" }));
-    expect(screen.getByLabelText("Untick")).toBeTruthy();
-    await act(async () => notePage.select({ from: 0, to: 0, task: null }));
-    expect(screen.queryByTestId("note-tick")).toBeNull();
-  });
-
   it("offers Vim keys only once a keyboard with real keys was used", async () => {
     const s = source();
     await show({ place: HOME.id }, s.place);

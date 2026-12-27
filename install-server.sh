@@ -486,6 +486,7 @@ write_env() {
       [ -n "$want_port" ] || echo "$AUTO_PORT_NOTE"
     fi
     [ -z "$want_port" ] || env_line CADENZA_ADDR ":$want_port"
+    [ -f "$env_file" ] || env_line CADENZA_AUTO_SECRET_KEY 1
     [ "$set_data" = 0 ] || env_line CADENZA_DATA_DIR "$data_dir"
     [ "$set_db" = 0 ] || env_line CADENZA_DATABASE "$pg_url"
     [ "$set_url" = 0 ] || env_line CADENZA_PUBLIC_URL "${public_url-${CADENZA_PUBLIC_URL:-}}"

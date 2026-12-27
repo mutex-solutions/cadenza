@@ -25,10 +25,10 @@ func (s *Service) SharedWithPages(ctx context.Context, owner kernel.OwnerID, fro
 }
 
 // lister is one page of what a person was sent, last received first.
-type lister func(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error)
+type lister func(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]SharedRow, error)
 
 // listBoth is a lister of copies and pages together.
-func (s *Service) listBoth(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]Shared, error) {
+func (s *Service) listBoth(ctx context.Context, person, from kernel.OwnerID, after *SharedCursor, limit int) ([]SharedRow, error) {
 	rows, err := s.d.Store.ListShared(ctx, person, from, after, limit)
 	if err != nil {
 		return nil, err
@@ -38,8 +38,8 @@ func (s *Service) listBoth(ctx context.Context, person, from kernel.OwnerID, aft
 		return nil, err
 	}
 	rows = append(rows, pages...)
-	slices.SortFunc(rows, func(a, b Shared) int {
-		return cmp.Or(b.Recipient.CreatedAt.Compare(a.Recipient.CreatedAt), cmp.Compare(b.Copy.ID, a.Copy.ID))
+	slices.SortFunc(rows, func(a, b SharedRow) int {
+		return cmp.Or(b.ReceivedAt.Compare(a.ReceivedAt), cmp.Compare(b.ID, a.ID))
 	})
 	return rows[:min(len(rows), limit)], nil
 }
@@ -59,14 +59,14 @@ func (s *Service) receivedItems(ctx context.Context, owner kernel.OwnerID, from 
 	}
 	ids := make([]kernel.OwnerID, len(rows))
 	for i := range rows {
-		ids[i] = rows[i].Copy.Owner
+		ids[i] = rows[i].Owner
 	}
 	if err := v.load(ctx, s.d.Store, ids); err != nil {
 		return SharedList{}, err
 	}
 	out := SharedList{Items: make([]SharedItem, 0, len(rows))}
 	for i := range rows {
-		item, err := s.item(ctx, &rows[i], v)
+		item, err := s.listItem(ctx, &rows[i], v)
 		if err != nil {
 			return SharedList{}, err
 		}
@@ -83,16 +83,19 @@ const maxShared = 1000
 
 // inbox reads up to maxShared rows, on past those of suspended senders and
 // those an admin took down, so they never take the place of one that shows.
-func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID, list lister) ([]Shared, error) {
-	var out []Shared
+func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID, list lister) ([]SharedRow, error) {
+	var out []SharedRow
 	var after *SharedCursor
 	for {
 		rows, err := list(ctx, owner, from, after, maxShared)
 		if err != nil {
 			return nil, err
 		}
+		if out == nil {
+			out = rows[:0]
+		}
 		for i := range rows {
-			if s.suspended(rows[i].Copy.Owner) || s.TakenDown(&rows[i].Copy) {
+			if s.suspended(rows[i].Owner) || s.isDown(copyPath(rows[i].Audience, rows[i].Slug)) {
 				continue
 			}
 			if out = append(out, rows[i]); len(out) == maxShared {
@@ -103,25 +106,31 @@ func (s *Service) inbox(ctx context.Context, owner, from kernel.OwnerID, list li
 			return out, nil
 		}
 		last := &rows[len(rows)-1]
-		after = &SharedCursor{ReceivedAt: last.Recipient.CreatedAt, ID: last.Copy.ID}
+		after = &SharedCursor{ReceivedAt: last.ReceivedAt, ID: last.ID}
 	}
 }
 
 // item is a row as its person sees it. Only what they accepted and can open has
 // a title and an address: a page that is off or has ended has neither.
 func (s *Service) item(ctx context.Context, row *Shared, v *viewer) (SharedItem, error) {
-	from, err := s.person(ctx, row.Copy.Owner, v)
+	c, rc := &row.Copy, &row.Recipient
+	return s.listItem(ctx, &SharedRow{ID: c.ID, Slug: c.Slug, Audience: c.Audience, Owner: c.Owner, Title: c.Content.Title, Kind: c.Content.Kind,
+		State: rc.State, Version: c.Content.Version, UpdatedAt: c.UpdatedAt, ReceivedAt: rc.CreatedAt, Page: c.Page, IsPage: rc.Page}, v)
+}
+
+func (s *Service) listItem(ctx context.Context, row *SharedRow, v *viewer) (SharedItem, error) {
+	from, err := s.person(ctx, row.Owner, v)
 	if err != nil {
 		return SharedItem{}, err
 	}
-	c, rc := &row.Copy, &row.Recipient
-	it := SharedItem{What: sharingdomain.ItemCopy, ID: c.ID, From: from, State: rc.State, Kind: c.Content.Kind,
-		CreatedAt: kernel.Millis(rc.CreatedAt), UpdatedAt: kernel.Millis(c.UpdatedAt)}
-	if rc.Page {
+	it := SharedItem{What: sharingdomain.ItemCopy, ID: row.ID, From: from, State: row.State, Kind: row.Kind,
+		CreatedAt: kernel.Millis(row.ReceivedAt), UpdatedAt: kernel.Millis(row.UpdatedAt)}
+	if row.IsPage {
 		it.What = sharingdomain.ItemPage
 	}
-	if rc.State == sharingdomain.ShareAccepted && s.checkOpens(c) == nil {
-		it.Title, it.Version, it.Link = c.Content.Title, c.Content.Version, s.link(ctx, c)
+	c := Copy{Audience: row.Audience, Page: row.Page, Slug: row.Slug}
+	if row.State == sharingdomain.ShareAccepted && s.checkOpens(&c) == nil {
+		it.Title, it.Version, it.Link = row.Title, row.Version, s.link(ctx, &c)
 	}
 	return it, nil
 }
@@ -229,7 +238,7 @@ func (s *Service) accepted(ctx context.Context, r Repo, owner kernel.OwnerID, id
 		return nil, err
 	}
 	if row.Recipient.State != sharingdomain.ShareAccepted {
-		return nil, kernel.Forbidden("accept this share to open it").WithFix("choose Accept this time or Always accept")
+		return nil, kernel.Forbidden("accept this share to open it").WithFix("choose Accept once or Always accept")
 	}
 	return row, s.checkOpens(&row.Copy)
 }

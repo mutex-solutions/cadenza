@@ -40,17 +40,17 @@ func (s policyRead) WaitedAnswer(ctx context.Context, owner kernel.OwnerID, ques
 // One of a post's two questions is answered when the session ends: its wait
 // says that the session ended and gives nothing, however it finds out.
 func TestASessionEndedWithOneAnswerInGetsNothing(t *testing.T) {
-	never := func(string) bool { t.Error("the wait went on"); return false }
+	never := func(string) (int64, bool) { t.Error("the wait went on"); return 0, false }
 	for name, wait := range map[string]func(b *backend, post, question string, afterRead *func(), revoke func()) (any, error){
 		"the wait is stopped": func(b *backend, post, _ string, _ *func(), revoke func()) (any, error) {
-			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), noPictures, func(string) bool { revoke(); return false })
+			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), noPictures, func(string) (int64, bool) { revoke(); return 0, false })
 		},
 		"at the time-out": func(b *backend, post, _ string, afterRead *func(), revoke func()) (any, error) {
 			*afterRead = revoke
 			return b.waitPost(t.Context(), t.Context(), post, time.Now(), noPictures, never)
 		},
 		"before the next read": func(b *backend, post, _ string, _ *func(), revoke func()) (any, error) {
-			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), noPictures, func(string) bool { revoke(); return true })
+			return b.waitPost(t.Context(), t.Context(), post, time.Now().Add(time.Hour), noPictures, func(string) (int64, bool) { revoke(); return 0, true })
 		},
 		"a wait on the question": func(b *backend, _, question string, _ *func(), revoke func()) (any, error) {
 			revoke()

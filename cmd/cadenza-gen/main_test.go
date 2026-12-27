@@ -12,6 +12,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
+func TestArtifactLanguage(t *testing.T) {
+	if !strings.Contains(CLIReference(), "--lang") || !strings.Contains(Guide(), "--lang") {
+		t.Fatal("--lang belongs in both the CLI reference and the guide")
+	}
+}
+
 // The pages example is JSON with links in it: outside a code block the docs
 // would draw them.
 func TestMCPReferenceShowsPagesAsCode(t *testing.T) {
@@ -52,6 +58,9 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 // The guide, as generated and as committed, covers every agent command, flag
 // and exit code in the spec, and stays within its size budget.
 func TestGuideCoversTheSpec(t *testing.T) {
+	if !strings.Contains(Guide(), "Ask at the page or block") {
+		t.Error("missing page or block advice")
+	}
 	for name, g := range map[string]string{"generated": Guide(), "committed": guide.Markdown} {
 		for _, p := range coverageProblems(g, specContract()) {
 			t.Errorf("%s guide: %s (add it to cmd/cadenza-gen/guide.go, then run make gen)", name, p)

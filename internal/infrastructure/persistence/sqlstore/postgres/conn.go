@@ -109,7 +109,7 @@ func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
 	if wrap == nil {
 		return sql.OpenDB(connector), nil
 	}
-	return sql.OpenDB(wrappedConnector{drv: wrap(connectorDriver{connector})}), nil
+	return sql.OpenDB(wrappedConnector{Connector: connector, wrap: wrap}), nil
 }
 
 // With nopgxregisterdefaulttypes, exec and simple protocol still need the
@@ -123,15 +123,18 @@ func registerParameters(m *pgtype.Map) {
 	m.RegisterDefaultPgType(time.Time{}, "timestamptz")
 }
 
-// connectorDriver opens connections from a parsed configuration, so a
-// wrapped driver keeps the defaults the connection string lacks.
-type connectorDriver struct{ c driver.Connector }
+// Adapt Open for one connection at a time. The pool supplies a different
+// deadline for each dial, including the session setup that follows it.
+type connectorDriver func() (driver.Conn, error)
 
-func (d connectorDriver) Open(string) (driver.Conn, error) { return d.c.Connect(context.Background()) }
+func (open connectorDriver) Open(string) (driver.Conn, error) { return open() }
 
-// wrappedConnector opens every connection through a wrapped driver.
-type wrappedConnector struct{ drv driver.Driver }
+type wrappedConnector struct {
+	driver.Connector
+	wrap sqlstore.DriverWrapper
+}
 
-func (c wrappedConnector) Connect(context.Context) (driver.Conn, error) { return c.drv.Open("") }
-
-func (c wrappedConnector) Driver() driver.Driver { return c.drv }
+func (c wrappedConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	open := connectorDriver(func() (driver.Conn, error) { return c.Connector.Connect(ctx) })
+	return c.wrap(open).Open("")
+}

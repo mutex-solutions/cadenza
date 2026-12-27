@@ -46,7 +46,7 @@ describe("choosing a @name after sign-up", () => {
     const choice = new NameChoice(fails(() => notFree("mai.47", "mai.82")).client, own());
     choice.type("@Mai");
     await choice.save();
-    expect(choice.getState()).toMatchObject({ error: "@mai is not free here.", names: ["mai.47", "mai.82"], busy: false, done: false });
+    expect(choice.getState()).toMatchObject({ error: "@mai isn't available.", names: ["mai.47", "mai.82"], busy: false, done: false });
   });
 
   it.each([

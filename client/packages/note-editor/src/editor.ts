@@ -97,8 +97,15 @@ class Editor implements NoteEditor {
         autocapitalize: "sentences",
       }),
       this.locked.of(this.lock()),
+      EditorView.domEventHandlers({
+        click(event) {
+          const name = event.target instanceof Element && event.target.closest<HTMLElement>(".md-mention")?.dataset.handle;
+          if (name) o.onMention?.(name);
+        },
+      }),
       noteConfig.of({
         titleLine: o.titleLine ?? false,
+        mentions: o.mentions,
         pictureUrl: (name) => o.pictureUrl?.(name) ?? null,
         announce: (sentence) => (this.said.textContent = sentence),
       }),
@@ -246,6 +253,10 @@ class Editor implements NoteEditor {
 
   vimMode(): VimMode {
     return this.mode;
+  }
+
+  refreshMentions(): void {
+    if (!this.view.composing) this.view.dispatch({ effects: redraw.of("mentions") });
   }
 
   refreshPictures(): void {

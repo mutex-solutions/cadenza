@@ -38,7 +38,7 @@ env:
     file: steps/find-person.js
     env:
       WANT: nobody
-- tapOn: "Accept this time"
+- tapOn: "Accept once"
 - extendedWaitUntil:
     notVisible:
       id: "seen-as"

@@ -43,7 +43,7 @@ func TestChecksHaveANameWithoutScript(t *testing.T) {
 	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: html, Attachments: []library.AttachmentView{{Template: "note", Data: data}}}}
 	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
 	for where, got := range map[string]string{"summary": string(v.Summary), "block": string(v.Parts[0].Slots)} {
-		for _, want := range []string{`checked="" disabled="" type="checkbox" aria-label="Done">`, `<input disabled="" type="checkbox" aria-label="To do">`} {
+		for _, want := range []string{`checked="" disabled="" type="checkbox" lang="en" aria-label="Done">`, `<input disabled="" type="checkbox" lang="en" aria-label="To do">`} {
 			if strings.Count(got, want) != 1 {
 				t.Errorf("%s: want one %s in %s", where, want, got)
 			}

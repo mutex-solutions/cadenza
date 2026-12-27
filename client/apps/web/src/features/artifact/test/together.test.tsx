@@ -275,8 +275,8 @@ describe("an artifact that goes with an answer", () => {
       }),
     );
     const attach = await screen.findByRole("button", { name: "Attach an artifact" });
-    expect.soft(attach.textContent).toBe("an artifact");
-    expect.soft(attach.closest(".cz-attach-row")).toBe(screen.getByRole("button", { name: "Attach" }).closest(".cz-attach-row"));
+    expect.soft(attach.textContent).toBe("");
+    expect.soft(attach.closest(".cz-attach-row")).toBe(screen.getByRole("button", { name: "Attach files" }).closest(".cz-attach-row"));
     fireEvent.click(attach);
     const dialog = await screen.findByRole("dialog", { name: "Attach an artifact" });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Price list" }));
@@ -285,7 +285,7 @@ describe("an artifact that goes with an answer", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     expect((screen.getByRole("button", { name: /Add to queue/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/can't wait in the queue/)).toBeTruthy();
-    expect(screen.queryByText(/keeps your answer until Send all/)).toBeNull();
+    expect(screen.queryByText("Queue for later. Skip tells the agent.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]?.body).toMatchObject({ choice: "Retry once", artifacts: ["t2"] }),

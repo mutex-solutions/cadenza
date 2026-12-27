@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,6 +21,8 @@ const DefaultBaseURL = "https://exp.host"
 
 // Provider is the device provider name this sender handles.
 const Provider = "expo"
+
+const sendPath = "/--/api/v2/push/send"
 
 var _ notify.Sender = (*Sender)(nil)
 
@@ -144,7 +147,7 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
-	if err := s.post(ctx, "/--/api/v2/push/send", body, &resp); err != nil {
+	if err := s.post(ctx, sendPath, body, &resp); err != nil {
 		return notify.Result{}, err
 	}
 	if len(resp.Errors) > 0 {
@@ -240,6 +243,11 @@ func (s *Sender) postOnce(ctx context.Context, path string, body []byte, out any
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 && path == sendPath {
+			e := kernel.Unavailable("could not read the expo push ticket")
+			e.Err = errors.Join(notify.ErrDeliveryUnknown, err)
+			return false, e
+		}
 		e := kernel.Unavailable("read expo response")
 		e.Err = err
 		return true, e
@@ -256,6 +264,9 @@ func (s *Sender) postOnce(ctx context.Context, path string, body []byte, out any
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		e := kernel.Unavailable("expo returned unreadable JSON")
+		if path == sendPath {
+			err = errors.Join(notify.ErrDeliveryUnknown, err)
+		}
 		e.Err = err
 		return false, e
 	}

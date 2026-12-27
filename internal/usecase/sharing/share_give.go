@@ -258,6 +258,9 @@ func (s *Service) gave(ctx context.Context, r Repo, rec *recorder, g giving, lin
 	if err := library.WriteTrace(ctx, r, line); err != nil {
 		return err
 	}
+	if line.Action == librarydomain.TraceMentionShared && line.By.Kind == librarydomain.ActorAgent {
+		return rec.add(ctx, g.owner, sharingdomain.EventSharingChanged, g.artifactID, mentionSharedRef+line.SubjectID, g.now)
+	}
 	// Named for the artifact, not the person: it notifies nobody.
 	return rec.add(ctx, g.owner, sharingdomain.EventSharingChanged, g.artifactID, g.artifactID, g.now)
 }
@@ -298,7 +301,7 @@ func (s *Service) room(ctx context.Context, r Repo, g giving) error {
 		return kernel.Invalid("an artifact can be shared with %d people", sharingdomain.MaxPeople).WithReason(kernel.ReasonTooMany).
 			WithFix("remove somebody first")
 	}
-	return checkHour(ctx, r, g.owner, g.now)
+	return s.checkHour(ctx, r, g.owner, g.now)
 }
 
 // places counts who is in an artifact or may still come in by name, without
@@ -450,19 +453,19 @@ func (s *Service) givenMail(ctx context.Context, r Repo, from sharingdomain.Prof
 	if g.to.email == "" || g.to.stopped {
 		return nil, nil
 	}
-	may := "You can read it once you accept."
+	may := "You can view it after you accept."
 	if g.role == librarydomain.RoleEdit {
-		may = "You can read and edit it once you accept."
+		may = "You can view and edit it after you accept."
 	}
 	if token != "" {
-		return s.sharedMail(from, nil, g.to.email, may+"\n\nSign in or sign up with this address to see it: "+s.d.BaseURL+"/invites/"+token+"\n\n"+
-			"The invite expires on "+g.ends.UTC().Format("2 January 2006")+".\n\nDon't want invites? Stop all invites to this address: "+
+		return s.sharedMail(from, nil, g.to.email, may+"\n\nSign in or sign up with this email to see it: "+s.d.BaseURL+"/invites/"+token+"\n\n"+
+			"The invitation expires on "+g.ends.UTC().Format("2 January 2006")+".\n\nStop all invites to this address: "+
 			s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 	}
 	stop, token := sharingdomain.NewStopLink(g.owner, g.to.email, g.artifactID, g.now)
 	if err := r.CreateShareInvite(ctx, stop); err != nil {
 		return nil, err
 	}
-	return s.sharedMail(from, nil, g.to.email, may+"\n\nOpen it: "+s.d.WebURL()+"/shared\n\nYou choose who can send to you in Settings → People.\n\n"+
-		"Don't want these emails? Stop them and all invites to this address: "+s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
+	return s.sharedMail(from, nil, g.to.email, may+"\n\nOpen Shared with you: "+s.d.WebURL()+"/shared\n\nYou choose who can send to you in Settings → People.\n\n"+
+		"Don't want these emails? Stop them and all invitations to this email: "+s.d.BaseURL+"/invites/stop?token="+token+"\n"), nil
 }

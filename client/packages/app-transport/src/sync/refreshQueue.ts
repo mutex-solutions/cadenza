@@ -53,6 +53,8 @@ export class RefreshQueue {
   }
 
   private async run(key: string, token: number, work: () => Promise<RefreshResult>): Promise<void> {
+    // A manual read may have satisfied this change during the debounce delay.
+    if (this.pending.get(key) !== token) return;
     let result: RefreshResult;
     try {
       result = await work();

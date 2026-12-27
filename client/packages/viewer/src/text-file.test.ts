@@ -57,6 +57,7 @@ describe("a long text file", () => {
     expect(whole.querySelector(".cz-note")).toBeNull();
     const cut = await shown("a".repeat(100_001));
     expect(cut.querySelector("pre")?.textContent).toHaveLength(100_000);
+    expect(cut.querySelector(".cz-note")?.getAttribute("lang")).toBe("en");
     expect(cut.querySelector(".cz-note")?.textContent).toContain("Download it for the rest");
   });
 });

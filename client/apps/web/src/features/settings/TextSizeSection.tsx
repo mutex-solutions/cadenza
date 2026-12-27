@@ -1,7 +1,7 @@
 /** Settings → Text size and Appearance, kept on this device. */
 import { APPEARANCES, TEXT_SIZES, type Appearance } from "@cadenza/tokens";
 import { Segmented } from "@cadenza/ui-web";
-import { applyTextSize, textSizePref } from "../../app/prefs.ts";
+import { textSizePref } from "../../app/prefs.ts";
 import { setLook, useLook } from "../../theme/look.ts";
 
 const SIZES = TEXT_SIZES.map((t) => ({ value: t.id, label: t.name }));
@@ -17,15 +17,7 @@ export function TextSizeSection() {
         <h2 id="set-text-size" className="set-lbl">
           Text size
         </h2>
-        <Segmented
-          label="Text size"
-          options={SIZES}
-          value={size}
-          onChange={(v) => {
-            textSizePref.set(v);
-            applyTextSize(v);
-          }}
-        />
+        <Segmented label="Text size" options={SIZES} value={size} onChange={textSizePref.set} />
       </section>
       <section className="set-section" aria-labelledby="set-appearance">
         <h2 id="set-appearance" className="set-lbl">

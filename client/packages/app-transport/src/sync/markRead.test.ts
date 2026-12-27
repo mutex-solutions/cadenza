@@ -1,5 +1,5 @@
 /** SyncEngine.markRead: read at once, told to the server. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createClient } from "../client.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
@@ -25,6 +25,23 @@ describe("markRead", () => {
     const call = f.calls.find((c) => c.url === "/api/v1/threads/t1/read")!;
     expect(call.method).toBe("POST");
     expect(call.body).toBeUndefined();
+  });
+
+  it("restores unread and asks the library to catch up after a refusal", async () => {
+    const item = thread("t1", 1, { unread: true });
+    const f = fakeFetch({
+      "GET /api/v1/threads": () => ({ body: { threads: [item] } }),
+      "GET /api/v1/threads/t1": () => ({ body: { ...threadView("t1"), thread: item } }),
+      "POST /api/v1/threads/t1/read": () => ({ status: 503, body: {} }),
+    });
+    const onResync = vi.fn();
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, onResync });
+    await sync.refreshInbox();
+    await sync.refreshThread("t1");
+    await sync.markRead("t1");
+    expect(sync.getState().threads.t1!.thread.unread).toBe(true);
+    expect(sync.getState().inbox[0]!.unread).toBe(true);
+    expect(onResync).toHaveBeenCalledOnce();
   });
 
   it("keeps working when the server can't be reached", async () => {

@@ -28,17 +28,8 @@ func TestOpenTakesDirectionMarksOutOfTheSenderName(t *testing.T) {
 		strings.Repeat("a", fileshare.MaxSenderName+1): "",
 	} {
 		mai := newSide(t, 2)
-		data := []byte("<p>launch</p>")
-		sum := sha256.Sum256(data)
-		inner := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: "plan.html"}
-		m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_1", Title: "Launch plan", Kind: "upload", Version: 1,
-			Files: []media.FileRef{inner}}, Sender: cadenzafile.Sender{Name: name}}
-		var file bytes.Buffer
-		if err := cadenzafile.Write(ctx, &file, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
-			func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }); err != nil {
-			t.Fatal(err)
-		}
-		asked, err := mai.open(t, file.Bytes(), false)
+		file, _ := signedPlan(t, name, "")
+		asked, err := mai.open(t, file, false)
 		if want == "" {
 			if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "sender name") {
 				t.Errorf("%q: not refused: %+v %v", name, asked, err)
@@ -49,7 +40,7 @@ func TestOpenTakesDirectionMarksOutOfTheSenderName(t *testing.T) {
 			t.Errorf("%q: asked about %q, want %q: %v", name, asked.Sender.Name, want, err)
 			continue
 		}
-		out, err := mai.open(t, file.Bytes(), true)
+		out, err := mai.open(t, file, true)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -57,5 +48,37 @@ func TestOpenTakesDirectionMarksOutOfTheSenderName(t *testing.T) {
 		if err != nil || !strings.Contains(origin, `"`+want+`"`) {
 			t.Errorf("%q: kept as %s, want %q: %v", name, origin, want, err)
 		}
+	}
+}
+
+func signedPlan(t *testing.T, name, lang string) ([]byte, media.FileRef) {
+	t.Helper()
+	data := []byte("<p>launch</p>")
+	sum := sha256.Sum256(data)
+	inner := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: "plan.html"}
+	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_1", Lang: lang, Title: "Launch plan", Kind: "upload", Version: 1,
+		Files: []media.FileRef{inner}}, Sender: cadenzafile.Sender{Name: name}}
+	var file bytes.Buffer
+	if err := cadenzafile.Write(ctx, &file, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+		func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }); err != nil {
+		t.Fatal(err)
+	}
+	return file.Bytes(), inner
+}
+
+func TestOpenRefusesInvalidLanguageBeforeStoringFiles(t *testing.T) {
+	mai := newSide(t, 2)
+	file, inner := signedPlan(t, "Mai", "vi_VN")
+	for _, accept := range []bool{false, true} {
+		out, err := mai.open(t, file, accept)
+		if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "BCP 47") {
+			t.Errorf("accept %v: got %s, %v", accept, out.Status, err)
+		}
+	}
+	if _, ok := mai.Blobs.Get(inner.SHA256); ok {
+		t.Error("stored the refused attachment")
+	}
+	if err := mai.Files.Confirm(ctx, mai.owner, []media.FileRef{inner}); err == nil {
+		t.Error("adopted the refused attachment")
 	}
 }

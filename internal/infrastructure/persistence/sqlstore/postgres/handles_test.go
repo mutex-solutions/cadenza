@@ -32,8 +32,9 @@ func zane(t *testing.T) *Store {
 
 type nobodyHere struct{ sharing.Accounts }
 
-func (nobodyHere) Public() bool                  { return true }
-func (nobodyHere) Suspended(kernel.OwnerID) bool { return false }
+func (nobodyHere) Limits(kernel.OwnerID) kernel.AccountLimits { return kernel.DefaultLimits(false) }
+func (nobodyHere) Public() bool                               { return true }
+func (nobodyHere) Suspended(kernel.OwnerID) bool              { return false }
 func (nobodyHere) ByEmail(context.Context, string) (*account.Account, error) {
 	return nil, kernel.NotFound("not found")
 }

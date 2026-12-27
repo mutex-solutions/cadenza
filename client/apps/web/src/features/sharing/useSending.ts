@@ -8,12 +8,13 @@ export function useSending(
   onDone: () => void,
   /** The source that knows the @names: `at` tells one from another, `host` is its id here ("" is this one). */
   server: { at: string; name: string; host: string },
+  hasReceipt = false,
 ) {
   const { client, toaster } = useServices();
   const [people] = useState(() => new PeopleList(readRecipient));
   // The @name it goes out under, on that source.
   const [line] = useState(() => new NameLine(client));
-  const { busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
+  const { boxes, busy, typed } = useSyncExternalStore(people.subscribe, people.getState);
   const [result, setResult] = useState({ sent: "", failed: "", inBox: false, typed: "", press: 0 });
   const open = useRef(false);
   useEffect(() => {
@@ -24,7 +25,7 @@ export function useSending(
   useEffect(() => {
     if (before.current === server.at) return;
     before.current = server.at;
-    people.doubtHandles(`On ${server.name} this can be somebody else. Press to check it.`);
+    people.doubtHandles(`On ${server.name} this could be someone else. Press to check.`);
   }, [people, server.at, server.name]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,7 +33,7 @@ export function useSending(
     if (!done) return;
     onDone();
     const now = {
-      sent: copiesSentLine(done),
+      sent: copiesSentLine(done, hasReceipt),
       failed: copiesNotSentLine(done),
       inBox: done.failed.length === 1 && done.lost?.length === 1,
       typed: people.getState().typed,
@@ -45,6 +46,7 @@ export function useSending(
     line,
     host: server.host,
     typed,
+    boxes,
     busy,
     submit,
     nobody: !(typed || people.count()),

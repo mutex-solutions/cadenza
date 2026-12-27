@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	sdk "go.opentelemetry.io/otel/sdk/trace"
+
 	"github.com/mutex-solutions/cadenza/internal/adapters"
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/adapters/observe"
@@ -38,12 +40,14 @@ import (
 
 // Server is a running Cadenza.
 type Server struct {
-	cfg    Config
-	log    *slog.Logger
-	db     *infrastructure.Database
-	store  infrastructure.Store
-	bus    *eventlog.Bus
-	notify *notify.Service
+	closeTraces func() error
+	requests    *observe.Requests
+	cfg         Config
+	log         *slog.Logger
+	db          *infrastructure.Database
+	store       infrastructure.Store
+	bus         *eventlog.Bus
+	notify      *notify.Service
 	// signinSvc is signing in; its expired steps are cleaned while running.
 	signinSvc *access.Signin
 	accounts  *account.Service
@@ -74,6 +78,7 @@ type Server struct {
 type Option func(*options)
 
 type options struct {
+	exporter   sdk.SpanExporter
 	wrapDriver sqlstore.DriverWrapper
 }
 
@@ -95,10 +100,19 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 			return nil, err
 		}
 	}
-	s, _, err := initialize(ctx, cfg, Version(version), log, o.wrapDriver)
+	monitor, provider, err := o.monitor(cfg)
 	if err != nil {
 		return nil, err
 	}
+	if provider != nil {
+		log = slog.New(traceLog{log.Handler()})
+	}
+	s, _, err := initialize(ctx, cfg, Version(version), log, o.wrapDriver)
+	if err != nil {
+		return nil, errors.Join(err, stopTraces(ctx, provider))
+	}
+	s.requests.Work = monitor
+	s.closeTraces = func() error { return stopTraces(ctx, provider) }
 	if err := cfg.SaveListen(); err != nil {
 		s.Close()
 		return nil, err
@@ -175,6 +189,7 @@ func assemble(p parts) *Server {
 	site := takedowns(s.legal, cfg.Hosted.WebURL, s.crossOrigin(mux))
 	h := checkHost(cfg.Hosts(), localOnly(s.secure(site, func() bool { return !local() }), local))
 	s.announceSetup(svc.Access, svc.Signin)
+	s.requests = mt.requests
 	s.handler = observe.Handler(h, log, mt.requests, "GET /healthz", "GET /metrics")
 	return s
 }
@@ -257,8 +272,10 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	srv := &http.Server{Addr: s.cfg.Addr, Handler: s.handler, ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
+	requests := &requestDrain{handler: s.handler}
+	requestCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
+	srv := &http.Server{Addr: s.cfg.Addr, Handler: requests, ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout: time.Minute, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return requestCtx }}
 	// Only open event streams are ended for shutdown; ordinary requests keep
 	// draining in the shutdown window.
 	srv.RegisterOnShutdown(s.stopStreams)
@@ -267,14 +284,15 @@ func (s *Server) Run(ctx context.Context) error {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			job(runCtx)
+			job(s.requests.Work.Background(runCtx))
 		}()
 	}
-	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus) })
+	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus, s.store.Settings()) })
 	start(s.pruneEvents)
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
 	start(s.sendMail)
 	start(s.sweep)
+	start(s.sharing.RunMentions)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
 	listening := make(chan struct{})
 	start(func(ctx context.Context) { s.checkForUpdates(ctx, listening) })
@@ -283,7 +301,7 @@ func (s *Server) Run(ctx context.Context) error {
 		start(s.discovery.Run)
 	}
 	errc := make(chan error, 1)
-	go func() { errc <- s.serve(srv, func() { close(listening) }) }()
+	workers.Go(func() { errc <- s.serve(srv, func() { close(listening) }) })
 	s.log.Info("cadenza server listening", s.listening()...)
 	start(func(ctx context.Context) { s.store.SearchFill().Run(ctx, s.log) })
 	s.saveSetupToken()
@@ -291,36 +309,27 @@ func (s *Server) Run(ctx context.Context) error {
 		PrintAddresses(s.banner, s.cfg, s.setupToken, true)
 	}
 	s.warnAboutSettings()
-	var lost error
+	defer func() {
+		cancelRequests()
+		requests.wait()
+		workers.Wait()
+		s.sharing.FinishMail()
+	}()
+	var failure error
 	select {
-	case err := <-errc:
-		stop()
-		workers.Wait()
-		return err
-	case lost = <-s.writerLost:
-		s.log.Error("lost the database writer lock; stopping so that only one server writes", "error", lost.Error(),
+	case failure = <-errc:
+	case failure = <-s.writerLost:
+		s.log.Error("lost the database writer lock; stopping so that only one server writes", "error", failure.Error(),
 			"next", "a restart waits up to CADENZA_DATABASE_LOCK_WAIT for the lock (docs/maintainers/hosted-runbook.md)")
-		stop()
-		s.stopStreams()
-		err := srv.Close()
-		workers.Wait()
-		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return errors.Join(lost, err)
-		}
-		return lost
 	case <-ctx.Done():
+		stop()
+		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		return drainHTTP(shutdown, srv)
 	}
 	stop()
-	// ctx is already cancelled here; shutdown needs a fresh deadline of its own.
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	err := srv.Shutdown(shutdown) //nolint:contextcheck // ctx is done; shutdown gets its own deadline
-	workers.Wait()
-	s.sharing.FinishMail()
-	if err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
-	}
-	return nil
+	s.stopStreams()
+	return errors.Join(failure, srv.Close())
 }
 
 // sendMail sends the waiting sign-in emails and logs what the mail server refuses.
@@ -439,7 +448,9 @@ func (s *Server) RemoveOwnerPasskeys(ctx context.Context) (access.OwnerPasskeysR
 }
 
 // Close gives up the claim on the database and releases storage.
-func (s *Server) Close() error { return s.db.Close() }
+func (s *Server) Close() error {
+	return errors.Join(s.db.Close(), s.closeTraces())
+}
 
 // listening is what the start-up log line says. The address a container
 // made up for itself (localhost at its own port) is left out: nobody opens it.

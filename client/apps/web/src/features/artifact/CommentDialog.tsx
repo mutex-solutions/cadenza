@@ -41,6 +41,7 @@ interface On {
   /** The part's name, and the same as a title. */
   name: string;
   title: string;
+  shortTitle?: string;
   /** The comments that are there already. */
   above: ReactNode;
   /** Lets the person point at one spot of a picture. */
@@ -101,6 +102,7 @@ export function CommentDialog({
       keepAs={keepAs}
       pointed={!!at}
       title={on?.title ?? "Comment"}
+      shortTitle={on?.shortTitle}
       edge={edge}
       field={on && `Comment on ${on.name}`}
       about={

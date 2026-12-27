@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -56,7 +57,13 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	var in hookInput
-	if err := json.NewDecoder(io.LimitReader(a.Stdin, 1<<20)).Decode(&in); err != nil {
+	input := &io.LimitedReader{R: a.Stdin, N: 1 << 20}
+	err = json.NewDecoder(input).Decode(&in)
+	if (err != nil && input.N == 0) || utf8.RuneCountInString(in.ToolInput.Plan) > template.MaxDocumentChars {
+		fmt.Fprintf(a.errText(), "The plan is too large to review. Please shorten it to at most %d characters and keep the hook input within 1 MiB.\n", template.MaxDocumentChars)
+		return &exitError{code: spec.ExitPlanBlocked}
+	}
+	if err != nil {
 		return kernel.Invalid("plan-check reads Claude Code's hook input on stdin: %v", err).
 			WithFix("install it with `cadenza setup --agent claude-code --plan-check`")
 	}
@@ -91,18 +98,25 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 	return a.planVerdict(out)
 }
 
-// postPlan posts the plan for review with the plan template (the plan as
-// its goal, its list items as steps) and returns the review question. The
-// same plan posted again is the same post and question, so presenting it
-// again only waits again.
+// postPlan keeps the whole plan in the review, so a changed step also
+// changes the post's retry id.
 func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (string, error) {
 	goal, steps := planParts(plan)
-	data, err := json.Marshal(map[string]any{"goal": cut(goal, template.MaxTextChars), "steps": steps})
+	name := planTemplate
+	data, err := json.Marshal(map[string]any{"goal": goal, "steps": steps})
+	if err != nil {
+		return "", err
+	}
+	def, _ := template.Builtin(name)
+	if _, invalid := def.Validate(data, template.Local); invalid != nil || utf8.RuneCountInString(firstLine(plan, planTitleLength+1)) > planTitleLength {
+		name = "note"
+		data, err = json.Marshal(map[string]string{"body": plan})
+	}
 	if err != nil {
 		return "", err
 	}
 	f.values["title"] = []string{planTitle(plan)}
-	f.values["template"] = []string{planTemplate}
+	f.values["template"] = []string{name}
 	f.values["data"] = []string{string(data)}
 	f.bools["review"] = true
 	in, _, cleanup, err := a.buildShow(ctx, c, f, nil)
@@ -147,8 +161,11 @@ func planParts(plan string) (string, []map[string]any) {
 				continue
 			}
 		}
-		if m := listItem.FindStringSubmatch(line); m != nil && len(steps) < template.MaxListItems {
-			steps = append(steps, map[string]any{"text": cut(strings.TrimSpace(m[1]), template.MaxShortChars), "done": false})
+		if m := listItem.FindStringSubmatch(line); m != nil {
+			if len(steps) == template.MaxListItems {
+				return "", nil
+			}
+			steps = append(steps, map[string]any{"text": strings.TrimSpace(m[1]), "done": false})
 			continue
 		}
 		if trimmed == "" && (len(goal) == 0 || goal[len(goal)-1] == "") {

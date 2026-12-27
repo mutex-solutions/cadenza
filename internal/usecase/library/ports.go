@@ -19,6 +19,7 @@ import (
 // Repo is the storage the library needs. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
+	MentionWriter
 	// LockOwner serialises count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
@@ -358,8 +359,8 @@ type TemplateQuestion struct {
 	NameVersion bool
 }
 
-// Quota is the most artifacts an account may have (package account); 0
-// means no limit. It answers from memory, inside the library's transaction.
+// Quota gives the account's limits for artifacts and shared contributions.
+// It answers from memory, inside the library's transaction.
 type Quota interface {
-	ArtifactLimit(owner kernel.OwnerID) int64
+	Limits(owner kernel.OwnerID) kernel.AccountLimits
 }

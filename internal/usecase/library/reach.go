@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
@@ -22,11 +23,13 @@ type Caller struct {
 
 // Reach is an artifact a caller may open, whose it is and with what role.
 type Reach struct {
-	session string
-	owner   kernel.OwnerID
-	caller  kernel.OwnerID
-	id      string
-	role    string
+	// The owner lookup also gives read-only handlers the thread. Writes must reload it in their transaction.
+	readThread *Thread
+	session    string
+	owner      kernel.OwnerID
+	caller     kernel.OwnerID
+	id         string
+	role       string
 	// least is the role the call needs: asked again before a change is stored.
 	least string
 }
@@ -85,6 +88,8 @@ type Marks struct {
 // A session can resolve only a shared original. The owner's own agents
 // continue to go through the ordinary permission checks.
 func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reach, error) {
+	ctx, end := tracework.Start(ctx, "permission.resolve")
+	defer end()
 	if c.SessionID != "" {
 		o, d, err := s.agentOriginal(ctx, s.store, c, id)
 		if err != nil {
@@ -103,9 +108,9 @@ func resolve(ctx context.Context, r Repo, c Caller, id, least string) (Reach, er
 	if !librarydomain.RoleMay(librarydomain.RoleOwner, least) || c.Account == "" || c.SessionID != "" || id == "" || len(id) > kernel.MaxIDBytes {
 		return Reach{}, missing
 	}
-	_, err := r.GetThread(ctx, c.Account, id)
+	thread, err := r.GetThread(ctx, c.Account, id)
 	if err == nil {
-		return Reach{owner: c.Account, caller: c.Account, id: id, role: librarydomain.RoleOwner, least: least}, nil
+		return Reach{readThread: thread, owner: c.Account, caller: c.Account, id: id, role: librarydomain.RoleOwner, least: least}, nil
 	}
 	if !kernel.Is(err, kernel.KindNotFound) {
 		return Reach{}, err

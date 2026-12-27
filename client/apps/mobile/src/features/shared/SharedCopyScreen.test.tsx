@@ -37,7 +37,7 @@ const copy = {
     kind: "document",
     author: "owner",
     version: 2,
-    post: { id: "p1", seq: 1, title: "Trip", summary_html: "<p>Three days</p>", attachments: [], created_at: 1 },
+    post: { id: "p1", seq: 1, title: "Trip", lang: "vi", summary_html: "<p>Three days</p>", attachments: [], created_at: 1 },
   },
 };
 const says = (m: object) =>
@@ -66,7 +66,7 @@ describe("SharedCopyScreen", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Report" }));
     await fireEvent.changeText(screen.getByTestId("report-why"), " rude ");
     await fireEvent.press(screen.getByTestId("report-send"));
-    expect(await screen.findByText(/too old to take reports/)).toBeTruthy();
+    expect(await screen.findByText(/Reporting requires a server update/)).toBeTruthy();
     old = false;
     await fireEvent.press(screen.getByTestId("report-send"));
     await waitFor(() => expect(screen.queryByTestId("report-why")).toBeNull());
@@ -79,7 +79,7 @@ describe("SharedCopyScreen", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Report" }));
     expect(screen.getByTestId("report-why").props.maxLength).toBeUndefined(); // it would cut, and count some characters twice
     await fireEvent.changeText(screen.getByTestId("report-why"), "𠀀".repeat(1001));
-    expect(screen.getByText(/At most 1,000 characters fit here, and this is 1,001\./)).toBeTruthy();
+    expect(screen.getByText(/1,001 of 1,000 characters\./)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("report-send"));
     expect(client.call).not.toHaveBeenCalledWith("shared-report", expect.anything());
     await fireEvent.changeText(screen.getByTestId("report-why"), "𠀀".repeat(1000));
@@ -136,7 +136,7 @@ describe("SharedCopyScreen", () => {
     expect(mockInject.mock.calls.some(([js]) => String(js).includes("Three days"))).toBe(true);
     // A comment on a picture of the copy would reach nobody, so the page is told of no reader.
     expect(mockInject).toHaveBeenCalledWith(
-      jsCall("render", [{ id: "p1", title: "Trip", summary_html: "<p>Three days</p>", attachments: [] }]),
+      jsCall("render", [{ id: "p1", title: "Trip", lang: "vi", summary_html: "<p>Three days</p>", attachments: [] }]),
     );
     await says({ type: "resolve", id: 7, sha256: SHA });
     expect(client.call).toHaveBeenCalledWith("shared-file", { params: { id: "c1", sha256: SHA } });

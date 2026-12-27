@@ -1,5 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, screen } from "@testing-library/react-native";
+import { TypeContext } from "../../ui/Text";
 import { screenReaderProblems } from "../../test/a11y";
 import { renderInApp } from "../../test/artifact";
 import { PagesBar } from "./PagesBar";
@@ -14,6 +15,16 @@ describe("PagesBar", () => {
     for (const name of ["Contents", "Previous page", "Next page"]) await fireEvent.press(screen.getByRole("button", { name }));
     expect(n.press.mock.calls).toEqual([["contents"], ["previous"], ["next"]]);
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("lets the page number wrap before large text pushes the next arrow off screen", async () => {
+    await renderInApp(
+      <TypeContext.Provider value={{ scale: 2, mono: "Geist Mono", sans: "Geist" }}>
+        <PagesBar nav={nav({ index: 11, count: 24 })} />
+      </TypeContext.Provider>,
+    );
+    expect(screen.getByLabelText("Page 12 of 24")).toHaveStyle({ fontSize: 28, flexShrink: 1 });
+    expect(screen.getByRole("button", { name: "Next page" })).toHaveStyle({ minWidth: 44, minHeight: 44 });
   });
 
   it("turns the arrows off at the ends and over Contents", async () => {

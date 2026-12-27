@@ -47,7 +47,7 @@ func (w *fileWorld) escapedSheet(t *testing.T, id, value string) {
 	rows["threads"][0]["id"], rows["posts"][0]["thread_id"] = id, id
 	rows["posts"][0]["id"], rows["posts"][0]["retry_id"], rows["attachments"][0]["post_id"] = "p_"+id, "retry_"+id, "p_"+id
 	rows["attachments"][0]["data"] = `{"shot":{"file":` + value + `}}`
-	must(t, w.s.Archive().ImportRows(ctx, owner, tablesOf(rows)))
+	must(t, w.s.Archive().ImportRows(ctx, owner, nil, tablesOf(rows)))
 }
 
 func testPurgeKeepsEscaped(t *testing.T, s Store) {
@@ -68,7 +68,7 @@ func testPurgeKeepsEscaped(t *testing.T, s Store) {
 		})
 	}
 	add("draft", func(ref media.FileRef) {
-		must(t, s.Archive().ImportRows(ctx, owner, tablesOf(map[string][]account.Row{"drafts": {{"id": "d_1", "owner_id": "o_x", "artifact_id": "",
+		must(t, s.Archive().ImportRows(ctx, owner, nil, tablesOf(map[string][]account.Row{"drafts": {{"id": "d_1", "owner_id": "o_x", "artifact_id": "",
 			"title": "Draft", "body": "", "files": "[" + spellings(ref)["all digits escaped"] + "]", "created_at": 1, "updated_at": 1}}})))
 	})
 	add("held copy", func(ref media.FileRef) {

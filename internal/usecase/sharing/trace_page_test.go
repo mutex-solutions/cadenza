@@ -9,7 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
-// "Remove this page" on the page itself ends what the artifact's people see as
+// "Unpublish" on the page itself ends what the artifact's people see as
 // much as Unpublish does, so it is in the trace too. The owner isn't told which
 // admin did it. A page of another server's artifact is in no trace here.
 func TestAPageRemovedOnThePageIsInTheTrace(t *testing.T) {

@@ -35,7 +35,7 @@ export function PersonView({
   /** The person as a change of them answered. */
   onPut: (now: SharedWith) => void;
   onChanged: () => void;
-  /** They are out; with the link that got a new address, if one did. */
+  /** They lost access. Includes the new link after a reset. */
   onGone: (link?: ShareLink) => void;
 }) {
   const { client } = useServices();
@@ -71,7 +71,7 @@ export function PersonView({
       <RoleField label={W.they} role={role} busy={set.busy} onChange={(r) => void set.run(r)} />
       <ActionError error={set.error} />
       <div className="cell-g">
-        <Cell danger line={words.action} more={words.line} onOpen={() => setRemoving(true)} />
+        <Cell danger line={words.row} more={person.state === "in" ? words.line : undefined} onOpen={() => setRemoving(true)} />
       </div>
       {removing && <RemovePerson id={id} person={person} link={link} onDone={onGone} onClose={() => setRemoving(false)} />}
     </>

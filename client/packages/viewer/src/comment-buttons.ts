@@ -20,26 +20,15 @@ function mark(doc: Document): Element {
 class CommentButton {
   readonly el: HTMLButtonElement;
   private readonly word: HTMLElement;
-  private n = 0;
-  /** It may still get the hint: it had none so far. */
-  private fresh = true;
-
   constructor(
     doc: Document,
     private readonly place: CommentPlace,
     private readonly host: CommentsHost,
   ) {
     this.word = h(doc, "span");
-    this.el = h(doc, "button", { class: "cz-comment", attrs: { type: "button" } }, mark(doc), this.word);
+    this.el = h(doc, "button", { class: "cz-comment", attrs: { lang: "en", type: "button" } }, mark(doc), this.word);
     this.el.addEventListener("click", (e) => {
       e.stopPropagation();
-      // The hint is over once any of the buttons was pressed. Its room stays, so that a long title doesn't break anew.
-      for (const b of Array.from(doc.querySelectorAll(".cz-comment-say"))) {
-        b.classList.remove("cz-comment-say");
-        const n = b.classList.contains("cz-commented") && b.lastElementChild?.textContent?.replace(/\D/g, "");
-        b.lastElementChild?.replaceChildren(n || "");
-      }
-      this.show(this.n);
       // Safari doesn't focus a button that is clicked, and closing the comments returns to it.
       this.el.focus({ preventScroll: true });
       host.open(place);
@@ -48,21 +37,12 @@ class CommentButton {
   }
 
   show(n: number): void {
-    this.n = n;
     // Phone apps pass a boolean to viewer.js. The web app asks again as permissions change.
     const { readOnly: mode } = this.host;
     const readOnly = typeof mode === "function" ? mode() : !!mode;
-    // Somebody who may comment only now, as when it wasn't known yet whose this is, gets the hint then.
-    if (this.fresh && !readOnly) {
-      this.fresh = false;
-      if (this.host.hint?.()) this.el.classList.add("cz-comment-say", "cz-comment-wide");
-    }
     this.el.setAttribute("aria-label", commentButtonName(this.place.label, n));
     this.el.classList.toggle("cz-commented", n > 0);
-    // The first button also says what it is when it has comments: the hint shows only once.
-    const say = this.el.classList.contains("cz-comment-say");
-    const hint = n ? `${n} ${n === 1 ? "comment" : "comments"}` : "Comment";
-    this.word.textContent = say ? hint : `${n || ""}`;
+    this.word.textContent = `${n || ""}`;
     // Someone who can only read has nothing to open where nobody commented.
     this.el.hidden = readOnly && !n;
   }
@@ -94,14 +74,13 @@ export class CommentButtons {
       const section = sections.find((s) => Number(s.dataset.index) === spot.attachment);
       const slot = section && spot.block !== undefined && [...section.children].find((s) => (s as HTMLElement).dataset.slot === spot.block);
       if (!section || (spot.block !== undefined && !slot)) continue;
-      const button = new CommentButton(doc, { label, spot }, this.buttons.length ? { ...host, hint: undefined } : host);
+      const button = new CommentButton(doc, { label, spot }, host);
       this.buttons.push({ spot, button });
       if (slot) slot.querySelector(":scope > h3")?.after(button.el);
       else onFile(doc, section, button.el);
     }
     const text = onlyText(sections);
-    // The part's own button comes before them and has the hint.
-    if (text) this.headings = commentHeadings(text, { ...host, hint: undefined });
+    if (text) this.headings = commentHeadings(text, host);
   }
 
   /** Whether a part has a button, whose number then stands for the comments on the part as a whole. */
@@ -148,7 +127,7 @@ export function commentHeadings(text: HTMLElement, host: CommentsHost, whole = f
   );
   const made: { label: string; button: CommentButton; undo: () => void }[] = [];
   const add = (label: string, put: (button: HTMLElement) => () => void) => {
-    const button = new CommentButton(doc, { label }, made.length ? { ...host, hint: undefined } : host);
+    const button = new CommentButton(doc, { label }, host);
     made.push({ label, button, undo: put(button.el) });
   };
   headings.forEach((el, i) =>
@@ -204,17 +183,14 @@ export const COMMENT_CSS = `
 .cz-comment svg{flex:none;width:calc(15*${K});height:calc(15*${K});fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .cz-comment span{font:700 calc(12*${K})/1 var(--_mono,var(--cz-mono,ui-monospace,monospace))}
 .cz-comment span:empty{display:none}
-.cz-comment.cz-commented,.cz-comment.cz-comment-say{color:var(--_a);padding:0 7px}
+.cz-comment.cz-commented{color:var(--_a);padding:0 7px}
 .cz-comment.cz-commented{border-color:transparent;background:color-mix(in srgb,var(--_a) 12%,var(--_bg,var(--cz-bg,#fff)))}
-.cz-comment.cz-comment-say{border-color:var(--_a)}
-.cz-comment-say span{font:600 min(calc(13*${K}),3.6vw)/1 system-ui,sans-serif}
 .cz-comment:focus-visible{outline:2px solid var(--_a);outline-offset:-2px}
 @media (hover:hover){.cz-comment:hover{border-color:var(--_a);color:var(--_a)}}
 .cz-slot>.cz-comment,.cz-page>.cz-comment,.cz-commentable>.cz-comment{position:absolute;z-index:1;right:0}
 .cz-slot>.cz-comment{top:calc(11.25*${U} - 14*${K})}
 .cz-page>.cz-comment{top:calc(.84em + 4px - 14*${K})}
 .cz-slot:has(>.cz-comment)>h3,.cz-page:has(>.cz-comment)>.cz-page-title,.cz-commentable{padding-right:calc(52*${K})}
-.cz-slot:has(>.cz-comment-wide)>h3,.cz-page:has(>.cz-comment-wide)>.cz-page-title,.cz-commentable:has(>.cz-comment-wide){padding-right:min(calc(128*${K}),36vw)}
 .cz-commentable{position:relative}
 .cz-commentable>.cz-comment{top:0;top:calc(.5lh - 14*${K})}
 .cz-slot:has(>.cz-comment)>.cz-md:has(>.cz-commentable:first-child){padding-top:8px}

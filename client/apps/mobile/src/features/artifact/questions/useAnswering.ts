@@ -39,7 +39,7 @@ import { attachingOf, wordsPlace } from "../attach/attaching";
 import type { useAsked } from "./useAsked";
 
 /** What is open over the artifact: the list of questions, or the sheet to write one answer in. */
-export type QuestionSheet = { name: "list" } | { name: "answer"; id: string; again?: boolean };
+export type QuestionSheet = { name: "list" } | { name: "answer"; id: string; again?: boolean; pick?: "files" | "picture" | "artifact" };
 
 const ASK_AGAIN_MS = 5000;
 
@@ -278,7 +278,9 @@ export function useAnswering(at: At, o: Answering) {
     const sent = (open: number) => (again ? answerWords.correctionSent(name) : sentLine(name, open));
     if (what === "choose" && choice !== undefined) store.keep(key, choose(q, words, choice));
     else if (what === "to" && choice !== undefined) store.keep(key, { ...words, to: goes.who?.choices[choice]?.session_id });
-    else if (what === "write") o.setSheet({ name: "answer", id });
+    else if (what === "files" || what === "picture" || what === "artifact") {
+      if (a.state === "open" && busy !== id) o.setSheet({ name: "answer", id, pick: what });
+    } else if (what === "write") o.setSheet({ name: "answer", id });
     else if (what === "again") {
       if (reply?.skipped) bringBack(store, id);
       o.setSheet({ name: "answer", id, again: true });

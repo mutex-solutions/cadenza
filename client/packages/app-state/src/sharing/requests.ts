@@ -8,11 +8,11 @@ export function shareAnswerLine(it: SharedItem, decision: string): string {
   const who = personLabel(it.from);
   switch (decision) {
     case "always":
-      return `${who} can now share with you directly`;
+      return `Accepted all requests from ${who}. New shares will be accepted automatically.`;
     case "decline":
-      return `Declined. ${who} isn't told`;
+      return `Declined. ${who} won't be told`;
     case "block":
-      return `Blocked ${who} and reported them. They can't send to you again`;
+      return `Blocked and reported ${who}`;
     default:
       return "Accepted";
   }

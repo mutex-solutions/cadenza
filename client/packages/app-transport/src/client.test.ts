@@ -1,3 +1,4 @@
+import { endpoints } from "./api.gen.ts";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, createClient, errorFromResponse, fillPath } from "./client.ts";
 import { fakeFetch } from "./test/fakes.ts";
@@ -12,6 +13,20 @@ describe("fillPath", () => {
 });
 
 describe("createClient", () => {
+  it("learns the new member's CSRF value after joining by link", async () => {
+    let n = 0;
+    const f = fakeFetch({
+      "GET https://api.example.com/api/v1/me": () => ({ body: { owner_id: "o_" + ++n, csrf: "value" + n } }),
+      [`POST https://api.example.com${endpoints["invite-link-join"].path}`]: () => ({ body: {} }),
+      "POST https://api.example.com/api/v1/auth/passkeys/start": () => ({ body: {} }),
+    });
+    const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });
+    await c.call("me");
+    await c.call("invite-link-join", { body: { token: "link", name: "Bo" } });
+    await c.call("passkey-add-start", { body: {} });
+    expect(f.calls.at(-1)?.headers["X-Cadenza-CSRF"]).toBe("value2");
+  });
+
   it("GETs with cookies (web mode) and parses JSON", async () => {
     const f = fakeFetch({ "GET /api/v1/threads": () => ({ body: { threads: [] } }) });
     const c = createClient({ fetch: f.fetch });

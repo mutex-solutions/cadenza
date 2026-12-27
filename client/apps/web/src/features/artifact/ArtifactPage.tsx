@@ -116,6 +116,7 @@ const DIALOG_FOR_ACTION: Record<ArtifactAction, DialogName> = {
 
 // Opened now and then: they load on use.
 const PeopleList = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.PeopleList })));
+const Mentions = lazy(() => import("./mentions/Mentions.tsx"));
 const LeaveDialog = lazy(() => import("./member/MemberDialogs.tsx").then((m) => ({ default: m.LeaveDialog })));
 
 /** Takes the action a link asked for out of the address, so a reload doesn't ask again. */
@@ -140,8 +141,10 @@ export default function ArtifactPage({ id }: { id: string }) {
   const sourceHere = useSourceHere();
   const base = useContext(PathBase);
   const { view, error, refresh, saved } = useArtifactView(id);
-  const { items, starred } = useSyncExternalStore(library.subscribe, library.getState);
-  const listed = [...items, ...starred].find((it) => it.id === id);
+  const listed = useSyncExternalStore(library.subscribe, () => {
+    const { items, starred } = library.getState();
+    return items.find((it) => it.id === id) ?? starred.find((it) => it.id === id);
+  });
   const whose = useMembership(id, listed, view?.thread.machine);
   const failed = !!whose.error;
   const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
@@ -166,7 +169,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const column = useRef<HTMLDivElement>(null);
   const loaded = !!view;
   const { width, said, widen } = useWidth(column, loaded);
-  const trace = useCanTrace(id, loaded && !member && !pending);
+  const trace = useCanTrace(id, loaded && whose.shares && !member && !pending);
   const search = useSearch();
   // Arriving with nothing focused (j, k, a link, Back), the title takes focus so it never disappears; a row still
   // focused in the sidebar keeps it.
@@ -311,7 +314,7 @@ export default function ArtifactPage({ id }: { id: string }) {
       <div className="cz-col">
         {error instanceof ApiError && error.kind === "not_found" ? (
           <div className="cz-gone" role="alert">
-            <b>{closed?.title ?? "This isn't here any more"}</b>
+            <b>{closed?.title ?? "No longer available"}</b>
             <span>{closed?.message ?? "It was deleted, or it isn't shared with you."}</span>
           </div>
         ) : needsUpdate(error) ? (
@@ -405,6 +408,20 @@ export default function ArtifactPage({ id }: { id: string }) {
           }}
           onRefused={notify.changed}
         />
+        {!view.origin && !pending && !failed && (
+          <Suspense fallback={null}>
+            <Mentions
+              key={id}
+              id={id}
+              hasRoster={inside !== undefined}
+              column={column}
+              member={member}
+              roster={whose.roster}
+              names={access.names}
+              refresh={askWhose}
+            />
+          </Suspense>
+        )}
         <FilesOf.Provider value={filesOf}>
           <Reading
             received={!!member || pending}

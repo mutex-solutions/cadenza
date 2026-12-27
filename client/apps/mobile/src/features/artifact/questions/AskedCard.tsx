@@ -6,6 +6,7 @@ import { FermataIcon } from "../../../ui/Icon";
 import { RichText } from "../../../ui/RichText";
 import { LiveText } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
+import { AttachButton } from "../attach/AttachButton";
 import { cardStyles } from "../cardStyles";
 import { RecipientLine } from "../Recipient";
 import { Choices } from "./Choices";
@@ -46,6 +47,26 @@ export function AskedCard(props: { card: HostQuestion; onAct: (act: QuestionAct,
         >
           <Text style={[styles.words, { color: card.words.empty ? colors.mutedOnFill : colors.text }]}>{card.words.text}</Text>
         </Pressable>
+      ) : null}
+      {card.attach ? (
+        <View style={styles.tools}>
+          <AttachButton
+            icon="clip"
+            label={card.attach.label}
+            count={card.attach.count}
+            off={card.attach.off}
+            onPress={() => onAct("files")}
+          />
+          <AttachButton icon="image" label={card.attach.picture} off={card.attach.off} onPress={() => onAct("picture")} />
+          {card.attach.artifact ? (
+            <AttachButton
+              icon="canvas"
+              label={card.attach.artifact}
+              off={card.attach.off || card.attach.full}
+              onPress={() => onAct("artifact")}
+            />
+          ) : null}
+        </View>
       ) : null}
       {card.said ? <Text style={[styles.words, { color: colors.text }]}>{card.said}</Text> : null}
       <RecipientLine
@@ -92,6 +113,7 @@ function CardButtons(props: { card: HostQuestion; onAct: (act: QuestionAct) => v
 }
 
 const styles = StyleSheet.create({
+  tools: { flexDirection: "row", gap: 4 },
   box: {
     borderWidth: 1,
     borderRadius: 12,

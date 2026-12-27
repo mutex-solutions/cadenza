@@ -33,9 +33,20 @@ const (
 	policyRefused = "refused"
 )
 
+func (r *repo) policyRows(ctx context.Context, v permissiondomain.Viewer, id string) ([]db.AllPolicyRowsRow, error) {
+	if id == "" {
+		return r.q.AllPolicyRows(ctx, db.AllPolicyRowsParams{OwnerID: string(v.Owner), SessionID: v.SessionID, MachineID: v.MachineID})
+	}
+	one, err := r.q.PolicyRows(ctx, db.PolicyRowsParams{OwnerID: string(v.Owner), ArtifactID: id, SessionID: v.SessionID, MachineID: v.MachineID})
+	rows := make([]db.AllPolicyRowsRow, len(one))
+	for i, row := range one {
+		rows[i] = db.AllPolicyRowsRow(row)
+	}
+	return rows, err
+}
+
 func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error) {
-	rows, err := r.q.PolicyRows(ctx, db.PolicyRowsParams{OwnerID: string(v.Owner), ArtifactID: artifactID,
-		SessionID: v.SessionID, MachineID: v.MachineID})
+	rows, err := r.policyRows(ctx, v, artifactID)
 	if err != nil {
 		return permissiondomain.PolicyData{}, wrap(err, "load access policy")
 	}
@@ -297,7 +308,13 @@ func (r *repo) DeleteReplyGrants(ctx context.Context, owner kernel.OwnerID, repl
 }
 
 func (r *repo) ListGrants(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]permissiondomain.Grant, error) {
-	gs, err := r.q.ListGrants(ctx, db.ListGrantsParams{OwnerID: string(owner), ArtifactID: artifactID})
+	var gs []db.Grant
+	var err error
+	if artifactID == "" {
+		gs, err = r.q.ListAllGrants(ctx, string(owner))
+	} else {
+		gs, err = r.q.ListGrants(ctx, db.ListGrantsParams{OwnerID: string(owner), ArtifactID: artifactID})
+	}
 	if err != nil {
 		return nil, wrap(err, "list grants")
 	}

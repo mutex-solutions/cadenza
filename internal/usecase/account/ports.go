@@ -35,7 +35,7 @@ type Repo interface {
 	// row yet: the first run's, or one made by `cadenza-server owner`.
 	OwnersWithoutAccount(ctx context.Context) ([]Account, error)
 
-	// Usage counts artifacts, stored bytes and live machines: of one account,
+	// Usage counts artifacts (including reserved drafts), stored bytes and live machines: of one account,
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
@@ -50,6 +50,9 @@ type Repo interface {
 	SetQuota(ctx context.Context, id kernel.OwnerID, q Quota, at time.Time) error
 	DeleteQuota(ctx context.Context, id kernel.OwnerID) error
 
+	CreateInviteLink(ctx context.Context, link InviteLink, hash string, at time.Time) error
+	InviteLinks(ctx context.Context) ([]InviteLink, error)
+	EndInviteLink(ctx context.Context, id string) error
 	CreateInvite(ctx context.Context, i *Invite) error
 	GetInviteByToken(ctx context.Context, tokenHash string) (*Invite, error)
 	OpenInvites(ctx context.Context, now time.Time) ([]Invite, error)
@@ -155,7 +158,8 @@ type Archive interface {
 	// Export passes every row the account has to row, a table at a time, then
 	// its sharing records to sharing, all as they were at one moment.
 	Export(ctx context.Context, owner kernel.OwnerID, row func(table string, r Row) error, sharing func(Row) error) error
-	ImportRows(ctx context.Context, owner kernel.OwnerID, tables []Table) error
+	// ImportRows calls check, if set, under the owner's lock in the write transaction.
+	ImportRows(ctx context.Context, owner kernel.OwnerID, check func(Repo) error, tables []Table) error
 	// DeleteAccount removes every row of the account and the account itself,
 	// at once, and returns the hashes of the files it held. In the same
 	// transaction it checks that the account and the actor are still as
@@ -190,8 +194,8 @@ type Blobs interface {
 	Stat(ctx context.Context, sha256 string) (int64, bool, error)
 }
 
-// BlobSweeper serializes import's blob writes and cleanup with uploads and
-// other imports, and removes bytes no owner holds any more.
+// BlobSweeper protects an import's bytes against cleanup and removes bytes
+// no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
 	// DropUnused deletes the bytes of each file nothing uses any more.

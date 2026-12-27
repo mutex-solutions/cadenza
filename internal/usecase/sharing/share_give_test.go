@@ -105,7 +105,7 @@ func TestGivingAnArtifactAsksThePerson(t *testing.T) {
 		t.Errorf("the owner reads %+v", with)
 	}
 	mail := f.lastMail(t)
-	if strings.Contains(mail, "Plan") || !strings.Contains(mail, "@ana") || !strings.Contains(mail, "/shared") {
+	if strings.Contains(mail, "Plan") || !strings.Contains(mail, "@ana") || !strings.Contains(mail, "Open Shared with you: ") || !strings.Contains(mail, "/shared") {
 		t.Errorf("the email: %s", mail)
 	}
 	wants(t, "before the answer", f.reads(t, f.bao), "")
@@ -286,6 +286,9 @@ func TestAnEmailInvitationIsForItsAddress(t *testing.T) {
 		t.Errorf("the owner reads %+v", with)
 	}
 	mail := f.lastMail(t)
+	if !strings.Contains(mail, "You can view and edit it after you accept.") || !strings.Contains(mail, "Stop all invites to this address:") {
+		t.Error("missing edit permission or stop instructions")
+	}
 	token := tokenIn(t, mail)
 	if strings.Contains(mail, "Plan") || !strings.Contains(mail, "/invites/stop?token=") {
 		t.Errorf("the email: %s", mail)

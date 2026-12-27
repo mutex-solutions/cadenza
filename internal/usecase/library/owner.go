@@ -23,7 +23,7 @@ func (s *Service) Inbox(ctx context.Context, owner kernel.OwnerID, includeArchiv
 }
 
 func postView(p Post) PostView {
-	pv := PostView{ID: p.ID, Seq: p.Seq, Title: p.Title, Summary: p.Summary, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
+	pv := PostView{Lang: p.Lang, ID: p.ID, Seq: p.Seq, Title: p.Title, Summary: p.Summary, SummaryHTML: p.SummaryHTML, CreatedAt: kernel.Millis(p.CreatedAt),
 		Attachments: make([]AttachmentView, 0, len(p.Attachments))}
 	for _, a := range p.Attachments {
 		pv.Attachments = append(pv.Attachments, AttachmentView{Index: a.Index, Template: a.Template, Version: a.Version, Data: a.View, File: a.File})
@@ -51,9 +51,12 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 			return ThreadView{}, err
 		}
 	}
-	posts, err := s.store.ListPosts(ctx, owner, id)
+	posts, err := s.postsForRead(ctx, &row.Thread)
 	if err != nil {
 		return ThreadView{}, err
+	}
+	if row.OwnerMade() {
+		row.Posts = len(posts)
 	}
 	qs, err := s.store.ListQuestions(ctx, owner, id)
 	if err != nil {
@@ -63,7 +66,7 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return ThreadView{}, err
 	}
-	v := ThreadView{Thread: row.Summary(), Draft: draft, Posts: []PostView{}, Questions: []QuestionView{}, Replies: []ReplyView{}}
+	v := ThreadView{Thread: row.Summary(), Draft: draft, Questions: []QuestionView{}, Replies: []ReplyView{}}
 	if v.ArchivedBy, err = s.archivedBy(ctx, &row.Thread); err != nil {
 		return ThreadView{}, err
 	}
@@ -71,16 +74,7 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return ThreadView{}, err
 	}
-	questions := questionPosts(posts, qs)
-	for _, p := range posts {
-		pv := withMaker(postView(p), p, &row.Thread)
-		pv.SaveID = p.noteSaveID(reader)
-		if by := who.seen[pv.MadeBy.SessionID]; by != nil {
-			pv.MadeBy.Ended = by.Ended
-		}
-		pv.QuestionOnly, pv.RestoredFrom = questions[p.ID], p.RestoredFrom
-		v.Posts = append(v.Posts, pv)
-	}
+	v.Posts = postViews(&row.Thread, posts, qs, who, reader)
 	keys := map[string]string{}
 	for i := range qs {
 		qv := questionView(&qs[i])
@@ -94,6 +88,21 @@ func (s *Service) threadView(ctx context.Context, owner kernel.OwnerID, id strin
 		return ThreadView{}, err
 	}
 	return v, nil
+}
+
+func postViews(thread *Thread, posts []Post, qs []Question, who *refs, reader kernel.OwnerID) []PostView {
+	out := make([]PostView, 0, len(posts))
+	questions := questionPosts(posts, qs)
+	for _, p := range posts {
+		pv := withMaker(postView(p), p, thread)
+		pv.SaveID = p.noteSaveID(reader)
+		if by := who.seen[pv.MadeBy.SessionID]; by != nil {
+			pv.MadeBy.Ended = by.Ended
+		}
+		pv.QuestionOnly, pv.RestoredFrom = questions[p.ID], p.RestoredFrom
+		out = append(out, pv)
+	}
+	return out
 }
 
 // replyViews lists replies oldest first. Only the sender sees the receipt.
@@ -379,19 +388,16 @@ func checkReplyFiles(files []media.FileRef) error {
 		if err := f.Validate(); err != nil {
 			return err
 		}
-		if media.NameOnOneLine(f.Name) != f.Name { // the agent reads the name among its own words
-			return kernel.Invalid("the file name %q holds a line break or a control character", f.Name).
-				WithFix("rename the file, then add it again")
-		}
 	}
 	return nil
 }
 
 // saveReply numbers a reply with its event and stores it, giving access to
 // the artifacts it attaches.
-func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply, now time.Time) error {
+func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, rep, previous *Reply) error {
+	now := rep.CreatedAt
 	if replyAction(rep) == librarydomain.TraceCommented {
-		if err := countUse(ctx, r, w.by, MemberUse{Comments: 1}, now); err != nil {
+		if err := s.countUse(ctx, r, w.by, MemberUse{Comments: 1}, now); err != nil {
 			return err
 		}
 	}
@@ -407,6 +413,9 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, 
 		return err
 	}
 	if err := traceReply(ctx, r, rec, w, rep); err != nil {
+		return err
+	}
+	if err := replyMentions(ctx, r, w.by.actor(), rep, previous); err != nil {
 		return err
 	}
 	return s.grantAttached(ctx, r, rec, w, rep)

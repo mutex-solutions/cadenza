@@ -1,14 +1,23 @@
-import type { InviteOutput } from "@cadenza/app-transport/api";
+import type { InviteLinkOutput, InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText } from "@cadenza/ui-web";
 import { useRef } from "react";
 import { copyKeysHint } from "../../app/clipboard.ts";
 import { useCopy } from "../../app/useCopy.ts";
 
+/** A label from the public history ID, never the secret URL. */
+export function linkReference(id: string) {
+  return id.slice(-8);
+}
+
+export function inviteExpiry(ms: number) {
+  return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
 /** The server only returns the link once, when an invite is created or resent. */
-export function InviteReceipt({ invite, resent }: { invite: InviteOutput; resent?: boolean }) {
+export function InviteReceipt({ invite, resent }: { invite: InviteOutput | InviteLinkOutput; resent?: boolean }) {
   const line = useRef<HTMLElement>(null);
   const { copied, presses, copy } = useCopy(invite.link, line);
-  if (invite.emailed)
+  if ("emailed" in invite && invite.emailed)
     return (
       <p className="set-note" role="status">
         {resent ? "Sent a new invite to" : "Invite sent to"} {invite.email}
@@ -16,7 +25,11 @@ export function InviteReceipt({ invite, resent }: { invite: InviteOutput; resent
     );
   return (
     <div className="set-box set-after-note" role="status">
-      <p>The invite email failed. You can copy the link. Joining still requires a sign-in email.</p>
+      <p>
+        {"emailed" in invite
+          ? "The invite email failed. You can copy the link. Joining still requires a sign-in email."
+          : `Link ${linkReference(invite.id)}, shown only now. Anyone with it can join as a member.`}
+      </p>
       <div className="fld-row">
         <code ref={line} className="field mono set-code-line">
           {invite.link}

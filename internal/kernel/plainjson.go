@@ -5,17 +5,20 @@ import "bytes"
 // PlainJSON is encoded JSON with <, > and & as they are instead of the
 // \u003c, \u003e and \u0026 Go writes for JSON inside a web page, also in
 // JSON that was encoded before. It is the same JSON, for something that reads
-// or copies the text: never put it into HTML.
+// or copies the text: never put it into HTML. It rewrites b in place.
 func PlainJSON(b []byte) []byte {
 	if !bytes.Contains(b, []byte(`\u00`)) {
 		return b
 	}
-	out := make([]byte, 0, len(b))
+	// Escapes only shrink, so the output never overwrites unread input.
+	out := b[:0]
 	for i := 0; i < len(b); i++ {
-		if b[i] != '\\' || i+1 == len(b) {
-			out = append(out, b[i])
-			continue
+		n := bytes.IndexByte(b[i:], '\\')
+		if n < 0 || i+n+1 == len(b) {
+			return append(out, b[i:]...)
 		}
+		out = append(out, b[i:i+n]...)
+		i += n
 		if i+6 <= len(b) {
 			switch string(b[i : i+6]) {
 			case `\u003c`, `\u003C`:

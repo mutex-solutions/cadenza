@@ -59,7 +59,7 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		if err := s.mayPutBackNow(ctx, r, w, in); err != nil {
 			return err
 		}
-		if err := countVersion(ctx, r, x, old.Summary, now); err != nil {
+		if err := s.countVersion(ctx, r, x, old.Summary, now); err != nil {
 			return err
 		}
 		title := w.titleBack(old)
@@ -70,7 +70,7 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		if err := r.UpdateThread(ctx, t); err != nil {
 			return err
 		}
-		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: title, Author: x.author(), Summary: old.Summary, SummaryHTML: old.SummaryHTML,
+		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: kernel.CleanTitle(title), Author: x.author(), Lang: old.Lang, Summary: old.Summary, SummaryHTML: old.SummaryHTML,
 			CreatedAt: now, Attachments: old.Attachments, RestoredFrom: old.Seq}
 		out = PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}
 		if err := rec.addOwnerPost(ctx, t, post, refs, w.by.actor()); err != nil {
@@ -167,7 +167,7 @@ func (t *Thread) PutBack(title string, now time.Time) (int, error) {
 		t.Status = status
 	}
 	if t.Kind == librarydomain.KindCanvas {
-		t.Title = title
+		t.Title = kernel.CleanTitle(title)
 	}
 	t.ReadAt = now
 	return seq, nil

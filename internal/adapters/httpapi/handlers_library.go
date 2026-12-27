@@ -23,7 +23,7 @@ func (a *API) libraryHandlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return ok(w, specmap.LibraryPageToSpec(out))
+			return readingJSON(w, r, specmap.LibraryPageToSpec(out))
 		},
 	}
 }

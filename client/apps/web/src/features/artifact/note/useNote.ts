@@ -143,6 +143,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
   // The editor is made first and tells the session of every change.
   const theirs = !!start.hold.owner;
   const late: { session?: NoteSession } = {};
+  let task: NoteSelection["task"] = null;
   const editor = mod.createNoteEditor({
     parent: p.host,
     text: theirs ? start.text.body : mod.joinNote(start.text.title, start.text.body),
@@ -152,12 +153,25 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     onChange: (c) => {
       if (!c.fromVersion) late.session?.changed();
     },
-    onSelection: p.onSelection,
+    onSelection: (selection) => {
+      if (selection.task === task) return;
+      task = selection.task;
+      p.onSelection(selection);
+    },
     onVimMode: p.onVimMode,
     onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
   });
   const paper = paperOf(editor, mod, theirs ? start.text.title : undefined);
-  const session = new NoteSession({ scope: p.scope, paper, show: (view) => p.show(view, paper.title()), onSaved: draftsChanged }, start);
+  // Saving hears every edit, but a body edit alone changes nothing outside the editor.
+  let shown: { title: string; view: NoteView } | undefined;
+  const show = (view: NoteView) => {
+    const title = paper.title();
+    const last = shown;
+    if (last && last.title === title && (Object.keys(view) as (keyof NoteView)[]).every((key) => view[key] === last.view[key])) return;
+    shown = { title, view };
+    p.show(view, title);
+  };
+  const session = new NoteSession({ scope: p.scope, paper, show, onSaved: draftsChanged }, start);
   late.session = session;
   const stop = () => {
     paper.end();

@@ -22,7 +22,7 @@ type ShareLinkInput struct {
 	// OnePerson: the first who accepts has it, and it lets nobody else in.
 	OnePerson bool `json:"one_person,omitempty"`
 	// EndsAt is when it stops letting people in (Unix ms), 0 for never;
-	// without it 7 days from now. Who came in stays.
+	// without it 7 days from now. People who joined keep access.
 	EndsAt *int64 `json:"ends_at,omitempty"`
 	// SendID names this one press (8 to 64 letters, digits, dashes or
 	// underscores): asked again with it, the answer is the same link.
@@ -38,15 +38,15 @@ type ShareLinkSetInput struct {
 	EndsAt *int64  `json:"ends_at,omitempty"`
 }
 
-// ShareLinkRenewInput names the address to replace.
+// ShareLinkRenewInput names the link to reset.
 type ShareLinkRenewInput struct {
-	// Address is the one the link has now: asked again after an answer that got
-	// lost, the link isn't moved a second time.
+	// Address is the current link. Repeating the call with the same value
+	// does not reset it a second time.
 	Address string `json:"address"`
 }
 
-// ShareLinkTokenInput names a link by its token, or its whole address. It is
-// always in the body: servers and proxies keep the addresses they are asked for.
+// ShareLinkTokenInput takes the token or the full link. It is
+// always in the body: servers and proxies log requested URLs.
 type ShareLinkTokenInput struct {
 	Token string `json:"token"`
 	// As is the @name you will be seen by, for share-link-accept alone: see
@@ -78,14 +78,14 @@ var ShareLinkEndpoints = []Endpoint{
 		Summary: "Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself.",
 		Input:   ShareLinkInput{}, Output: ShareLink{}},
 	{Name: "share-link-set", Method: "POST", Path: "/api/v1/share-links/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Change a link's name or end, or switch it off or on. Who came by it stays.", Input: ShareLinkSetInput{}, Output: ShareLink{}},
+		Summary: "Change a link's name or end, or switch it off or on. People who joined keep access.", Input: ShareLinkSetInput{}, Output: ShareLink{}},
 	{Name: "share-link-renew", Method: "POST", Path: "/api/v1/share-links/{id}/renew", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Give a link a new address. The old one stops for good; who came by it stays. A link for one person can be used once more.",
+		Summary: "Reset a link. The old link stops working. No one loses access. A one-person link can be used again if active.",
 		Input:   ShareLinkRenewInput{}, Output: ShareLink{}},
 	{Name: "share-link-address", Method: "POST", Path: "/api/v1/share-links/{id}/address", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "The address of one of your links, to copy it again.", Output: ShareLink{}},
+		Summary: "Get a share link to copy it again.", Output: ShareLink{}},
 	{Name: "share-link-delete", Method: "DELETE", Path: "/api/v1/share-links/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Delete a link: its address leads nowhere. Who came by it stays."},
+		Summary: "Delete a link. People who joined keep access."},
 	{Name: "share-link-look", Method: "POST", Path: "/api/v1/share-links/look", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title.",
 		Input:   ShareLinkTokenInput{}, Output: SharedItem{}},

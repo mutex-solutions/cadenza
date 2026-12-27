@@ -62,7 +62,7 @@ func (s *Service) noMailAt(ctx context.Context, sent *sharingdomain.Sent) bool {
 	}
 	can, err := s.HostCan(ctx, sent.Owner, sent.HostID)
 	if err != nil {
-		s.log.Warn("asking a source whether it sends email failed", "copy", sent.ID, "error", err)
+		s.log.WarnContext(ctx, "asking a source whether it sends email failed", "copy", sent.ID, "error", err)
 	}
 	return can.NoMail
 }
@@ -82,11 +82,19 @@ func sentThisHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Ti
 	return copies + told + given, err
 }
 
+func (s *Service) limits(owner kernel.OwnerID) kernel.AccountLimits {
+	if s.d.Accounts == nil {
+		return kernel.DefaultLimits(false)
+	}
+	return s.d.Accounts.Limits(owner)
+}
+
 // sendsLeft is what owner may still send to people here, by the counts deliver
-// and invite check; nil on a Local server, which has nobody to send to. Every
-// email address takes one of the invites, whether or not it has an account.
+// and invite check; nil when unrestricted or on a Local server. Every email
+// address takes one of the invites, whether or not it has an account.
 func (s *Service) sendsLeft(ctx context.Context, owner kernel.OwnerID) (*SendsLeft, error) {
-	if !s.publicMode() {
+	limits := s.limits(owner)
+	if !s.publicMode() || limits.CopiesPerHour == 0 {
 		return nil, nil
 	}
 	now := s.d.Clock.Now()
@@ -98,5 +106,5 @@ func (s *Service) sendsLeft(ctx context.Context, owner kernel.OwnerID) (*SendsLe
 	if err != nil {
 		return nil, err
 	}
-	return &SendsLeft{Copies: max(0, sharingdomain.SendsPerHour-copies), Invites: max(0, sharingdomain.InvitesPerDay-invites)}, nil
+	return &SendsLeft{Copies: max(0, limits.CopiesPerHour-copies), Invites: max(0, limits.ShareInvitesPerDay-invites)}, nil
 }

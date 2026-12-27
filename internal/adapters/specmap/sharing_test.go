@@ -54,7 +54,7 @@ func TestSharingValuesMatchTheContract(t *testing.T) {
 func TestIncomingCopyRoundTrips(t *testing.T) {
 	in := spec.IncomingCopy{Audience: spec.AudiencePerson, To: "@bao",
 		Content: spec.CopyContent{Title: "Plan", Kind: "post", Version: 2, Summary: "**x**",
-			Post: spec.PostView{ID: "p", Seq: 2, Summary: "**x**", Attachments: []spec.AttachmentView{
+			Post: spec.PostView{ID: "p", Seq: 2, Summary: "**x**", Lang: "vi", Attachments: []spec.AttachmentView{
 				{Index: 0, File: &media.FileRef{SHA256: "ab", Size: 1, Type: "image/png", Name: "a.png"}},
 				{Index: 1, Template: "ui-change", Version: 1, Data: json.RawMessage(`{"a":1}`)}}}},
 		Origin: spec.CopyOrigin{Source: "https://a.test", ArtifactID: "t_1", Version: 2, At: 5}}

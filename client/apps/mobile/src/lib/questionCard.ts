@@ -10,7 +10,8 @@ import {
   canSend,
   isAnothers,
   mayChange,
-  countFiles,
+  attachWords,
+  MAX_ARTIFACTS,
   doneLine,
   keptFiles,
   notPickedUp,
@@ -71,6 +72,7 @@ export interface CardContext {
   owner?: Membership["owner"];
   /** Who can answer beside you: a line, "" for nobody. */
   answering: string;
+  attachTo?: string;
 }
 
 const DECISIONS: readonly ProposalDecision[] = ["approve", "change", "reject"];
@@ -103,12 +105,6 @@ export function choicesOf(q: QuestionView, words: Words): HostQuestion["choices"
 /** The reason written for a change to a proposal. */
 const whyOf = (words: Words) => (words.decision === "change" ? (words.why?.trim() ?? "") : "");
 
-/** How many files are attached to the answer. */
-function filesOf(words: Words): string {
-  const { length } = keptFiles(words.files);
-  return length ? countFiles(length) : "";
-}
-
 /** What to know before you answer: who else can, and what an attached artifact does. */
 function beforeOf(words: Words, c: CardContext): Partial<HostQuestion> {
   const list = keptArtifacts(words);
@@ -125,12 +121,20 @@ function beforeOf(words: Words, c: CardContext): Partial<HostQuestion> {
 function formOf(q: QuestionView, words: Words, c: CardContext): Partial<HostQuestion> {
   const label = wordsLabel(q, words);
   const note = words.note?.trim() ? (words.note ?? "") : "";
+  const count = keptFiles(words.files).length;
   const nobody = !!c.goes?.blocked;
   const off = c.busy || nobody || !!c.goingUp || !canSend(q, words);
   return {
     ...(words.failed && !words.sending && !c.error ? { state: answerWords.notSentYet } : {}),
     choices: choicesOf(q, words),
-    words: { text: [note || label, whyOf(words), filesOf(words)].filter(Boolean).join("\n"), empty: !note, label },
+    attach: {
+      count,
+      label: attachWords.clip(count),
+      picture: attachWords.library,
+      off: c.busy,
+      ...(c.attachTo ? { artifact: attachArtifactWords.action, full: keptArtifacts(words).length >= MAX_ARTIFACTS } : {}),
+    },
+    words: { text: [note || label, whyOf(words)].filter(Boolean).join("\n"), empty: !note, label },
     buttons: [
       ...(c.together ? [{ act: "skip" as const, label: questionWords.skip, off: c.busy || nobody }] : []),
       ...(c.canQueue ? [{ act: "queue" as const, label: questionWords.addToQueue, off: off || !!words.artifacts }] : []),

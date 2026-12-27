@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { byClientKind, DEVICE_POLL_MS, pendingDetail, pendingLine, spellCode, trustedLine } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -50,9 +50,22 @@ export function DevicesSection() {
   useEffect(() => {
     if (!local) return;
     const tick = () => void load().catch((err: unknown) => setError(errorText(err)));
-    tick();
-    const t = setInterval(tick, DEVICE_POLL_MS);
-    return () => clearInterval(t);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const poll = (state: typeof AppState.currentState) => {
+      if (state === "inactive" || state === "background") {
+        clearInterval(timer);
+        timer = undefined;
+      } else if (timer === undefined) {
+        tick();
+        timer = setInterval(tick, DEVICE_POLL_MS);
+      }
+    };
+    poll(AppState.currentState);
+    const sub = AppState.addEventListener("change", poll);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, [local, load]);
 
   async function act(run: () => Promise<string>) {

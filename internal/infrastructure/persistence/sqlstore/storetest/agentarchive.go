@@ -164,7 +164,7 @@ func testArchiveImportsFromBeforeAgentArchives(t *testing.T, s Store) {
 	must(t, s.Library().SetAgentsArchiveOthers(ctx, mover, true, t0))
 	rows := export(t, s, owner)
 	delete(rows["retention_settings"][0], "agents_archive_others")
-	must(t, s.Archive().ImportRows(ctx, mover, tablesOf(rows)))
+	must(t, s.Archive().ImportRows(ctx, mover, nil, tablesOf(rows)))
 	on, err := s.Library().AgentsArchiveOthers(ctx, mover)
 	must(t, err)
 	if days, err := s.Library().GetRetention(ctx, mover); err != nil || days != 30 || on {
