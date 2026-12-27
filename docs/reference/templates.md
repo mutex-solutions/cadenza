@@ -31,7 +31,7 @@ Fill a template with `cadenza post --title <title> --template <name> --data <jso
 | [`incident`](#incident) | Something broke: what happened, cause, fix. |
 | [`release-notes`](#release-notes) | A version shipped. |
 | [`code`](#code) | Showing source files or snippets inline, as code blocks. |
-| [`decision`](#decision) | A question on its own: what you want to do, why, and what happens on each answer. |
+| [`decision`](#decision) | A question on its own: what you want to do, why, and what happens on each answer. `cadenza ask` posts it and asks; posted by itself it asks nobody. |
 | [`note`](#note) | Text on its own: a digest, notes, a write-up in Markdown. |
 | [`web-page`](#web-page) | One HTML page of your own: a report, a dashboard, a mock. Its guide has a start page that matches the reader's theme. |
 
@@ -812,7 +812,7 @@ Example `--data`:
 
 ### decision
 
-A question on its own: what you want to do, why, and what happens on each answer.
+A question on its own: what you want to do, why, and what happens on each answer. `cadenza ask` posts it and asks; posted by itself it asks nobody.
 
 | Slot | Block | Required | What goes in it |
 |---|---|---|---|

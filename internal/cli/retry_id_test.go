@@ -30,14 +30,15 @@ func wantOwnIDs(t *testing.T, names []string, id func(i int) string) {
 	}
 }
 
-// Questions that differ only beside their text are different questions.
+// Questions that differ only beside their text are different questions, but for
+// --waiting: the server marks the open one (TestWaitingIsNoOtherQuestion).
 func TestAskRetryIDCoversEveryFlag(t *testing.T) {
 	f := newFakeAPI(t)
 	f.answer("POST /api/v1/questions", spec.AskOutput{QuestionID: "q_1", ThreadID: "t_1"})
 	base := []string{"ask", "Proceed?", "--why", "A", "--if-yes", "go", "--if-no", "stop"}
 	names := []string{"base"}
 	calls := [][]string{base}
-	for _, extra := range [][]string{{"--why", "B"}, {"--if-yes", "B"}, {"--if-no", "B"}, {"--title", "B"}, {"--notify-title", "B"}, {"--waiting"}} {
+	for _, extra := range [][]string{{"--why", "B"}, {"--if-yes", "B"}, {"--if-no", "B"}, {"--title", "B"}, {"--notify-title", "B"}} {
 		names = append(names, extra[0])
 		calls = append(calls, append(append([]string{}, base...), extra...))
 	}

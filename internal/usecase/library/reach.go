@@ -58,6 +58,9 @@ type Members interface {
 	MemberRequests
 	// AgentOriginals returns accepted originals eligible for the person's agents.
 	AgentOriginals(ctx context.Context, person kernel.OwnerID, id string, limit int) ([]AgentOriginal, error)
+	// AgentOriginalOrOwn is AgentOriginals for one artifact, or that artifact
+	// with RoleOwner when the session made it itself.
+	AgentOriginalOrOwn(ctx context.Context, person kernel.OwnerID, sessionID, id string) ([]AgentOriginal, error)
 	SetMemberAgents(ctx context.Context, x Reach, on bool) error
 	// SharedReach is whose artifact id is and the role person has on it, or a
 	// NotFound error: they are not in, one of the two accounts is suspended or
@@ -92,7 +95,7 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 	ctx, end := tracework.Start(ctx, "permission.resolve")
 	defer end()
 	if c.SessionID != "" {
-		o, d, err := s.agentOriginal(ctx, s.store, c, id)
+		o, d, err := s.agentOriginalTo(ctx, c, id, least)
 		if err != nil {
 			return Reach{}, err
 		}
@@ -105,6 +108,14 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 		return Reach{owner: o.Owner, caller: c.Account, session: c.SessionID, id: id, role: o.Role, least: least}, nil
 	}
 	return resolve(ctx, s.store, c, id, least)
+}
+
+// ownWork refuses a comment or a save, which are for other people's work, on
+// what the session made itself. No other session is told: to it the artifact
+// reads like one that is missing.
+func ownWork(id string) error {
+	return kernel.Forbidden("artifact %s is your own; comment and note-save are for work other people shared", id).
+		WithFix("add a version with `cadenza post --artifact %s`; answer a comment on it with `cadenza reply <id> <text>`", id)
 }
 
 // viewOnly refuses a session that may open the artifact, for its person's role.

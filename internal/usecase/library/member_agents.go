@@ -61,8 +61,28 @@ func (s *Service) agentOriginal(ctx context.Context, r Repo, c Caller, id string
 	if err != nil || len(rows) == 0 {
 		return AgentOriginal{}, permissiondomain.Unseen, err
 	}
-	o := rows[0]
-	p, err := r.SessionPolicy(ctx, c.Account, c.SessionID, id, liveSince(s.clock.Now()))
+	return s.decideOriginal(ctx, r, c, rows[0])
+}
+
+// agentOriginalTo is agentOriginal for a call that needs the role least. One
+// that writes is refused with the reason on the session's own work, which the
+// same statement finds.
+func (s *Service) agentOriginalTo(ctx context.Context, c Caller, id, least string) (AgentOriginal, permissiondomain.Decision, error) {
+	if least != librarydomain.RoleEdit || c.SessionID == "" || c.Account == "" || id == "" || len(id) > kernel.MaxIDBytes {
+		return s.agentOriginal(ctx, s.store, c, id)
+	}
+	rows, err := s.store.AgentOriginalOrOwn(ctx, c.Account, c.SessionID, id)
+	if err != nil || len(rows) == 0 {
+		return AgentOriginal{}, permissiondomain.Unseen, err
+	}
+	if rows[0].Role == librarydomain.RoleOwner {
+		return AgentOriginal{}, permissiondomain.Unseen, ownWork(id)
+	}
+	return s.decideOriginal(ctx, s.store, c, rows[0])
+}
+
+func (s *Service) decideOriginal(ctx context.Context, r Repo, c Caller, o AgentOriginal) (AgentOriginal, permissiondomain.Decision, error) {
+	p, err := r.SessionPolicy(ctx, c.Account, c.SessionID, o.ID, liveSince(s.clock.Now()))
 	if err != nil {
 		return AgentOriginal{}, permissiondomain.Unseen, err
 	}

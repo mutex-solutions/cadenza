@@ -164,6 +164,9 @@ func (a *App) Run(args []string) int {
 		a.refreshGuides()
 	}
 	a.args = args[1:]
+	if cmd.Agent {
+		a.warnUnnamed(cmd.Name, args[1:])
+	}
 	err := cmd.run(ctx, a, args[1:])
 	if err == nil {
 		return 0

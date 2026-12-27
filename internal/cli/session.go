@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -65,7 +66,31 @@ func detectAgent(getenv func(string) string) string {
 	if getenv(opencodeEnv) != "" {
 		return agentOpencode
 	}
-	return "other"
+	return unnamedAgent
+}
+
+// unnamedAgent is the name of an agent that gives none.
+const unnamedAgent = "other"
+
+// warnUnnamed says that --session came without --agent-name, before the agent
+// goes on under a name and misses the answers of this session.
+func (a *App) warnUnnamed(command string, args []string) {
+	f, err := parseCommandFlags(command, args)
+	if err != nil || f.str("session") == "" || f.str("agent-name") != "" || a.Getenv("CADENZA_AGENT") != "" || detectAgent(a.Getenv) != unnamedAgent {
+		return
+	}
+	a.notice("--session without --agent-name is a session of its own: pass --agent-name NAME with it, the same each time, or a command under a name won't get this one's answers")
+}
+
+// askedUnnamed is err of a wait for id under a name, and says how to wait when
+// this computer used the same --session without --agent-name too.
+func (c *client) askedUnnamed(err error, id string) error {
+	var e *kernel.Error
+	if !errors.As(err, &e) || e.Kind != kernel.KindForbidden && e.Kind != kernel.KindNotFound ||
+		c.sess.Agent == unnamedAgent || c.a.loadSessionKey(c.server, unnamedAgent, c.sess.ID) == "" {
+		return err
+	}
+	return e.WithFix("if you asked with --session %s alone, run `cadenza wait %s --session %s` without --agent-name; else %s", c.sess.ID, id, c.sess.ID, e.Fix)
 }
 
 func orDefault(v, def string) string {

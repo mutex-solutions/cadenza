@@ -159,9 +159,24 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 	post := specmap.MCPPost(show, b.p.ExternalID, mcptools.RetryID(in))
 	out, err := b.d.Library.Show(ctx, b.actor(), post)
 	if err != nil {
-		return nil, err
+		return nil, b.templateRefused(ctx, in.Template, err)
 	}
-	return mcptools.PostAnswer(specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out))), nil
+	posted := mcptools.PostAnswer(specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out)))
+	posted.Warnings = mcptools.ToolWarnings(posted.Warnings)
+	return posted, nil
+}
+
+// templateRefused is err of a post with the named template, and says when the
+// version it may be made for still waits.
+func (b *backend) templateRefused(ctx context.Context, name string, err error) error {
+	if name == "" || !kernel.Is(err, kernel.KindInvalid) && !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	info, gerr := b.d.Catalog.Get(ctx, b.p.Owner, name)
+	if kernel.Is(gerr, kernel.KindNotFound) {
+		return gerr
+	}
+	return mcptools.TemplateRefusal(err, specmap.TemplateInfoToSpec(info))
 }
 
 func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {

@@ -56,9 +56,9 @@ func (a *App) takeQuestions(f *flags) ([]spec.PostQuestion, error) {
 	case ask != "" && inData != nil:
 		return nil, kernel.Invalid("questions come from --ask or from %q in --data, not both", questionsKey).WithFix("keep one of the two")
 	case ask != "":
-		raw, err := a.readData(ask)
+		raw, err := a.readJSON("--ask", ask, askFix)
 		if err != nil {
-			return nil, kernel.Invalid("--ask is not valid JSON").WithFix("%s", askFix)
+			return nil, err
 		}
 		return parseQuestions("--ask", raw)
 	case inData != nil:
@@ -187,7 +187,7 @@ func cmdWithdraw(ctx context.Context, a *App, args []string) error {
 func (a *App) waitPost(ctx context.Context, c *client, id string, limit time.Duration, forever, brief bool) error {
 	out, err := c.waitAnswers(ctx, id, limit, forever)
 	if err != nil {
-		return a.openFailed(err)
+		return a.openFailed(c.askedUnnamed(err, id))
 	}
 	out = mcptools.ShownAnswers(out, brief)
 	if out.Status == spec.AnswersClosed {

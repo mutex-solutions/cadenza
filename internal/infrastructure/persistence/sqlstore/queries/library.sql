@@ -171,7 +171,7 @@ WHERE threads.owner_id = sqlc.arg(owner_id)
   AND id = (SELECT q.thread_id FROM questions q WHERE q.owner_id = sqlc.arg(owner_id) AND q.id = sqlc.arg(question_id));
 
 -- name: UpdateQuestion :execrows
-UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at)
+UPDATE questions SET status = sqlc.arg(status), replaced_by = sqlc.arg(replaced_by), closed_at = sqlc.narg(closed_at), waiting = sqlc.arg(waiting)
 WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: CloseQuestion :execrows

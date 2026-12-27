@@ -312,6 +312,16 @@ func checkPostRoundTrip(t *testing.T, got *library.Post, ref *media.FileRef) {
 	}
 }
 
+// markWaiting stores that the agent is blocked on q, which stays open.
+func markWaiting(t *testing.T, r library.Store, q *library.Question) {
+	t.Helper()
+	q.Waiting = true
+	must(t, r.UpdateQuestion(ctx, q))
+	if got, err := r.GetQuestion(ctx, q.Owner, q.ID); err != nil || !got.Waiting || !got.Open() || got.ClosedAt != nil {
+		t.Fatalf("an open question that is waited for: %+v %v", got, err)
+	}
+}
+
 func testQuestions(t *testing.T, s Store) {
 	r := s.Library()
 	mID, sID := seed(t, s)
@@ -339,6 +349,7 @@ func testQuestions(t *testing.T, s Store) {
 	if got.Status != librarydomain.QuestionReplaced || got.ReplacedBy != "q_2" || got.ClosedAt == nil {
 		t.Fatalf("update lost: %+v", got)
 	}
+	markWaiting(t, r, q2)
 	notifyOpenQuestion(t, s, th.ID, q.ID, q2.ID)
 	notifyArchivedQuestion(t, s, th, q2.ID)
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")

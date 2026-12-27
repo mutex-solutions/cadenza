@@ -61,3 +61,25 @@ func TestAskExplicitRetryIDStaysIdempotentAfterAnswer(t *testing.T) {
 		t.Fatalf("question state: %+v %v", st, err)
 	}
 }
+
+// Asking an open question again and saying now that you are blocked marks it;
+// asking it once more without that takes nothing back.
+func TestAskAgainMarksTheQuestionAsWaiting(t *testing.T) {
+	f := setup(t)
+	in := library.AskInput{Text: "Ship it?", RetryID: "cli-auto-test"}
+	first, err := f.Library.Ask(ctx, f.a, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, waiting := range []bool{true, true, false} {
+		in.Waiting = waiting
+		again, err := f.Library.Ask(ctx, f.a, in)
+		if err != nil || again.QuestionID != first.QuestionID {
+			t.Fatalf("waiting %v: %+v %v", waiting, again, err)
+		}
+		q, err := f.Store.Library().GetQuestion(ctx, f.a.Owner, first.QuestionID)
+		if err != nil || !q.Waiting || !q.Open() {
+			t.Fatalf("waiting %v: %+v %v", waiting, q, err)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 {
   "name": "decision",
-  "use_for": "A question on its own: what you want to do, why, and what happens on each answer.",
+  "use_for": "A question on its own: what you want to do, why, and what happens on each answer. `cadenza ask` posts it and asks; posted by itself it asks nobody.",
   "guide": "`cadenza ask` without `--about` posts this for you from `--why`, `--if-yes` and `--if-no`; you rarely fill it yourself. Your human reads it on a phone with no other context, so make it stand alone.\n\n- **what**: what you want to do or decide, in one sentence.\n- **why**: the reason, with the facts that matter.\n- **if_yes**: what you do if they approve or say yes.\n- **if_no**: what you do if they ask for changes or say no.\n- **outcomes**: for a question with choices, what you do for each choice.",
   "slots": [
     {

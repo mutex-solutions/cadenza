@@ -228,6 +228,15 @@ func (r *repo) purgeSharing(ctx context.Context, owner, id string) error {
 
 func (r *repo) AgentOriginals(ctx context.Context, person kernel.OwnerID, id string, limit int) ([]library.AgentOriginal, error) {
 	query, args := sqlstore.AgentOriginalsSQL(r.dialect, string(person), id, limit)
+	return r.agentOriginals(ctx, query, args)
+}
+
+func (r *repo) AgentOriginalOrOwn(ctx context.Context, person kernel.OwnerID, sessionID, id string) ([]library.AgentOriginal, error) {
+	query, args := sqlstore.AgentOriginalOrOwnSQL(r.dialect, string(person), sessionID, id)
+	return r.agentOriginals(ctx, query, args)
+}
+
+func (r *repo) agentOriginals(ctx context.Context, query string, args []any) ([]library.AgentOriginal, error) {
 	rows, err := r.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "list shared artifacts for an agent")
