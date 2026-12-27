@@ -9,13 +9,12 @@ import type { InstallMarker } from "../lib/freshInstall";
 
 const KEY = "cadenza.installed";
 
-export const installMarker: InstallMarker =
-  Platform.OS === "ios"
-    ? {
-        has: async () => Settings.get(KEY) === "1",
-        set: async () => Settings.set({ [KEY]: "1" }),
-      }
-    : {
-        has: async () => true,
-        set: async () => undefined,
-      };
+/** Whether this install has run before, known at once: nothing asynchronous answers while the app's code still loads. */
+export const ranBefore = (): boolean => Platform.OS !== "ios" || Settings.get(KEY) === "1";
+
+export const installMarker: InstallMarker = {
+  has: async () => ranBefore(),
+  set: async () => {
+    if (Platform.OS === "ios") Settings.set({ [KEY]: "1" });
+  },
+};

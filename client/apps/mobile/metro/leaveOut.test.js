@@ -206,7 +206,8 @@ describe("Expo's web streams, left out of the phone app", () => {
     expect(worker.getCacheKey(transformer, { projectRoot: app })).not.toBe(own.getCacheKey(transformer, { projectRoot: app }));
   });
 
-  it.each(["directImports.js", "leaveOut.js", "empty/streams.js"])("make Metro build everything again when %s changes", (rule) => {
+  const rules = ["directImports.js", "lazyNativeViews.js", "leaveOut.js", "empty/streams.js"];
+  it.each(rules)("make Metro build everything again when %s changes", (rule) => {
     const fs = load("node:fs");
     const [read, id] = [fs.readFileSync, load.resolve("./metro/worker.js")];
     const { transformer } = load("./metro.config.js");
