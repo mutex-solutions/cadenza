@@ -32,6 +32,11 @@ JSON
 *'log show'*) cat "$TEST_DIR/log" ;;
 esac
 EOF
+script "$t/bin/killall" <<'EOF'
+#!/bin/sh
+echo "killall $*" >>"$TEST_DIR/calls"
+[ -e "$TEST_DIR/for-good" ] || rm -f "$TEST_DIR/no-boot"
+EOF
 script "$t/bin/make" <<'EOF'
 #!/bin/sh
 echo "make $*" >>"$TEST_DIR/calls"
@@ -134,6 +139,16 @@ kept end.png app.log server.log maestro/takeScreenshot/5-note.png maestro/comman
 grep -q "simctl install GOOD $t/Cadenza.app" "$t/calls" || fail "the app was not installed"
 grep -B1 "simctl install GOOD" "$t/calls" | grep -q "bootstatus GOOD -b" || fail "nobody looked whether the simulator still runs"
 grep -q 'maestro --device GOOD test .*-e SERVER_URL=http://127.0.0.1:18480 .*/e2e/ios/start.yaml$' "$t/calls" || fail "Maestro did not run the flow"
+
+touch "$t/no-boot"
+try "the simulator service lost iOS during the build" run
+passed
+grep -q 'killall -9 com.apple.CoreSimulator.CoreSimulatorService' "$t/calls" || fail "the service was not started again"
+touch "$t/no-boot" "$t/for-good"
+try "the simulator is gone for good" run
+failed 'The simulator does not start:'
+if grep -q 'simctl install' "$t/calls"; then fail "it installed the app on nothing"; fi
+rm "$t/no-boot" "$t/for-good"
 
 touch "$t/flow-fails"
 try "the flow fails" run
