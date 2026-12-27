@@ -2,10 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { S } from "@cadenza/strings";
 import { accessLabel, isOriginal, isOwnArtifact, leaveWords, publishedHint, rowHoldsOnlyAQuestion } from "@cadenza/app-state";
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { Cell } from "../../ui/Cell";
-import { CellGroup } from "../../ui/CellGroup";
-import { Sheet } from "../../ui/Sheet";
-import { SheetItem } from "../../ui/SheetItem";
+import { MenuSheet } from "../../ui/MenuSheet";
 
 /** What a row's menu (long-press) does. */
 export interface RowMenuActions {
@@ -39,103 +36,88 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
   const original = !!x && isOriginal(x);
   const copied = x?.author === "shared" && !original;
   const shared = copied || original;
-  const run = (f: () => void) => () => {
-    props.onClose();
-    f();
-  };
+  const { actions } = props;
+  const own = !!x && !shared && isOwnArtifact(x);
   return (
-    <Sheet visible={x !== null} title={x?.title || "Untitled"} onClose={props.onClose} testID="row-menu">
-      {x ? (
-        <CellGroup>
-          {!shared && props.actions.share ? (
-            rowHoldsOnlyAQuestion(x) ? (
-              <Cell title={S.menu.nothingToShare} />
-            ) : (
-              <SheetItem icon="share" testID="row-share" label="Share" onPress={run(() => props.actions.share?.(x))} />
-            )
-          ) : null}
-          {!shared ? (
-            <SheetItem
-              icon="lock"
-              label={S.menu.whoCanRead}
-              hint={accessLabel(x, "agents") || undefined}
-              onPress={run(() => props.actions.access(x))}
-            />
-          ) : null}
-          {!copied ? (
-            <SheetItem
-              icon="star"
-              label={x.starred ? S.menu.unstar : S.menu.star}
-              hint={x.starred ? "Remove from Starred" : "Keep it at the top"}
-              onPress={run(() => props.actions.star(x, !x.starred))}
-            />
-          ) : null}
-          {!shared ? (
-            <SheetItem
-              icon="link"
-              testID="row-copy-link"
-              label={S.menu.copyLink}
-              hint={S.menu.copyLinkHint}
-              onPress={run(() => props.actions.copyLink(x))}
-            />
-          ) : null}
-          {!original ? (
-            <SheetItem
-              icon="copy"
-              label="Copy id for agents"
-              hint={`cadenza open ${x.id}`}
-              onPress={run(() => {
-                void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => props.actions.toast(S.toast.copied));
-              })}
-            />
-          ) : null}
-          {original && props.actions.leave ? (
-            <SheetItem
-              icon="x"
-              danger
-              testID="row-leave"
-              label={leaveWords.action}
-              hint="You can't open it any more"
-              onPress={run(() => props.actions.leave?.(x))}
-            />
-          ) : null}
-          {copied && props.actions.report ? (
-            <SheetItem
-              icon="flag"
-              danger
-              testID="row-report"
-              label={S.sharing.report}
-              hint={S.sharing.reportHint}
-              onPress={run(() => props.actions.report?.(x))}
-            />
-          ) : null}
-          {copied && props.actions.removeReceived ? (
-            <SheetItem
-              icon="x"
-              danger
-              testID="row-remove-received"
-              label={S.sharing.remove}
-              hint={S.sharing.removeHint}
-              onPress={run(() => props.actions.removeReceived?.(x))}
-            />
-          ) : null}
-          {!shared && props.actions.rename && isOwnArtifact(x) ? (
-            <SheetItem icon="pen" testID="row-rename" label="Rename" onPress={run(() => props.actions.rename?.(x))} />
-          ) : null}
-          {!shared && props.actions.publish && isOwnArtifact(x) ? (
-            <SheetItem
-              icon="lock"
-              testID="row-unpublish"
-              label={x.unpublished ? "Publish again" : "Unpublish"}
-              hint={publishedHint(x.unpublished)}
-              onPress={run(() => props.actions.publish?.(x, !!x.unpublished))}
-            />
-          ) : null}
-          {!shared && props.actions.remove ? (
-            <SheetItem icon="bin" danger testID="row-delete" label="Delete" onPress={run(() => props.actions.remove?.(x))} />
-          ) : null}
-        </CellGroup>
-      ) : null}
-    </Sheet>
+    <MenuSheet
+      visible={x !== null}
+      title={x?.title || "Untitled"}
+      onClose={props.onClose}
+      testID="row-menu"
+      items={
+        x
+          ? [
+              !shared &&
+                actions.share &&
+                (rowHoldsOnlyAQuestion(x)
+                  ? S.menu.nothingToShare
+                  : { icon: "share", testID: "row-share", label: "Share", run: () => actions.share?.(x) }),
+              !shared && {
+                icon: "lock",
+                label: S.menu.whoCanRead,
+                hint: accessLabel(x, "agents") || undefined,
+                run: () => actions.access(x),
+              },
+              !copied && {
+                icon: "star",
+                label: x.starred ? S.menu.unstar : S.menu.star,
+                hint: x.starred ? "Remove from Starred" : "Keep it at the top",
+                run: () => actions.star(x, !x.starred),
+              },
+              !shared && {
+                icon: "link",
+                testID: "row-copy-link",
+                label: S.menu.copyLink,
+                hint: S.menu.copyLinkHint,
+                run: () => actions.copyLink(x),
+              },
+              !original && {
+                icon: "copy",
+                label: "Copy id for agents",
+                hint: `cadenza open ${x.id}`,
+                run: () => void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => actions.toast(S.toast.copied)),
+              },
+              original &&
+                actions.leave && {
+                  icon: "x",
+                  danger: true,
+                  testID: "row-leave",
+                  label: leaveWords.action,
+                  hint: "You can't open it any more",
+                  run: () => actions.leave?.(x),
+                },
+              copied &&
+                actions.report && {
+                  icon: "flag",
+                  danger: true,
+                  testID: "row-report",
+                  label: S.sharing.report,
+                  hint: S.sharing.reportHint,
+                  run: () => actions.report?.(x),
+                },
+              copied &&
+                actions.removeReceived && {
+                  icon: "x",
+                  danger: true,
+                  testID: "row-remove-received",
+                  label: S.sharing.remove,
+                  hint: S.sharing.removeHint,
+                  run: () => actions.removeReceived?.(x),
+                },
+              own && actions.rename && { icon: "pen", testID: "row-rename", label: "Rename", run: () => actions.rename?.(x) },
+              own &&
+                actions.publish && {
+                  icon: "lock",
+                  testID: "row-unpublish",
+                  label: x.unpublished ? "Publish again" : "Unpublish",
+                  hint: publishedHint(x.unpublished),
+                  run: () => actions.publish?.(x, !!x.unpublished),
+                },
+              !shared &&
+                actions.remove && { icon: "bin", danger: true, testID: "row-delete", label: "Delete", run: () => actions.remove?.(x) },
+            ]
+          : []
+      }
+    />
   );
 }

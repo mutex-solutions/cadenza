@@ -26,6 +26,7 @@ import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
+import { openRowMenu } from "./rowEl.ts";
 
 // Only Archived shows it, so it loads there.
 const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"), byItself());
@@ -43,14 +44,6 @@ export interface LibraryRowProps {
   now: number;
   /** Answered under Needs you: it keeps its place until the order is made new. */
   done?: boolean;
-}
-
-/** Right-clicking a row opens its ⋯ menu instead of the browser's. */
-function openRowMenu(e: MouseEvent<HTMLLIElement>) {
-  const more = e.currentTarget.querySelector<HTMLButtonElement>(".row-more");
-  if (!more) return;
-  e.preventDefault();
-  if (more.getAttribute("aria-expanded") !== "true") more.click();
 }
 
 /** The second click of a double click on "Show 5 more" lands on the row that came under the pointer: it opens nothing. */

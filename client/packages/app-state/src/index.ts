@@ -51,7 +51,8 @@ export { artifactsBody, artifactsText, attachable, attachArtifactWords, keptArti
 export type { KeptArtifact } from "./artifact/attachArtifacts.ts";
 export { countFiles, fileIds, isVideoFile, keptFiles, keptOf, queuedOf } from "./artifact/keptFiles.ts";
 export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts";
-export { DELETE_TEXT, deleteArtifact, deleteMessage, showDeleted } from "./artifact/remove.ts";
+export { DELETE_TEXT, deleteArtifact, deleteMessage, showDeleted, type Deleted } from "./artifact/remove.ts";
+export { deleteDraft, draftRowText, renameDraft } from "./artifact/draftRow.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";

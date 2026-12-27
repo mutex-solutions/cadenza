@@ -26,6 +26,13 @@ describe("ShareRequestRow", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("opens the request when it is held, too", async () => {
+    const onOpen = jest.fn();
+    await render(<ShareRequestRow item={item} first last onOpen={onOpen} />);
+    await fireEvent(screen.getByTestId("share-row-c1"), "longPress");
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ["edit", "Can edit"],
     ["view", "Can view"],

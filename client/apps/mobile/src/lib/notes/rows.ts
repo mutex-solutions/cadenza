@@ -8,6 +8,10 @@ export interface PhoneNoteRow {
   key: string;
   title: string;
   updatedAt: number;
+  /** Its first line as written: what a rename changes. */
+  name: string;
+  /** Words in somebody else's note that it doesn't take any more. */
+  closed?: boolean;
   /** "This phone only", or what the note waits for. */
   line: string;
 }
@@ -31,12 +35,15 @@ export function phoneNoteRows(
   const rows: PhoneNoteRow[] = [];
   for (const [place, records] of Object.entries(byPlace)) {
     for (const r of records) {
-      if (place === PHONE) rows.push({ place, key: r.key, title: titleOf(r), updatedAt: r.updatedAt, line: "This phone only" });
+      if (place === PHONE)
+        rows.push({ place, key: r.key, title: titleOf(r), name: r.text.title.trim(), updatedAt: r.updatedAt, line: "This phone only" });
       else if (r.unsent && (r.closed || !r.artifactId))
         rows.push({
           place,
           key: r.key,
           title: titleOf(r),
+          name: r.text.title.trim(),
+          ...(r.closed && { closed: true }),
           updatedAt: r.updatedAt,
           line:
             r.closed === "view"
