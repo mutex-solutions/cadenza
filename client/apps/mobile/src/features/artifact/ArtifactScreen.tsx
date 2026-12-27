@@ -224,7 +224,7 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
         qs.inView.onTopHeight(height);
       },
     };
-  const tabs = roundTabs(all, view?.questions, t?.title);
+  const tabs = roundTabs(all, view?.questions, t?.title, t?.kind);
   const screen = (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <View testID="artifact-bar" style={around}>

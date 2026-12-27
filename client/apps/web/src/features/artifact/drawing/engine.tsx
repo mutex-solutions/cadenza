@@ -13,7 +13,7 @@ import {
 } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
 import { useRef } from "react";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { Services } from "../../../app/services.tsx";
 
 import type { Scene } from "./scene.ts";
@@ -33,6 +33,9 @@ export function Canvas({
 }) {
   const api = useRef<ExcalidrawImperativeAPI | null>(null);
   const last = useRef<number | undefined>(undefined);
+  const view = useRef<AppState | undefined>(undefined);
+  const fit = useRef(true);
+  const fitting = useRef(false);
   return (
     <Excalidraw
       theme={theme}
@@ -67,11 +70,20 @@ export function Canvas({
         event.preventDefault();
         if (e.link && /^(https?:|mailto:)/i.test(e.link)) link(e.link);
       }}
-      onChange={(all, _state, files) => {
+      onChange={(all, state, files) => {
         const elements = getNonDeletedElements(all);
-        // Centering alone can leave a whole branch of a flowchart outside a narrow viewport.
-        if (last.current === undefined && elements.length)
-          api.current?.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.85, maxZoom: 1 });
+        // Follow the available space (rotation or a save conflict), until the writer pans or zooms.
+        const before = view.current;
+        const resized = !before || before.width !== state.width || before.height !== state.height;
+        if (
+          !resized &&
+          !fitting.current &&
+          (before.scrollX !== state.scrollX || before.scrollY !== state.scrollY || before.zoom.value !== state.zoom.value)
+        )
+          fit.current = false;
+        view.current = state;
+        fitting.current = fit.current && resized && elements.length > 0;
+        if (fitting.current) api.current?.scrollToContent(elements, { fitToViewport: true, viewportZoomFactor: 0.85, maxZoom: 1 });
         const key = hashElementsVersion(elements);
         if (last.current !== undefined && key !== last.current) change({ elements, files });
         last.current = key;

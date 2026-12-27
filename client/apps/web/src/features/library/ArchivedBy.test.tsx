@@ -84,3 +84,11 @@ it("marks a drawing with changes on this device", async () => {
     words.drop("home", "drawing", "a1");
   }
 });
+
+it("does not send web readers to the web for an agent drawing", () => {
+  show({ kind: "drawing", status: "active", posts: 2, files: { count: 1, ext: "file", type: "application/octet-stream", size: 10 } });
+  const row = screen.getByRole("link");
+  expect(row.querySelector(".what")?.textContent).toBe("Drawing · version 2");
+  expect(row.getAttribute("aria-label")).not.toContain("on the web");
+  expect(row.querySelector(".thumb")?.textContent).not.toBe("FILE");
+});

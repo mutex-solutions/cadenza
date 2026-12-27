@@ -68,12 +68,20 @@ it("asks before opening a shape link", async () => {
   await edit();
   fireEvent.click(screen.getByText("Link"));
   expect(screen.getByText("Open this link?")).toBeTruthy();
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  const open = screen.getByRole("link", { name: "Open" });
+  expect(cancel.classList.contains("cz-btn")).toBe(true);
+  expect(cancel.nextElementSibling).toBe(open);
+  expect(open.matches(".cz-btn.primary")).toBe(true);
+  fireEvent.click(cancel);
+  expect(screen.queryByText("Open this link?")).toBeNull();
 });
 it("offers three choices after another save", async () => {
   await edit(409);
   fireEvent.click(screen.getByText("Draw"));
   fireEvent.click(screen.getByText("Save"));
   await screen.findByText(/Keep mine as version/);
+  for (const name of ["Back", "Done"]) expect.soft(screen.getByRole("button", { name }).hasAttribute("disabled")).toBe(true);
   expect.soft(screen.getByText(/^Use /).textContent).toBe("Use version 1");
   expect.soft(screen.getByText(/^Look at /).textContent).toBe("Look at version 1");
   expect.soft(screen.getByText(/Keep mine as version/).classList.contains("primary")).toBe(true);
@@ -99,7 +107,7 @@ it("offers Edit as drawing for a plain upload", async () => {
   view.posts.at(-1)!.attachments = [{ index: 0, file: { ...file, drawing: undefined } }];
   openArtifact(view, { "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }) });
   await screen.findByRole("heading", { level: 1 });
-  expect(screen.queryByText("Edit as drawing")).toBeTruthy();
+  expect.soft(screen.getByText("Edit as drawing").classList.contains("cz-btn")).toBe(true);
 });
 it("saves again once back online", async () => {
   const { f } = await edit();
@@ -147,7 +155,7 @@ it("opens a copy of an agent flowchart and comments only after the first save", 
   });
   services.upload = async () => [file];
   await screen.findByRole("heading", { level: 1 });
-  expect(screen.queryByText("Edit as drawing")).toBeTruthy();
+  expect.soft(screen.getByText("Edit as drawing").classList.contains("cz-btn")).toBe(true);
   fireEvent.click(screen.getByText("Edit as drawing"));
   await screen.findByText("Draw");
   expect(f.of("POST", "/api/v1/replies")).toHaveLength(0);
@@ -195,7 +203,7 @@ it("edits an inline drawing as a new note version without replacing the words", 
   });
   services.upload = async (files) => files.map((f) => ({ ...plain, name: f.name, sha256: f.name.endsWith(".png") ? "pic" : "new" }));
   await screen.findByRole("heading", { level: 1 });
-  const editMap = await screen.findByRole("button", { name: "Edit Map" });
+  const editMap = await screen.findByRole("button", { name: "Edit drawing: Map" });
   expect.soft(document.querySelector(".post-body img")).toBeNull();
   fireEvent.click(editMap);
   fireEvent.click(await screen.findByText("Draw"));
@@ -234,6 +242,7 @@ it("says the tools are loading and offers a retry on failure", async () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     await screen.findByRole("dialog", { name: "Drawing" });
     expect(screen.queryByText("Getting the drawing tools…")).toBeTruthy();
+    expect(screen.queryByText("Only the first time on this device.")).toBeTruthy();
     await act(async () => refuse(Error()));
     fireEvent.click(await screen.findByText("Try again"));
     await screen.findByText("Draw");
@@ -401,7 +410,9 @@ it("uses the agent's display name for the competing version", async () => {
   fireEvent.click(screen.getByText("Draw"));
   fireEvent.click(screen.getByText("Save"));
   await screen.findByText(/Keep mine as version/);
-  expect(screen.getByText(/^Use /).textContent).toBe("Use Codex’s");
+  expect(screen.getByText(/Codex saved version/)).toBeTruthy();
+  expect(screen.getByText(/^Use /).textContent).toBe("Use version 1");
+  expect(screen.getByText(/^Look at /).textContent).toBe("Look at version 1");
 });
 
 it("names the owner in a shared drawing conflict", async () => {
@@ -422,7 +433,9 @@ it("names the owner in a shared drawing conflict", async () => {
   fireEvent.click(await screen.findByText("Draw"));
   fireEvent.click(screen.getByText("Save"));
   await screen.findByText(/Keep mine as version/);
-  expect(screen.getByText(/^Use /).textContent).toBe("Use Lan’s");
+  expect(screen.getByText(/Lan saved version/)).toBeTruthy();
+  expect(screen.getByText(/^Use /).textContent).toBe("Use version 1");
+  expect(screen.getByText(/^Look at /).textContent).toBe("Look at version 1");
 });
 
 it("rejects a photo drop in a note before the drawing changes", async () => {
@@ -431,11 +444,27 @@ it("rejects a photo drop in a note before the drawing changes", async () => {
   post.summary_html = '<p><img src="cadenza-file:j" alt="Map"></p>';
   post.attachments = [{ index: 0, file: { ...file, drawing: undefined } }];
   openArtifact(view);
-  fireEvent.click(await screen.findByRole("button", { name: "Edit Map" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit drawing: Map" }));
   const canvas = await screen.findByText("Draw");
   const dataTransfer = new DataTransfer();
   dataTransfer.items.add(new File(["pic"], "photo.png", { type: "image/png" }));
   expect(fireEvent.drop(canvas, { dataTransfer })).toBe(false);
   expect(screen.getByText("Pictures inside drawings need a separate drawing.")).toBeTruthy();
   expect(document.querySelector(".draw-bar [role=status]")?.textContent).toBe("Saved · version 1");
+});
+
+it("keeps keyboard focus in the drawing and returns it to Edit", async () => {
+  open();
+  const edit = await screen.findByRole("button", { name: "Edit" });
+  edit.focus();
+  fireEvent.click(edit);
+  const last = await screen.findByText("Link");
+  const page = screen.getByRole("dialog", { name: "Drawing" });
+  expect.soft(page.contains(document.activeElement)).toBe(true);
+  last.focus();
+  fireEvent.keyDown(last, { key: "Tab" });
+  expect.soft(document.activeElement === page.querySelector("button")).toBe(true);
+  fireEvent.click(screen.getByText("Done"));
+  await waitFor(() => expect(page.isConnected).toBe(false));
+  expect(document.activeElement === edit).toBe(true);
 });

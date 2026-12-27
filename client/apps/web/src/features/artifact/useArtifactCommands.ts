@@ -88,12 +88,13 @@ interface Commands {
   show: (text: string, undo?: (keyboard?: boolean) => void, ms?: number) => void;
 }
 
-function useMenuActions(state: MenuState, { setDialog, show, notify }: Commands): MenuActions {
+function useMenuActions(state: MenuState, { setDialog, show, notify, download }: Commands): MenuActions {
   const { client, library, source } = useServices();
   const base = useContext(PathBase);
   const { id } = state;
   return {
     open: setDialog,
+    download,
     toggleStar: () => {
       const on = !state.starred;
       const run = (v: boolean) => library.setStar(id, v).catch((e: unknown) => show(noAnswerText(e) ?? S.toast.starFailed));
@@ -133,11 +134,10 @@ function useMenuActions(state: MenuState, { setDialog, show, notify }: Commands)
 
 export function useArtifactCommands(state: MenuState, commands: Commands) {
   const { toaster } = useServices();
-  const { ready, known, enabled, column, widen, download, setDialog, show } = commands;
+  const { ready, known, enabled, column, widen, setDialog, show } = commands;
   const { nothingToShare = false, received = false } = state;
   const search = useSearch();
   const menu = artifactMenu(state, useMenuActions(state, commands));
-  if (download) menu.push({ label: "Download", onSelect: download });
   useEffect(() => {
     if (!ready) return;
     const action = requestedAction(search);

@@ -74,12 +74,14 @@ export function ArtifactBody({
 export function RoundTabs({
   posts,
   questions,
+  kind,
   title,
   round,
   onRound,
 }: {
   posts: PostView[];
   questions?: QuestionView[];
+  kind?: string;
   /** The artifact's title: a version titled the same shows only its number. */
   title?: string;
   round: number;
@@ -115,8 +117,8 @@ export function RoundTabs({
   };
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- its tabs take focus, one at a time
-    <div className="cz-rounds" role="tablist" aria-label="Versions" ref={tabs} onKeyDown={onKey}>
-      {versionTabs(posts, questions, title).map((t, i) => (
+    <div className="cz-rounds" data-kind={kind} role="tablist" aria-label="Versions" ref={tabs} onKeyDown={onKey}>
+      {versionTabs(posts, questions, title, kind).map((t, i) => (
         <button key={t.id} type="button" role="tab" aria-selected={i === round} tabIndex={i === round ? 0 : -1} onClick={() => onRound(i)}>
           {t.label}
         </button>

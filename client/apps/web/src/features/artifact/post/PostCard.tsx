@@ -143,7 +143,7 @@ export function PostCard({
         convert && actions
           ? (source) => {
               const button = document.createElement("button");
-              button.className = "cz-link";
+              button.className = "cz-btn draw-convert";
               button.type = "button";
               button.textContent = S.drawing.convert;
               if (!/^\s*(flowchart|graph)\s/i.test(source)) {
@@ -214,9 +214,9 @@ export function PostCard({
           if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
           const edit = document.createElement("button");
           edit.type = "button";
-          edit.className = "cz-link draw-inline";
-          edit.textContent = "Edit";
-          edit.setAttribute("aria-label", `Edit ${img.alt || file.name}`);
+          edit.className = "cz-btn draw-inline";
+          edit.textContent = S.drawing.edit;
+          edit.setAttribute("aria-label", `${S.drawing.edit}: ${img.alt || file.name}`);
           edit.onclick = () =>
             actions.open({ title: actions.title, id: actions.id, version: actions.version, file, inline: file.name, resolve: resolveFile });
           img.after(edit);

@@ -193,6 +193,7 @@ export class Stage {
       y: h <= room.h ? clamp(room.centerY - h / 2, 0, room.h - h) : clamp(this.at.y, room.h - h, 0),
     };
     Object.assign(plate.style, {
+      boxShadow: w >= room.w - 0.5 ? "none" : "",
       width: `${w}px`,
       height: `${h}px`,
       transform: `translate(${this.at.x + slide.x}px,${this.at.y + slide.y}px)`,

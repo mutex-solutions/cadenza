@@ -25,3 +25,10 @@ it("explains why a file containing an embedded page cannot be added", async () =
     readScene(new File([JSON.stringify({ type: "excalidraw", elements: [{ type: "embeddable" }] })], "plan.excalidraw"), async () => ""),
   ).rejects.toThrow(/web page embedded/);
 });
+
+it.each(["{", "{}"])("explains how to recover from a damaged drawing: %s", async (text) => {
+  const { importDrawing } = await import("./importDrawing.ts");
+  await expect(importDrawing(new File([text], "map.excalidraw"), vi.fn())).rejects.toThrow(
+    "Couldn't read this drawing. Choose another file or turn off “Add as a drawing you can edit”.",
+  );
+});

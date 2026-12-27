@@ -125,12 +125,26 @@ async function askForEntry(): Promise<string | null> {
   }
 }
 
+let wake: (() => void) | undefined;
+
+/** Try again now instead of waiting for the next automatic check. */
+export function retryChunks(): void {
+  wake?.();
+}
+
 async function untilAnswer(): Promise<Answer> {
   let entry = await askForEntry();
   const waited = !entry;
   for (let ms = FIRST_WAIT_MS; !entry; ms = Math.min(ms * 2, MAX_WAIT_MS)) {
     heard(entry === "" ? "elsewhere" : "away");
-    await new Promise((r) => setTimeout(r, ms));
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    wake = undefined;
     entry = await askForEntry();
   }
   heard(null);

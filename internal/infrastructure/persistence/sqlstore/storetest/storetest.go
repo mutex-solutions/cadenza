@@ -98,6 +98,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"DecideTwice":            testDecideTwice,
 		"ThreadPages":            testThreadPages,
 		"LibraryFilters":         testLibraryFilters,
+		"LibraryDrawingCopy":     testLibraryDrawingCopy,
 		"LibrarySharedShares":    testLibrarySharedShares,
 		"HiddenShares":           testHiddenShares,
 		"OneRowPerOriginal":      testOneRowPerOriginal,

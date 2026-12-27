@@ -15,6 +15,10 @@ const keeper = (kept?: string) => ({
 const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
 
 describe("Thumb", () => {
+  it("fits the whole drawing in its tile", async () => {
+    await render(<Thumb item={{ ...item(URL), kind: "drawing" }} />);
+    expect(image().props.resizeMode).toBe("contain");
+  });
   it("draws a text-only thumbnail once without looking for a file", async () => {
     const thumbs = keeper();
     const trace = renderTrace("Thumb", () => thumbs.get.mock.calls.map(() => "get"));

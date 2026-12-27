@@ -1,6 +1,7 @@
 // The app owns Save and navigation. Only the canvas and export know about the editor package.
 import { useEffect, useReducer, useState, useCallback } from "react";
-import { createPortal } from "react-dom";
+import { Dialog } from "../ui/Dialog.tsx";
+import { ToolsStatus } from "./ToolsStatus.tsx";
 import { Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
@@ -13,8 +14,6 @@ import { Session, type Start } from "./session.ts";
 import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { lock } from "./unsavedDrawings.ts";
 import { DrawingChoices } from "./DrawingChoices.tsx";
-import "../ui/ui.css";
-import "./drawing.css";
 
 const text = S.drawing;
 export default function DrawingEditor({
@@ -149,10 +148,10 @@ export default function DrawingEditor({
           : s.dirty || !d.version
             ? text.dirty
             : `${text.saved} ${d.version}`;
-  return createPortal(
-    <div className="draw-page" role="dialog" aria-modal="true" aria-label={text.name}>
+  return (
+    <>
       <div className={c ? "draw-bar draw-deciding" : "draw-bar"}>
-        <button className="cz-link draw-back" aria-label="Back" onClick={() => void done()}>
+        <button className="cz-link draw-back" aria-label="Back" disabled={!!c} onClick={() => void done()}>
           <Icon name="back" size={24} />
         </button>
         {d.id ? (
@@ -177,15 +176,11 @@ export default function DrawingEditor({
             </button>
           </>
         )}
-        <button className="cz-btn" disabled={s.busy} onClick={() => void done()}>
+        <button className="cz-btn" disabled={s.busy || !!c} onClick={() => void done()}>
           {text.done}
         </button>
       </div>
-      {!engine && !s.blocked && !s.error && !s.lost && (
-        <div className="draw-wait" role="status">
-          {text.getting}
-        </div>
-      )}
+      {!engine && !s.blocked && !s.error && !s.lost && <ToolsStatus />}
       {s.error && (
         <div role="alert">
           {s.error}
@@ -213,13 +208,18 @@ export default function DrawingEditor({
         <>
           {(s.resume || c) && <DrawingChoices session={s} owner={owner} discard={discard} />}
           {url && (
-            <div role="alert">
-              <strong>{text.link}</strong> {url} <span>{text.leaves}</span>{" "}
-              <a href={url} target="_blank" rel="noopener noreferrer" onClick={() => link("")}>
-                {text.open}
-              </a>
-              <button onClick={() => link("")}>{text.cancel}</button>
-            </div>
+            <Dialog title={text.link} onClose={() => link("")}>
+              <p className="draw-address">{url}</p>
+              <p className="cz-hint">{text.leaves}</p>
+              <div className="draw-actions">
+                <button className="cz-btn" data-autofocus onClick={() => link("")}>
+                  {text.cancel}
+                </button>
+                <a className="cz-btn primary" href={url} target="_blank" rel="noopener noreferrer" onClick={() => link("")}>
+                  {text.open}
+                </a>
+              </div>
+            </Dialog>
           )}
           {engine && (
             <div
@@ -243,7 +243,6 @@ export default function DrawingEditor({
           )}
         </>
       )}
-    </div>,
-    document.body,
+    </>
   );
 }

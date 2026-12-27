@@ -34,6 +34,7 @@ export interface MenuState {
 }
 
 export interface MenuActions {
+  download?: () => void;
   open: (d: DialogName) => void;
   edit: () => void;
   copyId: () => void;
@@ -82,6 +83,7 @@ export function artifactMenu(s: MenuState, a: MenuActions): MenuItem[] {
       sub: s.archived ? "Back in the library" : "Out of the library; Library ⋯ → Archived finds it",
       onSelect: a.toggleArchived,
     },
+    !!a.download && { label: "Download", onSelect: a.download },
     s.own && { label: "Delete", sub: "Removes it for you and every agent", hint: "d", danger: true, onSelect: () => a.open("delete") },
     !!s.leave && { label: leaveWords.action, sub: "You can't open it any more", danger: true, onSelect: () => a.open("leave") },
   ];

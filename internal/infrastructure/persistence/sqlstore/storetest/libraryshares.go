@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"slices"
@@ -11,6 +12,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -332,5 +336,27 @@ func checkSharedCounts(t *testing.T, s Store, now int64) {
 	must(t, err)
 	if yc := library.FoldCounts(yours); yc.Total != 1 || yc.Matching != 0 {
 		t.Fatalf("who=yours counts: %+v", yc)
+	}
+}
+
+type copyPictures struct{ storedFiles }
+
+func (copyPictures) RowURL(_ context.Context, f media.FileRef) (files.FileURL, error) {
+	return files.FileURL{URL: f.SHA256}, nil
+}
+
+func testLibraryDrawingCopy(t *testing.T, s Store) {
+	c := sharedCopy(sharedCopySpec{id: "c_plan", title: "Plan", at: fixtureNow})
+	c.Content.Kind = librarydomain.KindDrawing
+	c.Content.Post.Attachments = []library.AttachmentView{{File: &media.FileRef{Name: "plan.png", Type: media.TypePNG, SHA256: "picture"}}}
+	must(t, s.Sharing().CreateCopy(ctx, c))
+	must(t, s.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, owner, sharingdomain.Accept, false, fixtureNow)))
+	svc := library.NewService(library.Deps{Store: s.Library(), Publisher: eventlog.NewBus(0), Files: copyPictures{}, Clock: kernel.NewFakeClock(fixtureNow)})
+	for _, q := range []string{"", "plan"} {
+		page, err := svc.Library(ctx, owner, library.Query{Q: q})
+		must(t, err)
+		if len(page.Items) != 1 || page.Items[0].ThumbURL != "picture" {
+			t.Fatalf("want the drawing copy's picture, got %+v", page.Items)
+		}
 	}
 }

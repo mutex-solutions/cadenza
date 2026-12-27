@@ -49,6 +49,11 @@
 }
 .draw-wait {
   margin: auto;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  text-align: center;
   color: var(--muted);
 }
 .draw-bar {
@@ -58,7 +63,7 @@
   background: var(--sheet);
   line-height: 1.5;
 }
-.draw-page > [role="alert"] :is(button:not(.cz-btn), a) {
+.draw-page > [role="alert"] button:not(.cz-btn) {
   color: var(--accent);
   font-weight: 600;
   text-decoration: underline;
@@ -66,6 +71,10 @@
 }
 .draw-bar button {
   min-height: max(44px, 1.5rem);
+}
+.draw-bar .draw-back:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 .draw-bar .draw-back {
   display: grid;
@@ -113,4 +122,22 @@
   .draw-deciding :is(input, strong) {
     flex-basis: 0;
   }
+}
+
+.draw-address {
+  max-height: 24dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.draw-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.draw-actions .cz-btn {
+  flex: 1;
+  min-height: max(44px, 2.75rem);
+  padding-inline: 0.25rem;
+  text-decoration: none;
 }

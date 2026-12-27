@@ -22,5 +22,11 @@ test("renders the original and updated drawings from the CLI", async ({ app, pag
     await expect(image).toHaveAttribute("alt", label);
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     expect((await kept).ok()).toBe(true);
+    if (i) {
+      expect(await page.getByRole("tab").allTextContents()).toEqual(["Version 1", "Version 2"]);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+      expect(await page.getByRole("tablist", { name: "Versions" }).evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    }
   }
 });
