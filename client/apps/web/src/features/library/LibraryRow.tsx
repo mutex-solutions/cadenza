@@ -1,4 +1,4 @@
-import { HOME, readOwn, onUnsaved, placeOf } from "../../app/unsentWords.ts";
+import { drawingWaits, HOME, onUnsaved } from "../../app/unsentWords.ts";
 import { memo, Suspense, useState, useSyncExternalStore, type MouseEvent } from "react";
 import {
   accessLabel,
@@ -130,7 +130,7 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
   const { recent, source } = useServices();
   const unsaved = useSyncExternalStore(
     onUnsaved,
-    () => item.kind === "drawing" && readOwn(source?.id ?? HOME, placeOf(source?.id ?? HOME) + "drawing/" + item.id) !== null,
+    () => (item.kind === "drawing" || item.kind === "canvas") && drawingWaits(source?.id ?? HOME, item.id),
   );
   const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
   const label = [rowLabel(item, agentInHeading, now, what), done && S.library.done, unsaved && "not saved", newLabel]

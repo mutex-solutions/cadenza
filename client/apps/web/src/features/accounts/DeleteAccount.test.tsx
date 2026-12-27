@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { words } from "../../app/unsentStore.ts";
 import { AccountData } from "./AccountSettings.tsx";
 import { DeleteAccount } from "./DeleteAccount.tsx";
 import { meOwner } from "./fixtures.ts";
@@ -43,6 +44,13 @@ describe("Settings → Data → Delete account", () => {
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
     expect(f.of("POST", "/api/v1/account/delete")).toHaveLength(1);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("names what was not sent yet, which no export has", () => {
+    words.keep("home", "drawing", "new", "{}");
+    onTestFinished(() => words.drop("home", "drawing", "new"));
+    renderWith(<DeleteAccount me={member} onDeleted={() => {}} />, makeServices({}).services);
+    expect(open().textContent).toContain("Not sent yet: 1 drawing. Deleting your account deletes it from this browser.");
   });
 
   it("says when the export it offers first lacks files", async () => {

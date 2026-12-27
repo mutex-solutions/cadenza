@@ -28,6 +28,7 @@ export const drawing = {
   convert: "Edit as drawing",
   comment: "I made a drawing from this",
   invalid: "Couldn't read this drawing. Choose another file or turn off “Add as a drawing you can edit”.",
+  reload: "Part of Cadenza needs a reload. Your drawings are safe.",
   first: "Only the first time on this device.",
   unavailable: "Couldn't get the drawing tools.",
   safe: "Your drawings are safe.",

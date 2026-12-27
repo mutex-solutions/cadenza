@@ -3,6 +3,7 @@ import { needsFreshSignIn, signInAgain } from "@cadenza/app-state";
 import type { Me } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useLost } from "../../app/useAskSignOut.tsx";
 import { useExportDownload } from "./useExportDownload.ts";
 
 /**
@@ -25,6 +26,8 @@ export function DeleteAccount({
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [stale, setStale] = useState(false);
+  // Words not sent yet are in no export.
+  const waiting = useLost("Deleting your account");
   const want = me.email || me.owner_id;
   const ok = typed.trim().toLowerCase() === want.toLowerCase();
   const remove = useAction(async () => {
@@ -47,7 +50,14 @@ export function DeleteAccount({
   };
   return (
     <>
-      <button type="button" className="set-cell" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="set-cell"
+        onClick={() => {
+          waiting.look();
+          setOpen(true);
+        }}
+      >
         <span className="set-tx">
           <span className="set-danger">Delete account</span>
         </span>
@@ -57,6 +67,7 @@ export function DeleteAccount({
           <p className="dlg-hint">
             Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
           </p>
+          {waiting.lost && <p className="dlg-hint">{waiting.lost}</p>}
           <a className="btn block" href={download.href} onClick={download.onClick} download>
             Export everything first
           </a>

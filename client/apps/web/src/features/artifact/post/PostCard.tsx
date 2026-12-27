@@ -1,5 +1,7 @@
 import { DrawingActions } from "../drawing/actions.ts";
 import { useServices } from "../../../app/services.tsx";
+import { words } from "../../../app/unsentStore.ts";
+import { HOME, onUnsaved } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useContext, useEffect, useRef } from "react";
@@ -199,6 +201,7 @@ export function PostCard({
   useEffect(() => {
     const el = summary.current;
     const previews = inlinePreviews.current;
+    const marks: (() => void)[] = [];
     const files = post.attachments.flatMap((a) => {
       const file = a.file;
       if (!file) return [];
@@ -219,7 +222,15 @@ export function PostCard({
           edit.setAttribute("aria-label", `${S.drawing.edit}: ${img.alt || file.name}`);
           edit.onclick = () =>
             actions.open({ title: actions.title, id: actions.id, version: actions.version, file, inline: file.name, resolve: resolveFile });
-          img.after(edit);
+          const mark = document.createElement("span");
+          mark.className = "draw-inline draw-unsaved";
+          mark.textContent = S.drawing.dirty;
+          const show = () => {
+            mark.hidden = words.read(app.source?.id ?? HOME, "drawing", `${actions.id}/${file.name}`) === null;
+          };
+          show();
+          marks.push(onUnsaved(show));
+          img.after(edit, mark);
         }
       return [{ ...file, type: "image/png" }];
     });
@@ -239,7 +250,8 @@ export function PostCard({
     return () => {
       for (const image of previews.values()) image?.close();
       previews.clear();
-      el?.querySelectorAll(".draw-inline").forEach((button) => button.remove());
+      marks.forEach((off) => off());
+      el?.querySelectorAll(".draw-inline").forEach((added) => added.remove());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per post: the html and files don't change
   }, [post.id, editInline, dark]);

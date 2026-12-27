@@ -1,4 +1,5 @@
-// A send owns a snapshot. A later stroke is never marked saved by an earlier answer.
+// A send owns a snapshot. A later stroke is never marked saved by an earlier answer. A send without an answer goes out
+// again as it was, before anything newer: the server then knows it, and it is neither a second drawing nor a conflict.
 import { editorId as retry } from "../note/noteStart.ts";
 import { saveInline } from "./inline.ts";
 import { ApiError } from "@cadenza/app-transport";
@@ -8,7 +9,8 @@ import type { Services } from "../../../app/services.tsx";
 import { notesStartPref } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
-import { device, type Draft } from "./unsavedDrawings.ts";
+import { keepPage } from "../../../app/staleChunks.ts";
+import { device, type Draft, type Sent } from "./unsavedDrawings.ts";
 import { portable, readScene, storeScene, type Scene, type Resolve } from "./scene.ts";
 import { loadDrawing } from "./loadDrawing.ts";
 
@@ -25,6 +27,18 @@ export interface Start {
   resolve: Resolve;
   audience?: { rule: string; machine_id?: string; hidden?: boolean };
 }
+
+/** The board changes its shapes in place. */
+const snapshot = ({ id, title, version, retry, scene }: Draft): Sent => ({
+  id,
+  title,
+  version,
+  retry,
+  scene: { elements: structuredClone(scene.elements), files: { ...scene.files } },
+});
+
+/** The server's own no: nothing was stored. After any other error it may have been. */
+const refused = (e: unknown): boolean => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
 
 export class Session {
   draft: Draft;
@@ -78,6 +92,8 @@ export class Session {
     this.draft = { ...this.draft, scene, title, changed: Date.now(), retry: retry() };
     this.dirty = true;
     this.error = "";
+    // Strokes are no typing, but a reload must wait for the person just the same.
+    keepPage();
     clearTimeout(this.timer);
     clearTimeout(this.idle);
     this.timer = setTimeout(() => this.keep(), 1000);
@@ -109,18 +125,25 @@ export class Session {
     this.busy = true;
     this.error = "";
     this.notify();
-    this.sending = this.send(this.draft).finally(() => {
+    this.sending = this.sendAll().finally(() => {
       this.sending = undefined;
       this.busy = false;
       this.notify();
     });
     return this.sending;
   }
-  private async saveDrawing(d: Draft) {
+  private async sendAll() {
+    const { sent, scene } = this.draft;
+    if (!sent) return this.send(snapshot(this.draft));
+    if (!(await this.send({ ...sent, scene: sent.scene ?? scene }))) return false;
+    return !this.dirty || this.send(snapshot(this.draft));
+  }
+  private async saveDrawing(d: Sent, sending: () => void) {
     const { client, upload } = this.app;
     const image = await (await loadDrawing()).pictures(d.scene);
     const data = { ...(await image.upload(upload)), ...(await storeScene(d.scene, upload)) };
     if (!this.store.current() || this.lost || this.blocked) throw Error(S.drawing.lost);
+    sending();
     const out = d.id
       ? await client.call("drawing-save", { params: { id: d.id }, body: { ...data, base_version: d.version, save_id: d.retry } })
       : await client.call("drawing-new", {
@@ -133,8 +156,26 @@ export class Session {
         });
     return out;
   }
-  private async send(d: Draft) {
+  /** The title of a new drawing goes with its first save. One changed since then goes by itself. */
+  private async rename(id: string, sent: string) {
+    const title = this.draft.title.trim();
+    if (!title || title === sent.trim()) return;
+    try {
+      await this.app.client.call("artifact-rename", { params: { id }, body: { title } });
+    } catch (e) {
+      this.draft = { ...this.draft, title: sent };
+      this.app.toaster.show((e instanceof Error && e.message) || S.drawing.lost);
+    }
+  }
+  private async send(d: Sent): Promise<boolean> {
     const { client, library } = this.app;
+    let asked = false;
+    const sending = () => {
+      asked = true;
+      this.draft = { ...this.draft, sent: d };
+      // Before the request: this page may be gone when the answer comes.
+      this.keep();
+    };
     try {
       if (this.start.insert) {
         const source = new File([portable({ ...d.scene, files: {} })], "drawing.excalidraw");
@@ -143,9 +184,10 @@ export class Session {
         this.store.clear();
         return true;
       }
-      const out = this.start.inline && d.id ? await saveInline(this.app, d, this.start.inline) : await this.saveDrawing(d);
-      this.dirty = this.draft !== d;
-      this.draft = { ...this.draft, id: out.artifact_id, version: out.version };
+      const out =
+        this.start.inline && d.id ? await saveInline(this.app, d, this.start.inline, sending) : await this.saveDrawing(d, sending);
+      this.dirty = this.draft.retry !== d.retry;
+      this.draft = { ...this.draft, id: out.artifact_id, version: out.version, sent: undefined };
       this.offline = false;
       if (!this.blocked && this.store.current()) {
         if (!d.id) {
@@ -155,6 +197,7 @@ export class Session {
         if (this.dirty) this.keep();
         else this.store.clear();
       }
+      if (!d.id) await this.rename(out.artifact_id, d.title);
       library.changed(out.artifact_id);
       if (!d.id && this.start.diagram)
         await client
@@ -164,6 +207,10 @@ export class Session {
           .catch(() => this.app.toaster.show(S.drawing.commentFailed));
       return true;
     } catch (e) {
+      if (asked && refused(e)) {
+        this.draft = { ...this.draft, sent: undefined };
+        this.keep();
+      }
       if (e instanceof ApiError && (e.status === 403 || e.status === 404)) this.lost = true;
       else if (e instanceof ApiError && e.reason === "stale" && d.id) {
         try {
