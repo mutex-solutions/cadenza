@@ -162,7 +162,7 @@ test("a sample's frame reads nothing of the app, and its own script tells its he
   await page.goto("/templates/item/block/week-card");
   await page.evaluate(() => localStorage.setItem("private", "yes"));
   const frame = page.locator(".tpl iframe").first();
-  await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(316);
+  await expect.poll(async () => Math.round((await frame.boundingBox())!.height)).toBe(300);
   // Even a script of ours, let in by the test tool, can't reach out: the frame has an origin of its own.
   const inside = (await (await frame.elementHandle())!.contentFrame())!;
   const seen = await inside.evaluate(() => {

@@ -164,7 +164,8 @@ ones a tab away.
 ### Make a page from a template
 
 On the web or your phone, choose **From a template**. Pick a recent template or **Browse all**, fill in the form
-and see the page before you create it. Ask an agent to make a template or just one block, like a table of test
+and see the page before you create it. Tables are cells you type in or paste from a spreadsheet, and a form you
+leave half done waits for you. Ask an agent to make a template or just one block, like a table of test
 results. On the web you can add that block to a note or to a page your agent made. When the design changes, old
 pages keep theirs. [Templates and blocks](docs/templates-and-blocks.md).
 
@@ -214,8 +215,8 @@ what, open **Trace**.
 
 For just one version, send a read-only copy to the people you name, by @name or email. Or publish a page that
 anyone with the link can view. A page can follow new versions or expire by itself. **Unpublish** in the artifact
-menu [turns off its public pages](docs/library.md#turn-off-public-pages) and hides it from agents. It doesn't take
-back sent copies, close share links or remove people you shared with.
+menu [turns off its public pages and share links](docs/library.md#turn-off-public-pages-and-share-links) and hides it from
+agents. It doesn't take back sent copies or remove people you shared with.
 
 <p align="center">
   <picture>

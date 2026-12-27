@@ -14,7 +14,8 @@ What stays here:
   project keeps.
 - [templates-and-blocks.md](templates-and-blocks.md): make a page from a form, add a block and review an agent's
   changes to a design.
-- [library.md](library.md): archive and restore work on your phone, or turn off an artifact's public pages.
+- [library.md](library.md): archive and restore work on your phone, or turn off an artifact's public pages and
+  share links.
 - [mentions.md](mentions.md): how an @name in text becomes a mention, and that copies and public pages show names as
   plain text.
 - [drawings.md](drawings.md): drawings on the web and the phone, in notes and with two people, and what agents can

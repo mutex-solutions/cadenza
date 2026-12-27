@@ -3,6 +3,62 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.15
+
+### What you notice
+
+- **Nothing you fill in is lost.** Web, Phone: a template form waits for you if you go back, reload or click beside it. **Start empty** clears it.
+- **Nothing you draw is lost.** Web: if the connection drops when you press **Done**, the note says that the drawing is kept on this device. **Put it in** adds it. The library lists it too, even if you made it before this update.
+- **Correct a page you made from a template.** Web: choose **Edit**, then **Edit** beside the part you filled in. If a newer version was saved meanwhile, keep yours as the next one, use the other or look at it first. Keeping yours changes only that part.
+- **Tables and charts are cells.** Web, Phone: type in them or paste cells from a spreadsheet.
+- **Blocks and templates have a way back.** Web: under **Other versions**, choose an earlier one. If you deleted one, it can be added again and waits for your yes.
+- **Lines stay lines.** Each line you type in a template form shows in the preview, on the page and in copies. On the web, so does each line of an answer you sent.
+- **Plain words.** Web, Phone: what you write is called a **note**, no longer a canvas. Buttons say what they do, like **Request changes** and **Restore this version**.
+- **Unpublish** turns off share links as well as public pages. Afterwards the library, the artifact and the phone say **Hidden from agents**, and nothing says public any more.
+- **Without a connection**, Send, Approve and other changes say that nothing was sent and that your words are kept. "May have gone through" shows only when that is possible.
+- Phone: each card under **From a template** shows a small picture of the template or block filled in.
+
+### What got better
+
+- Web: scrolling, moving with the keys and going back are faster in a long library.
+- Search in the library finds a note you are still writing. A note without a title goes by its first line right away.
+- **Browse** in Templates finds Vietnamese words with or without accents, and in any order.
+- Files you attached without a connection upload by themselves when it is back. Your answer still waits for **Send**.
+- Phone: an artifact says when comments you wrote on it were not sent. Tap to open them again at the same spot.
+- An emailed invitation says who sent it and when it expires. Web: a share request says when it came.
+- Web: when saving a drawing takes long, the board says so and **Done** still works.
+- Web: with very large text on a small screen, the tools of a note stay in one row, so you see the note itself.
+
+### Repairs
+
+- A new version of a block no longer stops the templates that use it. A template keeps the version it was made with, and its page offers the newer one.
+- With **Can edit**, you can save a shared note that has a picture in a block. Its blocks also show while you edit.
+- A drawing saves to a server on your computer or home network, even when the browser says it is offline.
+- The **Public** filter lists only artifacts with a public page people can open. If an admin takes a page down, its owner sees it at once.
+- Without a connection, your note stays on the screen when you choose **Add a block**. Templates and **Settings → Sources** say when the server can't be reached, and a note says when a picture wasn't added.
+- Forms show the picture they hold, with a button to remove it. Removing a row no longer leaves the wrong file name.
+- Web: you can go on typing right after **Insert block**, and the drawing keys still work after you click **Save**. In Templates, **←** brings back your search and filter.
+- Phone: closing the app while it saves a note someone shared with you no longer says that the note isn't shared any more.
+- Android: an open artifact follows a new text size when you come back to the app.
+- The summary after quiet hours leaves out questions of archived work.
+- Small repairs to how blocks line up with the text and how Templates looks.
+
+### Good to know
+
+- **Unpublish also switches off share links**, including links to copies. People who already have access keep it, and sent copies stay. **Undo** brings back exactly the links and pages it switched off. **Publish again** leaves them off: turn them on under **Share**.
+- An older app connected to an updated server switches off share links too, but its **Undo** brings back only the public pages.
+
+### For agents
+
+- Agents can post with a template again after one of its blocks got a new version.
+- An agent with **Can edit** can save a shared note that has a picture in a block.
+
+### If you run your own server
+
+- No database changes.
+- Sending copies, publishing, saving drawings and shared notes, sending answers and posts by agents ask the database less.
+- Give each server its own S3 bucket, even for a test restore. A server can delete files that another one still uses.
+
 ## v0.3.14
 
 ### What you notice

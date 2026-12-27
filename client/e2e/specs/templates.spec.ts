@@ -185,7 +185,7 @@ test("a sample is as high as what it shows, one under the other beside the sideb
 test("what opens on a template's page has the app's chevron, not the browser's triangle", async ({ page }) => {
   await open(page, "/templates/item/block/week-card", {});
   const parts = page.locator(".tpl summary");
-  await expect(parts).toHaveText(["For agents", "Change it with an agent"]);
+  await expect(parts).toHaveText(["For agents", "Ask an agent to change it"]);
   for (const part of await parts.all()) {
     // Only a list item has the browser's marker.
     await expect(part).toHaveCSS("display", "flex");

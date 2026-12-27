@@ -30,6 +30,9 @@ as you write, on the phone too. Readers see the picture even on a public page.
 On the web, **Edit drawing** under the picture opens the board, and **Done** saves the note as a new version.
 A drawing in a note can't hold pictures: make a separate drawing for those.
 
+If the connection drops when you choose **Done**, the drawing is kept on this device. The note and the library say
+so. Open the note and choose **Put it in** to add the drawing at the cursor.
+
 ## Two people
 
 Share a drawing like any artifact. Somebody with **Can edit** saves versions under their name. Two people do not
