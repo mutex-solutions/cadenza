@@ -654,3 +654,43 @@ it("forgets a save the server refused, and keeps one it may have stored, before 
   expect(during?.sent?.retry).toBe(during?.retry);
   expect(read().sent).toBeUndefined();
 });
+
+it("lets Done close a save that hangs, and an answer after it leaves newer strokes of the next opening alone", async () => {
+  const { words } = await import("../../../app/unsentStore.ts");
+  const { services } = await edit();
+  let answer = () => {};
+  const waits = new Promise<void>((go) => (answer = go));
+  const put = services.upload;
+  services.upload = async (...args) => waits.then(() => put(...args));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByText("Draw"));
+    fireEvent.click(screen.getByText("Save"));
+    expect(screen.getByText("Done").hasAttribute("disabled")).toBe(true);
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(screen.getByText("Still saving. Kept on this device")).toBeTruthy();
+    fireEvent.click(screen.getByText("Done"));
+    expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull();
+    const kept = JSON.parse(words.read("home", "drawing", "t1") ?? "{}") as object;
+    words.keep("home", "drawing", "t1", JSON.stringify({ ...kept, retry: "newer" }));
+    await act(async () => {
+      answer();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(words.read("home", "drawing", "t1")).toContain("newer");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("gives the keys back to the board after a click on Save, and leaves them to a keyboard's Save", async () => {
+  await edit();
+  const board = document.querySelector(".draw-board")!;
+  board.innerHTML += '<div class="excalidraw-container" tabindex="0"></div>';
+  const save = screen.getByText("Save");
+  save.focus();
+  fireEvent.click(save, { detail: 0 });
+  expect(document.activeElement).toBe(save);
+  fireEvent.click(save, { detail: 1 });
+  expect(document.activeElement?.className).toBe("excalidraw-container");
+});

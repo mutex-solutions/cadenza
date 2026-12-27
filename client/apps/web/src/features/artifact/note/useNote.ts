@@ -41,9 +41,9 @@ export interface Note {
   canRedo: boolean;
   task: NoteSelection["task"];
   reload: () => void;
-  /** Uploads pictures and puts them at the caret. */
   addBlock: (file: FileRef, label: string) => void;
-  addPictures: (files: File[]) => Promise<void>;
+  /** Uploads pictures and puts them at the caret, unless they are not wanted any more by then: that throws. */
+  addPictures: (files: File[], wanted?: () => boolean) => Promise<void>;
 }
 
 /** A name no other attached file has: "photo.png", then "photo-2.png". */
@@ -268,7 +268,7 @@ function useWaysOut(session: NoteSession | undefined): void {
 }
 
 /** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
-async function putPictures({ editor, session }: Live, picked: File[], upload: Services["upload"]): Promise<void> {
+async function putPictures({ editor, session }: Live, picked: File[], upload: Services["upload"], wanted = () => true): Promise<void> {
   const previews: FileRef[] = [];
   const refs: FileRef[] = [];
   if (picked.some(isDrawingFile)) {
@@ -282,6 +282,7 @@ async function putPictures({ editor, session }: Live, picked: File[], upload: Se
       }
     }
   } else refs.push(...(await upload(picked)));
+  if (!wanted()) throw new Error(S.drawing.lost);
   attach(refs, session, editor, undefined, previews);
 }
 
@@ -353,8 +354,8 @@ function useInserts(live: Live | undefined, upload: Services["upload"]) {
     if (live) attach([file], live.session, live.editor, label);
   };
   const addPictures = useCallback(
-    async (picked: File[]) => {
-      if (live && picked.length) await putPictures(live, picked, upload);
+    async (picked: File[], wanted?: () => boolean) => {
+      if (live && picked.length) await putPictures(live, picked, upload, wanted);
     },
     [live, upload],
   );

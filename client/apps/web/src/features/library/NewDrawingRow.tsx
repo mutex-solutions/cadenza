@@ -1,18 +1,21 @@
 /** New drawings this browser keeps because the server never got them: nothing else lists them, and the row opens them. */
 import { useContext, useEffect, useState } from "react";
-import { shortAgo } from "@cadenza/app-state";
+import { isGone, shortAgo } from "@cadenza/app-state";
+import type { Client } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
-import { PathBase } from "../../app/router.tsx";
+import { navigate, PathBase } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { words } from "../../app/unsentStore.ts";
-import { HOME, onUnsaved } from "../../app/unsentWords.ts";
+import { HOME } from "../../app/unsentWords.ts";
 import { openKeptDrawing } from "../artifact/drawing/keptRequests.ts";
+import { editPath, NEW_CANVAS_PATH } from "../artifact/paths.ts";
+import { noteOf, onKeptDrawings } from "../artifact/drawing/keptInNote.ts";
 import type { Draft } from "../artifact/drawing/unsavedDrawings.ts";
 
-/** The ones no artifact has yet: a new drawing, and copies made to edit. One for a note waits in the note. */
+/** The ones no artifact has yet: a new drawing, copies made to edit, and one for a note, which only the open note shows too. */
 function newDrawings(source: string) {
   return words.all(source, "drawing").flatMap(([name, text]) => {
-    if (name !== "new" && !name.startsWith("copy/")) return [];
+    if (name !== "new" && !name.startsWith("copy/") && !noteOf(name)) return [];
     try {
       const { title, changed } = JSON.parse(text) as Draft;
       return [{ name, title, changed }];
@@ -28,16 +31,25 @@ export function useNewDrawings() {
   const [drawings, setDrawings] = useState(() => newDrawings(at));
   useEffect(() => {
     const look = () => setDrawings(newDrawings(at));
-    const elsewhere = (e: StorageEvent) => (!e.key || e.key.includes("/drawing/")) && look();
     look();
-    const off = onUnsaved(look);
-    window.addEventListener("storage", elsewhere);
-    return () => {
-      off();
-      window.removeEventListener("storage", elsewhere);
-    };
+    return onKeptDrawings(look);
   }, [at]);
   return drawings;
+}
+
+/** Where the note is written that a drawing waits for, by the id it had then. Nothing when the server has no such note. */
+async function notePath(client: Client, id: string): Promise<string | undefined> {
+  const draft = `${NEW_CANVAS_PATH}/${encodeURIComponent(id)}`;
+  const isDraft = id.startsWith("d_");
+  try {
+    if (!isDraft) await client.call("thread-view", { params: { id } });
+    const canvas = isDraft ? (await client.call("draft", { params: { id } })).artifact_id : id;
+    return canvas ? editPath(canvas) : draft;
+  } catch (e) {
+    if (isGone(e)) return undefined;
+    // Not knowing it, the note's own page says what is wrong, and tries again.
+    return isDraft ? draft : editPath(id);
+  }
 }
 
 export function NewDrawingRow({
@@ -49,13 +61,20 @@ export function NewDrawingRow({
 }) {
   const app = useServices();
   const base = useContext(PathBase);
+  const note = noteOf(name);
+  const open = async () => {
+    const path = note && (await notePath(app.client, note));
+    if (path) navigate(base + path);
+    // Its note is gone, or never was: it becomes a drawing of its own.
+    else openKeptDrawing({ name, app, base });
+  };
   const shown = title.trim() || S.drawing.untitled;
   return (
     <li className="lrow">
-      <button type="button" className="row" aria-label={S.member.notSavedRow(shown)} onClick={() => openKeptDrawing({ name, app, base })}>
+      <button type="button" className="row" aria-label={S.member.notSavedRow(shown)} onClick={() => void open()}>
         <span className="rtx">
           <span className="ttl">{shown}</span>
-          <span className="what">{S.drawing.kept}</span>
+          <span className="what">{note ? S.drawing.keptInNote : S.drawing.kept}</span>
           {changed && (
             <span className="meta" aria-hidden="true">
               <span className="when">{shortAgo(changed, now)}</span>

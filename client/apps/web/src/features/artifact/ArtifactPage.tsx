@@ -37,6 +37,7 @@ import { MemberLine } from "./member/MemberLine.tsx";
 import Mentions from "./mentions/Mentions.tsx";
 import { AccessLines } from "./member/AccessLines.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
+import { KeptInNoteLine } from "./drawing/KeptInNoteLine.tsx";
 import { FilesOf, useMembership } from "./member/useMembership.ts";
 import { placeQuery } from "./post/pagesHost.ts";
 import { artifactPath, editPath } from "./paths.ts";
@@ -225,6 +226,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {view.origin && <OriginLine origin={view.origin} />}
         {member && <MemberLine member={member} onOpen={() => setDialog("members")} />}
         <ClosedNoteLine id={id} />
+        <KeptInNoteLine ids={[id, view.draft?.id]} />
         {!member && (
           <AccessLines
             readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}
