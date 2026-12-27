@@ -454,8 +454,7 @@ export class NoteHold {
     const { text, clashes } = mergeNote(this.isOwn(theirs) ? theirs : this.base, mine, theirs, true);
     this.id = d.id;
     this.revision = d.revision;
-    this.base = theirs;
-    this.savedOn = undefined;
+    this.goOnFrom(theirs);
     return { text, same: sameText(text, theirs), strip: clashes ? mergeStrip(undefined, 0) : undefined, unkept: true };
   }
 
@@ -477,12 +476,22 @@ export class NoteHold {
     return !this.id && version === this.baseVersion;
   }
 
+  /**
+   * The server's text is the base now. A save without an answer is in it, or is refused by its revision: a later text
+   * that says the same is somebody else's.
+   */
+  private goOnFrom(theirs: DraftText): void {
+    this.base = theirs;
+    this.savedOn = undefined;
+    this.unanswered = undefined;
+    this.unansweredFirst = undefined;
+  }
+
   /** Goes on from the server's text. A draft that is not live waits beside it. */
   private follow({ theirs, draft, version, old }: NoteNow): void {
     const live = draft?.live ? draft : undefined;
     if (this.member || (this.id && live?.id !== this.id)) this.newId = madeUpId(this.random);
-    this.base = theirs;
-    this.savedOn = undefined;
+    this.goOnFrom(theirs);
     this.waiting = old;
     this.id = live?.id;
     this.revision = live?.revision ?? 0;

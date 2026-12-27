@@ -322,6 +322,44 @@ describe("a note without a title", () => {
   });
 });
 
+describe("a title that is also the first line", () => {
+  it("stays when the owner deletes that line on another device", async () => {
+    const { server, hold } = world();
+    const elsewhere = hold();
+    await elsewhere.save(note("Plan\nmilk", "Plan"));
+    await elsewhere.keep();
+    const here = hold({ artifactId: "t_1" });
+    const { text } = await here.open();
+    expect(text).toEqual(note("Plan\nmilk", ""));
+    await elsewhere.save(note("milk", "Plan"));
+    await elsewhere.keep();
+    const out = await here.refresh(text);
+    expect(out.text).toEqual(note("milk", "Plan"));
+    await here.save({ ...out.text, body: "milk\neggs" });
+    expect([...server.drafts.values()][0]).toMatchObject({ title: "Plan", body: "milk\neggs" });
+  });
+});
+
+describe("a save without an answer", () => {
+  it("is no longer looked for once the editor went on from a newer text", async () => {
+    const { server, client, open } = world();
+    const h = await open("one");
+    // It never arrived, and meanwhile the other tab wrote.
+    const state = h.sending(note("one"));
+    const other = new NoteHold(client, { artifactId: "t_1" });
+    await other.open();
+    await other.save(note("one two"));
+    const here = NoteHold.from(client, state);
+    const { text } = await here.save(note("one"));
+    expect(text.body).toBe("one two");
+    await here.show({ text: () => note("one"), apply: () => Promise.resolve(true) });
+    // The other tab takes its word back: its text only looks like the save of before.
+    await other.save(note("one"));
+    expect((await here.refresh(text)).text.body).toBe("one");
+    expect(server.text("t_1")).toBe("one");
+  });
+});
+
 describe("hearing of a change", () => {
   it("learns the canvas of a new note the server kept by itself, and takes an agent's version of it", async () => {
     const { server, hold } = world();
