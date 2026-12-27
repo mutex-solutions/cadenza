@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { fileKind, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
-import { ApiError, uploadFiles, type UploadItem } from "@cadenza/app-transport";
+import { ApiError, uploadFiles, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef, Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -206,7 +206,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         try {
           await conn.client.call("artifact-access-set", { params: { id: out.artifact_id }, body: audience });
         } catch {
-          throw new Error("Uploaded, but who can read it was not applied. Try again.");
+          throw new PlainError("Uploaded, but who can read it was not applied. Try again.");
         }
       }
       if (asks) void placeAnswered(to, keep);

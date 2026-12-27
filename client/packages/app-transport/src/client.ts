@@ -1,3 +1,4 @@
+import { PlainError } from "./apiError.ts";
 import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
 import { ApiError, notSent, unanswered, unreachable } from "./apiError.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
@@ -269,7 +270,7 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     if (owner_id === was.owner && opts.csrf?.() === session) return;
     // This page is still the other person's.
     known = was;
-    throw new Error("Someone else signed in, so nothing else will be sent.");
+    throw new PlainError("Someone else signed in, so nothing else will be sent.");
   };
   const valueFor = async (name: EndpointName): Promise<string | undefined> => {
     if (opts.token || endpoints[name].method === "GET") return undefined;

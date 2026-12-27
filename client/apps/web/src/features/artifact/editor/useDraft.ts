@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   addsVersion,
@@ -42,7 +43,7 @@ async function saveOnce(ctx: SaveContext, force: boolean): Promise<void> {
   const { hold, latest, revision, savedRevision, alive } = ctx.editing;
   if (!force && revision.current <= savedRevision.current) return;
   // Sent now, it would land in the account of whoever signed in since.
-  if (!isHere(ctx.editing.owner)) throw new Error("Someone else is signed in now");
+  if (!isHere(ctx.editing.owner)) throw new PlainError("Someone else is signed in now");
   const rev = revision.current;
   const { owner, slot, shelve } = ctx.editing;
   if (alive.current && !hold.current.blocked) ctx.setStatus("saving");
@@ -357,8 +358,8 @@ function useDraftSaver({ sync, artifactId, editing, pending, settle, setStatus, 
   }, [pending, persist]);
   const onKept = useSaveAgain({ sync, again, flush, chain, publishingRef });
   const publish = useCallback(async () => {
-    if (!ready.current) throw new Error("Draft is not ready yet");
-    if (publishingRef.current) throw new Error("Draft is already publishing");
+    if (!ready.current) throw new PlainError("Draft is not ready yet");
+    if (publishingRef.current) throw new PlainError("Draft is already publishing");
     publishingRef.current = true;
     setPublishing(true);
     try {

@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 /**
  * Upload checks before sending: the secret file names the server refuses (internal/media/secretname.go, the same
  * rule, tested with the same names) and its size limits (internal/media). The server checks again.
@@ -83,7 +84,7 @@ function maxUploadBytes(type: string): number {
 /** A cancelled picker is quiet. A nonempty selection must include a Cadenza file. */
 export function cadenzaFile<T extends { name: string }>(files: readonly T[]): T | undefined {
   const file = files.find((f) => /\.cadenza$/i.test(f.name));
-  if (files.length && !file) throw new Error("Choose a .cadenza file.");
+  if (files.length && !file) throw new PlainError("Choose a .cadenza file.");
   return file;
 }
 

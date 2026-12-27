@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { aSession, anAccessRequest, fakeClient, fakeShell, renderInApp } from "../../test/artifact";
@@ -8,11 +9,11 @@ import { AccessCard } from "./AccessCard";
 function setup(opts: { fail?: boolean; failUndo?: boolean; withSession?: boolean; machine?: string } = {}) {
   const client = fakeClient({
     "access-request-undo": () => {
-      if (opts.failUndo) throw new Error("The request expired");
+      if (opts.failUndo) throw new PlainError("The request expired");
       return undefined;
     },
     "access-request-decide": () => {
-      if (opts.fail) throw new Error("Offline");
+      if (opts.fail) throw new PlainError("Offline");
       return {};
     },
   });

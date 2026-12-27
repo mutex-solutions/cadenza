@@ -1,4 +1,4 @@
-import { goneIsDone, type Client } from "@cadenza/app-transport";
+import { goneIsDone, type Client, PlainError } from "@cadenza/app-transport";
 
 const DEVICE_KEY = "cadenza.device";
 
@@ -75,11 +75,11 @@ export function forgetDeviceId(): void {
 export async function enablePush(client: Client, nav: Navigator = navigator): Promise<string> {
   const cfg = await client.call("push-config");
   if (!cfg.providers.includes("webpush") || !cfg.vapid_public_key) {
-    throw new Error("This server has browser notifications turned off.");
+    throw new PlainError("This server has browser notifications turned off.");
   }
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
-    throw new Error("Notifications are blocked. Allow them for this site in your browser settings, then try again.");
+    throw new PlainError("Notifications are blocked. Allow them for this site in your browser settings, then try again.");
   }
   const reg = await nav.serviceWorker.register("/sw.js");
   await nav.serviceWorker.ready;
@@ -97,7 +97,7 @@ export async function enablePush(client: Client, nav: Navigator = navigator): Pr
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   } catch {
     // A private window, or a browser whose push service is off, refuses in its own raw words.
-    throw new Error(
+    throw new PlainError(
       "This browser won't turn notifications on. They don't work in a private window. In a normal window, allow them for this site, then try again.",
     );
   }

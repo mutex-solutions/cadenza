@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
@@ -79,7 +80,7 @@ describe("NotificationPrefs", () => {
   });
 
   it("names our relay and still works when the server can't say who carries the titles", async () => {
-    const s = setup(DEFAULTS, () => Promise.reject(new Error("no answer")));
+    const s = setup(DEFAULTS, () => Promise.reject(new PlainError("no answer")));
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
     await fireEvent.press(await screen.findByRole("switch", { name: /^Private titles, .* pass through our relay/ }));
     await waitFor(() => expect(s.kept()).toMatchObject({ private_titles: false }));
@@ -136,7 +137,7 @@ describe("NotificationPrefs", () => {
   });
 
   it("says why when the settings can't load", async () => {
-    const s = setup(new Error("offline"));
+    const s = setup(new PlainError("offline"));
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
     expect(await screen.findByText(/Offline/)).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { useState } from "react";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { PublishRequest } from "@cadenza/app-transport/api";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { colorsFor } from "../../lib/palette";
@@ -91,7 +91,7 @@ describe("PublishCard", () => {
       version: () => ({ features: ["undo-deny"] }),
       "publish-request-decide": () => ({}),
       "publish-request-undo": () => {
-        if (gone) throw new Error("its CLI was removed");
+        if (gone) throw new PlainError("its CLI was removed");
       },
     });
     const shell = fakeShell();
@@ -237,7 +237,7 @@ describe("PublishCard", () => {
   it("denies, and shows an error when the answer fails", async () => {
     const client = fakeClient({
       "publish-request-decide": () => {
-        throw new Error("gone");
+        throw new PlainError("gone");
       },
     });
     const onDone = jest.fn();

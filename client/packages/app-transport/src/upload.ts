@@ -1,3 +1,4 @@
+import { PlainError } from "./apiError.ts";
 import type { FileRef, Upload } from "./api.gen.ts";
 import { ApiError, type Client } from "./client.ts";
 import { sha256 } from "./sha256.ts";
@@ -37,7 +38,7 @@ export async function blobBytes(blob: Blob): Promise<ArrayBuffer> {
   const url = await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(new Error("The file couldn't be read."));
+    r.onerror = () => reject(new PlainError("The file couldn't be read."));
     r.readAsDataURL(blob);
   });
   return base64Bytes(url.slice(url.indexOf(",") + 1)).buffer as ArrayBuffer;

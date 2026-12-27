@@ -10,7 +10,7 @@ import {
   type DraftText,
   type NoteHoldState,
 } from "@cadenza/app-state";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 
 /** What is kept in the browser for one editor. */
@@ -22,7 +22,7 @@ export interface KeptNote {
 }
 
 /** Why a save fails once the note is gone from the server. */
-export class DeletedElsewhere extends Error {
+export class DeletedElsewhere extends PlainError {
   override message = "This note was deleted somewhere else. What you write now becomes a new note.";
 }
 

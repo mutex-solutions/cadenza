@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { timeAgo, type JoinMode, type SyncCategory } from "@cadenza/app-state";
@@ -94,7 +95,7 @@ export function SettingsSyncSection() {
     run(async () => {
       // Checked again now: the source picked, or nothing.
       const target = Object.values(sources.conns).find((c) => c.signedIn && c.source.url === choice.through);
-      if (!target) throw new Error(`Sign in to ${pausedName || "the source"} again to delete its synced settings.`);
+      if (!target) throw new PlainError(`Sign in to ${pausedName || "the source"} again to delete its synced settings.`);
       await target.client.call("synced-settings-clear");
       sync.setChoice({ ...choice, on: false, joined: false });
       setConfirming(false);

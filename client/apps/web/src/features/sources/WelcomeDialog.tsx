@@ -3,6 +3,7 @@
  * On your own server (Local mode) Cadenza Hosted means publishing public links from it: Settings → Sharing connects the
  * two. Elsewhere it means reading your Hosted library here, which needs https.
  */
+import { PlainError } from "@cadenza/app-transport";
 import { HOSTED_LINK_HOST } from "@cadenza/app-state";
 import { Dialog, ErrorText, Icon } from "@cadenza/ui-web";
 import { useState } from "react";
@@ -87,7 +88,7 @@ export default function WelcomeDialog() {
           </button>
         )}
       </div>
-      {error && <ErrorText error={new Error(error)} />}
+      {error && <ErrorText error={new PlainError(error)} />}
       <div className="ob-foot">
         <button
           type="button"

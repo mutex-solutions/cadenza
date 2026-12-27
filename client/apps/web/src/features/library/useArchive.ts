@@ -1,3 +1,4 @@
+import { errorLine } from "@cadenza/app-transport";
 import { useCallback } from "react";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
@@ -13,7 +14,7 @@ export function useArchive(id: string): (on: boolean) => void {
       };
       set(on).then(
         () => toaster.show(on ? S.toast.archived : S.toast.restored, () => void set(!on).catch(() => undefined)),
-        (e: unknown) => toaster.show(e instanceof Error ? e.message : String(e)),
+        (e: unknown) => toaster.show(errorLine(e)),
       );
     },
     [client, library, toaster, id],

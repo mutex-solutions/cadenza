@@ -1,6 +1,6 @@
 // Connecting a phone or browser with a code: the new device shows a code and waits until a signed-in one approves or denies it.
 import type { DeviceRequestOutput, PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import { timeAgo } from "../format.ts";
 
 /** How often the new device asks whether it was approved. */
@@ -14,7 +14,7 @@ const MAX_OFFLINE_POLLS = 5;
 export type DeviceRefusal = "denied" | "expired" | "cancelled";
 
 /** Ends waitForApproval when the request can't succeed any more. */
-export class DeviceRefusedError extends Error {
+export class DeviceRefusedError extends PlainError {
   readonly reason: DeviceRefusal;
   constructor(reason: DeviceRefusal) {
     super(refusalText(reason));

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { FlatList, StyleSheet } from "react-native";
 import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
 import { fakeLibrary, libItem, shellWith, sourceLib, yourItem } from "../../test/library";
 import { fakeClient } from "../../test/source";
@@ -461,7 +461,7 @@ describe("LibraryScreen share requests", () => {
   });
 
   it("says when the requests didn't load", async () => {
-    await withRequests({ shared: new Error("can't reach home") });
+    await withRequests({ shared: new PlainError("can't reach home") });
     expect(await screen.findByText("Can't reach home.")).toBeTruthy();
   });
 
@@ -492,7 +492,7 @@ describe("LibraryScreen share requests", () => {
   });
 
   it("says a source is unreachable once, not again for its requests", async () => {
-    await withRequests({ shared: new Error("can't reach home") }, false);
+    await withRequests({ shared: new PlainError("can't reach home") }, false);
     expect(await screen.findByTestId("offline-line")).toBeTruthy();
     expect(screen.queryByText("Can't reach home.")).toBeNull();
   });
@@ -599,7 +599,7 @@ it("reads usage after reconnect if the library opened offline", async () => {
   let online = false;
   const { client } = fakeClient({
     usage: () => {
-      if (!online) throw new Error("offline");
+      if (!online) throw new PlainError("offline");
       return { artifacts: 5, max_artifacts: 5, bytes: 0, max_bytes: 0 };
     },
     shared: { items: [] },

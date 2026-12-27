@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -32,7 +33,7 @@ function setup(c: SentCopy, fail = false, words: CopyWords = WORDS) {
     "copy-send": () => ({}),
     "share-host-handle": () => ({ server: "w.dev", handle: "long.dinh" }),
     "copy-remove": () => {
-      if (fail) throw new Error("The source is unreachable");
+      if (fail) throw new PlainError("The source is unreachable");
       return {};
     },
   });

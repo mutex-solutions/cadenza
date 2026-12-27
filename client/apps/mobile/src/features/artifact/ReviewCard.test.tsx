@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { wordsKey } from "@cadenza/app-state";
 import type { QuestionView } from "@cadenza/app-transport/api";
@@ -13,7 +14,7 @@ import { ReviewCard } from "./ReviewCard";
 function setup(q: QuestionView, fail = false, latestPostId?: string) {
   const client = fakeClient({
     answer: () => {
-      if (fail) throw new Error("Already answered");
+      if (fail) throw new PlainError("Already answered");
       return { reply: "r9" };
     },
     "reply-take-back": () => ({}),

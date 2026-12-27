@@ -1,7 +1,7 @@
 // One open editor's hold on a canvas draft, on the web and the phone: where it starts, and saving, publishing and
 // discarding it while the same canvas may be open in another tab or on another device. Text this editor has not seen
 // is never replaced, published or discarded: the person chooses first.
-import type { ApiError, Client } from "@cadenza/app-transport";
+import { PlainError, type ApiError, type Client } from "@cadenza/app-transport";
 import type { Event, PublishOutput } from "@cadenza/app-transport/api";
 import { askServerHas } from "../serverFeatures.ts";
 import {
@@ -299,7 +299,7 @@ export class DraftHold {
     try {
       const saved = await this.current(id, signal);
       if (saved) this.meet(saved);
-      if (unasked && this.old) throw new Error("This server can't tell whether the draft was changed.");
+      if (unasked && this.old) throw new PlainError("This server can't tell whether the draft was changed.");
       await this.client.call("draft-discard", { params: { id }, query: { revision: this.revision }, ...(signal && { signal }) });
     } catch (e) {
       if (signal?.aborted) throw e;
@@ -405,7 +405,7 @@ export class DraftHold {
         signal: ctl.signal,
       });
     } catch (e) {
-      throw ctl.signal.aborted ? new Error(NO_ANSWER) : e;
+      throw ctl.signal.aborted ? new PlainError(NO_ANSWER) : e;
     } finally {
       this.publishing = false;
       clearTimeout(timer);

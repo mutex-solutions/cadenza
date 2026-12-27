@@ -1,3 +1,4 @@
+import { orSay, PlainError } from "@cadenza/app-transport";
 import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -30,7 +31,7 @@ export const photoDeps: PhotoDeps = {
     const res = await fetch(uri);
     // A file that isn't there answers 404 with an error text as its body: that is not the file.
     const blob = res.ok ? await res.blob() : undefined;
-    if (!blob?.size) throw new Error("That file couldn't be read, so it wasn't added. Try adding it again.");
+    if (!blob?.size) throw new PlainError("That file couldn't be read, so it wasn't added. Try adding it again.");
     return blob;
   },
   async measure(uri) {
@@ -44,10 +45,12 @@ const CAMERA_OFF = "Camera access is off. Turn it on in your phone's Settings to
 /** Opens the camera or the library. Empty when cancelled. */
 async function pick(source: "library" | "camera", what: ImagePicker.ImagePickerOptions): Promise<ImagePicker.ImagePickerAsset[]> {
   const camera = source === "camera";
-  if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new Error(CAMERA_OFF);
-  const opts = { quality: 1, allowsMultipleSelection: !camera, ...what };
-  const res = await (camera ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts));
-  return res.canceled ? [] : res.assets;
+  return orSay(camera ? "Couldn't open the camera. Try again." : "Couldn't open your photos. Try again.", async () => {
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new PlainError(CAMERA_OFF);
+    const opts = { quality: 1, allowsMultipleSelection: !camera, ...what };
+    const res = await (camera ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts));
+    return res.canceled ? [] : res.assets;
+  });
 }
 
 /** Lets the owner pick photos (or take one) and converts them to WebP (PNGs stay PNG when sharp says so). Empty when cancelled. */

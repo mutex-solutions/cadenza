@@ -1,4 +1,5 @@
 /** A new link is shown once. The list contains only its history. */
+import { PlainError } from "@cadenza/app-transport";
 import { useState } from "react";
 import type { InviteLink, InviteLinkOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Select, TextField, useAction } from "@cadenza/ui-web";
@@ -20,7 +21,7 @@ export function MemberLinks({ links, load, enabled, error }: MemberLinksProps) {
   const [ending, setEnding] = useState<string>();
   const make = useAction(async () => {
     const count = Number(people);
-    if (!Number.isSafeInteger(count)) throw new Error("Enter a smaller number of people.");
+    if (!Number.isSafeInteger(count)) throw new PlainError("Enter a smaller number of people.");
     setReceipt(await client.call("invite-link-create", { body: { people: count, days: Number(days) } }));
     load();
   });

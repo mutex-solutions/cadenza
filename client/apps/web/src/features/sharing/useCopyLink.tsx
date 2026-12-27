@@ -1,4 +1,5 @@
 /** A link to one frozen copy, separate from sending by name or sharing the original. */
+import { PlainError } from "@cadenza/app-transport";
 import { useRef, useState } from "react";
 import { endsAfter, type NameLine, type PageDays } from "@cadenza/app-state";
 import { newId } from "@cadenza/app-state/web";
@@ -43,7 +44,7 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
       if (!result) return;
       what.reload();
       link = result.out.link;
-      if (!link) throw new Error("The server didn't return a link.");
+      if (!link) throw new PlainError("The server didn't return a link.");
     }
     if (!current()) return;
     const ok = await copyText(link);

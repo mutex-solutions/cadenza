@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { S } from "@cadenza/strings";
 import type { DeviceRegistration, DeviceRegistrations } from "../../lib/pushRegistration";
@@ -107,7 +108,7 @@ describe("NotificationsSection", () => {
   it("keeps notifications on and shows the error when turning off fails, then retries", async () => {
     const { client } = fakeClient(answers([PHONE]));
     const ids = memDeviceIds("d1");
-    jest.mocked(disableNotifications).mockRejectedValueOnce(new Error("Offline"));
+    jest.mocked(disableNotifications).mockRejectedValueOnce(new PlainError("Offline"));
     await render(
       <InSourceWithDevices client={client} devices={ids}>
         <NotificationsSection title="Notifications" />
@@ -145,7 +146,7 @@ describe("NotificationsSection", () => {
     expect(await screen.findByText("Sent to at least one device. Check this phone for the alert.")).toBeTruthy();
     expect(call).toHaveBeenCalledWith("notification-test");
     call.mockImplementationOnce(async () => {
-      throw new Error("No push route");
+      throw new PlainError("No push route");
     });
     await fireEvent.press(screen.getByRole("button", { name: /^Send a test/ }));
     await waitFor(() => expect(screen.getByText("No push route.")).toBeTruthy());

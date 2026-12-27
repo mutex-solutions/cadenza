@@ -12,8 +12,23 @@ function withoutIds(message: string): string {
   );
 }
 
+/**
+ * An error in our own words, for the person to read: what couldn't be done, and what to do. Only these and the server's
+ * are shown as they are (errorLine); of any other error, the phone's or the browser's, people read a plain sentence.
+ */
+export class PlainError extends Error {}
+
+/** Does work of the phone or the browser; when that fails, the error says so in these words and keeps theirs as its cause. */
+export async function orSay<T>(words: string, work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    throw e instanceof PlainError ? e : new PlainError(words, { cause: e });
+  }
+}
+
 /** An error from the server ({error: {kind, message, fix}}) or from the network. */
-export class ApiError extends Error {
+export class ApiError extends PlainError {
   readonly kind: string;
   readonly fix: string | undefined;
   /** HTTP status; 0 when the server could not be reached, also when a proxy says so. */

@@ -63,7 +63,7 @@ describe("the phone's library", () => {
     await t.store.refresh();
     t.servers.home!.fail = new ApiError("internal", "Broken", 500);
     await t.store.showMore("home", "s:s1");
-    expect(t.store.getState().error).toBe("Broken");
+    expect(t.store.getState().error).toBe("Broken.");
     t.servers.home!.fail = undefined;
     await t.store.showMore("home", "s:s1");
     expect(t.store.getState().error).toBeNull();
@@ -235,7 +235,7 @@ describe("the phone's library", () => {
     expect(t.shown()).toEqual(["a3"]);
     await refused;
     expect(t.shown()).toEqual(["a1", "a3"]);
-    expect(t.store.getState().error).toBe("No");
+    expect(t.store.getState().error).toBe("No.");
   });
 
   it("under Needs you, drops what was deleted elsewhere", async () => {

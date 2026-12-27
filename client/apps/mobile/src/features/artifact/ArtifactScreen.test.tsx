@@ -4,7 +4,7 @@ import type { ReactElement } from "react";
 import { AppState, BackHandler, StyleSheet } from "react-native";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { RecentStore } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import {
   aQuestion,
@@ -170,7 +170,7 @@ describe("ArtifactScreen", () => {
   });
   it("shows an error when opening fails", async () => {
     const s = setup(undefined, []);
-    s.sync.openThread.mockRejectedValueOnce(new Error("Not found"));
+    s.sync.openThread.mockRejectedValueOnce(new PlainError("Not found"));
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(await screen.findByText("Not found.")).toBeTruthy();
   });

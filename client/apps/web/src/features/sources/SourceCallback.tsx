@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { navigate } from "../../app/router.tsx";
@@ -41,7 +42,7 @@ export default function SourceCallback() {
       });
     once.current.then(
       (to) => active && navigate(to, { replace: true }),
-      () => active && setError(new Error("Try signing in to the server again from Settings → Sources.")),
+      () => active && setError(new PlainError("Try signing in to the server again from Settings → Sources.")),
     );
     return () => {
       active = false;

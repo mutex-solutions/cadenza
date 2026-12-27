@@ -1,5 +1,6 @@
 // The comment button at each part of an artifact on the phone: what the page is told, and the sheet a tap opens.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import type { ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import type { HostComments } from "../../lib/hostComments";
@@ -195,7 +196,7 @@ describe("a comment that was not sent", () => {
   afterEach(() => unsent.forget("src1"));
 
   it("is said on the artifact once its sheet is closed, and opens with its words and its spot", async () => {
-    const { client } = await openArtifact(work(), { "add-reply": () => Promise.reject(new Error("no connection")) });
+    const { client } = await openArtifact(work(), { "add-reply": () => Promise.reject(new PlainError("no connection")) });
     await pageSays({ type: "ready" });
     expect(screen.queryByTestId("comments-not-sent")).toBeNull();
     await pageSays({ type: "spot", postId: "p1", spot });

@@ -1,10 +1,10 @@
 // A client that stops asking once its person signed out: a save tries again by itself, and the next try would go out as
 // whoever is signed in by then.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 
 /** still: whether the person the words are of is signed in all the same. Asked just before every request, and when one fails. */
 export function whileSignedIn(client: Client, still: () => boolean): Client {
-  const over = () => new Error("You signed out, so nothing else will be sent.");
+  const over = () => new PlainError("You signed out, so nothing else will be sent.");
   const call: Client["call"] = async (...args) => {
     if (!still()) throw over();
     try {

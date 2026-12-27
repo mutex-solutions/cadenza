@@ -11,7 +11,7 @@ import {
   type Once,
   type PostPart,
 } from "@cadenza/app-state";
-import { errorLine } from "@cadenza/app-transport";
+import { errorLine, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { Attachments } from "./attach/Attachments.tsx";
@@ -107,7 +107,7 @@ export function WriteDialog({
     if (last.send_id) tried.current = last;
     const { files: kept, artifacts: also } = answers.read(keepAs);
     const more = before ? (before.artifacts ? { artifacts: before.artifacts } : {}) : artifactsBody({ artifacts: also });
-    if (!artifacts && also) throw new Error(attachArtifactWords.notTogether);
+    if (!artifacts && also) throw new PlainError(attachArtifactWords.notTogether);
     const words = { text, part: part?.key, files: kept, artifacts: also, ...tried.current };
     // Words typed while a file still went up are not the ones being sent, and stay.
     const keep = sameWords(answers.read(keepAs), words) ? answers.whileSending(keepAs, words) : () => undefined;

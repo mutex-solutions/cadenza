@@ -1,6 +1,7 @@
 // The notes this phone keeps as files: one file per note, per place. A note is written here before it is sent, so
 // what was typed without a connection, or just before the app was closed, is still there. A note that lives on this
 // phone only is kept nowhere else. No call here reaches a server.
+import { PlainError } from "@cadenza/app-transport";
 import type { DraftText } from "@cadenza/app-state";
 
 /** The place of notes that live on this phone only. A source's notes are kept under the source's id. */
@@ -167,8 +168,8 @@ export class NoteStore {
 
   /** What compares a file first calls this and `drop` with nothing waited for between: another write could come there. */
   private async keep(all: Map<string, NoteRecord>, record: NoteRecord): Promise<void> {
-    if (!NAME.test(record.key)) throw new Error("Not a note's name");
-    if (this.withheld.has(record.key)) throw new Error(CANT_READ);
+    if (!NAME.test(record.key)) throw new Error("not a note's name");
+    if (this.withheld.has(record.key)) throw new PlainError(CANT_READ);
     const at = this.cleared;
     all.set(record.key, record);
     this.changed();
@@ -254,7 +255,7 @@ export class NoteStore {
   }
 
   private async drop(all: Map<string, NoteRecord>, key: string): Promise<void> {
-    if (this.withheld.has(key)) throw new Error(CANT_READ);
+    if (this.withheld.has(key)) throw new PlainError(CANT_READ);
     if (all.delete(key)) this.changed();
     await this.toDisk(key, () => this.disk.remove(fileOf(key)));
   }

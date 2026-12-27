@@ -14,7 +14,7 @@ import {
   type DraftText,
   type InFront,
 } from "@cadenza/app-state";
-import { ApiError, type SyncEngine } from "@cadenza/app-transport";
+import { ApiError, type SyncEngine, PlainError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
@@ -200,7 +200,7 @@ function useSaving(hold: DraftHold, place: Place) {
     const next = chain.current.then(async () => {
       if (!loaded.current || discarding.current) return;
       // Sent now, it would land in the account of whoever signed in since.
-      if (!unsavedCanvases.isHere(owner)) throw new Error("Someone else is signed in now");
+      if (!unsavedCanvases.isHere(owner)) throw new PlainError("Someone else is signed in now");
       const text = await hold.saveEditor(latest, setContent);
       if (latest.current === text) {
         dirty.current = false;

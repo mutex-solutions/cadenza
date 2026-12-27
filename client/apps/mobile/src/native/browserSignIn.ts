@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
@@ -30,7 +31,7 @@ export async function signInInBrowser(origin: string): Promise<SourceToken | nul
   const result = await WebBrowser.openAuthSessionAsync(signInUrl(origin, pkce, back), back, { preferEphemeralSession: false });
   if (result.type !== "success") return null;
   const answer = readSignInReturn(result.url, pkce.state);
-  if (!answer.ok) throw new Error(answer.error);
+  if (!answer.ok) throw new PlainError(answer.error);
   const tokens = await exchangeCode((input, init) => globalThis.fetch(input, init), origin, answer.code, pkce.verifier, deviceName());
   return { kind: "app", ...tokens };
 }

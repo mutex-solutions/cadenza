@@ -1,5 +1,5 @@
 // The files chosen since the app started: the server gives an uploaded file out only once it is saved in something.
-import { ApiError, type UploadItem } from "@cadenza/app-transport";
+import { ApiError, type UploadItem, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 const chosen = new Map<string, Pick<UploadItem, "data" | "type">>();
@@ -18,7 +18,7 @@ const dataUrl = ({ data, type }: Pick<UploadItem, "data" | "type">) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result).replace(/^[^,]*/, `data:${type};base64`));
-    r.onerror = () => reject(new Error("The file couldn't be read."));
+    r.onerror = () => reject(new PlainError("The file couldn't be read."));
     r.readAsDataURL(data);
   });
 

@@ -1,4 +1,5 @@
 // What an editor's hold on a note gives, and what it asks to have stored on the device to go on from later.
+import { PlainError } from "@cadenza/app-transport";
 import type { DraftText } from "./draftTexts.ts";
 import type { NoteOwner } from "./memberNote.ts";
 import type { NoteStrip } from "./noteWords.ts";
@@ -61,7 +62,7 @@ export interface NoteSaved {
 }
 
 /** An older app's private draft is on the note: the person chooses before anything is saved (old). */
-export class NoteWaits extends Error {
+export class NoteWaits extends PlainError {
   /** text is mine with the note's latest version brought in: the editor shows it while the choice is open. */
   constructor(
     readonly text?: DraftText,

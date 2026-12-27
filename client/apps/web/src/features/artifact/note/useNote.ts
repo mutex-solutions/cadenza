@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { S } from "@cadenza/strings";
 import { drawingPicture, isDrawingFile, retryDelay, type NoteOwner } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, PictureSource, VimMode } from "@cadenza/note-editor";
 import { draftsChanged } from "../../../app/drafts.ts";
@@ -282,7 +282,7 @@ async function putPictures({ editor, session }: Live, picked: File[], upload: Se
       }
     }
   } else refs.push(...(await upload(picked)));
-  if (!wanted()) throw new Error(S.drawing.lost);
+  if (!wanted()) throw new PlainError(S.drawing.lost);
   attach(refs, session, editor, undefined, previews);
 }
 

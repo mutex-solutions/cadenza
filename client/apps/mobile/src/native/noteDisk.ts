@@ -1,6 +1,7 @@
 // The folders of note files on the phone (lib/notes/store.ts). They live in the app's documents folder, which the
 // system never clears by itself: text that was not sent yet, and notes that live on this phone only, must stay.
 import { Directory, File, Paths } from "expo-file-system";
+import { orSay } from "@cadenza/app-transport";
 import type { NoteDisk } from "../lib/notes/store";
 
 const PART = ".part";
@@ -29,14 +30,16 @@ export function noteDisk(place: string): NoteDisk {
       return f.exists ? f.text() : undefined;
     },
     async write(name, text) {
-      if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
-      finish(name);
-      const part = file(name + PART);
-      if (part.exists) part.delete();
-      await part.write(text);
-      const dest = file(name);
-      if (dest.exists) dest.delete();
-      part.rename(name);
+      await orSay("Couldn't save on this phone. Free up some space and try again.", async () => {
+        if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+        finish(name);
+        const part = file(name + PART);
+        if (part.exists) part.delete();
+        await part.write(text);
+        const dest = file(name);
+        if (dest.exists) dest.delete();
+        part.rename(name);
+      });
     },
     async remove(name) {
       const f = file(name);

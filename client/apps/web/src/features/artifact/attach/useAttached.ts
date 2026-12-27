@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useCallback, useMemo, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent } from "react";
 import { Attaching, type AttachedFile, type AttachPlace, type PickedFile } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
@@ -14,7 +15,7 @@ export function attachingOf({ client, upload }: Services): Attaching<File> {
   const all = new Attaching<File>({
     async send(file, _, how) {
       const [ref] = await upload([file], how);
-      if (!ref) throw new Error(`${file.name} didn't upload.`);
+      if (!ref) throw new PlainError(`${file.name} didn't upload.`);
       return ref;
     },
   });

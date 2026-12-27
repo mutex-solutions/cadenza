@@ -1,7 +1,7 @@
 // What this phone remembers about notes. Settings sync carries how new ones start and the notice seen, nothing else.
 import { useEffect, useState } from "react";
 import { askServerHas, serverHas } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { STORE_KEYS, notesFeatureKey } from "../lib/storeKeys";
 import { secureStore } from "./secureStore";
 
@@ -41,7 +41,7 @@ export async function sourceHasNotes(sourceId: string, client: Pick<Client, "cal
 }
 
 /** The source runs a version that would take a note for a draft and publish it: it is sent none. */
-export class TooOldForNotes extends Error {
+export class TooOldForNotes extends PlainError {
   constructor(sourceName: string) {
     super(`${sourceName} runs a version older than 0.3.7, which doesn't support notes.`);
     this.name = "TooOldForNotes";

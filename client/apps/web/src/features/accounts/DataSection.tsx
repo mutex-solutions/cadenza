@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useState, type ChangeEvent, type ReactNode } from "react";
 import { importExport, importSummary } from "@cadenza/app-state/web";
 import type { ImportOutput } from "@cadenza/app-transport/api";
@@ -35,7 +36,7 @@ export function DataSection({
   const send = upload ?? ((file: File, to: string) => importExport(client, file, to));
   const importFile = async (p: Picked) => {
     if (p.account !== account) {
-      throw new Error("You're signed in to another account now. Choose the file again to import into this one.");
+      throw new PlainError("You're signed in to another account now. Choose the file again to import into this one.");
     }
     setResult("");
     setResult(importSummary(await send(p.file, p.account)));

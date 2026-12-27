@@ -18,7 +18,7 @@ import {
   setNotificationHandler,
 } from "expo-notifications";
 import { relayNotification, type PhoneOS } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import {
   disablePushRegistration,
   enablePushNotifications,
@@ -53,7 +53,8 @@ async function askPermission(): Promise<void> {
   }
   let perm = await getPermissionsAsync();
   if (!perm.granted) perm = await requestPermissionsAsync();
-  if (!perm.granted) throw new Error(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
+  if (!perm.granted)
+    throw new PlainError(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
 }
 
 async function hasPermission(): Promise<boolean> {
@@ -82,7 +83,7 @@ function deps(client: Client, devices: DeviceRegistrations): PushRegistrationDep
 
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export async function enableNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
-  if (DEV_APP) throw new Error(S.notifications.devApp);
+  if (DEV_APP) throw new PlainError(S.notifications.devApp);
   await enablePushNotifications(deps(client, devices));
 }
 

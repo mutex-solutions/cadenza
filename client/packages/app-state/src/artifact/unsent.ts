@@ -1,5 +1,6 @@
 // What a person wrote on an artifact and hasn't sent: which version and question the words belong to, sending them,
 // and which of them can't be sent any more. Each app keeps the words its own way.
+import { PlainError } from "@cadenza/app-transport";
 import type { PostView, QuestionView, ReplyView, Spot, ThreadView } from "@cadenza/app-transport/api";
 import { keptArtifacts } from "./attachArtifacts.ts";
 import { fileIds, hasFilesOf, keptFiles } from "./keptFiles.ts";
@@ -87,7 +88,7 @@ export function lastTry({ send_id, body }: Words): Words {
 }
 
 /** The comment arrived and was taken back since: pressing Send again is to send a new one. */
-export class TakenBackError extends Error {
+export class TakenBackError extends PlainError {
   constructor() {
     super(answerWords.takenBack);
   }

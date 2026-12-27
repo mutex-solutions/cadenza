@@ -1,6 +1,7 @@
 // What someone is writing on an artifact while it changes under them: it stays with the version and question they started
 // it on, and is still there when it can't be sent.
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import type { ThreadView } from "@cadenza/app-transport/api";
@@ -60,7 +61,7 @@ describe("a correction half written", () => {
     ],
   };
   it("keeps an edited correction that now repeats the current answer", async () => {
-    await open(corrected, undefined, () => Promise.reject(new Error("connection reset")));
+    await open(corrected, undefined, () => Promise.reject(new PlainError("connection reset")));
     await fireEvent.press(screen.getByRole("button", { name: "Answer again" }));
     await fireEvent.changeText(screen.getByTestId("answer-text"), "Tuesday");
     await fireEvent.press(screen.getByTestId("answer-send"));
@@ -162,7 +163,7 @@ describe("an answer half written", () => {
         questions: [aQuestion({ post_id: "p1", status: "answered" })],
         replies: [aReply({ kind: "answer", question: "q1", choice: "Red", text: "" })],
       });
-      throw new Error("connection reset");
+      throw new PlainError("connection reset");
     });
     await fireEvent.press(screen.getByRole("radio", { name: "1. Red" }));
     await fireEvent.press(screen.getByTestId("send-answer"));
@@ -211,7 +212,7 @@ it("a send that fails after the person signed out brings none of the words back"
   await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }), undefined, () => {
     written.push(unsent.read("src1", wordsKey.answer("q1")).note);
     unsent.forget("src1");
-    throw new Error("connection reset");
+    throw new PlainError("connection reset");
   });
   await fireEvent.press(screen.getByTestId("ask-note"));
   await fireEvent.changeText(screen.getByTestId("answer-text"), "Ana's note");
@@ -227,7 +228,7 @@ describe("words changed while they are being sent", () => {
   ])("stay when the send of the ones before %s", async (_name, fails) => {
     await open(aView({ questions: [aQuestion({ post_id: "p1", choices: undefined })] }), undefined, () => {
       screen.getByTestId("answer-text").props.onChangeText("next");
-      if (fails) throw new Error("connection reset");
+      if (fails) throw new PlainError("connection reset");
       return { reply: "r9" };
     });
     await fireEvent.press(screen.getByTestId("ask-note"));
