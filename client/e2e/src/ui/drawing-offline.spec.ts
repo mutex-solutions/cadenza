@@ -15,11 +15,11 @@ const api = ({ url, token }: World) => createClient({ baseUrl: url, token: () =>
 async function signIn(page: Page, { url, token }: World) {
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.goto(url);
-  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
 }
 
 async function newDrawing(page: Page) {
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: "New drawing" }).click();
 }
 

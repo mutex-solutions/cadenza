@@ -17,7 +17,7 @@ describe("Add menu", () => {
   it("always offers file upload, and the camera on a touch screen", async () => {
     pointer(true);
     render(<AddMenu />);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
     expect(await screen.findByRole("menuitem", { name: /Upload files/ })).toBeTruthy();
     const click = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
     fireEvent.click(screen.getByRole("menuitem", { name: /Take a photo or video/ }));
@@ -28,7 +28,7 @@ describe("Add menu", () => {
 
   it("has the focus again after a dialog opened from it closes", async () => {
     renderWith(<AddMenu />, makeServices({}).services);
-    const button = screen.getByRole("button", { name: "Add a canvas or files" });
+    const button = screen.getByRole("button", { name: "Add a note or files" });
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole("menuitem", { name: /Open a link/ }));
     const link = await screen.findByRole("textbox", { name: "Link" });
@@ -38,16 +38,16 @@ describe("Add menu", () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it("is the sheet from the bottom that ⋯ is at phone width, outside the button's place, and n still picks New canvas", async () => {
+  it("is the sheet from the bottom that ⋯ is at phone width, outside the button's place, and n still picks New note", async () => {
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("max-width: 40rem"),
       addEventListener() {},
       removeEventListener() {},
     }));
     render(<AddMenu />);
-    const button = screen.getByRole("button", { name: "Add a canvas or files" });
+    const button = screen.getByRole("button", { name: "Add a note or files" });
     fireEvent.click(button);
-    const menu = await screen.findByRole("menu", { name: "Add a canvas or files" });
+    const menu = await screen.findByRole("menu", { name: "Add a note or files" });
     expect([menu.className, menu.parentElement]).toEqual(["menu", document.body]);
     fireEvent.keyDown(menu, { key: "n" });
     expect(location.pathname).toBe("/new");
@@ -57,7 +57,7 @@ describe("Add menu", () => {
   it("leaves the camera out with a mouse", async () => {
     pointer(false);
     render(<AddMenu />);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
     expect(await screen.findByRole("menuitem", { name: /Upload files/ })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: /Take a photo/ })).toBeNull();
   });
@@ -66,7 +66,7 @@ describe("Add menu", () => {
 it("offers Drawing only when this server accepts it", async () => {
   const app = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }) });
   renderWith(<AddMenu />, app.services);
-  fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
   await screen.findByText("Upload files");
   expect(screen.queryByRole("menuitem", { name: /drawing/i })).toBeTruthy();
 });

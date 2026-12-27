@@ -9,7 +9,7 @@ const scene = { type: "excalidraw", elements: [{ type: "rectangle", id: "r1", x:
 
 async function add(page: Page, item: "New drawing" | "Upload files") {
   await page.goto("/");
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: item }).click();
 }
 

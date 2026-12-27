@@ -22,7 +22,7 @@ export function MachineDialog({ machine: m, store, state, say, onClose }: Props)
   const sessions = sessionsOn(m.id, state.sessions);
   const remove = useAction(async () => {
     await store.removeMachine(m.id);
-    say(`Removed ${m.name}. Its agents lost access to everything you shared`);
+    say(`Removed ${m.name}. Its agents lost all access`);
     onClose();
   });
   return (
@@ -48,7 +48,9 @@ export function MachineDialog({ machine: m, store, state, say, onClose }: Props)
       <MuteMachine machine={m} mute={muteFor("machine", m.id, state.mutes)} store={store} say={say} />
       {confirming ? (
         <div className="set-confirm" role="group" aria-label={`Remove ${m.name}`}>
-          <p>Remove {m.name}? Its keys stop working at once and its open requests close. What it showed stays.</p>
+          <p>
+            Remove {m.name}? Its keys stop working right away and its open requests close. What its agents posted stays in your library.
+          </p>
           <button className="btn sm" type="button" onClick={() => setConfirming(false)}>
             Cancel
           </button>

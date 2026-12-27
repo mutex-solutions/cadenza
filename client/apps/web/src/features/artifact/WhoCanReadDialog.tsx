@@ -11,8 +11,8 @@ import { Radio } from "./ui/Radio.tsx";
 const RULES: { rule: Rule; label: (level: number) => string; sub: string }[] = [
   {
     rule: "follow",
-    label: (l) => `Follow the level: ${LEVEL_NAMES[l] ?? "Same computer"}`,
-    sub: "Default. Changes when you change Settings → Access",
+    label: (l) => `Follow my access level: ${LEVEL_NAMES[l] ?? "Same computer"}`,
+    sub: "Default. Follows Settings → Agent access",
   },
   { rule: "owner", label: () => "Only you", sub: "No agent reads it unless you allow it below" },
   { rule: "machine", label: () => "Agents on one CLI", sub: "Every session on the CLI you pick" },
@@ -54,8 +54,8 @@ export function WhoCanReadDialog({
         </p>
       )}
       <p className="cz-hint">
-        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Access). Anything else
-        needs your OK.
+        Agents see what exists. Without asking they read: <b>{LEVEL_NAMES[level] ?? "Same computer"}</b> (Settings → Agent access). Anything
+        else needs your OK.
       </p>
       <AlsoLinks about="artifact" className="cz-hint" />
       <div className="cz-radios" role="radiogroup" aria-label="Agent access">
@@ -92,14 +92,14 @@ export function WhoCanReadDialog({
       <GrantList access={access} level={level} names={names} artifact={artifact} onChanged={onChanged} />
       <div className="cz-switch-row">
         <span>
-          Hidden from agents' list
+          Hide from agents
           <small>{access.hidden ? "Agents that can't read it don't know it exists." : "Agents see its name and ask to open it."}</small>
         </span>
         <button
           type="button"
           role="switch"
           aria-checked={access.hidden}
-          aria-label="Hidden from agents' list"
+          aria-label="Hide from agents"
           className="cz-switch"
           disabled={set.busy}
           onClick={() => void set.run({ hidden: !access.hidden })}

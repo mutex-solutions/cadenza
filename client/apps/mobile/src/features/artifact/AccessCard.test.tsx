@@ -82,7 +82,7 @@ describe("AccessCard", () => {
       params: { id: "ar1" },
       body: { decision: "deny-mute-machine" },
     });
-    expect(s.shell.toast).toHaveBeenCalledWith("Not allowed, machine muted", undefined);
+    expect(s.shell.toast).toHaveBeenCalledWith("Not allowed, CLI muted", undefined);
   });
   it("a double tap on Don't allow and mute mutes nothing yet", async () => {
     const s = setup();

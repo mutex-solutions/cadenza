@@ -118,7 +118,7 @@ describe("the command bar", () => {
     const bar = open();
     fireEvent.click(within(bar).getByRole("option", { name: /^Star or unstar/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(await screen.findByText("Nothing here takes that.")).toBeTruthy();
+    expect(await screen.findByText("That command doesn't work on this screen.")).toBeTruthy();
   });
 
   it("with single-key shortcuts off, opens with ctrl ; and shows only the keys that still work", () => {

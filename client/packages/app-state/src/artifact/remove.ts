@@ -3,11 +3,11 @@ import { errorLine, type Client } from "@cadenza/app-transport";
 
 export const DELETE_TEXT = {
   message:
-    "It leaves your library, agents can't read it any more, and it's removed for good after 7 days. " +
+    "It's removed from your library and agents can no longer read it. After 7 days it's deleted for good. " +
     "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them here or later in Settings → Sharing.",
   /** For a server that can't remove the copies with the artifact. */
   messageOnly:
-    "It leaves your library, agents can't read it any more, and it's removed for good after 7 days. " +
+    "It's removed from your library and agents can no longer read it. After 7 days it's deleted for good. " +
     "What agents already downloaded stays on their computers. Copies you published or sent stay too, unless you remove them in Settings → Sharing.",
   copies: "Also remove the copies",
   copiesHint: "If one can't be removed, the artifact isn't deleted.",

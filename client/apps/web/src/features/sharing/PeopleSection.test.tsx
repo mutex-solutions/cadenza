@@ -12,7 +12,7 @@ describe("PeopleSection", () => {
       "POST /api/v1/people": () => ({ body: { ...people, handle: "new.name" } }),
     });
     renderWith(<PeopleSection />, services);
-    const input = await screen.findByLabelText(/Your handle/);
+    const input = await screen.findByLabelText(/Your @name/);
     expect(screen.queryByText("Mentions by agents")).toBeNull();
     input.focus();
     fireEvent.change(input, { target: { value: "Bad Handle!" } });
@@ -22,7 +22,7 @@ describe("PeopleSection", () => {
     input.focus();
     fireEvent.change(input, { target: { value: "new.name" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(await screen.findByText("Handle saved")).toBeTruthy();
+    expect(await screen.findByText("@name saved")).toBeTruthy();
     expect(f.of("POST", "/api/v1/people")).toHaveLength(1);
   });
 
@@ -30,7 +30,7 @@ describe("PeopleSection", () => {
     const people = { handle: "", who_can_send: "approve", contacts: [], blocked: [], sent_to: [] };
     const { services, f } = makeServices({ "GET /api/v1/people": () => ({ body: people }) });
     renderWith(<PeopleSection />, services);
-    const input = await screen.findByLabelText(/Your name here\. People send to you as @handle\./);
+    const input = await screen.findByLabelText(/Your name here\. People send to you as @name\./);
     expect(screen.getByText("To send an artifact to someone, open it and choose Share → Send a copy.")).toBeTruthy();
     input.focus();
     fireEvent.change(input, { target: { value: "mai@example.com" } });

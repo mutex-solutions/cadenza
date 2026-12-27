@@ -182,7 +182,7 @@ function takenBack(doc: Document): void {
   const h1 = doc.createElement("h1");
   h1.textContent = "This was taken back";
   const p = doc.createElement("p");
-  p.textContent = "Whoever shared it with you took it back. Nothing of it stays here.";
+  p.textContent = "The person who shared this took it back. It's no longer available here.";
   doc.querySelector("main")?.append(h1, p);
   doc.title = "Taken back · Cadenza";
 }

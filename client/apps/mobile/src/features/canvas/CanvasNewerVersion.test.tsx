@@ -169,7 +169,7 @@ describe("CanvasScreen", () => {
       await fireEvent.press(screen.getByText("Keep both"));
       await waitFor(() => expect(state.draft).toMatchObject({ id: "d2", artifact_id: undefined, body: "phone" }));
       expect(shell.toast).toHaveBeenCalledWith("Your text is a new draft. The other one is unchanged.");
-      expect(screen.getByRole("header", { name: "New canvas" })).toBeTruthy();
+      expect(screen.getByRole("header", { name: "New note" })).toBeTruthy();
       expect(versions).toEqual(["v1", "codex"]);
     });
 

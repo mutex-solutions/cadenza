@@ -14,7 +14,7 @@ export function attachingOf({ client, upload }: Services): Attaching<File> {
   const all = new Attaching<File>({
     async send(file, _, how) {
       const [ref] = await upload([file], how);
-      if (!ref) throw new Error(`${file.name} didn't go up.`);
+      if (!ref) throw new Error(`${file.name} didn't upload.`);
       return ref;
     },
   });

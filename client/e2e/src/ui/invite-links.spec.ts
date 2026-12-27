@@ -7,7 +7,7 @@ test("the one-time invite link keeps Copy inside its card", async ({ page, world
   await page.context().addCookies([{ name: sessionCookie, value: world.token, url: world.url }]);
   await page.goto(`${world.url}/admin/invites`);
   const section = page.getByRole("region", { name: "Invite by link" });
-  const make = section.getByRole("button", { name: "Make invite link" });
+  const make = section.getByRole("button", { name: "Create invite link" });
   await page.setViewportSize({ width: 768, height: 850 });
   const people = section.getByLabel("People");
   await people.fill("12");

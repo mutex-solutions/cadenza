@@ -45,7 +45,7 @@ test("allows adjacent text, clipped labels, authored lists, hidden backgrounds a
       <span class="acts"><button>Only this session</button></span>
       <div style="display:grid"><label for="c">Name</label><input id="c" class="field"></div>
       <label><input type="checkbox"> I agree</label>
-      <div class="set-cell" style="display:flex;gap:12px"><label for="d">Your handle</label><input id="d" class="field"></div>
+      <div class="set-cell" style="display:flex;gap:12px"><label for="d">Your @name</label><input id="d" class="field"></div>
     </div>`);
   expect(await problems(page)).toEqual([]);
 });

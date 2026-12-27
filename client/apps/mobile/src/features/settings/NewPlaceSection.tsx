@@ -31,7 +31,7 @@ export function NewPlaceSection() {
   return (
     <>
       <SectionLabel>New notes and uploads</SectionLabel>
-      <Note>Where new canvases, uploads and what you share into Cadenza go. Only for this phone: settings sync leaves it out.</Note>
+      <Note>Where new notes, uploads and things you share to Cadenza are saved. Only for this phone: it doesn't sync.</Note>
       <CellGroup>
         <SheetItem kind="radio" label="Ask every time" checked={!chosen} onPress={() => choose("")} testID="new-place-ask" />
         {shown.map((s) => (

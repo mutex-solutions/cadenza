@@ -156,8 +156,8 @@ describe("NoteScreen", () => {
       await later(1000);
       await tap(screen.getByText("Delete"));
       await later(1000);
-      expect(screen.getByText(/only your unsent words/i)).toBeTruthy();
-      expect(screen.getByRole("header", { name: "Delete my words?" })).toBeTruthy();
+      expect(screen.getByText(/only your unsent text/i)).toBeTruthy();
+      expect(screen.getByRole("header", { name: "Delete my text?" })).toBeTruthy();
     });
 
     it("requires Save after leaving and reopening a refused note", async () => {
@@ -292,7 +292,7 @@ describe("NoteScreen", () => {
       const waiting = await screen.findByTestId("note-error");
       expect(waiting).toHaveStyle({ color: colorsFor("light", null).colors.muted });
       expect(waiting.parent).toHaveStyle({ maxWidth: 720, alignSelf: "center", paddingHorizontal: 16 });
-      expect(waiting).toHaveTextContent("Long is writing now. Your words will go out automatically.");
+      expect(waiting).toHaveTextContent("Long is editing now. Your changes will be sent automatically.");
       expect(status()).toBe("Saved on this phone");
       expect(screen.getByText(/automatically/)).toBeTruthy();
       s.server.state.ownerWrites = false;
@@ -307,7 +307,7 @@ describe("NoteScreen", () => {
       await type("one\ntwo\nmy words");
       s.says.closed = true;
       await later(MEMBER_SAVE_AFTER_MS);
-      expect(await screen.findByText("Long no longer shares this with you. Your words are still here to copy.")).toHaveStyle({
+      expect(await screen.findByText("Long no longer shares this with you. Your text is still here to copy.")).toHaveStyle({
         color: colorsFor("light", null).colors.danger,
       });
       expect(status()).toBe("Saved on this phone");
@@ -327,7 +327,7 @@ describe("NoteScreen", () => {
       await later(1000);
       await tap(screen.getByText("Delete"));
       await later(1000);
-      expect(screen.getByText(/only your unsent words/i)).toBeTruthy();
+      expect(screen.getByText(/only your unsent text/i)).toBeTruthy();
       await tap(screen.getByTestId("confirm-action"));
       await waitFor(async () => expect(await notes.of(HOME.id).list()).toEqual([]));
     });
@@ -442,7 +442,7 @@ describe("NoteScreen", () => {
     s.server.idle();
     await type("T\nmine too\ntwo\nthree");
     await waitFor(() => expect(notePage.text).toBe("T\nmine too\ntwo\nthree\nfour"));
-    expect(await screen.findByText("Codex on vm-03 changed lines you were writing. Yours stayed.")).toBeTruthy();
+    expect(await screen.findByText("Codex on vm-03 changed lines you were writing. Yours were kept.")).toBeTruthy();
     await waitFor(() => expect(s.server.text("t1")).toBe("mine too\ntwo\nthree\nfour"));
   });
 
@@ -606,7 +606,7 @@ describe("NoteScreen", () => {
     await show({ place: HOME.id }, s.place);
     await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
     await type("Private\nthought");
-    expect(await screen.findByText(/Home is older than 0.3.7 and can't take notes yet/)).toBeTruthy();
+    expect(await screen.findByText(/Home runs a version older than 0.3.7, which doesn't support notes/)).toBeTruthy();
     expect(s.server.saves()).toHaveLength(0);
     expect((await notes.of(HOME.id).list())[0]).toMatchObject({ text: { body: "thought" }, unsent: true });
   });
@@ -746,7 +746,7 @@ describe("NoteScreen", () => {
       await fireEvent.press(screen.getByTestId("note-more"));
       await fireEvent.press(screen.getByTestId("note-move"));
       await fireEvent.press(screen.getByTestId("note-move-go"));
-      expect(await screen.findByText(/Home is older than 0.3.7 and can't take notes yet/)).toBeTruthy();
+      expect(await screen.findByText(/Home runs a version older than 0.3.7, which doesn't support notes/)).toBeTruthy();
       expect(s.server.saves()).toHaveLength(0);
       expect(publishes(s)).toHaveLength(0);
       expect(await notes.of(PHONE).list()).toHaveLength(1);

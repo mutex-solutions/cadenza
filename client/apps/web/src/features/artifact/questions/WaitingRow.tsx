@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { questionWords } from "@cadenza/app-state";
 
-/** One thing that waits to be sent, with Change and Take out. about names it for a screen reader. */
+/** One thing that waits to be sent, with Change and Remove. about names it for a screen reader. */
 export function WaitingRow({
   about,
   children,

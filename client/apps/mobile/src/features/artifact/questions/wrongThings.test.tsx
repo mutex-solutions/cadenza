@@ -76,7 +76,7 @@ describe("a decision and its comments", () => {
     unsent.keep("src1", "p1.comments", comment);
     await openArtifact(asking([review("p1", { status: "replaced" })], { posts: [p1, p2] }));
     expect(selected(/Version 2/)).toBe(true);
-    await fireEvent.press(screen.getByText("Comments you didn't send still wait on version 1 · Show"));
+    await fireEvent.press(screen.getByText("Unsent comments are still waiting on version 1 · Show"));
     expect(selected(/Version 1/)).toBe(true);
     expect(within(screen.getByTestId("question-bar")).getByText("1 waiting")).toBeTruthy();
     expect(screen.queryByTestId("comments-elsewhere")).toBeNull();
@@ -152,7 +152,7 @@ describe("Send all", () => {
     await press("question-send-all");
     await act(async () => undefined);
     expect(o.sent("send-answers")).toEqual([]);
-    expect(within(screen.getByTestId("question-bar")).getByRole("alert")).toHaveTextContent(/no room on this device/);
+    expect(within(screen.getByTestId("question-bar")).getByRole("alert")).toHaveTextContent(/out of storage/);
     expect(unsent.read("src1", "a")).toMatchObject({ choice: "Red", queued: "1" });
   });
 
@@ -321,7 +321,7 @@ describe("while Send all runs", () => {
     await press("list-send-all");
     expect(screen.getByTestId("question-take-out")).toBeDisabled();
     const list = within(screen.getByTestId("question-sheet"));
-    for (const name of [/^Take out: a/, /^Change: a/, "Take out: Shorter", "Change: Shorter"]) {
+    for (const name of [/^Remove: a/, /^Change: a/, "Remove: Shorter", "Change: Shorter"]) {
       expect(list.getByRole("button", { name })).toBeDisabled();
     }
     await act(async () => done({ replies: [{}, {}], open: 1 }));

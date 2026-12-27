@@ -39,8 +39,8 @@ describe("a request to edit", () => {
     );
     const card = await screen.findByRole("region", { name: "Codex · 3f2a wants to edit this" });
     expect(card.textContent).toContain("It can add versions and read your earlier answers here.");
-    expect(await within(card).findByText("This has a public page that updates by itself.")).toBeTruthy();
-    expect(within(card).getByText("A copy you sent updates by itself.")).toBeTruthy();
+    expect(await within(card).findByText("This has a public page that updates automatically.")).toBeTruthy();
+    expect(within(card).getByText("A copy you sent updates automatically.")).toBeTruthy();
     key("a");
     await waitFor(() => expect(f.of("POST", decide)[0]?.body).toEqual({ decision: "allow-edit" }));
     expect(await screen.findByText("Codex · 3f2a can edit it")).toBeTruthy();
@@ -60,7 +60,7 @@ describe("a request to edit", () => {
 
   it("says so when the copies can't be checked", async () => {
     openArtifact(undefined, { "GET /api/v1/artifacts/t1/copies": () => ({ status: 500 }) }, wants);
-    expect(await screen.findByText("Couldn't check whether a copy of this updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't check whether a copy of this updates automatically.")).toBeTruthy();
   });
 });
 
@@ -151,7 +151,7 @@ describe("who made a version and who gets what you write", () => {
       { access: access(editors(maker)) },
     );
     const card = await screen.findByRole("region", { name: /^Codex asks/ });
-    const pick = (await within(card).findByRole("combobox", { name: /Codex on vm0 is gone. Send to:/ })) as HTMLSelectElement;
+    const pick = (await within(card).findByRole("combobox", { name: /Codex on vm0's session has ended. Send to:/ })) as HTMLSelectElement;
     expect(pick.value).toBe("");
     const choice = within(card).getByRole("radio", { name: /Retry once/ });
     fireEvent.click(choice);
@@ -189,7 +189,7 @@ describe("who made a version and who gets what you write", () => {
     });
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_1/dismiss": ok }, { access: access() });
     const card = await screen.findByRole("region", { name: "Codex wants your OK" });
-    expect(await within(card).findByText(/No other agent can edit this, so there is nobody to send it to/)).toBeTruthy();
+    expect(await within(card).findByText(/No other agent can edit this, so there's no one to send it to/)).toBeTruthy();
     expect(disabled(within(card).getByRole("button", { name: /Approve/ }))).toBe(true);
     key("a");
     expect(f.of("POST", answer)).toHaveLength(0);

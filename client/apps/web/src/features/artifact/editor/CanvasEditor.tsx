@@ -41,7 +41,7 @@ const STATUS: Record<DraftStatus, string> = {
   restored: "Draft restored. Agents see it only after you publish.",
   saving: "Saving…",
   saved: "Draft saved. Agents see it only after you publish.",
-  error: "Not saved —",
+  error: "Not saved.",
   conflict: "Not saved until you choose which text to keep.",
 };
 
@@ -110,7 +110,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
     } catch (e) {
       // Changed elsewhere: the editor stays open to choose.
       if (e instanceof DraftConflict) return;
-      toaster.show("Draft not discarded — open the editor to retry.");
+      toaster.show("Couldn't discard the draft. Open the editor and try again.");
     }
     leave();
   });
@@ -131,7 +131,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           Cancel
         </button>
         <span className="cz-mid" role="heading" aria-level={1} tabIndex={-1} ref={top}>
-          {draft.canvas ? "Edit canvas" : "New canvas"}
+          {draft.canvas ? "Edit note" : "New note"}
         </span>
         <button
           type="button"
@@ -162,7 +162,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           ref={titleBox}
           className="cz-ed-title"
           aria-label="Title"
-          placeholder="Untitled canvas"
+          placeholder="Untitled note"
           value={title}
           disabled={locked}
           onChange={(e) => draft.change({ title: e.target.value })}
@@ -208,7 +208,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
             <>
               {" "}
               <button type="button" className="cz-link" onClick={() => void draft.flush().catch(() => undefined)}>
-                retry
+                Try again
               </button>
             </>
           )}

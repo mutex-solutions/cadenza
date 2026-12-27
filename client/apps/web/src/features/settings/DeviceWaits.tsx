@@ -44,7 +44,7 @@ export function DeviceWaits({ known }: { /** The answer, when they were asked fo
   if (!first) return null;
   return (
     <p className="signin-nudge device-waits" role="status">
-      <span>{waiting.length === 1 ? `${first.name} waits` : `${waiting.length} devices wait`} for your approval.</span>
+      <span>{waiting.length === 1 ? `${first.name} is waiting` : `${waiting.length} devices are waiting`} for your approval.</span>
       <Link to="/settings/clients">Open Settings → Clients</Link>
     </p>
   );

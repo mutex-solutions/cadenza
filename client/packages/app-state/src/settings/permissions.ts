@@ -16,7 +16,7 @@ export function subjectName(scope: string, id: string, machines: Machine[], sess
   return s ? `${sessionName({ machines, sessions }, id)} on ${s.machine}` : "An ended session";
 }
 
-/** One row in "All permissions": an artifact readable through a grant. */
+/** One row in "Access you gave": an artifact readable through a grant. */
 interface PermissionRow {
   grant: Grant;
   title: string;
@@ -69,7 +69,7 @@ export function grantedArtifacts(grants: readonly Grant[]): number {
 
 /** The message after removing a grant; still: what that agent can do all the same, from SettingsStore.removeGrant. */
 export function grantRemovedMessage(title: string, still?: string): string {
-  return `Removed the permission for “${title}”${still ? `. ${still}` : ""}`;
+  return `Removed access to “${title}”${still ? `. ${still}` : ""}`;
 }
 
 /** The line describing a waiting access request: "Claude Code · 3f2a on vm0 wants to read “Plan”". */

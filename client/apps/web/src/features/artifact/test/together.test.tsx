@@ -74,7 +74,7 @@ describe("who answered", () => {
   it("is named for an approval, a request for changes and a skip", async () => {
     for (const [r, said] of [
       [{ verdict: "approve" }, "Mai approved"],
-      [{ verdict: "request_changes", text: "Shorter" }, "Mai asked for changes · “Shorter”"],
+      [{ verdict: "request_changes", text: "Shorter" }, "Mai requested changes · “Shorter”"],
       [{ skipped: true }, "Mai skipped this"],
     ] as const) {
       openArtifact(answered({ ...r, author: mai }, { review: "verdict" in r }), shared("owner"));
@@ -221,7 +221,7 @@ describe("a question several can answer", () => {
       await change({ role: "view" });
       await waitFor(async () => expect(await texts()).toEqual(["After lunch", "Too long"]));
       expect(screen.queryByRole("dialog")).toBeNull();
-      expect(screen.getAllByText("You can only view this now. Your words are still here to copy.")).toHaveLength(2);
+      expect(screen.getAllByText("You can only view this now. Your text is still here to copy.")).toHaveLength(2);
       fireEvent.click(screen.getAllByRole("button", { name: "Discard" })[1]!);
       expect(await texts()).toEqual(["After lunch"]);
       expect(words.read(HOME, "answer", "p_1.comment")).toBeNull();
@@ -232,7 +232,7 @@ describe("a question several can answer", () => {
       await change({ out: true });
       expect(await screen.findByText("No longer available")).toBeTruthy();
       expect(await texts()).toEqual(["After lunch", "Too long"]);
-      expect(screen.getAllByText("This is no longer available. Your words are still here to copy.")).toHaveLength(2);
+      expect(screen.getAllByText("This is no longer available. Your text is still here to copy.")).toHaveLength(2);
     });
   });
 
@@ -257,7 +257,7 @@ describe("a question several can answer", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /Retry once/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     await services.sync.refreshThread("t1");
-    expect(await screen.findByText("Mai just answered. Your words are still here to copy.")).toBeTruthy();
+    expect(await screen.findByText("Mai just answered. Your text is still here to copy.")).toBeTruthy();
     expect((screen.getByRole("textbox", { name: "What you wrote" }) as HTMLTextAreaElement).value).toBe("Retry once");
     expect(document.querySelector("#answered-q_1")?.textContent).toContain("Mai answered Quarantine both");
   });
@@ -282,7 +282,7 @@ describe("a version", () => {
           put();
           return {
             status: 409,
-            body: { error: { kind: "conflict", message: "Long is writing in this canvas now", artifact_id: "t1", reason: "writing" } },
+            body: { error: { kind: "conflict", message: "Long is writing in this note now", artifact_id: "t1", reason: "writing" } },
           };
         },
       }),
@@ -291,8 +291,8 @@ describe("a version", () => {
     expect(await screen.findByRole("button", { name: "Edit" })).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Version 1" }));
     expect(await screen.findByText("By Long")).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: "Put this version back" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Long is writing in this canvas now");
+    fireEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Long is writing in this note now");
     expect(put).toHaveBeenCalledOnce();
   });
 
@@ -303,7 +303,7 @@ describe("a version", () => {
     await screen.findByRole("button", { name: /^Long's · you can view/ });
     fireEvent.click(screen.getByRole("tab", { name: "Version 1" }));
     expect(await screen.findByText("This is an older version.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Put this version back|^Edit$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Restore this version|^Edit$/ })).toBeNull();
   });
 });
 
@@ -330,7 +330,7 @@ describe("an artifact that goes with an answer", () => {
     expect(screen.getByText("Every agent on Claude Code's computer can read this artifact from now on.")).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     expect((screen.getByRole("button", { name: /Add to queue/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/can't wait in the queue/)).toBeTruthy();
+    expect(screen.getByText(/can't be queued/)).toBeTruthy();
     expect(screen.queryByText("Queue for later. Skip tells the agent.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     await waitFor(() =>
@@ -401,7 +401,7 @@ describe("an artifact that goes with an answer", () => {
   });
 
   const kept = JSON.stringify([{ id: "t2", title: "Price list" }]);
-  const cant = /An artifact can't go with the queue/;
+  const cant = /Queued answers can't include an artifact/;
 
   it("holds back changes that would go with the queue, until it is removed", async () => {
     words.keep(HOME, "answer", "q_r.changes", JSON.stringify({ text: "See this", artifacts: kept }));
@@ -411,7 +411,7 @@ describe("an artifact that goes with an answer", () => {
       shared("owner", { "POST /api/v1/threads/t1/answers": () => ({ body: { send_id: "s", replies: [], open: 0, replayed: false } }) }),
     );
     await screen.findByRole("button", { name: "Shared with 1" });
-    const press = await screen.findByRole("button", { name: /^Ask for changes/ });
+    const press = await screen.findByRole("button", { name: /^Request changes/ });
     await waitFor(() => expect((press as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(press);
     const dialog = await screen.findByRole("dialog", { name: "What should change?" });

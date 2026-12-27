@@ -130,8 +130,8 @@ describe("files with an answer", () => {
     await attach("Files", a("plan.pdf"));
     await act(async () => part(0.62));
     expect(screen.getByText("4 B · 62%")).toBeTruthy();
-    expect(screen.getByRole("progressbar", { name: "plan.pdf going up" }).props.accessibilityValue).toEqual({ min: 0, max: 100, now: 62 });
-    expect(screen.getByText("1 file still going up")).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "Uploading plan.pdf" }).props.accessibilityValue).toEqual({ min: 0, max: 100, now: 62 });
+    expect(screen.getByText("1 file still uploading")).toBeTruthy();
     expect([off("answer-send"), off("answer-queue")]).toEqual([true, true]);
     // Closed, it goes on.
     await fireEvent.press(within(screen.getByTestId("answer-sheet")).getByRole("button", { name: "Close" }));
@@ -156,7 +156,7 @@ describe("files with an answer", () => {
     await answering();
     await attach("Files", a("plan.pdf"));
     expect(await screen.findByText("The disk is full.")).toBeTruthy();
-    expect(screen.getByText("Not sent up")).toBeTruthy();
+    expect(screen.getByText("Not uploaded")).toBeTruthy();
     await fireEvent.press(button("Try again: plan.pdf"));
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
   });
@@ -165,16 +165,16 @@ describe("files with an answer", () => {
     upload.mockRejectedValue(offline());
     const s = await answering();
     await attach("Files", a("plan.pdf"));
-    await screen.findByText("4 B · waits");
+    await screen.findByText("4 B · waiting");
     await fireEvent.press(screen.getByTestId("answer-send"));
     await screen.findAllByText(/Nothing was sent\. Your words are kept here\./);
-    expect(screen.getByText("1 file waits for a connection")).toBeTruthy();
+    expect(screen.getByText("1 file waiting for a connection")).toBeTruthy();
     await s.becomes({ connection: "offline" });
     goesUp();
     upload.mockClear();
     await s.becomes({ connection: "polling" });
     expect(await screen.findByText("4 B · ready")).toBeTruthy();
-    expect(screen.queryByText(/Nothing was sent|waits for a connection/)).toBeNull();
+    expect(screen.queryByText(/Nothing was sent|waiting for a connection/)).toBeNull();
     expect(upload).toHaveBeenCalledTimes(1);
     expect(s.sent("answer")).toEqual([]);
     await fireEvent.press(screen.getByTestId("answer-send"));
@@ -186,7 +186,7 @@ describe("files with an answer", () => {
     upload.mockRejectedValue(offline());
     const s = await answering();
     await attach("Files", a("plan.pdf"));
-    expect(await screen.findByText("4 B · waits")).toBeTruthy();
+    expect(await screen.findByText("4 B · waiting")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("answer-send"));
     expect((await screen.findAllByText(/Can't reach the server/)).length).toBeGreaterThan(0);
     expect(s.sent("answer")).toEqual([]);
@@ -213,9 +213,9 @@ describe("files with an answer", () => {
     unsent.keep("src1", "a", { choice: "Red", files: JSON.stringify([{ id: "1", name: "plan.pdf", size: 4, type: "application/pdf" }]) });
     await openArtifact(asking("a"));
     await fireEvent.press(screen.getByTestId("ask-note"));
-    expect(screen.getByText("Not sent up")).toBeTruthy();
+    expect(screen.getByText("Not uploaded")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("answer-send"));
-    expect((await screen.findAllByText(/Add plan.pdf again, or remove it/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/plan.pdf didn't finish uploading. Add it again, or remove it/)).length).toBeGreaterThan(0);
     jest.mocked(pickFiles).mockResolvedValueOnce([a("plan.pdf")]);
     await fireEvent.press(button("Add plan.pdf again"));
     await fireEvent.press(screen.getByRole("menuitem", { name: "Files" }));
@@ -330,7 +330,7 @@ describe("files with an answer", () => {
     await attach("Files", a("plan.pdf"));
     await screen.findByText("4 B · ready");
     await fireEvent.press(screen.getByTestId("answer-queue"));
-    expect((await screen.findAllByText(/This server can't take files with several answers at once/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/This server can't send files with several answers together/)).length).toBeGreaterThan(0);
     expect(unsent.read("src1", "a").queued).toBeFalsy();
   });
 });
@@ -519,7 +519,7 @@ it("a decision whose files still go up doesn't take along a comment queued after
   const s = await openArtifact(view, { "send-answers": () => ({ replies: [{}], open: 0 }) }, ["questions", "queued-files"]);
   await fireEvent.press(screen.getByTestId("ask-changes"));
   await attach("Photos and videos", photo);
-  await screen.findByText("4 B · waits");
+  await screen.findByText("4 B · waiting");
   await fireEvent.press(button("Send"));
   await screen.findByRole("progressbar");
   await act(async () => keep("Later"));

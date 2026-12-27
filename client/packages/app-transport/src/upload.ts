@@ -137,14 +137,14 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
       try {
         answer = await withTimeLimit(UPLOAD_BASE_MS + data.size / UPLOAD_BYTES_PER_MS, (signal) => put(u, data, signal), opts.signal);
       } catch {
-        throw new ApiError("offline", "Upload failed: can't reach the file store. Try again.", 0);
+        throw new ApiError("offline", "Upload failed: can't reach the server's storage. Try again.", 0);
       }
       if (!answer.ok) {
         throw new ApiError(
           "unavailable",
-          `Upload failed: the file store answered ${answer.status}.`,
+          `Upload failed (storage error ${answer.status}).`,
           answer.status,
-          "Try again. If it keeps failing, check the server's storage settings (CORS must allow uploads from this app).",
+          "Try again. If it keeps failing, ask the server's admin to check its storage settings (CORS has to allow uploads from this app).",
         );
       }
       follow(u.sha256, data.size);

@@ -252,7 +252,7 @@ describe("the + menu", () => {
   it("opens Open a link over the page, and closes it once the link opened", async () => {
     const { services } = makeServices({ "GET /api/v1/links/resolve": () => resolution("open") });
     renderWith(<AddMenu />, services);
-    fireEvent.click(screen.getByRole("button", { name: "Add a canvas or files" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note or files" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Open a link/ }));
     const dialog = await screen.findByRole("dialog", { name: "Open a link" });
     expect(location.pathname).toBe("/");

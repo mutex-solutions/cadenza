@@ -26,7 +26,7 @@ import { useAnswers } from "./answers.ts";
 import type { Notify } from "../notify.ts";
 import { WriteDialog, type WithWords } from "../WriteDialog.tsx";
 
-/** Approve and Ask for changes on one version; again sends the verdict as a correction. a and c press the buttons. */
+/** Approve and Request changes on one version; again sends the verdict as a correction. a and c press the buttons. */
 export function Verdict({
   q,
   agent,

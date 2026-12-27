@@ -278,8 +278,8 @@ describe("the queue", () => {
   it("takes no answer with an artifact, which it can't send, and leaves the words", () => {
     const artifacts = '[{"id":"t_1","title":"Price list"}]';
     const s = store({ a: { choice: "A", artifacts } });
-    expect(() => queueAnswer(s, q("a"), s.read("a"))).toThrow(/can't wait in the queue/);
-    expect(() => queueAnswer(s, q("a"), { choice: "A" })).toThrow(/can't wait in the queue/);
+    expect(() => queueAnswer(s, q("a"), s.read("a"))).toThrow(/can't be queued/);
+    expect(() => queueAnswer(s, q("a"), { choice: "A" })).toThrow(/can't be queued/);
     expect(s.read("a")).toEqual({ choice: "A", artifacts });
   });
 
@@ -293,7 +293,7 @@ describe("the queue", () => {
     const s = store({ a: draft });
     const item = q("a", how === "approvals" ? { proposal_html: "Plan" } : { choices: ["A"], recommend: "A" });
     const list = asked([item], s);
-    if (how === "direct") expect(() => queueAnswer(s, item, { ...draft, choice: "A" })).toThrow(/can't wait in the queue/);
+    if (how === "direct") expect(() => queueAnswer(s, item, { ...draft, choice: "A" })).toThrow(/can't be queued/);
     else if (how === "recommended") expect(queueRecommended(s, list)).toBe(0);
     else expect(queueApprovals(s, list)).toEqual([]);
     expect(s.read("a")).toEqual(draft);
@@ -763,7 +763,7 @@ describe("sending the queue", () => {
 
   it("says how much to take out when a decision can't take everything along", () => {
     expect(tooMuchLine(200, 100)).toBe("");
-    expect(tooMuchLine(201, 103)).toBe("Too much for one send. Take out 1 answer and 3 comments first");
+    expect(tooMuchLine(201, 103)).toBe("Too much to send at once. Remove 1 answer and 3 comments first");
   });
 
   it("shows an answer that lost against the agent as not sent, with its decision", () => {
@@ -771,7 +771,7 @@ describe("sending the queue", () => {
     queueAnswer(s, q("c", { proposal_html: "x" }), { decision: "change", note: "Call it Sync" });
     const gone = view([q("c", { status: "withdrawn" })]);
     expect(unsentWords(gone, s.read, "p1").unsent.map((u) => [u.text, u.why])).toEqual([
-      ["Change\nCall it Sync", "The agent took this question back before you sent this. Your words are still here to copy."],
+      ["Change\nCall it Sync", "The agent took this question back before you sent this. Your text is still here to copy."],
     ]);
   });
 });
@@ -815,10 +815,10 @@ describe("the words", () => {
       [post("p1", 1), post("p2", 2), post("p3", 3)],
     );
     expect(waitingElsewhere(v, undefined).map((e) => elsewhereLine(e, e.post?.seq, true))).toEqual([
-      "2 questions still wait on version 1",
-      "A review waits on version 2",
+      "2 questions are still waiting on version 1",
+      "A review is waiting on version 2",
     ]);
-    expect(elsewhereLine({ count: 1, reviews: 0 }, undefined, true)).toBe("A question waits in its own tab");
+    expect(elsewhereLine({ count: 1, reviews: 0 }, undefined, true)).toBe("A question is waiting in its own tab");
   });
 });
 

@@ -103,13 +103,13 @@ describe("ReplyPanel", () => {
     const q = aQuestion({ review: true, choices: undefined, post_id: "p1" });
     const s = setup(aView({ questions: [q] }));
     await renderInApp(s.ui, s);
-    expect(btn("Ask for changes")).toBeTruthy();
+    expect(btn("Request changes")).toBeTruthy();
     await fireEvent.press(btn("Approve"));
     expect(s.client.call).toHaveBeenCalledWith("answer", {
       params: { id: "q1" },
       body: { verdict: "approve", post_id: "p1" },
     });
-    await fireEvent.press(btn("Ask for changes"));
+    await fireEvent.press(btn("Request changes"));
     expect(btn("Send").props.accessibilityState.disabled).toBe(true);
     await fireEvent.changeText(screen.getByLabelText("What should change?"), "Use the new copy");
     await fireEvent.press(btn("Send"));
@@ -184,7 +184,7 @@ describe("ReplyPanel", () => {
     const s = setup(first);
     await renderInApp(<Harness first={first} next={next} />, { client: s.client });
     await fireEvent.press(screen.getByTestId("arrive"));
-    expect(screen.getAllByText(/A new version arrived/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/A newer version arrived/).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Approve" }).props.accessibilityState.disabled).toBe(true);
     await fireEvent.press(screen.getByRole("button", { name: "Approve" }));
     expect(s.client.call).not.toHaveBeenCalledWith("answer", expect.anything());
@@ -465,7 +465,7 @@ describe("ReplyPanel", () => {
     expect(screen.getByText("Your replies")).toBeTruthy();
     expect(screen.getByText(/^You answered Red/)).toBeTruthy();
     expect(screen.getByText("Agent: On it")).toBeTruthy();
-    expect(screen.getByText("Delivered to the agent")).toBeTruthy();
+    expect(screen.getByText("Agent has it")).toBeTruthy();
     expect(screen.getByText("Approved")).toBeTruthy();
     expect(screen.getByText("Not picked up yet")).toBeTruthy();
   });
@@ -474,7 +474,7 @@ describe("ReplyPanel", () => {
     const posts = [{ ...aView().posts[0]!, attachments: [{ index: 0, file }] }];
     const s = setup(aView({ posts, questions: [aQuestion({ review: true, choices: undefined, post_id: "p1" })] }), "0.3.2");
     await renderInApp(s.ui, s);
-    await fireEvent.press(btn("Ask for changes"));
+    await fireEvent.press(btn("Request changes"));
     await fireEvent.press(btn("shot.webp"));
     await fireEvent.changeText(screen.getByLabelText("What should change?"), "Crop it");
     await fireEvent.press(btn("Send"));
@@ -491,8 +491,8 @@ describe("ReplyPanel", () => {
     ];
     const s = setup(aView({ replies }));
     await renderInApp(s.ui, s);
-    expect(screen.getByText("Delivered to the agent · You corrected this since")).toBeTruthy();
-    expect(screen.getByText("Correction · Delivered to the agent")).toBeTruthy();
+    expect(screen.getByText("Agent has it · You corrected this since")).toBeTruthy();
+    expect(screen.getByText("Correction · Agent has it")).toBeTruthy();
   });
   it("says when the session of a waiting correction has ended", async () => {
     const s = setup(aView({ replies: [aReply({ kind: "answer", question: "q1", correction: true, session_ended: true })] }));

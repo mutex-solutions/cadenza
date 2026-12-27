@@ -201,7 +201,7 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
     const v = /^\d/.test(version) ? ` (v${version})` : "";
     return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
   }
-  return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
+  return new ApiError(res.status === 401 ? "unauthorized" : "http", `Server error (${res.status})`, res.status);
 }
 
 /** What a proxy says while the server behind it is away; Traefik answers 404, Cloudflare 520 to 530. */
@@ -210,7 +210,7 @@ const isAway = (status: number) => status === 404 || (status >= 502 && status <=
 /** Something in between answered, not Cadenza: like no answer at all, so the apps show what they kept and try again. */
 const answeredByAnother = (name: EndpointName) =>
   // The proxy may have passed a change on before it gave up.
-  onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't answering right now", 0, "try again in a moment") : noAnswer(name);
+  onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't responding right now", 0, "try again in a moment") : noAnswer(name);
 
 /** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */
 function retryAfterHeader(h: string | null): number | undefined {
@@ -269,7 +269,7 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     if (owner_id === was.owner && opts.csrf?.() === session) return;
     // This page is still the other person's.
     known = was;
-    throw new Error("Somebody else signed in, so nothing more is sent.");
+    throw new Error("Someone else signed in, so nothing else will be sent.");
   };
   const valueFor = async (name: EndpointName): Promise<string | undefined> => {
     if (opts.token || endpoints[name].method === "GET") return undefined;

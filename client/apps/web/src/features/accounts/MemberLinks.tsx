@@ -55,13 +55,13 @@ export function MemberLinks({ links, load, enabled, error }: MemberLinksProps) {
                   onChange={setDays}
                 />
                 <Button type="submit" variant="pri" disabled={!links} busy={make.busy || (!links && !error)}>
-                  Make invite link
+                  Create invite link
                 </Button>
               </div>
               <ErrorText error={make.error} />
             </form>
           ) : (
-            <p>Invite links are off while this server requires company sign-in.</p>
+            <p>Invite links are off while this server is SSO only.</p>
           )}
           <ErrorText error={error} onRetry={load} />
           {receipt && <InviteReceipt key={receipt.id} invite={receipt} />}

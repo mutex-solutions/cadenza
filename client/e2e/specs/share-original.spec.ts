@@ -22,7 +22,7 @@ test("a link for one person is copied, accepted at its door, and listed with who
   const sheet = app.dialog("Offer for Lan");
   await expect(sheet).toContainText("2 versions");
   await expect(sheet).toContainText("No passwords or keys found.");
-  await sheet.getByRole("button", { name: "Change what they may do and more" }).click();
+  await sheet.getByRole("button", { name: "Change what they can do and more" }).click();
   const change = app.dialog("Access");
   await change.getByRole("radio", { name: "Can edit" }).click();
   await app.setSwitch(change.getByRole("switch", { name: "Only for one person" }), true);
@@ -124,7 +124,7 @@ test("a note somebody else wrote in opens with their names, and a page that does
     return route.fallback({ headers });
   });
   await page.reload();
-  await expect(page.getByRole("alert")).toContainText("This page needs an update to open this artifact");
+  await expect(page.getByRole("alert")).toContainText("Reload to open this artifact");
   await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
   await expect(page.getByText("Eleven days")).toHaveCount(0);
 });
@@ -172,7 +172,7 @@ for (const colorScheme of ["light", "dark"] as const)
     expect.soft(await page.getByRole("radio", { name: "Share" }).boundingBox()).toEqual(at);
     await page.getByRole("radio", { name: "Share" }).click();
     await check();
-    await page.getByRole("button", { name: "Change what they may do and more" }).click();
+    await page.getByRole("button", { name: "Change what they can do and more" }).click();
     await check();
     await app.dialog("Access").getByRole("button", { name: "Done" }).click();
     const link = await call("share-link-create", {
@@ -226,7 +226,7 @@ test("for one person only one is let in, and a link moved in another tab is copi
   await cadenza.people!.join("mai", "Mai");
   const sheet = app.dialog("Offer for one");
   const change = async (one: boolean) => {
-    await sheet.getByRole("button", { name: "Change what they may do and more" }).click();
+    await sheet.getByRole("button", { name: "Change what they can do and more" }).click();
     await app.setSwitch(app.dialog("Access").getByRole("switch", { name: "Only for one person" }), one);
     await app.dialog("Access").getByRole("button", { name: "Done" }).click();
   };

@@ -102,6 +102,6 @@ export function draftRowWords(draft: Pick<DraftSummary, "title" | "first_line">,
     const title = draft.title.trim() || draft.first_line || "Untitled note";
     return { title, kind: place ? `Note${place}` : undefined, label: `${title}, note${place}, only you` };
   }
-  const title = draft.title.trim() || draft.first_line || "Untitled canvas";
+  const title = draft.title.trim() || draft.first_line || "Untitled note";
   return { title, kind: `Draft${place} · not published`, label: `${title}, draft${place}, not published` };
 }

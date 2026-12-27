@@ -33,7 +33,7 @@ export function madeFrom(p: PeopleSettings, typed = startName(p)): string {
       return `From the account you moved here. ${later}`;
     default:
       return startName(p)
-        ? `Made up, so that you have one. ${later}`
+        ? `Made up so you have one. ${later}`
         : "For example your first name. 2–32 lowercase letters, digits, dots, dashes or underscores.";
   }
 }
@@ -117,5 +117,5 @@ export function wasLine(p: Pick<Person, "was" | "was_until">, now: number = Date
 export function usedBeforeLine(p: Pick<Person, "used_before" | "used_before_until">, now: number = Date.now()): string {
   if (!p.used_before) return "";
   const until = p.used_before_until ? `until ${dateWords(p.used_before_until, now, { month: "long" })}` : "before";
-  return `${p.used_before} used this name ${until}. This is somebody else.`;
+  return `${p.used_before} used this name ${until}. This is someone else.`;
 }

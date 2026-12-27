@@ -255,7 +255,7 @@ describe("Discard canvas draft", () => {
     expect(screen.getByTestId("canvas-body").props.editable).toBe(true);
     expect(signal?.aborted).toBe(true);
     expect(screen.getByDisplayValue("saved draft")).toBeTruthy();
-    expect(screen.getByText("The server didn't answer, so the draft may have been discarded. Your text is still here.")).toBeTruthy();
+    expect(screen.getByText("The server didn't respond, so the draft may have been discarded. Your text is still here.")).toBeTruthy();
     expect(shell.nav).not.toHaveBeenCalled();
   });
 

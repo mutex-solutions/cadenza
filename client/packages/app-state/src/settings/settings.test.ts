@@ -52,8 +52,8 @@ describe("levels", () => {
   });
 
   it("notes what stays readable only when narrowing", () => {
-    expect(narrowingNote(3, 1, 3)).toBe("3 artifacts are still readable through permissions you gave.");
-    expect(narrowingNote(3, 1, 1)).toBe("1 artifact is still readable through permissions you gave.");
+    expect(narrowingNote(3, 1, 3)).toBe("3 artifacts are still readable because you gave access.");
+    expect(narrowingNote(3, 1, 1)).toBe("1 artifact is still readable because you gave access.");
     expect(narrowingNote(1, 3, 3)).toBeNull();
     expect(narrowingNote(3, 1, 0)).toBeNull();
   });

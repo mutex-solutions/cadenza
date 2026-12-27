@@ -68,7 +68,7 @@ describe("a draft row's menu", () => {
     if (why.startsWith("another")) await l.save({ id: "d1", title: "Plan", body: "newer", files: [], revision: 1, live: true });
     else keepUnsentNote("e1", { scope: "home", note: "d:d1", kept: { text: { title: "Plan" }, state: {} }, at: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
-    expect(await screen.findByText(/was written in just now/)).toBeTruthy();
+    expect(await screen.findByText(/was just edited/)).toBeTruthy();
     expect(l.notes.drafts.size).toBe(1);
   });
 });

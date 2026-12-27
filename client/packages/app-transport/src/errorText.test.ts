@@ -38,8 +38,8 @@ describe("errorLine", () => {
     [`artifact t_${id.slice(0, 16)} not found`, "Artifact not found."],
     [`t_${id} has no version to publish`, "This has no version to publish."],
     [
-      `only your uploads and canvases can be renamed; t_${id} is an agent's`,
-      "Only your uploads and canvases can be renamed; this is an agent's.",
+      `only your uploads and notes can be renamed; t_${id} is an agent's`,
+      "Only your uploads and notes can be renamed; this is an agent's.",
     ],
     [`number 3 of t_${id} is a question, not a version`, "Number 3 of this is a question, not a version."],
     [`no signed-in device sd_${id}`, "No signed-in device."],

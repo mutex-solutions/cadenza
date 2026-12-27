@@ -4,6 +4,7 @@ import type { DraftText } from "./draftTexts.ts";
 
 /** The longest title the server keeps, in characters. */
 const MAX_TITLE = 200;
+/** What servers call one with no word to take a title from. They keep the older word, which older apps look for. */
 const UNTITLED = "Untitled canvas";
 
 /** The name the server gives a version of this text when it has no title. */

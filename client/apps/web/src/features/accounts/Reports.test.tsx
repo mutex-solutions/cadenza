@@ -71,12 +71,12 @@ describe("Reports", () => {
     const old = renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     await screen.findByText("snap");
-    expect(screen.queryByText(/The copy held this/)).toBeNull();
+    expect(screen.queryByText(/The copy has shown this/)).toBeNull();
     old.unmount();
     kept = { shown_at: new Date(2026, 11, 12, 9, 5).getTime(), seen_version: 2 };
     renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("The copy held this since 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
+    expect(await screen.findByText("The copy has shown this since 12 Dec 2026, 09:05. The reporter had version 2 open.")).toBeTruthy();
   });
 
   it("closes a reported artifact to other people, and says what that does", async () => {
@@ -89,16 +89,16 @@ describe("Reports", () => {
     });
     renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("The artifact has had this since 12 Dec 2026, 09:05.")).toBeTruthy();
+    expect(await screen.findByText("The artifact has shown this since 12 Dec 2026, 09:05.")).toBeTruthy();
     expect(screen.getByText("The artifact still has the reported version.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Remove the page" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Close it to other people" }));
-    const confirm = screen.getByRole("dialog", { name: "Close it to other people?" });
+    expect(screen.queryByRole("button", { name: "Take down the page" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Take it down" }));
+    const confirm = screen.getByRole("dialog", { name: "Take it down?" });
     expect(
       within(confirm).getByText(/opens only for its owner. Its public pages and copies by link on this server close too/),
     ).toBeTruthy();
-    fireEvent.click(within(confirm).getByRole("button", { name: "Close it to other people" }));
-    expect(await screen.findByText("Closed to other people")).toBeTruthy();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Take it down" }));
+    expect(await screen.findByText("Taken down")).toBeTruthy();
     expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")[0]?.body).toEqual({ action: "removed" });
   });
 
@@ -115,16 +115,20 @@ describe("Reports", () => {
     renderWith(<Reports />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     await screen.findByText("snap");
-    fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
-    const confirm = screen.getByRole("dialog", { name: "Remove the page?" });
+    fireEvent.click(screen.getByRole("button", { name: "Take down the page" }));
+    const confirm = screen.getByRole("dialog", { name: "Take down the page?" });
     expect(confirm.textContent).toContain("A copy someone already saved to their library stays there.");
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(f.of("POST", "/api/v1/admin/reports/rp_1/resolve")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Remove the page" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
+    fireEvent.click(screen.getByRole("button", { name: "Take down the page" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Take down the page?" })).getByRole("button", { name: "Take down the page" }),
+    );
     expect(await screen.findByText("Still open.")).toBeTruthy();
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Remove the page?" })).getByRole("button", { name: "Remove the page" }));
-    expect(await screen.findByText("Page removed")).toBeTruthy();
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Take down the page?" })).getByRole("button", { name: "Take down the page" }),
+    );
+    expect(await screen.findByText("Page taken down")).toBeTruthy();
   });
 
   it("shows a retryable error instead of None open when reports fail to load", async () => {

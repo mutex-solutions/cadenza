@@ -53,7 +53,7 @@ describe("RequestRow", () => {
     const until = Date.now() + 40 * 86_400_000;
     const show = (from: object) => renderWith(<RequestRow item={shared({ from: { ...mai, ...from } })} onAnswered={() => {}} />, services);
     const first = show({ used_before: "Long Dinh", used_before_until: until });
-    expect(screen.getByRole("note").textContent).toMatch(/^Long Dinh used this name until \w+( \d+)?\. This is somebody else\.$/);
+    expect(screen.getByRole("note").textContent).toMatch(/^Long Dinh used this name until \w+( \d+)?\. This is someone else\.$/);
     first.unmount();
     const second = show({ was: "maip", was_until: until });
     expect(screen.getByText(/^@mai on c\.test · was @maip until/)).toBeTruthy();

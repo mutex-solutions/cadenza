@@ -21,7 +21,7 @@ interface Send {
   body: { to: string; host_id?: string; version?: number; send_id: string };
 }
 
-const lost = () => new ApiError("offline", "The server didn't answer", 0);
+const lost = () => new ApiError("offline", "The server didn't respond", 0);
 
 /** A server that knows sends by their id, unless features says otherwise; its newest version is `latest`. */
 function setup(
@@ -90,13 +90,13 @@ it("keeps who was refused with the reason, and the next press sends only to them
 });
 
 it("asks again under the same id when the answer was lost, and stops there: nobody after it was tried", async () => {
-  const s = setup("@mai, @bao, @chi", (to) => to === "@bao" && new ApiError("offline", "The server didn't answer", 0));
+  const s = setup("@mai, @bao, @chi", (to) => to === "@bao" && new ApiError("offline", "The server didn't respond", 0));
   expect(await s.send()).toEqual({ sent: ["@mai"], failed: ["@bao", "@chi"], lost: ["@bao"] });
   const first = s.calls.splice(0);
   expect(first.map((c) => c.body.to)).toEqual(["@mai", "@bao"]);
   const [bao, chi] = s.list.getState().boxes;
   expect([bao?.failed, chi?.failed]).toEqual([
-    "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.",
+    "The server didn't respond, so it may have arrived. Press Send again: no one gets it twice.",
     undefined,
   ]);
   s.answer.refuse = () => undefined;
@@ -221,7 +221,7 @@ describe("on a server that doesn't know a send by its id", () => {
     // Still away: nothing is sent, and the same words stay.
     expect(await s.send()).toEqual({ sent: [], failed: ["@mai", "@bao"], lost: ["@mai"] });
     expect(s.list.getState().boxes[0]?.failed).toBe(
-      "The server didn't answer, so it may have arrived. Press Send again: nobody gets it twice.",
+      "The server didn't respond, so it may have arrived. Press Send again: no one gets it twice.",
     );
     expect(s.to()).toEqual([]);
     s.answer.features = [];
@@ -576,7 +576,7 @@ describe("a lost answer is never called not sent", () => {
   it("says that it may have arrived, open and closed, beside those who were really not reached", async () => {
     const s = setup("@mai, @bao", lost);
     const done = await s.send();
-    expect(copiesNotSentLine(done!)).toBe("Not sent to @bao. It may have reached @mai. Press Send again: nobody gets it twice.");
+    expect(copiesNotSentLine(done!)).toBe("Not sent to @bao. It may have reached @mai. Press Send again: no one gets it twice.");
     expect(copiesNotSentLine(done!, true)).toBe(
       "Not sent to @bao. Open Share to try again. It may have reached @mai. Open Share and look at the copies first.",
     );
@@ -585,7 +585,7 @@ describe("a lost answer is never called not sent", () => {
   it("says so too when the source it goes through didn't answer", async () => {
     const s = setup("@mai", () => new ApiError("unavailable", "Team did not answer", 503));
     expect(copiesNotSentLine((await s.send("h1"))!)).not.toContain("Not sent");
-    expect(s.list.getState().boxes[0]?.failed).toBe("Team did not answer. It may have arrived. Press Send again: nobody gets it twice.");
+    expect(s.list.getState().boxes[0]?.failed).toBe("Team did not answer. It may have arrived. Press Send again: no one gets it twice.");
   });
 
   it("still says so when the next press stops at your own name", async () => {
@@ -650,8 +650,8 @@ it("never says that somebody wasn't told about a page when the answer was lost, 
   });
   const how = { page: "sc1", hostId: "", line: nameless() };
   const done = await tellPeople({ call } as never, list, how);
-  expect(copiesNotSentLine(done!)).toBe("It may have reached @mai. Press Send again: nobody gets it twice.");
-  expect(copiesNotSentLine(done!, true)).toBe("It may have reached @mai. Open Share to send it again: nobody gets it twice.");
+  expect(copiesNotSentLine(done!)).toBe("It may have reached @mai. Press Send again: no one gets it twice.");
+  expect(copiesNotSentLine(done!, true)).toBe("It may have reached @mai. Open Share to send it again: no one gets it twice.");
   refuse = undefined;
   expect(await tellPeople({ call } as never, list, how)).toEqual({ sent: ["@mai"], failed: [] });
   // Only an older server could make two of it, and that one can't tell anybody: there is nothing to ask it.

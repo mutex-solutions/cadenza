@@ -163,7 +163,7 @@ describe("shareRows", () => {
     expect(link).toMatchObject({
       kind: "link",
       status: "version 3 · taken down",
-      line: "An admin took this page down after a report, so nobody can open it. Open the link to see why and to send a counter-notice.",
+      line: "An admin took this page down after a report, so no one can open it. Open the link to see why and to send a counter-notice.",
     });
   });
   it("says a copy sent to a person was taken down by an admin", () => {
@@ -178,7 +178,7 @@ describe("shareRows", () => {
     expect(link).toMatchObject({
       kind: "link",
       status: "version 3 · not confirmed: try again or remove it",
-      line: "Cadenza Hosted did not answer when this was published, so a page may be there or not. Try again to finish it, or unpublish it.",
+      line: "Cadenza Hosted didn't respond when this was published, so the page may or may not be there. Try again to finish it, or unpublish it.",
     });
     const sent = copy({ audience: "person", to: "@bao", state: "unconfirmed", link: "" });
     expect(personCopy(sent, home, [host()]).status).toContain("not confirmed: try again or remove it");
@@ -190,7 +190,7 @@ describe("shareRows", () => {
     const link = shareRows(home, [gone], [copy({ version: 3, link: "", state: "unconfirmed" })]).find((r) => r.kind === "link");
     expect(link).toMatchObject({
       status: "version 3 · not confirmed · source disconnected",
-      line: "Cadenza Hosted did not answer when this was published, so a page may be there or not.",
+      line: "Cadenza Hosted didn't respond when this was published, so the page may or may not be there.",
     });
     const sent = copy({ audience: "person", to: "@bao", state: "unconfirmed", link: "" });
     expect(personCopy(sent, home, [gone]).status).toMatch(/^not confirmed · version 2 · source disconnected/);
@@ -337,8 +337,8 @@ describe("what there is to share", () => {
       attachments: [{ index: 0, data: { slots: [], pages: Array.from({ length: n }, (_, i) => ({ id: `p${i}`, title: "", slots: [] })) } }],
     });
     const posts = [paged(1, 2), paged(2, 9), post(3, "decision")];
-    expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2, note: "All 2 pages are shared, also folded parts." });
-    expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2, note: "All 9 pages are shared, also folded parts." });
+    expect(shareVersions(posts, posts[0])).toEqual({ version: 1, latest: 2, note: "All 2 pages are shared, including collapsed parts." });
+    expect(shareVersions(posts, posts[2])).toEqual({ version: 2, latest: 2, note: "All 9 pages are shared, including collapsed parts." });
   });
 });
 

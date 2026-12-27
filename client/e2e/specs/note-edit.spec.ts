@@ -6,7 +6,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test("a tap undoes and redoes a deletion after an HTML-only paste", async ({ app, page }) => {
   await app.gotoLibrary();
-  await app.add("New canvas");
+  await app.add("New note");
   const text = canvasText(page);
   const tools = page.getByRole("toolbar", { name: "Insert" });
   const button = (name: string) => tools.getByRole("button", { name, exact: true });

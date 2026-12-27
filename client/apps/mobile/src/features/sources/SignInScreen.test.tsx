@@ -71,16 +71,16 @@ beforeEach(() => {
 });
 
 describe("SignInScreen: Welcome", () => {
-  it("offers two ways in and a quiet Do it later, and never looks on the network", async () => {
+  it("offers two ways in and a quiet Not now, and never looks on the network", async () => {
     const onLater = jest.fn();
     await render(<SignInScreen welcome onDone={noop} onLater={onLater} />);
     expect(screen.getByRole("header", { name: "Welcome to Cadenza" })).toBeTruthy();
     expect(screen.getByText("Read what your agents make, and answer when they ask.")).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Connect your server, Find it on this network/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Sign in to Cadenza Hosted, Run by us at cadenza\.mutex\.solutions/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Do it later" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Not now" })).toBeTruthy();
     expect(discovery).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("button", { name: "Do it later" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
     expect(onLater).toHaveBeenCalled();
     expect(mockFake.baseUrls).toEqual([]);
     expect(screenReaderProblems()).toEqual([]);
@@ -230,7 +230,7 @@ describe("SignInScreen: Connect your server", () => {
     discovery.mockReturnValue({ servers: [], failed: true });
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
-    expect(screen.getByText(/same Wi-Fi \(same subnet\).*Settings → Clients → Approve a phone or browser/)).toBeTruthy();
+    expect(screen.getByText(/same Wi-Fi.*Settings → Clients → Approve a phone or browser/)).toBeTruthy();
   });
 
   it("checks a known source's address straight away, without looking on the network", async () => {

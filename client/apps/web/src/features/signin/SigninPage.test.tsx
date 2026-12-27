@@ -54,7 +54,7 @@ describe("sign-in page", () => {
     await screen.findByRole("button", { name: "Email me a sign-in code" });
     let names = screen.getAllByRole("button").map((b) => b.textContent);
     expect(names.indexOf("Email me a sign-in code")).toBeLessThan(names.indexOf("Continue with a passkey"));
-    expect(screen.getByText("We never say whether an account exists.")).toBeTruthy();
+    expect(screen.queryByText(/may not have an account here/)).toBeNull();
     first.unmount();
 
     passkeyUsedPref.set(true);
@@ -448,13 +448,28 @@ describe("sign-in page", () => {
     }
   });
 
+  it("says why no code may come only where a new email can't get an account", async () => {
+    const page = (signup: string) => ({
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: true, email_link: true, password: false } }),
+      "GET /api/v1/version": () => ({
+        body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, mode: "public", signup },
+      }),
+    });
+    const invited = renderWith(<SigninPage onDone={() => {}} here={false} />, makeServices(page("invite")).services);
+    expect(await screen.findByText(/^No code\? This email may not have an account here\./)).toBeTruthy();
+    invited.unmount();
+    renderWith(<SigninPage onDone={() => {}} here={false} />, makeServices(page("open")).services);
+    await screen.findByRole("heading", { name: "Sign in or create an account" });
+    expect(screen.queryByText(/may not have an account here/)).toBeNull();
+  });
+
   it("says nothing about emailed codes when the server can't email, and says where to sign in when nothing else is offered", async () => {
     const { services } = makeServices({
       "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: false } }),
     });
     renderWith(<SigninPage onDone={() => {}} />, services);
     expect(await screen.findByRole("button", { name: "Connect this browser" })).toBeTruthy();
-    expect(screen.queryByText(/whether an account exists/)).toBeNull();
+    expect(screen.queryByText(/may not have an account here/)).toBeNull();
   });
 
   it("goes to the provider for SSO, and SSO only hides the rest", async () => {

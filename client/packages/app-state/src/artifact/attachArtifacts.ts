@@ -34,10 +34,10 @@ export const attachArtifactWords = {
   },
   count: (n: number) => `${n} artifact${n === 1 ? "" : "s"}`,
   computer: (agent = "the receiving agent") => `${agent}'s computer`,
-  tooMany: `${MAX_ARTIFACTS} artifacts is the most.`,
+  tooMany: `You can attach up to ${MAX_ARTIFACTS} artifacts.`,
   /** The queue doesn't carry them. */
-  notTogether: "An artifact can't go with the queue. Remove it to go on.",
-  notQueued: "An answer with an artifact can't wait in the queue. Send it, or remove the artifact.",
+  notTogether: "Queued answers can't include an artifact. Remove it to continue.",
+  notQueued: "An answer with an artifact can't be queued. Send it now, or remove the artifact.",
 } as const;
 
 /** Reads the artifacts kept with some words; none when there are none. */

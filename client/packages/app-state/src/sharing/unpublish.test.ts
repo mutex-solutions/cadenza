@@ -34,16 +34,16 @@ describe("Unpublish", () => {
   });
 
   it("says who still has it", () => {
-    expect(unpublishedText({ closed: [], people: 1 })).toBe("Unpublished. 1 person still has it.");
-    expect(unpublishedText({ closed: [], people: 1, copies: 2 })).toBe("Unpublished. 1 person still has it. 2 sent copies stay.");
+    expect(unpublishedText({ closed: [], people: 1 })).toBe("Unpublished. 1 person still has access.");
+    expect(unpublishedText({ closed: [], people: 1, copies: 2 })).toBe("Unpublished. 1 person still has access. 2 sent copies stay.");
     expect(unpublishedText({ closed: [{ id: "a" }], people: 2, copies: 1, links: 1 })).toBe(
-      "Unpublished. Its public page is off. 2 people still have it. 1 sent copy stays. 1 share link still works.",
+      "Unpublished. Its public page is off. 2 people still have access. 1 sent copy stays. 1 share link still works.",
     );
   });
 
   it("never says that a page is closed when an older server left it open", async () => {
     const { client } = caller({});
-    expect((await setPublished(client, "t1", false)).text).toMatch(/public pages stay open/);
+    expect((await setPublished(client, "t1", false)).text).toMatch(/public pages and share links still work/);
   });
 
   it("opens with Undo just the pages it closed", async () => {

@@ -68,7 +68,7 @@ describe("Send all", () => {
   it("waits until you choose who gets an answer whose agent is gone, and sends it there", async () => {
     unsent.keep("src1", "a", { choice: "Red", queued: "1" });
     const s = await open([ask("a", { ...CODEX, ended: true }), ask("b", CLAUDE)], [CLAUDE]);
-    expect(within(screen.getByTestId("question-bar")).getByText(/^Choose who gets what waits/)).toBeTruthy();
+    expect(within(screen.getByTestId("question-bar")).getByText(/^The agent these were for can't get them any more/)).toBeTruthy();
     expect(screen.getByTestId("question-send-all")).toBeDisabled();
     await press("question-waiting");
     const list = within(screen.getByTestId("question-sheet"));

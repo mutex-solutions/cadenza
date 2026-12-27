@@ -11,7 +11,7 @@ export const noteStatusWords = {
   saving: "Saving…",
   onPhone: "Saved on this phone",
   inBrowser: "Saved in this browser",
-  failed: "Not saved — retry",
+  failed: "Not saved. Try again",
 } as const;
 
 export const noteWords = {
@@ -41,7 +41,7 @@ export function mergeStrip(by: MadeBy | undefined, version: number, who = "You")
   const where = version ? { action: `Show version ${version}`, version } : {};
   if (by?.kind !== "agent" && !isAnothers(who)) return { text: "Also changed on another device.", ...where };
   const writer = by?.kind !== "agent" ? who : by.agent ? agentOn(by) : "An agent";
-  return { text: `${writer} changed lines you were writing. Yours stayed.`, ...where };
+  return { text: `${writer} changed lines you were writing. Yours were kept.`, ...where };
 }
 
 /** "v7 · you", "v8 · Codex on vm-03", "v9 · Mai". who names the people (writersOf). */

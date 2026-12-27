@@ -82,6 +82,6 @@ describe("the lines", () => {
   it("name what you have, and the file's version only when it is another", () => {
     const have = { artifact_id: "t1", title: "Plan", version: 3 };
     expect(haveLine(have, 3)).toBe("You already have this: Plan (v3).");
-    expect(haveLine(have, 5)).toBe("You already have this: Plan (v3). This file holds v5.");
+    expect(haveLine(have, 5)).toBe("You already have this: Plan (v3). This file contains v5.");
   });
 });

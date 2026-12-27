@@ -157,7 +157,7 @@ export function SharePane({
           <Cell line={role} more={more}>
             <Button
               variant="link"
-              aria-label="Change what they may do and more"
+              aria-label="Change what they can do and more"
               // What is on its way goes out as it was chosen.
               disabled={sending.busy || copy.busy}
               onClick={() => setChanging(true)}

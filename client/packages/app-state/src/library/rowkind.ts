@@ -48,13 +48,13 @@ function filesText(f: NonNullable<RowItem["files"]>): string {
   return [f.ext.toUpperCase(), f.meta, fileSize(f.size)].filter(Boolean).join(" · ");
 }
 
-/** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Canvas · version 3". */
+/** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Note · version 3". */
 export function rowKind(it: RowItem): string {
   if (it.kind === "drawing") return `Drawing · version ${it.posts - (it.question_posts ?? 0)}`;
   if (it.kind === "upload") return it.files ? filesText(it.files) : "File";
   if (it.kind === "canvas") {
-    if (it.canvas_version === undefined) return "Canvas";
-    return `Canvas · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "unpublished"}`;
+    if (it.canvas_version === undefined) return "Note";
+    return `Note · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "not published"}`;
   }
   // Files an agent posted as they are ("cadenza post shot.png") are named like an upload.
   const parts = [it.template ? templateLabel(it.template) : it.files ? filesText(it.files) : ""];
@@ -137,7 +137,7 @@ export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): str
     return context === "row" && onlyInvited(it) ? `${NO_AGENT} · ${it.invited} invited` : NO_AGENT;
   const extra = a.grants ? ` + ${a.grants} more` : "";
   if (a.mode === "all") return "All my agents";
-  if (a.mode === "level") return `The level${extra}`;
+  if (a.mode === "level") return `Access level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
   // Older servers say who reads the text, but not whether the title appears in agents' lists.

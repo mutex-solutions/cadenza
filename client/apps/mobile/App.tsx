@@ -247,7 +247,7 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
   const list = sources.list ?? [];
   const canPublish = publishers(sources).map((c) => c.source.name);
   const addSource = useAddSource(top);
-  // First run: the Welcome, until a source is added or the person chooses Do it later.
+  // First run: the Welcome, until a source is added or the person chooses Not now.
   // A link that opened the app pushes its own screen over it.
   if (list.length === 0 && !props.later && top.name !== "add-source" && top.name !== "welcome") {
     return <SignInScreen welcome onDone={addSource} onLater={props.onLater} />;

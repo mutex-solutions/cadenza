@@ -64,7 +64,7 @@ describe("storing a file while following it", () => {
     expect(await refused).toEqual({ ok: false, status: 403 });
     const lost = put();
     FakeRequest.made[1]!.onerror!();
-    await expect(lost).rejects.toThrow("didn't go up");
+    await expect(lost).rejects.toThrow("didn't upload");
   });
 
   it("stops when asked, and starts nothing that was stopped before", async () => {

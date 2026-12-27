@@ -38,8 +38,8 @@ describe("row kind line", () => {
     ).toBe("PDF · 12 pages · 2.3 MB");
     expect(rowKind(item({ kind: "upload", files: { count: 3, ext: "png", type: "image/png", size: 840_000 } }))).toBe("3 files · 820 KB");
     expect(rowKind(item({ kind: "upload" }))).toBe("File");
-    expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Canvas · version 3");
-    expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Canvas · unpublished");
+    expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Note · version 3");
+    expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Note · not published");
   });
 
   it("names files an agent posted as they are by their type, not by a version count", () => {

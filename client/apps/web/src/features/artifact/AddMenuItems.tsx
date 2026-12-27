@@ -36,7 +36,7 @@ export function AddMenuItems(menu: MenuParts) {
           return (
             <>
               <MenuItem hotkey="n" onSelect={run(() => navigate(NEW_CANVAS_PATH))}>
-                New canvas
+                New note
               </MenuItem>
               <MenuItem hotkey="u" onSelect={run(() => chooseFilesToUpload())}>
                 Upload files

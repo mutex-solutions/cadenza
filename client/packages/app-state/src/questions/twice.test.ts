@@ -180,7 +180,7 @@ it("sends nothing when the device has no room to keep the id of the send", async
   const w = world();
   keepComment(w.store, "p_1", { text: "Still here" });
   const full: WordsStore = { read: w.store.read, keep: (key, words) => (key.endsWith(".send") ? undefined : w.store.keep(key, words)) };
-  await expect((await tab())({ ...w.o, store: full })).rejects.toThrow("no room");
+  await expect((await tab())({ ...w.o, store: full })).rejects.toThrow("out of storage");
   expect(w.comments()).toEqual([]);
   expect(commentsOf(w.store.read, "p_1")).toHaveLength(1);
 });

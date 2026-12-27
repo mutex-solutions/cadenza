@@ -13,10 +13,10 @@ export function followingLines(copies: readonly Pick<SentCopy, "audience" | "syn
   const links = live.filter((c) => c.audience === "public").length;
   const sent = live.length - links;
   return [
-    links === 1 && "This has a public page that updates by itself.",
-    links > 1 && `This has ${links} public pages that update by themselves.`,
-    sent === 1 && "A copy you sent updates by itself.",
-    sent > 1 && `${sent} copies you sent update by themselves.`,
+    links === 1 && "This has a public page that updates automatically.",
+    links > 1 && `This has ${links} public pages that update automatically.`,
+    sent === 1 && "A copy you sent updates automatically.",
+    sent > 1 && `${sent} copies you sent update automatically.`,
   ].filter((l): l is string => !!l);
 }
 
@@ -25,6 +25,6 @@ export async function loadFollowing(client: Pick<Client, "call">, id: string): P
   try {
     return followingLines((await client.call("artifact-copies", { params: { id } })).copies);
   } catch {
-    return ["Couldn't check whether a copy of this updates by itself."];
+    return ["Couldn't check whether a copy of this updates automatically."];
   }
 }

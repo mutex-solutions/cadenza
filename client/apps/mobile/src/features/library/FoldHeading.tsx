@@ -27,7 +27,7 @@ export function FoldHeading(props: {
       accessibilityRole="header"
       accessibilityLabel={props.label}
       accessibilityState={{ expanded: !!props.open }}
-      accessibilityHint={props.open ? "Tap to fold" : "Tap to open"}
+      accessibilityHint={props.open ? "Tap to collapse" : "Tap to expand"}
       onPress={props.onPress}
       style={({ pressed }) => [props.style, styles.tap, pressed && styles.pressed]}
     >

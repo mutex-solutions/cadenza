@@ -67,10 +67,7 @@ describe("@names", () => {
     expect(madeFrom(own({ suggested_from: "name" }))).toMatch(/^Made from your name\./);
     expect(madeFrom(own({ suggested_from: "export" }))).toMatch(/^From the account you moved here\./);
     const madeUp = own({ suggested: "reader.4821", suggested_from: "nothing" });
-    expect([startName(madeUp), madeFrom(madeUp)]).toEqual([
-      "reader.4821",
-      "Made up, so that you have one. You can change it now or later.",
-    ]);
+    expect([startName(madeUp), madeFrom(madeUp)]).toEqual(["reader.4821", "Made up so you have one. You can change it now or later."]);
     const bare = own({ suggested: "reader.4821", suggested_from: "nothing", email: "" });
     expect(startName(bare)).toBe("");
     expect(madeFrom(bare)).toMatch(/^For example your first name\./);
@@ -87,7 +84,7 @@ describe("@names", () => {
     expect(wasLine({ was: "long.dinh", was_until: march }, now)).toBe("was @long.dinh until 26 March");
     expect(wasLine({}, now)).toBe("");
     expect(usedBeforeLine({ used_before: "Long Dinh", used_before_until: march }, now)).toBe(
-      "Long Dinh used this name until March. This is somebody else.",
+      "Long Dinh used this name until March. This is someone else.",
     );
     expect(usedBeforeLine({}, now)).toBe("");
     expect(dayOf(Date.UTC(2028, 0, 25, 5), now)).toBe("25 January 2028");

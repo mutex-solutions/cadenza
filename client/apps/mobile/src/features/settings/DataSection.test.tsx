@@ -43,7 +43,7 @@ describe("DataSection", () => {
 
   it("lets agents archive other agents' work", async () => {
     const call = await show("member", { archived_days: 90, agents_archive_others: true }, { agents_archive_others: false });
-    const agents = () => screen.getByRole("switch", { name: /^Agents may archive other agents' work/ });
+    const agents = () => screen.getByRole("switch", { name: /^Agents can archive other agents' work/ });
     expect(agents()).not.toBeChecked();
     await fireEvent.press(agents());
     expect(call).toHaveBeenCalledWith("retention-set", { body: { agents_archive_others: true } });
@@ -91,7 +91,7 @@ describe("DataSection", () => {
     // The export holds no list of people, so the line does not promise one.
     expect(
       screen.getByText(
-        "Export this source there: artifacts, files, versions, permissions and settings in one file. Notes on this phone only aren't included.",
+        "Export this source there: artifacts, files, versions, access you gave and settings in one file. Notes on this phone only aren't included.",
       ),
     ).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Open export in browser/ }));

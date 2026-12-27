@@ -76,10 +76,10 @@ func (u *unversionedSaves) mayPublish(d *Draft, client string) error {
 	u.moved[d.key()][client] = true
 	if d.ArtifactID != "" {
 		return kernel.Conflict("the draft you were editing was published or discarded somewhere else; your text is saved as a new draft").
-			WithFix("look at the canvas first, then press Publish again to publish your text as its next version")
+			WithFix("check the note first, then press Publish again to publish your text as its next version")
 	}
-	return kernel.Conflict("what you were editing is gone or has another draft; your text is saved as a new canvas, not published yet").
-		WithFix("press Publish again to publish it as a new canvas, for the agents that can read your new canvases")
+	return kernel.Conflict("what you were editing is gone or has another draft; your text is saved as a new note, not published yet").
+		WithFix("press Publish again to publish it as a new note, for the agents that can read your new notes")
 }
 
 // forget drops a draft that is gone.

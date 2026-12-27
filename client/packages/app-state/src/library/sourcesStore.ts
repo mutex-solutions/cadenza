@@ -360,7 +360,7 @@ export class SourcesLibraryStore {
     return whilePulling(this.loadFirst(conn, gen), () => {
       const query = toLibraryQuery(this.state.filter, id);
       const current = () => gen === this.gen && (this.reloadSeq.get(id) ?? 0) <= asks;
-      const err = new ApiError("offline", "The source gave no answer", 0);
+      const err = new ApiError("offline", "The server didn't respond", 0);
       if (current()) void this.notLoaded(id, query ? JSON.stringify(query) : "", err, current);
     });
   }

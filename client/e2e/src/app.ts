@@ -217,7 +217,7 @@ export class App {
     await this.menuItem(item);
   }
   async add(item: string | RegExp): Promise<void> {
-    await this.page.getByRole("button", { name: "Add a canvas or files" }).click();
+    await this.page.getByRole("button", { name: "Add a note or files" }).click();
     const name = menuName(item);
     await this.page.getByRole("button", { name }).or(this.page.getByRole("menuitem", { name })).first().click();
   }

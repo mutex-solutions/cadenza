@@ -149,7 +149,7 @@ type PublishArgs = Pick<SaverArgs, "editing" | "pending" | "setContent"> & { per
 async function publishDraft({ editing, pending, setContent, persist }: PublishArgs) {
   const { hold, latest, revision, alive } = editing;
   if (!latest.current.title.trim()) {
-    latest.current = { ...latest.current, title: "Untitled canvas" };
+    latest.current = { ...latest.current, title: "Untitled note" };
     revision.current += 1;
     if (alive.current) setContent(latest.current);
   }

@@ -101,7 +101,7 @@ test("a wide Markdown table in a canvas can be read with the keyboard", async ({
 
 test("a wide table in a canvas being written never widens the page", async ({ app, page }) => {
   await app.gotoLibrary();
-  await app.add("New canvas");
+  await app.add("New note");
   await writeCanvas(page, `Draft tables\n${wideMarkdown}\n\n${wideMarkdown}`);
   await expect(canvasText(page)).toContainText("Draft tables");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);

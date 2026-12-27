@@ -7,7 +7,7 @@ const others = (n: number, asked: number) => [n > 1 && count(n), asked && invite
 export const member = {
   crumb: "Shared with you",
   checkFailed: "Couldn't load sharing.",
-  requestsFailed: "Could not check agent requests.",
+  requestsFailed: "Couldn't check agent requests.",
   people: "Who can see it",
   all: "You can see all versions. Everyone with access sees your name.",
   owner: "Owner",
@@ -32,14 +32,14 @@ export const member = {
     [n > 1 && readers === "Only you" ? `Agents: ${readers}` : readers, others(n, asked)].filter(Boolean).join(" · "),
   /** Words in somebody else's note that it doesn't take any more: on its page, and as a row of the library. */
   notSaved: "Not saved",
-  showWords: "Show my words",
+  showWords: "Show my text",
   notSavedRow: (title: string) => `${title}, not saved`,
   notSavedWhy: (owner: string) => `Not saved · ${owner} no longer lets you edit it`,
-  wordsToCopy: "Your words are still here to copy.",
+  wordsToCopy: "Your text is still here to copy.",
   deleteWords: "Discard",
-  wordsDeleted: "Your words were deleted",
+  wordsDeleted: "Your text was deleted",
   /** The web page is older than its server and can't show who wrote what. The phone says the server's words. */
-  oldPage: "This page needs an update to open this artifact: others wrote in it, and the page can't show who.",
+  oldPage: "Reload to open this artifact. This page is out of date and can't show who wrote what.",
   reload: "Reload",
   blocking:
     "You'll lose access to everything they shared. They can't share with you again. Admins get a report about their account, not the artifact. Unblock in Settings → People.",

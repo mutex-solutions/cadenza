@@ -75,7 +75,7 @@ describe("sections", () => {
     const s = buildSections(items, "client", { counts: counts() });
     expect(s.map((x) => [x.kind, x.title, x.note])).toEqual([
       ["starred", "Starred", ""],
-      ["yours", "Yours", "canvases and uploads you added"],
+      ["yours", "Yours", "notes and uploads you added"],
       ["m:m1", "vm0", "2 sessions"],
       ["m:m2", "macbook", "1 session"],
     ]);
@@ -123,7 +123,7 @@ describe("sections", () => {
     });
     expect(s.map((x) => [x.kind, x.title, x.note])).toEqual([
       ["starred", "Starred", ""],
-      ["yours", "Yours", "canvases and uploads you added"],
+      ["yours", "Yours", "notes and uploads you added"],
       ["c:Chrome on macOS", "Chrome on macOS", "what you added there"],
       ["c:Pixel 9", "Pixel 9", "what you added there"],
       ["m:m1", "vm0", "2 sessions"],

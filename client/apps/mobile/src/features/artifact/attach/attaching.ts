@@ -17,7 +17,7 @@ export function attachingOf(client: Client, sourceId: string): Attaching<Pending
     async send(source, _, how) {
       const items = await readFiles([source], sharpChoice(client));
       const [ref] = await uploadFiles(client, items, how);
-      if (!ref) throw new Error(`${source.name} didn't go up.`);
+      if (!ref) throw new Error(`${source.name} didn't upload.`);
       return ref;
     },
     async hold(source, file) {

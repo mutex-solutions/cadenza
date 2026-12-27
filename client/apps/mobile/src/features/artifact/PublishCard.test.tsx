@@ -130,7 +130,7 @@ describe("PublishCard", () => {
   it("says how many pages go public, and nothing about pages without them", async () => {
     const inApp = { client: fakeClient({}), shell: fakeShell() };
     const view = await renderInApp(<PublishCard req={{ ...REQ, version: 2, pages: 5 }} onDone={jest.fn()} />, inApp);
-    expect(screen.getByText("All 5 pages are shared, also folded parts.")).toBeTruthy();
+    expect(screen.getByText("All 5 pages are shared, including collapsed parts.")).toBeTruthy();
     await view.unmount();
     await renderInApp(<PublishCard req={{ ...REQ, version: 2 }} onDone={jest.fn()} />, inApp);
     expect(screen.queryByText(/pages are shared/)).toBeNull();
@@ -350,7 +350,7 @@ describe("PublishCard", () => {
       await allowable();
       settle.ms = 60_000;
       await fireEvent.press(screen.getByTestId("publish-allow"));
-      expect(await screen.findByText("You are @second here now. Press again.")).toBeTruthy();
+      expect(await screen.findByText("You're @second here now. Press again.")).toBeTruthy();
       await waitFor(() => expect(screen.getByTestId("publish-deny")).toBeEnabled());
       expect(screen.getByTestId("publish-allow")).toBeDisabled();
     });

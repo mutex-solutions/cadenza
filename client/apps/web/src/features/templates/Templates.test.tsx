@@ -53,7 +53,7 @@ it("shows only recent samples, without scripts", async () => {
   show();
   expect(await screen.findByText("Weekly numbers")).toBeTruthy();
   expect(screen.queryByText("Plan")).toBeNull();
-  expect(screen.getByText("Version 2 waits")).toBeTruthy();
+  expect(screen.getByText("Version 2 is ready")).toBeTruthy();
   await waitFor(() => expect(document.querySelector("iframe")?.getAttribute("sandbox")).toBe(""));
 });
 it("offers Browse even without history", async () => {
@@ -282,7 +282,7 @@ it("offers a copyable request and can discard a proposal", async () => {
     ...versions,
     "POST /api/v1/catalog/block/weekly-numbers/discard": () => ({ body: {} }),
   });
-  fireEvent.click(await screen.findByText("Change it with an agent", {}, { timeout: 1700 }));
+  fireEvent.click(await screen.findByText("Ask an agent to change it", {}, { timeout: 1700 }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Add a total" } });
   expect(screen.getByText(/Change the block weekly-numbers: Add a total/)).toBeTruthy();
   fireEvent.click(screen.getByText("Discard"));
@@ -533,9 +533,7 @@ it("says an error as a sentence and can try again", async () => {
 it("tells somebody who pasted a sentence what to do", async () => {
   show("/paste", [], true, { "POST /api/v1/catalog/check": () => ({ body: { problems: ["paste one JSON object up to 256 KB"] } }) });
   fireEvent.change(await screen.findByLabelText("Template"), { target: { value: "Here is your template" } });
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    "This is not a template. Paste all of the text you were given (up to 256 KB).",
-  );
+  expect((await screen.findByRole("alert")).textContent).toBe("This isn't a template. Paste all of its text (up to 256 KB).");
 });
 it("proposes a readable name and saves one the server takes", async () => {
   const f = show("/paste", [], true, {

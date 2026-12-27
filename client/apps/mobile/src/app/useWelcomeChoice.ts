@@ -6,7 +6,7 @@ import { secureStore } from "../native/secureStore";
 const KEY = STORE_KEYS.welcome;
 const CHOICES = ["show", "later"] as const;
 
-/** [later, chooseLater]: whether Do it later was chosen on the Welcome (undefined while loading), kept on this phone. */
+/** [later, chooseLater]: whether Not now was chosen on the Welcome (undefined while loading), kept on this phone. */
 export function useWelcomeChoice(): [boolean | undefined, () => void] {
   const [later, setLater] = useState<boolean | undefined>(undefined);
 

@@ -85,7 +85,7 @@ describe("pages", () => {
       ],
     };
     expect(postPages(post).length).toBe(2);
-    expect(sharedPagesLine(post)).toBe("All 2 pages are shared, also folded parts.");
+    expect(sharedPagesLine(post)).toBe("All 2 pages are shared, including collapsed parts.");
     expect(sharedPagesLine({ attachments: [{ index: 0, data: { slots: [] } }] })).toBe("");
     expect(sharedPagesLine(undefined)).toBe("");
   });

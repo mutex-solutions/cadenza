@@ -36,7 +36,9 @@ const last = <T extends ToHost["type"]>(got: ToHost[], type: T) =>
 test("the page loads from its one file with the network off, and asks for nothing else", async ({ page }) => {
   const { got, send, requests, copy } = await app(page);
   await send({ type: "open", text: "Launch\n- [ ] one", titleLine: true });
-  await expect(page.getByRole("textbox", { name: "Canvas text" })).toBeVisible();
+  // A screen reader says the page's title.
+  await expect(page).toHaveTitle("Note");
+  await expect(page.getByRole("textbox", { name: "Note text" })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "one" })).toBeVisible();
   await send({ type: "do", action: "find" });
   await expect(page.getByRole("textbox", { name: "Find" })).toBeVisible();
@@ -66,7 +68,7 @@ test("at twice the text size the words of an empty page stand under each other, 
   await send({ type: "open", text: "\n", titleLine: true });
   const [title, body] = [page.locator(".cm-line").first(), page.locator(".cm-line").nth(1)];
   await expect(body).toHaveClass(/md-empty/);
-  // "Untitled canvas" takes two lines of 48 px here.
+  // "Untitled note" takes two lines of 48 px here.
   expect((await title.boundingBox())!.height).toBeGreaterThan(96);
   // The caret's place is before the words, not after them.
   const caret = () => page.evaluate(() => getSelection()!.getRangeAt(0).getBoundingClientRect().top);
@@ -206,7 +208,7 @@ test("the look, the pictures and the switches come from the app", async ({ page 
   await send({ type: "pictures", urls: { "new one.png": pictureUrl(PICTURE_NAME)! } });
   await expect(page.locator('img.md-picture[alt="Ảnh"]')).toHaveCount(1);
   await send({ type: "readOnly", on: true });
-  await expect(page.getByRole("textbox", { name: "Canvas text" })).toHaveAttribute("aria-readonly", "true");
+  await expect(page.getByRole("textbox", { name: "Note text" })).toHaveAttribute("aria-readonly", "true");
   await send({ type: "vim", on: true });
   await expect.poll(() => last(got, "vimMode")).toEqual({ type: "vimMode", mode: "normal" });
   // Anything that is not one of the app's messages is ignored.

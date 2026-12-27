@@ -28,14 +28,14 @@ scenario(
 
 scenario(
   "put-back",
-  "Put this version back on one device: a new version on both, and nothing is erased",
+  "Restore this version on one device: a new version on both, and nothing is erased",
   async ({ cadenza, claude, laptop, phone }) => {
     const { thread } = await claude.post("Checkout plan", "The first text.");
     await claude.post("Checkout plan", "The second text.", "--artifact", thread);
     for (const d of [laptop, phone]) await d.read(thread);
     await laptop.page.getByRole("tab", { name: /Version 1/ }).click();
-    await laptop.page.getByRole("button", { name: "Put this version back" }).click();
-    await expect(laptop.toast("Version 1 is back as version 3")).toBeVisible();
+    await laptop.page.getByRole("button", { name: "Restore this version" }).click();
+    await expect(laptop.toast("Restored version 1 as version 3")).toBeVisible();
     await expect(phone.artifact.getByText("The first text.")).toBeVisible();
     const { posts } = await cadenza.owner.client.call("thread-view", { params: { id: thread } });
     expect(posts.map((p) => p.seq)).toEqual([1, 2, 3]);

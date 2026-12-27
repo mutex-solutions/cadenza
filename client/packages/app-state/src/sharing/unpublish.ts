@@ -19,15 +19,14 @@ export const publishedOrNot = (e: Pick<ChangeEvent, "kind" | "thread">, id: stri
 
 /** @internal What Unpublish did. A server before v0.3.14 answers nothing and leaves public pages open. */
 export function unpublishedText(out: Partial<UnpublishOutput> | undefined): string {
-  if (!out?.closed)
-    return "Hidden from agents. This server is older: public pages stay open and share links still work. Check both under Share.";
+  if (!out?.closed) return "Hidden from agents. This server is older, so public pages and share links still work. Check them under Share.";
   const [page, ...more] = out.closed;
   const where = page?.host ? ` on ${page.host}` : "";
   const off = more.length ? ` Its ${more.length + 1} public pages are off.` : page ? ` Its public page${where} is off.` : "";
   const links = out.closed_links?.length ?? 0;
   const switched = links ? ` ${links} share ${links === 1 ? "link is" : "links are"} off.` : "";
   const still = [
-    ...count(out.people, "person still has it", "people still have it"),
+    ...count(out.people, "person still has access", "people still have access"),
     ...count(out.copies, "sent copy stays", "sent copies stay"),
     ...count(out.links, "share link still works", "share links still work"),
   ];

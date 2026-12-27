@@ -232,7 +232,7 @@ it("a second Move leaves alone what was written in the source's copy after the f
 
   // Once that is sent, the source gets this note's words too, and the person hears where both are.
   await sendWaiting(to, { open: () => false, link: (r) => link(r.state), away: () => false });
-  await expect(move(last)).rejects.toThrow("Both are together there now");
+  await expect(move(last)).rejects.toThrow("so it now has both");
   expect(server.text("t_1").split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
   expect(file().text.body).toBe("start\nsourceUnique");
 });
@@ -294,13 +294,13 @@ it("a second Move with other readers deletes nothing that was written in the sou
   await m.to.request("n1", async () => undefined);
   expect(await m.to.get("n1")).toMatchObject({ unsent: false, text: { body: "start\nsourceUnique" } });
 
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
   expect(m.texts()).toEqual(["start\nsourceUnique"]);
   expect((await m.to.get("n1"))?.text.body).toBe("start\nsourceUnique");
   expect((await m.from.get("n1"))?.text.body).toBe("start\nmore");
 
   // As chosen first, it goes on: both texts are there.
-  await expect(m.move(false)).rejects.toThrow("Both are together there now");
+  await expect(m.move(false)).rejects.toThrow("so it now has both");
   expect(m.texts().join().split("\n").sort()).toEqual(["more", "sourceUnique", "start"]);
 });
 
@@ -319,7 +319,7 @@ it("a second Move with other readers deletes nothing that another device wrote t
         return call(...args);
       }) as typeof call;
     }
-    await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+    await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
     expect(m.texts()).toEqual(["start\nlaptopUnique"]);
     expect((await m.from.get("n1"))?.text.body).toBe("start\nmore");
   }
@@ -338,7 +338,7 @@ it("a second Move with other readers deletes nothing that another device wrote t
   const other = new NoteHold(m.client, { draftId: [...m.server.drafts.keys()][0] });
   await other.open();
   await other.save(T("start\nmore"));
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
   expect(m.texts()).toEqual(["start\nmore"]);
 });
 
@@ -368,7 +368,7 @@ async function keptJustBefore() {
     if (args[0] === "draft-discard") await other.keep();
     return call(...args);
   }) as typeof call;
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home. It is still there, for whoever could read it then.");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home. It's still there, with the access you chose then.");
   expect(m.server.text("t_1")).toBe("start");
   expect(await m.from.list()).toHaveLength(1);
   return m;
@@ -377,7 +377,7 @@ async function keptJustBefore() {
 it("a second Move with other readers says so when the source kept a version as the first copy was deleted", async () => {
   const m = await keptJustBefore();
   // It stays so until the person deletes it there.
-  await expect(m.move(true)).rejects.toThrow("already put this note on Home");
+  await expect(m.move(true)).rejects.toThrow("already moved this note to Home");
   m.server.notes.get("t_1")!.deleted = true;
   expect(await m.move(true)).toBe(MAY_BE_LEFT);
   expect([...m.server.drafts.values()].map((d) => [d.body, d.only_you])).toEqual([["start\nmore", true]]);

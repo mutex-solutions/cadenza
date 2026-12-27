@@ -126,7 +126,7 @@ describe("Share, Publish", () => {
     await press("page-change");
     await waitFor(() => expect(screen.getByRole("tab", { name: "Never" })).toBeSelected());
     expect(screen.getByText("Open until you turn it off.")).toBeTruthy();
-    expect(screen.queryByText(/After its end/)).toBeNull();
+    expect(screen.queryByText(/After that, no one can open it/)).toBeNull();
     await press("page-save");
     expect(s.calls("copy-set")).toEqual([]);
   });

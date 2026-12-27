@@ -215,7 +215,7 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 			continue
 		}
 		if !x.Owned() && media.KindOf(f.Type) != media.KindImage && !sceneFile(f) {
-			return nil, nil, kernel.Invalid("only pictures can be added to somebody else's note, and %q is none", f.Name).
+			return nil, nil, kernel.Invalid("only pictures can be added to someone else's note, and %q is none", f.Name).
 				WithFix("attach it to a comment instead")
 		}
 		fresh = append(fresh, f)
@@ -251,7 +251,7 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 	var name string
 	switch {
 	case w.by.Agent():
-		name = "somebody else"
+		name = "someone else"
 	case latest.AuthorAgent != "":
 		p, err := r.PersonName(ctx, who)
 		if err != nil {
@@ -304,7 +304,7 @@ func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 		return err
 	}
 	if w.by.Owned() {
-		return kernel.Conflict("you are writing in this canvas in another window").WithReason(kernel.ReasonWriting).
+		return kernel.Conflict("you are writing in this note in another window").WithReason(kernel.ReasonWriting).
 			WithFix("go on there, or try again in a few minutes").WithArtifact(w.t.ID)
 	}
 	refuse := func(e *kernel.Error) error {
@@ -321,5 +321,5 @@ func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	return refuse(kernel.Conflict("%s is writing in this canvas now", name.shown()))
+	return refuse(kernel.Conflict("%s is writing in this note now", name.shown()))
 }

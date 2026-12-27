@@ -1,4 +1,4 @@
-// Canvas text on the phone when the app closes and starts again.
+// Note text on the phone when the app closes and starts again.
 import { createClient } from "@cadenza/app-transport";
 import { DraftHold } from "@cadenza/app-state";
 import { expect, it, vi } from "vitest";

@@ -79,7 +79,7 @@ describe("LibraryScreen", () => {
   it("shows the title with the server's totals, headings and rows", async () => {
     await setup();
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Yours, notes and uploads you added" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Checkout, Claude Code asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
@@ -115,7 +115,7 @@ describe("LibraryScreen", () => {
     });
     await setup({ libs: [sourceLib("home", [...items, upload], { counts })] });
     expect(screen.getByRole("header", { name: "Pixel 9, what you added there" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Yours, canvases and uploads you added" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Yours, notes and uploads you added" })).toBeTruthy();
     expect(screen.getByTestId("row-u1")).toBeTruthy();
   });
   it("opens a row in its source", async () => {
@@ -174,7 +174,7 @@ describe("LibraryScreen", () => {
     expect(screen.getByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("Agents add artifacts with cadenza post.")).toBeTruthy();
   });
-  it("with no source yet (Do it later), says so and offers Connect a server", async () => {
+  it("with no source yet (Not now), says so and offers Connect a server", async () => {
     await setup({ libs: [] });
     expect(screen.getByRole("header", { name: "No server yet" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Connect a server" })).toBeTruthy();
@@ -512,7 +512,7 @@ describe("LibraryScreen scrolling", () => {
     expect(screen.queryByRole("header", { name: /^work, / })).toBeNull();
   });
   it("says in a search that a source still reads older artifacts, also when nothing matches", async () => {
-    const line = "Still reading older artifacts. Text in them is found soon.";
+    const line = "Search is still catching up on older artifacts.";
     const reading = sourceLib("work", [], { view: { ...EMPTY_VIEW, stillReading: true } });
     const filter = { ...EMPTY_FILTER, q: "zzzqq" };
     const { library } = await setup({ libs: [sourceLib("home", []), reading], filter });

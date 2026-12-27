@@ -158,7 +158,7 @@ func mentionTitle(info library.EventInfo, private bool) string {
 	}
 	switch info.Mention {
 	case library.MentionRef:
-		return cut("Somebody mentioned you in " + what)
+		return cut("Someone mentioned you in " + what)
 	case "asked":
 		return cut(info.Agent + " wants to share " + what + " with " + who)
 	default:

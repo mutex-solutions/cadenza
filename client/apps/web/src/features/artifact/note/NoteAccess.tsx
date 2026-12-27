@@ -48,7 +48,7 @@ function New({ session, onDelete }: Props) {
     notesStartPref.set("owner");
     everythingSeenPref.set(true);
     if (session && !session.hold.startOnlyYou(true))
-      toaster.show("This canvas already follows your access level. New ones start as Only you.");
+      toaster.show("This note already follows your access level. New ones start as Only you.");
   };
   return (
     <>

@@ -31,7 +31,7 @@ export const editWords = {
   /** Under Allow editing, and where Can edit is chosen. */
   gives: "It can add versions and read your earlier answers here.",
   /** Until that is known, editing can't be allowed. */
-  checking: "Checking whether a copy of this updates by itself…",
+  checking: "Checking whether a copy of this updates automatically…",
   canEdit: "Can edit",
   canView: "Can view",
   sendTo: "Send to",
@@ -212,7 +212,7 @@ function choicesOf(editors: readonly AgentRef[]): Recipient["choices"] {
 /** Why the agent something is for can't get it, or nothing when it can. The server may know a session without its name. */
 function whyNot(to: AgentRef, editors: readonly AgentRef[] | undefined): string | undefined {
   const who = to.agent ? agentOn(to) : "That agent";
-  if (to.ended || editors?.some((e) => e.session_id === to.session_id && e.ended)) return `${who} is gone.`;
+  if (to.ended || editors?.some((e) => e.session_id === to.session_id && e.ended)) return `${who}'s session has ended.`;
   // Not loaded yet, or from a server that doesn't list who can edit.
   if (!editors || editors.some((e) => e.session_id === to.session_id && !e.ended)) return undefined;
   return `${who} can't edit this any more.`;
@@ -221,7 +221,7 @@ function whyNot(to: AgentRef, editors: readonly AgentRef[] | undefined): string 
 function pickInstead(why: string, editors: readonly AgentRef[] | undefined): Recipient {
   if (!editors) return { line: why, blocked: true, choices: [] };
   const choices = choicesOf(editors);
-  const then = choices.length ? `${editWords.sendTo}:` : "No other agent can edit this, so there is nobody to send it to.";
+  const then = choices.length ? `${editWords.sendTo}:` : "No other agent can edit this, so there's no one to send it to.";
   return { line: `${why} ${then}`, blocked: true, choices };
 }
 
@@ -265,5 +265,5 @@ export function commentRecipient(
   if (!madeByAgent(post) && post.attachments?.some((a) => a.file?.drawing)) {
     return { sharedDrawing: true, line: "People who can open this drawing can read your comment.", blocked: false, choices: [] };
   }
-  return access.editors && pickInstead("It isn't known which agent made this version.", access.editors);
+  return access.editors && pickInstead("Can't tell which agent made this version.", access.editors);
 }

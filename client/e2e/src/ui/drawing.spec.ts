@@ -33,8 +33,8 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   const startup = page.waitForResponse((r) => /\/assets\/index-[^/]+\.js$/.test(r.url()));
   await page.goto(url);
   expect((await (await startup).text()).match(/assets\/drawing-[\w-]+\.(js|css)/g)).toBeNull();
-  await page.getByRole("button", { name: "Do it later" }).click();
-  const add = page.getByRole("button", { name: "Add a canvas or files" }).first();
+  await page.getByRole("button", { name: "Not now" }).click();
+  const add = page.getByRole("button", { name: "Add a note or files" }).first();
   await add.click();
   const start = page.getByRole("menuitem", { name: "New drawing" });
   await expect(start).toBeVisible();
@@ -98,7 +98,7 @@ test("a wide imported drawing opens with both ends visible on a narrow screen", 
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(url);
-  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
   const photo = await page.evaluate(() => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 40;
@@ -127,7 +127,7 @@ test("a wide imported drawing opens with both ends visible on a narrow screen", 
       })),
     ],
   };
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   const file = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: /Upload files/ }).click();
   await (await file).setFiles({ name: "wide.excalidraw", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(input)) });
@@ -231,8 +231,8 @@ test("first opening offline explains what is missing and recovers", async ({ pag
   const { url, token } = empty;
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.goto(url);
-  await page.getByRole("button", { name: "Do it later" }).click();
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   const start = page.getByRole("menuitem", { name: "New drawing" });
   await expect(start).toBeVisible();
   await page.context().setOffline(true);
@@ -250,8 +250,8 @@ test("every tool stays on a phone's screen with very large text", async ({ page,
   await page.context().addCookies([{ name: sessionCookie, value: empty.token, url: empty.url }]);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(empty.url);
-  await page.getByRole("button", { name: "Do it later" }).click();
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: "New drawing" }).click();
   await expect(page.locator(".App-toolbar--mobile")).toBeVisible();
   await page.addStyleTag({ content: "html{font-size:200% !important}" });

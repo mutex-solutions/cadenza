@@ -388,6 +388,6 @@ describe("webpage attachments", () => {
     await flush();
     await flush();
     expect(el.querySelector("iframe")).toBeNull();
-    expect(el.querySelector(".cz-unavailable")!.textContent).toMatch(/unavailable/);
+    expect(el.querySelector(".cz-unavailable")!.textContent).toMatch(/Can't load this page/);
   });
 });

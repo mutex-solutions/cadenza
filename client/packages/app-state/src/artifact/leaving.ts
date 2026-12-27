@@ -44,12 +44,12 @@ const several = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 
 export const leavingWords = {
   confirm: "Delete and sign out",
   stay: "Stay signed in",
-  changed: "What waits changed while this was open. Look again before you go on.",
+  changed: "The unsent items changed while this was open. Check them again before you continue.",
   lost({ answers, comments, canvases, drawings = 0, forms = 0 }: Waiting, doing: Doing, device: "browser" | "phone"): string {
     const parts = [
       ...several(answers, "answer", "answers"),
       ...several(comments, "comment", "comments"),
-      ...several(canvases, "canvas", "canvases").map((c) => `text in ${c}`),
+      ...several(canvases, "note", "notes").map((c) => `text in ${c}`),
       ...several(drawings, "drawing", "drawings"),
       ...several(forms, "filled-in form", "filled-in forms"),
     ];

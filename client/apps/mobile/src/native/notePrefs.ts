@@ -43,7 +43,7 @@ export async function sourceHasNotes(sourceId: string, client: Pick<Client, "cal
 /** The source runs a version that would take a note for a draft and publish it: it is sent none. */
 export class TooOldForNotes extends Error {
   constructor(sourceName: string) {
-    super(`${sourceName} is older than 0.3.7 and can't take notes yet.`);
+    super(`${sourceName} runs a version older than 0.3.7, which doesn't support notes.`);
     this.name = "TooOldForNotes";
   }
 }

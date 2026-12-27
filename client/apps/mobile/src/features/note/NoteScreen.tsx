@@ -87,7 +87,7 @@ function useAttachments(place: NotePlace | undefined, n: ReturnType<typeof useNo
       if (!current || current.state.closed) return;
       const problemOf = (i: UploadItem) =>
         current.state.owner && !["image/webp", "image/jpeg", "image/png"].includes(i.type)
-          ? "Only pictures can be added to somebody else's note."
+          ? "Only pictures can be added to someone else's note."
           : uploadProblem({ name: i.name, type: i.type, size: i.data.size });
       const bad = items.map(problemOf).find(Boolean);
       const ok = items.filter((i) => !problemOf(i));
@@ -351,11 +351,11 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
       />
       <ConfirmSheet
         visible={sheet === "delete"}
-        title={state?.closed ? "Delete my words?" : "Delete this note?"}
+        title={state?.closed ? "Delete my text?" : "Delete this note?"}
         message={
           state?.closed
-            ? "Only your unsent words on this phone will be deleted. The original note stays as it is."
-            : "It is only on this phone. Its earlier texts go too. This can't be undone."
+            ? "Only your unsent text on this phone will be deleted. The original note stays as it is."
+            : "It is only on this phone. Its history is deleted too. This can't be undone."
         }
         confirmLabel="Delete"
         cancelLabel="Keep"

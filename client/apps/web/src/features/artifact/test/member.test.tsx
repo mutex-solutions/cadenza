@@ -153,7 +153,7 @@ describe("somebody else's artifact", () => {
     );
     await topLine();
     const retry = await screen.findByRole("button", { name: "Try again" });
-    expect(screen.getByRole("alert").textContent).toContain("Could not check agent requests.");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't check agent requests.");
     down = false;
     fireEvent.click(retry);
     expect(await screen.findByRole("button", { name: "Allow on vm0" })).toBeTruthy();
@@ -376,7 +376,7 @@ describe("somebody else's artifact", () => {
     };
     openArtifact(note(), received("edit", { "GET /api/v1/threads/t1": () => refused }));
     const said = await screen.findByRole("alert");
-    expect(said.textContent).toContain("This page needs an update to open this artifact");
+    expect(said.textContent).toContain("Reload to open this artifact");
     expect(said.textContent).not.toContain("browser");
     expect(within(said).getByRole("button", { name: "Reload" })).toBeTruthy();
     expect(screen.queryByText("Copy rules")).toBeNull();

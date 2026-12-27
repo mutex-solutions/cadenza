@@ -115,7 +115,7 @@ export function UsersSection({ me }: { me: Me }) {
                     <small>
                       {isDisabled(u) && (
                         <>
-                          <span className="adm-off">Disabled</span> ·{" "}
+                          <span className="adm-off">Suspended</span> ·{" "}
                         </>
                       )}
                       {roleLabel(u.role).split(":")[0]}

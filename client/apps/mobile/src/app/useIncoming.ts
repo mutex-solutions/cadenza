@@ -27,7 +27,7 @@ export interface IncomingReady {
 }
 
 const SHARE_UNREADABLE = "Couldn't read what was shared. Try sharing it again, or add it with + → Upload files.";
-const SHARE_UNUSABLE = "Cadenza takes files and links. Nothing here to add.";
+const SHARE_UNUSABLE = "Nothing to add here. Cadenza can add files and links.";
 
 /** A link to the development app (cadenza-dev://) reads like the same cadenza:// link. */
 const plainLink = (url: string) => url.replace(/^cadenza-dev:/i, "cadenza:");

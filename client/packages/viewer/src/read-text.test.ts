@@ -30,7 +30,7 @@ describe("a file whose link never answers", () => {
     await vi.advanceTimersByTimeAsync(29_000);
     expect(el.textContent).toContain("Loading page");
     await vi.advanceTimersByTimeAsync(2_000);
-    expect(el.textContent).toContain("Page unavailable");
+    expect(el.textContent).toContain("Can't load this page");
     expect(el.textContent).not.toContain("Loading page");
     expect(signal()?.aborted).toBe(true);
   });

@@ -84,7 +84,7 @@ describe("DraftRows", () => {
     });
     const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
     await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
-    expect(await screen.findByText("Untitled canvas")).toBeTruthy();
+    expect(await screen.findByText("Untitled note")).toBeTruthy();
     expect(screen.queryByText("Plan")).toBeNull();
     await fireEvent.press(screen.getByTestId("draft-d1"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "canvas", source: HOME.id, draft: "d1" } });

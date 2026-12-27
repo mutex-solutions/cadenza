@@ -148,7 +148,7 @@ describe("ShareRequestCard", () => {
       const from = { ...item.from, was: "alex.le", was_until: day, used_before: "Long Dinh", used_before_until: day };
       const view = await render(<ShareRequestCard item={{ ...item, from }} actions={actions()} />);
       expect(screen.getByText(/^@alex on c\.test · was @alex\.le until /)).toBeTruthy();
-      expect(screen.getByText(/^Long Dinh used this name until .* This is somebody else\.$/)).toBeTruthy();
+      expect(screen.getByText(/^Long Dinh used this name until .* This is someone else\.$/)).toBeTruthy();
       await view.rerender(<ShareRequestCard item={{ ...item, from: { ...item.from, handle: "", name: "" } }} actions={actions()} />);
       expect(screen.getByText("Someone on c.test wants to share an artifact")).toBeTruthy();
       expect(screen.getByText(S.names.noName)).toBeTruthy();

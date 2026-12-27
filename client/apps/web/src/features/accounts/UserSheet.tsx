@@ -50,7 +50,7 @@ export function UserSheet({
   });
   const toggle = useAction(async () => {
     await client.call("account-suspend", { params: { id: u.id }, body: { suspended: !disabled } });
-    onChanged(disabled ? `${name} can sign in again` : `${name} is disabled and signed out everywhere`);
+    onChanged(disabled ? `${name} can sign in again` : `${name} is suspended and signed out everywhere`);
   });
   const remove = async () => {
     if (typed.trim() !== confirmWord) throw new Error(`Type ${confirmWord} to delete this account.`);
@@ -108,7 +108,7 @@ export function UserSheet({
         <dt>Role</dt>
         <dd>{roleLabel(u.role)}</dd>
         <dt>Status</dt>
-        <dd>{disabled ? "Disabled: can't sign in" : "Active"}</dd>
+        <dd>{disabled ? "Suspended: can't sign in" : "Active"}</dd>
         <dt>Joined</dt>
         <dd>{dayLabel(u.created_at)}</dd>
         {u.last_active_at != null && (
@@ -137,17 +137,17 @@ export function UserSheet({
         )}
         {can.suspend && (
           <Button block disabled={busy} busy={toggle.busy} onClick={() => void toggle.run()}>
-            {disabled ? `Enable ${firstName(name)}` : `Disable ${firstName(name)}`}
+            {disabled ? `Unsuspend ${firstName(name)}` : `Suspend ${firstName(name)}`}
           </Button>
         )}
         {can.suspend && (
           <>
             <Button block disabled={busy} onClick={() => setAction("quota")}>
-              Edit quota
+              Edit limits
             </Button>
             {u.handle && (
               <Button block disabled={busy} onClick={() => setAction("name")}>
-                Take @{u.handle} away
+                Remove the name @{u.handle}
               </Button>
             )}
             <Button block disabled={busy} variant="danger" onClick={() => setAction("delete")}>

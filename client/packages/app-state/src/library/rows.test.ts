@@ -58,7 +58,7 @@ describe("libraryRows with one source", () => {
     [
       "client",
       [
-        "## Yours — canvases and uploads you added",
+        "## Yours — notes and uploads you added",
         "y1",
         "## vm0 — online · 2 sessions",
         "> Claude Code shop-web 2h",
@@ -127,7 +127,7 @@ describe("libraryRows with phones and browsers", () => {
     };
     const rows = show(libraryRows([lib("home", [pixel, libItem("a1"), yourItem("y1"), chrome], { counts })], "client", { now: NOW }));
     expect(rows).toEqual([
-      "## Yours — canvases and uploads you added",
+      "## Yours — notes and uploads you added",
       "y1",
       "## Chrome on macOS — what you added there",
       "c1",
@@ -180,8 +180,8 @@ describe("bandDetail", () => {
     [{}, "home.example · Local · nothing yet"],
     [{ items: [libItem("a")] }, "home.example · Local"],
     [{ items: [libItem("a", { needs_you: true }), libItem("b", { needs_you: true })] }, "home.example · Local · 2 need you"],
-    [{ reachable: false, staleFor: "2 h" }, "home.example · can't reach it · showing 2 h old"],
-    [{ reachable: false, staleFor: "now" }, "home.example · can't reach it · showing a moment old"],
+    [{ reachable: false, staleFor: "2 h" }, "home.example · can't reach it · last updated 2 h ago"],
+    [{ reachable: false, staleFor: "now" }, "home.example · can't reach it · last updated a moment ago"],
     [{ reachable: false }, "home.example · can't reach it · showing what was saved"],
     [{ signedIn: false }, "home.example · Signed out"],
   ])("%o → %s", (over, want) => {

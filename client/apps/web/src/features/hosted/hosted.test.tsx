@@ -173,7 +173,7 @@ describe("report pages", () => {
           : { body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "k" } },
     });
     renderWith(<App />, services);
-    expect(await screen.findByText(/Couldn't reach the server to start the check/)).toBeTruthy();
+    expect(await screen.findByText(/Couldn't reach the server to verify you're human/)).toBeTruthy();
     expect((screen.getByRole("button", { name: "Send report" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/didn't start/)).toBeTruthy();

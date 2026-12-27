@@ -84,7 +84,7 @@ describe("Approve open proposals", () => {
     expect(said("a")).toEqual({});
     await s.arrives(asking([propose("a", gone), propose("b", gone), propose("c"), propose("d")]));
     expect(screen.getByText("2 approved, not sent yet")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /^Take out: b/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove: b/ })).toBeNull();
   });
 
   // The buttons stand at the bottom of the sheet: what a second tap hits is the button as far from the bottom.
@@ -131,7 +131,7 @@ describe("Approve open proposals", () => {
     await openArtifact(asking([propose("a"), propose("b")]));
     await openList();
     await press("approve-open");
-    await fireEvent.press(screen.getByRole("button", { name: /^Take out: a/ }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Remove: a/ }));
     await press("sheet-close");
     await act(async () => unsent.keep("src1", "a", { decision: "approve", queued: "1" }));
     await openList();

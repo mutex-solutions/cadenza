@@ -40,7 +40,7 @@ that version into use right away.
 
 ## Change a design without changing old pages
 
-Open the template or block on the web. Under **Change it with an agent**, describe the change and choose **Copy**.
+Open the template or block on the web. Under **Ask an agent to change it**, describe the change and choose **Copy**.
 Give the request to your agent. When the new version is ready, compare the two samples. Choose **Use version 2**
 (or the number shown) to switch, or **Discard** to keep the current one.
 

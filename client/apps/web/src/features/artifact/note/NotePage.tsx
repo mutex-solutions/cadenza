@@ -164,7 +164,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
         {note.phase === "load-error" && (
           <p className="cz-hint" role="alert">
-            Couldn't open this canvas.{" "}
+            Couldn't open this note.{" "}
             <button type="button" className="cz-link" onClick={note.reload}>
               Try again
             </button>

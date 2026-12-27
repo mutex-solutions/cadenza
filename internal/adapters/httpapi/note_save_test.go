@@ -167,7 +167,7 @@ func TestASaveWaitsWhileTheOwnerWrites(t *testing.T) {
 	var d spec.DraftOutput
 	w.mustCall(t, "POST", "/api/v1/drafts", w.anaToken, spec.DraftInput{ArtifactID: note, BaseVersion: 1, Title: "Trip", Body: "not for mai yet", Live: true, Revision: new(int64)}, &d)
 	code, _, e := w.save(t, note, w.maiToken, spec.NoteSaveInput{BaseVersion: 1, Body: "mai's"})
-	if code != 409 || e.Reason != kernel.ReasonWriting || !strings.HasSuffix(e.Message, "is writing in this canvas now") {
+	if code != 409 || e.Reason != kernel.ReasonWriting || !strings.HasSuffix(e.Message, "is writing in this note now") {
 		t.Errorf("while ana writes: %d %+v", code, e)
 	}
 	if got := w.text(t, note, w.maiToken); got.Version != 1 || strings.Contains(got.Body, "not for mai") {

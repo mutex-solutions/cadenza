@@ -25,7 +25,7 @@ export function MemberMenu(props: {
   };
   return (
     <CellGroup>
-      {props.onEdit ? <SheetItem icon="canvas" label="Edit canvas" testID="menu-edit-canvas" onPress={run(props.onEdit)} /> : null}
+      {props.onEdit ? <SheetItem icon="canvas" label="Edit note" testID="menu-edit-canvas" onPress={run(props.onEdit)} /> : null}
       {props.onReply ? <SheetItem icon="pen" label={S.menu.reply} onPress={run(props.onReply)} /> : null}
       {props.onRead ? <SheetItem icon="pen" label={S.member.said} testID="menu-said" onPress={run(props.onRead)} /> : null}
       {props.onComment ? (

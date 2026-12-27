@@ -68,7 +68,7 @@ export class ApiError extends Error {
 
 /** The error of a change whose answer never came: the server may have made it. */
 export const unanswered = () =>
-  new ApiError("offline", "The server didn't answer, so this may have gone through. Check before you try again.", 0);
+  new ApiError("offline", "The server didn't respond, so this may have gone through. Check before you try again.", 0);
 
 /** The error of a call that got no answer: the connection failed, or took too long. */
 export const unreachable = () => new ApiError("offline", "Can't reach the Cadenza server. Check your connection.", 0);

@@ -427,7 +427,7 @@ describe("full-page library", () => {
     const published = { ...draft, id: "d2", title: "Edit of a canvas", artifact_id: "t9" };
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft, published] } }) });
     renderWith(<LibraryPage />, services);
-    const row = await screen.findByRole("link", { name: "Untitled canvas, Only you" });
+    const row = await screen.findByRole("link", { name: "Untitled note, Only you" });
     expect(row.getAttribute("href")).toBe("/new/d1");
     expect(screen.queryByRole("link", { name: /Edit of a canvas/ })).toBeNull();
   });
@@ -813,7 +813,7 @@ describe("empty states (U-39)", () => {
     renderWith(<LibraryPage />, services);
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText("cadenza post")).toBeTruthy();
-    expect(screen.getByText(/Add a canvas or upload files with \+\./)).toBeTruthy();
+    expect(screen.getByText(/Add a note or upload files with \+\./)).toBeTruthy();
     expect(screen.getByRole("link", { name: "pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
 
@@ -831,7 +831,7 @@ describe("empty states (U-39)", () => {
   });
 
   it("says in a search, also one without a result, that older artifacts are still read", async () => {
-    const line = "Still reading older artifacts. Text in them is found soon.";
+    const line = "Search is still catching up on older artifacts.";
     let reading = true;
     const { services } = makeServices({
       ...routes,

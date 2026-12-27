@@ -151,10 +151,10 @@ test("the card says how many pages go out, and follows a newer version", async (
   const id = await a.pages("Pages go out", 3);
   await a.asks(id);
   await page.goto(`/t/${id}`);
-  await expect(cards(page)).toContainText("All 3 pages are shared, also folded parts.");
+  await expect(cards(page)).toContainText("All 3 pages are shared, including collapsed parts.");
   await a.pages("Pages go out", 5, id);
   await expect(cards(page)).toContainText("Version 2 · Once");
-  await expect(cards(page)).toContainText("All 5 pages are shared, also folded parts.");
+  await expect(cards(page)).toContainText("All 5 pages are shared, including collapsed parts.");
   await a.pages("Pages go out", 1, id);
   await expect(cards(page)).toContainText("Version 3 · Once");
   await expect(cards(page)).not.toContainText("pages are shared");

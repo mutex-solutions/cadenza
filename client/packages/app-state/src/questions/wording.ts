@@ -23,7 +23,7 @@ export const questionWords = {
   change: decisionNames.change,
   reject: decisionNames.reject,
   waiting: "Waiting to be sent",
-  takeOut: "Take out",
+  takeOut: "Remove",
   sendAll: "Send all",
   useRecommended: "Use recommended for the rest",
   approveOpen: "Approve open proposals",
@@ -39,18 +39,18 @@ export const questionWords = {
   withdrawn: "Withdrawn",
   /** In the list, beside a question without an answer. */
   notAnswered: "Not answered",
-  nothingOpen: "Nothing is open",
+  nothingOpen: "No open questions",
   comment: "Comment",
   addComment: "Add a comment",
   asking: "Checking with the server…",
-  noConnection: "No connection. Your answers are kept here.",
+  noConnection: "No connection. Your answers are saved on this device.",
   /** The server failed: its own words are a status number. */
-  notSent: "Not sent. Your answers are kept here. Try again.",
+  notSent: "Not sent. Your answers are saved on this device. Try again.",
   /** A server before 0.3.5, with something in the queue. */
-  notTogether: "This server can't take several things at once. Send your answers one by one, and take out the comments.",
+  notTogether: "This server can't send several answers together. Send them one by one, and remove the comments.",
   /** Something that waits is for an agent that can't get it. */
-  chooseWho: "Choose who gets what waits, or take it out. The agent it was for can't get it any more.",
-  noRoom: "There is no room on this device to keep track of what is sent, so nothing was sent. Free some space and try again.",
+  chooseWho: "The agent these were for can't get them any more. Choose another agent, or remove them.",
+  noRoom: "This device is out of storage, so nothing was sent. Free up some space and try again.",
 };
 
 /**
@@ -115,7 +115,7 @@ export function sentLine(agent: string, open: number): string {
   return `Sent to ${agent}${open ? ` · ${open} still open` : ""}`;
 }
 
-/** Under Approve and Ask for changes: "Sends 3 answers and 4 comments". Empty when nothing waits. */
+/** Under Approve and Request changes: "Sends 3 answers and 4 comments". Empty when nothing waits. */
 export function sendsLine(answers: number, comments: number): string {
   const parts = [answers && count(answers, "answer"), comments && count(comments, "comment")].filter(Boolean);
   return parts.length ? `Sends ${parts.join(" and ")}` : "";
@@ -131,7 +131,7 @@ export function tooMuchLine(answers: number, comments: number): string {
     answers > MAX_ANSWERS && count(answers - MAX_ANSWERS, "answer"),
     comments > MAX_COMMENTS && count(comments - MAX_COMMENTS, "comment"),
   ].filter(Boolean);
-  return over.length ? `Too much for one send. Take out ${over.join(" and ")} first` : "";
+  return over.length ? `Too much to send at once. Remove ${over.join(" and ")} first` : "";
 }
 
 /** On a version, about another one: "2 questions still wait on version 2", "A review waits in its own tab". */
@@ -141,13 +141,13 @@ export function elsewhereLine(
   known: boolean,
 ): string {
   const where = version ? `on version ${version}` : known ? "in its own tab" : "on another version";
-  if (n === 1) return `${reviews ? "A review" : "A question"} waits ${where}`;
-  return `${n} questions still wait ${where}`;
+  if (n === 1) return `${reviews ? "A review" : "A question"} is waiting ${where}`;
+  return `${n} questions are still waiting ${where}`;
 }
 
-/** On a version, about another one: "Comments you didn't send still wait on version 2". */
+/** On a version, about another one: "Unsent comments are still waiting on version 2". */
 export function commentsElsewhereLine(version: number | undefined): string {
-  return `Comments you didn't send still wait ${version ? `on version ${version}` : "in another tab"}`;
+  return `Unsent comments are still waiting ${version ? `on version ${version}` : "in another tab"}`;
 }
 
 /** Questions that are done and folded away: "12 answered · 4 withdrawn". */

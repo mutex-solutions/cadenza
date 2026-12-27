@@ -118,7 +118,7 @@ describe("CommentSheet", () => {
     await act(() => unsent.saved("src1"));
     write = () => Promise.reject(new Error("full"));
     await fireEvent.press(screen.getByTestId("comment-send"));
-    expect(await screen.findByText(/no room on this device/)).toBeTruthy();
+    expect(await screen.findByText(/out of storage/)).toBeTruthy();
     expect(client.call).not.toHaveBeenCalled();
     expect(screen.getByTestId("comment-text").props.value).toBe("Shorter");
     let release = () => undefined as void;
@@ -249,7 +249,7 @@ describe("CommentSheet", () => {
     await send();
     await first.unmount();
     await renderInApp(ui({ ...codex, ended: true }), { client, shell });
-    expect(screen.getByText("Codex on vm-03 is gone. Send to:")).toBeTruthy();
+    expect(screen.getByText("Codex on vm-03's session has ended. Send to:")).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("comment-text"), "Shorter");
     expect(screen.getByTestId("comment-send")).toBeDisabled();
     await fireEvent.press(screen.getByRole("button", { name: "Send to Claude Code on laptop" }));

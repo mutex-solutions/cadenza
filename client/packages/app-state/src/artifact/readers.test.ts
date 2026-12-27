@@ -76,7 +76,7 @@ describe("following who can read a canvas", () => {
     const s = setup();
     await s.answer(0, 0);
     const first = s.watch.confirm();
-    const refused = expect(first).rejects.toThrow("1 agent session can read this now, not 0. Press Publish again to go on.");
+    const refused = expect(first).rejects.toThrow("1 agent session can read this now, not 0. Press Publish again to continue.");
     await s.answer(1, 1);
     await refused;
     expect(s.said).toEqual([0, 1]);

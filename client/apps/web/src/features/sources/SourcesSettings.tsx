@@ -27,7 +27,7 @@ export function SourcesSettings() {
       <h2 id="set-web-sources" className="set-lbl">
         Sources
       </h2>
-      <p className="set-note set-before">The servers this browser shows work from.</p>
+      <p className="set-note set-before">The servers whose libraries this browser shows.</p>
       <div className="set-cells">
         {rows.map(({ id, name, host, mode, status }) => (
           <button key={id} type="button" className="set-cell" onClick={() => select(id)}>

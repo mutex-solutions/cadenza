@@ -183,7 +183,7 @@ describe("OpenFileSheet with a file you already have", () => {
     const shell = fakeShell();
     await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client, shell });
     await fireEvent.press(screen.getByTestId("open-file-choose"));
-    expect(await screen.findByText("You already have this: My plan (v1). This file holds v2.")).toBeTruthy();
+    expect(await screen.findByText("You already have this: My plan (v1). This file contains v2.")).toBeTruthy();
     return { client, shell };
   }
 

@@ -90,7 +90,7 @@ for (const kept of [false, true]) {
     const { a, b } = await two(browser, cadenza, "Tunnel\nalpha\nbeta\ngamma", kept);
     await b.context().setOffline(true);
     await writeAfter(b, "gamma", " in the tunnel");
-    await expect(b.getByRole("button", { name: "Not saved — retry" })).toBeVisible();
+    await expect(b.getByRole("button", { name: "Not saved. Try again" })).toBeVisible();
     await writeAfter(a, "alpha", " outside");
     await expectSaved(a);
     await b.context().setOffline(false);

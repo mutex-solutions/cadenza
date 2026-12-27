@@ -7,7 +7,7 @@ import { momentText, timeAgo } from "../format.ts";
 const FIXED: Record<string, string> = {
   env_off: "Off, set by the server's environment (CADENZA_UPDATE_CHECK or DO_NOT_TRACK).",
   log: "An example of the request goes to the server's log when it starts, and nothing is sent (CADENZA_UPDATE_CHECK=log).",
-  no_key: "This build never asks. Only the project's releases can.",
+  no_key: "This build can't check for updates. Only official releases can.",
 };
 
 /** The question to an admin where the check is off until somebody says yes: all that the request holds, in short. */
@@ -32,9 +32,10 @@ export function updateCheckText(c: UpdateCheck, now: number = Date.now()): strin
   if (c.state === "ask") return ASK;
   if (c.first_at) {
     const when = c.first_at > now ? `on ${momentText(c.first_at)} at the earliest, after a day of running` : "within minutes";
-    return `Begins ${when}.${c.last_at ? "" : " Nothing has been sent yet."}`;
+    return `Starts ${when}.${c.last_at ? "" : " Nothing has been sent yet."}`;
   }
-  if (!c.last_at) return c.state === "on" ? "Begins after a day of running. Nothing has been sent yet." : "Nothing has been sent.";
+  if (!c.last_at)
+    return c.state === "on" ? "Starts after the server has run for a day. Nothing has been sent yet." : "Nothing has been sent.";
   const result = !c.last_result ? "no answer" : c.last_result === "ok" ? "answered" : `no version (${c.last_result})`;
   return `Last try: ${timeAgo(c.last_at, now)} · ${isWaiting(c, now) ? "waiting for the answer" : result}`;
 }
@@ -44,8 +45,8 @@ export function updateCheckHint(c: UpdateCheck | null, told: boolean): string | 
   const news = c && updateCheckNews(c);
   if (news) return news;
   if (told) return undefined;
-  if (c?.state === "ask") return "Update check: yes or no?";
-  return c?.state === "on" && c.first_at ? "Update check begins soon" : undefined;
+  if (c?.state === "ask") return "Check for updates?";
+  return c?.state === "on" && c.first_at ? "Update check starts soon" : undefined;
 }
 
 const MINUTE = 60_000;

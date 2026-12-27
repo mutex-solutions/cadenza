@@ -55,7 +55,7 @@ describe("ArtifactBar", () => {
     await fireEvent.press(await screen.findByTestId("share-who-row"));
     await fireEvent.press(screen.getByTestId("who-agents"));
     expect(screen.queryByTestId("share-sheet")).toBeNull();
-    expect(await screen.findByText("Follow the level")).toBeTruthy();
+    expect(await screen.findByText("Follow my access level")).toBeTruthy();
   });
 
   it("goes back to the library on a phone", async () => {
@@ -79,7 +79,7 @@ describe("ArtifactBar", () => {
     const s = setup(aView(), { shown: false, toggle, needsYou: 2 });
     await renderInApp(s.ui, s);
     expect(screen.queryByRole("button", { name: "Back to the library" })).toBeNull();
-    await fireEvent.press(screen.getByRole("button", { name: "Show the library, 2 need you" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Show sidebar, 2 need you" }));
     expect(toggle).toHaveBeenCalledTimes(1);
   });
   it("⋯ opens the menu titled with the artifact; Reply calls onReply and has no dead block-comment control", async () => {
@@ -189,7 +189,7 @@ describe("ArtifactBar", () => {
     await renderInApp(s.ui, s);
     await openMenu();
     await fireEvent.press(screen.getByRole("menuitem", { name: "Agent access" }));
-    expect(await screen.findByRole("radio", { name: /^Follow the level/ })).toBeTruthy();
+    expect(await screen.findByRole("radio", { name: /^Follow my access level/ })).toBeTruthy();
     expect(s.client.call).toHaveBeenCalledWith("artifact-access", { params: { id: "t1" } });
   });
   it("shows a failed status change", async () => {
@@ -218,7 +218,7 @@ describe("ArtifactBar", () => {
     expect(s.client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "t1" }, body: {} });
     expect(s.props.onChanged).toHaveBeenCalledTimes(1);
     const [msg, undo] = s.shell.toast.mock.calls[0]!;
-    expect(msg).toBe("Unpublished. Its public page on Team is off. 1 share link is off. 1 person still has it.");
+    expect(msg).toBe("Unpublished. Its public page on Team is off. 1 share link is off. 1 person still has access.");
     undo?.();
     await waitFor(() =>
       expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" }, body: { open: ["p1", "l1"] } }),
@@ -296,7 +296,7 @@ describe("ArtifactBar", () => {
     await openMenu();
     await fireEvent.press(screen.getByTestId("menu-share"));
     await rerender(inApp(bar([paged(1, 2), paged(2, 9)]), { ...s, client }));
-    expect(screen.getByText("All 2 pages are shared, also folded parts.")).toBeTruthy();
+    expect(screen.getByText("All 2 pages are shared, including collapsed parts.")).toBeTruthy();
     expect(screen.getByText("Version 1 of 2")).toBeTruthy();
     await fireEvent.press(await screen.findByRole("button", { name: /^Publish on Mutex/ }));
     await waitFor(() =>

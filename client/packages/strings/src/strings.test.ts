@@ -62,8 +62,8 @@ describe("strings", () => {
     expect(S.account.signIn).toBe("Sign in");
     expect(S.menu.copyLink).toBe("Copy link");
     expect(S.menu.copyLinkHint).toBe("For people who already have access");
-    expect(S.artifact.askForChanges).toBe("Ask for changes");
-    expect(S.artifact.askedForChanges).toBe("Asked for changes");
+    expect(S.artifact.askForChanges).toBe("Request changes");
+    expect(S.artifact.askedForChanges).toBe("Changes requested");
     expect(S.notifications.pushUnavailableIos).not.toMatch(/docs\//);
     expect(S.notifications.pushUnavailableAndroid).not.toMatch(/docs\//);
   });

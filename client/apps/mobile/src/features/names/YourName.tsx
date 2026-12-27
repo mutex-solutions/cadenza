@@ -34,7 +34,7 @@ export function YourName(props: { people: PeopleSettings; onSaved: (p: PeopleSet
   const { people } = props;
   const [changing, setChanging] = useState(false);
   const known = knowsNames(people);
-  const title = known ? T.title : "Your handle";
+  const title = known ? T.title : "Your @name";
   const waits = people.handle_change_at;
   return (
     <View style={styles.group}>

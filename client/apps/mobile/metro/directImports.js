@@ -15,6 +15,8 @@ const PACKAGE = "@cadenza/app-state";
 const src = path.join(__dirname, "../../../packages/app-state/src");
 
 const EXPORTS = /^export \{([^{}]*)\} from "(\.\/[^"]+)";$/gm;
+// A part of the index that has a file of its own.
+const PARTS = /^export \* from "(\.\/[^"]+\/index\.ts)";$/gm;
 const IMPORTS = new RegExp(`^import \\{([^{}]*)\\} from "${PACKAGE}";$`, "gm");
 
 /** The names between the braces: what each is called there and what it becomes. Types are left out, they are no code. */
@@ -29,11 +31,19 @@ function names(list) {
     });
 }
 
+/** The index and its parts, each a file with lines of names. */
+function indexes(file = path.join(src, "index.ts")) {
+  const parts = [...fs.readFileSync(file, "utf8").matchAll(PARTS)].map(([, part]) => path.join(path.dirname(file), part));
+  return [file, ...parts.flatMap((part) => indexes(part))];
+}
+
 /** homes: for each name of the index, the file that holds it and its name there. */
-function homes(index = fs.readFileSync(path.join(src, "index.ts"), "utf8")) {
+function homes(files = indexes()) {
   const found = new Map();
-  for (const [, list, file] of index.matchAll(EXPORTS)) {
-    for (const { there, here } of names(list)) found.set(here, { file: path.join(src, file), name: there });
+  for (const index of files) {
+    for (const [, list, file] of fs.readFileSync(index, "utf8").matchAll(EXPORTS)) {
+      for (const { there, here } of names(list)) found.set(here, { file: path.join(path.dirname(index), file), name: there });
+    }
   }
   return found;
 }
@@ -68,7 +78,7 @@ function direct(code, filename, known) {
 /** directImports adds the step to a Metro config. Metro keeps what it made of each file: a changed index or step makes all of it new. */
 function directImports(config) {
   const made = createHash("sha256");
-  for (const file of [__filename, path.join(__dirname, "worker.js"), path.join(src, "index.ts")]) made.update(fs.readFileSync(file));
+  for (const file of [__filename, path.join(__dirname, "worker.js"), ...indexes()]) made.update(fs.readFileSync(file));
   return {
     ...config,
     transformerPath: path.join(__dirname, "worker.js"),
