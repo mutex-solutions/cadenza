@@ -112,6 +112,7 @@ var agentCases = map[string]guardCase{
 	"artifact-people":  denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/people" }, noBody, http.StatusNotFound),
 	"trace":            denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/trace" }, noBody, http.StatusNotFound),
 	"shared-comment":   denied("POST", func(g *guarded) string { return "/api/v1/shared-artifacts/" + g.thread + "/comments" }, func(*guarded) any { return spec.SharedCommentInput{Text: "hello"} }, http.StatusNotFound),
+	"draw":             denied("POST", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/draw" }, func(*guarded) any { return spec.DrawInput{BaseVersion: 1} }, http.StatusForbidden),
 	"shared-note-save": denied("POST", func(g *guarded) string { return "/api/v1/shared-artifacts/" + g.thread + "/note" }, func(*guarded) any { return spec.NoteSaveInput{BaseVersion: 1, Body: "hi"} }, http.StatusNotFound),
 	"member-file":      denied("GET", func(g *guarded) string { return "/api/v1/artifacts/" + g.thread + "/files/" + g.file }, noBody, http.StatusNotFound),
 	"file-url":         denied("GET", func(g *guarded) string { return "/api/v1/files/" + g.file }, noBody, http.StatusNotFound),

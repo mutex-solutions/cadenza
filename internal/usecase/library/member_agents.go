@@ -134,7 +134,7 @@ func (s *Service) agentOriginalFile(ctx context.Context, x Reach, hash, name str
 		}
 		for _, post := range published(o.Thread, posts) {
 			for _, ref := range postFiles(post) {
-				if ref.SHA256 == hash || ref.PreviewSHA256 == hash {
+				if ref.HasHash(hash) {
 					return nil
 				}
 			}

@@ -6,8 +6,10 @@ package harness
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -30,6 +32,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cli"
 	"github.com/mutex-solutions/cadenza/internal/guide"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -196,6 +199,7 @@ func TestMCPExchange(t *testing.T) {
 				x.start(key, machine)
 				x.conversation(people[0].token, note)
 				if via == "remote" {
+					x.draw(key)
 					for tool := range toolLimits {
 						if !x.seen[tool] {
 							t.Errorf("unmeasured tool: %s", tool)
@@ -278,6 +282,30 @@ func (x *exchange) more(made spec.ShowOutput, reply, note string) {
 	x.run("archive", args{"artifact": other.ThreadID})
 }
 
+func (x *exchange) draw(key string) {
+	const scene = `{"type":"excalidraw","elements":[{"id":"a","type":"text","text":"Plan"}]}`
+	ref := media.FileRef{Name: "plan.excalidraw", Type: media.TypeOctetStream, Size: int64(len(scene)), SHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(scene)))}
+	var up spec.UploadResponse
+	x.post(key, "uploads", spec.UploadRequest{Files: []media.FileRef{ref}}, &up)
+	for _, u := range up.Uploads {
+		r := httptest.NewRequest(u.Method, u.URL, strings.NewReader(scene))
+		for k, v := range u.Headers {
+			r.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		x.h.ServeHTTP(rec, r)
+		if rec.Code >= 300 {
+			x.t.Fatalf("scene upload: %d", rec.Code)
+		}
+	}
+	var post spec.ShowOutput
+	text := x.run("post", args{"title": "Plan", "new_thread": true, "file_refs": []media.FileRef{ref}})
+	if err := json.Unmarshal([]byte(text), &post); err != nil {
+		x.t.Fatal(err)
+	}
+	x.run("draw", args{"artifact": post.ThreadID, "base_version": 1, "set": []args{{"id": "a", "text": "Final"}}})
+}
+
 // The SQL allowance includes the more expensive engine. Allocations include
 // the SDK client and server, with headroom for the race detector and GC.
 var toolLimits = map[string]struct {
@@ -290,6 +318,7 @@ var toolLimits = map[string]struct {
 	"inbox":        {14, 4600},
 	"open":         {12, 5500},
 	"note-save":    {39, 7000},
+	"draw":         {25, 5000},
 	"list":         {8, 4200},
 	"people":       {8, 4200},
 	"trace":        {9, 4200},

@@ -47,6 +47,7 @@ type Repo interface {
 	// no agent may see them.
 	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
 
+	AddDrawingPictures(ctx context.Context, p *Post) error
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
 	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
 	GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*Post, error)
@@ -283,6 +284,10 @@ type Files interface {
 	ConfirmFor(ctx context.Context, by, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
 	// DownloadURL signs a link to a stored file, which downloads as name.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
+	ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, session string, ref media.FileRef, limit int64) ([]byte, error)
+	// ReadConfirmed reads a file inside the callback that confirmed it.
+	ReadConfirmed(ctx context.Context, ref media.FileRef, limit int64) ([]byte, error)
+	WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, b []byte, store func(files.RecordFiles) error) error
 	// Open opens the bytes of a file the owner has; the caller closes it.
 	Open(ctx context.Context, owner kernel.OwnerID, sha256 string) (io.ReadCloser, error)
 	// RowURL signs a link to a file named by one of the owner's own posts.

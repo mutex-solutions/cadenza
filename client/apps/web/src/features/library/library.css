@@ -568,12 +568,46 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* What you may do comes last in it, so a long name takes a second line and never cuts it off. */
-.compact .meta .from > span {
+/* The name yields space to the permission and time. */
+.rtx:has(.from) {
+  container-type: inline-size;
+}
+.meta:has(.from:first-child) {
+  flex-wrap: nowrap;
+}
+.meta .from {
+  min-width: 0;
+  white-space: nowrap;
+}
+.meta .from > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meta .from > span + span {
+  flex: none;
+}
+/* At large text sizes put the permission and time together below the name. */
+@container (max-width: 14rem) {
+  .meta:has(.from:first-child > span + span) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.125rem 0.3125rem;
+  }
+  .meta .from:first-child:has(> span + span) {
+    display: contents;
+  }
+  .meta .from:first-child > span:first-of-type {
+    grid-column: 2 / -1;
+  }
+  .meta .from:first-child > span + span {
+    grid-column: 2;
+  }
+}
+/* Beside a question the time stays with the question. The name can use the next line. */
+.meta :is(.flag, .verdict) ~ .from > span {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* Beside something that waits there is no room for it: it takes a line of its own. */
 .compact .meta:has(:is(.flag, .verdict) ~ .from) {
   display: grid;
   grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
@@ -743,6 +777,12 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+.thumb.drawing img {
+  object-fit: contain;
+  padding: 0.1875rem;
+  background: white;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .thumb.ext {
   display: grid;

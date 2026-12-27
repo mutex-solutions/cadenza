@@ -27,6 +27,11 @@ it("keeps the latest work title when a decision follows Round 2", () => {
 });
 
 describe("versionTabs", () => {
+  it("does not turn a drawing's labels into version titles", () => {
+    const file = { name: "plan.excalidraw", type: "application/octet-stream", size: 10, sha256: "j", drawing: { shapes: 1 } };
+    const posts = ["a", "b"].map((id) => ({ ...work(id, "Checkout", "Station"), attachments: [{ index: 1, file }] }));
+    expect(versionTabs(posts, [], "Checkout", "drawing").map((t) => t.label)).toEqual(["Version 1", "Version 2"]);
+  });
   it("numbers work versions on their own, so a decision takes no number", () => {
     const tabs = versionTabs([work("a"), decision("d", "Purple sign?"), work("b")], [], "Checkout");
     expect(tabs.map((t) => t.label)).toEqual(["Version 1", "? Purple sign?", "Version 2"]);

@@ -27,9 +27,11 @@ export function useBlockComments({
   agent,
   notify,
   viewsOnly = false,
+  shared,
 }: {
   /** You can view somebody else's artifact: its comments are read, none is added. */
   viewsOnly?: boolean;
+  shared?: boolean;
   view: ThreadView;
   post: PostView | undefined;
   viewer: PostViewer | null;
@@ -39,7 +41,7 @@ export function useBlockComments({
   agent: string;
   notify: Notify;
 }): { buttons?: CommentsHost; dialog: ReactNode } {
-  const may = commenting(view, post, viewsOnly);
+  const may = commenting(view, post, viewsOnly, shared);
   const answers = useAnswers();
   const [pointing, setPointing] = useState(false);
   const pressed = useRef<HTMLElement>(null);

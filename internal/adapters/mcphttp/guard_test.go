@@ -58,6 +58,7 @@ func TestToolsAreGuarded(t *testing.T) {
 		}
 	}
 	for name, args := range map[string]any{
+		"draw":     map[string]any{"artifact": show.ThreadID, "base_version": 2},
 		"withdraw": map[string]any{"ids": []string{ask.QuestionID, asking.PostID}},
 		"post":     map[string]any{"title": "x", "thread_id": show.ThreadID, "file_refs": []media.FileRef{ref}},
 		"ask":      map[string]any{"text": "x", "thread_id": show.ThreadID},

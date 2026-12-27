@@ -163,3 +163,46 @@ func TestPicturesSayTheirSize(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyDrawing(t *testing.T) {
+	content := sharing.CopyContent{Kind: "drawing", Post: library.PostView{SummaryHTML: "<p>Checkout</p>", Attachments: []library.AttachmentView{
+		{File: &media.FileRef{Type: "image/webp", SHA256: "pic"}}, {File: &media.FileRef{Name: "flow.excalidraw", SHA256: "source"}},
+	}}}
+	v := copyView(&sharing.Copy{Content: content}, content, "/p/s", "")
+	if v.Summary != "" || len(v.Parts) != 1 || v.Parts[0].Name != "Checkout" {
+		t.Error("drawing labels should be alternative text, not a paragraph")
+	}
+	if len(v.Parts) != 1 || !v.Parts[0].Image || v.Parts[0].Href != "/p/s/files/pic" || len(v.Post) != 1 {
+		t.Error("expected only the drawing picture with and without the viewer")
+	}
+	if html := pageHTML(v); strings.Contains(html, "<script") || !strings.Contains(html, `<img src="/p/s/files/pic"`) {
+		t.Error("public drawing should be an image without scripts")
+	}
+	if pageHTML(v) != referencePage(t, v) {
+		t.Error("public drawing differs from the template")
+	}
+	v.Live = "copy"
+	if !strings.Contains(pageHTML(v), `data-copy="copy"`) || !strings.Contains(pageHTML(v), "viewer-page.js") {
+		t.Error("a personal copy must still follow withdrawals")
+	}
+}
+
+func TestCopyDrawingWithoutPicture(t *testing.T) {
+	content := sharing.CopyContent{Kind: "drawing", Post: library.PostView{SummaryHTML: "<p>Checkout</p>", Attachments: []library.AttachmentView{
+		{File: &media.FileRef{Name: "flow.excalidraw", SHA256: "source"}},
+	}}}
+	v := copyView(&sharing.Copy{Content: content}, content, "/p/s", "")
+	if len(v.Post)+len(v.Parts) != 0 || !strings.Contains(string(v.Summary), "Open it on the web") || !strings.Contains(string(v.Summary), "Checkout") {
+		t.Error("expected a drawing notice and the words instead of a file card")
+	}
+}
+
+func TestInlineDrawingPicture(t *testing.T) {
+	content := sharing.CopyContent{Kind: "canvas", Post: library.PostView{SummaryHTML: `<p>First</p><img src="cadenza-file:source" alt="Map"><p>Last</p>`, Attachments: []library.AttachmentView{
+		{File: &media.FileRef{Name: "map.excalidraw", SHA256: "source"}}, {File: &media.FileRef{Name: "drawing-source.webp", Type: "image/webp", SHA256: "pic"}},
+	}}}
+	v := copyView(&sharing.Copy{Content: content}, content, "/p/s", "")
+	if !strings.Contains(string(v.Summary), `<img src="/p/s/files/pic"`) || len(v.Post)+len(v.Parts) != 0 || len(v.Placed) != 1 {
+		t.Errorf("expected a single inline picture, got %s", v.Summary)
+	}
+}

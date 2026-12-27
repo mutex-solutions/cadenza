@@ -10,8 +10,8 @@ func TestToolHints(t *testing.T) {
 		want := map[string]hints{
 			"people": {read: true}, "trace": {read: true},
 			"list": {read: true}, "artifacts": {read: true}, "hosts": {read: true}, "templates": {read: true},
-			"files":   {read: remote}, // the local tool saves the files
-			"archive": {destructive: true}, "withdraw": {destructive: true}, "note-save": {destructive: true},
+			"files": {read: remote}, // the local tool saves the files
+			"draw":  {destructive: true}, "archive": {destructive: true}, "withdraw": {destructive: true}, "note-save": {destructive: true},
 			"share": {outside: true}, "upload": {outside: true},
 			"open": {}, "wait": {}, "inbox": {}, "post": {}, "ask": {}, "reply": {}, "done": {}, "comment": {}, "add-template": {},
 		}

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -86,8 +85,7 @@ func heldElsewhere(a Actor, own workplace, left LeftUnread) []LeftReply {
 			continue
 		}
 		seen[w.Artifact.ID] = true
-		w.Artifact.Editable = w.Artifact.Author == permissiondomain.AuthorAgent ||
-			w.Artifact.Author == permissiondomain.AuthorOwner && w.Kind == librarydomain.KindCanvas
+		w.Artifact.Editable = (&Thread{Author: string(w.Artifact.Author), Kind: w.Kind}).editable()
 		held = append(held, w)
 	}
 	return held

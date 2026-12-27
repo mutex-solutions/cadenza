@@ -90,8 +90,10 @@ func isUnderline(s string) bool {
 	return s != "" && (strings.Trim(s, "=") == "" || strings.Trim(s, "-") == "")
 }
 
+var withoutSpaces = strings.NewReplacer(" ", "", "\t", "", "\r", "")
+
 // isRule: a line across the page, as "* * *".
 func isRule(s string) bool {
-	s = strings.NewReplacer(" ", "", "\t", "", "\r", "").Replace(s)
+	s = withoutSpaces.Replace(s)
 	return len(s) >= 3 && strings.Contains("*-_", s[:1]) && strings.Trim(s, s[:1]) == ""
 }

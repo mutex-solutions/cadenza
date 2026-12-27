@@ -90,7 +90,7 @@ const BRIDGE = `
   function send(m) { m.k = KEY; if (RN) RN.postMessage(JSON.stringify(m)); }
   var root = document.getElementById("posts");
   var viewers = {};
-  var summaryTables = [];
+  var cleanups = [];
 
   // Only what Markdown makes, as the web's safeHtml: the page never trusts a server's HTML.
   var TAGS = "p br hr h1 h2 h3 h4 h5 h6 em strong del s code pre blockquote ul ol li a img table thead tbody tr th td input span div sup sub".split(" ");
@@ -209,11 +209,12 @@ ${PICTURES_SCRIPT}
 ${SIDEWAYS_SCRIPT}
   function clear() {
     for (var k in viewers) { try { viewers[k].destroy(); } catch (e) {} }
-    summaryTables.forEach(function (cleanup) { cleanup(); });
-    summaryTables = [];
+    cleanups.forEach(function (cleanup) { cleanup(); });
+    cleanups = [];
     viewers = {};
     root.textContent = "";
     drawings = [];
+    redrawPictures = [];
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
@@ -238,18 +239,44 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         sec.className = "cz-host-post";
         if (post.lang) sec.lang = post.lang;
         sec.id = "post-" + post.id;
-        if (post.summary_html) {
+        var attachments = post.attachments;
+        if (post.notice) {
+          var note = document.createElement("p");
+          note.className = "cz-host-notice";
+          note.lang = "en";
+          note.textContent = post.notice;
+          sec.appendChild(note);
+        }
+        // Agent drawings have plain labels, not Markdown. A copy can have only rendered text.
+        if (post.notice && !post.drawing && post.summary) {
+          var words = document.createElement("p");
+          words.style.whiteSpace = "pre-wrap";
+          words.textContent = post.summary;
+          sec.appendChild(words);
+        } else if (post.summary_html) {
           var s = document.createElement("div");
           s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
           // A kept viewer from an older server may not have this method yet.
           var pictures = [];
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);
-          if (cleanup) summaryTables.push(cleanup);
+          if (cleanup) cleanups.push(cleanup);
           // A canvas image of one of its attached files comes as cadenza-file:<sha256>: fetch its link.
           s.querySelectorAll('img[data-file]').forEach(function (img) {
             var sha = img.getAttribute("data-file");
             var file = post.attachments.find(function (a) { return a.file && a.file.sha256 === sha; });
+            if (file && file.file.name.toLowerCase().endsWith(".excalidraw")) {
+              var image = post.attachments.find(function (a) {
+                var base = "drawing-" + sha;
+                return a.file && (a.file.name === base + ".png" || a.file.name === base + ".webp") && a.file.type.indexOf("image/") === 0;
+              });
+              if (image) {
+                attachments = attachments.filter(function (a) { return a !== file && a !== image; });
+                file = image;
+                sha = image.file.sha256;
+                img.setAttribute("data-file", sha);
+              }
+            }
             if (!file || file.file.type.indexOf("image/") !== 0) { img.remove(); return; }
             if (file.file.width && file.file.height) {
               img.setAttribute("width", file.file.width);
@@ -272,9 +299,10 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         var o = {};
         for (var k in opts) o[k] = opts[k];
         o.pages = pagesOf(post.id, (at || {})[post.id]);
+        if (post.drawing) attachments = drawingFor(post, o);
         o.media = openedOn(post.id, comments);
         o.comments = commentText(post, sec);
-        try { viewers[post.id] = V.renderPost(box, post.attachments, o); }
+        try { viewers[post.id] = V.renderPost(box, attachments, o); }
         catch (e) { box.textContent = "This post could not be shown."; }
         countHeadings(post.id);
         placeQuestions(post.id);
@@ -414,6 +442,7 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
     ".cz-host-summary p{margin:0 0 10px}",
     ".cz-host-summary :is(p,li,h1,h2,h3,h4,h5,h6,th,td){unicode-bidi:plaintext}",
     ".cz-host-summary img{max-width:100%;height:auto;border-radius:10px;display:block}",
+    `.cz-host-notice{background:${c.surface};color:${c.muted};padding:10px 14px;border-radius:10px}`,
     `.cz-host-error{color:${c.muted}}`,
     "#posts .cz-pickbar{display:none}",
     "#posts .cz-slot{counter-increment:blk;margin:26px 0 0}",

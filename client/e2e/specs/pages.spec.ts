@@ -6,6 +6,9 @@ import { exampleData } from "../src/seed.ts";
 
 // A version with pages, in a real browser: what sticks, what covers what and where Back lands need a real layout.
 
+// These fixtures replace the thread response. A service worker can take it before page.route does.
+test.use({ serviceWorkers: "block" });
+
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `<p>Line ${i + 1} of a long page.</p>`).join("");
 const text = (name: string, html: string, more: object = {}) => ({ name, block: "text", label: name, value: { md: "", html }, ...more });
 
@@ -84,7 +87,7 @@ async function expectBarsStacked(page: Page): Promise<void> {
 
 for (const width of [390, 800, 1440]) {
   test.describe(`the page bar under the question bar at ${width} px`, () => {
-    test.use({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+    test.use({ viewport: { width, height: 844 } });
     const scrollDown = (page: Page) => page.evaluate(() => scrollTo(0, 1500));
     const card = (page: Page) => page.locator("#requests");
 
@@ -132,8 +135,7 @@ for (const width of [390, 800, 1440]) {
 
 for (const width of [390, 1440]) {
   test.describe(`a version with pages at ${width} px`, () => {
-    // A service worker would fetch the artifact itself, past the route above.
-    test.use({ viewport: { width, height: 844 }, serviceWorkers: "block" });
+    test.use({ viewport: { width, height: 844 } });
 
     test("the bar covers nothing and stays on screen", async ({ page, app }) => {
       await openPaged(page, app);

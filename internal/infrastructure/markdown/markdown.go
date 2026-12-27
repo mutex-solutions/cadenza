@@ -39,8 +39,11 @@ func New() *Renderer {
 func newMarkdown(d drawn) goldmark.Markdown {
 	blocks := parser.DefaultBlockParsers()
 	for i, p := range blocks {
-		if p.Value == parser.NewBlockquoteParser() {
+		switch p.Value {
+		case parser.NewBlockquoteParser():
 			blocks[i].Value = boundedQuotes{parser.NewBlockquoteParser()}
+		case parser.NewListParser():
+			blocks[i].Value = boundedLists{parser.NewListParser()}
 		}
 	}
 	inline := parser.DefaultInlineParsers()

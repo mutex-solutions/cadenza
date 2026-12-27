@@ -383,3 +383,18 @@ describe("a part that loads by itself", () => {
     expect(getTrouble()).toBe(typed ? "reload" : null);
   });
 });
+
+it("Try again checks the connection without waiting for the next automatic check", async () => {
+  const untilLoaded = await freshPage();
+  answer = null;
+  const load = vi.fn(gone);
+  const got = vi.fn();
+  void untilLoaded<string>(load).then(got);
+  await pass(1000);
+  answer = page(ENTRY);
+  load.mockResolvedValue("screen" as never);
+  const chunks = await import("./staleChunks.ts");
+  chunks.retryChunks();
+  await pass(0);
+  expect(got).toHaveBeenCalledWith("screen");
+});

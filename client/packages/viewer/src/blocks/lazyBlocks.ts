@@ -42,7 +42,7 @@ export function chart(ctx: Ctx, spec: unknown): HTMLElement {
 }
 
 export function diagram(ctx: Ctx, source: string): HTMLElement {
-  return lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
+  const block = lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
     const m = await loadDiagram();
     const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
     const rules = rulesFor(canvas, source);
@@ -57,4 +57,6 @@ export function diagram(ctx: Ctx, source: string): HTMLElement {
     });
     ctx.cleanups.push(watchTableScroll(canvas, "Diagram"));
   });
+  if (ctx.opts.editDiagram) block.append(ctx.opts.editDiagram(withoutAddresses(source)));
+  return block;
 }

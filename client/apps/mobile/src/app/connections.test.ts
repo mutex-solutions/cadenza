@@ -81,7 +81,7 @@ describe("an artifact others write in", () => {
     expect([...disk.files.keys()]).toEqual([`f-${c}`]);
   });
 
-  it("opens: the app tells the server that it shows who wrote what", async () => {
+  it("the app asks for drawings and keeps showing who wrote what", async () => {
     const headers: Record<string, string>[] = [];
     vi.stubGlobal(
       "fetch",
@@ -92,7 +92,9 @@ describe("an artifact others write in", () => {
     );
     const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
     await conn.client.call("thread-view", { params: { id: "t1" } });
-    expect(headers[0]).toMatchObject({ "Cadenza-App-Shows": "authors" });
+    await conn.client.call("library", { query: {} });
+    expect(headers[0]).toMatchObject({ "Cadenza-App-Shows": "authors,drawings" });
+    expect(headers[1]).toMatchObject({ "Cadenza-App-Shows": "drawings" });
   });
 });
 

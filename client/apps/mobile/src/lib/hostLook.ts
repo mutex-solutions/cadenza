@@ -12,6 +12,7 @@ export const LOOK_SCRIPT = `
   };
   // Every chart and diagram drawn so far, with how to draw it again.
   var drawings = [];
+  var redrawPictures = [];
   var drawers = {};
   function drawer(name) {
     if (!drawers[name]) {
@@ -82,6 +83,7 @@ export const LOOK_SCRIPT = `
       delete window.CadenzaViewerLazy.diagram;
       return part("diagram");
     }).catch(function () { return had; });
+    if (other) redrawPictures.forEach(function (redraw) { redraw(); });
     drawings.forEach(whenShown);
   }
 `;

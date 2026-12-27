@@ -192,9 +192,9 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const posts = useMemo(() => hostPosts(shown), [shown]);
+  const posts = useMemo(() => hostPosts(shown, view?.thread.kind, !viewsOnly), [shown, view?.thread.kind, viewsOnly]);
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
-  const blocks = useBlockComments(view, shown, comment, setComment, setPicking, viewsOnly);
+  const blocks = useBlockComments(view, shown, comment, setComment, setPicking, { viewsOnly, shared: !!member || (count ?? 1) > 1 });
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);
   const pull = usePullToRefresh(!full.on, refresh);
   const archive = useArchive(props.id, () => void refresh());
@@ -224,7 +224,7 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
         qs.inView.onTopHeight(height);
       },
     };
-  const tabs = roundTabs(all, view?.questions, t?.title);
+  const tabs = roundTabs(all, view?.questions, t?.title, t?.kind);
   const screen = (
     <View style={[styles.root, { backgroundColor: colors.bg }]}>
       <View testID="artifact-bar" style={around}>

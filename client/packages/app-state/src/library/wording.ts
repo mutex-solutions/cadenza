@@ -41,9 +41,9 @@ export function rowWhat(it: RowItem): string {
 }
 
 /** How a screen reader reads a row: "title, what it is, status, place, 2 hours ago". */
-export function rowLabel(it: RowItem, agentInHeading: boolean, now: number = Date.now()): string {
+export function rowLabel(it: RowItem, agentInHeading: boolean, now: number = Date.now(), what = rowLine(it)): string {
   const place = agentInHeading ? "" : isOwn(it) ? "" : it.machine;
-  return [it.title, rowLine(it), peopleLine(it), rowNeed(it)?.text ?? rowVerdict(it), place, spokenAgo(it.updated_at, now)]
+  return [it.title, what, peopleLine(it), rowNeed(it)?.text ?? rowVerdict(it), place, spokenAgo(it.updated_at, now)]
     .filter(Boolean)
     .join(", ");
 }

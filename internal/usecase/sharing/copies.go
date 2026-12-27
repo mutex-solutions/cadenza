@@ -103,7 +103,7 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 		return err
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	keepsIDs, err := s.pushFiles(ctx, sent.Owner, conn, snap.Files)
+	keepsIDs, err := s.pushFiles(ctx, sent.Owner, conn, &snap)
 	if err != nil {
 		return err
 	}

@@ -24,6 +24,31 @@ export const PICTURES_SCRIPT = `
     };
     return host;
   }
+  // Swap just the picture, keeping the page, open viewer, zoom and pins in place.
+  function drawingFor(post, o) {
+    function make() { return V.drawing(post, themeNow() === "dark", opts.resolveFile); }
+    var picture = V.drawing && make();
+    // A viewer kept from before drawings can still show the PNG.
+    if (!picture) return post.attachments.slice(0, 1);
+    var id = picture.attachments[0].file.sha256;
+    var turn = 0;
+    o.resolveFile = picture.resolveFile;
+    redrawPictures.push(function () {
+      var mine = ++turn;
+      var next = make();
+      Promise.all([picture.resolveFile(id), next.resolveFile(id)]).then(function (urls) {
+        if (mine !== turn) { next.close(); return; }
+        root.querySelectorAll("img").forEach(function (img) {
+          if (img.src === urls[0]) img.src = urls[1];
+        });
+        picture.close();
+        picture = next;
+        o.resolveFile = picture.resolveFile;
+      }, next.close);
+    });
+    cleanups.push(function () { turn++; picture.close(); });
+    return picture.attachments;
+  }
   // A picture in a post's text opens among the others there; one inside a link stays the link's.
   function opensIn(pictures, postId, img, a) {
     if (!V.opensPicture || img.closest("a")) return;

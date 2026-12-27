@@ -75,9 +75,6 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 			return nil, err
 		}
 	}
-	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
-		return nil, err
-	}
 	in.Title = kernel.CleanTitle(in.Title)
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Lang: in.Lang, Summary: in.Summary, SessionID: a.SessionID,
 		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs),
@@ -85,17 +82,32 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if in.Summary != "" {
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
-	return &postPlan{in: in, post: post, files: c.refs, question: c.question,
+	if singleScene(post) {
+		if err := s.agentScene(ctx, post); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+		return nil, err
+	}
+	// Only a canvas needs the mixed post's scenes to be self-contained.
+	// A lone scene was checked above, before confirming the upload.
+	var noteDrawingErr error
+	if in.ThreadID != "" && !singleScene(post) {
+		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
+	}
+	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
 }
 
 // postPlan is a checked post, ready to store.
 type postPlan struct {
-	in       ShowInput
-	post     *Post
-	files    []media.FileRef
-	question *TemplateQuestion
-	target   target
+	noteDrawingErr error
+	in             ShowInput
+	post           *Post
+	files          []media.FileRef
+	question       *TemplateQuestion
+	target         target
 }
 
 // onlyAsks says whether the post is only a question (questionPost).

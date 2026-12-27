@@ -2,6 +2,7 @@ package publicpage
 
 import (
 	"fmt"
+	"html"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -112,9 +113,27 @@ type part struct {
 // JSON for the app's viewer, which draws them as the app does. A file the
 // summary already shows is in neither; Placed names it for the viewer.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
-	summary, placed := placeFiles(content.Post.SummaryHTML, content.Post.Attachments, base)
+	attachments := content.Post.Attachments
+	if content.Kind == "drawing" {
+		// A copy names no maker and needs no editor or drawing source to show the picture.
+		if len(attachments) > 0 && attachments[0].File != nil && isImage(*attachments[0].File) {
+			first := attachments[0]
+			file := *first.File
+			// Use only the text rendered here, not the original Markdown from the sender.
+			if words := strings.Join(strings.Fields(html.UnescapeString(summaryTag.ReplaceAllString(content.Post.SummaryHTML, " "))), " "); words != "" {
+				file.Name = words
+			}
+			first.File = &file
+			attachments = []library.AttachmentView{first}
+			content.Post.SummaryHTML = ""
+		} else {
+			attachments = nil
+			content.Post.SummaryHTML = `<p lang="en">Drawing changed. Open it on the web to see it.</p>` + content.Post.SummaryHTML
+		}
+	}
+	summary, placed := placeFiles(content.Post.SummaryHTML, attachments, base)
 	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base}
-	for _, a := range content.Post.Attachments {
+	for _, a := range attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
 				v.Placed = append(v.Placed, a)
@@ -140,6 +159,8 @@ var nameChecks = strings.NewReplacer(
 	`<input disabled="" type="checkbox">`, `<input disabled="" type="checkbox" lang="en" aria-label="To do">`,
 ).Replace
 
+var summaryTag = regexp.MustCompile(`<[^>]+>`)
+
 // inlineFile is one of the copy's files as this server's renderer writes it.
 var inlineFile = regexp.MustCompile(`<img src="` + library.FileScheme + `([^"]*)" alt="([^"]*)"[^>]*>`)
 
@@ -147,9 +168,13 @@ var inlineFile = regexp.MustCompile(`<img src="` + library.FileScheme + `([^"]*)
 // it placed. A file that is not attached to the copy is never linked.
 func placeFiles(summary string, attachments []library.AttachmentView, base string) (string, map[string]bool) {
 	attached := map[string]media.FileRef{}
+	pictures := map[string]media.FileRef{}
 	for _, a := range attachments {
 		if a.File != nil {
 			attached[a.File.SHA256] = *a.File
+			if isImage(*a.File) {
+				pictures[a.File.Name] = *a.File
+			}
 		}
 	}
 	placed := map[string]bool{}
@@ -161,6 +186,16 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 			return alt
 		}
 		placed[sha] = true
+		if strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
+			image, found := pictures["drawing-"+sha+".png"]
+			if !found {
+				image, found = pictures["drawing-"+sha+".webp"]
+			}
+			if found {
+				f, sha = image, image.SHA256
+				placed[sha] = true
+			}
+		}
 		href := base + "/files/" + url.PathEscape(sha)
 		if isImage(f) {
 			return picture(esc(href), alt, f.Width, f.Height)

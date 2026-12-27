@@ -487,3 +487,15 @@ func (f *fakeBackend) Trace(_ context.Context, id string, _ int64) (any, error) 
 	f.rec("trace " + id)
 	return spec.Trace{}, nil
 }
+
+func (f *fakeBackend) Draw(_ context.Context, id string, in spec.DrawInput) (any, error) {
+	return in, nil
+}
+func TestDrawingTool(t *testing.T) {
+	for _, n := range ToolNames(true) {
+		if n == "draw" {
+			return
+		}
+	}
+	t.Fatal("draw tool not registered")
+}

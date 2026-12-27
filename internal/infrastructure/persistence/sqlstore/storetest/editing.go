@@ -19,6 +19,7 @@ import (
 
 func editingTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
+		"DrawingPictures":     testDrawingPictures,
 		"EditGrants":          testEditGrants,
 		"EditRequests":        testEditRequests,
 		"VersionsSeen":        testVersionsSeen,

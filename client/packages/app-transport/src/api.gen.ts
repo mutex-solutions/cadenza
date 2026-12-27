@@ -665,6 +665,61 @@ export interface DraftSummary {
   dirty?: boolean;
 }
 
+export interface DrawInput {
+  base_version: number;
+  add?: Record<string, unknown>[];
+  set?: Record<string, unknown>[];
+  remove?: string[];
+}
+
+export interface DrawingImage {
+  sha256: string;
+  size: number;
+  type: string;
+  name: string;
+  preview_sha256?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface DrawingInput extends DrawingViews {
+  file: FileRef;
+  inside?: FileRef[];
+}
+
+export interface DrawingNewInput extends DrawingInput {
+  title?: string;
+  retry_id?: string;
+  rule?: string;
+  machine_id?: string;
+  hidden?: boolean;
+}
+
+export interface DrawingPictures {
+  svg?: string;
+  svg_dark?: string;
+  png?: string;
+  inside?: DrawingImage[];
+  box?: number[];
+  shapes: number;
+}
+
+export interface DrawingPicturesInput extends DrawingViews {
+  version: number;
+}
+
+export interface DrawingSaveInput extends DrawingInput {
+  base_version: number;
+  save_id?: string;
+}
+
+export interface DrawingViews {
+  png: FileRef;
+  svg: FileRef;
+  svg_dark: FileRef;
+  box: number[];
+}
+
 export interface Editor {
   session_id: string;
   agent?: string;
@@ -775,6 +830,7 @@ export interface FileQuery {
 }
 
 export interface FileRef {
+  drawing?: DrawingPictures;
   sha256: string;
   size: number;
   type: string;
@@ -2054,6 +2110,7 @@ export interface ShareHost {
 }
 
 export interface ShareHostCan {
+  drawings?: boolean;
   set_pages: boolean;
   tell: boolean;
   match_email: boolean;
@@ -2471,6 +2528,7 @@ export interface UploadResponse {
   tells_people?: boolean;
   matches_email?: boolean;
   no_mail?: boolean;
+  drawings?: boolean;
   copy_links?: boolean;
 }
 
@@ -3052,6 +3110,14 @@ export const endpoints = {
   "member-file": { method: "GET", path: "/api/v1/artifacts/{id}/files/{sha256}", auth: "any" },
   /** The newest version of a note as Markdown, never its draft. */
   "note-text": { method: "GET", path: "/api/v1/artifacts/{id}/note", auth: "owner" },
+  /** Add a drawing as version 1. */
+  "drawing-new": { method: "POST", path: "/api/v1/artifacts/drawings", auth: "owner" },
+  /** Save the next version of a drawing. */
+  "drawing-save": { method: "POST", path: "/api/v1/artifacts/{id}/drawing", auth: "owner" },
+  /** Add missing pictures to a drawing version once. */
+  "drawing-pictures": { method: "POST", path: "/api/v1/artifacts/{id}/drawing/pictures", auth: "owner" },
+  /** Add, set or remove shapes using the ids and version from open. */
+  "draw": { method: "POST", path: "/api/v1/artifacts/{id}/draw", auth: "session" },
   /** Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save. */
   "note-save": { method: "POST", path: "/api/v1/artifacts/{id}/note", auth: "owner" },
   /** Handles and roles on one artifact you can open. Not a directory. */
@@ -3325,6 +3391,10 @@ export interface EndpointTypes {
   "member-agents-set": { input: MemberAgentsInput; output: void };
   "member-file": { input: void; output: FileURL };
   "note-text": { input: void; output: NoteText };
+  "drawing-new": { input: DrawingNewInput; output: PublishOutput };
+  "drawing-save": { input: DrawingSaveInput; output: NoteSaved };
+  "drawing-pictures": { input: DrawingPicturesInput; output: void };
+  "draw": { input: DrawInput; output: NoteSaved };
   "note-save": { input: NoteSaveInput; output: NoteSaved };
   "artifact-people": { input: void; output: ArtifactPeople };
   "trace": { input: void; output: Trace };

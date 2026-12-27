@@ -294,3 +294,22 @@ func TestExportIsNamedInEveryLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawingExportOpensAsPictureAndFile(t *testing.T) {
+	s := newSide(t, 1)
+	put := func(name, typ, data string) media.FileRef { return s.Upload(name, typ, []byte(data)) }
+	in := library.DrawingInput{File: put("map.excalidraw", media.TypeOctetStream, `{"type":"excalidraw","elements":[]}`), PNG: put("map.png", media.TypePNG, "png"), SVG: put("map.svg", media.TypeOctetStream, "<svg/>"), SVGDark: put("dark.svg", media.TypeOctetStream, "<svg><g/></svg>"), Box: []float64{0, 0, 10, 10}}
+	v, err := s.Library.NewDrawing(ctx, s.owner, library.UploadArtifactInput{Title: "Plan"}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.share.Export(ctx, s.owner, v.ArtifactID, fileshare.ExportFileInput{SenderName: "Alex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := s.Blobs.Get(out.File.SHA256)
+	opened, err := newSide(t, 2).open(t, data, true)
+	if err != nil || opened.Files != 2 {
+		t.Fatalf("open drawing: %v (%d files)", err, opened.Files)
+	}
+}

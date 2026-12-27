@@ -111,7 +111,7 @@ func (s *Service) inLatestVersion(ctx context.Context, owner kernel.OwnerID, id,
 			refs = append(refs, *a.File)
 		}
 		for _, f := range refs {
-			if f.SHA256 == sha256 || f.PreviewSHA256 == sha256 {
+			if f.HasHash(sha256) {
 				return true, nil
 			}
 		}

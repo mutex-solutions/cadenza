@@ -161,7 +161,7 @@ var flagHelp = map[string]string{
 	"if-no":      "what happens if your human says no",
 	"about":      "the id of the post the question is about (p_…, from post), instead of --why, --if-yes and --if-no",
 	"choice":     "one answer your human can pick; repeat for each",
-	"ask":        "questions sent with the post, as JSON or @file: '" + askExample + "'. Each may also have " + askOptional + `. Or put the list in --data under "$questions". Ask at the page or block it's about. Set "at" to "part", "2:part" (part of the second file or template), "file:2", "page", or "page/block" when the post has pages; without it the question shows at the top`,
+	"ask":        "questions sent with the post, as JSON or @file: '" + askExample + "'. Each may also have " + askOptional + `. Or put the list in --data under "$questions". Ask at the page or block it's about. Set its place with "at": "part", "2:part" (part of the second file or template), "file:2", "page", or "page/block" when the post has pages; without it the question shows at the top`,
 	"at":         "Ask at the page or block it's about: part, 2:part, file:2, page, or page/block on pages (needs --about)",
 	"recommend":  "the choice you recommend; it is marked, never picked for your human",
 	"reason":     "one line on why you recommend it",

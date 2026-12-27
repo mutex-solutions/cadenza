@@ -9,22 +9,28 @@ import { pinnedReplies } from "./spots.ts";
 type Commenting = "write" | "read" | "none";
 
 /**
- * Whether anybody reads what you write about a version: on your own work, only an agent's version has somebody. A copy
+ * Whether anybody reads what you write about a version: on personal work, only an agent’s version has somebody. Shared drawings also have readers. A copy
  * is nobody's work here: whoever made the original never hears of it.
  */
 export function hasReader(
   view: { thread: Pick<ThreadSummary, "kind">; origin?: ThreadView["origin"] },
   post: Parameters<typeof madeByAgent>[0],
+  shared = false,
 ): boolean {
-  return !view.origin && (!isOwnArtifact(view.thread) || madeByAgent(post));
+  return !view.origin && (!isOwnArtifact(view.thread) || madeByAgent(post) || (shared && view.thread.kind === "drawing"));
 }
 
 /**
  * What the comment buttons of a version do for the person looking at it. Every rule about who may comment belongs here:
  * someone who can only view (viewer) reads the comments and adds none.
  */
-export function commenting(view: Pick<ThreadView, "thread" | "origin">, post: PostView | undefined, viewer = false): Commenting {
-  if (!post || !hasReader(view, post)) return "none";
+export function commenting(
+  view: Pick<ThreadView, "thread" | "origin">,
+  post: PostView | undefined,
+  viewer = false,
+  shared = false,
+): Commenting {
+  if (!post || !hasReader(view, post, shared)) return "none";
   return viewer ? "read" : "write";
 }
 

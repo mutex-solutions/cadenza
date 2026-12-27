@@ -59,7 +59,7 @@ func (r *repo) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (
 	return toThread(t), nil
 }
 
-// GetThreadForUpdate locks the thread's row, then reads it. On SQLite the
+// GetThreadForUpdate returns the thread under its row lock. On SQLite the
 // transaction has the whole database for its writes from its start.
 func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {
 	if r.dialect == sqlstore.SQLite {
@@ -69,14 +69,14 @@ func (r *repo) GetThreadForUpdate(ctx context.Context, owner kernel.OwnerID, id 
 		}
 		return t, err
 	}
-	n, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: id})
+	row, err := r.q.LockAndGetThread(ctx, db.LockAndGetThreadParams{OwnerID: string(owner), ID: id})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, kernel.NotFound("artifact %s not found", id)
+	}
 	if err != nil {
 		return nil, wrap(err, "lock thread")
 	}
-	if n == 0 {
-		return nil, kernel.NotFound("artifact %s not found", id)
-	}
-	return r.GetThread(ctx, owner, id)
+	return toThread(row), nil
 }
 
 func (r *repo) UpdateThread(ctx context.Context, t *library.Thread) error {

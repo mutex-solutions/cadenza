@@ -10,6 +10,28 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
+func TestUploadToolsOnlyOfferWritableFileFields(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		cs, _ := connect(t, remote)
+		res, err := cs.ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tool := range res.Tools {
+			if tool.Name != "post" && tool.Name != "upload" {
+				continue
+			}
+			raw, err := json.Marshal(tool.InputSchema)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), `"drawing"`) || !strings.Contains(string(raw), `"sha256"`) {
+				t.Errorf("%s should describe upload fields without read-only drawing pictures", tool.Name)
+			}
+		}
+	}
+}
+
 // The post tool's description names only arguments the tool has: an agent
 // that reads "artifact" or "retry_id" there loses a call on each.
 func TestPostToolNamesOnlyItsOwnArguments(t *testing.T) {

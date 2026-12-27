@@ -41,6 +41,7 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
 | `shared-comment` | `POST /api/v1/shared-artifacts/{id}/comments` | shared, edit | Comment on the latest version shared with your human for editing. Mentions share nothing. | `SharedCommentInput` | `SharedCommentOutput` |
 | `shared-note-save` | `POST /api/v1/shared-artifacts/{id}/note` | shared, edit | Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. | `SharedNoteInput` | `NoteSaved` |
+| `draw` | `POST /api/v1/artifacts/{id}/draw` | artifact | Add, set or remove shapes using the ids and version from open. | `DrawInput` | `NoteSaved` |
 | `artifact-people` | `GET /api/v1/artifacts/{id}/people` | artifact | Handles and roles on one artifact you can open. Not a directory. |  | `ArtifactPeople` |
 
 ## Agent or owner calls
@@ -262,6 +263,9 @@ A signed-in person: the web and phone apps.
 | `sharing` | `GET /api/v1/artifacts/{id}/sharing` | shared, view | Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. |  | `ArtifactSharing` |
 | `member-agents-set` | `POST /api/v1/shared-artifacts/{id}/agents` | shared, view | Let your agents open this shared artifact under your access rules, or keep them out. | `MemberAgentsInput` |  |
 | `note-text` | `GET /api/v1/artifacts/{id}/note` | shared, view | The newest version of a note as Markdown, never its draft. |  | `NoteText` |
+| `drawing-new` | `POST /api/v1/artifacts/drawings` | owner-only | Add a drawing as version 1. | `DrawingNewInput` | `PublishOutput` |
+| `drawing-save` | `POST /api/v1/artifacts/{id}/drawing` | shared, edit | Save the next version of a drawing. | `DrawingSaveInput` | `NoteSaved` |
+| `drawing-pictures` | `POST /api/v1/artifacts/{id}/drawing/pictures` | shared, edit | Add missing pictures to a drawing version once. | `DrawingPicturesInput` |  |
 | `note-save` | `POST /api/v1/artifacts/{id}/note` | shared, edit | Save a note you can edit as its next version, which carries your name. Send Cadenza-App-Shows: authors. The owner's app saves with draft-save. | `NoteSaveInput` | `NoteSaved` |
 | `first-share` | `GET /api/v1/artifacts/{id}/first-share` | owner-only | Before you first share one of your artifacts: how many versions, files, comments and pages people will see, and the first version that seems to hold a password or key. |  | `FirstShare` |
 | `share-person-set` | `POST /api/v1/artifacts/{id}/people/{person}` | owner-only | Change a person's role or remove them. Use person.id from sharing for {person}, or link_id for an unaccepted email invitation. Removing someone already absent succeeds. | `SharePersonInput` | `SharePersonChanged` |

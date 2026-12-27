@@ -9,6 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // MCPReference renders docs/reference/mcp-tools.md from the tools the
@@ -35,6 +36,9 @@ func MCPReference() string {
 			b.WriteString("\n" + table([]string{"Argument", "Type", "Required", "What it is"}, rows))
 		} else {
 			b.WriteString("\nNo arguments.\n")
+		}
+		if t.Name == "post" {
+			b.WriteString("\nTo link two pages, pass this as `data` without a template:\n\n```json\n" + template.LayoutExample + "\n```\n")
 		}
 	}
 	return page("MCP tools", "The tools Cadenza offers over MCP, their arguments and where each is offered, generated from the code.", b.String())

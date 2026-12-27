@@ -65,6 +65,9 @@ func (w *together) must(t *testing.T, err error) {
 func (w *together) workFor(t *testing.T, call string) work {
 	t.Helper()
 	x := w.work(t, false)
+	if strings.HasPrefix(call, "drawing-") {
+		x.page = w.agentDrawing(t)
+	}
 	if call == "note-save" {
 		x.page, _ = w.sharedNote(t, w.anaToken, "Trip "+x.post)
 	}
@@ -107,6 +110,8 @@ var whoEdits = map[string]write{
 	"add-reply":         {"add-reply", nil, func(x work) string { return `{"post_id":"` + x.post + `","kind":"note","text":"hm"}` }, `"reply":"`},
 	"reply-take-back":   {"reply-take-back", func(x work) string { return x.ownReply }, func(work) string { return "{}" }, ""},
 	"artifact-put-back": {"artifact-put-back", func(x work) string { return x.page }, func(work) string { return `{"version":1,"base_version":2}` }, `"version":3`},
+	"drawing-save":      {"drawing-save", func(x work) string { return x.page }, nil, `"version":2`},
+	"drawing-pictures":  {"drawing-pictures", func(x work) string { return x.page }, nil, ""},
 	"note-save":         {"note-save", func(x work) string { return x.page }, func(work) string { return `{"base_version":1,"body":"new text"}` }, `"version":2`},
 }
 
@@ -117,6 +122,9 @@ func (w *together) write(t *testing.T, name string, x work, token string) string
 			c, path := whoEdits[name], e.Path
 			if c.part != nil {
 				path = strings.Replace(path, "{id}", c.part(x), 1)
+			}
+			if strings.HasPrefix(name, "drawing-") {
+				return w.answerTo(t, e.Method, path, token, w.drawingBody(t, name, token))
 			}
 			return w.answerTo(t, e.Method, path, token, c.body(x))
 		}

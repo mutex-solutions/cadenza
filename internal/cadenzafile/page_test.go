@@ -71,6 +71,7 @@ func referencePage(t testing.TB, m Manifest, c Content) string {
 	}
 	var b strings.Builder
 	err := reference.Execute(&b, map[string]any{
+		"Drawing": m.Artifact.Kind == "drawing", "First": m.Artifact.Files,
 		"Lang": m.Artifact.Lang, "Title": m.Artifact.Title, "Version": m.Artifact.Version, "Sender": m.Sender.Name, "Fingerprint": m.Sender.Fingerprint(),
 		"When": time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006"), "Body": c.Body, "Text": c.Text, "Files": files,
 	})
@@ -139,5 +140,30 @@ func TestArtifactLanguage(t *testing.T) {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("missing %s", want)
 		}
+	}
+}
+
+func TestPageDrawing(t *testing.T) {
+	m := Manifest{Artifact: Artifact{Kind: "drawing", Title: "A & B", Files: []media.FileRef{{Type: "image/png", SHA256: "pic"}, {Name: "flow.excalidraw", SHA256: "source"}}}}
+	page, err := Page(m, Content{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(page) != referencePage(t, m, Content{}) {
+		t.Error("drawing differs from the template")
+	}
+	if !strings.Contains(string(page), `<img src="files/pic" alt="A &amp; B"`) || !strings.Contains(string(page), `download="flow.excalidraw"`) {
+		t.Fatal("missing inline drawing or source download")
+	}
+	m.Artifact.Files = m.Artifact.Files[1:]
+	page, err = Page(m, Content{Body: "Checkout"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(page) != referencePage(t, m, Content{Body: "Checkout"}) {
+		t.Error("drawing without pictures differs from the template")
+	}
+	if strings.Contains(string(page), `<img`) || !strings.Contains(string(page), "Open it on the web") || !strings.Contains(string(page), "Checkout") {
+		t.Fatal("missing drawing notice or words")
 	}
 }

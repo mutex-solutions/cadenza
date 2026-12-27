@@ -96,7 +96,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
 
   const id = copy?.item.id;
   const heading = useTitleFocus(id ?? "");
-  const posts = useMemo(() => hostPosts(copy?.content.post), [copy]);
+  const posts = useMemo(() => hostPosts(copy?.content.post, copy?.content.kind), [copy]);
   const pages = usePostPages(full, { id: posts[0]?.id, pages: postPages(copy?.content.post) });
   const { goTo } = pages;
   const { place } = props;

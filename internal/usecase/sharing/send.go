@@ -266,7 +266,7 @@ func (s *Service) sendRemote(ctx context.Context, m sending) (SentCopy, error) {
 	if err != nil {
 		return SentCopy{}, err
 	}
-	keepsIDs, err := s.pushFiles(ctx, m.owner, Conn{URL: h.URL, Key: h.Key}, m.snap.Files)
+	keepsIDs, err := s.pushFiles(ctx, m.owner, Conn{URL: h.URL, Key: h.Key}, &m.snap)
 	if err != nil {
 		return SentCopy{}, err
 	}

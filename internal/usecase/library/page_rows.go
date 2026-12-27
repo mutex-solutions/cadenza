@@ -37,6 +37,10 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 	switch r.Kind {
 	case librarydomain.KindUpload:
 		x.Files = rowFiles(f.Files)
+	case librarydomain.KindDrawing:
+		x.Files = rowFiles(f.Files)
+		v := r.Posts - r.QuestionPosts
+		x.CanvasVersion = &v
 	case librarydomain.KindCanvas:
 		v := r.Posts - r.QuestionPosts
 		x.CanvasVersion = &v
@@ -128,6 +132,9 @@ func granteeName(g Grantee) string {
 func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
 	if r.Kind == librarydomain.KindCanvas || (r.Kind != librarydomain.KindUpload && f.Template != "") {
 		return media.FileRef{}, false
+	}
+	if r.SharedPicture != nil {
+		f.Files = []media.FileRef{*r.SharedPicture}
 	}
 	if len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
 		return media.FileRef{}, false

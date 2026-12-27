@@ -1,6 +1,7 @@
 import { UNTITLED_CANVAS } from "../untitledCanvas.ts";
 
 export const library = {
+  newDrawing: "New drawing",
   title: "Library",
   loading: "Loading your library…",
   search: "Find an artifact",

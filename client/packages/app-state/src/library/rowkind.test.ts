@@ -137,3 +137,19 @@ describe("what waits for you", () => {
     expect(rowVerdict(item())).toBe("");
   });
 });
+
+it("names a drawing by version, not by its two files", () => {
+  const row = item({ kind: "drawing", posts: 8, question_posts: 1, files: { count: 2, ext: "png", type: "image/png", size: 1200 } });
+  expect(rowKind(row)).toBe("Drawing · version 7");
+  expect(rowKind(item({ kind: "drawing", posts: 1 }))).toBe("Drawing · version 1");
+});
+
+it("explains a drawing with no picture in the library", () => {
+  const row = item({
+    kind: "drawing",
+    posts: 2,
+    agent: "codex",
+    files: { count: 1, ext: "file", type: "application/octet-stream", size: 45 },
+  });
+  expect(rowLine(row)).toBe("Drawing · version 2 · Changed by Codex. Open it on the web to see it.");
+});

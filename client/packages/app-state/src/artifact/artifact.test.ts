@@ -290,3 +290,9 @@ describe("markdown editing", () => {
     expect(prefixLine({ text: "one", start: 0, end: 0 }, "- ")).toEqual({ text: "- one", start: 2, end: 2 });
   });
 });
+
+it("drops only the last drawing extension from a suggested upload name", () => {
+  expect(uploadTitle(["my-plan.v2.EXCALIDRAW"])).toBe("my-plan.v2");
+  expect(uploadTitle(["map.png.excalidraw"])).toBe("map.png");
+  expect(uploadTitle(["map.excalidraw.json"])).toBe("map.excalidraw.json");
+});

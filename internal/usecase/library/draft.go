@@ -120,6 +120,10 @@ func checkFiles(files []media.FileRef) error {
 	if len(files) > MaxAttachments {
 		return kernel.Invalid("at most %d files per artifact, got %d", MaxAttachments, len(files))
 	}
+	return checkFileRefs(files)
+}
+
+func checkFileRefs(files []media.FileRef) error {
 	for _, f := range files {
 		if err := f.Validate(); err != nil {
 			return err

@@ -148,6 +148,7 @@ var Commands = []Command{
 	{Name: "people", Agent: true, Usage: "people ID", Help: "Handles and roles on this artifact."},
 	{Name: "trace", Agent: true, Usage: "trace ID", Help: "Who did what. Pass next as --before.", Flags: valued("before")},
 	{Name: "comment", Agent: true, Usage: `comment ID "text"`, Help: "Comment on work shared with Can edit. @names share nothing."},
+	{Name: "draw", Agent: true, Usage: `draw ID VERSION changes.json`, Help: "Drawing: add, set or remove shapes; ids from open."},
 	{Name: "note-save", Agent: true, Usage: `note-save ID VERSION "text"`, Help: "Shared note: replace the text, keep pictures. Use the version from open."},
 	{Name: "archive", Agent: true, Usage: "archive <artifact-id>", Example: "archive t_123"},
 	{Name: "artifacts", Agent: true, Usage: "artifacts", Help: "Open artifacts you can continue with --artifact."},

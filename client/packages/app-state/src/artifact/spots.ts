@@ -42,6 +42,7 @@ export function spotOnPart(spot: Spot): string {
 /** Where a reply points, in plain words, e.g. "line 12 of Fix". */
 export function describeSpot(spot: Spot, post?: SpotPost): string {
   const att = post?.attachments.find((a) => a.index === spot.attachment);
+  if (att?.file && post?.attachments.some((a) => a.file?.drawing?.png === att.file?.sha256)) return "this drawing";
   const key = spot.block ? `${spot.attachment}:${spot.block}` : `${spot.attachment}`;
   const part = postParts(post).find((p) => p.key === key)?.label || spot.block || (att?.file?.name ?? `attachment ${spot.attachment + 1}`);
   const on = spotOnPart(spot);

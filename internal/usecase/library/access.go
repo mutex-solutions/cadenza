@@ -38,7 +38,7 @@ func (t *Thread) Artifact() permissiondomain.Artifact {
 // editable reports whether the owner can let an agent edit the artifact: an
 // agent's work or the owner's canvas, never an upload or a copy.
 func (t *Thread) editable() bool {
-	return t.Author == permissiondomain.AuthorAgent || t.OwnerMade() && t.Kind == librarydomain.KindCanvas
+	return t.Author == permissiondomain.AuthorAgent || t.OwnerMade() && (t.Kind == librarydomain.KindCanvas || t.Kind == librarydomain.KindDrawing)
 }
 
 // Artifacts describes the library's artifacts to the permission context,
