@@ -124,6 +124,20 @@ func TestRunnerSpeedIsTheMedianP50Ratio(t *testing.T) {
 	}
 }
 
+func TestNewActionsCannotHideARegressionOnAFasterRunner(t *testing.T) {
+	// A new action's p50 compared with itself always gives 1, even on
+	// a runner twice as fast. Only the two repeated actions tell us that.
+	h := nights(4, 4, 4, 9)
+	now := slowRunner(tonight(4, 10)[0], 0.5)
+	added := run(0, map[string][3]float64{"post": {1, 2, 3}, "upload": {1, 2, 3}, "ask": {1, 2, 3}})
+	e := &now.Engines[0]
+	e.Actions = append(e.Actions, added.Engines[0].Actions...)
+	r := Judge(Inputs{Head: []result.Run{now}, History: h})
+	if len(r.Failures) != 1 || !strings.Contains(r.Failures[0], "thread-view p99 regressed") {
+		t.Fatalf("new actions masked the second slow night: failures %v", r.Failures)
+	}
+}
+
 func TestQuickTierCommentSaysWhatGuardsP99(t *testing.T) {
 	md := Compare(runs(5, 0.1, normal), runs(5, 0.1, normal)).Markdown()
 	if !strings.Contains(md, "What guards p99: its budget, checked on every run") || !strings.Contains(md, "last 7 nights") ||

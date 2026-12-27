@@ -170,8 +170,10 @@ the quick tier reports p99 and gates on p50 and p95 (issue #38).
 - the **nightly full tier** (1,000 calls per action, on main): it downloads the
   results of the last 7 nightly runs (`cadenza-bench compare -history`). Runners differ up to 2x in speed from
   night to night, so each night's p99 is first divided by its runner's speed:
-  the median, over all actions, of an action's p50 that night against its
-  median p50. An action fails when its p99 is above every earlier night and
+  the median ratio of each action's p50 that night to its median p50 across
+  nights. Only actions measured on at least two nights tell us about runner
+  speed. Every action still has its own absolute budget.
+  An action fails when its p99 is above every earlier night and
   at least 50% and 2 ms above their median, **two nights running** (tonight
   and the latest previous night); one night alone is printed as a 👀 watch
   line. A stalled runner (a Postgres checkpoint, a noisy neighbour) lifts many
