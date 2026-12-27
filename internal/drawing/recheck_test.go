@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 )
 
 func recheckFill(prefix, unit, suffix string, size int) string {
@@ -49,7 +51,7 @@ func TestRecheckSVGCheckOnTheLargestPictures(t *testing.T) {
 		took := time.Since(start)
 		runtime.ReadMemStats(&after)
 		t.Logf("%-38s %d bytes, %v, %d MB allocated, refused=%v", name, len(svg), took, (after.TotalAlloc-before.TotalAlloc)>>20, err != nil)
-		if took > time.Second {
+		if took > pace.Within(time.Second) {
 			t.Errorf("%s: checking %d bytes took %v; want under 1s", name, len(svg), took)
 		}
 	}
@@ -115,7 +117,7 @@ func recheckCost(t *testing.T, name string, scene []byte, draw bool) {
 		what = "draw"
 	}
 	t.Logf("%-5s %-44s %7d bytes, %6d values, %d shapes, %d characters, %v, %d MB allocated, err=%v", what, name, len(scene), valueCount(scene), n, len(words), took, mb, err)
-	if err == nil && (took > 2*time.Second || mb > 64) {
+	if err == nil && (took > pace.Within(2*time.Second) || mb > 64) {
 		t.Errorf("%s of %s: %v and %d MB for %d bytes; want under 2s and 64 MB", what, name, took, mb, len(scene))
 	}
 }

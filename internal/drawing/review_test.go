@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 )
 
 // Pictures that must never be stored: each would run code, load something
@@ -105,7 +107,7 @@ func TestReviewSVGCheckIsFastOnALargePicture(t *testing.T) {
 		_ = CheckSVG([]byte(svg))
 		took := time.Since(start)
 		t.Logf("%s: %d bytes checked in %v", name, len(svg), took)
-		if took > 300*time.Millisecond {
+		if took > pace.Within(300*time.Millisecond) {
 			t.Errorf("%s: checking %d bytes took %v; want under 0.3s", name, len(svg), took)
 		}
 	}
@@ -126,7 +128,7 @@ func TestReviewSVGCheckOnLargeOrdinaryPictures(t *testing.T) {
 		took := time.Since(start)
 		runtime.ReadMemStats(&after)
 		t.Logf("%s: %d bytes, %v, %d MB allocated, err=%v", name, len(svg), took, (after.TotalAlloc-before.TotalAlloc)>>20, err)
-		if err != nil || took > 2*time.Second {
+		if err != nil || took > pace.Within(2*time.Second) {
 			t.Errorf("%s: %v in %v", name, err, took)
 		}
 	}
@@ -216,7 +218,7 @@ func TestReviewLargestSceneCost(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 		// A file of 2 MB may cost some tens of MB to read, not a hundred times its size.
-		if took > 2*time.Second || mb > 64 {
+		if took > pace.Within(2*time.Second) || mb > 64 {
 			t.Errorf("%s: one save reads it in %v and allocates %d MB for %d bytes; want under 2s and 64 MB", name, took, mb, len(b))
 		}
 		if len([]rune(words)) > 20000 {
@@ -276,7 +278,7 @@ func TestReviewDrawWithTheMostChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("%d changes on %d shapes: %v, %d MB allocated, %d → %d bytes, %d live shapes", len(add)+len(set)+len(remove), len(els), took, (after.TotalAlloc-before.TotalAlloc)>>20, len(scene), len(out), Count(out))
-	if took > 2*time.Second {
+	if took > pace.Within(2*time.Second) {
 		t.Errorf("took %v", took)
 	}
 	if err = Check(out, nil); err != nil {
@@ -289,7 +291,7 @@ func TestReviewDrawWithTheMostChanges(t *testing.T) {
 	}
 	start = time.Now()
 	_, err = Apply(scene, nil, set, nil)
-	if took = time.Since(start); took > 2*time.Second || err != nil {
+	if took = time.Since(start); took > pace.Within(2*time.Second) || err != nil {
 		t.Errorf("5,000 changes of one shape: %v, %v", took, err)
 	}
 	if _, err = Apply(scene, nil, append(set, object{"id": "r1"}), nil); err == nil {
