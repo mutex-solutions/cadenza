@@ -6,6 +6,7 @@ import { EditorView, type ViewUpdate, keymap } from "@codemirror/view";
 import { fromVersion, versionChange } from "./apply.ts";
 import { checklistItem, pictureBlock, tableBlock, taskOn, wrap } from "./blocks.ts";
 import { noteConfig } from "./config.ts";
+import { finishedWords } from "./finishedWords.ts";
 import { noteKeys, tickHere } from "./keys.ts";
 import { liveMarkdown, redraw } from "./live.ts";
 import { look } from "./look.ts";
@@ -90,6 +91,7 @@ class Editor implements NoteEditor {
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),
       linesPutIn,
+      finishedWords(),
       EditorView.contentAttributes.of({
         "aria-label": noteEditor.label,
         spellcheck: "true",

@@ -514,10 +514,12 @@ describe("the place of a picture", () => {
   it("is kept before the picture and its preview come, and follows the picture itself once it is there", async () => {
     const img = renderAttachment({ index: 0, file: sized }, options()).querySelector("img")!;
     expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual(["1600", "900"]);
+    // Safari goes by the shape alone while a picture with words has no address.
+    expect(img.style.aspectRatio).toBe("1600 / 900");
     await flush();
     await flush();
     img.dispatchEvent(new Event("load")); // the preview, which is smaller
-    expect(img.getAttribute("width")).toBe("1600");
+    expect([img.getAttribute("width"), img.style.aspectRatio]).toEqual(["1600", ""]);
     img.src = img.dataset.full!;
     img.dispatchEvent(new Event("load"));
     expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual([null, null]);

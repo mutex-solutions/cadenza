@@ -50,9 +50,11 @@ export default defineConfig({
               "offline-start.spec.ts",
               "narrow-reading.spec.ts",
               "pages.spec.ts",
+              "engines.spec.ts",
             ],
             use: { ...devices["Desktop Safari"] },
           },
+          { name: "firefox", testMatch: "engines.spec.ts", use: { ...devices["Desktop Firefox"] } },
         ]),
   ],
 });

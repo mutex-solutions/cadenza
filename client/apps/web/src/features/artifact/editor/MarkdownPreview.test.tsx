@@ -54,6 +54,7 @@ describe("the canvas Preview tab", () => {
     render(<MarkdownPreview body="![Image](x.png)" files={[file]} resolveFile={() => new Promise(() => undefined)} />);
     const img = screen.getByRole("img", { name: "Image" });
     expect([img.getAttribute("width"), img.getAttribute("height"), img.getAttribute("src")]).toEqual(["300", "200", null]);
+    expect(img.style.aspectRatio).toBe("300 / 200");
   });
   it("draws a picture in its own size once it is there, whatever its entry says", async () => {
     const file = { name: "x.png", type: "image/png", size: 1, sha256: "x", width: 300, height: 200 };
