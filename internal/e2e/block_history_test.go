@@ -44,6 +44,7 @@ func TestEditWithEarlierBlock(t *testing.T) {
 		t.Run(step, func(t *testing.T) {
 			onEachTown(t, func(t *testing.T, w *town) {
 				owner, editor := w.long, w.mai
+				owner.newNotesFollowLevel()
 				owner.ok("POST", "/api/v1/catalog", obj{"text": weeklyBlock})
 				f := owner.ok("POST", "/api/v1/blocks/weekly-numbers/fill", obj{"data": obj{"title": "One"}})
 				files := []obj{f}

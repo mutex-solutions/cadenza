@@ -122,9 +122,31 @@ func (x *reader) ownOf(ctx context.Context, ids []string) error {
 	return err
 }
 
+// stillGets refuses a session that no longer gets the artifact's replies
+// (lostEditing).
+func (s *Service) stillGets(ctx context.Context, x *reader, threadID string, missing error) error {
+	ok, err := x.gets(ctx, threadID)
+	if err != nil || ok {
+		return err
+	}
+	return s.lostEditing(ctx, x.a, threadID, missing)
+}
+
 // lostEditing refuses a session reading the answers of what it asked in an
-// artifact it can't edit any more.
-func lostEditing(threadID string) error {
+// artifact it can't edit any more. One the session can't see is missing to
+// it, as an id nobody has.
+func (s *Service) lostEditing(ctx context.Context, a Actor, threadID string, missing error) error {
+	t, err := getThread(ctx, s.store, a, threadID)
+	if err != nil {
+		return err
+	}
+	p, err := s.policy(ctx, a, threadID)
+	if err != nil {
+		return err
+	}
+	if decide(p, t) == permissiondomain.Unseen {
+		return missing
+	}
 	return kernel.Forbidden("your human took away your permission to edit artifact %s, so its answers are not for this session any more", threadID).
 		WithFix("go on without them, or ask again: `cadenza open %s --edit`", threadID)
 }

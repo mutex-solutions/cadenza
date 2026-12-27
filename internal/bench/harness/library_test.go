@@ -24,6 +24,8 @@ func TestPublishingNewArtifactsNeedsNoSearchLookup(t *testing.T) {
 			if eng.Name == "postgres" {
 				want = 16
 			}
+			// A note that starts private has its rule to store as well.
+			readProbe{t: t, h: s.env.Handler}.newNotesFollowLevel(s.w.owner)
 			for _, name := range []string{"owner-draft-publish", "owner-upload"} {
 				a, ok := byName(name)
 				if !ok {

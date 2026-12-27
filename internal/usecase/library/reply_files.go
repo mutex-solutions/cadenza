@@ -16,16 +16,13 @@ func (s *Service) ReplyFiles(ctx context.Context, a Actor, replyID string) (Repl
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return ReplyFiles{}, err
 	}
+	missing := kernel.NotFound("reply %s is not for this session", replyID).
+		WithFix("pass the id of a reply this session got from `cadenza inbox` or `cadenza wait`")
 	if err != nil || rep.SessionID != a.SessionID {
-		return ReplyFiles{}, kernel.NotFound("reply %s is not for this session", replyID).
-			WithFix("pass the id of a reply this session got from `cadenza inbox` or `cadenza wait`")
+		return ReplyFiles{}, missing
 	}
-	ok, err := newReader(s.store, a, s.clock.Now()).gets(ctx, rep.ThreadID)
-	if err != nil {
+	if err := s.stillGets(ctx, newReader(s.store, a, s.clock.Now()), rep.ThreadID, missing); err != nil {
 		return ReplyFiles{}, err
-	}
-	if !ok {
-		return ReplyFiles{}, lostEditing(rep.ThreadID)
 	}
 	files, err := s.signedFiles(ctx, a.Owner, rep.Files)
 	if files == nil {

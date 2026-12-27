@@ -47,6 +47,9 @@ type Draft struct {
 	// OnlyOwner: the canvas this draft becomes starts hidden and for the
 	// owner only.
 	OnlyOwner bool
+	// unsaid: the app can't say how the canvas starts, so how new notes start
+	// decided. Only while it is published.
+	unsaid bool
 }
 
 // NewDraft starts a draft, of a new canvas or of the canvas artifactID.

@@ -109,7 +109,7 @@ function owedList(store: SecureStoreLike) {
 }
 
 /** Hears of a source a person left. What it returns is waited for before anyone else is signed in there. */
-type OnLeft = (id: string, ended: boolean) => void | Promise<void>;
+type OnLeft = (id: string, ended: boolean, replaced: boolean) => void | Promise<void>;
 
 /** Waits for each to end, then fails as the first that failed: the sign-in goes also when a listener can't delete its part. */
 async function allDone(all: Promise<unknown>[]): Promise<void> {
@@ -227,7 +227,7 @@ function notifyRecords(store: SecureStoreLike) {
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
-  const left = (id: string, ended = false) => Promise.all([...leftListeners].map((f) => f(id, ended)));
+  const left = (id: string, ended = false, replaced = false) => Promise.all([...leftListeners].map((f) => f(id, ended, replaced)));
 
   const { setToken, dropToken } = tokenWrites(store);
   const turns = new Map<string, number>();
@@ -273,7 +273,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       }
       const someoneElse = !!last || listed;
       // Before the new account is named: closed halfway, the app must not find these words under it.
-      if (someoneElse) await left(id);
+      if (someoneElse) await left(id, false, true);
       // Also of a source that was removed while the phone couldn't delete them.
       await Promise.all(WORDS_KEYS.map((k) => store.deleteItemAsync(k(id))));
       await newSignIn(store, id);
@@ -289,7 +289,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     },
     /**
      * Calls f with each source a person left: signed out, or replaced by someone else. ended: the server ended their
-     * sign-in, so they may be back. Returns the unsubscribe.
+     * sign-in, so they may be back. replaced: someone else signs in now. Returns the unsubscribe.
      */
     onLeft(f: OnLeft): () => void {
       leftListeners.add(f);

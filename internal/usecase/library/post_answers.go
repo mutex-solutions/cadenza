@@ -39,8 +39,8 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 		if q.SessionID != a.SessionID {
 			continue
 		}
-		if ok, err := still.gets(ctx, q.ThreadID); err != nil || !ok {
-			return PostAnswers{}, q, cmp.Or(err, lostEditing(q.ThreadID))
+		if err := s.stillGets(ctx, still, q.ThreadID, noQuestions(postID)); err != nil {
+			return PostAnswers{}, q, err
 		}
 		item := PostAnswer{QuestionID: q.ID, Key: q.Detail.Key, N: q.Ordinal, Status: q.Status}
 		if err = s.answerFor(ctx, a, q, &item); err != nil {
@@ -59,8 +59,7 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 		out.Items = append(out.Items, item)
 	}
 	if len(out.Items) == 0 {
-		return PostAnswers{}, nil, kernel.NotFound("post %s has no question of this session", postID).
-			WithFix("wait on the post id `cadenza post --ask` printed, from the session that posted it")
+		return PostAnswers{}, nil, noQuestions(postID)
 	}
 	files := 0
 	for _, it := range out.Items {
@@ -76,6 +75,11 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 		}
 	}
 	return out, nil, nil
+}
+
+func noQuestions(postID string) error {
+	return kernel.NotFound("post %s has no question of this session", postID).
+		WithFix("wait on the post id `cadenza post --ask` printed, from the session that posted it")
 }
 
 // answerFor puts q's answer into item as session a may read it: its own, or
@@ -109,7 +113,8 @@ func (s *Service) answerFor(ctx context.Context, a Actor, q *Question, item *Pos
 // not, at most three times.
 //
 // For one in a deleted artifact the error says so: "not found" alone reads as
-// a wrong id. It doesn't say to ask again: the same words would find the same
+// a wrong id, and that is what a session hears from which the artifact was
+// hidden. It doesn't say to ask again: the same words would find the same
 // question.
 func (s *Service) throughUndo(ctx context.Context, a Actor, read func() (*Question, error)) error {
 	before := false
@@ -128,6 +133,9 @@ func (s *Service) throughUndo(ctx context.Context, a Actor, read func() (*Questi
 		}
 		if !deleted {
 			return err
+		}
+		if unseen, uerr := s.store.UnseenDeleted(ctx, a, q.ThreadID); unseen || uerr != nil {
+			return cmp.Or(uerr, err)
 		}
 		return kernel.NotFound("the owner deleted the artifact question %s is in, so no answer will come", q.ID).
 			WithReason(kernel.ReasonDeleted).

@@ -320,7 +320,7 @@ var accountEndpoints = []Endpoint{
 		Summary: "Switch between Local and Public. Refused when CADENZA_MODE locks it.", Input: ServerModeInput{}, Output: ServerMode{}},
 	// Used inside status, not a separate command or MCP tool.
 	{Name: "session-usage", Method: "GET", Path: "/api/v1/session/usage", Auth: AuthSession, Guard: GuardOwnSession,
-		Summary: "The session account's artifact and file totals and limits.", Output: SessionUsage{}},
+		Summary: "The most artifacts and bytes of files the session's account may store.", Output: SessionUsage{}},
 	{Name: "usage", Method: "GET", Path: "/api/v1/account/usage", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "What your account stores, against its limits.", Output: Usage{}},
 	{Name: "account-delete", Method: "POST", Path: "/api/v1/account/delete", Auth: AuthOwner, Guard: GuardOwnerOnly,

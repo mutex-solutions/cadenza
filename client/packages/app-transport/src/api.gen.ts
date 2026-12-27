@@ -2220,8 +2220,6 @@ export interface SessionList {
 }
 
 export interface SessionUsage {
-  artifacts: number;
-  bytes: number;
   max_artifacts: number;
   max_bytes: number;
 }
@@ -3098,7 +3096,7 @@ export const endpoints = {
   "server-mode": { method: "GET", path: "/api/v1/server/mode", auth: "owner" },
   /** Switch between Local and Public. Refused when CADENZA_MODE locks it. */
   "server-mode-set": { method: "POST", path: "/api/v1/server/mode", auth: "owner" },
-  /** The session account's artifact and file totals and limits. */
+  /** The most artifacts and bytes of files the session's account may store. */
   "session-usage": { method: "GET", path: "/api/v1/session/usage", auth: "session" },
   /** What your account stores, against its limits. */
   "usage": { method: "GET", path: "/api/v1/account/usage", auth: "owner" },

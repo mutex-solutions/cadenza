@@ -11,6 +11,9 @@ const read = (key: string) => secureStore.getItemAsync(key).catch(() => null);
 /** A choice that can't be written holds nothing up: it is as before after a restart. */
 const quiet = (p: Promise<void>) => p.catch(() => undefined);
 
+/** In place of the last person's choice of how notes start: without it, what settings sync kept would be read as one. */
+const FORGOTTEN = "";
+
 /** Whether settings sync carries a choice of how notes start. */
 async function syncedStart(): Promise<boolean> {
   try {
@@ -31,12 +34,22 @@ export const notePrefs = {
   async chosenStart(): Promise<"level" | "owner" | undefined> {
     const start = await read(STORE_KEYS.notesStart);
     if (start === "owner" || start === "level") return start;
+    if (start === FORGOTTEN) return undefined;
     // Before 0.3.16 "level" was the default, and a choice of it that came by sync left only its stamp.
     return (await syncedStart()) ? "level" : undefined;
   },
   /** "owner": a new note is Only you and hidden from agents until the person allows it. "level": it follows the access level, so agents see its title. */
   start: async (): Promise<"level" | "owner"> => (await notePrefs.chosenStart()) ?? "owner",
   setStart: (start: "level" | "owner"): Promise<void> => quiet(secureStore.setItemAsync(STORE_KEYS.notesStart, start)),
+  /** The person left this phone: the next one hasn't chosen how notes start, nor seen the notice. Fails when a choice stays. */
+  async forget(): Promise<void> {
+    await Promise.all([
+      secureStore.setItemAsync(STORE_KEYS.notesStart, FORGOTTEN),
+      secureStore.deleteItemAsync(STORE_KEYS.notesNoticeSeen),
+    ]);
+  },
+  /** Whether the choices were forgotten and none was made since: what settings sync kept of them doesn't count. */
+  forgotten: async (): Promise<boolean> => (await read(STORE_KEYS.notesStart)) === FORGOTTEN,
   /** Whether the source was ever heard to save canvases by itself. */
   hasNotes: async (sourceId: string): Promise<boolean> => (await read(notesFeatureKey(sourceId))) === "1",
   setHasNotes(sourceId: string, yes: boolean): void {

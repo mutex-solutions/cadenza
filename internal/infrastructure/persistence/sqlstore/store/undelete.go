@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -198,20 +199,41 @@ func (r *repo) RemovedForUpdate(ctx context.Context, owner kernel.OwnerID, id st
 
 // MadeDeleted reads who made the artifact from what the delete kept.
 func (r *repo) MadeDeleted(ctx context.Context, owner kernel.OwnerID, sessionID, id string) (bool, error) {
-	row, err := r.q.GetDeletedArtifact(ctx, db.GetDeletedArtifactParams{OwnerID: string(owner), ArtifactID: id})
-	if err := notFound(err, "deleted artifact"); kernel.Is(err, kernel.KindNotFound) {
-		return false, nil
-	} else if err != nil {
+	x, err := r.deletedArtifact(ctx, owner, id)
+	return x != nil && x.madeBy(sessionID), err
+}
+
+// UnseenDeleted is part of the library's store.
+func (r *repo) UnseenDeleted(ctx context.Context, a library.Actor, id string) (bool, error) {
+	x, err := r.deletedArtifact(ctx, a.Owner, id)
+	if x == nil || err != nil {
 		return false, err
 	}
+	allowed := slices.ContainsFunc(x.Grants, func(g removedGrant) bool { return g.SubjectID == a.SessionID || g.SubjectID == a.MachineID })
+	return x.Hidden && !allowed && !x.madeBy(a.SessionID), nil
+}
+
+func (x *removedArtifact) madeBy(sessionID string) bool {
+	return x.SessionID == sessionID && x.Author != permissiondomain.AuthorOwner
+}
+
+// deletedArtifact is what was kept of a deleted artifact, nil when it can't be
+// brought back.
+func (r *repo) deletedArtifact(ctx context.Context, owner kernel.OwnerID, id string) (*removedArtifact, error) {
+	row, err := r.q.GetDeletedArtifact(ctx, db.GetDeletedArtifactParams{OwnerID: string(owner), ArtifactID: id})
+	if err := notFound(err, "deleted artifact"); kernel.Is(err, kernel.KindNotFound) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
 	if row.Snapshot == "" {
-		return false, nil
+		return nil, nil
 	}
 	var x removedArtifact
 	if err := json.Unmarshal([]byte(row.Snapshot), &x); err != nil {
-		return false, kernel.Internal(err, "decode the deleted artifact")
+		return nil, kernel.Internal(err, "decode the deleted artifact")
 	}
-	return x.SessionID == sessionID && x.Author != permissiondomain.AuthorOwner, nil
+	return &x, nil
 }
 
 // HoldReplies locks the replies and returns those that are still there.

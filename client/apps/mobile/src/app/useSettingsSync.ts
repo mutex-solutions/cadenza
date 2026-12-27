@@ -258,13 +258,16 @@ const noteValues = async (): Promise<Values> => ({
 /** The choices about notes change in several places, so what differs from the last sync is stamped as changed now. */
 async function syncNotes(c: SourceConn, k: Kept): Promise<Pick<Kept, "notes" | "notesSeen">> {
   const here = await noteValues();
+  const forgotten = await notePrefs.forgotten();
+  // The person left this phone and is back: their account's choices win, and what is here now is no change to send.
+  if (forgotten) k = { ...k, notes: {}, notesSeen: undefined };
   // Nobody chose how notes start: the default may be another than the last sync saw, and that is no change to send.
   const seen = k.notesSeen && ((await notePrefs.chosenStart()) ? k.notesSeen : { ...k.notesSeen, notes_start: here.notes_start });
   const own = seen ? stampChanges(seen, here, k.notes ?? {}, Date.now()) : (k.notes ?? {});
   const r = await syncCategory(c.client, "notes", here, own, "phone");
   const { notes_start: start, everything_seen: noticeSeen } = r.apply;
   if (start === "owner" || start === "level") await notePrefs.setStart(start);
-  else if (r.stamps.notes_start) await notePrefs.setStart(await notePrefs.start());
+  else if (forgotten || r.stamps.notes_start) await notePrefs.setStart(await notePrefs.start());
   if (typeof noticeSeen === "boolean") await notePrefs.setFlag("notesNoticeSeen", noticeSeen);
   return { notes: r.stamps, notesSeen: await noteValues() };
 }

@@ -196,7 +196,14 @@ func TestMCPExchange(t *testing.T) {
 	}
 }
 
+// newNotesFollowLevel is the person's choice that agents see new notes, which
+// Publish then gives them.
+func (x readProbe) newNotesFollowLevel(token string) {
+	x.post(token, "settings-sync/notes", spec.SyncedSettings{Settings: map[string]spec.SyncedSetting{"notes_start": {V: json.RawMessage(`"level"`), T: 5}}}, nil)
+}
+
 func (x readProbe) sharedNote(member, owner string) string {
+	x.newNotesFollowLevel(owner)
 	var draft spec.DraftOutput
 	x.post(owner, "drafts", spec.DraftInput{Title: "Plan", Body: "An idea"}, &draft)
 	var pub spec.PublishOutput

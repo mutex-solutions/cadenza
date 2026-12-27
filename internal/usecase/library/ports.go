@@ -130,6 +130,10 @@ type Repo interface {
 	// MadeDeleted is MadeBy for one artifact that is deleted and can still be
 	// brought back; false for any other.
 	MadeDeleted(ctx context.Context, owner kernel.OwnerID, sessionID, id string) (bool, error)
+	// UnseenDeleted reports whether an artifact that is deleted and can still be
+	// brought back was hidden from the session: another made it, and the owner
+	// allowed neither this session nor its machine.
+	UnseenDeleted(ctx context.Context, a Actor, id string) (bool, error)
 	// PickedUp lists the latest limit replies in an artifact that their agent
 	// picked up, or of those before the reply with the id before (NotFound
 	// when that is none of them), oldest first, in one read.
