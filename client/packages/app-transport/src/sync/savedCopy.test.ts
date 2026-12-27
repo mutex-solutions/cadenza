@@ -149,5 +149,8 @@ describe("SyncEngine saved copy", () => {
     await sync.refreshThread("b");
     await sync.refreshThread("c");
     expect(Object.keys(sync.getState().threads).sort()).toEqual(["b", "c"]);
+    // Eviction must release the bookkeeping too, even in a session that never signs out.
+    expect.soft([...sync["threads"]["openedAt"].keys()].sort()).toEqual(["b", "c"]);
+    expect(sync["threadGeneration"].size).toBe(0);
   });
 });
