@@ -27,7 +27,7 @@ signing are in `README.md`.
   layout and fold rules, LAN discovery rules, source storage, push routing).
 - `src/native/`: thin wrappers over Expo modules, mocked in tests.
 - `modules/cadenza-fold`, `modules/cadenza-discovery`, `modules/cadenza-share`, `modules/cadenza-keyboard`,
-  `modules/cadenza-sideways`, `modules/cadenza-buttonbar`:
+  `modules/cadenza-sideways`:
   local native modules (foldable hinge; UDP multicast server discovery; what
   Android apps share into Cadenza; the keyboard for a new note;
   who gets a finger that moves sideways); `plugins/`: config plugins.

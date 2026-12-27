@@ -4,7 +4,6 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { forgetSource, newestOnly } from "@cadenza/app-state";
-import { setButtonBar } from "./modules/cadenza-buttonbar";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
@@ -85,7 +84,6 @@ function Checked() {
 
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
-  useEffect(() => setButtonBar(scheme), [scheme]);
   const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
   // Incoming links, pasted links and sign-in returns compete for the same screen.
   const [beginLink] = useState(newestOnly);
