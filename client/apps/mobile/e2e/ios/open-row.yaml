@@ -1,0 +1,26 @@
+# Sub-flow: opens an artifact from the library by its row. On an iPhone a row is one element, whose text is the title and
+# everything else the row says. Input: TITLE.
+appId: solutions.mutex.cadenza
+---
+- scrollUntilVisible:
+    element: ".*${TITLE}.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: ".*${TITLE}.*"
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+    timeout: 10000
+    optional: true
+# A tap while the library still moves is lost: once more, when it is still there.
+- runFlow:
+    when:
+      notVisible:
+        id: "artifact-title"
+    commands:
+      - tapOn: ".*${TITLE}.*"
+- extendedWaitUntil:
+    visible:
+      id: "artifact-title"
+      text: "${TITLE}"
+    timeout: 20000
