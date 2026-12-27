@@ -1,6 +1,6 @@
 // A web page drawn in the page: how its height is followed, and what goes into its frame.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fontCss, inPage, readLook, safeColor, safeFont, themeCss, type Look } from "./inpage.ts";
+import { blockCss, fontCss, inPage, readLook, safeColor, safeFont, themeCss, type Look } from "./inpage.ts";
 import { PageHeight } from "./page-height.ts";
 import type { InPageArgs } from "../types.ts";
 
@@ -318,6 +318,21 @@ describe("one page", () => {
     expect(dark.first).toContain("--cz-bg:rgb(9, 9, 11)");
   });
 
+  it("gives a filled block the font around it, and the colours unless it keeps its paper", () => {
+    const block = (paper: boolean, dark = true) => {
+      const { args } = page(undefined, dark);
+      return inPage({ ...args, block: { paper } }).css();
+    };
+    expect(page(undefined, true).first).not.toContain("color:var(--cz-text)");
+    expect(block(false)).toContain(
+      ":where(html){background:var(--cz-bg);color:var(--cz-text);color-scheme:dark;font:var(--cz-size)/1.5 var(--cz-font)",
+    );
+    expect(block(false, false)).toContain("color-scheme:light;");
+    expect(block(true)).toContain(blockCss(true, true));
+    expect(blockCss(true, true)).not.toMatch(/--cz-(bg|text)|color-scheme/);
+    expect(blockCss(true, true)).toContain("var(--cz-font)");
+  });
+
   it("offers nothing to choose: the line under a page holds Full screen only", () => {
     const { p, line, post } = page();
     p.say({ want: 600, at: 600, wide: true });
@@ -455,4 +470,9 @@ describe("one page", () => {
     expect(post.mock.calls.filter(([m]) => "css" in m)).toHaveLength(1);
     document.documentElement.removeAttribute("data-mode");
   });
+});
+
+it("holds a custom block at 4000px", () => {
+  const h = new PageHeight(100, 4000);
+  expect(h.take(6000, 100, 0).height).toBe(4000);
 });

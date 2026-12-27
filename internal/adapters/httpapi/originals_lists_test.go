@@ -214,7 +214,7 @@ func TestAnInvitationShowsNoTitle(t *testing.T) {
 	w.place(t, w.owner, w.page, bao, librarydomain.RoleEdit, librarydomain.ShareInvited)
 	got := w.answer(t, "GET", sharedWithOriginals, baoToken)
 	row := rowOver(t, got, w.page)
-	if strings.Contains(got, "Plan") || row["title"] != nil || row["updated_at"] != row["created_at"] ||
+	if strings.Contains(got, ownerPlan) || row["title"] != nil || row["updated_at"] != row["created_at"] ||
 		row["state"] != sharingdomain.ShareRequest || row["role"] != spec.RoleEdit || row["what"] != spec.SharedOriginalItem || row["kind"] == "" {
 		t.Errorf("the invitation: %v", row)
 	}

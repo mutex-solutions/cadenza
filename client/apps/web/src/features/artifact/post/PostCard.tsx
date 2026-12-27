@@ -44,6 +44,26 @@ function withText(host: CommentsHost, text: HeadingButtons | undefined): Comment
   return text ? { ...host, taken: text.labels } : host;
 }
 
+function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean) {
+  const inline = inlineNames(post.summary_html ?? "");
+  if (hasInline)
+    for (const { file } of post.attachments) {
+      if (file?.name.toLowerCase().endsWith(".excalidraw") && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
+        for (const ext of ["png", "webp"]) inline.add(`drawing-${file.sha256}.${ext}`);
+    }
+  // An opened drawing is its picture; Edit as drawing reaches the rest.
+  const files = opened && isExported(post.attachments) ? post.attachments.slice(0, 1) : post.attachments;
+  const shown = files.filter(
+    (a) => !(a.file && !a.file.block && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))),
+  );
+  return { inline, shown };
+}
+
+/** The drawing a post is. An agent can post just the scene: it has no picture metadata until an editor opens it. */
+function sceneOf(post: PostView, isDrawing: boolean) {
+  return post.attachments.find((a) => a.file?.drawing || (isDrawing && a.file?.name.toLowerCase().endsWith(".excalidraw")))?.file;
+}
+
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
 export function PostCard({
   post,
@@ -53,7 +73,9 @@ export function PostCard({
   threadTitle,
   comments,
   pictures,
+  staticBlocks,
 }: {
+  staticBlocks?: boolean;
   post: PostView;
   /** Whether it is the newest version, the one an address without a version is about. */
   latest?: boolean;
@@ -71,10 +93,7 @@ export function PostCard({
   const app = useServices();
   const actions = useContext(DrawingActions);
   const convert = actions?.convert;
-  // An agent can post just the scene. It has no picture metadata until an editor opens it.
-  const source = post.attachments.find(
-    (a) => a.file?.drawing || (actions?.drawing && a.file?.name.toLowerCase().endsWith(".excalidraw")),
-  )?.file;
+  const source = sceneOf(post, !!actions?.drawing);
   const scene = !!source;
   const keep = !!source && !source.drawing?.svg && actions?.edit;
   const kept = useRef(false);
@@ -85,15 +104,7 @@ export function PostCard({
   const editInline = hasInline && actions?.edit && actions.note;
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
-  const inline = inlineNames(post.summary_html ?? "");
-  if (hasInline)
-    for (const { file } of post.attachments) {
-      if (file?.name.toLowerCase().endsWith(".excalidraw") && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
-        for (const ext of ["png", "webp"]) inline.add(`drawing-${file.sha256}.${ext}`);
-    }
-  // An opened drawing is its picture; Edit as drawing reaches the rest.
-  const files = actions?.opened && convert && isExported(post.attachments) ? post.attachments.slice(0, 1) : post.attachments;
-  const shown = files.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
+  const { inline, shown } = visibleAttachments(post, hasInline, !!actions?.opened && !!convert);
   const viewer = useRef<PostViewer | null>(null);
   const headings = useRef<HeadingButtons>(undefined);
   const host = useRef(comments);
@@ -149,6 +160,8 @@ export function PostCard({
     const v = renderPost(el, picture?.attachments ?? shown, {
       resolveFile:
         picture?.resolveFile ?? ((hash, name) => inlinePreviews.current.get(hash)?.resolveFile(hash, name) ?? resolveFile(hash, name)),
+      staticBlocks,
+      blockRoot: text,
       pageFrame: "/page-frame.html",
       editDiagram:
         convert && actions
@@ -190,7 +203,7 @@ export function PostCard({
       picture?.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
-  }, [post.id, dark, paper, convert, keep]);
+  }, [post.id, dark, paper, convert, keep, staticBlocks]);
 
   useEffect(() => {
     const el = summary.current;
@@ -198,7 +211,7 @@ export function PostCard({
     const marks: (() => void)[] = [];
     const files = post.attachments.flatMap((a) => {
       const file = a.file;
-      if (!file) return [];
+      if (!file || file.block) return [];
       if (!el || !hasInline || !file.name.toLowerCase().endsWith(".excalidraw")) return [file];
       const image = drawing(
         { ...post, attachments: [a] },

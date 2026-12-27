@@ -53,7 +53,7 @@ An agent session key or a signed-in person.
 | `threads` | `GET /api/v1/threads` | listed | List artifacts. For an agent: the open ones it may continue. | `ThreadListQuery` (query) | `ThreadList` |
 | `templates` | `GET /api/v1/templates` | catalog | List templates. |  | `TemplateList` |
 | `template` | `GET /api/v1/templates/{name}` | catalog | Show one template: its slots, guide and example. |  | `TemplateInfo` |
-| `add-template` | `POST /api/v1/templates` | catalog | Add a custom template made of blocks. | `MakeTemplateInput` | `MakeTemplateOutput` |
+| `add-template` | `POST /api/v1/templates` | catalog | Add a template or block. | `MakeTemplateInput` | `MakeTemplateOutput` |
 | `upload` | `POST /api/v1/uploads` | upload | Ask which files are new and get signed upload links for them. | `UploadRequest` | `UploadResponse` |
 | `file-url` | `GET /api/v1/files/{sha256}` | file | Get a signed download link for a stored file. An agent gets one only for files of artifacts it can read. | `FileQuery` (query) | `FileURL` |
 | `pictures` | `GET /api/v1/pictures` | upload | Whether new PNG pictures are kept sharp (without loss) or made smaller, to know before an upload. |  | `Pictures` |
@@ -74,6 +74,18 @@ A signed-in person: the web and phone apps.
 
 | Call | Method and path | Guard | What it does | Sends | Answers |
 |---|---|---|---|---|---|
+| `catalog` | `GET /api/v1/catalog` | owner-only | Browse templates and blocks. | `CatalogQuery` (query) | `CatalogList` |
+| `catalog-item` | `GET /api/v1/catalog/{kind}/{name}` | owner-only | Show versions and uses. | `CatalogItemQuery` (query) | `CatalogItem` |
+| `catalog-use` | `POST /api/v1/catalog/{kind}/{name}/use` | owner-only | Choose a version. | `CatalogUseInput` |  |
+| `catalog-discard` | `POST /api/v1/catalog/{kind}/{name}/discard` | owner-only | Discard the waiting version. |  |  |
+| `catalog-delete` | `DELETE /api/v1/catalog/{kind}/{name}` | owner-only | Remove from the catalog. |  |  |
+| `catalog-restore` | `POST /api/v1/catalog/{kind}/{name}/restore` | owner-only | Undo removal. |  |  |
+| `catalog-check` | `POST /api/v1/catalog/check` | owner-only | Check a pasted definition. | `CatalogPasteInput` | `CatalogCheck` |
+| `catalog-save` | `POST /api/v1/catalog` | owner-only | Save a pasted definition. | `CatalogPasteInput` | `MakeTemplateOutput` |
+| `page-preview` | `POST /api/v1/pages/preview` | owner-only | Preview a filled page. | `PagePreviewInput` | `PagePreview` |
+| `page-new` | `POST /api/v1/artifacts/pages` | owner-only | Create a page. | `PageNewInput` | `PublishOutput` |
+| `page-save` | `POST /api/v1/artifacts/{id}/page` | owner-only | Save a new page version. | `PageSaveInput` | `NoteSaved` |
+| `block-fill` | `POST /api/v1/blocks/{name}/fill` | owner-only | Fill a block for a note. | `BlockFillInput` | `FileRef` |
 | `pair-approve` | `POST /api/v1/pair/approve` | owner-only | Approve a pairing code and name the machine. | `PairApproveInput` | `PairApproveOutput` |
 | `discover-pending` | `GET /api/v1/discover/pending` | admin | Machines waiting for pairing approval on this server. |  | `PendingPairingList` |
 | `trusted-device-requests` | `GET /api/v1/trusted-devices/requests` | admin | Devices waiting for approval (Local mode; empty in Public mode, where a device is found by its code). |  | `PendingDeviceList` |

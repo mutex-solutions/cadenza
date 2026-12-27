@@ -89,7 +89,7 @@ func (d *Draft) Update(c DraftContent, now time.Time) error {
 
 // holds reports whether the draft already has this content.
 func (d *Draft) holds(c DraftContent) bool {
-	return d.Title == textform.Title(c.Title) && d.Body == c.Body && slices.Equal(d.Files, c.Files)
+	return d.Title == textform.Title(c.Title) && d.Body == c.Body && slices.EqualFunc(d.Files, c.Files, equalFile)
 }
 
 // publishable checks that the draft can become a version: a title, and a

@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // The page draws a template attachment twice: here, as plain HTML that
@@ -34,6 +36,15 @@ type viewSlot struct {
 	Folded  bool   `json:"folded"`
 }
 
+// title is what the part is called; of a filled block, the block's own name.
+func (s viewSlot) title() string {
+	own := ""
+	if b := decode[pictureValue](s.Value).File.Block; b != nil {
+		own = b.Name
+	}
+	return template.PartTitle(s.Name, s.Label, template.Block(s.Block), own)
+}
+
 type viewPage struct {
 	ID    string   `json:"id"`
 	Title string   `json:"title"`
@@ -47,6 +58,10 @@ type markdownValue struct {
 }
 
 type fileValue struct {
+	Block *struct {
+		Name string          `json:"name"`
+		Data json.RawMessage `json:"data"`
+	} `json:"block"`
 	SHA256 string `json:"sha256"`
 	Name   string `json:"name"`
 	Type   string `json:"type"`
@@ -65,11 +80,7 @@ func slotsHTML(raw json.RawMessage, base string) markup {
 	var b strings.Builder
 	if !pagesHTML(&b, v, base) {
 		for _, s := range v.Slots {
-			label := s.Label
-			if label == "" {
-				label = s.Name
-			}
-			fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h2>%s</h2>`, esc(s.Block), esc(label))
+			fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h2>%s</h2>`, esc(s.Block), esc(s.title()))
 			blockHTML(&b, s.Block, s.Value, base)
 			b.WriteString("</div>")
 		}
@@ -161,10 +172,13 @@ func checklistHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 	b.WriteString("</ul>")
 }
 
-// fileBlock draws {"file": …}: an image in place, anything else as a link.
 func fileBlock(image bool) drawer {
 	return func(b *strings.Builder, raw json.RawMessage, base string) {
 		v := decode[pictureValue](raw)
+		if v.File.Block != nil {
+			fmt.Fprintf(b, "<pre>%s</pre>", esc(template.CustomBlockText(v.File.Block.Data)))
+			return
+		}
 		writeFile(b, v.File, v.Alt, image, base)
 	}
 }

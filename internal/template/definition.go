@@ -14,6 +14,8 @@ import (
 // Built-in templates and custom ones (made by an agent or the owner) share
 // this shape.
 type Definition struct {
+	blocks  BlockLookup
+	single  bool
 	Name    string `json:"name"`              // lowercase letters, digits and dashes, 2..40 chars
 	Version int    `json:"version,omitempty"` // set by the store; built-ins are 1
 	UseFor  string `json:"use_for"`           // one line: when to pick this template
@@ -89,6 +91,11 @@ var (
 // back in one kernel.Invalid error with exact fixes. Labels left empty are
 // filled from slot names.
 func ParseDefinition(raw json.RawMessage) (Definition, error) {
+	return ParseDefinitionWith(raw, nil)
+}
+
+// ParseDefinitionWith accepts custom slot names from the caller's catalog.
+func ParseDefinitionWith(raw json.RawMessage, blocks BlockLookup) (Definition, error) {
 	c := &checker{mode: Local}
 	var d Definition
 	if len(raw) > MaxDataBytes {
@@ -106,6 +113,7 @@ func ParseDefinition(raw json.RawMessage) (Definition, error) {
 		c.add("template definition has extra data after the JSON object", "pass exactly one JSON object")
 		return Definition{}, c.err("template definition")
 	}
+	d.blocks = blocks
 	d.fillLabels()
 	d.checkFields(c)
 	if !c.ok() {
@@ -176,6 +184,9 @@ func (d Definition) checkFields(c *checker) {
 			required++
 		}
 		spec, ok := specs[s.Block]
+		if !ok && d.blocks != nil {
+			_, _, ok = d.blocks(string(s.Block))
+		}
 		if !ok {
 			c.add(fmt.Sprintf("%s has unknown block %q", where, s.Block), "use one of: "+blockNames())
 		} else {

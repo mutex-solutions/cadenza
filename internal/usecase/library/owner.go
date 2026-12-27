@@ -380,6 +380,9 @@ func checkReplyFiles(files []media.FileRef) error {
 		return kernel.Invalid("at most %d files per reply", MaxReplyFiles)
 	}
 	for _, f := range files {
+		if f.Block != nil {
+			return kernel.Invalid("attach the filled page without its block record")
+		}
 		if err := f.Validate(); err != nil {
 			return err
 		}

@@ -83,6 +83,12 @@
 .draw-board [data-testid="toolbar-embeddable"] ~ div {
   display: none !important;
 }
+
+/* With large text the tools don't fit in one row of a phone: the rest go under the first ones, none off the screen. */
+.draw-board .App-toolbar--mobile > .Stack_horizontal {
+  display: flex;
+  flex-wrap: wrap;
+}
 .draw-wait {
   margin: auto;
   display: grid;

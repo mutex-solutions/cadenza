@@ -1,3 +1,4 @@
+import { useFeature } from "../../app/useFeature.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { NO_FILTERS } from "@cadenza/app-state";
 import { isAdmin, updateCheckHint } from "@cadenza/app-state/web";
@@ -17,6 +18,7 @@ import { ThemeMenu } from "./ThemeMenu.tsx";
 
 /** What the library ⋯ menu offers. */
 export function LibraryMenuItems(menu: MenuParts) {
+  const templates = useFeature("templates", menu.open);
   const { client, sources, library } = useServices();
   const [theme, setTheme] = useState(false);
   const { role } = useSession();
@@ -91,6 +93,11 @@ export function LibraryMenuItems(menu: MenuParts) {
             {webSources && (
               <MenuItem hotkey="s" icon={<Icon name="machine" size={15} />} onSelect={run(() => sources.setAdding(true))}>
                 Add a source
+              </MenuItem>
+            )}
+            {templates && (
+              <MenuItem icon={<Icon name="grid" size={15} />} onSelect={run(() => navigate("/templates"))}>
+                Templates
               </MenuItem>
             )}
             <MenuItem hotkey="," icon={<Icon name="lines" size={15} />} onSelect={run(() => navigate("/settings"))}>

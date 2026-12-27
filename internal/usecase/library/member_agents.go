@@ -145,6 +145,9 @@ func (s *Service) readOriginal(ctx context.Context, a Actor, id string) (Artifac
 	if err != nil {
 		return ArtifactContent{}, err
 	}
+	if err := viewerPosts(views); err != nil {
+		return ArtifactContent{}, err
+	}
 	out := ArtifactContent{Artifact: o.entry(permissiondomain.Read), Version: latestVersion(posts), Posts: views}
 	out.Artifact.Version = out.Version
 	if o.isNote() {

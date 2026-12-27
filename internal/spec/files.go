@@ -25,8 +25,9 @@ type UploadResponse struct {
 	MatchesEmail bool `json:"matches_email,omitempty"`
 	// NoMail is true from a server that sends no email; only incoming-upload
 	// sets it.
-	NoMail   bool `json:"no_mail,omitempty"`
-	Drawings bool `json:"drawings,omitempty"`
+	NoMail    bool `json:"no_mail,omitempty"`
+	Templates bool `json:"templates,omitempty"`
+	Drawings  bool `json:"drawings,omitempty"`
 	// CopyLinks is true from a server that holds copies by link; only
 	// incoming-upload sets it.
 	CopyLinks bool `json:"copy_links,omitempty"`

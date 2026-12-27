@@ -1,0 +1,162 @@
+// Version changes are explicit. The current and proposed samples always have separate frames.
+import { useEffect, useState } from "react";
+import type { CatalogItem } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
+import { Link, artifactPath, navigate } from "../../app/router.tsx";
+import { useServices } from "../../app/services.tsx";
+import { Sample } from "./Sample.tsx";
+import { ChangeRequest } from "./ChangeRequest.tsx";
+import type { Definition } from "./fields.ts";
+import { entryName, plainName, typeName } from "@cadenza/app-state";
+import { ErrorText } from "@cadenza/ui-web";
+import { errorLine } from "@cadenza/app-transport";
+import { builtIn, itemPath } from "./catalog.ts";
+const words = S.templates;
+export function Item({ kind, name }: { kind: string; name: string }) {
+  const { client, toaster } = useServices();
+  const [item, set] = useState<CatalogItem>();
+  const [revision, reload] = useState(0);
+  const [error, fail] = useState<unknown>();
+  const [busy, lock] = useState(false);
+  const [html, preview] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    fail(undefined);
+    async function load() {
+      const result = await client.call("catalog-item", { params: { kind, name } });
+      if (!live) return;
+      set(result);
+      preview(undefined);
+      const next = result.versions?.find((v) => v.version === result.entry.waiting_version);
+      if (next) {
+        const checked = await client.call("catalog-check", { body: { text: JSON.stringify(next.definition) } });
+        if (live) preview(checked.entry?.html);
+      }
+    }
+    void load().catch((e) => {
+      if (live) fail(e);
+    });
+    return () => {
+      live = false;
+    };
+  }, [client, kind, name, revision]);
+  const params = { kind, name };
+  const pending = item?.entry.waiting_version;
+  const next = item?.versions?.find((v) => v.version === pending)?.definition as Definition | undefined;
+  async function act(action: "use" | "discard" | "delete") {
+    lock(true);
+    fail(undefined);
+    try {
+      if (action === "delete") {
+        await client.call("catalog-delete", { params });
+        toaster.show(words.deleted, () => {
+          void client.call("catalog-restore", { params }).then(
+            () => navigate(`/templates/item/${kind}/${name}`),
+            (e) => toaster.show(errorLine(e)),
+          );
+        });
+        navigate("/templates");
+        return;
+      }
+      if (action === "use" && pending) await client.call("catalog-use", { params, body: { version: pending } });
+      else await client.call("catalog-discard", { params });
+      set(undefined);
+      reload((n) => n + 1);
+    } catch (e) {
+      fail(e);
+    } finally {
+      lock(false);
+    }
+  }
+  const title = entryName({ kind, name });
+  const def = item?.definition as Definition | undefined;
+  return (
+    <>
+      <div className="head">
+        <Link className="back" aria-label={words.back} to="/templates" back>
+          ←
+        </Link>
+        <h1>{title}</h1>
+        {item && !item.entry.missing && (
+          <Link className="btn pri" to={itemPath(item.entry, true)}>
+            {words.use}
+          </Link>
+        )}
+      </div>
+      {error ? <ErrorText error={error} onRetry={item ? undefined : () => reload((n) => n + 1)} /> : null}
+      {item && def && (
+        <>
+          <p>{item.entry.use_for}</p>
+          {item.entry.missing && <p role="alert">{item.entry.missing} is missing.</p>}
+          <div className="two detail">
+            <div className="box">
+              <h2>
+                {words.sample} · Version {item.entry.version}
+              </h2>
+              <Sample
+                html={item.entry.html}
+                title={title}
+                name={builtIn(item.entry) && kind === "block" ? name : undefined}
+                definition={def}
+              />
+              {pending && <p className="note">Pages you made keep version {item.entry.version}.</p>}
+            </div>
+            {pending && next && (
+              <div className="box">
+                <h2>Version {pending} waits</h2>
+                <Sample html={html} title={`Version ${pending}`} definition={next} />
+                <div className="foot">
+                  <button className="btn pri" disabled={busy} onClick={() => void act("use")}>
+                    Use version {pending}
+                  </button>
+                  <button className="btn" disabled={busy} onClick={() => void act("discard")}>
+                    {words.discard}
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className="box">
+              <h2>{words.fields}</h2>
+              {[
+                ...(def.fields ?? []).map((f) => ({ ...f, of: f.type })),
+                // A built-in block on its own is one slot, "value".
+                ...(def.slots ?? []).map((s) => ({ ...s, of: s.block, name: s.name === "value" ? title : s.name })),
+              ].map((f) => (
+                <p className="row" key={f.name}>
+                  {f.label || plainName(f.name)}{" "}
+                  <small className="note">
+                    {typeName(f.of)}
+                    {f.required && ` · ${words.needed.toLowerCase()}`}
+                  </small>
+                </p>
+              ))}
+              <h2>{words.used}</h2>
+              {item.used_in?.length ? (
+                item.used_in.map((thread) => (
+                  <Link className="link" key={thread.id} to={artifactPath(thread.id)}>
+                    {thread.title}
+                  </Link>
+                ))
+              ) : (
+                <p className="note">{words.unused}</p>
+              )}
+              <details>
+                <summary>{words.agents}</summary>
+                <p>{def.guide}</p>
+                <pre>{JSON.stringify(def, null, 2)}</pre>
+              </details>
+              {!builtIn(item.entry) && (
+                <>
+                  <ChangeRequest kind={kind} name={name} />
+                  <button className="link danger" disabled={busy} onClick={() => void act("delete")}>
+                    {words.removeItem}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </>
+  );
+}

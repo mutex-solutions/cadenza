@@ -21,6 +21,23 @@ func ViewFiles(view json.RawMessage) []media.FileRef {
 	return fs.refs
 }
 
+// CheckViewFiles checks every occurrence, even when two have the same hash.
+func CheckViewFiles(raw json.RawMessage, check func(media.FileRef) error) error {
+	var v View
+	if err := v.read(raw, true); err != nil {
+		return kernel.Invalid("invalid attachment view")
+	}
+	var err error
+	for _, s := range v.Slots {
+		fileVisitor(func(_ map[string]any, f media.FileRef) {
+			if err == nil {
+				err = check(f.Stored())
+			}
+		}).block(s.Block, s.Value)
+	}
+	return err
+}
+
 // DataFiles are the stored files in the data a View was made from, once
 // each. The View names each slot's block; the data alone does not, unless
 // it is a layout, whose blocks name themselves.
@@ -65,7 +82,7 @@ type foundFiles struct {
 }
 
 func (fs *foundFiles) add(_ map[string]any, ref media.FileRef) {
-	if fs.seen[ref.SHA256] {
+	if ref.SHA256 == "" || fs.seen[ref.SHA256] {
 		return
 	}
 	if fs.seen == nil {
@@ -76,7 +93,8 @@ func (fs *foundFiles) add(_ map[string]any, ref media.FileRef) {
 }
 
 // fileVisitor is called with every file value it finds, {"file": {...}}, and
-// the reference in it.
+// the reference in it. A malformed file gets a zero reference so validators
+// can reject it while indexers keep ignoring it.
 type fileVisitor func(value map[string]any, ref media.FileRef)
 
 // data visits the files in the data a View was made from (DataFiles).
@@ -129,14 +147,15 @@ func (b Block) mayShowFiles() bool {
 
 func (visit fileVisitor) file(v any) {
 	m, _ := v.(map[string]any)
-	f, ok := m["file"].(map[string]any)
+	f, ok := m["file"]
 	if !ok {
 		return
 	}
 	var ref media.FileRef
-	if b, err := json.Marshal(f); err == nil && json.Unmarshal(b, &ref) == nil && ref.SHA256 != "" {
-		visit(m, ref)
+	if b, err := json.Marshal(f); err != nil || json.Unmarshal(b, &ref) != nil {
+		ref = media.FileRef{}
 	}
+	visit(m, ref)
 }
 
 func (visit fileVisitor) anywhere(v any) {
@@ -151,4 +170,40 @@ func (visit fileVisitor) anywhere(v any) {
 			visit.anywhere(e)
 		}
 	}
+}
+
+// WithoutBlocks leaves just the HTML file in a view sent to older hosts, with
+// a label for each part they would show by its key.
+func WithoutBlocks(raw json.RawMessage) (json.RawMessage, error) {
+	return filterBlocks(raw, true)
+}
+
+// ForViewer leaves only the name and version on a filled file, and gives a
+// label to a part an older app would show by its key.
+func ForViewer(raw json.RawMessage) (json.RawMessage, error) { return filterBlocks(raw, false) }
+
+func filterBlocks(raw json.RawMessage, remove bool) (json.RawMessage, error) {
+	var v View
+	if err := v.read(raw, true); err != nil {
+		return nil, err
+	}
+	// Before the blocks go: their names are what the parts are called.
+	changed := v.nameParts()
+	for _, slot := range v.Slots {
+		fileVisitor(func(m map[string]any, f media.FileRef) {
+			if f.Block != nil {
+				if remove {
+					f.Block = nil
+				} else {
+					f = f.ForViewer()
+				}
+				m["file"] = f
+				changed = true
+			}
+		}).block(slot.Block, slot.Value)
+	}
+	if !changed {
+		return raw, nil
+	}
+	return encode(v)
 }

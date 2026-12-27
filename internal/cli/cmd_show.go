@@ -248,7 +248,7 @@ const pagesSince = "0.3.5"
 // uploaded. A server from before pages would refuse them only after the
 // upload, as an unknown template: it is asked for its version first.
 func (c *client) checkLayout(ctx context.Context, raw json.RawMessage) (template.Result, error) {
-	l, err := template.ParseLayout(raw)
+	l, err := template.ParseLayoutWith(raw, c.blockLookup(ctx))
 	if err != nil {
 		return template.Result{}, err
 	}
@@ -280,7 +280,14 @@ func (c *client) definition(ctx context.Context, name string) (template.Definiti
 	if err := c.call(ctx, "template", map[string]string{"name": name}, nil, nil, &info); err != nil {
 		return template.Definition{}, err
 	}
-	d, err := template.ParseDefinition(info.Definition)
+	if info.Kind == "block" {
+		b, err := template.StoredBlock(name, info.Definition)
+		if err != nil {
+			return template.Definition{}, err
+		}
+		return template.SingleBlock(name, info.Version, func(string) (*template.CustomBlock, int, bool) { return &b, info.Version, true }), nil
+	}
+	d, err := template.ParseDefinitionWith(info.Definition, c.blockLookup(ctx))
 	if err != nil {
 		return template.Definition{}, err
 	}
@@ -438,4 +445,26 @@ func addText(in *spec.ShowInput, text string, files []prepared) error {
 	}
 	in.Attachments = append(in.Attachments, spec.Attachment{Template: "note", Version: template.BuiltinVersion, Data: data})
 	return nil
+}
+
+// Ask once per custom name so pictures are uploaded only where the form
+// asks for one. A string in an ordinary text field is never a local path.
+func (c *client) blockLookup(ctx context.Context) template.BlockLookup {
+	cache := map[string]*template.CustomBlock{}
+	return func(name string) (*template.CustomBlock, int, bool) {
+		if b, ok := cache[name]; ok {
+			return b, 0, b != nil
+		}
+		cache[name] = nil
+		var info spec.TemplateInfo
+		if err := c.call(ctx, "template", map[string]string{"name": name}, nil, nil, &info); err != nil || info.Kind != "block" {
+			return nil, 0, false
+		}
+		b, err := template.StoredBlock(name, info.Definition)
+		if err != nil {
+			return nil, 0, false
+		}
+		cache[name] = &b
+		return &b, 0, true
+	}
 }

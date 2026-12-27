@@ -38,6 +38,12 @@ function pasteText(e: ClipboardEvent, editor: NoteEditor, nothing: () => void): 
   else nothing();
 }
 
+function useAddress(address: string | false | undefined) {
+  useEffect(() => {
+    if (address && address !== location.pathname) renameHere(address);
+  }, [address]);
+}
+
 /**
  * A note: one page to write on. It saves itself and the server keeps its versions, so there is nothing to publish;
  * what an agent or another device changes meanwhile comes in around the caret.
@@ -73,9 +79,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   const address = artifactId
     ? artifactId !== id && base + editPath(artifactId)
     : view?.draftId && `${base}${NEW_CANVAS_PATH}/${encodeURIComponent(view.draftId)}`;
-  useEffect(() => {
-    if (address && address !== location.pathname) renameHere(address);
-  }, [address]);
+  useAddress(address);
   const [opened, setVersions] = useState<number | "list">();
   const blocked = closed || view?.needsSave;
   const versions = blocked ? undefined : opened;

@@ -17,7 +17,8 @@ test("renders the original and updated drawings from the CLI", async ({ app, pag
     // Hold the picture back until the pin has been sent on the source alone.
     let release!: () => void;
     const keep = new Promise<void>((resolve) => (release = resolve));
-    // A cached older version can send its pictures first. Only hold the version under test.
+    // Reopening can briefly show the cached first version. Its late picture
+    // must not use the hold intended for the version we are about to pin.
     const pictures = `**/artifacts/${thread}/drawing/pictures`;
     await page.route(pictures, async (route) => {
       if (route.request().postDataJSON().version === i + 1) await keep;

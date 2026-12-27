@@ -142,6 +142,19 @@ const LINK_SCRIPT = `(() => {
   };
   port1.onmessage = ({data}) => {
     if (!data) return;
+    if (data.pictures) {
+      const install = () => {
+        for (const item of data.pictures) {
+          const url = URL.createObjectURL(item.blob);
+          for (const img of document.querySelectorAll("img[data-cz-file]")) {
+            const key = img.getAttribute("data-cz-file");
+            if (key === item.name || key === item.sha256) img.src = url;
+          }
+        }
+      };
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", install);
+      else install();
+    }
     if (typeof data.css === "string") look.textContent = data.css;
     if (typeof data.fit === "boolean") root.toggleAttribute("data-cz-fit", data.fit);
     ask(true);
@@ -156,8 +169,12 @@ const LINK_SCRIPT = `(() => {
 })();`;
 
 /** Parse before prepending the policy so a comment or quoted attribute cannot swallow it. `look` is the text of the style our script keeps up to date: the reader's theme as variables. */
-export function sandboxSrcdoc(html: string, look = ""): string {
+export function sandboxSrcdoc(html: string, look = "", staticBlock = false): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
+  // None of these shows anything. A frame that may run our script would also follow a refresh, away from the block.
+  // A hint to connect is no request, so no policy stops it, and WebKit follows it.
+  for (const el of doc.querySelectorAll("link")) if (/preconnect|dns-prefetch/i.test(el.getAttribute("rel") ?? "")) el.remove();
+  if (staticBlock) for (const el of doc.querySelectorAll("meta,base,link,noscript")) el.remove();
   const meta = doc.createElement("meta");
   meta.setAttribute("http-equiv", "Content-Security-Policy");
   meta.setAttribute("content", WEBPAGE_CSP);
@@ -168,6 +185,13 @@ export function sandboxSrcdoc(html: string, look = ""): string {
   const script = doc.createElement("script");
   script.textContent = LINK_SCRIPT;
   doc.head.prepend(meta, style, script);
+  if (staticBlock) {
+    // Apply only after our bridge: it still measures the block and accepts pictures.
+    const stop = doc.createElement("meta");
+    stop.httpEquiv = "Content-Security-Policy";
+    stop.content = "script-src 'none'";
+    script.after(stop);
+  }
   const doctype = doc.doctype ? "<!DOCTYPE html>" : "";
   return doctype + doc.documentElement.outerHTML;
 }

@@ -92,6 +92,8 @@ func (v *View) read(data []byte, numbers bool) error {
 
 // ViewSlot is one filled slot in a View.
 type ViewSlot struct {
+	// Added slots belong to the page rather than its template.
+	Added bool   `json:"added,omitempty"`
 	Name  string `json:"name"`
 	Block Block  `json:"block"`
 	Label string `json:"label"`
@@ -118,6 +120,7 @@ func (d Definition) Render(data json.RawMessage, r Renderer) (json.RawMessage, e
 
 // RenderedPost collects everything a post needs from the same checked slots.
 type RenderedPost struct {
+	HTML     map[string]string
 	View     json.RawMessage
 	Files    []media.FileRef
 	Question string
@@ -133,7 +136,7 @@ func (d Definition) RenderPost(data json.RawMessage, r Renderer) (RenderedPost, 
 		return RenderedPost{}, err
 	}
 	text, choices := d.question(vals)
-	return RenderedPost{View: view, Files: c.res.Refs, Question: text, Choices: choices}, nil
+	return RenderedPost{HTML: c.res.HTML, View: view, Files: c.res.Refs, Question: text, Choices: choices}, nil
 }
 
 func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (json.RawMessage, error) {
@@ -145,6 +148,9 @@ func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (jso
 		val, ok := vals[s.Name]
 		if !ok {
 			continue
+		}
+		if !s.Block.Valid() && d.blocks != nil {
+			s.Block = BlockWebpage
 		}
 		v.Slots = append(v.Slots, ViewSlot{Name: s.Name, Block: s.Block, Label: s.Label, Value: renderValue(val, r), Folded: s.Folded})
 	}

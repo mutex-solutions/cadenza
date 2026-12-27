@@ -50,7 +50,8 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	if err := s.checkActive(k.Owner); err != nil {
 		return IncomingCopyOutput{}, err
 	}
-	if err := s.confirmCopy(ctx, k.Owner, in.Content); err != nil {
+	in.Content = withStoredNames(in.Content)
+	if err := s.confirmIncoming(ctx, k.Owner, in.Content); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	var to target
@@ -168,7 +169,7 @@ func (s *Service) holds(audience string) error {
 // copyFrom is what k sent as a copy of its owner's.
 func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, error) {
 	now := s.d.Clock.Now()
-	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content, false), in.Origin, now)
+	c, err := NewCopy(k.Owner, in.Audience, s.renderCopy(in.Content, false), in.Origin, now)
 	if err != nil {
 		return nil, err
 	}
@@ -307,7 +308,8 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 			return IncomingCopyOutput{}, err
 		}
 	}
-	if err := s.confirmCopy(ctx, k.Owner, in.Content); err != nil {
+	in.Content = withStoredNames(in.Content)
+	if err := s.confirmIncoming(ctx, k.Owner, in.Content); err != nil {
 		return IncomingCopyOutput{}, err
 	}
 	err = s.tx(ctx, func(r Repo, _ *recorder) error {
@@ -318,7 +320,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
 			return err
 		}
-		if err := c.Replace(s.safe(in.Content, false), in.Origin, s.d.Clock.Now()); err != nil {
+		if err := c.Replace(s.renderCopy(in.Content, false), in.Origin, s.d.Clock.Now()); err != nil {
 			return err
 		}
 		if err := keepFiles(ctx, r, c); err != nil {
@@ -377,50 +379,16 @@ func (s *Service) keyCopy(ctx context.Context, r Repo, k *sharingdomain.HostKey,
 	return c, nil
 }
 
-// copyFiles are the files a copy refers to: attached ones and those its
-// filled templates point to.
-func copyFiles(c CopyContent) []media.FileRef {
-	var out []media.FileRef
-	for _, a := range c.Post.Attachments {
-		if a.File != nil {
-			out = append(out, *a.File)
-			out = append(out, a.File.Related()...)
-		} else if len(a.Data) > 0 {
-			out = append(out, template.ViewFiles(a.Data)...)
-		}
-	}
-	return out
-}
-
-// keepFiles makes sure the files of a copy about to be stored are still there,
-// and stay: a purge may have forgotten one since they were checked. A preview
-// that never arrived is no reason to refuse the copy.
-func keepFiles(ctx context.Context, r Repo, c *Copy) error {
-	refs := copyFiles(c.Content)
-	var all []string
-	for _, f := range refs {
-		all = append(all, f.SHA256)
-		if f.PreviewSHA256 != "" {
-			all = append(all, f.PreviewSHA256)
-		}
-	}
-	missing, err := r.KeepFiles(ctx, c.Owner, all)
-	if err != nil {
-		return err
-	}
-	for _, f := range refs {
-		if slices.Contains(missing, f.SHA256) {
-			return kernel.Invalid("file %q (%s) is no longer stored", f.Name, f.SHA256[:12]).
-				WithFix("send it again; if that fails too, add the file to the artifact again first")
-		}
-	}
-	return nil
-}
-
-// safe renders the summary here, from Markdown and the copy's own files:
-// HTML from the server that sent the copy is never kept. A note is rendered
-// line by line, and so is another artifact whose text was one (lines).
+// safe is c as it is stored: with names as we keep them and its text rendered
+// here. A note is rendered line by line, and so is another artifact whose
+// text was one (lines).
 func (s *Service) safe(c CopyContent, lines bool) CopyContent {
+	return s.renderCopy(withStoredNames(c), lines)
+}
+
+// Validate incoming references under the same names we store. Older
+// servers allowed line breaks and direction characters in file names.
+func withStoredNames(c CopyContent) CopyContent {
 	c.Post.Attachments = slices.Clone(c.Post.Attachments)
 	for i := range c.Post.Attachments {
 		a := &c.Post.Attachments[i]
@@ -432,6 +400,12 @@ func (s *Service) safe(c CopyContent, lines bool) CopyContent {
 			_, a.Data = library.StoredBlockNames(nil, a.Data)
 		}
 	}
+	return c
+}
+
+// renderCopy renders the summary here, from Markdown and the copy's own
+// files. HTML from the server that sent the copy is never kept.
+func (s *Service) renderCopy(c CopyContent, lines bool) CopyContent {
 	c.Post.SummaryHTML = s.summaryHTML(c, lines)
 	return c
 }
@@ -471,6 +445,10 @@ func (s *Service) viewable(c *Copy) CopyContent {
 	out.Summary, out.Post.Summary = "", ""
 	out.Post.Attachments = make([]library.AttachmentView, 0, len(c.Content.Post.Attachments))
 	for _, a := range c.Content.Post.Attachments {
+		if a.File != nil {
+			f := a.File.ForViewer()
+			a.File = &f
+		}
 		if a.Data != nil {
 			a.Data = shownData(c, a.Data)
 		}
@@ -485,7 +463,11 @@ func shownData(c *Copy, data json.RawMessage) json.RawMessage {
 	if c.KeyID != "" {
 		return nil
 	}
-	shown, err := template.WithoutSource(data)
+	view, err := template.ForViewer(data)
+	if err != nil {
+		return nil
+	}
+	shown, err := template.WithoutSource(view)
 	if err != nil {
 		return nil
 	}

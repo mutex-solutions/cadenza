@@ -139,6 +139,26 @@ type Attachment struct {
 	File     string
 }
 
+type Block struct {
+	OwnerID    string
+	Name       string
+	Version    int64
+	Source     string
+	Definition string
+	CreatedAt  int64
+}
+
+type CatalogHead struct {
+	OwnerID        string
+	Kind           string
+	Name           string
+	UseVersion     int64
+	WaitingVersion int64
+	UsedAt         int64
+	DeletedAt      int64
+	CreatedAt      int64
+}
+
 type Copy struct {
 	ID            string
 	OwnerID       string

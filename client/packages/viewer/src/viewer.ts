@@ -1,8 +1,9 @@
+import { partName } from "@cadenza/app-state";
 import { renderBlock } from "./blocks/renderBlock.ts";
 import { commentButtons } from "./comment-buttons.ts";
 import { h, viewerNote } from "./dom.ts";
 import { strip } from "./strip.ts";
-import { plainFile } from "./media.ts";
+import { plainFile, webpage } from "./media.ts";
 import { PostOpener } from "./opener.ts";
 import { isPaged, PagedSection, pageMoves } from "./paged.ts";
 import { placeAfter } from "./place.ts";
@@ -34,7 +35,7 @@ function drawAttachment(ctx: Ctx, att: AttachmentView, paged?: PagedSection[]): 
   section.dataset.template = view.template;
   for (const slot of view.slots as ViewSlot[]) {
     const el = h(d, "div", { class: "cz-slot", attrs: { "data-slot": slot.name, "data-block": String(slot.block) } });
-    const label = slot.label || slot.name;
+    const label = partName(slot);
     el.append(h(d, "h3", { text: label }), renderBlock(ctx, slot));
     const cleanup = prepareMarkdownTables(el, label);
     if (cleanup) ctx.cleanups.push(cleanup);
@@ -75,11 +76,34 @@ function navBar(doc: Document) {
   return { nav, prev, next, counter };
 }
 
+// Use the same frame for a block in a note and one in a template. A redraw needs the original markers back.
+function placeBlocks(attachments: AttachmentView[], ctx: Omit<Ctx, "index">): AttachmentView[] {
+  const root = ctx.opts.blockRoot;
+  if (!root || !attachments.some((a) => a.file?.block)) return attachments;
+  const markers = [...root.querySelectorAll<HTMLElement>("[data-cz-block], img[data-file], img[src]")];
+  return attachments.filter(({ file, index }) => {
+    if (!file?.block) return true;
+    const at = markers.findIndex((el) => {
+      const ref = el.dataset.czBlock ?? el.dataset.file ?? el.getAttribute("src");
+      return ref === file.sha256 || ref === `cadenza-file:${file.sha256}` || ref === file.name;
+    });
+    if (at < 0) return true;
+    const [marker] = markers.splice(at, 1);
+    if (!marker) return true;
+    const frame = webpage({ ...ctx, index }, file, marker.getAttribute("alt") || file.block.name);
+    frame.classList.add("cz-root");
+    marker.replaceWith(frame);
+    ctx.cleanups.push(() => frame.replaceWith(marker));
+    return false;
+  });
+}
+
 /** Draws a post's attachments into `container`, with spot picking and pinned-comment markers. */
 export function renderPost(container: HTMLElement, attachments: AttachmentView[], opts: ViewerOptions): PostViewer {
   const doc = opts.document ?? container.ownerDocument;
   injectStyles(doc);
   const cleanups: (() => void)[] = [];
+  attachments = placeBlocks(attachments, { opts, doc, cleanups });
   const root = h(doc, "div", { class: "cz-root cz-post", attrs: { "data-count": String(attachments.length) } });
 
   const { nav, prev, next, counter } = navBar(doc);

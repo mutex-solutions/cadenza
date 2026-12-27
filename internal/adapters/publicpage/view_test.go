@@ -236,3 +236,17 @@ func TestInlineDrawingPicture(t *testing.T) {
 		t.Errorf("expected a single inline picture, got %s", v.Summary)
 	}
 }
+
+func TestCustomBlockInsideNote(t *testing.T) {
+	f := &media.FileRef{SHA256: "ab", Name: "week.html", Type: media.TypeHTML, Block: &media.BlockUse{Name: "week", Version: 1, Data: json.RawMessage(`{"title":"<Hello>"}`)}}
+	content := sharing.CopyContent{Post: library.PostView{SummaryHTML: `<p>Before <img src="cadenza-file:ab" alt="Week"> after</p>`, Attachments: []library.AttachmentView{{File: f}}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	if len(v.Post) != 1 || !strings.Contains(string(v.Summary), `<span data-cz-block="ab">title: &lt;Hello&gt;</span>`) {
+		t.Fatalf("inline block: %s, viewer files: %d", v.Summary, len(v.Post))
+	}
+	content.Post.SummaryHTML = ""
+	v = copyView(&sharing.Copy{}, content, "/p/s", "Public copy")
+	if len(v.Parts) != 1 || !strings.Contains(string(v.Parts[0].Slots), "title: &lt;Hello&gt;") {
+		t.Fatalf("attached block: %+v", v.Parts)
+	}
+}

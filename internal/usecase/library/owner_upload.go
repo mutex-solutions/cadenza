@@ -23,13 +23,18 @@ func (s *Service) Upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	if len(in.Files) == 0 {
 		return PublishOutput{}, kernel.Invalid("an upload needs at least one file").WithFix("upload the files first, then pass them")
 	}
+	for _, f := range in.Files {
+		if f.Block != nil {
+			return PublishOutput{}, kernel.Invalid("attach the filled page without its block record")
+		}
+	}
 	if err := checkFiles(in.Files); err != nil {
 		return PublishOutput{}, err
 	}
-	return s.upload(ctx, owner, in, nil)
+	return s.upload(ctx, owner, in, nil, nil)
 }
 
-func (s *Service) upload(ctx context.Context, owner kernel.OwnerID, in UploadArtifactInput, scene *DrawingInput) (PublishOutput, error) {
+func (s *Service) upload(ctx context.Context, owner kernel.OwnerID, in UploadArtifactInput, scene *DrawingInput, page *Attachment) (PublishOutput, error) {
 	title := in.Title
 	if title == "" {
 		title = titleOf(in.Files[0])
@@ -50,6 +55,9 @@ func (s *Service) upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	} else if err := s.files.Confirm(ctx, owner, withPreviews(in.Files)); err != nil {
 		return PublishOutput{}, err
 	}
+	if page != nil {
+		kind = librarydomain.KindPage
+	}
 	now := s.clock.Now()
 	t, err := NewOwnerArtifact(owner, kind, title, now)
 	if err != nil {
@@ -57,6 +65,11 @@ func (s *Service) upload(ctx context.Context, owner kernel.OwnerID, in UploadArt
 	}
 	t.ClientID, t.ClientName = in.ClientID, in.ClientName
 	v := version{title: title, files: in.Files, retryID: in.RetryID, at: now}
+	if page != nil {
+		v.files = nil
+		v.blocks = []Attachment{*page}
+		v.blockFiles = in.Files
+	}
 	attempt := uploadAttempt{owner: owner, retryID: in.RetryID, t: t, v: v, aud: uploadAudience{rule: rule, hidden: in.Hidden, at: now}}
 	var out PublishOutput
 	save := func(record files.RecordFiles) error {

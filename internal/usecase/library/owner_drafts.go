@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
@@ -122,6 +123,8 @@ func createDraft(ctx context.Context, r Repo, rec *recorder, d *Draft, now time.
 
 // draftSave is where a save goes.
 type draftSave struct {
+	// Files before the locked draft was updated, for checking kept blocks.
+	previous []media.FileRef
 	// draft already holds the new content.
 	draft   *Draft
 	created bool
@@ -158,7 +161,8 @@ func (s *Service) draftFor(ctx context.Context, r Repo, owner kernel.OwnerID, in
 		case rest != nil:
 			// An app from before 0.3.7 doesn't list the draft of a canvas
 			// at rest, which holds the canvas's own text.
-			return draftSave{draft: rest}, rest.takeFromOlderApp(in, now)
+			to := draftSave{draft: rest, previous: rest.Files}
+			return to, rest.takeFromOlderApp(in, now)
 		case other != "" && in.Revision != nil:
 			return draftSave{}, draftMovedOn().WithArtifact(artifactID)
 		case other != "" || err != nil:
@@ -305,7 +309,7 @@ func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID
 			return draftSave{}, err
 		}
 	}
-	to, c := draftSave{draft: d}, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
+	to, c := draftSave{draft: d, previous: d.Files}, DraftContent{Title: in.Title, Body: in.Body, Files: in.Files}
 	if in.Revision == nil && !s.unversioned.wrote(d, in.ClientID) && !d.holds(c) {
 		// The new text stays in this draft, so that the app publishes it to
 		// the canvas it shows.

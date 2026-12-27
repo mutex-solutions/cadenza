@@ -426,6 +426,32 @@ describe("shell", () => {
     "GET /api/v1/sessions": () => ({ body: { sessions: [] } }),
   };
 
+  it("adds a block between parts of an agent page and keeps the form after a stale save", async () => {
+    history.replaceState(null, "", "/a/t1");
+    const block = { kind: "block", name: "week-card", source: "agent", version: 1, group: "yours" };
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/version": () => ({ body: { ...version().body, features: ["templates"] } }),
+      "GET /api/v1/threads/t1": () => ({ body: threadView("t1") }),
+      "GET /api/v1/catalog": () => ({ body: { items: [block], recent: [] } }),
+      "GET /api/v1/catalog/block/week-card": () => ({ body: { entry: block, definition: { fields: [{ name: "label", type: "text" }] } } }),
+      "POST /api/v1/artifacts/t1/page": () => ({ status: 409, body: { error: { kind: "conflict", message: "a newer version is ready" } } }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }, { timeout: 2000 }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a block here" }))[1]!);
+    fireEvent.click(await screen.findByText("Week card"));
+    const input = (await screen.findByLabelText("Label")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Keep me" } });
+    fireEvent.click(screen.getByText("Save version"));
+    expect(await screen.findByText("A newer version is ready.")).toBeTruthy();
+    expect(input.value).toBe("Keep me");
+    expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      base_version: 1,
+      add: { at: 1, block: "week-card", data: { label: "Keep me" } },
+    });
+  });
+
   it("lands on the full-page library and counts what needs you in the tab title", async () => {
     const { services } = makeServices(routes);
     renderWith(<App />, services);

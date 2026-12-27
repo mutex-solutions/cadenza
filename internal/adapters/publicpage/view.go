@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -144,15 +145,24 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 	}
 	summary, placed := placeFiles(content.Post.SummaryHTML, attachments, base)
 	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base, Drawn: drawn}
+	v.addAttachments(attachments, placed, base)
+	return v
+}
+
+func (v *view) addAttachments(attachments []library.AttachmentView, placed map[string]bool, base string) {
 	for _, a := range attachments {
 		if a.File != nil && placed[a.File.SHA256] {
-			if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
+			if a.File.Block != nil {
+				v.Post = append(v.Post, a)
+			} else if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
 				v.Placed = append(v.Placed, a)
 			}
 			continue
 		}
 		v.Post = append(v.Post, a)
 		switch {
+		case a.File != nil && a.File.Block != nil:
+			v.Parts = append(v.Parts, part{Name: a.File.Block.Name, Slots: markup("<pre>" + esc(template.CustomBlockText(a.File.Block.Data)) + "</pre>")})
 		case a.File != nil:
 			v.Parts = append(v.Parts, part{Name: a.File.Name, Href: base + "/files/" + a.File.SHA256,
 				Image: isImage(*a.File), Width: a.File.Width, Height: a.File.Height})
@@ -160,7 +170,6 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, base)})
 		}
 	}
-	return v
 }
 
 // holdsPhotos reports whether a drawing has photos inside, which turned dark
@@ -205,6 +214,9 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 			return alt
 		}
 		placed[sha] = true
+		if f.Block != nil {
+			return fmt.Sprintf(`<span data-cz-block="%s">%s</span>`, esc(sha), esc(template.CustomBlockText(f.Block.Data)))
+		}
 		drawn := false
 		if strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
 			image, found := pictures["drawing-"+sha+".png"]

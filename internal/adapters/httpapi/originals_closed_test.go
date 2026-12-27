@@ -105,7 +105,7 @@ func TestAnInvitedPersonsMarksNameNothingInTheirLists(t *testing.T) {
 				t.Errorf("%s names %s of the owner: %s", e.Name, kind, got)
 			}
 		}
-		if strings.Contains(got, "Plan") || strings.Contains(got, "vm-03") {
+		if strings.Contains(got, ownerPlan) || strings.Contains(got, "vm-03") {
 			t.Errorf("%s holds a title or a computer of the owner: %s", e.Name, got)
 		}
 	}

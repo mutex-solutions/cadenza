@@ -61,6 +61,12 @@ func fillAccount(t *testing.T, s Store) string {
 		RetryID: "r2", CreatedAt: t0, BaseSeq: 1, ByGrant: true, ByAgent: "codex", ByMachine: "macbook"}))
 	must(t, s.Files().SaveFile(ctx, fileRecord(sha('f'), 42)))
 	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelOwnWork, t0))
+	must(t, s.Catalog().Change(ctx, owner, func(w catalogdomain.Writer) error {
+		if err := w.CreateBlock(ctx, &catalogdomain.Stored{Owner: owner, Name: "card", Version: 1, Source: "pasted", Definition: []byte(`{"name":"card","fields":[],"html":"Hi","sample":{}}`), CreatedAt: t0}); err != nil {
+			return err
+		}
+		return w.PutHead(ctx, owner, catalogdomain.Head{Kind: "block", Name: "card", Use: 1, Created: t0.UnixMilli()})
+	}))
 	must(t, s.Catalog().CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "mine", Version: 1, Source: "custom",
 		Definition: []byte(`{"name":"mine"}`), CreatedAt: t0}))
 	must(t, r.CreateDraft(ctx, &library.Draft{ID: kernel.NewID("d"), Owner: owner, Title: "plan", Body: "draft",

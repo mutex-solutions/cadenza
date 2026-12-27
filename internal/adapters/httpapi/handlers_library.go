@@ -24,6 +24,13 @@ func (a *API) libraryHandlers() map[string]handler {
 				return err
 			}
 			page := specmap.LibraryPageToSpec(out)
+			if !shows(r, spec.FeatureTemplates) {
+				for i := range page.Items {
+					if page.Items[i].Kind == spec.KindPage {
+						page.Items[i].Kind = spec.KindPost
+					}
+				}
+			}
 			if !shows(r, spec.FeatureDrawings) {
 				for i := range page.Items {
 					if page.Items[i].Kind == spec.KindDrawing {

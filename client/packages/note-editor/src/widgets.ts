@@ -1,3 +1,4 @@
+import type { PictureSource } from "./types.ts";
 // The two things the live look draws in place of text: a tick box for "- [ ] " and a picture under its line.
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { tick } from "./blocks.ts";
@@ -38,7 +39,7 @@ export class Box extends WidgetType {
 
 export class Picture extends WidgetType {
   constructor(
-    readonly src: string,
+    readonly src: PictureSource,
     readonly alt: string,
   ) {
     super();
@@ -46,7 +47,16 @@ export class Picture extends WidgetType {
   override eq(other: Picture): boolean {
     return other.src === this.src && other.alt === this.alt;
   }
+  private cleanup?: () => void;
+  override destroy() {
+    this.cleanup?.();
+  }
   toDOM(): HTMLElement {
+    if (typeof this.src === "function") {
+      const box = document.createElement("div");
+      this.cleanup = this.src(box);
+      return box;
+    }
     const img = document.createElement("img");
     img.className = "md-picture";
     img.src = this.src;

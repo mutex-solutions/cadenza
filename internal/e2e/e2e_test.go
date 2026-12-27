@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -109,6 +110,9 @@ func (s *system) api(method, path string, in, out any) {
 		s.t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, raw)
 	}
 	if out != nil {
+		// Decode each response independently: an omitted optional field must
+		// not keep the previous response's value when a test reuses out.
+		reflect.ValueOf(out).Elem().SetZero()
 		if err := json.Unmarshal(raw, out); err != nil {
 			s.t.Fatalf("%s %s: %v", method, path, err)
 		}

@@ -1,10 +1,10 @@
-import { dropPictureSpace, fileKind, fileSize, keepPictureSpace } from "@cadenza/app-state";
+import { dropPictureSpace, fileKind, fileSize, keepPictureSpace, keepsPaper } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, openLink, viewerNote, whenVisible } from "./dom.ts";
 import { readText } from "./read-text.ts";
 import { loadInPage } from "./lazy.ts";
 import { opensPicture, opensVideo } from "./opener.ts";
-import { connectPage, sendPage } from "./page-port.ts";
+import { connectPage, onePage, sendPage } from "./page-port.ts";
 import { sandboxSrcdoc } from "./sandbox.ts";
 import { tableFile } from "./table-file.ts";
 import { textFile } from "./text-file.ts";
@@ -188,6 +188,41 @@ function fillScreen(box: HTMLElement, on: boolean) {
   if (!on && hold?.classList.contains("cz-page-hold")) hold.remove();
 }
 
+function setPageDocument(ctx: Ctx, frame: HTMLIFrameElement, title: string, srcdoc: string) {
+  // Attributes are set before the frame is in the page or has content.
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.setAttribute("referrerpolicy", "no-referrer");
+  frame.setAttribute("title", title);
+  if (ctx.opts.pageFrame) {
+    sendPage(ctx, frame, srcdoc);
+    frame.setAttribute("src", ctx.opts.pageFrame);
+  } else {
+    onePage(frame);
+    frame.setAttribute("srcdoc", srcdoc);
+  }
+}
+
+function sendPictures(ctx: Ctx, f: FileRef, post: ReturnType<typeof connectPage>, closed: () => boolean) {
+  const pictures = f.block?.pictures;
+  if (pictures?.length) {
+    const stop = new AbortController();
+    ctx.cleanups.push(() => stop.abort());
+    void Promise.all(
+      pictures.slice(0, 10).map(async ({ sha256, name }) => {
+        try {
+          const res = await fetch(await ctx.opts.resolveFile(sha256, name), { signal: stop.signal });
+          if (res.ok) return { sha256, name, blob: await res.blob() };
+        } catch {
+          /* Missing pictures keep their alternative text. */
+        }
+        return null;
+      }),
+    ).then((items) => {
+      if (!closed()) post({ pictures: items.filter(Boolean) });
+    });
+  }
+}
+
 /**
  * An agent's webpage, drawn in the page as its author made it and as tall as what it shows (lazy/inpage.ts).
  * It stays locked in: sandbox="allow-scripts" without allow-same-origin (no access to the app or its login), a CSP
@@ -224,7 +259,9 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
   // The line under the page shows only where Full screen helps.
   const line = h(ctx.doc, "div", { class: "cz-page-line", attrs: { hidden: "" } }, full);
   const box = h(ctx.doc, "div", { class: "cz-webpage" }, wrap, line);
-  whenVisible(ctx, wrap, () => {
+  if (f.block) line.remove();
+  // A print dialog takes its snapshot without waiting for a fetch in beforeprint.
+  const place = () => {
     const frame = ctx.doc.createElement("iframe");
     // Register cleanup before the fetch: the reader may leave while it is in flight.
     const post = connectPage(ctx, frame, (data) => page?.say(data));
@@ -233,12 +270,14 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
     // A post closed while its page was on the way gets no page.
     let closed = false;
     ctx.cleanups.push(() => (closed = true));
-    Promise.all([readText(ctx, f), part])
+    const inline = ctx.opts.inlineHtml?.[f.sha256];
+    Promise.all([typeof inline === "string" ? inline : readText(ctx, f), part])
       .then(([html, mod]) => {
         if (closed) return;
         page = mod?.inPage({
           doc: ctx.doc,
           wrap,
+          ...(f.block ? { maxHeight: ctx.opts.blockHeight ?? 4000, block: { paper: keepsPaper(html) } } : {}),
           frame,
           line,
           full,
@@ -246,16 +285,10 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
           cleanups: ctx.cleanups,
           ...(ctx.opts.pages?.scroller ? { scroller: ctx.opts.pages.scroller } : {}),
         });
-        const srcdoc = sandboxSrcdoc(html, page?.css());
-        // Attributes are set before the frame is in the page or has content.
-        frame.setAttribute("sandbox", "allow-scripts");
-        frame.setAttribute("referrerpolicy", "no-referrer");
-        frame.setAttribute("title", title || f.name);
-        if (ctx.opts.pageFrame) {
-          sendPage(ctx, frame, srcdoc);
-          frame.setAttribute("src", ctx.opts.pageFrame);
-        } else frame.setAttribute("srcdoc", srcdoc);
+        const srcdoc = sandboxSrcdoc(html, page?.css(), !!f.block && ctx.opts.staticBlocks);
+        setPageDocument(ctx, frame, title || f.name, srcdoc);
         wrap.append(frame);
+        sendPictures(ctx, f, post, () => closed);
         if (page) page.placed();
         else {
           line.hidden = false;
@@ -269,7 +302,9 @@ export function webpage(ctx: Ctx, f: FileRef, title: string): HTMLElement {
         loading.className = "cz-unavailable";
         loading.textContent = "Page unavailable. The file store can't be reached right now.";
       });
-  });
+  };
+  if (f.block) place();
+  else whenVisible(ctx, wrap, place);
   return box;
 }
 

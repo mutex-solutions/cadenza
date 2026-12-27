@@ -245,3 +245,18 @@ test("first opening offline explains what is missing and recovers", async ({ pag
   await retry.click();
   await expect(dialog.locator("canvas").first()).toBeVisible();
 });
+
+test("every tool stays on a phone's screen with very large text", async ({ page, empty }) => {
+  await page.context().addCookies([{ name: sessionCookie, value: empty.token, url: empty.url }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(empty.url);
+  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("menuitem", { name: "New drawing" }).click();
+  await expect(page.locator(".App-toolbar--mobile")).toBeVisible();
+  await page.addStyleTag({ content: "html{font-size:200% !important}" });
+  const tools = page.locator(".App-toolbar--mobile :is(label.ToolIcon, button)");
+  expect(await tools.count()).toBeGreaterThan(8);
+  const off = () => tools.evaluateAll((all) => all.filter((el) => el.getBoundingClientRect().right > innerWidth).length);
+  await expect.poll(off).toBe(0);
+});

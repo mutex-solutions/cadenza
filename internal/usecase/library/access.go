@@ -366,6 +366,11 @@ func (s *Service) readOwn(ctx context.Context, a Actor, row *ThreadRow, p *permi
 	if out.Posts, err = s.publishedViews(ctx, a.Owner, t, posts); err != nil {
 		return ArtifactContent{}, err
 	}
+	if !out.CanEdit {
+		if err := viewerPosts(out.Posts); err != nil {
+			return ArtifactContent{}, err
+		}
+	}
 	if out.CanEdit {
 		if out.Decisions, out.DecisionsBefore, err = s.decisions(ctx, a, t, posts, before); err != nil {
 			return ArtifactContent{}, err

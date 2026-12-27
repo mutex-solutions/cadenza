@@ -58,9 +58,7 @@ describe("NoteScreen", () => {
     notePage.reset();
     noteMocks.reset();
   });
-  afterEach(() => {
-    jest.useRealTimers();
-  });
+  afterEach(() => void jest.useRealTimers());
 
   it("saves a new note as it is written, with no Publish, and keeps a version on leaving", async () => {
     const s = source();

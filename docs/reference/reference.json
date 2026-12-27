@@ -426,7 +426,7 @@
     {
       "name": "add-template",
       "usage": "add-template \u003cfile.json|-\u003e",
-      "summary": "Add a custom template made of blocks.",
+      "summary": "Add a template or block.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -1152,7 +1152,7 @@
     },
     {
       "name": "add-template",
-      "description": "Add a custom template made of blocks.",
+      "description": "Add a template or block.",
       "remote_only": false,
       "arguments": [
         {
@@ -1303,6 +1303,131 @@
       "output": "ThreadList"
     },
     {
+      "name": "catalog",
+      "method": "GET",
+      "path": "/api/v1/catalog",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Browse templates and blocks.",
+      "query": "CatalogQuery",
+      "output": "CatalogList"
+    },
+    {
+      "name": "catalog-item",
+      "method": "GET",
+      "path": "/api/v1/catalog/{kind}/{name}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Show versions and uses.",
+      "query": "CatalogItemQuery",
+      "output": "CatalogItem"
+    },
+    {
+      "name": "catalog-use",
+      "method": "POST",
+      "path": "/api/v1/catalog/{kind}/{name}/use",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Choose a version.",
+      "input": "CatalogUseInput"
+    },
+    {
+      "name": "catalog-discard",
+      "method": "POST",
+      "path": "/api/v1/catalog/{kind}/{name}/discard",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Discard the waiting version."
+    },
+    {
+      "name": "catalog-delete",
+      "method": "DELETE",
+      "path": "/api/v1/catalog/{kind}/{name}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove from the catalog."
+    },
+    {
+      "name": "catalog-restore",
+      "method": "POST",
+      "path": "/api/v1/catalog/{kind}/{name}/restore",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo removal."
+    },
+    {
+      "name": "catalog-check",
+      "method": "POST",
+      "path": "/api/v1/catalog/check",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Check a pasted definition.",
+      "input": "CatalogPasteInput",
+      "output": "CatalogCheck"
+    },
+    {
+      "name": "catalog-save",
+      "method": "POST",
+      "path": "/api/v1/catalog",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Save a pasted definition.",
+      "input": "CatalogPasteInput",
+      "output": "MakeTemplateOutput"
+    },
+    {
+      "name": "page-preview",
+      "method": "POST",
+      "path": "/api/v1/pages/preview",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Preview a filled page.",
+      "input": "PagePreviewInput",
+      "output": "PagePreview"
+    },
+    {
+      "name": "page-new",
+      "method": "POST",
+      "path": "/api/v1/artifacts/pages",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Create a page.",
+      "input": "PageNewInput",
+      "output": "PublishOutput"
+    },
+    {
+      "name": "page-save",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/page",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Save a new page version.",
+      "input": "PageSaveInput",
+      "output": "NoteSaved"
+    },
+    {
+      "name": "block-fill",
+      "method": "POST",
+      "path": "/api/v1/blocks/{name}/fill",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Fill a block for a note.",
+      "input": "BlockFillInput",
+      "output": "FileRef"
+    },
+    {
       "name": "templates",
       "method": "GET",
       "path": "/api/v1/templates",
@@ -1329,7 +1454,7 @@
       "auth": "any",
       "guard": "catalog",
       "agent": true,
-      "summary": "Add a custom template made of blocks.",
+      "summary": "Add a template or block.",
       "input": "MakeTemplateInput",
       "output": "MakeTemplateOutput"
     },

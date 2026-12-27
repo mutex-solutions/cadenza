@@ -40,3 +40,19 @@ func TestViewTextKeepsTheFigures(t *testing.T) {
 		t.Errorf("got %q,\nwant %q", got, want)
 	}
 }
+
+func TestCustomBlockFieldsWithoutScript(t *testing.T) {
+	view := json.RawMessage(`{"slots":[{"name":"one","label":"Totals","block":"webpage","value":{"file":{
+        "sha256":"abc","name":"private.html","block":{"name":"weekly","version":1,
+        "data":{"week":"Monday","items":[{"name":"<Tea>","value":2.50}]}}}}}]}`)
+	if got := ViewText(view); got != "Totals\nitems: <Tea> 2.50\nweek: Monday\n" {
+		t.Fatalf("custom fields: %q", got)
+	}
+}
+
+func TestCustomBlockTextKeepsNamesNotPictureMetadata(t *testing.T) {
+	got := CustomBlockText(json.RawMessage(`{"logo":{"name":"logo.png","type":"image/png","size":45,"sha256":"abcdef"},"links":[{"file":"Notes","html":"Text"}]}`))
+	if got != "links: Notes Text\nlogo: logo.png" {
+		t.Fatalf("custom text: %q", got)
+	}
+}

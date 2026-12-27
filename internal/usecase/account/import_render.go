@@ -181,6 +181,14 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 		r["view"] = ""
 		return
 	}
+	// An inserted block belongs to the saved view, not the template
+	// definition. Never re-fill it with a different version on import.
+	shown, _ := r["view"].(string)
+	var v template.View
+	if json.Unmarshal([]byte(shown), &v) == nil && slices.ContainsFunc(v.Slots, func(slot template.ViewSlot) bool { return slot.Added }) {
+		r["view"] = s.renderShown(name, rowInt(r["version"]), []byte(shown))
+		return
+	}
 	data, _ := r["data"].(string)
 	if name == template.LayoutName && s.d.Renderer != nil && data != "" {
 		if l, err := template.ParseLayout(json.RawMessage(data)); err == nil {
@@ -197,7 +205,6 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 			return
 		}
 	}
-	shown, _ := r["view"].(string)
 	r["view"] = s.renderShown(name, rowInt(r["version"]), json.RawMessage(shown))
 }
 

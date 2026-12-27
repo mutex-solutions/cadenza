@@ -1,0 +1,37 @@
+// Exercise the catalog wire format without React Native.
+import { expect, it, vi } from "vitest";
+import type { Client } from "@cadenza/app-transport";
+import { pageFields, pageData } from "./pageFields";
+
+it("presents structured slots as rows and fetches a repeated custom block once", async () => {
+  const slots = ["links", "metrics", "choices", "checklist", "weekly", "weekly"].map((block, i) => ({ name: "s" + i, block }));
+  const fields = [{ name: "date", type: "date" }];
+  const call = vi.fn(async (_name: string, { params }: { params: { name: string } }) => ({
+    definition: params.name === "weekly" ? { fields } : { slots },
+  }));
+  const form = await pageFields({ call } as unknown as Client, {
+    name: "brief",
+    kind: "template",
+    source: "agent",
+    version: 1,
+    group: "yours",
+    use_for: "Today",
+  });
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(form.map((f) => f.type)).toEqual(["list", "list", "list", "list", "group", "group"]);
+  expect(
+    pageData(form, {
+      s0: [{ title: "Docs", url: "https://example.org" }],
+      s1: [{ label: "Sales", value: "0" }],
+      s2: [{ title: "A", pros: "First\nSecond" }],
+      s3: [{ text: "Done", done: "yes" }],
+      s4: [{ date: "2026-01-03" }],
+    }),
+  ).toEqual({
+    s0: [{ title: "Docs", url: "https://example.org" }],
+    s1: [{ label: "Sales", value: 0 }],
+    s2: [{ title: "A", pros: ["First", "Second"] }],
+    s3: [{ text: "Done", done: true }],
+    s4: { date: "2026-01-03" },
+  });
+});

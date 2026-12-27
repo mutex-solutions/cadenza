@@ -5,4 +5,4 @@
  */
 export { createNoteEditor } from "./editor.ts";
 export { joinNote, splitNote } from "./note.ts";
-export type { NoteChange, NoteEditor, NoteEditorOptions, NoteSelection, VimMode } from "./types.ts";
+export type { NoteChange, NoteEditor, NoteEditorOptions, NoteSelection, PictureSource, VimMode } from "./types.ts";

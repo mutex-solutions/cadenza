@@ -132,6 +132,13 @@ interface ArtifactScreenProps {
   bar: { onBack: () => void; sidebar?: { shown: boolean; toggle: () => void; needsYou: number } };
 }
 
+function useThreadState(id: string) {
+  const syncState = useSync();
+  const view: ThreadView | undefined = syncState.threads[id];
+  const unavailable = syncState.unavailable[id];
+  return { view, unavailable, offline: syncState.connection === "offline" };
+}
+
 /**
  * One artifact: its header, round tabs, what the agent asks, then the chosen round in the locked-down viewer.
  * One scroll view holds all of it, so only the question bar stays in sight. A web page or picture in full screen hides
@@ -140,9 +147,7 @@ interface ArtifactScreenProps {
 export function ArtifactScreen(props: ArtifactScreenProps) {
   const { colors } = useTheme();
   const { client, sync, serverUrl, sourceId } = useApp();
-  const syncState = useSync();
-  const view: ThreadView | undefined = syncState.threads[props.id];
-  const unavailable = syncState.unavailable[props.id];
+  const { view, unavailable, offline } = useThreadState(props.id);
   const [panel, setPanel] = useState<ReplySheet | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [sheet, setSheet] = useState<QuestionSheet | null>(null);
@@ -161,7 +166,6 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
   useUnsentMark(props.id, view);
   useRememberOpened(props.id, view?.thread.title, row);
 
-  const offline = syncState.connection === "offline";
   const { error, unreached, setFailure } = useOpened(sync, props.id, { has: view !== undefined, offline });
 
   const all = useMemo(() => view?.posts ?? [], [view?.posts]);
@@ -193,7 +197,10 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
     seek: toQuestion.seek,
     screen: { topAt, pageAt, going: toQuestion.going },
   });
-  const posts = useMemo(() => hostPosts(shown, view?.thread.kind, !viewsOnly), [shown, view?.thread.kind, viewsOnly]);
+  const posts = useMemo(
+    () => hostPosts(shown, view?.thread.kind, !viewsOnly, !!view?.origin),
+    [shown, view?.thread.kind, viewsOnly, view?.origin],
+  );
   const markers = useMemo(() => markersOf(view?.replies ?? []), [view?.replies]);
   const blocks = useBlockComments(view, shown, comment, setComment, setPicking, { viewsOnly, shared: !!member || (count ?? 1) > 1 });
   const refresh = () => sync.refreshThread(props.id).then(() => setFailure(undefined), setFailure);

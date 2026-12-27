@@ -95,7 +95,7 @@ class Phone {
     await this.fit();
   }
 
-  async open(attachments: object[], summary_html = "") {
+  async open(attachments: object[], summary_html = "", staticBlocks = false) {
     const { page } = this;
     let ready = () => {};
     const loaded = new Promise<void>((done) => (ready = done));
@@ -137,7 +137,7 @@ class Phone {
     await page.goto(`${ORIGIN}/app`);
     await loaded;
     await this.call("screen", this.window.height);
-    await this.call("render", [{ id: "p1", title: "Report", attachments, summary_html }] as HostPost[]);
+    await this.call("render", [{ id: "p1", title: "Report", attachments, summary_html, staticBlocks }] as HostPost[]);
   }
 
   async box(selector: string) {
@@ -256,6 +256,39 @@ test("a white page of an agent's stays white on the phone's dark screen, with no
   const ink = await phone.web.locator("body").evaluate((el) => getComputedStyle(el).color);
   await expect.poll(async () => (await paper())[1]).toBe(ink);
 });
+
+for (const theme of ["light", "dark"] as const)
+  test(`a filled block without colors takes the phone's ${theme} look and its own name, one with its own keeps them`, async ({ page }) => {
+    const phone = new Phone(page, SIZES.phone);
+    phone.theme = theme;
+    FILES["3".repeat(64)] = "<h2>Week 12</h2><table><tr><td>Sales</td></tr></table>";
+    FILES["4".repeat(64)] = "<style>body{background:#fff0c8;color:#783c00}</style><h2>Mine</h2><p>x</p><table><tr><td>y</td></tr></table>";
+    const slot = (n: number, name: string) => ({
+      name: `added_${n - 2}`,
+      label: "",
+      block: "webpage",
+      value: { file: { ...file(n, `${name}.html`, "text/html"), block: { name, version: 1 } } },
+    });
+    await phone.open([{ data: { template: "t", version: 1, slots: [slot(3, "weekly-numbers"), slot(4, "own-paper")] } }]);
+    await expect(phone.web.locator(".cz-page.cz-measuring")).toHaveCount(0);
+    await expect(phone.web.locator(".cz-slot > h3")).toHaveText(["Weekly numbers", "Own paper"]);
+    const app = await phone.web.locator(".cz-root").evaluate((el) => {
+      const { color, fontFamily } = getComputedStyle(el);
+      return { ground: getComputedStyle(document.body).backgroundColor, color, fontFamily };
+    });
+    const look = (n: number) =>
+      phone.web
+        .frameLocator("iframe")
+        .nth(n)
+        .locator("td")
+        .evaluate((el) => {
+          const { color, fontFamily } = getComputedStyle(el);
+          const ground = [document.body, document.documentElement].map((at) => getComputedStyle(at).backgroundColor);
+          return { ground: ground.find((c) => c !== "rgba(0, 0, 0, 0)"), color, fontFamily };
+        });
+    expect(await look(0)).toEqual(app);
+    expect(await look(1)).toEqual({ ...app, ground: "rgb(255, 240, 200)", color: "rgb(120, 60, 0)" });
+  });
 
 test("an agent's page can't turn full screen on", async ({ page }) => {
   const phone = new Phone(page, FOLD_OPEN);
@@ -684,4 +717,64 @@ test("the open drawing follows the phone theme without reloading the page", asyn
     await phone.call("look", theme, hostLook({ theme }).css);
     await expect.poll(width).toBe(theme === "light" ? 400 : 401);
   }
+});
+
+const sample = { ...file(4, "week.html", "text/html"), block: { name: "weekly", version: 1, data: {}, pictures: [picture("a").file] } };
+FILES[sample.sha256] =
+  `<!doctype html><body style="margin:0;height:220px"><h1 style="margin:0">Weekly report</h1><img width="40" data-cz-file="a.png"><script>document.querySelector("h1").textContent="Interactive";fetch("https://outside.test/").catch(()=>{});</script>`;
+function customBlocks(count: number) {
+  return [
+    {
+      index: 0,
+      template: "weekly",
+      data: {
+        template: "weekly",
+        slots: Array.from({ length: count }, (_, i) => ({
+          name: `part${i}`,
+          label: `Part ${i}`,
+          block: "webpage",
+          value: { file: sample },
+        })),
+      },
+    },
+  ];
+}
+
+test("custom blocks keep their height and pictures as the phone scrolls, without outside requests", async ({ page }) => {
+  const outside: string[] = [];
+  await page.route("https://outside.test/**", (route) => {
+    outside.push(route.request().url());
+    return route.abort();
+  });
+  const phone = new Phone(page, SIZES.phone);
+  await phone.open(customBlocks(6));
+  const frames = phone.web.locator("iframe");
+  await expect(frames).toHaveCount(6);
+  await expect(frames.first().contentFrame().locator("h1")).toHaveText("Interactive");
+  await expect(frames.last().contentFrame().locator("img")).toHaveJSProperty("naturalWidth", 800);
+  const heights = () => frames.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+  await expect.poll(heights).toEqual(Array(6).fill(220));
+  // The inner frames report first. Only after the WebView takes the height of the post can its parent scroll it.
+  await expect(phone.web.locator(".cz-page:not(.cz-measuring) iframe")).toHaveCount(6);
+  const postHeight = Math.ceil((await phone.box("#posts")).height);
+  await expect.poll(async () => (await page.locator("#web").boundingBox())?.height).toBe(postHeight);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(frames.last()).toBeInViewport();
+  expect(await heights()).toEqual(Array(6).fill(220));
+  expect(outside).toEqual([]);
+});
+
+test("a custom block opened from a file stays static on the phone", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  await phone.open(customBlocks(1), "", true);
+  const frame = phone.web.frameLocator("iframe");
+  await expect(frame.locator("h1")).toHaveText("Weekly report");
+  await expect(frame.locator("img")).toHaveJSProperty("naturalWidth", 800);
+});
+
+test("the phone shows a note's custom block where it was written", async ({ page }) => {
+  const phone = new Phone(page, SIZES.phone);
+  await phone.open([{ index: 0, file: sample }], `<p>Before <img alt="Card" src="cadenza-file:${sample.sha256}"> after</p>`);
+  await expect(phone.web.locator(".cz-host-summary iframe")).toHaveCount(1);
+  await expect(phone.web.locator("iframe")).toHaveCount(1);
 });

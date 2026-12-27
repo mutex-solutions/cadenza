@@ -404,3 +404,20 @@ describe("rememberPage", () => {
     expect(() => rememberPage(document, "https://c.example.com/p/abc", full)).not.toThrow();
   });
 });
+
+it.each(['<span data-cz-block="abc">Fields</span>', '<img data-file="abc">', '<img data-file="cadenza-file:abc">'])(
+  "draws a block inside a note at %s and restores its place",
+  async (marker) => {
+    installIO(true);
+    const root = document.createElement("div");
+    root.innerHTML = marker;
+    const box = document.createElement("div");
+    document.body.replaceChildren(root, box);
+    const file = { name: "week.html", type: "text/html", size: 44, sha256: "abc", block: { name: "week", version: 1, data: {} } };
+    const viewer = renderPost(box, [{ index: 0, file }], options({ blockRoot: root }));
+    expect(root.querySelector(".cz-webpage")).not.toBeNull();
+    expect(box.querySelector(".cz-webpage")).toBeNull();
+    viewer.destroy();
+    expect(root.innerHTML).toBe(marker);
+  },
+);

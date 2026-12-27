@@ -239,3 +239,12 @@ it("changes the drawing picture in place with the phone theme", () => {
   bridge.look("light", "");
   expect(drawing).toHaveBeenCalledTimes(2);
 });
+
+it("shows static blocks in an imported file but not in its original", () => {
+  const renderPost = vi.fn(() => ({ destroy: () => undefined }));
+  const bridge = boot({ renderPost });
+  bridge.render(hostPosts(map, "post", true, true));
+  expect(renderPost).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ staticBlocks: true }));
+  bridge.render(hostPosts(map, "post", true));
+  expect(renderPost).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ staticBlocks: false }));
+});

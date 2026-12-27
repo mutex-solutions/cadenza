@@ -279,6 +279,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
                 img.setAttribute("data-file", sha);
               }
             }
+            if (file && file.file.block) return;
             if (!file || file.file.type.indexOf("image/") !== 0) { img.remove(); return; }
             if (file.file.width && file.file.height) {
               img.setAttribute("width", file.file.width);
@@ -300,6 +301,8 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         root.appendChild(sec);
         var o = {};
         for (var k in opts) o[k] = opts[k];
+        o.blockRoot = sec.querySelector(".cz-host-summary");
+        o.staticBlocks = !!post.staticBlocks;
         o.pages = pagesOf(post.id, (at || {})[post.id]);
         if (post.drawing) attachments = drawingFor(post, o);
         o.media = openedOn(post.id, comments);

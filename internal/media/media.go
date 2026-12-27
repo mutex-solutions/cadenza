@@ -1,7 +1,9 @@
 package media
 
 import (
+	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -88,6 +90,8 @@ func MaxBytes(contentType string) int64 {
 // FileRef points at stored bytes by their SHA-256. It is what posts, replies
 // and template data carry; the bytes live only in object storage.
 type FileRef struct {
+	Block *BlockUse `json:"block,omitempty"`
+
 	Drawing *DrawingPictures `json:"drawing,omitempty"`
 	SHA256  string           `json:"sha256"`
 	Size    int64            `json:"size"`
@@ -99,6 +103,22 @@ type FileRef struct {
 	// place is kept before it loads. Both are 0 when nobody said.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
+}
+
+// BlockUse records the exact inputs of a filled web page.
+type BlockUse struct {
+	Name     string          `json:"name"`
+	Version  int             `json:"version"`
+	Data     json.RawMessage `json:"data,omitempty"`
+	Pictures []DrawingImage  `json:"pictures,omitempty"`
+}
+
+// ForViewer keeps the filled page but not the inputs to the form.
+func (f FileRef) ForViewer() FileRef {
+	if b := f.Block; b != nil {
+		f.Block = &BlockUse{Name: b.Name, Version: b.Version}
+	}
+	return f
 }
 
 // DrawingImage is a file reference without nested drawing metadata.
@@ -127,6 +147,9 @@ type DrawingPictures struct {
 
 // Validate checks a reference coming from an untrusted caller.
 func (f FileRef) Validate() error {
+	if err := f.validateBlock(); err != nil {
+		return err
+	}
 	if f.Drawing != nil {
 		return kernel.Invalid("send drawing pictures through the drawing editor")
 	}
@@ -151,6 +174,20 @@ func (f FileRef) Validate() error {
 	}
 	if err := ValidName(f.Name); err != nil {
 		return err
+	}
+	return nil
+}
+
+func (f FileRef) validateBlock() error {
+	if b := f.Block; b != nil {
+		if f.Type != TypeHTML || b.Version < 1 || len(b.Name) < 2 || len(b.Name) > 40 || len(b.Pictures) > 10 || len(b.Data) > 256<<10 || !json.Valid(b.Data) || bytes.TrimSpace(b.Data)[0] != '{' {
+			return kernel.Invalid("invalid filled block")
+		}
+		for _, p := range b.Pictures {
+			if KindOf(p.Type) != KindImage || p.Ref().Validate() != nil {
+				return kernel.Invalid("invalid block picture")
+			}
+		}
 	}
 	return nil
 }

@@ -48,11 +48,13 @@ var Actions = map[string]Latency{
 	"events":              ms(5, 10, 20),
 	"inbox":               ms(10, 15, 30), // each reply loads its question: 3–4.5 ms, twice that on slow runners
 	// Opening one thing.
-	"thread-view": ms(3, 6, 15),
-	"file-url":    ms(1, 3, 8),
-	"template":    ms(1, 3, 8),
-	"templates":   ms(1, 3, 8),
-	"wait":        ms(1, 3, 8),
+	"thread-view":  ms(3, 6, 15),
+	"file-url":     ms(1, 3, 8),
+	"template":     ms(1, 3, 8),
+	"catalog":      ms(1, 3, 8),
+	"catalog-item": ms(1, 3, 8),
+	"templates":    ms(1, 3, 8),
+	"wait":         ms(1, 3, 8),
 	// Checks and small reads.
 	"me":              ms(1, 3, 8),
 	"version":         ms(1, 3, 8),

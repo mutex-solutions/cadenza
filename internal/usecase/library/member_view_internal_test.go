@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // memberSees names every field of an artifact's view, and whether an invited
@@ -23,6 +25,11 @@ var memberSees = map[string]bool{
 	"Posts.MadeBy.Kind": true, "Posts.MadeBy.SessionID": false, "Posts.MadeBy.Agent": true, "Posts.MadeBy.Machine": false, "Posts.MadeBy.Ended": true, "Posts.MadeBy.From": false, "Posts.AuthorID": true, "Posts.AuthorAgent": true,
 	"Posts.Attachments.Index": true, "Posts.Attachments.Template": true, "Posts.Attachments.Version": true, "Posts.Attachments.Data": true,
 	"Posts.Attachments.File":                              true,
+	"Posts.Attachments.File.Block":                        true,
+	"Posts.Attachments.File.Block.Name":                   true,
+	"Posts.Attachments.File.Block.Version":                true,
+	"Posts.Attachments.File.Block.Data":                   false,
+	"Posts.Attachments.File.Block.Pictures":               false,
 	"Posts.Attachments.File.Drawing":                      true,
 	"Posts.Attachments.File.Drawing.PNG":                  true,
 	"Posts.Attachments.File.Drawing.SVG":                  true,
@@ -53,6 +60,11 @@ var memberSees = map[string]bool{
 	"Replies.Response.Text": true, "Replies.Response.Verdict": true, "Replies.Response.Decision": true, "Replies.Response.Note": true,
 	"Replies.Response.Skipped": true, "Replies.Response.Key": true, "Replies.Response.SendID": true, "Replies.Response.Spot": true,
 	"Replies.Response.Files": true, "Replies.Response.Extra": true, "Replies.Response.Artifacts": true, "Replies.Response.CreatedAt": true,
+	"Replies.Response.Files.FileRef.Block":                        true,
+	"Replies.Response.Files.FileRef.Block.Name":                   true,
+	"Replies.Response.Files.FileRef.Block.Version":                true,
+	"Replies.Response.Files.FileRef.Block.Data":                   false,
+	"Replies.Response.Files.FileRef.Block.Pictures":               false,
 	"Replies.Response.Files.FileRef.Drawing":                      true,
 	"Replies.Response.Files.FileRef.Drawing.PNG":                  true,
 	"Replies.Response.Files.FileRef.Drawing.SVG":                  true,
@@ -146,7 +158,19 @@ func TestAnInvitedPersonGetsOnlyWhatIsDecided(t *testing.T) {
 			t.Errorf("%s is decided about and is no field", name)
 		}
 	}
-	got := memberView(v, Marks{}, map[string]bool{"x": true})
+	edited, err := memberView(v, Marks{}, map[string]bool{"x": true}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range []*media.BlockUse{edited.Posts[0].Attachments[0].File.Block, edited.Replies[0].Files[0].Block} {
+		if b == nil || len(b.Data) == 0 || len(b.Pictures) == 0 {
+			t.Error("an editor needs the form and its pictures")
+		}
+	}
+	got, err := memberView(v, Marks{}, map[string]bool{"x": true}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	kept := map[string]bool{}
 	atEach(reflect.ValueOf(got), "", func(name string, v reflect.Value) { kept[name] = !v.IsZero() })
 	for name, sees := range memberSees {
@@ -154,7 +178,7 @@ func TestAnInvitedPersonGetsOnlyWhatIsDecided(t *testing.T) {
 			t.Errorf("%s: an invited person gets it: %v, decided %v", name, kept[name], sees)
 		}
 	}
-	if got := memberView(v, Marks{ReadAt: time.UnixMilli(7)}, nil); got.Thread.Unread || len(got.Replies[0].Artifacts) != 0 {
+	if got, err := memberView(v, Marks{ReadAt: time.UnixMilli(7)}, nil, false); err != nil || got.Thread.Unread || len(got.Replies[0].Artifacts) != 0 {
 		t.Errorf("read, and with an artifact they can't open: %+v", got)
 	}
 }

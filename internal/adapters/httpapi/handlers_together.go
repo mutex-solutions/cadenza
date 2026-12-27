@@ -122,6 +122,9 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 		// Older apps keep retrying a read that ends in a conflict.
 		return spec.ThreadView{}, needsUpdate(kernel.KindForbidden, v.Thread.ID)
 	}
+	if !shows(r, spec.FeatureTemplates) && v.Thread.Kind == spec.KindPage {
+		v.Thread.Kind = spec.KindPost
+	}
 	if !shows(r, spec.FeatureDrawings) && v.Thread.Kind == spec.KindDrawing {
 		v.Thread.Kind = spec.KindUpload
 	}

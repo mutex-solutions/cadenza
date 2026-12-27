@@ -60,8 +60,13 @@ func IsLayout(data json.RawMessage) bool {
 // limits. Every problem comes back in one kernel.Invalid error with fixes.
 // The blocks' values are checked by Validate and Render.
 func ParseLayout(data json.RawMessage) (Layout, error) {
-	c := &checker{mode: Local}
-	l := Layout{def: Definition{Name: LayoutName, Version: LayoutVersion, layout: true}}
+	return ParseLayoutWith(data, nil)
+}
+
+// ParseLayoutWith looks up custom blocks in free layouts.
+func ParseLayoutWith(data json.RawMessage, blocks BlockLookup) (Layout, error) {
+	c := &checker{mode: Local, blocks: blocks}
+	l := Layout{def: Definition{Name: LayoutName, Version: LayoutVersion, layout: true, blocks: blocks}}
 	values := l.parse(c, data)
 	if err := c.err(l.def.subject()); err != nil {
 		return Layout{}, err
@@ -191,9 +196,7 @@ func layoutBlock(c *checker, page string, j int, bv any) (Slot, any, bool) {
 		}
 	}
 	s.where = where
-	if !s.Block.Valid() {
-		c.add(fmt.Sprintf("%s has unknown block %q", where, s.Block), "use one of: "+blockNames())
-	}
+	c.checkLayoutBlock(s, m["value"])
 	if !plainLine(s.Label, MaxPartLabelChars) {
 		c.add(fmt.Sprintf("%s has a label that is not one line of up to %d characters", where, MaxPartLabelChars), "shorten the label")
 	}
@@ -208,10 +211,22 @@ func layoutBlock(c *checker, page string, j int, bv any) (Slot, any, bool) {
 		c.add(where+` field "folded" must be true or false`, `pass "folded": true, or leave it out`)
 	}
 	val, present := m["value"]
-	if (!present || val == nil) && s.Block.Valid() {
+	if (!present || val == nil) && (s.Block.Valid() || c.blocks != nil) {
 		c.add(where+" has no value", fmt.Sprintf(`add "value": %s`, specs[s.Block].shape))
 	}
 	return s, val, len(c.problems)+c.extra == n
+}
+
+func (c *checker) checkLayoutBlock(s Slot, value any) {
+	if !s.Block.Valid() {
+		var known bool
+		if _, object := value.(map[string]any); object && c.blocks != nil {
+			_, _, known = c.blocks(string(s.Block))
+		}
+		if !known {
+			c.add(fmt.Sprintf("%s has unknown block %q", s.where, s.Block), "use one of: "+blockNames())
+		}
+	}
 }
 
 // text is v when it is a string, else "".

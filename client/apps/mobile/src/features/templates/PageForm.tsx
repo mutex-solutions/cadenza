@@ -1,0 +1,179 @@
+// Preview and Create use the same fields. Ignore answers for an earlier edit, even when they arrive last.
+import { useEffect, useMemo, useState } from "react";
+import { View } from "react-native";
+import { entryName, sharpChoice } from "@cadenza/app-state";
+import { uploadFiles } from "@cadenza/app-transport";
+import type { CatalogEntry, PagePreview } from "@cadenza/app-transport/api";
+import { useShell } from "../../app/shell";
+import { useApp, errorText } from "../../context";
+import { pickFiles, readFiles } from "../../native/files";
+import { pickPhotos } from "../../native/photos";
+import { Button } from "../../ui/Button";
+import { Field } from "../../ui/Field";
+import { Note } from "../../ui/Note";
+import { Segmented } from "../../ui/Segmented";
+import { Sheet } from "../../ui/Sheet";
+import { PostWebView } from "../artifact/PostWebView";
+import { uploadRetryId } from "../upload/uploads";
+import { PageInputs } from "./PageInputs";
+import { pageFields, pageData, type Answers, type PageField } from "./pageFields";
+
+export function PageForm(props: { entry: CatalogEntry; source?: string; onClose: () => void; onBack: () => void }) {
+  const { client, sourceId, serverUrl } = useApp();
+  const { sources, nav } = useShell();
+  const [fields, setFields] = useState<PageField[]>();
+  const [answers, setAnswers] = useState<Answers>({});
+  const [heading, setTitle] = useState("");
+  const [tab, setTab] = useState("form");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<PagePreview>();
+  const [problem, setProblem] = useState("");
+  const [retry, setRetry] = useState(uploadRetryId);
+  const template = props.entry.name;
+  const input = useMemo(() => {
+    if (!fields) return {};
+    try {
+      return { data: pageData(fields, answers) };
+    } catch (e) {
+      return { error: errorText(e) };
+    }
+  }, [fields, answers]);
+  const ownTitle = fields?.some((f) => f.name === "title" && (f.type === "text" || f.type === "long"));
+  const title = ownTitle ? String(answers.title ?? "") : heading;
+  useEffect(() => {
+    let live = true;
+    void pageFields(client, props.entry).then(
+      (f) => {
+        if (live) setFields(f);
+      },
+      (e: unknown) => {
+        if (live) setError(errorText(e));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, props.entry]);
+  useEffect(() => {
+    setPreview(undefined);
+    setProblem("");
+    if (!input.data) return;
+    let live = true;
+    async function draw() {
+      try {
+        const result = await client.call("page-preview", { body: { template, data: input.data } });
+        if (live) setPreview(result);
+      } catch (e) {
+        if (live) setProblem(errorText(e));
+      }
+    }
+    const timer = setTimeout(() => void draw(), 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [input, client, template]);
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function create() {
+    if (!input.data) return;
+    const { artifact_id: id } = await client.call("page-new", {
+      body: { template, data: input.data, title: title.trim(), retry_id: retry, rule: "owner" },
+    });
+    props.onClose();
+    sources.library.returned(sourceId, id);
+    nav({ type: "open", source: sourceId, id });
+  }
+  async function resolveFile(sha256: string) {
+    const html = preview?.html?.[sha256];
+    if (typeof html === "string") return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+    return (await client.call("file-url", { params: { sha256 } })).url;
+  }
+  return (
+    <Sheet
+      visible
+      title={`New from ${entryName(props.entry)}`}
+      screen={tab}
+      onBack={busy ? undefined : props.onBack}
+      onClose={() => {
+        if (!busy) props.onClose();
+      }}
+      footer={
+        <>
+          {error ? <Note tone="error">{error}</Note> : tab === "form" && input.error ? <Note>{input.error}</Note> : null}
+          <Button title="Create" kind="primary" disabled={!input.data || !title.trim()} busy={busy} onPress={() => void run(create)} />
+        </>
+      }
+    >
+      <Segmented
+        label="New page"
+        options={[
+          { value: "form", label: "Form" },
+          { value: "page", label: "Page" },
+        ]}
+        value={tab}
+        onChange={setTab}
+        disabled={busy}
+      />
+      {tab === "form" ? (
+        <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 10 }}>
+          <Note>Starts empty. Only you can see it in {props.source}.</Note>
+          {fields && !ownTitle ? (
+            <Field
+              label="Title"
+              value={title}
+              editable={!busy}
+              onChangeText={(v) => {
+                setTitle(v);
+                setRetry(uploadRetryId());
+              }}
+            />
+          ) : null}
+          {fields ? (
+            <PageInputs
+              fields={fields}
+              answers={answers}
+              change={(a) => {
+                setAnswers(a);
+                setRetry(uploadRetryId());
+              }}
+              upload={(photo, done) =>
+                void run(async () => {
+                  const sharp = sharpChoice(client);
+                  const [item] = photo ? await pickPhotos("library", sharp) : await readFiles((await pickFiles()).slice(0, 1), sharp);
+                  if (item) {
+                    const [file] = await uploadFiles(client, [item]);
+                    if (file) done(file);
+                  }
+                })
+              }
+            />
+          ) : null}
+        </View>
+      ) : input.error ? (
+        <Note>{input.error}</Note>
+      ) : preview ? (
+        <PostWebView
+          serverUrl={serverUrl}
+          posts={[{ id: "preview", title, attachments: [{ index: 0, template, data: preview.view }] }]}
+          markers={{}}
+          resolveFile={resolveFile}
+          full={false}
+          onFull={() => undefined}
+        />
+      ) : (
+        <Note>{problem || "Loading…"}</Note>
+      )}
+    </Sheet>
+  );
+}

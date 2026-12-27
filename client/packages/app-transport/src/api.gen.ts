@@ -348,6 +348,79 @@ export interface Author extends Person {
   you?: boolean;
 }
 
+export interface BlockFillInput {
+  data: unknown;
+}
+
+export interface BlockUse {
+  name: string;
+  version: number;
+  data?: unknown;
+  pictures?: DrawingImage[];
+}
+
+export interface CatalogCheck {
+  entry: CatalogEntry;
+  problems?: string[];
+  warnings?: string[];
+  definition?: unknown;
+}
+
+export interface CatalogEntry {
+  kind: string;
+  name: string;
+  version: number;
+  group: string;
+  source: string;
+  use_for: string;
+  waiting_version?: number;
+  missing?: string;
+  html?: string;
+}
+
+export interface CatalogItem {
+  entry: CatalogEntry;
+  definition: unknown;
+  versions: CatalogVersion[];
+  used_in: CatalogThread[];
+}
+
+export interface CatalogItemQuery {
+  version?: number;
+}
+
+export interface CatalogList {
+  recent: CatalogEntry[];
+  items: CatalogEntry[];
+}
+
+export interface CatalogPasteInput {
+  text: string;
+  name?: string;
+}
+
+export interface CatalogQuery {
+  q?: string;
+  kind?: string;
+  group?: string;
+}
+
+export interface CatalogThread {
+  id: string;
+  title: string;
+}
+
+export interface CatalogUseInput {
+  version: number;
+}
+
+export interface CatalogVersion {
+  version: number;
+  source: string;
+  created_at: string;
+  definition?: unknown;
+}
+
 export interface CeremonyInput {
   ceremony_id: string;
   response: unknown;
@@ -837,6 +910,7 @@ export interface FileQuery {
 }
 
 export interface FileRef {
+  block?: BlockUse;
   drawing?: DrawingPictures;
   sha256: string;
   size: number;
@@ -1219,6 +1293,8 @@ export interface MakeTemplateInput {
 }
 
 export interface MakeTemplateOutput {
+  kind?: string;
+  waits: boolean;
   name: string;
   version: number;
   created: boolean;
@@ -1395,6 +1471,38 @@ export interface OpenRequestOutput {
 
 export interface OriginalsQuery {
   originals?: boolean;
+}
+
+export interface PageAdd {
+  at: number;
+  block: string;
+  data: unknown;
+}
+
+export interface PageNewInput {
+  template: string;
+  data: unknown;
+  title?: string;
+  retry_id?: string;
+  rule?: string;
+  machine_id?: string;
+  hidden?: boolean;
+}
+
+export interface PagePreview {
+  view: unknown;
+  html?: Record<string, string>;
+}
+
+export interface PagePreviewInput {
+  template: string;
+  data: unknown;
+}
+
+export interface PageSaveInput {
+  base_version: number;
+  data?: unknown;
+  add?: PageAdd;
 }
 
 export interface PageTellInput {
@@ -2145,6 +2253,7 @@ export interface ShareHost {
 }
 
 export interface ShareHostCan {
+  templates?: boolean;
   drawings?: boolean;
   set_pages: boolean;
   tell: boolean;
@@ -2415,6 +2524,8 @@ export interface SyncedSettings {
 }
 
 export interface TemplateInfo {
+  kind?: string;
+  group?: string;
   name: string;
   version: number;
   source: string;
@@ -2428,6 +2539,8 @@ export interface TemplateList {
 }
 
 export interface TemplateSummary {
+  kind?: string;
+  group?: string;
   name: string;
   version: number;
   use_for: string;
@@ -2576,6 +2689,7 @@ export interface UploadResponse {
   tells_people?: boolean;
   matches_email?: boolean;
   no_mail?: boolean;
+  templates?: boolean;
   drawings?: boolean;
   copy_links?: boolean;
 }
@@ -2672,11 +2786,35 @@ export const endpoints = {
   "archive": { method: "POST", path: "/api/v1/threads/{id}/archive", auth: "session" },
   /** List artifacts. For an agent: the open ones it may continue. */
   "threads": { method: "GET", path: "/api/v1/threads", auth: "any" },
+  /** Browse templates and blocks. */
+  "catalog": { method: "GET", path: "/api/v1/catalog", auth: "owner" },
+  /** Show versions and uses. */
+  "catalog-item": { method: "GET", path: "/api/v1/catalog/{kind}/{name}", auth: "owner" },
+  /** Choose a version. */
+  "catalog-use": { method: "POST", path: "/api/v1/catalog/{kind}/{name}/use", auth: "owner" },
+  /** Discard the waiting version. */
+  "catalog-discard": { method: "POST", path: "/api/v1/catalog/{kind}/{name}/discard", auth: "owner" },
+  /** Remove from the catalog. */
+  "catalog-delete": { method: "DELETE", path: "/api/v1/catalog/{kind}/{name}", auth: "owner" },
+  /** Undo removal. */
+  "catalog-restore": { method: "POST", path: "/api/v1/catalog/{kind}/{name}/restore", auth: "owner" },
+  /** Check a pasted definition. */
+  "catalog-check": { method: "POST", path: "/api/v1/catalog/check", auth: "owner" },
+  /** Save a pasted definition. */
+  "catalog-save": { method: "POST", path: "/api/v1/catalog", auth: "owner" },
+  /** Preview a filled page. */
+  "page-preview": { method: "POST", path: "/api/v1/pages/preview", auth: "owner" },
+  /** Create a page. */
+  "page-new": { method: "POST", path: "/api/v1/artifacts/pages", auth: "owner" },
+  /** Save a new page version. */
+  "page-save": { method: "POST", path: "/api/v1/artifacts/{id}/page", auth: "owner" },
+  /** Fill a block for a note. */
+  "block-fill": { method: "POST", path: "/api/v1/blocks/{name}/fill", auth: "owner" },
   /** List templates. */
   "templates": { method: "GET", path: "/api/v1/templates", auth: "any" },
   /** Show one template: its slots, guide and example. */
   "template": { method: "GET", path: "/api/v1/templates/{name}", auth: "any" },
-  /** Add a custom template made of blocks. */
+  /** Add a template or block. */
   "add-template": { method: "POST", path: "/api/v1/templates", auth: "any" },
   /** Ask which files are new and get signed upload links for them. */
   "upload": { method: "POST", path: "/api/v1/uploads", auth: "any" },
@@ -3196,6 +3334,18 @@ export interface EndpointTypes {
   "done": { input: DoneInput; output: DoneOutput };
   "archive": { input: void; output: void };
   "threads": { input: void; output: ThreadList };
+  "catalog": { input: void; output: CatalogList };
+  "catalog-item": { input: void; output: CatalogItem };
+  "catalog-use": { input: CatalogUseInput; output: void };
+  "catalog-discard": { input: void; output: void };
+  "catalog-delete": { input: void; output: void };
+  "catalog-restore": { input: void; output: void };
+  "catalog-check": { input: CatalogPasteInput; output: CatalogCheck };
+  "catalog-save": { input: CatalogPasteInput; output: MakeTemplateOutput };
+  "page-preview": { input: PagePreviewInput; output: PagePreview };
+  "page-new": { input: PageNewInput; output: PublishOutput };
+  "page-save": { input: PageSaveInput; output: NoteSaved };
+  "block-fill": { input: BlockFillInput; output: FileRef };
   "templates": { input: void; output: TemplateList };
   "template": { input: void; output: TemplateInfo };
   "add-template": { input: MakeTemplateInput; output: MakeTemplateOutput };
@@ -3454,6 +3604,8 @@ export interface EndpointTypes {
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
   "threads": ThreadListQuery;
+  "catalog": CatalogQuery;
+  "catalog-item": CatalogItemQuery;
   "file-url": FileQuery;
   "artifacts": OriginalsQuery;
   "artifact": ArtifactQuery;
