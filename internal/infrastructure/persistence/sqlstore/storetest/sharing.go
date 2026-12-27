@@ -236,14 +236,19 @@ func testPeople(t *testing.T, s Store) {
 	if len(contacts) != 1 || contacts[0].Handle != "mai" || len(blocked) != 1 || blocked[0].Owner != "eve" {
 		t.Fatalf("contacts %+v blocked %+v", contacts, blocked)
 	}
+	if ok, _ := st.IsBlocked(ctx, "bao", "eve"); !ok {
+		t.Fatal("blocked")
+	}
+	testStanding(t, st)
+}
+
+// Of the people bao knows, mai is a contact and eve is blocked.
+func testStanding(t *testing.T, st sharing.Store) {
 	for _, person := range []kernel.OwnerID{"mai", "eve", "unseen"} {
-		contact, blocked, err := st.Standing(ctx, "bao", person)
+		contact, blocked, err := st.Standing(context.Background(), "bao", person)
 		if err != nil || contact != (person == "mai") || blocked != (person == "eve") {
 			t.Errorf("standing of %s: contact %v blocked %v: %v", person, contact, blocked, err)
 		}
-	}
-	if ok, _ := st.IsBlocked(ctx, "bao", "eve"); !ok {
-		t.Fatal("blocked")
 	}
 }
 
