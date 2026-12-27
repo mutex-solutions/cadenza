@@ -1,6 +1,7 @@
 // The bar above the drawing, and the choices when saving needs help.
 export const drawing = {
   name: "Drawing",
+  menu: "Menu",
   edit: "Edit drawing",
   inlinePhoto: "Pictures inside drawings need a separate drawing.",
   commentFailed: "Drawing saved. Couldn't leave a comment.",
@@ -10,6 +11,8 @@ export const drawing = {
   saving: "Saving…",
   saved: "Saved · version",
   dirty: "Not saved yet",
+  /** A new drawing in the library that only this browser has. */
+  kept: "Drawing · not saved",
   offline: "Offline · kept on this device",
   lost: "Not saved",
   download: "Download your drawing",
@@ -27,6 +30,7 @@ export const drawing = {
   convert: "Edit as drawing",
   comment: "I made a drawing from this",
   invalid: "Couldn't read this drawing. Choose another file or turn off “Add as a drawing you can edit”.",
+  reload: "Part of Cadenza needs a reload. Your drawings are safe.",
   first: "Only the first time on this device.",
   unavailable: "Couldn't get the drawing tools.",
   safe: "Your drawings are safe.",
@@ -34,6 +38,7 @@ export const drawing = {
   retry: "Try again",
   leaves: "It leaves Cadenza and opens in a new tab.",
   failed: "Couldn't open this drawing.",
+  damaged: "This drawing can't be shown. Its file is damaged.",
   full: "Couldn't keep your changes on this device.",
   share: "Share",
 };

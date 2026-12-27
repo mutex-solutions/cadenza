@@ -2,8 +2,10 @@ package library
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -69,14 +71,14 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		return NoteSaved{}, err
 	}
 	var out NoteSaved
-	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files) }
-	err = s.txAfterFiles(ctx, x, added, prepare, func(r Repo, rec *recorder, record files.RecordFiles) error {
+	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files, added) }
+	write := func(r Repo, rec *recorder, record files.RecordFiles) error {
 		w, err := s.holdSave(ctx, r, x)
 		if err != nil {
 			return err
 		}
 		now := s.clock.Now()
-		same, err := maySave(ctx, r, w, in)
+		same, err := maySave(ctx, r, w, in, now)
 		if err != nil {
 			return err
 		}
@@ -101,7 +103,8 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		}
 		out = NoteSaved{ArtifactID: x.id, PostID: post.ID, Version: post.Seq}
 		return w.wrote(ctx, r, now)
-	})
+	}
+	err = s.onceOwnerRests(ctx, x, func() error { return s.txAfterFiles(ctx, x, added, prepare, write) })
 	return out, err
 }
 
@@ -125,11 +128,14 @@ func (s *Service) readySave(ctx context.Context, x Reach, in *NoteSave) (html st
 	if in.Files, added, err = noteFiles(x, posts, in.Files); err != nil {
 		return "", nil, err
 	}
+	if err := s.checkBlockEchoes(ctx, s.store, x.owner, added); err != nil {
+		return "", nil, err
+	}
 	old := slices.DeleteFunc(withPreviews(in.Files), func(f media.FileRef) bool { return slices.Contains(added, f) })
 	if err := s.files.Confirm(ctx, x.owner, old); err != nil {
 		return "", nil, err
 	}
-	return RenderWithFiles(s.render, in.Body, in.Files), added, nil
+	return NoteHTML(s.render, in.Body, in.Files), added, nil
 }
 
 // versionsWith are the versions needed to tell what the note has of refs: every
@@ -144,7 +150,9 @@ func (s *Service) versionsWith(ctx context.Context, x Reach, refs []media.FileRe
 		return nil, err
 	}
 	has := attachedFiles(*latest)
-	if !slices.ContainsFunc(refs, func(f media.FileRef) bool { return !slices.Contains(has, f) }) {
+	if !slices.ContainsFunc(refs, func(f media.FileRef) bool {
+		return !slices.ContainsFunc(has, func(old media.FileRef) bool { return equalFile(old, f) })
+	}) {
 		return []Post{*latest}, nil
 	}
 	return s.store.ListPosts(ctx, x.owner, x.id)
@@ -152,12 +160,12 @@ func (s *Service) versionsWith(ctx context.Context, x Reach, refs []media.FileRe
 
 // maySave refuses a save that would cover words its author has not seen. It
 // returns the latest version when that holds just what is saved.
-func maySave(ctx context.Context, r Repo, w held, in NoteSave) (same *Post, err error) {
+func maySave(ctx context.Context, r Repo, w held, in NoteSave, now time.Time) (same *Post, err error) {
 	latest, err := latestPost(ctx, r, w.t)
 	if err != nil {
 		return nil, err
 	}
-	sameFiles := slices.Equal(attachedFiles(*latest), in.Files)
+	sameFiles := slices.EqualFunc(attachedFiles(*latest), in.Files, equalFile)
 	if latest.Summary == in.Body && sameFiles {
 		return latest, nil
 	}
@@ -165,7 +173,7 @@ func maySave(ctx context.Context, r Repo, w held, in NoteSave) (same *Post, err 
 	if in.BaseVersion != w.t.Version() || w.by.Agent() && !sameFiles {
 		return nil, staleNote(ctx, r, w, latest)
 	}
-	return nil, ownerAtRest(ctx, r, w)
+	return nil, ownerAtRest(ctx, r, w, now)
 }
 
 // addSaved stores post as the note's next version, under the name the note has.
@@ -221,7 +229,7 @@ func sameFile(known []media.FileRef, f media.FileRef) (media.FileRef, bool) {
 	var found media.FileRef
 	for _, was := range known {
 		switch {
-		case was == f:
+		case equalFile(was, f):
 			return was, true
 		case was.SHA256 != f.SHA256:
 		case found.SHA256 == "", was.Name == f.Name && found.Name != f.Name:
@@ -263,10 +271,32 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 		WithFix("read the note again, bring your changes into it, then save with its version").WithArtifact(w.t.ID)
 }
 
+// ownerRests is the refusal of a change over text its owner stopped writing.
+type ownerRests struct{ error }
+
+func (e *ownerRests) Unwrap() error { return e.error }
+
+// onceOwnerRests makes an invited person's change of a note. When all that
+// refuses it is text the owner saved a while ago, that text is kept as a version
+// now and not after KeepAfter, and the change is tried against it.
+func (s *Service) onceOwnerRests(ctx context.Context, x Reach, change func() error) error {
+	err := change()
+	var rests *ownerRests
+	if !errors.As(err, &rests) {
+		return err
+	}
+	if err := s.KeepNote(ctx, x.owner, x.id); kernel.Is(err, kernel.KindConflict) {
+		return rests.error // they write again
+	} else if err != nil {
+		return err
+	}
+	return change()
+}
+
 // ownerAtRest refuses a version while the owner's draft holds text that is no
 // version yet: what they are writing is theirs to publish, and a version made
 // without it would be news they have not seen.
-func ownerAtRest(ctx context.Context, r Repo, w held) error {
+func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 	d, err := dirtyDraft(ctx, r, w.t.Owner, w.t.ID)
 	if d == nil || err != nil {
 		return err
@@ -275,13 +305,19 @@ func ownerAtRest(ctx context.Context, r Repo, w held) error {
 		return kernel.Conflict("you are writing in this canvas in another window").WithReason(kernel.ReasonWriting).
 			WithFix("go on there, or try again in a few minutes").WithArtifact(w.t.ID)
 	}
+	refuse := func(e *kernel.Error) error {
+		e = e.WithReason(kernel.ReasonWriting).WithFix("try again in a few minutes").WithArtifact(w.t.ID)
+		if now.Sub(d.UpdatedAt) < writingFor {
+			return e
+		}
+		return &ownerRests{e}
+	}
 	if w.by.Agent() {
-		return kernel.Conflict("the owner is writing in this note now").WithReason(kernel.ReasonWriting).WithFix("try again in a few minutes").WithArtifact(w.t.ID)
+		return refuse(kernel.Conflict("the owner is writing in this note now"))
 	}
 	name, err := r.PersonName(ctx, w.t.Owner)
 	if err != nil {
 		return err
 	}
-	return kernel.Conflict("%s is writing in this canvas now", name.shown()).WithReason(kernel.ReasonWriting).
-		WithFix("try again in a few minutes").WithArtifact(w.t.ID)
+	return refuse(kernel.Conflict("%s is writing in this canvas now", name.shown()))
 }

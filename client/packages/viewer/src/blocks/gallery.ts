@@ -1,4 +1,5 @@
 /** The gallery block: numbered images with optional captions. */
+import { partName } from "@cadenza/app-state";
 import { h } from "../dom.ts";
 import { image, isFileRef } from "../media.ts";
 import { watchTableScroll } from "../table-scroll.ts";
@@ -19,11 +20,11 @@ export function gallery(ctx: Ctx, slot: ViewSlot): HTMLElement {
         d,
         "figure",
         { class: "cz-gallery-item", attrs: { "data-item": String(i + 1) } },
-        isFileRef(o.file) ? image(ctx, o.file, str(o.alt).trim() || caption || `${slot.label} ${i + 1}`) : null,
+        isFileRef(o.file) ? image(ctx, o.file, str(o.alt).trim() || caption || `${partName(slot)} ${i + 1}`) : null,
         caption ? h(d, "figcaption", { text: caption }) : null,
       );
     }),
   );
-  ctx.cleanups.push(watchTableScroll(el, slot.label || "Pictures"));
+  ctx.cleanups.push(watchTableScroll(el, partName(slot)));
   return el;
 }

@@ -2,9 +2,11 @@ package account
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -27,6 +29,9 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 		return InviteOutput{}, kernel.Conflict("Local mode has no other accounts").
 			WithFix("switch the server to Public in Settings → Server admin → Server")
 	}
+	if err := kernel.CheckMailAddress(in.Email); err != nil {
+		return InviteOutput{}, err
+	}
 	email := NormalizeEmail(in.Email)
 	if email == "" {
 		return InviteOutput{}, kernel.Invalid("%q is not an email address", in.Email)
@@ -48,6 +53,10 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 		return InviteOutput{}, kernel.Forbidden("only the owner can invite an admin").WithFix("invite them as a member")
 	}
 	if err := s.requireInviteSignIn(ctx); err != nil {
+		return InviteOutput{}, err
+	}
+	profile, err := s.d.Store.GetProfile(ctx, actor)
+	if err != nil {
 		return InviteOutput{}, err
 	}
 	token := kernel.NewSecret(PrefixInvite)
@@ -73,7 +82,7 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 	}
 	link := strings.TrimRight(s.d.Config.PublicURL, "/") + InvitePath + token
 	out := InviteOutput{InviteView: inviteOut(inv, by.Label()), Link: link}
-	out.Emailed = s.mail(ctx, inviteMail(email, by.Label(), link))
+	out.Emailed = s.mail(ctx, inviteMail(email, inviterName(profile, by.Label()), link))
 	return out, nil
 }
 
@@ -135,9 +144,27 @@ func (s *Service) mail(ctx context.Context, m Mail) bool {
 	return true
 }
 
+func inviterName(profile sharingdomain.Profile, fallback string) string {
+	name := profile.MailName()
+	switch {
+	case profile.Handle != "" && name != "":
+		return name + " (@" + profile.Handle + ")"
+	case profile.Handle != "":
+		return "@" + profile.Handle
+	case name != "":
+		return name
+	default:
+		return fallback
+	}
+}
+
 func inviteMail(to, by, link string) Mail {
-	return Mail{To: to, Subject: by + " invited you to Cadenza",
-		Text: by + " invited you to Cadenza, where you read what your agents make and answer when they ask.\n\n" +
+	subject := by + " invited you to Cadenza"
+	if u, err := url.Parse(link); err == nil && u.Host != "" {
+		subject += " on " + u.Host
+	}
+	return Mail{To: to, Subject: subject,
+		Text: subject + ". Read what your agents make and answer when they ask.\n\n" +
 			"Make your account: " + link + "\n\nThe link works for 14 days.\n\n" +
 			"Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you again.\n"}
 }

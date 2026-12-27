@@ -33,6 +33,19 @@ beforeEach(() => {
   setLazyLoaders({ chart: never, diagram: never });
 });
 
+it("heads a block somebody added with its name, not with the server's name for the place", () => {
+  const file = { ...ref("week.html", "text/html"), block: { name: "weekly-numbers", version: 1, data: {} } };
+  const slots = [
+    { name: "added_1", label: "", block: "webpage", value: { file } },
+    { name: "added_2", label: "", block: "checklist", value: [] },
+  ];
+  const el = renderAttachment(
+    { index: 0, data: { template: "plan", version: 1, slots } } as Parameters<typeof renderAttachment>[0],
+    options(),
+  );
+  expect([...el.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Weekly numbers", "Checklist"]);
+});
+
 describe("built-in templates", () => {
   it("covers all 15 built-ins", () => {
     expect(BUILTINS).toHaveLength(15);
@@ -514,10 +527,12 @@ describe("the place of a picture", () => {
   it("is kept before the picture and its preview come, and follows the picture itself once it is there", async () => {
     const img = renderAttachment({ index: 0, file: sized }, options()).querySelector("img")!;
     expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual(["1600", "900"]);
+    // Safari goes by the shape alone while a picture with words has no address.
+    expect(img.style.aspectRatio).toBe("1600 / 900");
     await flush();
     await flush();
     img.dispatchEvent(new Event("load")); // the preview, which is smaller
-    expect(img.getAttribute("width")).toBe("1600");
+    expect([img.getAttribute("width"), img.style.aspectRatio]).toEqual(["1600", ""]);
     img.src = img.dataset.full!;
     img.dispatchEvent(new Event("load"));
     expect([img.getAttribute("width"), img.getAttribute("height")]).toEqual([null, null]);

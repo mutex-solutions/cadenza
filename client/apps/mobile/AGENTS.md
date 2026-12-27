@@ -37,6 +37,9 @@ signing are in `README.md`.
 - `licences/`: what of others is in the app, for the page Settings → Open-source licences (`assets/licences.txt`, generated).
   After a change of dependencies see [its README](licences/README.md). `metro/licences.js` stops a build of the app's code
   with a package the page doesn't name.
+- `metro/lazyNativeViews.js`: React Native's `UIManager` asked the phone for every native view as the app started. A build
+  stops when React Native changes that file: see if it is still needed.
+- `index.ts` imports `src/app/readAhead.ts` before the app: the sources are asked for while the app's code still loads.
 - `metro/directImports.js`: points imports of `@cadenza/app-state` at the files that hold the names while the app is
   built. Source files keep importing from the package.
 - `metro/fixedExports.js`: Expo drops unused exports in releases, then writes plain values where a getter isn't needed.

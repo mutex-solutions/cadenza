@@ -36,9 +36,9 @@ const CSS = `
 .cz-md a,.cz-links a{color:var(--_accent)}
 .cz-md pre,.cz-md code{font-family:var(--_mono);font-size:.9em}
 .cz-md img{max-width:100%;height:auto}
-:is(.cz-md,.post-summary,.cz-host-summary) ul:has(>li>input,>li>p>input){padding-inline-start:0}:is(.cz-md,.post-summary,.cz-host-summary) li ul:has(>li>input,>li>p>input){padding-inline-start:1.5em}
-:is(.cz-md,.post-summary,.cz-host-summary) li:has(>input,>p>input){list-style:none}:is(.cz-md,.post-summary,.cz-host-summary) ul:has(>li>input,>li>p>input)>li:not(:has(>input,>p>input)){margin-inline-start:1.5em}
-:is(.cz-md,.post-summary,.cz-host-summary) li input{appearance:none;box-sizing:border-box;width:1.1em;height:1.1em;float:inline-start;margin:.25em 0 0;margin-inline-end:.5em;border:1.5px solid var(--muted,var(--cz-muted,#5d6875));border-radius:.2em;font:inherit;opacity:1}
+:is(.cz-md,.post-summary,.cz-host-summary) ul:has(>li>input,>li>p>input){padding-inline-start:0}:is(.cz-md,.post-summary,.cz-host-summary) li:not(:has(>input,>p>input))>ul:has(>li>input,>li>p>input){padding-inline-start:1.5em}
+:is(.cz-md,.post-summary,.cz-host-summary) li:has(>input,>p>input){list-style:none;padding-inline-start:1.6em}:is(.cz-md,.post-summary,.cz-host-summary) ul:has(>li>input,>li>p>input)>li:not(:has(>input,>p>input)){margin-inline-start:1.5em}
+:is(.cz-md,.post-summary,.cz-host-summary) li input{appearance:none;box-sizing:border-box;width:1.1em;height:1.1em;float:inline-start;margin:.25em 0 0;margin-inline:-1.6em .5em;border:1.5px solid var(--muted,var(--cz-muted,#5d6875));border-radius:.2em;font:inherit;opacity:1}
 :is(.cz-md,.post-summary,.cz-host-summary) li input:checked{forced-color-adjust:none;border-color:transparent;background:var(--pencil,var(--cz-accent,#0b6bcb))}
 :is(.cz-md,.post-summary,.cz-host-summary) li input:checked::before{content:"";display:block;height:100%;background:var(--bg,var(--cz-bg,#fff));clip-path:polygon(16% 50%,28% 38%,43% 54%,73% 20%,85% 32%,43% 78%)}
 :is(.cz-md,.post-summary,.cz-host-summary) li:has(>input:checked):not(:has(ul,ol)){color:var(--muted,var(--cz-muted,#5d6875));text-decoration:line-through}

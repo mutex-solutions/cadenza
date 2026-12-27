@@ -208,15 +208,21 @@ func (a *API) StreamContext(parent context.Context) (context.Context, func()) {
 	}
 }
 
+// wantsJSON reports whether r must bring the body of e as JSON.
+func wantsJSON(r *http.Request, e spec.Endpoint) bool {
+	return r.Method != http.MethodGet && e.Input != nil && (!e.OptionalInput || r.ContentLength != 0)
+}
+
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	name := "usecase." + e.Name
+	params := pathParams(e.Path)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := a.checkClient(r, e); err != nil {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
-		if r.Method != http.MethodGet && e.Input != nil && !isJSON(r) {
+		if wantsJSON(r, e) && !isJSON(r) {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), kernel.Invalid("send the body as JSON").WithFix("set Content-Type: application/json"))
 			return
 		}
@@ -249,7 +255,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		}
 		a.refreshCSRF(w, r)
 		a.renewCookie(w, r, p)
-		if err := checkParams(e, r); err != nil {
+		if err := checkParams(params, r); err != nil {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}
@@ -395,6 +401,14 @@ func bearer(r *http.Request) string {
 // no store can hold it.
 func decode(r *http.Request, v any) error {
 	return decodeBody(r, v, false)
+}
+
+// decodeOptional is decode for a call with OptionalInput.
+func decodeOptional(r *http.Request, v any) error {
+	if r.ContentLength == 0 {
+		return nil
+	}
+	return decode(r, v)
 }
 
 func decodeBody(r *http.Request, v any, strict bool) error {

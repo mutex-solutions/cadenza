@@ -2,6 +2,7 @@
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
+import { TITLE_ONLY } from "../artifact/access.ts";
 import { drawingNotice } from "./drawingNotice.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
@@ -111,7 +112,11 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
   return it.template && BAR_TEMPLATES.has(it.template) ? { kind: "bars" } : { kind: "text" };
 }
 
-/** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either, "Agents on vm0 + 2 more". */
+/** Nobody reads your own artifact but you, and somebody was invited to it: its row says both in one line. */
+export const onlyInvited = (it: RowItem): boolean =>
+  !!it.invited && !it.shared_with && it.access?.mode === "only_you" && !(it.access.grants && it.access.first_grant);
+
+/** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either ("Only you · 1 invited"), "Agents on vm0 + 2 more". */
 export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): string {
   const a = it.access;
   if (!a) return "";
@@ -120,18 +125,23 @@ export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): str
   if (a.mode === "level") return `The level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
-  if (!a.grants || !a.first_grant) return context === "row" && it.shared_with ? "" : "Only you";
+  // Older servers say who reads the text, but not whether the title appears in agents' lists.
+  const unknown = it.kind === "canvas" && it.canvas_version && a.title_only === undefined;
+  const alone = a.title_only ? TITLE_ONLY : unknown ? "No agent can read the text" : "Only you";
+  if (context === "row" && onlyInvited(it)) return `${alone} · ${it.invited} invited`;
+  if (!a.grants || !a.first_grant) return context === "row" && it.shared_with && alone === "Only you" ? "" : alone;
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }
 
 /**
- * What waits for you on this row, or null: reviews before questions, then requests. It names the agent even under a
+ * What waits for you on this row, or null: mentions before reviews, questions and requests. It names the agent even under a
  * session heading, so the row reads on its own.
  */
 export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "share" | "users" } | null {
   // Who can only view somebody else's artifact answers nothing in it.
   if (isOriginal(it) && it.role !== "edit") return null;
+  if (it.review_mentions) return { text: "Review mentions", icon: "users" };
   // A server before 0.3.5 doesn't say who asks.
   const who = agentLabel(it.asked_by ?? it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the

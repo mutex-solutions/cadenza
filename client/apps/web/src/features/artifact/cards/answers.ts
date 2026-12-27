@@ -4,11 +4,11 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   arrivedSpots,
   keepWhileSending,
+  leftWords,
   onSpots,
   sameWords,
   settleSpots,
   unknownOwner,
-  unsentWords,
   type Membership,
   type Unsent,
   type Words,
@@ -144,13 +144,14 @@ export function subscribeAnswers(f: () => void): () => void {
 }
 
 /**
- * What was written for the version on screen and can't be sent any more. owner is given on somebody else's artifact;
+ * What was written for the version on screen and can't be sent any more, with viewsOnly also the comments on any version.
+ * owner is given on somebody else's artifact;
  * unknownOwner says nothing and clears nothing yet: whether an answer is yours decides what goes.
  */
 export function useUnsent(view: ThreadView, postId?: string, owner?: Membership["owner"], viewsOnly = false): Unsent[] {
   const answers = useAnswers();
   const find = useCallback(
-    () => (owner === unknownOwner ? { unsent: [], arrived: [] } : unsentWords(view, answers.read, postId, owner, viewsOnly)),
+    () => (owner === unknownOwner ? { unsent: [], arrived: [] } : leftWords(view, answers.read, postId, owner, viewsOnly)),
     [view, answers, postId, owner, viewsOnly],
   );
   const snapshot = useSyncExternalStore(subscribeAnswers, () => {

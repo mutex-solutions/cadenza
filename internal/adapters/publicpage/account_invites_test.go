@@ -82,6 +82,9 @@ func (c *accountInvite) postWith(origin, csrf, turnstile string) *httptest.Respo
 // browser makes the account and signs the person in.
 func TestAccountInviteSignUp(t *testing.T) {
 	c := newAccountInvite(t, account.RoleAdmin)
+	if !strings.Contains(c.body, " UTC") {
+		t.Error("missing UTC on the invitation expiry")
+	}
 	if !strings.Contains(c.body, "mai@acme.dev") || !strings.Contains(c.body, `action="/invite/accept"`) ||
 		!strings.Contains(c.body, "value=\""+c.token+"\"") {
 		t.Fatalf("invite page missing details or form: %s", c.body)

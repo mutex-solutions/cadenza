@@ -104,6 +104,59 @@ describe("several sources in the library", () => {
     services.sources.stop();
   });
 
+  it("says that a server is gone as soon as it doesn't answer, and online once it does", async () => {
+    withWork();
+    let gone: string[] = [];
+    const down = (at: string, body: unknown) => () => {
+      if (gone.includes(at)) throw new TypeError("Failed to fetch");
+      return { body };
+    };
+    const events = { events: [], last: 1 };
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/events": down("home", events),
+      "GET https://work.example/api/v1/events": down("work", events),
+      "GET https://work.example/api/v1/threads/t1": down("work", threadView("t1")),
+    });
+    act(() => {
+      services.sources.setEnabled(true, "local");
+      services.sources.start();
+    });
+    renderWith(<LibraryPage />, services);
+    const work = await screen.findByRole("region", { name: "Work" });
+    const home = await screen.findByRole("region", { name: "Home" });
+    await within(work).findByText("Online");
+    const lists = () => f.calls.filter((c) => c.url.includes("/library")).length;
+    const asked = lists();
+    const sync = () => services.sources.scope("work.example")?.sync;
+    gone = ["work"];
+    // Opening something there is enough to know.
+    await act(
+      async () =>
+        void (await sync()
+          ?.refreshThread("t1")
+          .catch(() => undefined)),
+    );
+    expect(within(work).queryByText("Online")).toBeNull();
+    expect(within(work).getByText(/can't reach it · showing/)).toBeTruthy();
+    expect(within(home).getByText("Online")).toBeTruthy();
+    expect(within(work).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
+    expect(lists()).toBe(asked);
+    gone = [];
+    act(() => sync()?.reconnect());
+    await within(work).findByText("Online");
+    // The next look for changes finds it out too, also of this server.
+    gone = ["work", "home"];
+    await act(() => services.sync.start());
+    act(() => {
+      sync()?.reconnect();
+      services.sync.reconnect();
+    });
+    await waitFor(() => expect(screen.queryByText("Online")).toBeNull());
+    services.sources.stop();
+    services.sync.stop();
+  });
+
   it("keeps a source folded after a reload, apart from the others", async () => {
     withWork();
     const { services } = makeServices(routes);

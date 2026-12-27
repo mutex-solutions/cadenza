@@ -338,8 +338,10 @@ test("the owner count bypasses Publish and Leave keeps the title in its body", a
   await page.getByRole("button", { name: "Shared with 1" }).click();
   await expect.soft(page.getByRole("dialog")).toHaveAccessibleName("Who can see it");
   await page.keyboard.press("Escape");
+  // One press on Publish makes it public, so Share never opens on that tab by itself.
   await app.moreMenu("Share");
-  await expect(page.getByRole("radio", { name: "Publish" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Share" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Publish" })).not.toBeChecked();
   await app.become(mai.token);
   await page.goto(`/a/${id}`);
   await page.setViewportSize({ width: 390, height: 844 });

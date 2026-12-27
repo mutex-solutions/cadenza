@@ -281,7 +281,7 @@ func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) ([]Table, in
 	}
 	for _, t := range tables {
 		for _, r := range t.Rows {
-			for _, f := range rowFiles(t.Name, r) {
+			for _, f := range cleanRowFiles(t.Name, r) {
 				if !brought[f.SHA256] {
 					missing[f.SHA256] = true
 				}

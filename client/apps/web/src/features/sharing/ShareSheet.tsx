@@ -54,7 +54,7 @@ export function ShareSheet({
   // At home nobody else can come to it, so Share starts on what works there, whatever was open last.
   const lets = can && here.mode === "public";
   const [last] = useState(() => shareTabPref.get());
-  const [pressed, setPressed] = useState<typeof last>("");
+  const [pressed, setPressed] = useState<typeof last | "publish">("");
   const chosen = pressed || last;
   const tab = !chosen || (chosen === "share" && !(pressed ? can : lets)) ? (lets ? "share" : "copy") : chosen;
   // Pages and copies are reached from Share and from Who can see it, and lead back there.
@@ -182,7 +182,8 @@ export function ShareSheet({
             value={tab}
             onChange={(next) => {
               setPressed(next);
-              shareTabPref.set(next);
+              // One press there makes it public: that tab opens only when it is pressed.
+              if (next !== "publish") shareTabPref.set(next);
             }}
           />
           {tab === "share" ? (

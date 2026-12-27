@@ -6,7 +6,7 @@
 </head><body>
 <h1{{with .Lang}} lang="{{.}}"{{end}}>{{.Title}}</h1>
 <p><small>Version {{.Version}} · from {{.Sender}} ({{.Fingerprint}}) · {{.When}}</small></p>
-{{with .Lang}}<div lang="{{.}}">{{end}}{{if .Drawing}}{{if and .First (or (eq (index .First 0).Type "image/png") (eq (index .First 0).Type "image/webp"))}}<img src="files/{{(index .First 0).SHA256}}" alt="{{.Title}}" style="max-width:100%">{{else}}<p lang="en">Drawing changed. Open it on the web to see it.</p>{{end}}{{end}}{{if .Body}}<pre>{{.Body}}</pre>
+{{with .Lang}}<div lang="{{.}}">{{end}}{{if .Drawing}}{{if and .First (or (eq (index .First 0).Type "image/png") (eq (index .First 0).Type "image/webp"))}}<img src="files/{{(index .First 0).SHA256}}" alt="{{.Title}}" style="max-width:100%">{{else}}<p lang="en">This file has no picture of the drawing. Open it in Cadenza to see it.</p>{{end}}{{end}}{{if .Body}}<pre>{{.Body}}</pre>
 {{end}}{{if .Text}}<pre>{{.Text}}</pre>
 {{end}}{{if .Files}}<h2 lang="en">Files</h2><ul>{{range .Files}}<li><a href="files/{{.SHA256}}" download="{{.Name}}">{{.Name}}</a> <small>{{.Size}}</small></li>{{end}}</ul>{{end}}{{if .Lang}}</div>{{end}}
 <p><small>A Cadenza file. Open it in Cadenza to see it as it was made; this page is for reading without Cadenza.</small></p>

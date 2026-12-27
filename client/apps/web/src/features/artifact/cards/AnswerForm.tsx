@@ -18,7 +18,7 @@ import {
 } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { Attachments } from "../attach/Attachments.tsx";
@@ -122,10 +122,15 @@ export function AnswerForm({
   const said = (out: ReplyOutput, done: string) => {
     setAnsweredHere(true);
     answeredBeforePref.set(true);
-    notify.done(done, async () => {
-      await client.call("reply-take-back", { params: { id: out.reply } });
-      notify.changed();
-    });
+    notify.done(
+      done,
+      async () => {
+        await client.call("reply-take-back", { params: { id: out.reply } });
+        notify.changed();
+      },
+      undefined,
+      "answer",
+    );
   };
   const attached = useAttached(key, () => [send, queue].forEach((a) => a.setError(null)));
   const send = useAction(async () => {
@@ -184,7 +189,7 @@ export function AnswerForm({
           value={words.note ?? ""}
           onChange={(e) => change({ note: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) trySend();
+            if (e.key === "Enter" && !composing(e.nativeEvent) && (e.ctrlKey || e.metaKey)) trySend();
           }}
         />
       )}
@@ -197,7 +202,7 @@ export function AnswerForm({
           value={words.why ?? ""}
           onChange={(e) => change({ why: e.target.value })}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) trySend();
+            if (e.key === "Enter" && !composing(e.nativeEvent) && (e.ctrlKey || e.metaKey)) trySend();
           }}
         />
       )}

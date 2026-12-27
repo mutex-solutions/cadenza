@@ -329,6 +329,7 @@ func testQuestions(t *testing.T, s Store) {
 	if got.Status != librarydomain.QuestionReplaced || got.ReplacedBy != "q_2" || got.ClosedAt == nil {
 		t.Fatalf("update lost: %+v", got)
 	}
+	notifyOpenQuestion(t, s, th.ID, q.ID, q2.ID)
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")
 	if g2.Choices != nil {
 		t.Fatal("no choices should read back as nil")
@@ -389,6 +390,7 @@ func testReplies(t *testing.T, s Store) {
 	for _, x := range []*library.Reply{a, c, n} {
 		must(t, r.CreateReply(ctx, x))
 	}
+	notifyAfterAnswer(t, s, th.ID)
 	got, err := r.AnswerFor(ctx, owner, "q_1")
 	must(t, err)
 	if got.ID != "r_1" || len(got.Files) != 1 || got.Files[0] != files[0] {
@@ -454,33 +456,6 @@ func testFiles(t *testing.T, s Store) {
 			}
 			return err
 		}))
-	}
-}
-
-func testCatalog(t *testing.T, s Store) {
-	c := s.Catalog()
-	_, err := c.LatestTemplate(ctx, owner, "db-migration")
-	wantNotFound(t, err)
-	for v := 1; v <= 2; v++ {
-		must(t, c.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "db-migration", Version: v, Source: catalogdomain.SourceAgent,
-			Definition: json.RawMessage(`{"v":` + string(rune('0'+v)) + `}`), CreatedAt: t0}))
-	}
-	must(t, c.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "api-change", Version: 1, Source: catalogdomain.SourceOwner,
-		Definition: json.RawMessage(`{}`), CreatedAt: t0}))
-	if err := c.CreateTemplate(ctx, &catalogdomain.Stored{Owner: owner, Name: "api-change", Version: 1, Definition: json.RawMessage(`{}`), CreatedAt: t0}); err == nil {
-		t.Fatal("versions are immutable: duplicate must fail")
-	}
-	latest, err := c.LatestTemplate(ctx, owner, "db-migration")
-	must(t, err)
-	v1, err := c.GetTemplate(ctx, owner, "db-migration", 1)
-	must(t, err)
-	if latest.Version != 2 || string(v1.Definition) != `{"v":1}` {
-		t.Fatalf("latest %+v v1 %+v", latest, v1)
-	}
-	all, err := c.ListLatestTemplates(ctx, owner)
-	must(t, err)
-	if len(all) != 2 || all[0].Name != "api-change" || all[1].Version != 2 {
-		t.Fatalf("ListLatestTemplates: %+v", all)
 	}
 }
 

@@ -3,7 +3,12 @@ import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { Usage } from "@cadenza/app-transport/api";
 
 type Totals = Pick<Usage, "artifacts" | "bytes" | "machines"> & Partial<Usage>;
-const number = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : 1 });
+/** 12,345 or 1.5. By hand: toLocaleString takes a phone some milliseconds each time, and the library shows these as it opens. */
+const number = (n: number) =>
+  n
+    .toFixed(n >= 100 ? 0 : 1)
+    .replace(/\.0$/, "")
+    .replace(/\B(?=(\d{3})+$)/g, ",");
 const units = ["B", "KB", "MB", "GB", "TB", "PB"];
 const scale = (bytes: number) => Math.min(units.length - 1, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
 

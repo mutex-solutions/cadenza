@@ -40,9 +40,13 @@ func LibraryPageSQL(d Dialect, owner string, q library.PageQuery) (string, []any
 	b := &sqlBuilder{d: d}
 	// The flag needs one key lookup per displayed row, not the set of all stars.
 	const star = `COALESCE((SELECT 1 FROM stars st WHERE st.owner_id = t.owner_id AND st.artifact_id = t.id), 0)`
+	// Keep mentions separate so the row can name the decision. The store
+	// combines both flags for Needs you, as needsYou does for counts and filters.
+	waiting := boolean(factAsked + " OR t.id IN (" + b.wantsReadIDs(owner, q.Filter.Now) + ")")
+	mentions := boolean("t.id IN (" + b.mentionIDs(owner) + ")")
 	cols := `SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at,
   t.read_at, COALESCE(m.name, ''), COALESCE(s.agent, ''), COALESCE(s.repo, ''), t.post_count, t.question_posts, t.open_questions,
-  ` + factAuthor + `, t.kind, t.unpublished, t.summary, t.client_id, t.client_name, ` + star + `, ` + boolean(b.needsYou(owner, q.Filter.Now))
+  ` + factAuthor + `, t.kind, t.unpublished, t.summary, t.client_id, t.client_name, ` + star + `, ` + waiting + `, ` + mentions
 	where := b.base(owner, q.Filter.Archived) + b.filter(owner, q.Filter)
 	if q.After != nil {
 		where += " AND (t.updated_at, " + b.byteOrder("t.id") + ") < (" + b.arg(q.After.UpdatedAt) + ", " + b.byteOrderArg(q.After.ID) + ")"
@@ -66,9 +70,7 @@ LIMIT ` + b.arg(q.Limit)
 // library.Pages).
 func LibraryCountsSQL(d Dialect, owner string, f library.Filter) (string, []any) {
 	b := &sqlBuilder{d: d}
-	needsYou := func() string {
-		return "(" + factAsked + " OR " + anyOf(func() string { return b.wantsReadIDs(owner, f.Now) }) + ")"
-	}
+	needsYou := func() string { return b.needsYou(owner, f.Now) }
 	keptRow := func() string { return "CASE WHEN " + needsYou() + " THEN " + oneNeedsYou + " + 1 ELSE 1 END" }
 	where := func() string { return b.base(owner, f.Archived) }
 	// Arguments follow their marks, in the order the text is written.

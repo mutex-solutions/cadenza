@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"regexp"
 	"strings"
 	"time"
 
@@ -23,9 +22,9 @@ const MaxWait = 45 * time.Second
 
 // ShowArgs is the post tool's input.
 type ShowArgs struct {
-	Lang        string          `json:"lang,omitempty" jsonschema:"BCP 47 language; omit to keep"`
+	Lang        string          `json:"lang,omitempty" jsonschema:"BCP 47; omit to keep"`
 	Title       string          `json:"title"`
-	Summary     string          `json:"summary,omitempty" jsonschema:"1–2 Markdown sentences"`
+	Summary     string          `json:"summary,omitempty" jsonschema:"1-2 Markdown sentences"`
 	Template    string          `json:"template,omitempty"`
 	Data        map[string]any  `json:"data,omitempty" jsonschema:"template slots or standalone pages"`
 	Files       []string        `json:"files,omitempty" jsonschema:"attachment paths (local only)"`
@@ -35,8 +34,8 @@ type ShowArgs struct {
 	NotifyTitle string          `json:"notify_title,omitempty"`
 	Review      bool            `json:"review,omitempty" jsonschema:"request approval; wait for the answer"`
 	// Questions go with the post: one notification, answered together.
-	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top."`
-	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"version from open when updating"`
+	Questions   []spec.PostQuestion `json:"questions,omitempty" jsonschema:"Up to 100, with choices or a proposal. Wait on the post id. at: after part, 2:part or file:2; default: top."`
+	BaseVersion int                 `json:"base_version,omitempty" jsonschema:"version from open"`
 }
 
 // AskArgs is the ask tool's input: spec.AskInput without the retry id, which
@@ -47,7 +46,7 @@ type AskArgs struct {
 	Text        string   `json:"text" jsonschema:"Markdown"`
 	Choices     []string `json:"choices,omitempty"`
 	Waiting     bool     `json:"waiting,omitempty" jsonschema:"blocked on the answer"`
-	Replaces    string   `json:"replaces,omitempty" jsonschema:"open question id to replace"`
+	Replaces    string   `json:"replaces,omitempty" jsonschema:"open question id"`
 	NotifyTitle string   `json:"notify_title,omitempty"`
 	NewThread   bool     `json:"new_thread,omitempty"`
 	Title       string   `json:"title,omitempty"`
@@ -55,7 +54,7 @@ type AskArgs struct {
 	Why         string   `json:"why,omitempty" jsonschema:"context; required without post_id"`
 	IfYes       string   `json:"if_yes,omitempty" jsonschema:"required for standalone yes/no or review"`
 	IfNo        string   `json:"if_no,omitempty" jsonschema:"required with if_yes"`
-	At          string   `json:"at,omitempty" jsonschema:"place after this part (needs post_id)"`
+	At          string   `json:"at,omitempty" jsonschema:"after this part (needs post_id)"`
 	Recommend   string   `json:"recommend,omitempty" jsonschema:"highlight, never preselect"`
 	Reason      string   `json:"reason,omitempty" jsonschema:"why you recommend it"`
 	Proposal    string   `json:"proposal,omitempty" jsonschema:"Markdown for approval, changes or rejection"`
@@ -96,6 +95,7 @@ type MakeTemplateArgs struct {
 type WaitArgs struct {
 	QuestionID string `json:"question_id" jsonschema:"question, post (all answers) or share request id"`
 	Seconds    int    `json:"seconds,omitempty"`
+	Brief      bool   `json:"brief,omitempty" jsonschema:"only new answers until all are in"`
 }
 
 // ReplyArgs is the reply tool's input.
@@ -111,7 +111,7 @@ type FilesArgs struct {
 
 // DoneArgs is the done tool's input.
 type DoneArgs struct {
-	ThreadID string `json:"thread_id,omitempty" jsonschema:"defaults to latest open artifact"`
+	ThreadID string `json:"thread_id,omitempty" jsonschema:"default: latest open"`
 	Summary  string `json:"summary,omitempty"`
 }
 
@@ -273,7 +273,7 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 
 // RegisterFor adds the same tools with a backend selected at call time.
 func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remote bool) {
-	s := tools{server, caller}
+	s := tools{server, caller, inputSchemas{}}
 	desc := func(name, extra string) string {
 		e, ok := spec.Lookup(name)
 		if !ok {
@@ -281,7 +281,7 @@ func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remot
 		}
 		return e.Summary + extra
 	}
-	server.AddReceivingMiddleware(readableArgumentErrors, encodeToolsOnce)
+	server.AddReceivingMiddleware(s.inputs.readableArgumentErrors, encodeToolsOnce)
 	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
 	add(s, "post", post+" For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. "+pagesHelp, func(ctx context.Context, b Backend, in ShowArgs) (any, error) {
 		if err := in.check(); err != nil {
@@ -396,7 +396,11 @@ func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error)
 		return nil, kernel.Invalid("%s is a request to open an artifact, not a question", in.QuestionID).
 			WithFix("call open with the same artifact again, " + WaitWithSeconds)
 	}
-	return b.Wait(ctx, in.QuestionID, d, ready)
+	out, err := b.Wait(ctx, in.QuestionID, d, ready)
+	if answers, ok := out.(spec.PostAnswers); ok {
+		out = ShownAnswers(answers, in.Brief)
+	}
+	return out, err
 }
 
 // Result turns a value or error into a tool result with JSON text.
@@ -428,42 +432,6 @@ func (a ShowArgs) check() error {
 		return kernel.Invalid("nothing to post").WithFix(`pass "template" with "data", or files`)
 	}
 	return nil
-}
-
-// argumentProblem matches the SDK's schema errors: unexpected and missing
-// properties.
-var argumentProblem = regexp.MustCompile(`(unexpected additional properties|missing properties):? \[([^\]]*)\]`)
-
-// readableArgumentErrors rewrites the SDK's raw schema errors for tool
-// arguments ("validating root: unexpected additional properties") into
-// what an agent can act on: which argument is unknown or missing.
-func readableArgumentErrors(next mcp.MethodHandler) mcp.MethodHandler {
-	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		res, err := next(ctx, method, req)
-		r, ok := res.(*mcp.CallToolResult)
-		if err != nil || !ok || !r.IsError || len(r.Content) != 1 {
-			return res, err
-		}
-		t, ok := r.Content[0].(*mcp.TextContent)
-		if !ok || !strings.HasPrefix(t.Text, `validating "arguments"`) {
-			return res, err
-		}
-		if n := plainQuestionIn(req); n > 0 {
-			t.Text = errorText(plainQuestion("questions", n))
-			return r, nil
-		}
-		msg := "these arguments don't fit this tool; see its input schema in tools/list"
-		if m := argumentProblem.FindStringSubmatch(t.Text); m != nil {
-			names := strings.ReplaceAll(m[2], `"`, "")
-			if strings.HasPrefix(m[1], "unexpected") {
-				msg = "unknown argument " + names + "; see this tool's input schema in tools/list"
-			} else {
-				msg = "missing argument " + names
-			}
-		}
-		t.Text = msg
-		return r, nil
-	}
 }
 
 // RetryID derives a retry id from a call's arguments, so a repeated identical

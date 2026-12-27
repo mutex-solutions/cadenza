@@ -67,6 +67,8 @@ func printRemoteMCP(ctx context.Context, a *App, f *flags) error {
 	return json.NewEncoder(a.Stdout).Encode(out)
 }
 
+type priorMCPRetry struct{}
+
 // localBackend runs MCP tools through the same code as the CLI commands.
 type localBackend struct {
 	a *App
@@ -104,6 +106,11 @@ func (b *localBackend) Show(ctx context.Context, in mcptools.ShowArgs) (any, err
 		return nil, err
 	}
 	c.withQuestions(&show, in.Questions, true)
+	// Local paths can hold different bytes on the next call and cannot
+	// be used remotely. Only portable posts have an old remote identity.
+	if len(c.sent) == 0 && len(in.Files) == 0 {
+		ctx = context.WithValue(ctx, priorMCPRetry{}, mcptools.RetryID(in))
+	}
 	out, err := c.sendPost(ctx, show, in.BaseVersion)
 	if err != nil {
 		return nil, err
@@ -160,7 +167,7 @@ func (b *localBackend) Reply(ctx context.Context, id, text string) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	return map[string]bool{"ok": true}, c.call(ctx, "reply", map[string]string{"id": id}, nil, spec.AgentReplyInput{Text: text}, nil)
+	return mcptools.ReplyAnswer(text), c.call(ctx, "reply", map[string]string{"id": id}, nil, spec.AgentReplyInput{Text: text}, nil)
 }
 
 func (b *localBackend) Done(ctx context.Context, threadID, summary string) (any, error) {

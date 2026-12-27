@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { focusables, trapTab } from "./focus.ts";
+import { composing, focusables, trapTab } from "./focus.ts";
 import { Icon } from "./Icon.tsx";
 import { useOpeningClick } from "./useOpeningClick.ts";
 
@@ -48,7 +48,7 @@ export function Dialog({ title, label, onClose, onBack, children, className }: D
   closeRef.current = onClose;
   useEffect(() => {
     const onDocKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (composing(e) || e.key !== "Escape" || e.defaultPrevented) return;
       if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) return;
       const modals = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
       if (modals[modals.length - 1] !== box.current) return;
@@ -60,6 +60,7 @@ export function Dialog({ title, label, onClose, onBack, children, className }: D
   }, []);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (composing(e.nativeEvent)) return;
     if (e.key === "Escape") {
       e.stopPropagation();
       onClose();

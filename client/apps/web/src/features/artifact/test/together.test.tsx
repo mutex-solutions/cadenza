@@ -1,12 +1,12 @@
 // Several people in one artifact: whose each answer, comment and version is, what each may change, and what goes with
 // an answer.
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Author, LibraryItem, ReplyView, ThreadView } from "@cadenza/app-transport/api";
 import type { Routes } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { forgetWords, HOME } from "../../../app/unsentWords.ts";
-import { openArtifact, ownView, question, threadView } from "./setup.tsx";
+import { key, openArtifact, ownView, question, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", async () => ({ ...(await import("./idleViewer.ts")), downloadFile: () => undefined }));
 
@@ -190,6 +190,52 @@ describe("a question several can answer", () => {
     expect(screen.queryByText("Not sent")).toBeNull();
   });
 
+  describe("a comment that is being written when the access changes", () => {
+    const open = threadView("t1", { questions: [question("q_1", { choices: [] })] });
+    const writing = async () => {
+      const now = { role: "edit", out: false };
+      const gone = { status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } };
+      const sharing = (role: string) => shared(role)["GET /api/v1/artifacts/t1/sharing"]!;
+      const made = openArtifact(open, {
+        ...shared("edit"),
+        "GET /api/v1/threads/t1": () => (now.out ? gone : { body: open }),
+        "GET /api/v1/artifacts/t1/sharing": (c) => (now.out ? gone : sharing(now.role)(c)),
+      });
+      fireEvent.change(await screen.findByRole("textbox", { name: "Your answer" }), { target: { value: "After lunch" } });
+      key("c");
+      fireEvent.change(within(await screen.findByRole("dialog", { name: "Comment" })).getByRole("textbox"), {
+        target: { value: "Too long" },
+      });
+      const change = async (to: Partial<typeof now>) => {
+        Object.assign(now, to);
+        act(() => void window.dispatchEvent(new Event("online")));
+        await act(() => made.services.sync.refreshThread("t1").catch(() => undefined));
+      };
+      return { ...made, change };
+    };
+    const copies = () => screen.findAllByRole("textbox", { name: "What you wrote" });
+    const texts = async () => (await copies()).map((el) => (el as HTMLTextAreaElement).value);
+
+    it("is offered to copy with the answer once it may only be viewed", async () => {
+      const { change } = await writing();
+      await change({ role: "view" });
+      await waitFor(async () => expect(await texts()).toEqual(["After lunch", "Too long"]));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getAllByText("You can only view this now. Your words are still here to copy.")).toHaveLength(2);
+      fireEvent.click(screen.getAllByRole("button", { name: "Discard" })[1]!);
+      expect(await texts()).toEqual(["After lunch"]);
+      expect(words.read(HOME, "answer", "p_1.comment")).toBeNull();
+    });
+
+    it("is offered to copy with the answer once the artifact is closed", async () => {
+      const { change } = await writing();
+      await change({ out: true });
+      expect(await screen.findByText("No longer available")).toBeTruthy();
+      expect(await texts()).toEqual(["After lunch", "Too long"]);
+      expect(screen.getAllByText("This is no longer available. Your words are still here to copy.")).toHaveLength(2);
+    });
+  });
+
   it("says that the first answer counts", async () => {
     openArtifact(open, shared("owner"));
     expect(await screen.findByText("You or Mai can answer. The first answer counts.")).toBeTruthy();
@@ -314,6 +360,44 @@ describe("an artifact that goes with an answer", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_1/answer")).toHaveLength(2));
     expect(f.of("POST", "/api/v1/questions/q_1/answer")[1]?.body).not.toHaveProperty("artifacts");
+  });
+
+  it("comes off again, and the focus goes to the next one, then to Attach", async () => {
+    words.keep(
+      HOME,
+      "answer",
+      "q_1",
+      JSON.stringify({ artifacts: JSON.stringify(["Price list", "Rules"].map((title) => ({ id: title, title }))) }),
+    );
+    openArtifact(threadView("t1", { questions: [question("q_1")] }), shared("owner"));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Price list" }));
+    const last = screen.getByRole("button", { name: "Remove Rules" });
+    expect(document.activeElement).toBe(last);
+    fireEvent.click(last);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Attach files" }));
+  });
+
+  it("says what a search found", async () => {
+    openArtifact(
+      threadView("t1", { questions: [question("q_1")] }),
+      shared("owner", {
+        "GET /api/v1/library": ({ url }) => ({ body: { items: url.includes("q=zzz") ? [] : items } }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Attach an artifact" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Attach an artifact" }));
+    const said = dialog.getByRole("status");
+    await dialog.findByRole("button", { name: "Price list" });
+    expect(said.textContent).toMatch(/^\d+ artifacts?$/);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.change(dialog.getByRole("searchbox"), { target: { value: "zzz" } });
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      await waitFor(() => expect(said.textContent).toBe("Nothing found"));
+      expect(dialog.getByRole("status")).toBe(said);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   const kept = JSON.stringify([{ id: "t2", title: "Price list" }]);

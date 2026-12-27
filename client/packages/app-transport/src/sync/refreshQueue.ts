@@ -26,6 +26,10 @@ export class RefreshQueue {
     return this.pending.size === 0;
   }
 
+  has(key: string): boolean {
+    return this.pending.has(key);
+  }
+
   /** Queues work under key after the debounce delay; a newer schedule replaces the old one and its backoff. */
   schedule(key: string, work: () => Promise<RefreshResult>): void {
     const token = ++this.version;

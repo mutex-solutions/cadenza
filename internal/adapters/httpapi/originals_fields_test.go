@@ -13,7 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// memberGets and memberNever decide about every field of every answer an
+// memberGets, memberNever and memberEditOnly decide about every field of every answer an
 // invited person can get, by the call and the object that holds the field. A
 // new call or field fails the test below until somebody puts it in one of
 // them. What tells of the owner's account and not of the artifact is never
@@ -21,12 +21,13 @@ import (
 var memberGets = map[string]string{
 	"artifacts":                                      "artifacts",
 	"artifacts artifacts":                            "notice shared_by id title author updated_at access kind version",
-	"artifact":                                       "artifact version posts can_edit",
+	"artifact":                                       "artifact version posts can_edit can_save_note",
 	"artifact artifact":                              "notice shared_by id title author updated_at access kind version",
 	"artifact posts":                                 "question_only id seq title lang made_by summary summary_html attachments created_at base_version restored_from",
 	"artifact posts.made_by":                         "kind from",
 	"artifact posts.attachments":                     "index template version data file",
-	"artifact posts.attachments.file":                "sha256 size type name preview_sha256 width height drawing",
+	"artifact posts.attachments.file":                "sha256 size type name preview_sha256 width height drawing block",
+	"artifact posts.attachments.file.block":          "name version",
 	"artifact posts.attachments.file.drawing":        "svg svg_dark png inside box shapes",
 	"artifact posts.attachments.file.drawing.inside": "sha256 size type name preview_sha256 width height",
 	"artifact-request":                               "status request_id wants",
@@ -36,7 +37,8 @@ var memberGets = map[string]string{
 	"thread-view posts":                                 "question_only id seq title lang summary summary_html attachments created_at made_by base_version restored_from author save_id",
 	"thread-view posts.author":                          "handle name server looks_like was was_until used_before used_before_until you",
 	"thread-view posts.attachments":                     "index template version data file",
-	"thread-view posts.attachments.file":                "sha256 size type name preview_sha256 width height drawing",
+	"thread-view posts.attachments.file":                "sha256 size type name preview_sha256 width height drawing block",
+	"thread-view posts.attachments.file.block":          "name version",
 	"thread-view posts.attachments.file.drawing":        "svg svg_dark png inside box shapes",
 	"thread-view posts.attachments.file.drawing.inside": "sha256 size type name preview_sha256 width height",
 	"thread-view posts.made_by":                         "kind agent ended",
@@ -47,7 +49,8 @@ var memberGets = map[string]string{
 	"thread-view replies.mentions":                      "field start end",
 	"thread-view replies.author":                        "handle name server looks_like was was_until used_before used_before_until you",
 	"thread-view replies.spot":                          "attachment block line side x y w h time_ms quote",
-	"thread-view replies.files":                         "sha256 size type name preview_sha256 width height drawing",
+	"thread-view replies.files":                         "sha256 size type name preview_sha256 width height drawing block",
+	"thread-view replies.files.block":                   "name version",
 	"thread-view replies.files.drawing":                 "svg svg_dark png inside box shapes",
 	"thread-view replies.files.drawing.inside":          "sha256 size type name preview_sha256 width height",
 	"thread-view replies.to":                            "agent ended",
@@ -70,7 +73,8 @@ var memberGets = map[string]string{
 	"shared-note-save":                                  "artifact_id post_id version",
 	"drawing-save":                                      "artifact_id post_id version", "drawing-pictures": "",
 	"note-save":                      "artifact_id post_id version",
-	"note-text files":                "sha256 size type name preview_sha256 width height drawing",
+	"note-text files":                "sha256 size type name preview_sha256 width height drawing block",
+	"note-text files.block":          "name version",
 	"note-text files.drawing":        "svg svg_dark png inside box shapes",
 	"note-text files.drawing.inside": "sha256 size type name preview_sha256 width height",
 }
@@ -82,29 +86,45 @@ var memberNever = map[string]string{
 	"artifact posts":         "author save_id",
 	"artifact posts.made_by": "session_id agent machine ended",
 
-	"thread-view":                    "origin archived_by draft",
-	"thread-view thread":             "machine unpublished",
-	"thread-view posts.made_by":      "session_id machine from",
-	"thread-view posts.author":       "id",
-	"thread-view replies.author":     "id",
-	"answer to":                      "session_id machine",
-	"send-answers replies.to":        "session_id machine",
-	"add-reply to":                   "session_id machine",
-	"artifact-put-back":              "rule machine_id hidden",
-	"thread-view questions.asked_by": "session_id machine",
-	"thread-view replies.to":         "session_id machine",
-	"thread-view replies":            "from",
-	"thread-view replies.files":      "url path",
-	"sharing":                        "copies links taken_down",
-	"sharing people":                 "at came_by closed to link_id",
-	"sharing people.person":          "id",
+	"thread-view":                           "origin archived_by draft",
+	"thread-view thread":                    "machine unpublished",
+	"thread-view posts.made_by":             "session_id machine from",
+	"thread-view posts.author":              "id",
+	"thread-view replies.author":            "id",
+	"answer":                                "mentions", // of the owner's own words; an editor's are for the owner to decide
+	"answer to":                             "session_id machine",
+	"send-answers replies.to":               "session_id machine",
+	"add-reply":                             "mentions",
+	"add-reply to":                          "session_id machine",
+	"artifact-put-back":                     "rule machine_id hidden",
+	"thread-view questions.asked_by":        "session_id machine",
+	"thread-view replies.to":                "session_id machine",
+	"thread-view replies":                   "from",
+	"thread-view replies.files":             "url path",
+	"artifact posts.attachments.file.block": "data pictures",
+	"sharing":                               "copies links taken_down",
+	"sharing people":                        "at came_by closed to link_id",
+	"sharing people.person":                 "id",
+}
+
+// A person who can edit can reopen the form. Can view gets only its name
+// and version, plus the same filled file. Invited agents can only read.
+var memberEditOnly = map[string]string{
+	"thread-view posts.attachments.file.block": "data pictures",
+	"thread-view replies.files.block":          "data pictures",
+	"note-text files.block":                    "data pictures",
 }
 
 // decision is whether an invited person gets a field, and whether that is
 // decided at all, and once.
 func decision(in, field string) (gets, decided bool) {
 	gets = slices.Contains(strings.Fields(memberGets[in]), field)
-	return gets, gets != slices.Contains(strings.Fields(memberNever[in]), field)
+	never := slices.Contains(strings.Fields(memberNever[in]), field)
+	edit := slices.Contains(strings.Fields(memberEditOnly[in]), field)
+	if edit {
+		return false, !gets && !never
+	}
+	return gets, gets != never
 }
 
 // under is the name of the object that field of in holds.
@@ -141,13 +161,18 @@ func decidedAbout(t *testing.T, seen map[string]bool, ty reflect.Type, in string
 }
 
 func TestEveryFieldAnInvitedPersonGetsIsDecided(t *testing.T) {
-	seen := map[string]bool{"artifact posts.attachments/data": true, "thread-view posts.attachments/data": true, "thread-view replies/extra": true} // JSON as it was sent, which jsonFields skips
+	// Raw JSON fields are skipped by jsonFields.
+	seen := map[string]bool{
+		"artifact posts.attachments/data": true, "thread-view posts.attachments/data": true, "thread-view replies/extra": true,
+		"artifact posts.attachments.file.block/data": true, "thread-view posts.attachments.file.block/data": true,
+		"note-text files.block/data": true, "thread-view replies.files.block/data": true,
+	}
 	for _, e := range spec.Endpoints {
 		if (e.Guard == spec.GuardShared || e.Name == "artifacts" || e.Name == "artifact" || e.Name == "artifact-request") && e.Output != nil {
 			decidedAbout(t, seen, reflect.TypeOf(e.Output), e.Name)
 		}
 	}
-	for _, decided := range []map[string]string{memberGets, memberNever} {
+	for _, decided := range []map[string]string{memberGets, memberNever, memberEditOnly} {
 		for in, fields := range decided {
 			for _, name := range strings.Fields(fields) {
 				if !seen[in+"/"+name] {

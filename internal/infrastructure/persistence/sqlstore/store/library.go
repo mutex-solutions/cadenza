@@ -169,7 +169,11 @@ func toAttachment(a db.Attachment) (library.Attachment, error) {
 	if err != nil {
 		return library.Attachment{}, kernel.Internal(err, "decode attachment file")
 	}
-	return library.Attachment{Index: int(a.Idx), Template: a.Template, Version: int(a.Version), Data: raw(a.Data), View: raw(a.View), File: f}, nil
+	if f != nil {
+		f.Name = media.StoredName(f.Name)
+	}
+	data, view := library.StoredBlockNames(raw(a.Data), raw(a.View))
+	return library.Attachment{Index: int(a.Idx), Template: a.Template, Version: int(a.Version), Data: data, View: view, File: f}, nil
 }
 
 func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
@@ -203,6 +207,11 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 		return err
 	}
 	return wrap(sqlstore.IndexPost(ctx, r.write, r.dialect, p), "index the post")
+}
+
+func (r *repo) SetPostHTML(ctx context.Context, p *library.Post) error {
+	err := r.q.SetPostHTML(ctx, db.SetPostHTMLParams{OwnerID: string(p.Owner), ID: p.ID, SummaryHtml: p.SummaryHTML})
+	return wrap(err, "store a post's HTML")
 }
 
 func (r *repo) withAttachments(ctx context.Context, p db.Post) (*library.Post, error) {

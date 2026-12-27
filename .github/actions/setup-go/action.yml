@@ -2,8 +2,9 @@ name: Set up Go with caches
 description: >-
   Go from go.mod, the module cache keyed on go.sum, and optionally a build
   cache of its own per kind of job, so a race-test job never restores what
-  a cross-compile saved. Caches are saved only on pushes to main
-  and restored everywhere else, so pull requests don't crowd them out.
+  a cross-compile saved. Caches are saved on pushes to main, and on a
+  release branch when there is none, and restored everywhere else, so pull
+  requests don't crowd them out.
 
 inputs:
   build-cache:
@@ -30,17 +31,17 @@ runs:
         echo "go=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
     # Modules: the same for every job, fixed by go.sum.
-    - if: github.ref == 'refs/heads/main'
+    - if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')
       id: mod
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.mod }}
         key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
     # Whichever job saves it first, the saved cache holds every module.
-    - if: github.ref == 'refs/heads/main' && steps.mod.outputs.cache-hit != 'true'
+    - if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) && steps.mod.outputs.cache-hit != 'true'
       shell: bash
       run: go mod download
-    - if: github.ref != 'refs/heads/main'
+    - if: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.mod }}
@@ -48,14 +49,23 @@ runs:
         restore-keys: gomod-${{ runner.os }}-
 
     # Build output: one per kind of job, refreshed by every push to main
-    # (the newest is restored by prefix).
-    - if: inputs.build-cache != '' && github.ref == 'refs/heads/main'
+    # (the newest is restored by prefix). Main's runs are often stopped before
+    # they end, and old caches go when the repository's space is full: a release
+    # branch that finds none saves its own, for its next run.
+    - if: inputs.build-cache != '' && startsWith(github.ref, 'refs/heads/release/v')
+      id: found
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ steps.paths.outputs.build }}
+        key: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-${{ github.sha }}
+        restore-keys: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-
+    - if: inputs.build-cache != '' && (github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/release/v') && steps.found.outputs.cache-matched-key == ''))
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.build }}
         key: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-${{ github.sha }}
         restore-keys: gobuild-${{ inputs.build-cache }}-${{ runner.os }}-${{ steps.paths.outputs.go }}-
-    - if: inputs.build-cache != '' && github.ref != 'refs/heads/main'
+    - if: ${{ inputs.build-cache != '' && !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ${{ steps.paths.outputs.build }}

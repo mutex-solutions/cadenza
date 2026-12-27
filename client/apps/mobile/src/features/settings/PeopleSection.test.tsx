@@ -76,7 +76,8 @@ describe("PeopleSection", () => {
 
   it("lists who you sent to, each opening their page", async () => {
     const s = await show();
-    expect(await screen.findByText("You sent to · @bao")).toBeTruthy();
+    expect(await screen.findByText("You sent to")).toBeTruthy();
+    expect(screen.getByText("@bao")).toBeTruthy();
     await fireEvent.press(screen.getByText("Bao Vu"));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person", { params: { id: "p3" } }));
   });
@@ -91,7 +92,7 @@ describe("PeopleSection", () => {
     const day = Date.now() + 86_400_000;
     const s = await show({ ...PEOPLE, people_field: "known", contacts: [{ ...MAI, was: "maip", was_until: day }] });
     expect(await screen.findByText("@me on cz.local")).toBeTruthy();
-    expect(screen.getByText(/^Always accept · @mai · was @maip until /)).toBeTruthy();
+    expect(screen.getByText(/^@mai · was @maip until /)).toBeTruthy();
     s.call.mockImplementationOnce(async () => ({ ...PEOPLE, people_field: "known", handle: "long" }));
     await fireEvent.press(screen.getByRole("button", { name: "Change your @name" }));
     await fireEvent.changeText(screen.getByLabelText("New @name"), "long");
@@ -113,6 +114,7 @@ it("sets the agent mention level without treating new people as known", async ()
   const { call } = await show(PEOPLE, "view");
   expect(await screen.findByText("Mentions by agents")).toBeTruthy();
   expect(screen.getByText(/accepted something from you/)).toBeTruthy();
+  expect(screen.queryByText(/people you allow or/)).toBeNull();
   for (const level of ["edit", "off", "view"]) {
     const name = level === "off" ? /^Off/ : level === "edit" ? /^Can edit/ : /^Can view/;
     await fireEvent.press(screen.getByRole("radio", { name }));
@@ -147,4 +149,44 @@ it("recovers the mention setting on resync without replaying a change", async ()
   await act(async () => sync.onChange.mock.calls.forEach(([hear]) => hear()));
   expect(screen.getByRole("radio", { name: /^Can edit/, checked: true })).toBeTruthy();
   expect(call.mock.calls.some(([name]) => name === "settings-mentions-set")).toBe(false);
+});
+
+it("asks again for an allowed mention", async () => {
+  const { client, call } = fakeClient({
+    people: PEOPLE,
+    "settings-mentions": { level: "view", allowed: [MAI] },
+    "settings-mentions-set": {},
+  });
+  await renderInApp(<PeopleSection title="People" />, { client, sync: fakeSync() });
+  await screen.findByText("Mentions by agents");
+  await fireEvent.press(screen.getByRole("button", { name: "Ask again for @mai" }));
+  expect(call).toHaveBeenCalledWith("settings-mentions-set", { body: { forget: "p1" } });
+  expect(screen.queryByRole("button", { name: "Ask again for @mai" })).toBeNull();
+});
+
+it("labels each list of people, and names those you allowed", async () => {
+  const { client } = fakeClient({ people: PEOPLE, "settings-mentions": { level: "view", allowed: [MAI, { id: "p9", handle: "chi" }] } });
+  await renderInApp(<PeopleSection title="People" />, { client, sync: fakeSync() });
+  await screen.findByText("People you allowed");
+  const labels = screen.getAllByRole("header").map((h) => h.props.children as string);
+  expect(labels.slice(-4)).toEqual(["People you allowed", "Always accept", "You sent to", "Blocked"]);
+  expect(screen.getAllByText("Mai Tran")).toHaveLength(2);
+  expect(screen.getByText("@chi")).toBeTruthy();
+});
+
+it("says when the mention setting could not be read, and reads it again", async () => {
+  let offline = true;
+  const { client } = fakeClient({
+    people: PEOPLE,
+    "settings-mentions": () => {
+      if (offline) throw new ApiError("offline", "Offline", 0);
+      return { level: "view" };
+    },
+  });
+  await renderInApp(<PeopleSection title="People" />, { client, sync: fakeSync() });
+  expect(await screen.findByText("Couldn't load mentions.")).toBeTruthy();
+  offline = false;
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Mentions by agents")).toBeTruthy();
+  expect(screen.queryByText("Couldn't load mentions.")).toBeNull();
 });

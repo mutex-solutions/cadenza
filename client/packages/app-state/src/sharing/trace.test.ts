@@ -80,7 +80,7 @@ describe("the words of the trace", () => {
     const at = [copy({ audience: "person", to: "@thu" })];
     const mail = [copy({ audience: "person", to: "thu@acme.dev" })];
     expect(say(about("page_made"), { copies: page })).toBe("You published version 2 as “For the team”");
-    // The same event covers changing a name or link and switching a page off.
+    // Lines from before the trace said how, and several changes together.
     expect(say(about("page_changed"), { copies: page })).toBe("You changed the settings for the public page “For the team”");
     expect(say(about("copy_changed"), { copies: mail })).toBe("You changed the copy settings");
     expect(say(about("page_removed"))).toBe("You unpublished the public page");
@@ -92,6 +92,42 @@ describe("the words of the trace", () => {
     expect(say(about("taken_down", "server"), { copies: page })).toBe("The server took the public page “For the team” down after a report");
     expect(say(about("takedown_ended", "server"), { copies: mail })).toBe("The server restored the copy after a takedown");
     expect(say(about("sync_off"))).toBe("You turned off Keep up to date for a public page or copy");
+  });
+
+  it("says how a page, a copy's link or a link changed", () => {
+    const how = (action: string, change: string, name?: string) =>
+      say(line(action, { person: long, subject_kind: "copy", subject_id: "sc1", change }), { copies: name ? [copy({ name })] : [] });
+    expect(how("page_changed", "off", "V")).toBe("You switched off the public page “V”");
+    expect(how("page_changed", "on", "V")).toBe("You switched on the public page “V”");
+    expect(how("page_changed", "reset", "V")).toBe("You reset the link of the public page “V”");
+    expect(how("page_changed", "renamed", "V")).toBe("You renamed the public page “V”");
+    expect(how("page_changed", "ends")).toBe("You changed when the public page ends");
+    expect(how("copy_changed", "off", "V")).toBe("You switched off the link of a copy “V”");
+    expect(how("copy_changed", "reset")).toBe("You reset the link of a copy");
+    expect(how("page_changed", "painted", "V")).toBe("You changed the settings for the public page “V”");
+    expect(how("page_changed", "constructor", "V")).toBe("You changed the settings for the public page “V”");
+    const link = (change?: string) =>
+      traceWords({ sharing: { owner: long, copies: [], links: [{ id: "l1", name: "V" } as ShareLink] }, posts: [], lines: [] })(
+        line("link_changed", { subject_kind: "link", subject_id: "l1", link_id: "l1", change }),
+      ).what;
+    expect(["off", "on", "reset", "renamed", "ends", undefined].map(link)).toEqual([
+      "switched off link “V”",
+      "switched on link “V”",
+      "reset link “V”",
+      "renamed link “V”",
+      "changed when link “V” ends",
+      "changed link “V”",
+    ]);
+  });
+
+  it("says whom you told about a page, and never whose an address is", () => {
+    const copies = [copy({ name: "V" })];
+    const kx = person("kx", "", "kx");
+    const byName = line("page_told", { person: long, subject_kind: "person", subject_id: "kx", about: kx, link_id: "sc1" });
+    expect(say(byName, { copies })).toBe("You told @kx about the public page “V”");
+    const onPage = { person: long, subject_kind: "copy", subject_id: "sc1" };
+    expect(say(line("page_told", { ...onPage, change: "email" }), { copies })).toBe("You told someone by email about the public page “V”");
+    expect(say(line("page_told", onPage))).toBe("You told someone about the public page");
   });
 
   it("still shows who and when for a word it doesn't know", () => {

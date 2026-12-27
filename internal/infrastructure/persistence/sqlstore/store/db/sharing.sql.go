@@ -1529,6 +1529,49 @@ func (q *Queries) ListOpenPublishRequests(ctx context.Context, ownerID string) (
 	return items, nil
 }
 
+const listOpenShareInvitesTo = `-- name: ListOpenShareInvitesTo :many
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE email = ?1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > ?2
+ORDER BY created_at, id
+`
+
+type ListOpenShareInvitesToParams struct {
+	Email string
+	Now   int64
+}
+
+func (q *Queries) ListOpenShareInvitesTo(ctx context.Context, arg ListOpenShareInvitesToParams) ([]ShareInvite, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenShareInvitesTo, arg.Email, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ShareInvite{}
+	for rows.Next() {
+		var i ShareInvite
+		if err := rows.Scan(
+			&i.ID,
+			&i.SenderID,
+			&i.Email,
+			&i.CopyID,
+			&i.TokenHash,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ClaimedAt,
+			&i.EmailOnly,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPageReaders = `-- name: ListPageReaders :many
 SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = ?1 ORDER BY person_id
 `

@@ -26,7 +26,7 @@ const box = (p: Page) => dialog(p).getByRole("textbox");
 const add = (p: Page) => dialog(p).getByRole("button", { name: "Send", exact: true });
 const artifact = async (b: Profile, thread: string) => {
   const page = await b.tab(`/a/${thread}`);
-  await page.getByRole("region", { name: /asks$/ }).waitFor();
+  await page.getByRole("region", { name: / asks: / }).waitFor();
   return page;
 };
 const write = async (page: Page, text?: string) => {

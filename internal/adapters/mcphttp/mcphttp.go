@@ -140,18 +140,28 @@ func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 		name = template.LayoutName
 	}
 	if name != "" {
-		show.Attachments = append(show.Attachments, spec.Attachment{Template: name, Data: media.RedactJSON(in.DataJSON())})
+		// Pin the same template version that a local client builds into its
+		// post. If the template is gone, still allow replay by the old id.
+		version := template.LayoutVersion
+		if !in.Pages() {
+			def, _, err := b.d.Catalog.Lookup(ctx, b.p.Owner, name, 0)
+			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+				return nil, err
+			}
+			version = def.Version
+		}
+		show.Attachments = append(show.Attachments, spec.Attachment{Template: name, Version: version, Data: media.RedactJSON(in.DataJSON())})
 	}
 	for i := range in.FileRefs {
 		f := in.FileRefs[i]
 		show.Attachments = append(show.Attachments, spec.Attachment{File: &f})
 	}
-	show.RetryID = mcptools.RetryID(in)
-	out, err := b.d.Library.Show(ctx, b.actor(), specmap.ShowInputFromSpec(show))
+	post := specmap.MCPPost(show, b.p.ExternalID, mcptools.RetryID(in))
+	out, err := b.d.Library.Show(ctx, b.actor(), post)
 	if err != nil {
 		return nil, err
 	}
-	return specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out)), nil
+	return mcptools.PostAnswer(specmap.ShowOutputToSpec(out, b.d.Sharing.PostMentions(ctx, b.actor(), out))), nil
 }
 
 func (b *backend) Ask(ctx context.Context, in spec.AskInput) (any, error) {
@@ -184,7 +194,7 @@ func (b *backend) Responses(ctx context.Context, ready mcptools.Ready) (any, err
 }
 
 func (b *backend) Reply(ctx context.Context, id, text string) (any, error) {
-	return map[string]bool{"ok": true}, b.d.Library.AgentReply(ctx, b.actor(), id, text)
+	return mcptools.ReplyAnswer(text), b.d.Library.AgentReply(ctx, b.actor(), id, text)
 }
 
 func (b *backend) Done(ctx context.Context, threadID, summary string) (any, error) {
@@ -206,9 +216,13 @@ func (b *backend) List(ctx context.Context) (any, error) {
 // Open reads an artifact or asks for it; a cloud agent gets its files by
 // signed link itself, so the version it read is acknowledged at once.
 func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
-	out, err := mcptools.OpenFor(ctx, opener{b: b, before: in.DecisionsBefore}, in.Ask())
+	o := &opener{b: b, before: in.DecisionsBefore}
+	out, err := mcptools.OpenFor(ctx, o, in.Ask())
 	if err != nil || out.Content == nil {
 		return out, err
+	}
+	if out.Drawing, err = b.d.Library.DescribeDrawing(ctx, o.read); err != nil {
+		return nil, err
 	}
 	if !in.HTML {
 		if err := mcptools.OmitHTML(out.Content.Posts); err != nil {
@@ -226,17 +240,21 @@ type opener struct {
 	b *backend
 	// before is the decisions_before the agent passed.
 	before string
+	// read is what the last Read gave.
+	read library.ArtifactContent
 }
 
-func (o opener) List(ctx context.Context) (spec.ArtifactList, error) {
+func (o *opener) List(ctx context.Context) (spec.ArtifactList, error) {
 	return specmap.Result(specmap.ArtifactListToSpec)(o.b.d.Library.Artifacts(ctx, o.b.actor()))
 }
 
-func (o opener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
-	return specmap.Result(specmap.ArtifactContentToSpec)(o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id, o.before))
+func (o *opener) Read(ctx context.Context, id string) (spec.ArtifactContent, error) {
+	var err error
+	o.read, err = o.b.d.Library.ReadArtifact(ctx, o.b.actor(), id, o.before)
+	return specmap.ArtifactContentToSpec(o.read), err
 }
 
-func (o opener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
+func (o *opener) Request(ctx context.Context, id, reason string, edit bool) (spec.OpenRequestOutput, error) {
 	if err := o.b.countWrite(); err != nil {
 		return spec.OpenRequestOutput{}, err
 	}
@@ -277,7 +295,7 @@ func (b *backend) Comment(ctx context.Context, id string, in spec.SharedCommentI
 		return nil, err
 	}
 	reply, err := b.d.Library.SharedComment(ctx, x, in.Text)
-	return spec.SharedCommentOutput{Mentions: &[]spec.MentionResult{}, ReplyID: reply}, err
+	return mcptools.CommentAnswer(spec.SharedCommentOutput{Mentions: &[]spec.MentionResult{}, ReplyID: reply}, in.Text), err
 }
 
 func (b *backend) SaveNote(ctx context.Context, id string, in spec.SharedNoteInput) (any, error) {

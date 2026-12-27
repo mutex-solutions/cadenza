@@ -6,8 +6,8 @@ import { describeSpot, postParts, spotPart } from "../artifact/spots.ts";
 import { artifactsText, attachArtifactWords, keptArtifacts } from "../artifact/attachArtifacts.ts";
 import { countFiles, fileSaid, filesText, keptFiles, refsOf, type KeptFile, type QueuedFile } from "../artifact/keptFiles.ts";
 import { newId } from "../artifact/newId.ts";
-import { tryOf, wordsKey, written, type Words } from "../artifact/unsent.ts";
-import { decisionNames } from "../artifact/wording.ts";
+import { textOf, tryOf, unsentWords, wordsKey, written, type Unsent, type Words } from "../artifact/unsent.ts";
+import { answerWords, decisionNames } from "../artifact/wording.ts";
 import type { Asked } from "./order.ts";
 
 /** Where an app keeps words on the device. */
@@ -211,6 +211,34 @@ export function keepComment(store: WordsStore, postId: string, comment: Omit<Que
   };
   const known = list.some((c) => c.id === id);
   keepComments(store, postId, known ? list.map((c) => (c.id === id ? next : c)) : [...list, next]);
+}
+
+/** Files that went up, as they are kept with words. */
+const keptOf = (files: readonly FileRef[] = []) =>
+  files.length ? { files: filesText(files.map(({ sha256: id, name, size, type }) => ({ id, name, size, type }))) } : {};
+
+/** The comments written on any version and not sent. The ones that wait to go with a decision share a key. */
+function unsentComments(view: ThreadView, read: (key: string) => Words, why: string): Unsent[] {
+  return view.posts.flatMap((post) => {
+    const one = read(wordsKey.comment(post.id));
+    const waiting = commentsOf(read, post.id).map((c) => textOf({ text: c.text, part: c.part, ...keptOf(c.files) }, post));
+    const texts: [key: string, text: string][] = [
+      [wordsKey.comment(post.id), !one.sending && written(one) ? textOf(one, post) : ""],
+      ...spotDrafts(read, post.id).map(({ id, text, files, artifacts }): [string, string] => [
+        `${wordsKey.spots(post.id)}/${id}`,
+        textOf({ text, part: id, artifacts, files: filesText(files ?? []) }, post),
+      ]),
+      [wordsKey.comments(post.id), waiting.join("\n\n")],
+    ];
+    return texts.filter(([, text]) => text).map(([key, text]) => ({ key, text, why }));
+  });
+}
+
+/** unsentWords, and with viewsOnly the comments too: none of them can be sent then, whatever version they are on. */
+export function leftWords(...[view, read, postId, owner, viewsOnly]: Parameters<typeof unsentWords>): ReturnType<typeof unsentWords> {
+  const { unsent, arrived } = unsentWords(view, read, postId, owner, viewsOnly);
+  const comments = viewsOnly ? unsentComments(view, read, answerWords.unsent.viewsOnly) : [];
+  return { unsent: [...unsent, ...comments.filter((c) => !arrived.includes(c.key))], arrived };
 }
 
 export function dropComment(store: WordsStore, postId: string, id: string): void {

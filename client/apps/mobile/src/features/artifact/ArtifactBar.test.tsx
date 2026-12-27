@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { EMPTY_FILTER } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { aThread, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
+import { aThread, aView, fakeClient, fakeShell, fakeSync, inApp, renderInApp } from "../../test/artifact";
 import { fakeLibrary, libItem, sourceLib } from "../../test/library";
 import { ArtifactBar } from "./ArtifactBar";
 
@@ -12,8 +12,8 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }
 function setup(view: ThreadView | undefined, sidebar?: { shown: boolean; toggle: () => void; needsYou: number }) {
   const client = fakeClient({
     "thread-status": () => ({}),
-    "artifact-unpublish": () => ({}),
-    "artifact-publish": () => ({}),
+    "artifact-unpublish": () => ({ closed: [{ id: "p1", host: "Team" }], people: 1 }),
+    "artifact-publish": () => ({ pages_off: 1 }),
     "artifact-access": () => ({ artifact_id: "t1", rule: "follow", hidden: false, grants: [] }),
     machines: () => ({ machines: [] }),
   });
@@ -102,6 +102,16 @@ describe("ArtifactBar", () => {
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
+  it("needs a connection to archive the open artifact", async () => {
+    const s = setup(aView());
+    const sync = fakeSync();
+    sync.getState().connection = "offline";
+    await renderInApp(s.ui, { ...s, sync });
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(s.shell.toast).toHaveBeenCalledWith("You need a connection to do that.");
+    expect(s.client.call).not.toHaveBeenCalledWith("thread-status", expect.anything());
+  });
   it("Archive sets the status, refreshes and offers Restore as undo", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
@@ -116,6 +126,7 @@ describe("ArtifactBar", () => {
     expect(library.returned).not.toHaveBeenCalled();
     undo?.();
     await waitFor(() => expect(library.returned).toHaveBeenCalledWith("src1", "t1"));
+    expect(s.shell.toast).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } }));
   });
   it("an archived artifact offers Restore", async () => {
@@ -200,31 +211,34 @@ describe("ArtifactBar", () => {
     const s = setup(aView({ thread: aThread({ kind: "upload" }) }));
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Unpublish, Agents see nothing until you publish again" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unpublish, Hides it from agents and turns off its public pages" }));
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalled());
-    expect(s.client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "t1" } });
+    expect(s.client.call).toHaveBeenCalledWith("artifact-unpublish", { params: { id: "t1" }, body: {} });
     expect(s.props.onChanged).toHaveBeenCalledTimes(1);
     const [msg, undo] = s.shell.toast.mock.calls[0]!;
-    expect(msg).toBe("Unpublished");
+    expect(msg).toBe("Unpublished. Its public page on Team is off. 1 person still has it.");
     undo?.();
-    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" } }));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" }, body: { open: ["p1"] } }));
+    await waitFor(() => expect(s.props.onChanged).toHaveBeenCalledTimes(2));
   });
   it("an unpublished canvas offers Publish again", async () => {
     const s = setup(aView({ thread: aThread({ kind: "canvas", unpublished: true }) }));
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again" }));
-    await waitFor(() => expect(s.shell.toast.mock.calls[0]?.[0]).toBe("Published again"));
-    expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" } });
+    await fireEvent.press(
+      screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again. Public pages stay off" }),
+    );
+    await waitFor(() => expect(s.shell.toast.mock.calls[0]?.[0]).toMatch(/public page is still off: turn it on under Share → Publish/));
+    expect(s.client.call).toHaveBeenCalledWith("artifact-publish", { params: { id: "t1" }, body: {} });
   });
-  it("shows a failed Unpublish and changes nothing", async () => {
+  it("shows a failed Unpublish and looks again: agents may be out already", async () => {
     const s = setup(aView({ thread: aThread({ kind: "upload" }) }));
     await renderInApp(s.ui, s);
     await openMenu();
     s.client.call.mockRejectedValueOnce(new Error("Offline"));
     await fireEvent.press(screen.getByTestId("menu-unpublish"));
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Offline."));
-    expect(s.props.onChanged).not.toHaveBeenCalled();
+    expect(s.props.onChanged).toHaveBeenCalledTimes(1);
   });
   it("has no Save a copy with only this source: there is nowhere else to save it", async () => {
     const s = setup(aView());

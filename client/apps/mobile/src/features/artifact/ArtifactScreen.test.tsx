@@ -79,13 +79,31 @@ async function show(ui: ReactElement, s: Parameters<typeof renderInApp>[1]) {
 }
 
 describe("ArtifactScreen", () => {
+  it("checks requests once through the first answer, read mark and reply, then follows publish decisions", async () => {
+    const s = setup(undefined, []);
+    const page = () => <ArtifactScreen id="t1" bar={bar} />;
+    const ui = await show(page(), s);
+    const read = async (view: ThreadView) => {
+      s.sync.getState().threads.t1 = view;
+      await ui.rerender(inApp(page(), s));
+    };
+    const first = aView({ thread: aThread({ unread: true }) });
+    await read(first);
+    await read({ ...first, thread: aThread() });
+    await read(aView({ replies: [aReply()] }));
+    const requests = () => s.client.call.mock.calls.filter(([name]) => name === "access-requests" || name === "publish-requests");
+    expect(requests()).toHaveLength(2);
+    await act(async () => s.sync.onChange.mock.calls.forEach(([hear]) => hear({ kind: "publish.decided", thread: "t1", seq: 1, at: 1 })));
+    expect(requests().filter(([name]) => name === "publish-requests")).toHaveLength(2);
+  });
+
   it("does not draw again when the phone confirms every file was saved", async () => {
     let answer!: (names: string[]) => void;
     const ready = new Promise<string[]>((done) => (answer = done));
     const s = setup(aView(), []);
     const trace = renderTrace("ArtifactScreen", () => s.client.call.mock.calls.map(([name]) => name));
     await show(trace.wrap(<ArtifactScreen id="t1" bar={bar} />), { ...s, files: { notKept: () => ready } });
-    trace.step("before file check", 5, ["version", "access-requests", "sessions", "publish-requests"]);
+    trace.step("before file check", 5, ["version", "access-requests", "publish-requests"]);
     await act(async () => answer([]));
     trace.step("all saved", 0);
   });
@@ -112,7 +130,6 @@ describe("ArtifactScreen", () => {
       "open",
       "version",
       "access-requests",
-      "sessions",
       "publish-requests",
       "screen",
       "leaveFullScreen",
@@ -336,7 +353,7 @@ describe("ArtifactScreen", () => {
   it("says an unpublished artifact is unpublished, and nothing on a published one", async () => {
     const taken = setup(aView({ thread: aThread({ kind: "canvas", unpublished: true }) }), []);
     const first = await show(<ArtifactScreen id="t1" bar={bar} />, taken);
-    expect(screen.getByText("Unpublished. Agents you allowed see nothing until you publish again.")).toBeTruthy();
+    expect(screen.getByText(/^Unpublished\. Agents can't read it\./)).toBeTruthy();
     await first.unmount();
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
     expect(screen.queryByTestId("artifact-unpublished")).toBeNull();
@@ -382,9 +399,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
     await pageSays(true);
     const spot = { attachment: 0, x: 0.5, y: 0.5 };
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "spot", postId: aView().posts[0]!.id, spot, k: "test-key" }) },
-    });
+    await viewerSays({ type: "spot", postId: aView().posts[0]!.id, spot });
     expect(screen.getByTestId("comment-text")).toBeTruthy();
     expect(screen.getByTestId("sheet-scrim", hidden)).toHaveStyle({ backgroundColor: "transparent" });
     expect(screen.getByTestId("artifact-scroll", hidden).props.scrollEnabled).toBe(false);
@@ -399,6 +414,19 @@ describe("ArtifactScreen", () => {
     const s = setup(aView({ thread: aThread({ title: "" }) }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
+  });
+  it("replaces a lost viewer under the open answer without losing the words", async () => {
+    const s = setup(aView({ questions: [aQuestion()] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    const old = screen.getByTestId("webview");
+    await fireEvent.press(screen.getByTestId("ask-note"));
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Still writing");
+    await fireEvent(old, "renderProcessGone", { nativeEvent: {} });
+    const page = screen.getByTestId("webview", hidden);
+    expect(page === old).toBe(false);
+    await fireEvent(page, "message", { nativeEvent: { data: JSON.stringify({ type: "ready", k: "test-key" }) } });
+    expect(screen.getByTestId("answer-text").props.value).toBe("Still writing");
+    expect(s.client.call.mock.calls.some(([name]) => name === "answer")).toBe(false);
   });
   it("sends an answer on the first tap of Send while a keyboard is up", async () => {
     const s = setup(aView({ questions: [aQuestion()] }), []);
@@ -547,9 +575,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ replies: [pinned("r1", "Too long"), pinned("r2", "Good")] }), []));
     const border = (id: string) =>
       StyleSheet.flatten(within(screen.getByTestId(`reply-${id}`)).getByTestId("sent-reply").props.style).borderColor;
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "marker", id: "r2", k: "test-key" }) },
-    });
+    await viewerSays({ type: "marker", id: "r2" });
     expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
     expect(border("r2")).not.toBe(border("r1"));
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
@@ -565,9 +591,7 @@ describe("ArtifactScreen", () => {
     const view = aView({ thread: aThread({ kind: "upload" }), replies: [aReply({ id: "r1", kind: "comment", spot: { attachment: 0 } })] });
     view.posts = view.posts.map((p) => ({ ...p, made_by: { kind } }) as typeof p);
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(view, []));
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-    });
+    await viewerSays({ type: "marker", id: "r1" });
     expect(screen.getByTestId("reply-r1")).toBeTruthy();
     expect(!!screen.queryByLabelText("Your note")).toBe(writes);
   });
@@ -589,9 +613,7 @@ describe("ArtifactScreen", () => {
     await pageSays(true);
     (s.sync.getState() as { threads: object }).threads = { t1: aView({ posts: [first, post("p2", 2, [])] }) };
     await rerender(ui());
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "sendFile", id: 1, sha256, k: "test-key" }) },
-    });
+    await viewerSays({ type: "sendFile", id: 1, sha256 });
     await act(async () => undefined);
     expect(shareFile).toHaveBeenCalledWith("file:///old.png", "old.png", "image/png");
     expect(screen.getByRole("tab", { name: "Version 1 · p1", ...hidden }).props.accessibilityState).toEqual({ selected: true });
@@ -651,11 +673,13 @@ describe("ArtifactScreen", () => {
   });
 });
 
-function mentioned(role = "owner", older = false, features = ["share"]) {
+function mentioned(role = "owner", older = false, features = ["share"], own = false) {
   const person = { id: "p2", handle: "mai", name: "Mai Tran", server: "cz.test" };
   const item = {
     person: { ...person, id: "p3", handle: "lan", name: "Lan" },
-    by_kind: "agent",
+    by_kind: own ? "owner" : "agent",
+    remember: !own,
+    level: own ? undefined : "edit",
     by_id: "s1",
     place: "p1",
     excerpt: "Ask @lan to check.",
@@ -672,7 +696,7 @@ function mentioned(role = "owner", older = false, features = ["share"]) {
     }),
     "settings-mentions": () => {
       if (older) throw new ApiError("not_found", "Not found", 404);
-      return { level: "view" };
+      return { level: "edit" };
     },
     "mention-questions": () => {
       if (older) throw new ApiError("not_found", "Not found", 404);
@@ -689,16 +713,48 @@ it.each([true, false])("answers one mention by account: allow %s", async (allow)
   const s = mentioned();
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
+  expect(screen.getByText(/later mentions of this person, then with Can edit/)).toBeTruthy();
   await fireEvent.press(screen.getByText(allow ? "Allow" : "Don't allow"));
-  expect(s.client.call).toHaveBeenCalledWith("mention-decide", { params: { id: "t1", person: "p3" }, body: { allow } });
+  expect(s.client.call).toHaveBeenCalledWith("mention-decide", {
+    params: { id: "t1", person: "p3" },
+    body: allow ? { allow, remember: true } : { allow },
+  });
+  expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
+});
+it("says when the questions could not be read, and reads them again", async () => {
+  const s = mentioned();
+  const call = s.client.call.getMockImplementation()!;
+  let offline = true;
+  s.client.call.mockImplementation(async (name, opts) => {
+    if (offline && name === "mention-questions") throw new ApiError("offline", "Offline", 0);
+    return call(name, opts);
+  });
+  await show(<ArtifactScreen id="t1" bar={bar} />, s);
+  expect(await screen.findByText("Couldn't load mentions.")).toBeTruthy();
+  offline = false;
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
+  expect(screen.queryByText("Couldn't load mentions.")).toBeNull();
+  offline = true;
+  await act(async () => s.sync.onChange.mock.calls.forEach(([hear]) => hear()));
+  expect(screen.getByText(/Ask @lan to check/)).toBeTruthy();
+});
+it("dismisses a mention allowed on another artifact", async () => {
+  const s = mentioned();
+  await show(<ArtifactScreen id="t1" bar={bar} />, s);
+  await screen.findByText(/Ask @lan to check/);
+  await s.client.call("mention-decide", { params: { id: "t2", person: "p3" }, body: { allow: true } });
+  await act(async () =>
+    s.sync.onChange.mock.calls.forEach(([hear]) =>
+      hear({ seq: 1, kind: "sharing.changed", thread: "t2", ref: "mention-shared:p3", at: 1 }),
+    ),
+  );
   expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
 });
 it("opens the person of a mention and confirms removal", async () => {
   const s = mentioned();
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "mention", handle: "mai", k: "test-key" }) },
-  });
+  await viewerSays({ type: "mention", handle: "mai" });
   expect(await screen.findByText("Mai Tran")).toBeTruthy();
   expect(screen.getByText("Can view")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("person-remove"));
@@ -709,9 +765,7 @@ it("opens the person of a mention and confirms removal", async () => {
 it("lights a mention in a sent reply but never offers a member removal or decisions", async () => {
   const s = mentioned("edit");
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-  });
+  await viewerSays({ type: "marker", id: "r1" });
   await fireEvent.press(await screen.findByText("@mai"));
   expect(await screen.findByText("Mai Tran")).toBeTruthy();
   expect(screen.queryByTestId("person-remove")).toBeNull();
@@ -720,9 +774,7 @@ it("lights a mention in a sent reply but never offers a member removal or decisi
 it("does not light a mention with just sharing on an old server", async () => {
   const s = mentioned("owner", true);
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "mention", handle: "mai", k: "test-key" }) },
-  });
+  await viewerSays({ type: "mention", handle: "mai" });
   expect(screen.queryByText("Mai Tran")).toBeNull();
 });
 
@@ -746,9 +798,7 @@ it("lights a mention at the start of an answer inside its quotation marks", asyn
   const s = { ...setup(aView({ questions: [q], replies: [reply] }), []), client: mentioned().client };
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await within(screen.getByTestId("answered-row")).findByText("@mai")).toBeTruthy();
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-  });
+  await viewerSays({ type: "marker", id: "r1" });
   expect(within(screen.getByTestId("sent-reply")).getByText("@mai")).toBeTruthy();
 });
 
@@ -805,9 +855,7 @@ it.each([
   const s = { ...setup(aView({ replies: [aReply({ text })] }), []), client: mentioned().client };
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-  });
+  await viewerSays({ type: "marker", id: "r1" });
   expect(within(screen.getByTestId("sent-reply")).queryByText("@mai")).toBeNull();
 });
 
@@ -825,4 +873,15 @@ it("keeps code in the answer plain and lights prose in its separate note", async
   const s = { ...setup(aView({ questions: [q], replies: [reply] }), []), client: mentioned().client };
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(within(screen.getByTestId("answered-row")).getAllByText("@mai")).toHaveLength(1);
+});
+
+it("explains an owner mention and offers Invite on the artifact", async () => {
+  const s = mentioned("owner", false, ["share"], true);
+  await show(<ArtifactScreen id="t1" bar={bar} />, s);
+  await screen.findByText(/Ask @lan to check/);
+  expect(screen.queryByText("Your mention didn’t invite @lan")).toBeTruthy();
+  expect(screen.getByText(/You wrote: /)).toBeTruthy();
+  await fireEvent.press(screen.getByText("Invite"));
+  expect(s.client.call).toHaveBeenCalledWith("mention-decide", { params: { id: "t1", person: "p3" }, body: { allow: true } });
+  expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
 });

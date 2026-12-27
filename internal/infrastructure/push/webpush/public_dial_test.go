@@ -93,6 +93,24 @@ func TestUnifiedPushRefusesPrivateAddressesAtDial(t *testing.T) {
 	}
 }
 
+func TestEveryBrowsersOwnServiceIsAllowed(t *testing.T) {
+	s := defaultSender(t, Provider, nil)
+	for _, endpoint := range []string{
+		"https://fcm.googleapis.com/fcm/send/x", "https://jmt17.google.com/fcm/send/x", "https://updates.push.services.mozilla.com/wpush/v2/x",
+		"https://web.push.apple.com/x", "https://wns2-par02p.notify.windows.com/w/?token=x",
+	} {
+		if _, err := s.parseToken(subscription(t, endpoint)); err != nil {
+			t.Errorf("%s: %v", endpoint, err)
+		}
+	}
+	// Chromium names one host of google.com, so nothing beside or below it is one.
+	for _, endpoint := range []string{"https://google.com/x", "https://jmt18.google.com/x", "https://x.jmt17.google.com/x", "https://jmt17.google.com.evil.test/x"} {
+		if _, err := s.parseToken(subscription(t, endpoint)); !kernel.Is(err, kernel.KindInvalid) {
+			t.Errorf("%s: err = %v, want refused", endpoint, err)
+		}
+	}
+}
+
 func TestKnownService(t *testing.T) {
 	if !knownService("FCM.googleapis.com.", DefaultServices) || knownService("googleapis.com", DefaultServices) ||
 		knownService("push.apple.com.evil", DefaultServices) {

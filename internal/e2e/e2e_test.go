@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -109,6 +110,9 @@ func (s *system) api(method, path string, in, out any) {
 		s.t.Fatalf("%s %s: %d %s", method, path, res.StatusCode, raw)
 	}
 	if out != nil {
+		// Decode each response independently: an omitted optional field must
+		// not keep the previous response's value when a test reuses out.
+		reflect.ValueOf(out).Elem().SetZero()
 		if err := json.Unmarshal(raw, out); err != nil {
 			s.t.Fatalf("%s %s: %v", method, path, err)
 		}
@@ -117,13 +121,17 @@ func (s *system) api(method, path string, in, out any) {
 
 // cadenza runs the CLI on the agent machine and returns stdout and the exit code.
 func (s *system) cadenza(args ...string) (string, int) {
+	return s.withInput("", args...)
+}
+
+func (s *system) withInput(input string, args ...string) (string, int) {
 	s.t.Helper()
 	cwd := filepath.Join(s.dir, "work")
 	if err := os.MkdirAll(cwd, 0o700); err != nil {
 		s.t.Fatal(err)
 	}
 	var out bytes.Buffer
-	app := &cli.App{JSON: true, Stdin: strings.NewReader(""), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
+	app := &cli.App{JSON: true, Stdin: strings.NewReader(input), Stdout: &out, Stderr: s.stderr, Getenv: func(k string) string { return s.env[k] },
 		HTTP: http.DefaultClient, ConfigDir: filepath.Join(s.dir, "cfg"), Cwd: cwd, Home: filepath.Join(s.dir, "home"),
 		Version: "0.1.0", Hostname: "vm-03", Sleep: s.ownerApproves}
 	code := app.Run(args)

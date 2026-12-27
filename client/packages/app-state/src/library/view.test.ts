@@ -263,6 +263,16 @@ describe("under Needs you", () => {
     return t;
   }
 
+  it("clears the mention prompt on a Done row", async () => {
+    const t = setup(run(1, "a", { needs_you: true, review_mentions: true }));
+    t.store.setFilters({ ...NO_FILTERS, need: true });
+    await vi.runAllTimersAsync();
+    t.server.put("a1", { needs_you: false, review_mentions: undefined });
+    await t.store.reload();
+    expect(t.store.getState().view.done).toEqual(["a1"]);
+    expect(t.store.getState().items[0]?.review_mentions).toBeUndefined();
+  });
+
   it("keeps an answered row in its place as Done until the order is made new", async () => {
     const t = await asks();
     t.server.put("a2", { needs_you: false, open_questions: 0 });
@@ -611,5 +621,76 @@ describe("a new order with rows below the first page", () => {
     await pass(10);
     expect(store.getState().starred.map((i) => i.id)).toEqual(["s1", "s2"]);
     expect(store.getState().view.needing.map((i) => i.id)).toEqual(["n1"]);
+  });
+});
+
+describe("the next page while the list is brought up to date", () => {
+  /** Holds back requests for a next page: each waits for its own go. */
+  function holdPages(t: ReturnType<typeof setup>) {
+    const waits: (() => void)[] = [];
+    const call = t.server.client.call as (name: string, o?: { query?: LibraryQuery }) => Promise<unknown>;
+    t.server.client.call = (async (name: string, o?: { query?: LibraryQuery }) => {
+      const answer = await call(name, o);
+      if (o?.query?.cursor) await new Promise<void>((go) => waits.push(go));
+      return answer;
+    }) as typeof t.server.client.call;
+    return waits;
+  }
+  const flat = (rows: LibraryItem[]) => {
+    const t = setup(rows, { pageSize: 5 });
+    t.store.setGroupBy("none");
+    return t;
+  };
+
+  it("comes under the rows also when something new arrived meanwhile", async () => {
+    const t = flat(run(12, "a", {}, NOW - 4 * DAY));
+    await t.store.reload();
+    const waits = holdPages(t);
+    const more = t.store.loadMore();
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    t.server.put("new", { updated_at: NOW });
+    const quiet = t.store.reload();
+    await vi.waitFor(() => expect(waits).toHaveLength(2));
+    waits[1]?.(); // the reload's own second page
+    await quiet;
+    expect(t.waiting()).toEqual(["new"]);
+    waits[0]?.();
+    await more;
+    expect(t.shown()).toEqual(run(10, "a").map((i) => i.id));
+    expect(t.store.getState().loadingMore).toBe(false);
+  });
+
+  it("doesn't bring back what you deleted meanwhile", async () => {
+    const t = flat(run(12, "a", {}, NOW - 4 * DAY));
+    await t.store.reload();
+    const waits = holdPages(t);
+    const more = t.store.loadMore();
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    t.server.drop("a7");
+    t.store.removed("a7");
+    waits[0]?.();
+    await vi.waitFor(() => expect(waits).toHaveLength(2));
+    waits[1]?.();
+    await more;
+    expect(t.shown()).toEqual([1, 2, 3, 4, 5, 6, 8, 9, 10, 11].map((n) => `a${n}`));
+  });
+});
+
+describe("how much is unread in a computer", () => {
+  it("is said for all of it or not at all", async () => {
+    const old = (n: number) => run(2, `o${n}x`, { session_id: `old${n}`, unread: true }, NOW - (4 + n) * DAY);
+    const t = setup([...run(3, "a", { unread: true }), ...old(1), ...old(2)], { pageSize: 5 });
+    await t.store.reload();
+    const said = () => ({ all: t.sections()[0]?.waits, older: t.older()?.waits.unread });
+    expect(said()).toEqual({ all: { total: 7, unread: 0, needsYou: 0 }, older: 0 });
+    await t.store.loadMore();
+    expect(said()).toEqual({ all: { total: 7, unread: 7, needsYou: 0 }, older: 4 });
+  });
+
+  it("is said before the last page where its sessions' counts cover it", async () => {
+    const t = setup(run(12, "a", { unread: true }), { pageSize: 5 });
+    await t.store.reload();
+    expect(t.store.getState().next).toBeTruthy();
+    expect(t.sections()[0]?.waits).toEqual({ total: 12, unread: 12, needsYou: 0 });
   });
 });

@@ -19,6 +19,7 @@ export const PICTURES = {
   smaller: "Smaller",
   fit: "Fit",
   wholePicture: "Whole picture",
+  keyboardComment: "With the keyboard, your comment is about the whole picture. Use a pointer to choose a spot.",
   tapSpot: "Point at the spot",
   cancel: "Cancel",
   picture: "Picture",

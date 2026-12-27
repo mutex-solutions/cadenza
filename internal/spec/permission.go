@@ -121,6 +121,8 @@ type ArtifactAccess struct {
 	// Readers is how many agent sessions can read it while it is published:
 	// those that have not ended and were used in the last 30 days.
 	Readers int `json:"readers"`
+	// AllAgents includes agents that have not started a session yet.
+	AllAgents bool `json:"all_agents,omitempty"`
 	// Maker is the agent session that made an agent's artifact: it can edit
 	// without asking. No other session takes its place. Absent on your own
 	// work.
@@ -292,6 +294,10 @@ type ArtifactContent struct {
 	// CanEdit: this session may add versions: it made the artifact, or the
 	// owner allowed it.
 	CanEdit bool `json:"can_edit"`
+	// CanSaveNote is set on a note somebody else shared: whether this session
+	// may save its text (shared-note-save). It never adds versions to one with
+	// a post, so CanEdit stays false.
+	CanSaveNote *bool `json:"can_save_note,omitempty"`
 	// Decisions are what the owner answered and commented on this artifact,
 	// once the agent it was for picked it up: history for a session that can
 	// edit, not a task, and without the files.

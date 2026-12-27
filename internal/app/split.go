@@ -59,7 +59,7 @@ var tokenHeaders = "Content-Type, Authorization, Last-Event-ID, " + spec.HeaderR
 
 // exposed are the response headers a web app on another origin may read.
 var exposed = strings.Join([]string{spec.HeaderRequestID, spec.HeaderServerVersion, spec.HeaderMinCLIVersion,
-	spec.HeaderMinAppVersion, "Retry-After"}, ", ")
+	spec.HeaderMinAppVersion, "Retry-After", spec.HeaderAfter}, ", ")
 
 // serveTokenCORS answers another web app: a preflight is allowed for token
 // headers (it carries no credentials of its own), and a request is readable

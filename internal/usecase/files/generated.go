@@ -2,6 +2,7 @@ package files
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -15,7 +16,7 @@ import (
 // their transaction commits, Open cannot see the file's record.
 func (s *Service) ReadConfirmed(ctx context.Context, ref media.FileRef, limit int64) ([]byte, error) {
 	if ref.Size > limit {
-		return nil, kernel.Invalid("drawing file too large")
+		return nil, kernel.Invalid("%s %s", cmp.Or(ref.Name, "the drawing"), media.Over(ref.Size, limit))
 	}
 	r, err := s.blobs.ReadBlob(ctx, ref.SHA256)
 	if err != nil {

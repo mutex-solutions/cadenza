@@ -368,6 +368,17 @@ describe("PostWebView", () => {
       return { p, ...view };
     }
 
+    it.each(["renderProcessGone", "contentProcessDidTerminate"])("replaces the viewer after %s without losing the page", async (event) => {
+      await shown();
+      await send({ type: "height", px: 1234 });
+      const old = screen.getByTestId("webview");
+      await fireEvent(old, event, { nativeEvent: {} });
+      expect(screen.getByTestId("webview") === old).toBe(false);
+      expect(screen.getByTestId("post-view")).toHaveStyle({ height: 1234 });
+      await send({ type: "ready" });
+      expect(drawnWith()[1]).toBe(jsCall("render", PAGED, { p1: { page: "plan" } }));
+    });
+
     it("only changes the pins when a comment comes in, so the reader stays where they are", async () => {
       const { p, rerender } = await shown();
       const two = { p1: [...MARKERS.p1!, { id: "r2", spot: { attachment: 0 }, label: "2" }] };

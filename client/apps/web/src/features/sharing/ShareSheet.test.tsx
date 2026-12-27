@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { shareDestPref, shareTabPref, syncNewCopiesPref } from "../../app/prefs.ts";
@@ -25,8 +25,11 @@ function open(routes: Routes = {}, { copies = [] as SentCopy[], features = ["sev
     ...routes,
   });
   const onClose = vi.fn();
-  renderWith(<ShareDialog id="t_1" title="Plan" link="http://c.test/a/t_1" version={4} latest={4} onClose={onClose} />, made.services);
-  return { ...made, list };
+  const { unmount } = renderWith(
+    <ShareDialog id="t_1" title="Plan" link="http://c.test/a/t_1" version={4} latest={4} onClose={onClose} />,
+    made.services,
+  );
+  return { ...made, list, unmount };
 }
 
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
@@ -43,7 +46,46 @@ afterEach(() => {
 });
 
 describe("the Share sheet", () => {
-  it("has Send a copy and Publish, no tab Share, and opens on the one used last", async () => {
+  it.each(["local", "public"])("takes the first copies from sharing unless the %s server can limit sends", async (mode) => {
+    const { f } = open(
+      {
+        "GET /api/v1/artifacts/t_1/sharing": () => ({ body: { role: "owner", owner: mai, links: [], copies: [sent()], people: [] } }),
+      },
+      { mode, features: ["several-links", "give", "share"] },
+    );
+    await publishTab();
+    expect(f.of("GET", "/api/v1/artifacts/t_1/copies")).toHaveLength(mode === "local" ? 0 : 1);
+    if (mode === "local") expect(screen.getByRole("button", { name: /^Public pages/ })).toBeTruthy();
+  });
+
+  it("never opens on Publish by itself, also after you published last", async () => {
+    const chosen = async () => (await screen.findByRole("radio", { checked: true })).textContent;
+    const publishes = () => screen.queryByRole("button", { name: "Publish and copy link" });
+    for (const [mode, first] of [
+      ["public", "Share"],
+      ["local", "Send a copy"],
+    ] as const) {
+      shareTabPref.set("");
+      const page = open({}, { mode, features: ["several-links", "give", "share"] });
+      expect(await chosen()).toBe(first);
+      await publishTab();
+      expect(await screen.findByRole("button", { name: "Publish and copy link" })).toBeTruthy();
+      page.unmount();
+      open({}, { mode, features: ["several-links", "give", "share"] });
+      expect(await chosen()).toBe(first);
+      expect(publishes()).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("forgets that an older page kept Publish", async () => {
+    localStorage.setItem("cadenza.share.tab", "publish");
+    vi.resetModules();
+    const prefs = await import("../../app/prefs.ts");
+    expect(prefs.shareTabPref.get()).toBe("");
+  });
+
+  it("has Send a copy and Publish, no tab Share", async () => {
     open();
     expect((await screen.findAllByRole("radio")).map((r) => r.textContent)).toEqual(["Send a copy", "Publish"]);
     expect(screen.getByRole("dialog", { name: "Plan" })).toBeTruthy();
@@ -53,7 +95,6 @@ describe("the Share sheet", () => {
     expect(screen.getByText(/^Anyone with the link can view version 4 without signing in\./)).toBeTruthy();
     // A private link has no place where things are made public.
     expect(screen.queryByText("Link for people with access")).toBeNull();
-    expect(shareTabPref.get()).toBe("publish");
   });
 
   it("is today's dialog with the new words on an older server", async () => {

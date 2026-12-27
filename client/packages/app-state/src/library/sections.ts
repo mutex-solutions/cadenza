@@ -174,10 +174,12 @@ function machineSection(key: string, items: LibraryItem[], o: SectionOptions): S
   if (!o.boxes || !o.view) return sec;
   const old = all.filter((b) => b.old);
   // Its sessions say how much is unread, its own count what needs you, also further down than the pages go.
-  const unread = addWaits(all.flatMap((b) => b.waits ?? [])).unread;
-  sec.waits = { ...groupWaits(o.view, key, "client"), unread };
+  const counted = addWaits(all.flatMap((b) => b.waits ?? []));
+  sec.waits = groupWaits(o.view, key, "client", counted);
   sec.blocks = all.filter((b) => !b.old);
   if (old.length) sec.older = olderSessions(key, old, o.view, o);
+  // More old sessions can follow: what is unread in those here is not what the line stands for.
+  if (sec.older && counted.total < sec.waits.total) sec.older.waits.unread = 0;
   return sec;
 }
 

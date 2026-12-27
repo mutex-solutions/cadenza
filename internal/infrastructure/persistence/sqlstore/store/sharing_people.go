@@ -151,8 +151,24 @@ func (r *repo) ShareInviteByHash(ctx context.Context, hash string) (*sharingdoma
 	if err := notFound(err, "invite"); err != nil {
 		return nil, err
 	}
+	return shareInvite(&i), nil
+}
+
+func shareInvite(i *db.ShareInvite) *sharingdomain.Invite {
 	return &sharingdomain.Invite{ID: i.ID, Sender: kernel.OwnerID(i.SenderID), Email: i.Email, CopyID: i.CopyID, TokenHash: i.TokenHash,
-		CreatedAt: tm(i.CreatedAt), ExpiresAt: tm(i.ExpiresAt), ClaimedAt: nullTime(i.ClaimedAt), EmailOnly: i.EmailOnly != 0}, nil
+		CreatedAt: tm(i.CreatedAt), ExpiresAt: tm(i.ExpiresAt), ClaimedAt: nullTime(i.ClaimedAt), EmailOnly: i.EmailOnly != 0}
+}
+
+func (r *repo) ListOpenShareInvitesTo(ctx context.Context, email string, now time.Time) ([]*sharingdomain.Invite, error) {
+	rows, err := r.q.ListOpenShareInvitesTo(ctx, db.ListOpenShareInvitesToParams{Email: email, Now: ms(now)})
+	if err != nil {
+		return nil, wrap(err, "list invites to an address")
+	}
+	out := make([]*sharingdomain.Invite, len(rows))
+	for i := range rows {
+		out[i] = shareInvite(&rows[i])
+	}
+	return out, nil
 }
 
 func (r *repo) UpdateShareInvite(ctx context.Context, i *sharingdomain.Invite) error {

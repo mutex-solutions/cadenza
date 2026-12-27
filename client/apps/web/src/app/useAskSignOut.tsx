@@ -8,21 +8,24 @@ import { unsentNotes } from "./keptNotes.ts";
 import { words } from "./unsentStore.ts";
 import { HOME } from "./unsentWords.ts";
 
+type Doing = Parameters<typeof leavingWords.lost>[1];
+
 /** What leaving one source deletes here, in words, or leaving this server, which deletes what waits for all of them. @internal */
-export function lostHere(doing: "Signing out" | "Removing it", source?: string): string {
+export function lostHere(doing: Doing, source?: string): string {
   const drafts = unsavedDrafts();
   const sources = source ? [source] : [...new Set([HOME, ...words.sources(), ...writtenFor(), ...drafts.sources()])];
   // Text of a canvas that saves itself counts like the text of a draft.
   const canvases = sources.reduce((n, s) => n + drafts.count(s) + unsentNotes(s).length, 0);
   const answers = sources.flatMap((s) => allAnswers(s).map(([key, w]) => [`${s}/${key}`, w] as const));
-  return leavingWords.lost(countWaiting(answers, canvases), doing, "browser");
+  const drawings = sources.reduce((n, s) => n + words.all(s, "drawing").length, 0);
+  return leavingWords.lost({ ...countWaiting(answers, canvases), drawings }, doing, "browser");
 }
 
 /**
  * What a question says will be lost. look counts it as the question opens; check counts again before anything is deleted,
  * and when another tab changed it, shows that and throws, so that the question (Confirm) stays.
  */
-export function useLost(doing: "Signing out" | "Removing it", source?: string) {
+export function useLost(doing: Doing, source?: string) {
   const [lost, setLost] = useState("");
   const look = () => {
     const now = lostHere(doing, source);

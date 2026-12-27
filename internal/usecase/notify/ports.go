@@ -25,8 +25,10 @@ type Message struct {
 	Titled bool `json:"-"`
 	// shared: the artifact is somebody else's, so each send first asks again
 	// whether it still opens.
-	shared  bool
-	writing bool // a note save has its own cooldown, but still pushes as shared
+	shared   bool
+	attempt  int
+	question string // never part of the push payload
+	activity string // storage-only kind for comment and note cooldowns
 }
 
 // ErrDeliveryUnknown means the provider accepted the request but lost the

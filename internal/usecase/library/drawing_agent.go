@@ -29,6 +29,9 @@ func (s *Service) agentScene(ctx context.Context, p *Post) error {
 	if err = scene.Check(nil); err != nil {
 		return err
 	}
+	if err = scene.CheckSavable(len(b)); err != nil {
+		return err
+	}
 	p.Summary, p.SummaryHTML = scene.Words(), ""
 	return nil
 }
@@ -42,6 +45,35 @@ func drawingVersion(t *Thread, pl *postPlan) error {
 	}
 	pl.post.Title = t.Title
 	return nil
+}
+
+// DescribeDrawing lists the shapes of the version an agent opened, with the
+// ids Draw takes; it is "" for anything but a drawing. ReadArtifact decided
+// that the agent may read c, and so the scene that is part of it.
+func (s *Service) DescribeDrawing(ctx context.Context, c ArtifactContent) (string, error) {
+	if c.Artifact.Kind != librarydomain.KindDrawing {
+		return "", nil
+	}
+	for _, p := range c.Posts {
+		if p.Seq != c.Version {
+			continue
+		}
+		for _, a := range p.Attachments {
+			if a.File == nil || !drawing.IsScene(*a.File) {
+				continue
+			}
+			b, err := s.files.ReadConfirmed(ctx, *a.File, drawing.MaxScene)
+			if err != nil {
+				return "", err
+			}
+			scene, err := drawing.Read(b)
+			if err != nil {
+				return "", err
+			}
+			return scene.Describe(c.Version, a.File.Drawing), nil
+		}
+	}
+	return "", nil
 }
 
 // DrawInput changes individual shapes in the named version.
@@ -87,6 +119,9 @@ func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (N
 	if err = scene.Check(hashesIn); err != nil {
 		return out, err
 	}
+	if err = scene.CheckSavable(len(b)); err != nil {
+		return out, err
+	}
 	f.SHA256, f.Size, f.Drawing = fmt.Sprintf("%x", sha256.Sum256(b)), int64(len(b)), nil
 	if len(inside) > 0 {
 		f.Drawing = &media.DrawingPictures{Inside: inside, Shapes: scene.Count()}
@@ -119,12 +154,14 @@ func (s *Service) Draw(ctx context.Context, a Actor, id string, in DrawInput) (N
 func (s *Service) editableDrawing(ctx context.Context, a Actor, id string, in DrawInput) (*Post, string, error) {
 	var prev *Post
 	var title string
+	found := false
 	err := s.checked(ctx, a, id, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, _ *recorder) error {
 			to, err := s.place(ctx, r, a, target{id: id, gate: g})
 			if err != nil {
 				return err
 			}
+			found = true
 			if to.t.Kind != librarydomain.KindDrawing {
 				return kernel.NotFound("drawing not found")
 			}
@@ -136,6 +173,12 @@ func (s *Service) editableDrawing(ctx context.Context, a Actor, id string, in Dr
 			return err
 		})
 	})
+	if !found && kernel.Is(err, kernel.KindNotFound) {
+		// The same words for every id, so drawing never tells whether it
+		// exists. Asking to edit gives the reason to whoever may know it.
+		err = kernel.NotFound("artifact %s not found", id).
+			WithFix("run `cadenza open %s --edit --reason \"…\"` to ask, or to read why you can't change it", id)
+	}
 	if err != nil {
 		return nil, "", err
 	}

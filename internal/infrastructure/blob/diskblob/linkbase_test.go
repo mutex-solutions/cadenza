@@ -55,3 +55,15 @@ func TestLinksFollowTheRequestsAddress(t *testing.T) {
 		t.Fatalf("GET = %d %q", resp.StatusCode, b)
 	}
 }
+
+func TestFileLinksFollowTheAddressSetForThemAlone(t *testing.T) {
+	e := newEnv(t, 0)
+	lan := "http://192.168.100.102:18580"
+	get, err := e.store.PresignGet(linkbase.WithFiles(context.Background(), lan), shaHex([]byte("x")), media.TypePNG, "a.png", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(get.URL, lan+PathPrefix) {
+		t.Errorf("link = %s, want it at %s", get.URL, lan)
+	}
+}

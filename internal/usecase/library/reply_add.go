@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -39,9 +40,12 @@ func (out *ReplyOutput) sentBefore(ctx context.Context, r Repo, x Reach, threadI
 		return false, err
 	}
 	out.ReplyID, out.to = sent.Replies[0].ReplyID, sent.Replies[0].SessionID
-	_, err = r.GetReply(ctx, x.owner, out.ReplyID)
+	rep, err := r.GetReply(ctx, x.owner, out.ReplyID)
 	if out.TakenBack = kernel.Is(err, kernel.KindNotFound); out.TakenBack {
 		return true, nil
+	}
+	if err == nil && x.Owned() {
+		out.Mentions = mention.Handles(rep.Text)
 	}
 	return true, err
 }
@@ -95,9 +99,10 @@ func (s *Service) AddReplyAs(ctx context.Context, x Reach, in ReplyInput) (Reply
 		rep := &Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: t.ID, PostID: p.ID, SessionID: to,
 			Kind: in.Kind, Text: in.Text, Verdict: in.Verdict, Spot: in.Spot, Files: in.Files, Extra: in.Extra, Artifacts: attached,
 			SendID: in.SendID, CreatedAt: now, Author: w.by.author()}
-		if err := s.saveReply(ctx, r, rec, w, rep, nil); err != nil {
+		if err := s.saveReply(ctx, rec, w, rep, nil, 0); err != nil {
 			return err
 		}
+		out.Mentions = rep.mentions
 		out.ReplyID, out.to = rep.ID, to
 		if err := w.wrote(ctx, r, now); err != nil {
 			return err

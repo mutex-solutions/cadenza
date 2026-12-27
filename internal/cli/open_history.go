@@ -23,7 +23,7 @@ func (out *artifactRead) read(body io.Reader) bool {
 	}
 	var result artifactRead
 	fields := map[string]any{
-		"artifact": &result.Artifact, "version": &result.Version, "can_edit": &result.canEdit,
+		"artifact": &result.Artifact, "version": &result.Version, "can_edit": &result.canEdit, "can_save_note": &result.CanSaveNote,
 		"decisions": &result.Decisions, "decisions_before": &result.DecisionsBefore,
 	}
 	for dec.More() {

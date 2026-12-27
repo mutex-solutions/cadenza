@@ -17,6 +17,9 @@ const EmailLinkPath = "/signin/email"
 
 // NormalizeEmail returns a lowercased address, or an Invalid error.
 func NormalizeEmail(email string) (string, error) {
+	if err := kernel.CheckMailAddress(email); err != nil {
+		return "", err
+	}
 	a, err := mail.ParseAddress(strings.TrimSpace(email))
 	if err != nil || a.Name != "" || len(a.Address) > 254 {
 		return "", kernel.Invalid("enter an email like you@example.com")

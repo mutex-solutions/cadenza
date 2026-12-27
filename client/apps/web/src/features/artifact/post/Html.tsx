@@ -74,6 +74,8 @@ function clean(el: Element): void {
     if (src && src.startsWith("cadenza-file:")) {
       child.removeAttribute("src");
       child.setAttribute("data-file", src);
+      // It is drawn as a block: the end of its own line would add an empty one.
+      if (child.nextSibling?.nodeName === "BR") child.nextSibling.remove();
     }
     if (tag === "input") {
       if (child.getAttribute("type") !== "checkbox") child.remove();

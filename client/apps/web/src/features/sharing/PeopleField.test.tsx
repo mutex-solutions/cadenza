@@ -34,6 +34,7 @@ it("doesn't take the Enter that ends a word in an input method", () => {
   const { field, type, names } = show();
   type("mai");
   fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+  fireEvent.keyDown(field, { key: "Enter", keyCode: 229 });
   expect(names()).toEqual([]);
 });
 

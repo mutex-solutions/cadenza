@@ -7,6 +7,7 @@ import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { ShareDialog } from "../../sharing/index.ts";
+import Mentions from "../mentions/Mentions.tsx";
 import { artifactPath } from "../paths.ts";
 import { useArtifactAccess } from "../useArtifactAccess.ts";
 import { WhoCanReadDialog } from "../WhoCanReadDialog.tsx";
@@ -85,8 +86,11 @@ function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
   const [copies, setCopies] = useState<SentCopy[]>([]);
   const [open, setOpen] = useState(false);
   const [showPeople, setShowPeople] = useState(false);
-  const [people, setPeople] = useState(1);
-  useEffect(() => watchCount({ client, id: artifactId, onChange }, setPeople), [client, artifactId, onChange]);
+  const [{ people, invited }, setPeople] = useState({ people: 1, invited: 0 });
+  useEffect(
+    () => watchCount({ client, id: artifactId, onChange }, (people, invited) => setPeople({ people, invited })),
+    [client, artifactId, onChange],
+  );
   const [ask] = useState(newestOnly);
   const load = useCallback(() => {
     const newest = ask();
@@ -119,13 +123,14 @@ function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
         <span>{people > 1 && readers === S.library.onlyYou ? `${S.member.agents} ${readers}` : (readers ?? "…")}</span>
         <Icon name="chev" size={16} />
       </button>
-      {people > 1 && (
+      {(people > 1 || invited > 0) && (
         <button type="button" className="cz-note-access" onClick={() => setShowPeople(true)}>
           <Icon name="people" size={16} />
-          <span>{S.member.count(people)}</span>
+          <span>{S.member.others(people, invited)}</span>
           <Icon name="chev" size={16} />
         </button>
       )}
+      <Mentions key={artifactId} id={artifactId} names={access.names} hasRoster refresh={load} />
       {showPeople && (
         <ShareDialog
           id={artifactId}

@@ -265,6 +265,12 @@ func (r *repo) HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string
 	return err
 }
 
+// HoldPublished is HoldArtifact, and whether agents may still see it.
+func (r *repo) HoldPublished(ctx context.Context, owner kernel.OwnerID, id string) (bool, error) {
+	t, err := r.GetThreadForUpdate(ctx, owner, id)
+	return err == nil && !t.Unpublished, err
+}
+
 func (r *repo) ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error) {
 	rows, err := r.q.ListSentTo(ctx, db.ListSentToParams{OwnerID: string(owner), RecipientID: string(recipient)})
 	return toSents(rows), wrap(err, "list copies sent to a person")

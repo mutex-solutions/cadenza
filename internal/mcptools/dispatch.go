@@ -17,6 +17,7 @@ import (
 type tools struct {
 	server *mcp.Server
 	caller func(context.Context) Backend
+	inputs inputSchemas
 }
 
 func add[In any](s tools, name, description string, fn func(context.Context, Backend, In) (any, error)) {
@@ -26,20 +27,26 @@ func add[In any](s tools, name, description string, fn func(context.Context, Bac
 }
 
 func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, In) *mcp.CallToolResult) {
-	// A file read from a post may describe a drawing, but the upload and
+	// A file read from a post may describe a drawing or filled block, but the upload and
 	// post tools only accept plain files (media.FileRef.Validate).
-	if tool.Name == "post" || tool.Name == uploadTool {
-		schema, err := jsonschema.For[In](nil)
-		if err != nil {
-			panic(err)
-		}
-		field := "file_refs"
-		if tool.Name == uploadTool {
-			field = "files"
-		}
-		delete(schema.Properties[field].Items.Properties, "drawing")
-		tool.InputSchema = schema
+	schema, err := jsonschema.For[In](nil)
+	if err != nil {
+		panic(err)
 	}
+	switch tool.Name {
+	case "post":
+		delete(schema.Properties["file_refs"].Items.Properties, "drawing")
+		delete(schema.Properties["file_refs"].Items.Properties, "block")
+	case uploadTool:
+		delete(schema.Properties["files"].Items.Properties, "drawing")
+		delete(schema.Properties["files"].Items.Properties, "block")
+	case "withdraw":
+		ids := schema.Properties["ids"]
+		ids.Type, ids.Types = "array", nil
+		ids.MinItems, ids.MaxItems = new(1), new(200)
+	}
+	tool.InputSchema = schema
+	s.inputs[tool.Name] = schema
 	operation := "usecase." + tool.Name
 	mcp.AddTool(s.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (result *mcp.CallToolResult, _ any, _ error) {
 		defer recoverTool(tool.Name, &result)

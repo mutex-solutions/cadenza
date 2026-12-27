@@ -86,3 +86,32 @@ func TestSlotsEscapeValues(t *testing.T) {
 		t.Fatal("data that isn't a view drew something")
 	}
 }
+
+func TestCustomBlockFieldsWithoutScript(t *testing.T) {
+	view := json.RawMessage(`{"slots":[{"name":"one","label":"Totals","block":"webpage","value":{"file":{
+        "sha256":"abc","name":"private.html","block":{"name":"weekly","version":1,
+        "data":{"week":"Monday","items":[{"name":"<Tea>","value":2.50}]}}}}}]}`)
+	got := string(slotsHTML(view, "/p/s"))
+	if !strings.Contains(got, "items: &lt;Tea&gt; 2.50\nweek: Monday") || strings.Contains(got, "private.html") {
+		t.Fatalf("custom fields: %s", got)
+	}
+}
+
+func TestPageNamesPartsNotKeys(t *testing.T) {
+	raw := `{"template":"weekly","slots":[` +
+		`{"name":"added_1","block":"webpage","label":"","value":{"file":{"name":"n.html","type":"text/html","block":{"name":"weekly-numbers","data":{"title":"Seven"}}}}},` +
+		`{"name":"added_2","block":"metrics","label":"","value":[]},` +
+		`{"name":"value","block":"table","label":"","value":{}},` +
+		`{"name":"block","block":"webpage","label":"","value":{"file":{"name":"n.html","type":"text/html","block":{"name":"<b>x"}}}}]}`
+	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+	for _, want := range []string{"<h2>Weekly numbers</h2>", "<h2>Key numbers</h2>", "<h2>Table</h2>", "<h2>&lt;b&gt;x</h2>"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+	for _, key := range []string{">added_", ">value<", ">block<"} {
+		if strings.Contains(got, key) {
+			t.Errorf("shows the key %s: %s", key, got)
+		}
+	}
+}

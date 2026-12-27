@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Run timings and sizes. Each owner's events are handled in that owner's
@@ -54,6 +55,7 @@ type dispatcher struct {
 	queues   map[kernel.OwnerID]chan eventlogdomain.Event
 	// missed is what each owner's full queue had no room for (behind.go).
 	missed map[kernel.OwnerID]missed
+	rewind int64 // first delayed post not handled before shutdown
 }
 
 // follow routes live events from sub, and when sub lags resubscribes and
@@ -162,21 +164,41 @@ func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan even
 	defer d.wg.Done()
 	idle := time.NewTimer(idleAfter)
 	defer idle.Stop()
+	// Do not sleep in front of a question. Leave recent posts unclaimed
+	// until their grace ends, then describe them against current state.
+	var pending []eventlogdomain.Event
+	var due <-chan time.Time
+	defer func() {
+		if len(pending) != 0 {
+			d.rememberPost(pending[0].Seq)
+		}
+	}()
 	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 			return
+		case <-due:
+			d.handle(ctx, pending[0])
+			pending = pending[1:]
+			due = nil
 		case e := <-q:
-			d.handle(ctx, e)
+			if e.Kind == eventlogdomain.EventPostAdded && len(pending) < ownerQueue && d.s.clock.Now().Sub(e.At) < library.PostGrace {
+				pending = append(pending, e)
+			} else {
+				d.handle(ctx, e)
+			}
 			if len(q) == 0 {
 				d.catchUpOwner(ctx, owner)
 			}
 			idle.Reset(idleAfter)
 		case <-idle.C:
-			if d.stopIdle(owner, q) {
+			if len(pending) == 0 && d.stopIdle(owner, q) {
 				return
 			}
 			idle.Reset(idleAfter)
+		}
+		if due == nil && len(pending) > 0 {
+			due = time.After(library.PostGrace - d.s.clock.Now().Sub(pending[0].At))
 		}
 	}
 }

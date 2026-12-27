@@ -209,6 +209,7 @@ export interface ArtifactAccess {
   hidden: boolean;
   grants: Grant[];
   readers: number;
+  all_agents?: boolean;
   maker?: AgentRef;
   editors: Editor[];
 }
@@ -224,6 +225,7 @@ export interface ArtifactContent {
   version: number;
   posts: PostView[];
   can_edit: boolean;
+  can_save_note?: boolean;
   decisions?: Decision[];
   decisions_before?: string;
 }
@@ -346,6 +348,79 @@ export interface Author extends Person {
   you?: boolean;
 }
 
+export interface BlockFillInput {
+  data: unknown;
+}
+
+export interface BlockUse {
+  name: string;
+  version: number;
+  data?: unknown;
+  pictures?: DrawingImage[];
+}
+
+export interface CatalogCheck {
+  entry: CatalogEntry;
+  problems?: string[];
+  warnings?: string[];
+  definition?: unknown;
+}
+
+export interface CatalogEntry {
+  kind: string;
+  name: string;
+  version: number;
+  group: string;
+  source: string;
+  use_for: string;
+  waiting_version?: number;
+  missing?: string;
+  html?: string;
+}
+
+export interface CatalogItem {
+  entry: CatalogEntry;
+  definition: unknown;
+  versions: CatalogVersion[];
+  used_in: CatalogThread[];
+}
+
+export interface CatalogItemQuery {
+  version?: number;
+}
+
+export interface CatalogList {
+  recent: CatalogEntry[];
+  items: CatalogEntry[];
+}
+
+export interface CatalogPasteInput {
+  text: string;
+  name?: string;
+}
+
+export interface CatalogQuery {
+  q?: string;
+  kind?: string;
+  group?: string;
+}
+
+export interface CatalogThread {
+  id: string;
+  title: string;
+}
+
+export interface CatalogUseInput {
+  version: number;
+}
+
+export interface CatalogVersion {
+  version: number;
+  source: string;
+  created_at: string;
+  definition?: unknown;
+}
+
 export interface CeremonyInput {
   ceremony_id: string;
   response: unknown;
@@ -360,6 +435,11 @@ export interface Check {
   configured: boolean;
   ok: boolean;
   detail?: string;
+}
+
+export interface ClosedPage {
+  id: string;
+  host?: string;
 }
 
 export interface ConnectionApproved {
@@ -830,6 +910,7 @@ export interface FileQuery {
 }
 
 export interface FileRef {
+  block?: BlockUse;
   drawing?: DrawingPictures;
   sha256: string;
   size: number;
@@ -1075,6 +1156,7 @@ export interface LibraryItem extends ThreadSummary, LibraryRowExtras {
   author: string;
   starred?: boolean;
   needs_you?: boolean;
+  review_mentions?: boolean;
   shared_url?: string;
   role?: string;
   from?: LibrarySharedBy;
@@ -1111,6 +1193,7 @@ export interface LibraryRowAccess {
   machine?: string;
   grants: number;
   first_grant?: string;
+  title_only?: boolean;
 }
 
 export interface LibraryRowExtras {
@@ -1129,6 +1212,7 @@ export interface LibraryRowExtras {
   archived_by?: ArchivedBy;
   asked_by?: string;
   shared_with?: number;
+  invited?: number;
 }
 
 export interface LibraryRowFiles {
@@ -1209,6 +1293,8 @@ export interface MakeTemplateInput {
 }
 
 export interface MakeTemplateOutput {
+  kind?: string;
+  waits: boolean;
   name: string;
   version: number;
   created: boolean;
@@ -1231,6 +1317,13 @@ export interface MemberAgentsInput {
 
 export interface MentionDecision {
   allow: boolean;
+  remember?: boolean;
+}
+
+export interface MentionPermission {
+  id: string;
+  handle: string;
+  name?: string;
 }
 
 export interface MentionQuestion {
@@ -1239,6 +1332,8 @@ export interface MentionQuestion {
   by_id: string;
   place: string;
   excerpt: string;
+  remember?: boolean;
+  level?: string;
 }
 
 export interface MentionQuestions {
@@ -1252,6 +1347,12 @@ export interface MentionResult {
 
 export interface MentionSettings {
   level: string;
+  allowed?: MentionPermission[];
+}
+
+export interface MentionSettingsInput {
+  level?: string;
+  forget?: string;
 }
 
 export interface Mute {
@@ -1370,6 +1471,38 @@ export interface OpenRequestOutput {
 
 export interface OriginalsQuery {
   originals?: boolean;
+}
+
+export interface PageAdd {
+  at: number;
+  block: string;
+  data: unknown;
+}
+
+export interface PageNewInput {
+  template: string;
+  data: unknown;
+  title?: string;
+  retry_id?: string;
+  rule?: string;
+  machine_id?: string;
+  hidden?: boolean;
+}
+
+export interface PagePreview {
+  view: unknown;
+  html?: Record<string, string>;
+}
+
+export interface PagePreviewInput {
+  template: string;
+  data: unknown;
+}
+
+export interface PageSaveInput {
+  base_version: number;
+  data?: unknown;
+  add?: PageAdd;
 }
 
 export interface PageTellInput {
@@ -1542,6 +1675,7 @@ export interface PostAnswer {
   status: string;
   answer?: Response;
   history?: boolean;
+  picked_up?: boolean;
 }
 
 export interface PostAnswers {
@@ -1579,6 +1713,14 @@ export interface PostView {
   base_version?: number;
   restored_from?: number;
   author?: Author;
+}
+
+export interface PublishAgainInput {
+  open?: string[];
+}
+
+export interface PublishAgainOutput {
+  pages_off?: number;
 }
 
 export interface PublishDecisionInput {
@@ -1761,6 +1903,7 @@ export interface ReplyMention {
 }
 
 export interface ReplyOutput {
+  mentions?: MentionResult[];
   reply: string;
   to?: AgentRef;
   taken_back?: boolean;
@@ -2110,6 +2253,7 @@ export interface ShareHost {
 }
 
 export interface ShareHostCan {
+  templates?: boolean;
   drawings?: boolean;
   set_pages: boolean;
   tell: boolean;
@@ -2214,6 +2358,7 @@ export interface SharedItem {
   state: string;
   kind: string;
   role?: string;
+  link_role?: string;
   title?: string;
   version?: number;
   link?: string;
@@ -2379,6 +2524,8 @@ export interface SyncedSettings {
 }
 
 export interface TemplateInfo {
+  kind?: string;
+  group?: string;
   name: string;
   version: number;
   source: string;
@@ -2392,6 +2539,8 @@ export interface TemplateList {
 }
 
 export interface TemplateSummary {
+  kind?: string;
+  group?: string;
   name: string;
   version: number;
   use_for: string;
@@ -2454,6 +2603,7 @@ export interface TraceLine {
   person?: Person;
   agent?: string;
   action: string;
+  change?: string;
   subject_kind?: string;
   subject_id?: string;
   version?: number;
@@ -2479,6 +2629,17 @@ export interface TrustedDevice {
 
 export interface TrustedDeviceList {
   devices: TrustedDevice[];
+}
+
+export interface UnpublishInput {
+  keep_pages?: boolean;
+}
+
+export interface UnpublishOutput {
+  closed: ClosedPage[];
+  people?: number;
+  copies?: number;
+  links?: number;
 }
 
 export interface UnsentInput {
@@ -2528,6 +2689,7 @@ export interface UploadResponse {
   tells_people?: boolean;
   matches_email?: boolean;
   no_mail?: boolean;
+  templates?: boolean;
   drawings?: boolean;
   copy_links?: boolean;
 }
@@ -2624,11 +2786,35 @@ export const endpoints = {
   "archive": { method: "POST", path: "/api/v1/threads/{id}/archive", auth: "session" },
   /** List artifacts. For an agent: the open ones it may continue. */
   "threads": { method: "GET", path: "/api/v1/threads", auth: "any" },
+  /** Browse templates and blocks. */
+  "catalog": { method: "GET", path: "/api/v1/catalog", auth: "owner" },
+  /** Show versions and uses. */
+  "catalog-item": { method: "GET", path: "/api/v1/catalog/{kind}/{name}", auth: "owner" },
+  /** Choose a version. */
+  "catalog-use": { method: "POST", path: "/api/v1/catalog/{kind}/{name}/use", auth: "owner" },
+  /** Discard the waiting version. */
+  "catalog-discard": { method: "POST", path: "/api/v1/catalog/{kind}/{name}/discard", auth: "owner" },
+  /** Remove from the catalog. */
+  "catalog-delete": { method: "DELETE", path: "/api/v1/catalog/{kind}/{name}", auth: "owner" },
+  /** Undo removal. */
+  "catalog-restore": { method: "POST", path: "/api/v1/catalog/{kind}/{name}/restore", auth: "owner" },
+  /** Check a pasted definition. */
+  "catalog-check": { method: "POST", path: "/api/v1/catalog/check", auth: "owner" },
+  /** Save a pasted definition. */
+  "catalog-save": { method: "POST", path: "/api/v1/catalog", auth: "owner" },
+  /** Preview a filled page. */
+  "page-preview": { method: "POST", path: "/api/v1/pages/preview", auth: "owner" },
+  /** Create a page. */
+  "page-new": { method: "POST", path: "/api/v1/artifacts/pages", auth: "owner" },
+  /** Save a new page version. */
+  "page-save": { method: "POST", path: "/api/v1/artifacts/{id}/page", auth: "owner" },
+  /** Fill a block for a note. */
+  "block-fill": { method: "POST", path: "/api/v1/blocks/{name}/fill", auth: "owner" },
   /** List templates. */
   "templates": { method: "GET", path: "/api/v1/templates", auth: "any" },
   /** Show one template: its slots, guide and example. */
   "template": { method: "GET", path: "/api/v1/templates/{name}", auth: "any" },
-  /** Add a custom template made of blocks. */
+  /** Add a template or block. */
   "add-template": { method: "POST", path: "/api/v1/templates", auth: "any" },
   /** Ask which files are new and get signed upload links for them. */
   "upload": { method: "POST", path: "/api/v1/uploads", auth: "any" },
@@ -2764,9 +2950,9 @@ export const endpoints = {
   "artifact-put-back": { method: "POST", path: "/api/v1/artifacts/{id}/put-back", auth: "owner" },
   /** Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },
-  /** Take back one of your artifacts: agents see nothing of it until you publish it again. */
+  /** Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages are switched off. Copies you sent and people you share it with stay. */
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner" },
-  /** Publish an unpublished artifact again, as it was. */
+  /** Let agents read an unpublished artifact again. Its public pages stay off, except those named in open. */
   "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner" },
   /** Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. */
   "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner" },
@@ -3074,7 +3260,7 @@ export const endpoints = {
   "publish-request-undo": { method: "POST", path: "/api/v1/publish-requests/{id}/undo", auth: "owner" },
   /** Open one of your artifacts itself to a person, to view or to edit, once they accept. Again with the same role it changes nothing and sends nothing. */
   "share-give": { method: "POST", path: "/api/v1/artifacts/{id}/people", auth: "owner" },
-  /** Leave an artifact somebody shared with you. Only a new invitation lets you in again. */
+  /** Leave an artifact somebody shared with you. You can accept an open link to it again. */
   "shared-leave": { method: "DELETE", path: "/api/v1/shared-artifacts/{id}", auth: "owner" },
   /** Make a link to one of your artifacts: whoever signs in and accepts it can view or edit the artifact itself. */
   "share-link-create": { method: "POST", path: "/api/v1/artifacts/{id}/links", auth: "owner" },
@@ -3092,11 +3278,11 @@ export const endpoints = {
   "share-link-accept": { method: "POST", path: "/api/v1/share-links/accept", auth: "owner" },
   /** Read what your agents may share by mentioning somebody you know. */
   "settings-mentions": { method: "GET", path: "/api/v1/settings/mentions", auth: "owner" },
-  /** Set what your agents may share by mention: off, view or edit. */
+  /** Set mentions to off, view or edit, or ask again for a person. */
   "settings-mentions-set": { method: "POST", path: "/api/v1/settings/mentions", auth: "owner" },
   /** List mentions waiting for your decision on this artifact. */
   "mention-questions": { method: "GET", path: "/api/v1/artifacts/{id}/mentions", auth: "owner" },
-  /** Allow or refuse one invitation to view this artifact by mention. */
+  /** Allow an invitation to view here, with remember also later agent mentions of the person, or refuse here. */
   "mention-decide": { method: "POST", path: "/api/v1/artifacts/{id}/mentions/{person}/decide", auth: "owner" },
   /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
   "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },
@@ -3148,6 +3334,18 @@ export interface EndpointTypes {
   "done": { input: DoneInput; output: DoneOutput };
   "archive": { input: void; output: void };
   "threads": { input: void; output: ThreadList };
+  "catalog": { input: void; output: CatalogList };
+  "catalog-item": { input: void; output: CatalogItem };
+  "catalog-use": { input: CatalogUseInput; output: void };
+  "catalog-discard": { input: void; output: void };
+  "catalog-delete": { input: void; output: void };
+  "catalog-restore": { input: void; output: void };
+  "catalog-check": { input: CatalogPasteInput; output: CatalogCheck };
+  "catalog-save": { input: CatalogPasteInput; output: MakeTemplateOutput };
+  "page-preview": { input: PagePreviewInput; output: PagePreview };
+  "page-new": { input: PageNewInput; output: PublishOutput };
+  "page-save": { input: PageSaveInput; output: NoteSaved };
+  "block-fill": { input: BlockFillInput; output: FileRef };
   "templates": { input: void; output: TemplateList };
   "template": { input: void; output: TemplateInfo };
   "add-template": { input: MakeTemplateInput; output: MakeTemplateOutput };
@@ -3218,8 +3416,8 @@ export interface EndpointTypes {
   "draft-publish": { input: void; output: PublishOutput };
   "artifact-put-back": { input: PutBackInput; output: PublishOutput };
   "artifact-rename": { input: RenameArtifactInput; output: void };
-  "artifact-unpublish": { input: void; output: void };
-  "artifact-publish": { input: void; output: void };
+  "artifact-unpublish": { input: UnpublishInput; output: UnpublishOutput };
+  "artifact-publish": { input: PublishAgainInput; output: PublishAgainOutput };
   "artifact-export": { input: ExportFileInput; output: ExportFileOutput };
   "artifact-file-open": { input: OpenFileInput; output: OpenFileOutput };
   "artifact-delete": { input: void; output: DeleteArtifactOutput };
@@ -3382,7 +3580,7 @@ export interface EndpointTypes {
   "share-link-look": { input: ShareLinkTokenInput; output: SharedItem };
   "share-link-accept": { input: ShareLinkTokenInput; output: SharedItem };
   "settings-mentions": { input: void; output: MentionSettings };
-  "settings-mentions-set": { input: MentionSettings; output: void };
+  "settings-mentions-set": { input: MentionSettingsInput; output: void };
   "mention-questions": { input: void; output: MentionQuestions };
   "mention-decide": { input: MentionDecision; output: void };
   "sharing": { input: void; output: ArtifactSharing };
@@ -3406,6 +3604,8 @@ export interface EndpointTypes {
 /** Query string types of the endpoints that take one. */
 export interface EndpointQueries {
   "threads": ThreadListQuery;
+  "catalog": CatalogQuery;
+  "catalog-item": CatalogItemQuery;
   "file-url": FileQuery;
   "artifacts": OriginalsQuery;
   "artifact": ArtifactQuery;

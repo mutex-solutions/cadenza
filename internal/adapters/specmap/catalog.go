@@ -26,3 +26,20 @@ func TemplateListToSpec(v catalog.TemplateList) spec.TemplateList {
 func TemplateSummaryToSpec(v catalog.TemplateSummary) spec.TemplateSummary {
 	return spec.TemplateSummary(v)
 }
+
+func catalogEntry(e catalog.Entry) spec.CatalogEntry { return spec.CatalogEntry(e) }
+
+// CatalogListToSpec maps the recent entries and the complete list.
+func CatalogListToSpec(v catalog.List) spec.CatalogList {
+	return spec.CatalogList{Recent: mapSlice(v.Recent, catalogEntry), Items: mapSlice(v.Items, catalogEntry)}
+}
+
+// CatalogItemToSpec maps a definition, its history and the threads that use it.
+func CatalogItemToSpec(v catalog.Item) spec.CatalogItem {
+	return spec.CatalogItem{Entry: catalogEntry(v.Entry), Definition: v.Definition, Versions: mapSlice(v.Versions, func(a catalog.Version) spec.CatalogVersion { return spec.CatalogVersion(a) }), UsedIn: mapSlice(v.UsedIn, func(a catalog.Thread) spec.CatalogThread { return spec.CatalogThread(a) })}
+}
+
+// CatalogCheckToSpec maps the result of checking a paste before storage.
+func CatalogCheckToSpec(v catalog.Check) spec.CatalogCheck {
+	return spec.CatalogCheck{Entry: catalogEntry(v.Entry), Definition: v.Definition, Problems: v.Problems, Warnings: v.Warnings}
+}

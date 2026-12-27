@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { libItem } from "@cadenza/app-state/test/library";
 import { ToastView } from "@cadenza/ui-web";
@@ -82,6 +82,23 @@ it("marks a drawing with changes on this device", async () => {
     expect(screen.getByText(/not saved/i).closest(".what")).toBeTruthy();
   } finally {
     words.drop("home", "drawing", "a1");
+  }
+});
+
+it("marks a note whose drawing has changes on this device, and no other note", async () => {
+  const { words } = await import("../../app/unsentStore.ts");
+  words.keep("home", "drawing", "a12/map.excalidraw", "{}");
+  try {
+    const note = { kind: "canvas", status: "active" } as const;
+    show(note);
+    expect(screen.queryByText(/not saved/i)).toBeNull();
+    cleanup();
+    words.keep("home", "drawing", "a1/map.excalidraw", "{}");
+    show(note);
+    expect(screen.getByRole("link").getAttribute("aria-label")).toContain("not saved");
+    expect(screen.getByText(/not saved/i)).toBeTruthy();
+  } finally {
+    for (const key of ["a1/map.excalidraw", "a12/map.excalidraw"]) words.drop("home", "drawing", key);
   }
 });
 

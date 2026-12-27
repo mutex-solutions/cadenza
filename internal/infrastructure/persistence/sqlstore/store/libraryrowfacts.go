@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // LibraryRowFacts reads what the rows say about each of ids in one
@@ -144,6 +145,7 @@ AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND 
 AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
 GROUP BY sp.artifact_id`,
 		}
+		branches = append(branches, invitedFacts(owner, in, now)...)
 	}
 	branches = append(branches,
 		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), `+empty+`, `+empty+`,
@@ -160,6 +162,23 @@ WHERE (`+questions+`) AND q.status = '`+librarydomain.QuestionOpen+`'`,
 		query = "SELECT * FROM (" + prefix + query + ") facts"
 	}
 	return query + "\nORDER BY 1, 2, 7, 8"
+}
+
+// invitedFacts count who is invited as the owner's list has them: a decline too,
+// which the owner is never told of, and an address by its link alone.
+func invitedFacts(owner, in, now string) []string {
+	const rest = `CAST(COUNT(*) AS TEXT), CAST('' AS TEXT), CAST('' AS TEXT), CAST('' AS TEXT), CAST(0 AS BIGINT), CAST('' AS TEXT)`
+	return []string{
+		`SELECT 9, sp.artifact_id, ` + rest + ` FROM share_people sp
+WHERE sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `)
+AND sp.state IN ('` + librarydomain.ShareInvited + `', '` + librarydomain.ShareDeclined + `') AND (sp.ends_at = 0 OR sp.ends_at > ` + now + `)
+AND NOT (sp.came_by = '` + sharing.CameByEmail + `' AND sp.link_id <> '')
+GROUP BY sp.artifact_id`,
+		`SELECT 9, l.artifact_id, ` + rest + ` FROM share_links l
+WHERE l.owner_id = ` + owner + ` AND l.artifact_id IN (` + in + `) AND l.sent_to_sealed <> '' AND l.deleted_at = 0
+AND l.used_at = 0 AND (l.ends_at = 0 OR l.ends_at > ` + now + `)
+GROUP BY l.artifact_id`,
+	}
 }
 
 // rowFactScans apply one row of each fact kind (RowFactsSQL) to the facts.
@@ -232,6 +251,14 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 			return kernel.Internal(err, "read how many people can open it")
 		}
 		f.SharedWith = n
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // who is invited, by name and by address
+		n, err := strconv.Atoi(c[0])
+		if err != nil {
+			return kernel.Internal(err, "read how many people are invited")
+		}
+		f.Invited += n
 		return nil
 	},
 }

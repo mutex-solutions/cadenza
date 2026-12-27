@@ -73,7 +73,7 @@ func referencePage(t testing.TB, m Manifest, c Content) string {
 	err := reference.Execute(&b, map[string]any{
 		"Drawing": m.Artifact.Kind == "drawing", "First": m.Artifact.Files,
 		"Lang": m.Artifact.Lang, "Title": m.Artifact.Title, "Version": m.Artifact.Version, "Sender": m.Sender.Name, "Fingerprint": m.Sender.Fingerprint(),
-		"When": time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006"), "Body": c.Body, "Text": c.Text, "Files": files,
+		"When": time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006 UTC"), "Body": c.Body, "Text": c.Text, "Files": files,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +163,15 @@ func TestPageDrawing(t *testing.T) {
 	if string(page) != referencePage(t, m, Content{Body: "Checkout"}) {
 		t.Error("drawing without pictures differs from the template")
 	}
-	if strings.Contains(string(page), `<img`) || !strings.Contains(string(page), "Open it on the web") || !strings.Contains(string(page), "Checkout") {
+	if strings.Contains(string(page), `<img`) || !strings.Contains(string(page), "This file has no picture of the drawing. Open it in Cadenza to see it.") || !strings.Contains(string(page), "Checkout") {
 		t.Fatal("missing drawing notice or words")
+	}
+}
+
+func TestExportDateSaysUTC(t *testing.T) {
+	at := time.Date(2026, 12, 28, 6, 30, 0, 0, time.FixedZone("ICT", 7*60*60))
+	b, err := Page(Manifest{CreatedAt: at.UnixMilli()}, Content{})
+	if err != nil || !strings.Contains(string(b), "27 Dec 2026 UTC") {
+		t.Errorf("export date should be 27 Dec 2026 UTC: %v", err)
 	}
 }

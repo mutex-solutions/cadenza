@@ -11,7 +11,7 @@ import (
 )
 
 // RunMentions resolves words after the save commits. Only this worker
-// looks up names outside the owner’s prior recipients.
+// looks up names outside the owner’s known people.
 func (s *Service) RunMentions(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -73,6 +73,9 @@ type mentionWork struct {
 	m               Mention
 	job             PendingMention
 	deciding, allow bool
+	remember        bool // the owner was told that Allow is for later mentions too
+	blocked         bool // the person blocked the owner, which only the person knows
+	previous        SharePerson
 	to              target
 	sent            delivered
 }
@@ -105,15 +108,15 @@ func (s *Service) matchMention(ctx context.Context, w *mentionWork) error {
 			if err != nil || changed {
 				return err
 			}
-			// A retry must see the same names for matched and unmatched words.
-			// Claim erased the excerpt; the usual purge removes the receipt.
-			if m.By.Kind != librarydomain.ActorAgent {
-				if err := r.ForgetMention(ctx, w.job.Seq); err != nil {
-					return err
-				}
-			}
 		}
-		return s.applyMention(ctx, r, rec, w)
+		if err := s.applyMention(ctx, r, rec, w); err != nil {
+			return err
+		}
+		// Agents need a receipt on retry. Owners keep only an open prompt.
+		if !w.deciding && m.By.Kind != librarydomain.ActorAgent && w.m.PromptSeq == 0 {
+			return r.ForgetMention(ctx, w.job.Seq)
+		}
+		return nil
 	})
 	if err == nil {
 		s.mailTo(ctx, w.sent)
@@ -124,7 +127,7 @@ func (s *Service) matchMention(ctx context.Context, w *mentionWork) error {
 // MentionResult is a receipt for a word, never a directory lookup.
 type MentionResult struct{ Handle, State string }
 
-// PostMentions runs after commit. Only previously accepted recipients can
+// PostMentions runs after commit. Only known recipients can
 // take the fast path. A stranger and a nonexistent name stay indistinguishable.
 // A delivery failure must not turn a successful post into a failed one.
 func (s *Service) PostMentions(ctx context.Context, a library.Actor, post library.ShowOutput) []MentionResult {

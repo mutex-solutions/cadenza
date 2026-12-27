@@ -25,8 +25,8 @@ func TestUploadToolsOnlyOfferWritableFileFields(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if strings.Contains(string(raw), `"drawing"`) || !strings.Contains(string(raw), `"sha256"`) {
-				t.Errorf("%s should describe upload fields without read-only drawing pictures", tool.Name)
+			if strings.Contains(string(raw), `"drawing"`) || strings.Contains(string(raw), `"block"`) || !strings.Contains(string(raw), `"sha256"`) {
+				t.Errorf("%s should describe upload fields without read-only drawing or block data", tool.Name)
 			}
 		}
 	}

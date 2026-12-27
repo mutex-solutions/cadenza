@@ -46,6 +46,7 @@ func ArtifactContentToSpec(v library.ArtifactContent) spec.ArtifactContent {
 		Version:         v.Version,
 		Posts:           mapSlice(v.Posts, PostViewToSpec),
 		CanEdit:         v.CanEdit,
+		CanSaveNote:     v.CanSaveNote,
 		Decisions:       mapSlice(v.Decisions, func(d library.Decision) spec.Decision { return spec.Decision(d) }),
 		DecisionsBefore: v.DecisionsBefore,
 	}
@@ -173,25 +174,26 @@ func LibraryGroupsToSpec(v library.GroupKeys) spec.LibraryGroups {
 // LibraryItemToSpec converts the use case's LibraryItem to the contract's.
 func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 	return spec.LibraryItem{
-		ThreadSummary: ThreadSummaryToSpec(v.ThreadSummary),
-		MachineID:     v.MachineID,
-		SessionID:     v.SessionID,
-		ClientID:      v.ClientID,
-		ClientName:    v.ClientName,
-		Repo:          v.Repo,
-		Author:        v.Author,
-		Starred:       v.Starred,
-		NeedsYou:      v.NeedsYou,
-		SharedURL:     v.SharedURL,
-		Role:          v.Role,
-		From:          (*spec.LibrarySharedBy)(v.From),
-		Groups:        LibraryGroupsToSpec(v.Groups),
-		Found:         (*spec.LibraryFound)(v.Found),
+		ThreadSummary:  ThreadSummaryToSpec(v.ThreadSummary),
+		MachineID:      v.MachineID,
+		SessionID:      v.SessionID,
+		ClientID:       v.ClientID,
+		ClientName:     v.ClientName,
+		Repo:           v.Repo,
+		Author:         v.Author,
+		Starred:        v.Starred,
+		NeedsYou:       v.NeedsYou,
+		ReviewMentions: v.ReviewMentions,
+		SharedURL:      v.SharedURL,
+		Role:           v.Role,
+		From:           (*spec.LibrarySharedBy)(v.From),
+		Groups:         LibraryGroupsToSpec(v.Groups),
+		Found:          (*spec.LibraryFound)(v.Found),
 		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, QuestionPosts: v.QuestionPosts, Template: v.Template,
 			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
 			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy,
-			SharedWith: v.SharedWith},
+			SharedWith: v.SharedWith, Invited: v.Invited},
 	}
 }
 
@@ -287,7 +289,12 @@ func ReplyInputFromSpec(v spec.ReplyInput) library.ReplyInput {
 
 // ReplyOutputToSpec converts the use case's ReplyOutput to the contract's.
 func ReplyOutputToSpec(v library.ReplyOutput) spec.ReplyOutput {
-	return spec.ReplyOutput{ReplyID: v.ReplyID, To: mapPtr(v.To, AgentRefToSpec), TakenBack: v.TakenBack}
+	return spec.ReplyOutput{
+		ReplyID: v.ReplyID, To: mapPtr(v.To, AgentRefToSpec), TakenBack: v.TakenBack,
+		Mentions: mapSlice(v.Mentions, func(h string) spec.MentionResult {
+			return spec.MentionResult{Handle: h, State: "pending"}
+		}),
+	}
 }
 
 // ReplyViewToSpec converts the use case's ReplyView to the contract's.

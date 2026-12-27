@@ -1747,6 +1747,21 @@ func (q *Queries) SetDrawingPNG(ctx context.Context, arg SetDrawingPNGParams) (i
 	return result.RowsAffected()
 }
 
+const setPostHTML = `-- name: SetPostHTML :exec
+UPDATE posts SET summary_html = ?1 WHERE owner_id = ?2 AND id = ?3
+`
+
+type SetPostHTMLParams struct {
+	SummaryHtml string
+	OwnerID     string
+	ID          string
+}
+
+func (q *Queries) SetPostHTML(ctx context.Context, arg SetPostHTMLParams) error {
+	_, err := q.db.ExecContext(ctx, setPostHTML, arg.SummaryHtml, arg.OwnerID, arg.ID)
+	return err
+}
+
 const threadSessions = `-- name: ThreadSessions :many
 SELECT s.id, s.agent, s.last_used_at, s.revoked_at, COALESCE(m.name, '') AS machine_name
 FROM agent_sessions s

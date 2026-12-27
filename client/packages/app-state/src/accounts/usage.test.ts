@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { accountUsage } from "./usage.ts";
 
 const gb = 1024 ** 3;
@@ -77,4 +77,18 @@ it("only suggests making room when a limit applies", () => {
     expect(accountUsage(u).rows[1]?.value).toContain("176\u00a0KB");
   }
   expect(accountUsage({ ...small, max_bytes: gb }).hint).toContain("make room");
+});
+
+it("writes numbers as English does, without asking the system: a phone needs milliseconds for each while it starts", () => {
+  const asked = vi.spyOn(Number.prototype, "toLocaleString");
+  const mb = 1024 ** 2;
+  const values = [0, 1, 12.04, 12.25, 99.94, 99.96, 100.5, 999.5, 1000, 9999.5, 123456, 1234567, 12345678.9];
+  const said = values.map((n) => accountUsage({ ...base, artifacts: n }).rows[0]?.value.split(" of ")[0]);
+  const sizes = [mb / 4, 1.25 * mb, 99.95 * mb, 1023.9 * mb].map(
+    (bytes) => accountUsage({ artifacts: 1, bytes, machines: 0 }).rows[1]?.value,
+  );
+  expect(asked).not.toHaveBeenCalled();
+  asked.mockRestore();
+  expect(said).toEqual(values.map((n) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : 1 })));
+  expect(sizes).toEqual(["256\u00a0KB", "1.3\u00a0MB", "100\u00a0MB", "1,024\u00a0MB"]);
 });

@@ -20,6 +20,7 @@ function hasCamera(): boolean {
 
 /** What the + menu offers, and the dialogs it opens. */
 export function AddMenuItems(menu: MenuParts) {
+  const templates = useFeature("templates", menu.open);
   const enabled = useFeature("drawings", menu.open);
   const [drawing, draw] = useState(false);
   const [opening, setOpening] = useState<"file" | "link">();
@@ -40,6 +41,7 @@ export function AddMenuItems(menu: MenuParts) {
               <MenuItem hotkey="u" onSelect={run(() => chooseFilesToUpload())}>
                 Upload files
               </MenuItem>
+              {templates && <MenuItem onSelect={run(() => navigate("/templates/pick"))}>From a template</MenuItem>}
               {enabled && <MenuItem onSelect={run(() => draw(true))}>{S.library.newDrawing}</MenuItem>}
               {hasCamera() && <MenuItem onSelect={run(() => chooseFilesToUpload(true))}>Take a photo or video</MenuItem>}
               <MenuItem hint="An artifact someone exported for you" onSelect={run(() => setOpening("file"))}>

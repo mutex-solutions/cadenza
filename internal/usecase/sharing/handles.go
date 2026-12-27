@@ -207,7 +207,7 @@ func (s *Service) claimHandle(ctx context.Context, r Repo, p *sharingdomain.Prof
 	now := s.d.Clock.Now()
 	if at := p.ChangeHandleAt(now); !at.IsZero() {
 		return kernel.Conflict("you changed your @name less than %d days ago", int(sharingdomain.HandleChangeEvery/(24*time.Hour))).
-			WithFix("you can change it again on %s", at.UTC().Format("2 January 2006")).WithReason(kernel.ReasonHandleTooSoon)
+			WithFix("you can change it again on %s", at.UTC().Format("2 January 2006 UTC")).WithReason(kernel.ReasonHandleTooSoon)
 	}
 	tried := handle != p.Kept // the kept one is theirs already, so asking for it guesses nothing
 	if tried {

@@ -17,12 +17,23 @@ func (b *sqlBuilder) starredIDs(owner string) string {
 	return "SELECT st.artifact_id FROM stars st WHERE st.owner_id = " + b.same(owner)
 }
 
-// needsYou is whether the artifact waits on the owner: an open question, or
-// an agent's access request that is open and has not run out by now (unix
-// milliseconds; requests expire lazily, so an open one may be past its
-// time).
+// needsYou counts the artifact once, however many questions and requests wait.
 func (b *sqlBuilder) needsYou(owner string, now int64) string {
-	return "(" + factAsked + " OR t.id IN (" + b.wantsReadIDs(owner, now) + "))"
+	return "(" + factAsked + " OR " + anyOf(func() string {
+		return b.wantsReadIDs(owner, now) + " UNION ALL " + b.mentionIDs(owner)
+	}) + ")"
+}
+
+// As in sharing.currentMention, a question can stop being actionable before
+// its state changes: a direct invitation, a block or a new handle, for example.
+// An address that was invited changes nothing (sharing.byName).
+func (b *sqlBuilder) mentionIDs(owner string) string {
+	return `SELECT sp.artifact_id FROM mentions sp
+  JOIN share_profiles p ON p.owner_id = sp.person_id AND p.handle = sp.handle_text
+  WHERE sp.owner_id = ` + b.same(owner) + ` AND sp.state = 'asked'
+  AND NOT EXISTS (SELECT 1 FROM share_people h WHERE h.artifact_id = sp.artifact_id AND h.person_id = sp.person_id
+    AND NOT (h.came_by = 'email' AND h.link_id <> '' AND (h.state IN ('invited', 'declined') OR h.state = 'removed'
+      AND NOT EXISTS (SELECT 1 FROM share_links l WHERE l.id = h.link_id AND l.used_by = h.person_id))))` + shareChecks
 }
 
 func (b *sqlBuilder) wantsReadIDs(owner string, now int64) string {

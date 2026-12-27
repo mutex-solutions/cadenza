@@ -23,8 +23,6 @@ const (
 	// {"file": {"sha256": "...", "size": 1234, "type": "image/webp", "name": "after.webp"}},
 	// and its type must suit the block.
 	Remote
-	// modeAny accepts both forms. Question uses it because it only reads text.
-	modeAny
 )
 
 // maxProblems caps how many problems one error lists.
@@ -32,6 +30,7 @@ const maxProblems = 10
 
 // Result is what Validate found besides problems.
 type Result struct {
+	HTML map[string]string
 	// Paths lists every local file path in the data, in slot order (Local mode).
 	// A path used twice appears twice.
 	Paths []LocalFile
@@ -87,6 +86,17 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 		c.add("data must be a JSON object keyed by slot name", "pass one JSON object, e.g. "+d.exampleOrShape())
 		return c, nil
 	}
+	if d.single {
+		obj = map[string]any{"block": obj}
+	}
+	out := d.checkSlots(c, obj)
+	if n := len(c.res.Paths) + len(c.res.Refs); len(d.Pages) > 0 && n > MaxPagedFiles {
+		c.add(fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles), "show fewer files, or post a second artifact")
+	}
+	return c, out
+}
+
+func (d Definition) checkSlots(c *checker, obj map[string]any) map[string]any {
 	for _, key := range sortedKeys(obj) {
 		if _, ok := d.slot(key); !ok {
 			c.add(fmt.Sprintf("template %q has no slot %q", d.Name, key), "use one of: "+d.slotNames())
@@ -103,14 +113,15 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 			continue
 		}
 		c.slot, c.block = s.Name, s.Block
+		if !s.Block.Valid() && d.blocks != nil {
+			out[s.Name] = c.custom(d.blocks, s, val)
+			continue
+		}
 		if n := checkBlock(c, s, val); n != nil {
 			out[s.Name] = n
 		}
 	}
-	if n := len(c.res.Paths) + len(c.res.Refs); len(d.Pages) > 0 && n > MaxPagedFiles {
-		c.add(fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles), "show fewer files, or post a second artifact")
-	}
-	return c, out
+	return out
 }
 
 // subject names the checked data when an error lists several problems.
@@ -151,6 +162,7 @@ type problem struct{ msg, fix string }
 
 // checker collects problems and file references while walking data.
 type checker struct {
+	blocks   BlockLookup
 	mode     Mode
 	problems []problem
 	extra    int // problems beyond maxProblems, counted but not listed

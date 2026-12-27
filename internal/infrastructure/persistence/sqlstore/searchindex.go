@@ -416,9 +416,13 @@ func (b *sqlBuilder) startIn(col string, pieces []string) string {
 	if b.d == Postgres {
 		find = "strpos"
 	}
+	starts := func(p string) string { return find + "(' ' || " + col + ", " + b.arg(" "+p) + ") > 0" }
 	conds := make([]string, len(pieces))
 	for i, p := range pieces {
-		conds[i] = find + "(' ' || " + col + ", " + b.arg(" "+p) + ") > 0"
+		conds[i] = starts(p)
+		if other := searchtext.OtherTonePosition(p); other != "" {
+			conds[i] = "(" + conds[i] + " OR " + starts(other) + ")"
+		}
 	}
 	return strings.Join(conds, " AND ")
 }

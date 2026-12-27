@@ -119,3 +119,17 @@ func TestADevicesNameIsCutByCharacters(t *testing.T) {
 		t.Fatalf("devices %+v: %v", list.Devices, err)
 	}
 }
+
+func TestComposedPushName(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	svc := quietService(e.Store.Notify(), &duringSend{}, e.Clock)
+	if _, err := svc.Register(ctx, owner, "", notify.DeviceInput{Provider: notify.ProviderWebPush,
+		Token: json.RawMessage(`{"endpoint":"https://push.test/1"}`), Name: "Thu\u0309y"}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.Devices(ctx, owner)
+	if err != nil || len(list.Devices) != 1 || list.Devices[0].Name != "Thủy" {
+		t.Fatalf("device name not composed: %v", err)
+	}
+}

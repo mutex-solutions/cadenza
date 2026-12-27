@@ -47,6 +47,8 @@ describe("strings", () => {
     expect(S.member.withPeople("Only you", 1)).toBe("Only you");
     expect(S.member.withPeople("Only you")).toBe("Only you");
     expect(S.member.withPeople("Only you", 4)).toBe("Agents: Only you · Shared with 3");
+    expect(S.member.withPeople("Only you", 1, 1)).toBe("Only you · 1 invited");
+    expect(S.member.withPeople("Agents see the title", 3, 2)).toBe("Agents see the title · Shared with 2 · 2 invited");
     expect(S.member.withPeople("Codex can edit", 2)).toBe("Codex can edit · Shared with 1");
   });
 

@@ -109,6 +109,21 @@ func TestEarlierListDoesNotClaimAccessClosed(t *testing.T) {
 	}
 }
 
+// An empty check says there is nothing left to close, instead of telling the
+// admin to run close once more.
+func TestOpenLinksCheckSaysNothingLeftToClose(t *testing.T) {
+	dir := t.TempDir()
+	db := keyDB(t, dir)
+	execute(t, db, `INSERT INTO accounts (id,email,name,role,created_at) SELECT 'o','','','owner',1 WHERE NOT EXISTS (SELECT 1 FROM accounts)`)
+	saved := filepath.Join(dir, "saved.json")
+	printed(t, "open-links", "save", saved)
+	out := printed(t, "open-links", "check", saved)
+	note := fmt.Sprint(out["note"])
+	if !strings.Contains(note, "nothing left to close") || strings.Contains(note, "close these with") {
+		t.Errorf("an empty check says what is left to close: %v", out)
+	}
+}
+
 func TestRestoreInstructionsAgree(t *testing.T) {
 	for _, page := range []string{"reference/server-commands.md", "maintainers/hosted-runbook.md", "maintainers/deploying-hosted.md"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "docs", page))

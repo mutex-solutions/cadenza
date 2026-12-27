@@ -24,7 +24,7 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 	}
 	it, err := p.d.Sharing.LookShareLink(r.Context(), viewer, token)
 	if err != nil {
-		p.noWayIn(w, err)
+		p.noWayIn(w, r, viewer, token, err)
 		return
 	}
 	if it.State == sharingdomain.ShareAccepted {
@@ -35,7 +35,7 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 	v := view{Title: who + " shared " + article(it.Kind) + " with you", Meta: meta}
 	if viewer == "" {
 		v.Message = offer(it) + " Sign in to accept."
-		v.Link = &link{Href: "/signin?return=" + url.QueryEscape("/l/"+token), Text: "Sign in or create an account", Button: true}
+		p.signInTo(r, &v, sharePath(token))
 	} else {
 		as, err := p.d.Sharing.SeenAs(r.Context(), viewer)
 		if err != nil {
@@ -54,12 +54,15 @@ func (p *Pages) shareLink(w http.ResponseWriter, r *http.Request) {
 	}
 	report, err := p.d.Sharing.ReportShareLink(r.Context(), token)
 	if err != nil {
-		p.noWayIn(w, err)
+		p.noWayIn(w, r, viewer, token, err)
 		return
 	}
 	v.Report = reportLink(p.d.PublicURL, report, 0)
 	p.render(w, http.StatusOK, v)
 }
+
+// sharePath is a share link's page here (invitePath).
+func sharePath(token string) string { return "/l/" + url.PathEscape(token) }
 
 // acceptShareLink lets the signed-in viewer in. The token is in the form, so
 // the address of the call names no link.
@@ -70,7 +73,7 @@ func (p *Pages) acceptShareLink(w http.ResponseWriter, r *http.Request) {
 	}
 	viewer, err := p.viewer(r.Context(), r)
 	if kernel.Is(err, kernel.KindUnauthorized) {
-		p.render(w, http.StatusUnauthorized, view{Title: "Sign in first", Message: "Sign in to Cadenza on this server, then open the link again."})
+		p.signInAgain(w, r, sharePath(token))
 		return
 	}
 	if err != nil {
@@ -79,7 +82,7 @@ func (p *Pages) acceptShareLink(w http.ResponseWriter, r *http.Request) {
 	}
 	it, err := p.d.Sharing.AcceptShareLink(r.Context(), viewer, token, r.PostForm.Get("as"))
 	if err != nil {
-		p.noWayIn(w, err)
+		p.noWayIn(w, r, viewer, token, err)
 		return
 	}
 	p.cameIn(w, it)
@@ -88,26 +91,32 @@ func (p *Pages) acceptShareLink(w http.ResponseWriter, r *http.Request) {
 // cameIn leads to the artifact. It is a page and no redirect: a form may not
 // lead to another host, and the app can be on one.
 func (p *Pages) cameIn(w http.ResponseWriter, it sharing.SharedItem) {
-	p.render(w, http.StatusOK, view{Title: "Added to your library", Message: fmt.Sprintf("%s shared “%s” with you.", sender(it.From), it.Title),
-		Link: &link{Href: strings.TrimRight(p.d.AppURL, "/") + "/a/" + url.PathEscape(it.ID), Text: "Open", Button: true}})
+	v := view{Title: "Added to your library", Message: fmt.Sprintf("%s shared “%s” with you.", sender(it.From), it.Title)}
+	if it.LinkRole != "" { // the link gives others Can edit
+		who, meta := sharer(it.From)
+		v = view{Title: "You already have this", Message: fmt.Sprintf("You can view it. Ask %s to change it.", who), Meta: meta}
+	}
+	v.Link = &link{Href: strings.TrimRight(p.d.AppURL, "/") + "/a/" + url.PathEscape(it.ID), Text: "Open", Button: true}
+	p.render(w, http.StatusOK, v)
 }
 
 // noWayIn says why a link lets this person not in.
-func (p *Pages) noWayIn(w http.ResponseWriter, err error) {
+func (p *Pages) noWayIn(w http.ResponseWriter, r *http.Request, viewer kernel.OwnerID, token string, err error) {
 	switch {
 	case kernel.HasReason(err, kernel.ReasonOff):
 		p.render(w, http.StatusForbidden, view{Title: "This link is no longer active", Message: "Ask the sender for a new link."})
 	case kernel.HasReason(err, kernel.ReasonUsed):
 		p.render(w, http.StatusConflict, view{Title: "This link was already used", Message: "It was for one person only. Ask the sender for a new link."})
 	case kernel.HasReason(err, kernel.ReasonOtherAddress):
-		p.render(w, http.StatusForbidden, view{Title: "This invitation is for another email", Message: "Sign in with the email it was sent to, " +
-			"or ask the sender for a new link."})
+		p.otherAddress(w, r, viewer, sharePath(token))
 	case kernel.HasReason(err, kernel.ReasonHandleChanged):
 		p.render(w, http.StatusConflict, view{Title: "Your @name changed", Message: "Open the link again to see how they will see you."})
 	case kernel.HasReason(err, kernel.ReasonTooMany):
 		p.render(w, http.StatusConflict, view{Title: "No more people can join", Message: "It's full. The owner has to remove someone before you can join."})
 	case kernel.Is(err, kernel.KindInvalid):
 		p.render(w, http.StatusOK, view{Title: "This is your own link", Message: "Send it to the people you want to share with."})
+	case kernel.Is(err, kernel.KindNotFound):
+		p.render(w, http.StatusNotFound, view{Title: "Nothing here", Message: "This link doesn't work. It may have been reset or removed. Ask the sender for a new link."})
 	default:
 		p.fail(w, err)
 	}

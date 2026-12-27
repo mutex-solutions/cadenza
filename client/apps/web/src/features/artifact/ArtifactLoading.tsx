@@ -1,21 +1,39 @@
 // The page before a version can be read.
 import { closedWords, needsUpdate } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
+import type { ThreadView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { Link } from "../../app/router.tsx";
 import type { Member } from "./member/useMembership.ts";
+import { WordsLeft } from "./cards/WordsLeft.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
 
-export function ArtifactLoading({ id, member, error, retry }: { id: string; member?: Member; error: unknown; retry: () => void }) {
+export function ArtifactLoading({
+  id,
+  member,
+  error,
+  retry,
+  last,
+}: {
+  id: string;
+  member?: Member;
+  error: unknown;
+  retry: () => void;
+  /** The artifact as this page last showed it, before it closed. */
+  last?: ThreadView;
+}) {
   const closed = member && closedWords(member.owner);
   return error ? (
     <div className="cz-col">
       {error instanceof ApiError && error.kind === "not_found" ? (
-        <div className="cz-gone" role="alert">
-          <b>{closed?.title ?? "No longer available"}</b>
-          <span>{closed?.message ?? "It was deleted, or it isn't shared with you."}</span>
-        </div>
+        <>
+          <div className="cz-gone" role="alert">
+            <b>{closed?.title ?? "No longer available"}</b>
+            <span>{closed?.message ?? "It was deleted, or it isn't shared with you."}</span>
+          </div>
+          {last && <WordsLeft view={last} owner={member?.owner} />}
+        </>
       ) : needsUpdate(error) ? (
         <ErrorText error={S.member.oldPage} onRetry={() => location.reload()} retryLabel={S.member.reload} />
       ) : (

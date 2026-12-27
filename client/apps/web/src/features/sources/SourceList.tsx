@@ -1,6 +1,7 @@
 import { Icon } from "@cadenza/ui-web";
-import { useServices } from "../../app/services.tsx";
+import { useServices, useSync } from "../../app/services.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
+import { isAway } from "./sourceModel.ts";
 import { statusWord } from "./wording.ts";
 import { useSources } from "./useSources.ts";
 import "./registry.ts";
@@ -21,6 +22,7 @@ export function SourceList() {
   const { sources, homeLibrary } = useServices();
   const st = useSources();
   const home = useLibrary();
+  const away = useSync(isAway);
   if (!st.enabled || st.sources.length === 0) return null;
   const homeNeeds = home.counts?.needs_you ?? 0;
   const allNeeds = homeNeeds + st.sources.reduce((n, v) => n + v.needs, 0);
@@ -37,7 +39,7 @@ export function SourceList() {
         <Count n={allNeeds} label={`${allNeeds} need you`} />
       </button>
       <button type="button" className="src-row" aria-pressed={st.only === "home"} onClick={() => pick("home")}>
-        <i className={`src-dot${home.error?.offline ? " off" : ""}`} aria-hidden="true" />
+        <i className={`src-dot${away || home.error?.offline ? " off" : ""}`} aria-hidden="true" />
         <span className="src-name">{st.homeName}</span>
         <Count n={homeNeeds} label={`${homeNeeds} need you`} />
       </button>

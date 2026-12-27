@@ -14,8 +14,8 @@ type LibraryQuery struct {
 	// block names or text that starts with it, or part of the agent, machine
 	// or repo name. A word without accents also finds the accented one.
 	Q string `json:"q,omitempty"`
-	// NeedsYou keeps artifacts waiting for you: open questions, and (as they
-	// arrive) approvals and access and publish requests.
+	// NeedsYou keeps artifacts waiting for you: open questions,
+	// mention decisions and access requests.
 	NeedsYou bool `json:"need,omitempty"`
 	// Starred keeps your starred artifacts.
 	Starred bool `json:"star,omitempty"`
@@ -94,6 +94,8 @@ type LibraryItem struct {
 	Author     string `json:"author"`
 	Starred    bool   `json:"starred,omitempty"`
 	NeedsYou   bool   `json:"needs_you,omitempty"`
+	// ReviewMentions is set only for the owner while a mention awaits a decision.
+	ReviewMentions bool `json:"review_mentions,omitempty"`
 	// SharedURL opens an accepted copy shared with you.
 	SharedURL string `json:"shared_url,omitempty"`
 	// Role is edit or view on somebody else's artifact, which opens by its id
@@ -171,6 +173,8 @@ type LibraryRowExtras struct {
 	AskedBy string `json:"asked_by,omitempty"`
 	// SharedWith is how many people you opened it to: those who can open it now.
 	SharedWith int `json:"shared_with,omitempty"`
+	// Invited is how many more you invited who haven't accepted yet.
+	Invited int `json:"invited,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's
@@ -194,6 +198,8 @@ type LibraryRowAccess struct {
 	Machine    string `json:"machine,omitempty"`
 	Grants     int    `json:"grants"`
 	FirstGrant string `json:"first_grant,omitempty"`
+	// TitleOnly distinguishes a listed note from a hidden one when no agent reads the text.
+	TitleOnly *bool `json:"title_only,omitempty"`
 }
 
 // LibraryRowPublished is the agent (its id) that sent a live copy, and

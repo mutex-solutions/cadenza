@@ -108,12 +108,23 @@ it("gives the library a source's word without making the list anew", async () =>
   expect(asked.filter((p) => p === "/api/v1/version")).toHaveLength(1);
 });
 
-it("tells who follows a source when its first read of the changes may have missed some", async () => {
+it.each([false, true])("tells followers only if a first poll failed and changes may have been missed: %s", async (away) => {
+  let offline = away;
+  let reads = 0;
   let answer = () => {};
   const asked = new Promise<void>((go) => (answer = go));
   jest.spyOn(globalThis, "fetch").mockImplementation(async (u) => {
     const path = new URL(String(u)).pathname;
-    if (path === "/api/v1/events") return asked.then(() => Response.json({ events: [], last: 7 }));
+    if (path === "/api/v1/events") {
+      if (offline) throw new TypeError("offline");
+      return asked.then(() => Response.json({ events: [], last: 7 }));
+    }
+    if (path === "/api/v1/library") {
+      reads++;
+      return Response.json({ items: [] });
+    }
+    if (path === "/api/v1/machines") return Response.json({ machines: [] });
+    if (path === "/api/v1/version") return Response.json({ mode: "public" });
     if (path === "/api/v1/threads") return Response.json({ threads: [] });
     throw new TypeError("no network");
   });
@@ -124,9 +135,18 @@ it("tells who follows a source when its first read of the changes may have misse
   const { result } = await renderHook(() => useSources(store, diskOf));
   const told = jest.fn();
   result.current.onChange(told);
-  answer();
-  await waitFor(() => expect(told.mock.calls).toEqual([[HOME.id, undefined]]));
-  result.current.conns[HOME.id]?.sync.stop();
+  const sync = result.current.conns[HOME.id]!.sync;
+  if (away) {
+    await waitFor(() => expect(sync.getState().connection).toBe("offline"));
+    await waitFor(() => expect(reads).toBe(1));
+    offline = false;
+    sync.reconnect();
+  }
+  await act(async () => answer());
+  await waitFor(() => expect(sync.getState().cursor).toBe(7));
+  expect(told.mock.calls).toEqual(away ? [[HOME.id, undefined]] : []);
+  await waitFor(() => expect(reads).toBe(away ? 2 : 1));
+  sync.stop();
 });
 
 it.each(["online", "offline"])("signs out of a source and keeps it in the list: %s", async (state) => {

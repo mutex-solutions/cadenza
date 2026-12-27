@@ -344,3 +344,14 @@ func TestSettingsChecks(t *testing.T) {
 		t.Fatalf("an empty secret keeps the stored one: %v", err)
 	}
 }
+
+func TestEmailNeedsASCII(t *testing.T) {
+	for _, addr := range []string{"nguyễn@example.com", "a@việtnam.vn"} {
+		if account.NormalizeEmail(addr) != "" {
+			t.Errorf("account accepted %s", addr)
+		}
+		if _, err := access.NormalizeEmail(addr); err == nil || !strings.Contains(err.Error(), "ASCII") {
+			t.Errorf("%s: %v", addr, err)
+		}
+	}
+}

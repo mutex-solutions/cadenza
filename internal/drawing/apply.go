@@ -2,6 +2,7 @@ package drawing
 
 import (
 	"encoding/json"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -9,7 +10,7 @@ import (
 
 // Apply keeps extension fields on existing shapes. Labels are separate, bound text elements.
 func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
-	doc, els := s.doc, s.elements
+	els := s.elements
 	if len(add)+len(set)+len(remove) > 5000 {
 		return nil, kernel.Invalid("too many changes")
 	}
@@ -17,8 +18,57 @@ func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	changed := map[string]bool{}
+	if len(add)+len(remove) == 0 && changesNothing(set, ids, labels) {
+		return nil, kernel.Invalid("nothing to change: the drawing already looks like this, so no version was saved")
+	}
+	changed, placed := map[string]bool{}, map[string]bool{}
+	els, err = addShapes(els, add, ids, changed, placed)
+	if err != nil {
+		return nil, err
+	}
+	moved := map[string]bool{}
+	if err := updateShapes(set, ids, changedShapes{changed, placed, moved}); err != nil {
+		return nil, err
+	}
+	followMoves(els, ids, labels, placed, moved)
+	els, err = complete(els, ids, labels, changed)
+	if err != nil {
+		return nil, err
+	}
+	return s.write(mend(els))
+}
+
+// write checks the changed shapes and puts them into the file.
+func (s *Scene) write(els []object) ([]byte, error) {
+	if len(els) > MaxShapes {
+		return nil, tooManyShapes(len(els))
+	}
+	seen := map[string]bool{}
+	for i, e := range els {
+		if err := checkElement(e, i, seen); err != nil {
+			return nil, err
+		}
+	}
+	s.doc["elements"] = els
+	out, err := json.Marshal(s.doc)
+	if err != nil {
+		return nil, kernel.Invalid("invalid changes")
+	}
+	if len(out) > MaxScene {
+		return nil, tooLarge("the changed drawing", len(out), MaxScene)
+	}
+	if _, err := withinBudget(out); err != nil {
+		return nil, err
+	}
+	s.elements = els
+	return out, nil
+}
+
+func addShapes(els, add []object, ids map[string]object, changed, placed map[string]bool) ([]object, error) {
 	for _, a := range add {
+		if err := checkFields(str(a["id"]), a, nil); err != nil {
+			return nil, err
+		}
 		e := newShape(str(a["type"]))
 		for k, v := range a {
 			e[k] = v
@@ -28,40 +78,10 @@ func (s *Scene) Apply(add, set []object, remove []string) ([]byte, error) {
 			return nil, kernel.Invalid("give each shape its own id")
 		}
 		ids[id] = e
-		changed[id] = true
+		changed[id], placed[id] = true, true
 		els = append(els, e)
 	}
-	moved := map[string]bool{}
-	if err := updateShapes(set, ids, changed, moved); err != nil {
-		return nil, err
-	}
-	followMoves(els, ids, labels, changed, moved)
-	els, err = complete(els, ids, labels, changed)
-	if err != nil {
-		return nil, err
-	}
-	if len(els) > MaxShapes {
-		return nil, kernel.Invalid("too many shapes")
-	}
-	seen := map[string]bool{}
-	for i, e := range els {
-		if err := checkElement(e, i, seen); err != nil {
-			return nil, err
-		}
-	}
-	doc["elements"] = els
-	out, err := json.Marshal(doc)
-	if err != nil {
-		return nil, kernel.Invalid("invalid changes")
-	}
-	if len(out) > MaxScene {
-		return nil, kernel.Invalid("expected an Excalidraw file up to 2 MB")
-	}
-	if _, err := withinBudget(out); err != nil {
-		return nil, err
-	}
-	s.elements = els
-	return out, nil
+	return els, nil
 }
 
 func newShape(kind string) object {
@@ -79,7 +99,12 @@ func sizeText(e object, s string) {
 		}
 	}
 	size := num(e["fontSize"])
-	e["width"], e["height"] = float64(utf8.RuneCountInString(s))*size*0.55, size*num(e["lineHeight"])
+	longest, lines := 0, 0
+	for line := range strings.SplitSeq(s, "\n") {
+		longest = max(longest, utf8.RuneCountInString(strings.TrimSuffix(line, "\r")))
+		lines++
+	}
+	e["width"], e["height"] = float64(longest)*size*0.55, float64(lines)*size*num(e["lineHeight"])
 }
 
 func bind(e, child object) {
@@ -109,6 +134,14 @@ func complete(els []object, ids, labels map[string]object, changed map[string]bo
 		}
 		id := str(e["id"])
 		label := labels[id]
+		if text == "" {
+			if label != nil {
+				dropLabel(e, label)
+				delete(labels, id)
+			}
+			delete(e, "text")
+			continue
+		}
 		if label == nil {
 			label = newShape("text")
 			label["containerId"] = id
@@ -162,24 +195,40 @@ func indexRemaining(els []object, remove []string) (map[string]object, map[strin
 	return ids, labels, nil
 }
 
-func updateShapes(set []object, ids map[string]object, changed, moved map[string]bool) error {
+// changedShapes are the shapes named in an edit: every changed one, those
+// whose own place or path it gave, and those of them others have to follow.
+type changedShapes struct {
+	changed, placed, moved map[string]bool
+}
+
+func updateShapes(set []object, ids map[string]object, of changedShapes) error {
 	for _, a := range set {
 		id := str(a["id"])
 		e := ids[id]
 		if id == "" || e == nil {
 			return kernel.Invalid("unknown shape")
 		}
+		if err := checkFields(id, a, e); err != nil {
+			return err
+		}
 		for k, v := range a {
 			switch k {
 			case "x", "y", "width", "height", "angle":
-				moved[id] = true
+				of.moved[id], of.placed[id] = true, true
+			case "points", "startBinding", "endBinding", "elbowed", "fixedSegments", "from", "to", "containerId":
+				of.placed[id] = true
 			}
 			e[k] = v
 		}
-		changed[id] = true
+		of.changed[id] = true
 		e["version"] = num(e["version"]) + 1
-		if _, ok := a["text"]; ok && e["type"] == "text" {
-			e["originalText"] = a["text"]
+		if text, ok := a["text"].(string); ok && e["type"] == "text" {
+			sizeText(e, text)
+			for _, key := range []string{"width", "height"} {
+				if v, supplied := a[key]; supplied {
+					e[key] = v
+				}
+			}
 		}
 	}
 	return nil

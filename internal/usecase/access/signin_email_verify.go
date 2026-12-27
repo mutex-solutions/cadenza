@@ -121,7 +121,7 @@ func (s *Signin) ResendVerification(ctx context.Context, account kernel.OwnerID)
 // the address must still be that account's pending one, and another
 // account's verified address is a Conflict.
 func (s *Signin) VerifyEmail(ctx context.Context, viewer kernel.OwnerID, token string) error {
-	return s.d.Store.InTx(ctx, func(r Repo) error {
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
 		var data emailVerifyData
 		st, err := s.takeVerifyStep(ctx, r, token, &data)
 		if err != nil {
@@ -150,6 +150,10 @@ func (s *Signin) VerifyEmail(ctx context.Context, viewer kernel.OwnerID, token s
 		}
 		return s.log(ctx, r, acct.ID, LogEmailChanged, nil, data.Email)
 	})
+	if err == nil {
+		s.proved(ctx, viewer)
+	}
+	return err
 }
 
 // checkVerifiedFree refuses addr when another account has verified it. A

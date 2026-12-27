@@ -11,12 +11,12 @@ import { req } from "./requestCard";
 import { useWords } from "./useWords";
 import { LiveText } from "../../ui/spoken";
 
-/** Words written for a question that can't be sent any more: why, and the words to copy. */
+/** Words written for a question, or a comment, that can't be sent any more: why, and the words to copy. */
 export function UnsentCard({ unsent }: { unsent: Unsent }) {
   const { colors } = useTheme();
   const { toast } = useShell();
   const [, keep] = useWords(unsent.key);
-  const asked = htmlToText(askedText(unsent.question));
+  const asked = unsent.question ? htmlToText(askedText(unsent.question)) : answerWords.yourComment;
   return (
     <View testID="unsent-card" style={[req.card, { backgroundColor: colors.accentSoft, borderLeftColor: colors.accent }]}>
       <Text style={[req.head, { color: colors.accentInk }]}>{answerWords.notSent}</Text>

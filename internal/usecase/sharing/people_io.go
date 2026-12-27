@@ -19,12 +19,15 @@ type Person struct {
 // SharedItem is one copy sent to the owner. A request has no title.
 type SharedItem struct {
 	// What is one of sharingdomain.Item*.
-	What      string `json:"what,omitempty"`
-	ID        string `json:"id"`
-	From      Person `json:"from"`
-	State     string `json:"state"`
-	Kind      string `json:"kind"`
-	Role      string `json:"role,omitempty"` // of ItemOriginal
+	What  string `json:"what,omitempty"`
+	ID    string `json:"id"`
+	From  Person `json:"from"`
+	State string `json:"state"`
+	Kind  string `json:"kind"`
+	Role  string `json:"role,omitempty"` // of ItemOriginal
+	// LinkRole is what a link gives others, for who has the artifact already
+	// with less: the link doesn't raise them.
+	LinkRole  string `json:"link_role,omitempty"`
 	Title     string `json:"title,omitempty"`
 	Version   int    `json:"version,omitempty"`
 	Link      string `json:"link,omitempty"`

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { clipSearch } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { Icon } from "@cadenza/ui-web";
+import { composing, Icon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 
@@ -46,7 +46,7 @@ export function SearchBox({ q, loading }: { q: string; loading: boolean }) {
         spellCheck={false}
         enterKeyHint="go"
         onKeyDown={(e) => {
-          if (e.key !== "ArrowDown" || e.nativeEvent.isComposing) return;
+          if (e.key !== "ArrowDown" || composing(e.nativeEvent)) return;
           e.preventDefault();
           if (loading) pending.current = true;
           else focusFirst();

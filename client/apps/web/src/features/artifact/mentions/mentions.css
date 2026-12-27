@@ -1,6 +1,6 @@
 /* Inline names keep the surrounding type and line height. */
 .cz-col button.cz-mention {
-  color: var(--pencil);
+  color: var(--pencilText);
   background: var(--pencilSoft);
   border: 0;
   border-radius: 0.3em;
@@ -16,4 +16,10 @@
 }
 .cz-mention-ask {
   overflow-wrap: anywhere;
+}
+.cz-mention-ask + .cz-mention-ask {
+  margin-top: 0.5rem;
+}
+.cz-mention-ask .cz-hint + :is(.cz-hint, .error) {
+  margin-top: 0.375rem;
 }

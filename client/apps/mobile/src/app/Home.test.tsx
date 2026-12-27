@@ -10,6 +10,7 @@ import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
 import { placeAnswered, savedPlace } from "../native/newPlace";
 import { notePrefs } from "../native/notePrefs";
 import { pickMedia } from "../native/photos";
+import { fakeClient } from "../test/source";
 import { aSource, shellOf } from "../test/shellSources";
 import type { AccessSheet } from "../features/artifact/AccessSheet";
 import type { ArtifactScreen } from "../features/artifact/ArtifactScreen";
@@ -68,6 +69,7 @@ function mockStub(name: string, shown: (p: StubProps) => boolean = () => true) {
     );
   };
 }
+jest.mock("../features/artifact/PostWebView", () => ({ PostWebView: mockStub("Page") }));
 jest.mock("../features/library/LibraryScreen", () => ({ LibraryScreen: mockStub("Library") }));
 jest.mock("../features/artifact/ArtifactScreen", () => ({ ArtifactScreen: mockStub("Artifact") }));
 jest.mock("../features/artifact/ShareSheet", () => ({ ShareSheet: mockStub("Share") }));
@@ -177,13 +179,22 @@ describe("Home", () => {
       expect(s.shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
     });
 
+    it("has the only source chosen already, so Continue works at once", async () => {
+      const { shell } = await renderHome();
+      await newCanvas();
+      expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
+      expect(screen.getByTestId("place-go")).not.toBeDisabled();
+      await fireEvent.press(screen.getByTestId("place-go"));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
+      expect(placeAnswered).toHaveBeenLastCalledWith(HOME.id, true);
+    });
+
     it("is asked after the default was removed, also with one source left", async () => {
       const { shell } = await renderHome();
       jest.mocked(savedPlace).mockResolvedValueOnce(ASK_AGAIN);
       await newCanvas();
       expect(shell.nav).not.toHaveBeenCalled();
-      expect(screen.getByRole("radio", { name: "Home" })).not.toBeChecked();
-      await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
+      expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
       await fireEvent.press(screen.getByTestId("place-go"));
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
     });
@@ -389,5 +400,116 @@ describe("Home", () => {
     expect(screen.getByText("Library")).toBeTruthy();
     expect(last("Library:sidebar").selected).toEqual({ source: "cz.local", id: "t1" });
     expect(screen.getByText("Artifact cz.local t1")).toBeTruthy();
+  });
+});
+
+describe("New from a template", () => {
+  const entry = { name: "weekly", kind: "block", source: "agent", group: "yours", use_for: "Every Monday" };
+  const fields = [
+    { name: "week", type: "text", label: "Week" },
+    { name: "sales", label: "Sales", type: "list", max: 1, fields: [{ name: "total", type: "number", label: "Total" }] },
+  ];
+  async function add(features: string[], recent: unknown[] = [], definition: unknown = { fields, sample: { week: "Never copy this" } }) {
+    const { client, call } = fakeClient({
+      version: { features },
+      catalog: { recent, items: [entry] },
+      "catalog-item": { entry, definition },
+      "page-preview": { view: { slots: [] }, html: { abc: "<b>Monday</b>" } },
+      "page-new": { artifact_id: "t_new" },
+    });
+    const { Wrapper, shell } = shellOf([HOME], { signedIn: [HOME.id], client });
+    await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: Wrapper });
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+    return { call, shell };
+  }
+  it("leaves templates out on an older source", async () => {
+    await add([]);
+    expect(last("Create").onTemplate).toBeUndefined();
+  });
+  it("offers recent picks but never fills from the sample", async () => {
+    await add(["templates"], [entry]);
+    expect(last("Create").onTemplate).toBeDefined();
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Weekly"));
+    expect(screen.getByText("New from Weekly")).toBeTruthy();
+    expect(screen.getByLabelText("Week").props.value).toBe("");
+  });
+  it("uses a title field once and fills a built-in list of links without JSON", async () => {
+    const item = { ...entry, kind: "template", name: "brief" };
+    const { call } = await add(["templates"], [item], {
+      slots: [
+        { name: "title", label: "Title", block: "text", required: true },
+        { name: "sources", label: "Sources", block: "links" },
+      ],
+    });
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Brief"));
+    expect(screen.getAllByLabelText("Title")).toHaveLength(1);
+    await fireEvent.changeText(screen.getByLabelText("Title"), "News");
+    await fireEvent.press(screen.getByText("Add Sources"));
+    await fireEvent.changeText(screen.getByLabelText("Link title"), "Read");
+    await fireEvent.changeText(screen.getByLabelText("URL"), "https://example.org");
+    await fireEvent.press(screen.getByText("Create"));
+    expect(call).toHaveBeenCalledWith("page-new", {
+      body: expect.objectContaining({ title: "News", data: { title: "News", sources: [{ title: "Read", url: "https://example.org" }] } }),
+    });
+  });
+  it("asks for a required choice before sending a preview or creating", async () => {
+    const { call } = await add(["templates"], [entry], {
+      fields: [{ name: "status", label: "Status", type: "choice", choices: ["Open", "Closed"], required: true }],
+    });
+    await act(() => last("Create").onTemplate?.());
+    jest.useFakeTimers();
+    try {
+      await fireEvent.press(screen.getByText("Weekly"));
+      await fireEvent.changeText(screen.getByLabelText("Title"), "This week");
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(301);
+      });
+      expect(call.mock.calls.filter(([name]) => name === "page-preview")).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "Create" }).props.accessibilityState.disabled).toBe(true);
+      await fireEvent.press(screen.getByText("Open"));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(299);
+      });
+      expect(call.mock.calls.filter(([name]) => name === "page-preview")).toHaveLength(0);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(1);
+      });
+      expect(call).toHaveBeenCalledWith("page-preview", { body: { template: "weekly", data: { status: "Open" } } });
+      expect(screen.getByRole("button", { name: "Create" }).props.accessibilityState.disabled).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+  it("browses, fills and previews a block before creating a private page", async () => {
+    const { call, shell } = await add(["templates"]);
+    expect(last("Create").onTemplate).toBeDefined();
+    await act(() => last("Create").onTemplate?.());
+    expect(screen.getByText("Nothing used yet")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Browse all"));
+    expect(screen.getAllByText("Yours")).toHaveLength(2); // the filter and the group
+    await fireEvent.press(screen.getByText("Templates"));
+    expect(screen.queryByText("Weekly")).toBeNull();
+    await fireEvent.press(screen.getByText("Blocks"));
+    await fireEvent.press(screen.getByText("Weekly"));
+    await fireEvent.changeText(screen.getByLabelText("Title"), "My week");
+    await fireEvent.changeText(screen.getByLabelText("Week"), "Monday");
+    await fireEvent.press(screen.getByText("Add Sales"));
+    expect(screen.queryByText("Add Sales")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Total"), "0");
+    const data = { week: "Monday", sales: [{ total: 0 }] };
+    await fireEvent.press(screen.getByRole("tab", { name: "Page" }));
+    await screen.findByText("Page cz.local");
+    expect(call).toHaveBeenCalledWith("page-preview", { body: { template: "weekly", data } });
+    const resolve = mockProps.Page!.resolveFile as (hash: string) => Promise<string>;
+    expect(decodeURIComponent(await resolve("abc"))).toContain("<b>Monday</b>");
+    await fireEvent.press(screen.getByRole("tab", { name: "Form" }));
+    expect(screen.getByLabelText("Total").props.value).toBe("0");
+    await fireEvent.press(screen.getByText("Create"));
+    expect(call).toHaveBeenCalledWith("page-new", {
+      body: { template: "weekly", data, title: "My week", rule: "owner", retry_id: expect.any(String) },
+    });
+    expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: HOME.id, id: "t_new" });
   });
 });

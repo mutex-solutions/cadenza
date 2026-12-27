@@ -114,7 +114,13 @@ export function PostWebView(props: Props) {
   const [loads, setLoads] = useState(0);
   const [height, setHeight] = useState(0);
   const [origins, setOrigins] = useState(() => fileOrigins(props.serverUrl));
-  const key = useMemo(newBridgeKey, []);
+  // Replace only the dead native view. Keep the scroll height, page positions and native draft sheets.
+  const [generation, restart] = useState(0);
+  const key = useMemo(newBridgeKey, [generation]);
+  function lostPage() {
+    setReady(false);
+    restart((n) => n + 1);
+  }
   const { firstLook, drawnNew } = usePageLook(web, ready, loads);
   const html = useMemo(
     () =>
@@ -197,7 +203,9 @@ export function PostWebView(props: Props) {
 
   /** Tells the page what came of what it asked for; null when it failed or nobody does that here. */
   function answer(asked: Promise<string | undefined> | undefined, reply: (got: string | null) => string) {
-    const tell = (got?: string) => web.current?.injectJavaScript(reply(got ?? null));
+    const tell = (got?: string) => {
+      if (page.current === html) web.current?.injectJavaScript(reply(got ?? null));
+    };
     if (asked) asked.then(tell, () => tell());
     else tell();
   }
@@ -300,6 +308,9 @@ export function PostWebView(props: Props) {
       {!ready ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {mounted && viewerJs !== null ? (
         <Web
+          key={generation}
+          onRenderProcessGone={lostPage}
+          onContentProcessDidTerminate={lostPage}
           ref={web}
           style={{ flex: 1, backgroundColor: colors.bg, opacity: ready ? 1 : 0 }}
           scrollEnabled={false}

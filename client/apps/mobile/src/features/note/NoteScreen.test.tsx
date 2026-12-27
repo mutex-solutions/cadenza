@@ -58,9 +58,7 @@ describe("NoteScreen", () => {
     notePage.reset();
     noteMocks.reset();
   });
-  afterEach(() => {
-    jest.useRealTimers();
-  });
+  afterEach(() => void jest.useRealTimers());
 
   it("saves a new note as it is written, with no Publish, and keeps a version on leaving", async () => {
     const s = source();
@@ -606,15 +604,6 @@ describe("NoteScreen", () => {
     expect((await notes.of(HOME.id).list())[0]).toMatchObject({ text: { body: "thought" }, unsent: true });
   });
 
-  it("gives the page the note's pictures by their names, and no other file", async () => {
-    const s = source();
-    s.server.note("t1", "![plan](plan.png)");
-    const file = (name: string, type: string, c: string) => ({ sha256: c.repeat(64), name, type, size: 3 });
-    s.server.notes.get("t1")!.versions[0]!.files = [file("plan.png", "image/png", "a"), file("notes.pdf", "application/pdf", "b")];
-    await show({ place: HOME.id, artifactId: "t1" }, s.place);
-    await waitFor(() => expect(notePage.got).toContainEqual({ type: "pictures", urls: { "plan.png": "data:image/png;base64,aaaa" } }));
-  });
-
   it("opens the version its strip names, with the note underneath", async () => {
     const s = source();
     s.server.note("t1", "one\ntwo");
@@ -657,7 +646,11 @@ describe("NoteScreen", () => {
     s.server.note("t1", "one");
     s.says.people = [{ state: "in" }, { state: "invited" }];
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
-    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(`All your agents can read this · ${S.member.count(2)}`));
+    await waitFor(() =>
+      expect(screen.getByTestId("note-who")).toHaveTextContent(
+        `All your agents can read this · ${S.member.count(2)} · ${S.member.invited(1)}`,
+      ),
+    );
   });
 
   it("says that a public page shows the note, when it takes new text, and updates it now", async () => {

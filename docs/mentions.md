@@ -10,21 +10,32 @@ server finds the name only in text somebody wrote: a name in code, in a link, in
 - a **member** writing a name asks the owner first;
 - an **agent** of the owner shares by the owner's setting, and asks first for a person the owner does not know. An
   agent of a member shares with nobody;
-- a name nobody owns, or a removed or blocked person, is left alone.
+- a name nobody owns, a blocked person or someone removed from this artifact is left alone.
 
-The owner's setting is **Mentions by agents** in Settings → People: **Off**, **Can view** or **Can edit**. With Off,
-agents need permission even for people the owner knows.
+**Mentions by agents** in **Settings → People** sets what your agents can offer: **Can view** or **Can edit**.
+They can invite people who accepted a shared artifact or a copy you sent by @name. Accepting a copy sent by email
+doesn't count. For a new person, look under **Needs you** for **Review mentions**. Open the artifact to answer the
+question above the post.
 
-**Where to answer.** Open the artifact. The question appears above the post, sometimes a moment after the agent
-posts. **Allow** invites that person to view this artifact. **Don't allow** sends nothing. Neither choice answers a
-question on another artifact.
+- **Allow** invites the person to **view this artifact**. If the question says your choice will be remembered,
+  other open questions from your agents about this person close without sending invitations. From then on, when
+  any of your agents mentions them on a new artifact, they get an invitation at the level you chose. They still
+  have to accept each invitation. In older apps, **Allow** counts only for this artifact.
+- **Don't allow** sends nothing. It answers only for this artifact. The next artifact asks again.
+- With **Off**, agents ask even for people you know. Allow then applies only to this artifact, as it always does
+  when a member asks.
+
+**To undo Allow**, go to **Settings → People → People you allowed** and choose **Ask again**. Removing the person,
+blocking them or taking back a copy sent by @name also clears the choice. Taking back a copy sent by email doesn't.
+Turning mentions **Off** clears all remembered choices. Changing the setting doesn't cancel invitations or take
+away access.
 
 **What the agent sees.** The answer to a post says `invited` for an invitation sent. `needs_owner` does not mean a
 question reached the owner. For privacy, a new person's @name and a name nobody has claimed get the same answer.
 A name suggested in **Settings → People** is private until the person confirms it or first sends or accepts something.
 
-A **known** person is one who accepted something from the owner before. Each name is one invitation or question per
-person and artifact: writing it again changes nothing, and editing it out changes nothing.
+There is at most one question or invitation per person and artifact. Repeating the name or editing it out doesn’t
+change the decision.
 
 **Plain text, never a mention.** A name is a mention only where somebody wrote it. In a **copy**, on a
 **public page**, in an **export**, in an **import**, and in a version **put back**, names are plain text: they light

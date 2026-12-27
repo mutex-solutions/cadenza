@@ -20,7 +20,9 @@ export function ArtifactBody({
   comments,
   onViewer,
   pictures,
+  staticBlocks,
 }: {
+  staticBlocks?: boolean;
   /** Goes up on Try again or back online: the post is drawn anew, so files that failed load again. */
   attempt?: number;
   /** The comment button of each part; none where nobody would get a comment. */
@@ -54,6 +56,7 @@ export function ArtifactBody({
         {said}
       </p>
       <PostCard
+        staticBlocks={staticBlocks}
         key={`${post.id}:${attempt}`}
         post={post}
         latest={round === posts.length - 1}

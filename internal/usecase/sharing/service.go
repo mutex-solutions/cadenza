@@ -88,6 +88,9 @@ type Deps struct {
 	NameReader NameReader
 	// ReservedNames are handles nobody can choose here, on top of our own.
 	ReservedNames []string
+	// NewcomersCanJoin reports whether somebody with no account gets one here
+	// by signing in; nil where nobody does. Emails promise no more than that.
+	NewcomersCanJoin func(context.Context) (bool, error)
 	// OffersEverybody lets the people field offer everyone with a live
 	// handle; otherwise only people its owner knows.
 	OffersEverybody bool

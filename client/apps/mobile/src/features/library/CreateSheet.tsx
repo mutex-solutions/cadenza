@@ -11,6 +11,7 @@ export const SHEET_GONE_MS = 450;
 export function CreateSheet(props: {
   visible: boolean;
   onClose: () => void;
+  onTemplate?: () => void;
   onCanvas?: () => void;
   onCamera: () => void;
   onLibrary: () => void;
@@ -34,6 +35,9 @@ export function CreateSheet(props: {
           onPress={run(props.onCanvas)}
           testID="create-canvas"
         />
+      ) : null}
+      {props.onTemplate ? (
+        <OptionCard icon="canvas" title="From a template" hint="Pick a template or block. Starts empty." onPress={run(props.onTemplate)} />
       ) : null}
       <OptionCard
         icon="camera"

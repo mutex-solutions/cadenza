@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -19,6 +20,7 @@ import (
 // Repo is the storage the library needs. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
+	catalogdomain.BlockReader
 	MentionWriter
 	// LockOwner serialises count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
@@ -48,7 +50,10 @@ type Repo interface {
 	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
 
 	AddDrawingPictures(ctx context.Context, p *Post) error
+	MarkCatalogUsed(ctx context.Context, owner kernel.OwnerID, kind, name string, at time.Time) error
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
+	// SetPostHTML stores a post's SummaryHTML, made again from its text.
+	SetPostHTML(ctx context.Context, p *Post) error
 	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
 	GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*Post, error)
 	ListPosts(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Post, error)
@@ -342,6 +347,7 @@ type Templates interface {
 
 // Checked is a validated, rendered template attachment.
 type Checked struct {
+	HTML    map[string]string
 	Version int
 	Files   []media.FileRef
 	View    json.RawMessage

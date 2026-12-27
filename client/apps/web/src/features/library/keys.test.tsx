@@ -27,6 +27,7 @@ const routes = {
     return { body: {} };
   },
   "POST /api/v1/artifacts/t1/star": () => ({ body: {} }),
+  "DELETE /api/v1/artifacts/t1/star": () => ({ body: {} }),
   "GET /api/v1/shared": () => ({ body: { items: [] } }),
 };
 
@@ -212,5 +213,95 @@ describe("the library from the keyboard", () => {
     expect(location.search).toBe("");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(at()).toBe("t1");
+  });
+
+  describe("with Starred far above", () => {
+    /** The rows of Starred are out of the window, all others in it. */
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, this.closest("section[aria-label=Starred]") ? -5000 : 100, 300, 60);
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+    const stars = () => screen.queryByRole("region", { name: "Starred" })?.querySelectorAll("[data-row]").length ?? 0;
+    const undo = async () => fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+
+    it.each(["s", "the menu"])(
+      "starring with %s stays where you read, and Undo gives the row its place and the focus back",
+      async (how) => {
+        await page();
+        press("j");
+        if (how === "s") press("s");
+        else {
+          press(".");
+          fireEvent.click(await screen.findByRole("menuitem", { name: /^Star/ }));
+        }
+        await waitFor(() => expect(stars()).toBe(1));
+        await waitFor(() => expect(at()).toBe("t2"));
+        await undo();
+        await waitFor(() => expect(at()).toBe("t1"));
+        expect(stars()).toBe(0);
+      },
+    );
+
+    it("s again takes the star back and touches no other artifact", async () => {
+      const { f } = await page();
+      press("j");
+      press("s");
+      await waitFor(() => expect(at()).toBe("t2"));
+      press("s");
+      await waitFor(() => expect(at()).toBe("t1"));
+      expect(f.calls.filter((c) => c.url.includes("/star")).map((c) => c.method + c.url)).toEqual([
+        "POST/api/v1/artifacts/t1/star",
+        "DELETE/api/v1/artifacts/t1/star",
+      ]);
+      // Moved on yourself, s is for the row you are on.
+      press("s");
+      await waitFor(() => expect(at()).toBe("t2"));
+      press("j");
+      press("k");
+      press("s");
+      await waitFor(() => expect(f.calls.at(-1)?.url).toBe("/api/v1/artifacts/t2/star"));
+    });
+
+    it("after a pause s is for the focused row", async () => {
+      const { f } = await page();
+      const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+      press("j");
+      press("s");
+      await waitFor(() => expect(at()).toBe("t2"));
+      clock.mockReturnValue(3000);
+      press("s");
+      await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t2/star")).toHaveLength(1));
+    });
+
+    it.each([false, true])("s twice on a folded session reverses only its own star (earlier star: %s)", async (earlier) => {
+      const old = { updated_at: Date.now() - 9 * 24 * 3600_000, starred: true };
+      const rows = [
+        libItem("t2", { title: "Recent", session_id: "s_new" }),
+        ...(earlier ? [libItem("o0", { starred: true })] : []),
+        libItem("o1", { ...old, session_id: "s_1", title: "Checkout redesign" }),
+        libItem("o2", { ...old, session_id: "s_2" }),
+        // Without a star: the session shows only as an old one, folded.
+        libItem("o3", { ...old, starred: false, session_id: "s_1" }),
+      ];
+      const ok = () => ({ body: {} });
+      const { f } = await page({
+        "GET /api/v1/library": () => libPage(rows),
+        "DELETE /api/v1/artifacts/o0/star": ok,
+        "DELETE /api/v1/artifacts/o1/star": ok,
+        "DELETE /api/v1/artifacts/o2/star": ok,
+        "POST /api/v1/artifacts/o1/star": ok,
+      });
+      act(() => row(/^Checkout redesign/).focus());
+      press("s");
+      await waitFor(() => expect(at()).toBe("o2"));
+      expect(document.activeElement?.getAttribute("tabindex")).toBe("0");
+      press("s");
+      expect(f.of("DELETE", "/api/v1/artifacts/o0/star")).toHaveLength(0);
+      await waitFor(() => expect(stars()).toBe(earlier ? 3 : 2));
+      expect(f.of("DELETE", "/api/v1/artifacts/o2/star")).toHaveLength(0);
+      await waitFor(() => expect(at()).toBe("o1"));
+    });
   });
 });

@@ -80,10 +80,14 @@ func TestPendingEmailDoesNotReceiveShares(t *testing.T) {
 	if err := f.Signin.VerifyEmail(ctx, squatter, strings.Fields(tok)[0]); err != nil {
 		t.Fatal(err)
 	}
+	// Now the address is theirs, and what was sent to it before waits for them.
+	if got := f.shared(t, squatter); len(got) != 1 || got[0].State != sharingdomain.ShareRequest {
+		t.Fatalf("what was sent before the address was verified = %+v", got)
+	}
 	if after := f.sendOf(t, f.publish(t, ""), "victim@acme.dev"); after.State != sent.State {
 		t.Fatalf("after verification the answer is another: %+v", after)
 	}
-	if got := f.shared(t, squatter); len(got) != 1 || got[0].State != sharingdomain.ShareRequest {
+	if got := f.shared(t, squatter); len(got) != 2 || got[0].State != sharingdomain.ShareRequest {
 		t.Fatalf("verified account's shares = %+v", got)
 	}
 }

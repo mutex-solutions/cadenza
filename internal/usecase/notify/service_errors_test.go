@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -144,7 +145,7 @@ func TestSendAllContinuesPastDeviceErrors(t *testing.T) {
 	if n != 1 || !errors.Is(err, boom) {
 		t.Fatalf("send all: %d %v", n, err)
 	}
-	if got := sender.sent(); len(got) != 2 || got[0] != "bad" || got[1] != "good" {
+	if got := sender.sent(); len(got) != 2 || !slices.Contains(got, "bad") || !slices.Contains(got, "good") {
 		t.Fatalf("devices reached: %v", got)
 	}
 }

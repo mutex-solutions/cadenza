@@ -22,7 +22,7 @@ async function artifact(look: { width: number; dark: boolean }) {
   const b = await Profile.create(a.server.url, a.owner.token, look);
   open.push(b);
   const page = await b.tab(`/a/${q.thread}`);
-  const card = page.getByRole("region", { name: /asks$/ });
+  const card = page.getByRole("region", { name: / asks: / });
   await card.getByRole("button", { name: "Attach files", exact: true }).waitFor();
   return { q, page, card };
 }
@@ -31,7 +31,7 @@ const text = (name: string, body = name) => ({ name, mimeType: "text/plain", buf
 /** Sends a file to the page as the browser does for a paste or a drop. */
 const give = (page: Page, how: "paste" | "drop", name: string) =>
   page
-    .getByRole("region", { name: /asks$/ })
+    .getByRole("region", { name: / asks: / })
     .getByRole("textbox")
     .evaluate(
       (box, [kind, file]) => {

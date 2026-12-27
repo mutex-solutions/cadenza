@@ -23,10 +23,11 @@ func (e *Env) wireSharing() {
 	}
 	e.Sharing = sharing.NewService(sharing.Deps{Store: e.Store.Sharing(), Artifacts: e.Library, Files: e.Files,
 		Remote: hc, Connector: hc, LinkChecker: hc, NameReader: hc, Renderer: Markdown{}, Mailer: e.Mail, Sealer: sealer, Accounts: e.Accounts, Clock: e.Clock,
-		Publisher: e.Bus, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
+		Publisher: e.Bus, NewcomersCanJoin: func(context.Context) (bool, error) { return !e.SignupClosed, nil }, BaseURL: e.BaseURL, Invites: sharingdomain.InviteRules{}, AllowLoopback: true})
 	e.Accounts.OnCopyRemoved(e.Sharing.TellRemoved)
 	e.Accounts.OnHandleImported(e.Sharing.KeepImported)
 	e.Signin.OnSSOJoin(e.Sharing.KeepCompanyName)
+	e.Signin.OnEmailProved(e.Sharing.OfferWaiting)
 }
 
 // Person makes another account (Public mode) with a handle and the email

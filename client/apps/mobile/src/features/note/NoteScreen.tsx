@@ -7,7 +7,6 @@ import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import type { KeptFiles } from "../../lib/kept/files";
-import { moveToSource } from "../../lib/notes/move";
 import type { SessionState } from "../../lib/notes/sessionState";
 import { PHONE, type LocalVersion } from "../../lib/notes/store";
 import { pickFiles, readFiles } from "../../native/files";
@@ -34,7 +33,7 @@ import { MentionQuestions } from "../sharing/MentionQuestions";
 import { useNoteMentions } from "../sharing/useMentions";
 import { SharedNoteHeading } from "./SharedNoteHeading";
 import { notes } from "./notes";
-import { sourceLink } from "./sourceLink";
+import { useMoveNote } from "./useMoveNote";
 import { useNote, type NoteAt } from "./useNote";
 import { usePictures } from "./usePictures";
 
@@ -57,9 +56,6 @@ function headOf(state: SessionState | undefined, at: NoteAt): { blank: boolean; 
   const settled = state.status === "saved" || state.status === "onPhone";
   return { blank, status: blank && settled ? "" : noteStatusWords[state.status] };
 }
-
-/** Who is signed in to each source as Move is pressed: whoever signs in while it waits is somebody else. */
-const signedInNow = (ids: string[]) => new Map(ids.map((id) => [id, notes.of(id).samePerson()]));
 
 /** True while the person has to hear, once, that agents read notes as they are written (access level Everything). */
 function useEverythingNotice(place: NotePlace | undefined): [boolean, () => void] {
@@ -144,7 +140,8 @@ function useVersionChoice() {
  */
 export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const { colors } = useTheme();
-  const { nav, toast, sources } = useShell();
+  const { nav, toast } = useShell();
+  const moveNote = useMoveNote();
   const { place } = props;
   const editor = useRef<NoteEditorHandle>(null);
   const n = useNote(props.at, place, editor, () => toast("Your last changes could not be written to this phone."));
@@ -169,33 +166,15 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     const key = n.key.current;
     const session = n.session.current;
     if (!key || !session || moving) return;
-    const nameOf = (place: string) => sources.conns[place]?.source.name ?? "the source";
-    const still = signedInNow(Object.keys(sources.conns));
     // Nobody types into a note while it is on its way.
     setMoving(true);
-    const left = await moveToSource(
-      key,
-      { place: sourceId, onlyYou },
-      {
-        from: notes.of(PHONE),
-        at: (place) => notes.of(place),
-        settle: () => session.flush(),
-        nameOf,
-        link(to, state) {
-          const conn = sources.conns[to.place];
-          const same = still.get(to.place);
-          if (!conn || !same) return undefined;
-          const source = { id: to.place, name: nameOf(to.place), client: conn.client };
-          return sourceLink(source, state ? { state } : { onlyYou: to.onlyYou }, same);
-        },
-      },
-    )
-      .then((said) => {
+    const said = await moveNote(key, { place: sourceId, onlyYou }, () => session.flush())
+      .then((words) => {
         session.gone();
-        return said;
+        return words;
       })
       .finally(() => setMoving(false));
-    toast(left ?? `Moved to ${nameOf(sourceId)}.`);
+    toast(said);
     // The person may have left the note meanwhile: then no page is replaced.
     if (n.session.current !== session) return;
     setSheet(null);
@@ -255,7 +234,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
           <NoteWho
             onAgents={setAgentAccess}
-            people={mentions.count}
+            people={mentions}
             opening={!!props.at.artifactId && !state?.artifactId}
             failed={mentions.failed || failed}
             place={place}
@@ -363,7 +342,9 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             ? () => nav({ type: "open", source: place.id, id: state.artifactId ?? "" })
             : undefined
         }
-        onDelete={state?.loaded && (n.local || (state.closed && state.status === "onPhone")) ? () => setSheet("delete") : undefined}
+        onDelete={
+          state?.loaded && !moving && (n.local || (state.closed && state.status === "onPhone")) ? () => setSheet("delete") : undefined
+        }
         vim={hardware ? { on: !!vim, set: setVim } : undefined}
       />
       <ConfirmSheet
@@ -388,7 +369,9 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         now={Date.now()}
         onPutBack={(text) => void n.session.current?.putBack(text)}
       />
-      {place && sheet === "access" ? <AccessSheet id={state?.artifactId ?? null} onClose={() => setSheet(null)} /> : null}
+      {place && sheet === "access" ? (
+        <AccessSheet artifact={{ kind: "canvas" }} id={state?.artifactId ?? null} onClose={() => setSheet(null)} />
+      ) : null}
     </AboveKeyboard>
   );
 }

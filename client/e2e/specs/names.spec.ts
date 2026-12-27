@@ -216,7 +216,9 @@ peopleTest("somebody who signs up from a share's invitation goes past the screen
   const link = await mail.linkFor("vananh@acme.dev", "/invites/", before);
   await page.context().clearCookies();
   await page.goto(link);
-  await expect(page.getByRole("button", { name: "Get it" })).toBeVisible();
+  // Signed out, the invitation leads to signing in first.
+  await expect(page.getByRole("link", { name: "Sign in or create an account" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get it" })).toHaveCount(0);
   await signUp(page, mail, "vananh@acme.dev");
   await expect(library(page)).toBeVisible();
   await expect(title(page)).toHaveCount(0);

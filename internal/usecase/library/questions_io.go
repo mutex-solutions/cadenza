@@ -96,6 +96,8 @@ type PostAnswer struct {
 	// History: the answer went to another session, which has it. There is
 	// nothing to acknowledge.
 	History bool `json:"history,omitempty"`
+	// PickedUp: this session already got the answer from an earlier call.
+	PickedUp bool `json:"picked_up,omitempty"`
 }
 
 // SendAnswersInput is everything the owner collected and sends at once.

@@ -63,7 +63,7 @@ func parseFlags(command string, args []string, valued, boolean []string) (*flags
 			f.values[name] = append(f.values[name], value)
 		default:
 			fix := "run `cadenza " + command + " --help` for its flags; put -- before text that starts with -"
-			if near := nearest(name, append(slices.Sorted(maps.Keys(isValued)), slices.Sorted(maps.Keys(isBool))...)); near != "" {
+			if near := kernel.Nearest(name, append(slices.Sorted(maps.Keys(isValued)), slices.Sorted(maps.Keys(isBool))...)); near != "" {
 				fix = "did you mean --" + near + "? " + fix
 			}
 			return nil, kernel.Invalid("unknown flag --%s", name).WithFix("%s", fix)

@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
 import { machine, session, settingsRoutes } from "./fixtures.ts";
@@ -377,12 +377,19 @@ describe("Settings → Machines", () => {
   });
 
   it("loads again when a machine changes on the server", async () => {
-    const { services, f } = makeServices(settingsRoutes());
+    let events: object[] = [];
+    const { services, f } = makeServices({
+      ...settingsRoutes(),
+      "GET /api/v1/events": () => ({ body: { events, last: 1 + events.length } }),
+    });
+    onTestFinished(() => services.sync.stop());
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     await screen.findByText("None paired yet.");
-    await act(async () => {
-      (services.sync as unknown as { o: { onEvent: (e: unknown) => void } }).o.onEvent({ seq: 1, kind: "machine.changed", at: 1 });
-    });
-    await waitFor(() => expect(f.of("GET", "/api/v1/machines").length).toBe(2));
+    await act(() => services.sync.start());
+    await waitFor(() => expect(services.sync.getState().connection).toBe("polling"));
+    const before = f.of("GET", "/api/v1/machines").length;
+    events = [{ seq: 2, kind: "machine.changed", ref: "m_1", at: 1 }];
+    act(() => services.sync.reconnect());
+    await waitFor(() => expect(f.of("GET", "/api/v1/machines").length).toBe(before + 1));
   });
 });

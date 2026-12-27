@@ -6,6 +6,8 @@ import { csrfFromCookies } from "@cadenza/app-transport";
 import { read, SIGNED_IN } from "./kept.ts";
 
 interface Early {
+  /** Older start scripts could read the library before me. */
+  ordered?: boolean;
   /** The sign-in they were asked under. */
   signedIn: string | null;
   cookies: string;
@@ -30,15 +32,16 @@ function usable(early: Early, accepted: boolean): boolean {
 }
 
 /** A fetch that gives each early answer once, while the sign-in it was asked under is the one there is. */
-export function withEarly(plain: typeof fetch): typeof fetch {
+export function withEarly(plain: typeof fetch, onMe: (after: number) => void): typeof fetch {
   const early = globalThis.window?.cadenzaEarly;
-  if (!early) return plain;
+
   return async (input, init) => {
     const url = String(input);
-    const answer = (init?.method ?? "GET") === "GET" ? early.answers[url] : undefined;
-    if (!answer) return plain(input, init);
-    delete early.answers[url];
-    const res = await answer;
-    return usable(early, res.ok) ? res : plain(input, init);
+    const answer = (init?.method ?? "GET") === "GET" ? early?.answers[url] : undefined;
+    if (early && answer) delete early.answers[url];
+    const first = await answer;
+    const res = early && first && usable(early, first.ok) ? first : await plain(input, init);
+    if (url.endsWith("/api/v1/me") && res.ok && (!early || early.ordered)) onMe(Number(res.headers.get("Cadenza-After")));
+    return res;
   };
 }

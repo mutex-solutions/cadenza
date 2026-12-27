@@ -138,6 +138,37 @@ describe("a note written on this phone", () => {
   });
 });
 
+it("takes the first poll before reading lists and follows the next change without a startup reload", async () => {
+  vi.useFakeTimers();
+  let last = 7;
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    const { pathname, search } = new URL(url);
+    calls.push(pathname.slice(8) + search);
+    if (pathname.endsWith("/events")) {
+      const events = search === "?after=7" ? [{ seq: last, kind: "post.added", thread: "t", at: 1 }] : [];
+      return Response.json({ events, last });
+    }
+    return Response.json({ threads: [], items: [] });
+  });
+  const onResync = vi.fn();
+  const onChange = vi.fn();
+  const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, { ...deps(), onResync, onChange });
+  try {
+    await Promise.all([conn.sync.start(), conn.client.call("library", { query: {} })]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(onResync).not.toHaveBeenCalled();
+    expect(calls[0]).toBe("events?after=0&latest=true");
+    expect(calls.sort()).toEqual(["events?after=0&latest=true", "library", "threads?ids=true"]);
+    last++;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onChange).toHaveBeenCalledWith("home", "post.added", expect.objectContaining({ seq: 8 }), undefined);
+  } finally {
+    conn.sync.stop();
+    vi.useRealTimers();
+  }
+});
+
 describe("a source that was away", () => {
   it("has its library reloaded when changes were missed, not for its first load", async () => {
     vi.useFakeTimers();

@@ -1,6 +1,8 @@
-import { DrawingActions } from "../drawing/actions.ts";
+import { DrawingActions, isExported } from "../drawing/actions.ts";
+import { convertButton } from "../drawing/convertButton.ts";
+import { inlineEdit } from "../drawing/inlineEdit.ts";
 import { useServices } from "../../../app/services.tsx";
-import { S } from "@cadenza/strings";
+import { usePaper } from "../drawing/paper.ts";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useContext, useEffect, useRef } from "react";
 import { headingCounts, isAnothers, pinnedReplies, postPages } from "@cadenza/app-state";
@@ -42,6 +44,26 @@ function withText(host: CommentsHost, text: HeadingButtons | undefined): Comment
   return text ? { ...host, taken: text.labels } : host;
 }
 
+function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean) {
+  const inline = inlineNames(post.summary_html ?? "");
+  if (hasInline)
+    for (const { file } of post.attachments) {
+      if (file?.name.toLowerCase().endsWith(".excalidraw") && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
+        for (const ext of ["png", "webp"]) inline.add(`drawing-${file.sha256}.${ext}`);
+    }
+  // An opened drawing is its picture; Edit as drawing reaches the rest.
+  const files = opened && isExported(post.attachments) ? post.attachments.slice(0, 1) : post.attachments;
+  const shown = files.filter(
+    (a) => !(a.file && !a.file.block && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))),
+  );
+  return { inline, shown };
+}
+
+/** The drawing a post is. An agent can post just the scene: it has no picture metadata until an editor opens it. */
+function sceneOf(post: PostView, isDrawing: boolean) {
+  return post.attachments.find((a) => a.file?.drawing || (isDrawing && a.file?.name.toLowerCase().endsWith(".excalidraw")))?.file;
+}
+
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
 export function PostCard({
   post,
@@ -51,7 +73,9 @@ export function PostCard({
   threadTitle,
   comments,
   pictures,
+  staticBlocks,
 }: {
+  staticBlocks?: boolean;
   post: PostView;
   /** Whether it is the newest version, the one an address without a version is about. */
   latest?: boolean;
@@ -69,26 +93,18 @@ export function PostCard({
   const app = useServices();
   const actions = useContext(DrawingActions);
   const convert = actions?.convert;
-  // An agent can post just the scene. It has no picture metadata until an editor opens it.
-  const source = post.attachments.find(
-    (a) => a.file?.drawing || (actions?.drawing && a.file?.name.toLowerCase().endsWith(".excalidraw")),
-  )?.file;
+  const source = sceneOf(post, !!actions?.drawing);
   const scene = !!source;
   const keep = !!source && !source.drawing?.svg && actions?.edit;
   const kept = useRef(false);
   const hasInline = post.attachments.some((a) => a.file?.name.toLowerCase().endsWith(".excalidraw")) && !scene;
   const dark = (scene || hasInline) && mode === "dark";
+  const paper = usePaper(dark);
   const inlinePreviews = useRef(new Map<string, ReturnType<typeof drawing>>());
   const editInline = hasInline && actions?.edit && actions.note;
   const box = useRef<HTMLDivElement>(null);
   const summary = useRef<HTMLDivElement>(null);
-  const inline = inlineNames(post.summary_html ?? "");
-  if (hasInline)
-    for (const { file } of post.attachments) {
-      if (file?.name.toLowerCase().endsWith(".excalidraw") && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
-        for (const ext of ["png", "webp"]) inline.add(`drawing-${file.sha256}.${ext}`);
-    }
-  const shown = post.attachments.filter((a) => !(a.file && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
+  const { inline, shown } = visibleAttachments(post, hasInline, !!actions?.opened && !!convert);
   const viewer = useRef<PostViewer | null>(null);
   const headings = useRef<HeadingButtons>(undefined);
   const host = useRef(comments);
@@ -128,38 +144,31 @@ export function PostCard({
     const text = summary.current?.querySelector<HTMLElement>(".post-summary");
     headings.current = buttons && text ? commentHeadings(text, buttons, !shown.length) : undefined;
     const picture = source
-      ? drawing({ ...post, attachments: shown }, dark, resolveFile, async () => {
-          const { preview } = await import("../drawing/preview.ts");
-          const save = keep && !kept.current && actions ? actions : undefined;
-          if (save) kept.current = true;
-          return preview(app, source, resolveFile, dark, save);
-        })
+      ? drawing(
+          { ...post, attachments: shown },
+          dark,
+          resolveFile,
+          async () => {
+            const { preview } = await import("../drawing/preview.ts");
+            const save = keep && !kept.current && actions ? actions : undefined;
+            if (save) kept.current = true;
+            return preview(app, source, resolveFile, dark, save);
+          },
+          paper,
+        )
       : undefined;
     const v = renderPost(el, picture?.attachments ?? shown, {
       resolveFile:
         picture?.resolveFile ?? ((hash, name) => inlinePreviews.current.get(hash)?.resolveFile(hash, name) ?? resolveFile(hash, name)),
+      staticBlocks,
+      blockRoot: text,
       pageFrame: "/page-frame.html",
       editDiagram:
         convert && actions
-          ? (source) => {
-              const button = document.createElement("button");
-              button.className = "cz-btn draw-convert";
-              button.type = "button";
-              button.textContent = S.drawing.convert;
-              if (!/^\s*(flowchart|graph)\s/i.test(source)) {
-                // Other kinds can fall back to a single bitmap. That isn't an editable diagram.
-                button.hidden = true;
-                void import("@excalidraw/mermaid-to-excalidraw")
-                  .then((m) => m.parseMermaidToExcalidraw(source))
-                  .then(({ elements }) => {
-                    button.hidden = !elements.some((e) => e.type !== "image");
-                  })
-                  .catch(() => undefined);
-              }
-              button.onclick = () =>
-                actions.open({ title: actions.title + " (drawing)", resolve: resolveFile, diagram: { source, post: post.id } });
-              return button;
-            }
+          ? (source) =>
+              convertButton(source, () =>
+                actions.open({ title: actions.copyTitle(), resolve: resolveFile, diagram: { source, post: post.id } }),
+              )
           : undefined,
       followsLook: true,
       onMarkerClick: (id) => document.getElementById(`reply-${id}`)?.scrollIntoView({ behavior: glide(), block: "center" }),
@@ -194,32 +203,32 @@ export function PostCard({
       picture?.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- posts are final: the attachments never change for an id
-  }, [post.id, dark, convert, keep]);
+  }, [post.id, dark, paper, convert, keep, staticBlocks]);
 
   useEffect(() => {
     const el = summary.current;
     const previews = inlinePreviews.current;
+    const marks: (() => void)[] = [];
     const files = post.attachments.flatMap((a) => {
       const file = a.file;
-      if (!file) return [];
+      if (!file || file.block) return [];
       if (!el || !hasInline || !file.name.toLowerCase().endsWith(".excalidraw")) return [file];
-      const image = drawing({ ...post, attachments: [a] }, dark, resolveFile, async () => {
-        const { preview } = await import("../drawing/preview.ts");
-        return preview(app, file, resolveFile, dark);
-      });
+      const image = drawing(
+        { ...post, attachments: [a] },
+        dark,
+        resolveFile,
+        async () => {
+          const { preview } = await import("../drawing/preview.ts");
+          return preview(app, file, resolveFile, dark);
+        },
+        paper,
+      );
       previews.set(file.sha256, image);
       if (editInline && actions)
         for (const img of el.querySelectorAll("img")) {
           const ref = img.dataset.file ?? img.getAttribute("src");
           if (ref !== file.name && ref !== `cadenza-file:${file.sha256}`) continue;
-          const edit = document.createElement("button");
-          edit.type = "button";
-          edit.className = "cz-btn draw-inline";
-          edit.textContent = S.drawing.edit;
-          edit.setAttribute("aria-label", `${S.drawing.edit}: ${img.alt || file.name}`);
-          edit.onclick = () =>
-            actions.open({ title: actions.title, id: actions.id, version: actions.version, file, inline: file.name, resolve: resolveFile });
-          img.after(edit);
+          marks.push(inlineEdit(img, file, actions, resolveFile, app.source?.id));
         }
       return [{ ...file, type: "image/png" }];
     });
@@ -239,15 +248,16 @@ export function PostCard({
     return () => {
       for (const image of previews.values()) image?.close();
       previews.clear();
-      el?.querySelectorAll(".draw-inline").forEach((button) => button.remove());
+      marks.forEach((off) => off());
+      el?.querySelectorAll(".draw-inline").forEach((added) => added.remove());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per post: the html and files don't change
-  }, [post.id, editInline, dark]);
+  }, [post.id, editInline, dark, paper]);
 
   useEffect(() => {
     viewer.current?.setMarkers(markers);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- markerKey stands for markers, which is a new array each render
-  }, [markerKey, post.id, readOnly, dark, convert, keep]);
+  }, [markerKey, post.id, readOnly, dark, paper, convert, keep]);
 
   // One note in the place of another changes neither the pins nor how many replies there are.
   useEffect(() => {
@@ -267,7 +277,7 @@ export function PostCard({
         </h2>
       </div>
       {!scene && post.summary_html && (
-        <div key={String(dark) + String(editInline)} ref={summary} lang={post.lang}>
+        <div key={(dark ? paper : "") + String(editInline)} ref={summary} lang={post.lang}>
           <Html className="post-summary" html={post.summary_html} tableName={post.title} />
         </div>
       )}

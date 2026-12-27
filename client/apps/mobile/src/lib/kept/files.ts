@@ -68,6 +68,8 @@ function collect(v: unknown, out: FileHints, depth: number): void {
       ...(typeof o.name === "string" ? { name: o.name } : {}),
       ...(preview ? { preview } : {}),
     };
+    // Only the block's picture manifest names more files. Its fields are arbitrary data.
+    if (o.type === "text/html") collect((o.block as FileRef["block"])?.pictures, out, depth + 1);
     if (preview) out[preview] ??= { type: "image/webp" };
     return;
   }

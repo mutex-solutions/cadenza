@@ -8,7 +8,8 @@ import { draftOwner, keepUnsaved } from "../features/artifact/editor/unsavedDraf
 import { AboutSection } from "../features/settings/AboutSection.tsx";
 import { keepUnsentNote } from "./keptNotes.ts";
 import { makeServices, renderWith } from "./test/helpers.tsx";
-import { forgetWords } from "./unsentWords.ts";
+import { words } from "./unsentStore.ts";
+import { forgetWords, HOME } from "./unsentWords.ts";
 import { lostHere } from "./useAskSignOut.tsx";
 
 const WORK: Source = { id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 };
@@ -75,6 +76,13 @@ it("counts the text of a canvas that saves itself and that the server never got"
   keepUnsentNote("e1", { scope: WORK.id, note: "d:n1", kept: { text: "typed" }, at: 1 });
   expect(lostHere("Signing out", WORK.id)).toBe("Not sent yet: text in 1 canvas. Signing out deletes it from this browser.");
   expect(lostHere("Signing out")).toContain("text in 1 canvas.");
+});
+
+it("counts drawings that were not saved: new, changed and in a note", () => {
+  for (const key of ["new", "t1", "n1/map.excalidraw"]) words.keep(HOME, "drawing", key, "{}");
+  words.keep(WORK.id, "drawing", "t2", "{}");
+  expect(lostHere("Signing out", WORK.id)).toBe("Not sent yet: 1 drawing. Signing out deletes it from this browser.");
+  expect(lostHere("Signing out")).toBe("Not sent yet: 4 drawings. Signing out deletes them from this browser.");
 });
 
 it("counts what another tab wrote where this one holds only a space", () => {

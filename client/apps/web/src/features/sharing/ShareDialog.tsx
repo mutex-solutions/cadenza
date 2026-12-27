@@ -24,9 +24,11 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
   const reload = useCallback(() => void watch.current?.reload(), []);
   const put = useCallback((copy: SentCopy) => watch.current?.put(copy), []);
   const { id, title, link } = about;
+  const sharing = useSharing(id);
+  const { first } = sharing;
   useEffect(() => {
     const current = watchShareCopies(
-      { client, id, onChange: sync.onChange },
+      { client, id, onChange: sync.onChange, firstSharing: sources.getState().homeMode === "public" || source ? undefined : first.current },
       {
         loaded: (data) => {
           setData(data);
@@ -37,8 +39,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
     );
     watch.current = current;
     return current.stop;
-  }, [client, id, sync]);
-  const sharing = useSharing(id);
+  }, [client, id, sync, first, sources, source]);
   const here: ShareSource = {
     name: source?.name ?? sources.getState().homeName,
     url: source?.url ?? location.origin,

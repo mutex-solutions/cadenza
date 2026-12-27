@@ -1,5 +1,6 @@
 // The other servers this web app shows next to its own, each with its own PKCE tokens, library store and live
 // updates. One failing never touches another.
+import { connect } from "../../app/live.ts";
 import { forgetMarks } from "../../app/activeMarks.ts";
 import {
   ownWork,
@@ -14,7 +15,7 @@ import {
   type Source,
 } from "@cadenza/app-state";
 import { LibraryStore, SourceTokens } from "@cadenza/app-state/web";
-import { createClient, deviceChange, memoryStorage, SyncEngine } from "@cadenza/app-transport";
+import { createClient, deviceChange, memoryStorage } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { OwedSignOuts } from "./owedSignOuts.ts";
@@ -24,6 +25,7 @@ import { CALLBACK_PATH, emptySources, homeNameOf, registryLoaded, type Known } f
 import { reachSource, type Reached } from "./reachSource.ts";
 import { refuseAddress } from "./refuseAddress.ts";
 import {
+  isAway,
   signInBlock,
   sourceFilters,
   viewOf,
@@ -379,7 +381,7 @@ export class SourceRegistry {
     });
     const { client, own } = ownWork(direct, (id) => library.changed(id));
     const library = new LibraryStore({ client, groupBy: this.groupBy });
-    const sync = new SyncEngine({
+    const sync = connect({
       libraryOnly: true,
       client,
       storage: memoryStorage(),
@@ -393,6 +395,13 @@ export class SourceRegistry {
       onGone: (id) => this.d.recent?.gone(s.id, id),
     });
     library.subscribe(() => this.libraryChanged(s.id));
+    // Asking for changes is the first to find the server gone, or back.
+    let away = false;
+    sync.subscribe((now) => {
+      const was = away;
+      away = isAway(now);
+      if (away !== was && this.scope(s.id)?.sync === sync) this.publish();
+    });
     this.scopes.set(s.id, { source: s, client, library, sync });
     client.call("version").then(
       (v) => {
@@ -437,9 +446,11 @@ export class SourceRegistry {
     const sources: SourceView[] = this.enabled
       ? this.list.map((source) => {
           const { id } = source;
+          const scope = this.scopes.get(id);
           return viewOf(source, {
             signedIn: this.tokens.signedIn(id),
-            library: this.scopes.get(id)?.library.getState(),
+            library: scope?.library.getState(),
+            away: scope && isAway(scope.sync.getState()),
             lastOk: this.lastOk.get(id),
             mode: this.modes.get(id),
           });

@@ -2,7 +2,7 @@ import { useState } from "react";
 import * as Clipboard from "expo-clipboard";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { exportTitle, hasReader, holdsOnlyQuestions, isOwnArtifact, shareVersions } from "@cadenza/app-state";
+import { exportTitle, hasReader, holdsOnlyQuestions, isOwnArtifact, publishedHint, setPublished, shareVersions } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -72,15 +72,15 @@ export function ArtifactBar(props: {
     );
     setShare({ id: t.id, version, note, linkQuery: props.linkQuery });
   }
-  async function setPublished(on: boolean) {
+  async function publish(on: boolean) {
     if (!t) return;
     try {
-      await client.call(on ? "artifact-publish" : "artifact-unpublish", { params: { id: t.id } });
-      props.onChanged();
-      toast(on ? "Published again" : "Unpublished", () => void setPublished(!on));
+      const said = await setPublished(client, t.id, on);
+      toast(said.text, () => void said.undo().then(props.onChanged, (e: unknown) => toast(errorText(e))), said.ms);
     } catch (err) {
       toast(errorText(err));
     }
+    props.onChanged(); // agents are out also when a page could not be closed
   }
   const shown = props.view?.posts.find((p) => p.seq === props.version);
   const heard = !props.view || hasReader(props.view, shown);
@@ -167,9 +167,9 @@ export function ArtifactBar(props: {
               <SheetItem
                 icon="lock"
                 label={t.unpublished ? "Publish again" : "Unpublish"}
-                hint={t.unpublished ? "Agents you allowed can read it again" : "Agents see nothing until you publish again"}
+                hint={publishedHint(t.unpublished)}
                 testID="menu-unpublish"
-                onPress={run(() => void setPublished(!!t.unpublished))}
+                onPress={run(() => void publish(!!t.unpublished))}
               />
             ) : null}
             <SheetItem

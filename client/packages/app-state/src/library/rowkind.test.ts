@@ -113,6 +113,10 @@ describe("access line", () => {
     const shared = item({ access: { mode: "only_you", grants: 0 }, shared_with: 3 });
     expect(accessLabel(shared)).toBe("");
     expect(accessLabel(shared, "agents")).toBe("Only you");
+    const invited = item({ access: { mode: "only_you", grants: 0 }, invited: 1 });
+    expect(accessLabel(invited)).toBe("Only you · 1 invited");
+    expect(accessLabel(invited, "agents")).toBe("Only you");
+    expect(accessLabel({ ...invited, shared_with: 3 })).toBe("");
   });
 });
 
@@ -152,4 +156,13 @@ it("explains a drawing with no picture in the library", () => {
     files: { count: 1, ext: "file", type: "application/octet-stream", size: 45 },
   });
   expect(rowLine(row)).toBe("Drawing · version 2 · Changed by Codex. Open it on the web to see it.");
+});
+
+it("gives the same title visibility in the library and its agent menu", () => {
+  const row = (title_only?: boolean) => item({ kind: "canvas", canvas_version: 1, access: { mode: "only_you", grants: 0, title_only } });
+  for (const where of ["row", "agents"] as const) {
+    expect(accessLabel(row(true), where)).toBe("Agents see the title");
+    expect(accessLabel(row(false), where)).toBe("Only you");
+    expect(accessLabel(row(), where)).toBe("No agent can read the text");
+  }
 });

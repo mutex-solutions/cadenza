@@ -182,6 +182,7 @@ function finished(it: LibraryItem): LibraryItem {
     ...it,
     needs_you: false,
     open_questions: 0,
+    review_mentions: undefined,
     wants_ok: undefined,
     wants_read: undefined,
     wants_publish: undefined,

@@ -74,7 +74,13 @@ export function Attachments({
                 className="cz-icon-btn"
                 aria-label={attachArtifactWords.remove(a.title)}
                 disabled={off}
-                onClick={() => keep(list.filter((x) => x.id !== a.id))}
+                onClick={(e) => {
+                  // As with files: the focus moves to the next artifact, or to Attach after the last.
+                  const box = e.currentTarget.closest("li");
+                  const near = (box?.nextElementSibling ?? box?.previousElementSibling)?.querySelector<HTMLElement>("button");
+                  (near ?? box?.closest("[data-takes-files]")?.querySelector<HTMLElement>(".cz-attach-row button"))?.focus();
+                  keep(list.filter((x) => x.id !== a.id));
+                }}
               >
                 ×
               </button>

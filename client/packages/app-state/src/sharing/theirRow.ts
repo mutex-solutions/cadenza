@@ -25,11 +25,11 @@ export function fromLabel(it: { from: Owner; role?: string }): string {
   return `From ${nameOf(it.from)} · ${may(it.role)}`;
 }
 
-/** What a library row says about other people: whose it is, who sent the copy, or how many can open your own. */
-export function peopleLine(it: Pick<LibraryItem, "role" | "from" | "shared_with">): string {
+/** What a library row says about other people: whose it is, who sent the copy, or how many can open your own and were invited to it. */
+export function peopleLine(it: Pick<LibraryItem, "role" | "from" | "shared_with" | "invited">): string {
   if (isOriginal(it)) return fromLabel(it);
   if (it.from) return `Copy from ${nameOf(it.from)}`;
-  return it.shared_with ? `Shared with ${it.shared_with}` : "";
+  return [it.shared_with && `Shared with ${it.shared_with}`, it.invited && `${it.invited} invited`].filter(Boolean).join(" · ");
 }
 
 /** Such a line in two: the name, which may be long, and what stays whole after it ("· can edit", "· version 3"). */

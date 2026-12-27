@@ -112,6 +112,16 @@ describe("Recently viewed", () => {
     expect(screen.getByText("Nothing opened yet.")).toBeTruthy();
     expect(toast).toHaveBeenLastCalledWith("Cleared Recently viewed", expect.any(Function));
   });
+  it("offers Open and Remove when a row is held", async () => {
+    const { recent, props } = await setup([art, pub]);
+    await act(async () => recent.show(true));
+    await fireEvent(screen.getByRole("button", { name: /^Checkout/ }), "longPress");
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Open" }));
+    expect(props.onOpen).toHaveBeenCalledWith("home", "a1");
+    await fireEvent(screen.getByRole("button", { name: /^Checkout/ }), "longPress");
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Remove, Only from Recently viewed" }));
+    expect(recent.getState().entries.map((e) => e.url)).toEqual([pub.url]);
+  });
   it("searches what you opened, and any other chip goes back to the library", async () => {
     const { recent, library } = await setup([art, pub]);
     await act(async () => recent.show(true));

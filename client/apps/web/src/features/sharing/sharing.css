@@ -524,6 +524,10 @@
   opacity: 0.5;
   cursor: default;
 }
+/* An address somebody was invited by is read to its last letter. */
+.share-give .note {
+  overflow-wrap: anywhere;
+}
 .share-line:empty {
   display: none;
 }
@@ -831,4 +835,7 @@
 /* A row that leads nowhere keeps the room of the arrow, so what everybody may do stands in one column. */
 .share-dlg .cell-g:has(.chev) .cell > .share-may {
   margin-right: 1.875rem;
+}
+.set-mention-error {
+  margin: 0.5rem 0.25rem 0;
 }

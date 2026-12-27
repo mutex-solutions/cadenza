@@ -24,8 +24,8 @@ const WHO = [
   { value: "nobody", title: "Nobody", help: "No one can send to you." },
 ] as const;
 
-/** Under a person: how they stand to you, their @name, and the one they had until lately. */
-const about = (p: Person, how: string): string => [how, p.handle && `@${p.handle}`, wasLine(p)].filter(Boolean).join(" · ");
+/** Under a person: their @name, and the one they had until lately. */
+const about = (p: Person): string => [p.handle && `@${p.handle}`, wasLine(p)].filter(Boolean).join(" · ");
 
 /** Settings → People: your own @name, who can send to you, the people you always accept, and the blocked list. */
 export function PeopleSection(props: { title: string }) {
@@ -89,31 +89,43 @@ export function PeopleSection(props: { title: string }) {
         ))}
       </CellGroup>
       <MentionSettings />
-      <CellGroup style={{ marginTop: 12 }} testID="people">
+      <SectionLabel>{S.sharing.acceptAlways}</SectionLabel>
+      <CellGroup testID="people">
         {people.contacts.map((p) => (
-          <Cell key={p.id} title={personLabel(p)} sub={about(p, "Always accept")} chevron onPress={() => setOpen(p)} />
+          <Cell key={p.id} title={personLabel(p)} sub={about(p)} chevron onPress={() => setOpen(p)} />
         ))}
-        {sentTo.map((p) => (
-          <Cell key={p.id} title={personLabel(p)} sub={about(p, "You sent to")} chevron onPress={() => setOpen(p)} />
-        ))}
-        {people.blocked.map((p) => (
-          <Cell
-            key={p.id}
-            title={personLabel(p)}
-            sub="Blocked"
-            right={
-              <LinkButton
-                label="Unblock"
-                accessibilityLabel={`Unblock ${personLabel(p)}`}
-                onPress={() => void act(() => client.call("person-unblock", { params: { id: p.id } }), `Unblocked ${personLabel(p)}`)}
-              />
-            }
-          />
-        ))}
-        {!people.contacts.length && !people.blocked.length && !sentTo.length ? (
-          <Cell title="No one yet" sub="Choose “Always accept” on a share request." />
-        ) : null}
+        {!people.contacts.length ? <Cell title="No one yet" sub="Choose “Always accept” on a share request." /> : null}
       </CellGroup>
+      {sentTo.length > 0 && (
+        <>
+          <SectionLabel>You sent to</SectionLabel>
+          <CellGroup>
+            {sentTo.map((p) => (
+              <Cell key={p.id} title={personLabel(p)} sub={about(p)} chevron onPress={() => setOpen(p)} />
+            ))}
+          </CellGroup>
+        </>
+      )}
+      {people.blocked.length > 0 && (
+        <>
+          <SectionLabel>Blocked</SectionLabel>
+          <CellGroup>
+            {people.blocked.map((p) => (
+              <Cell
+                key={p.id}
+                title={personLabel(p)}
+                right={
+                  <LinkButton
+                    label="Unblock"
+                    accessibilityLabel={`Unblock ${personLabel(p)}`}
+                    onPress={() => void act(() => client.call("person-unblock", { params: { id: p.id } }), `Unblocked ${personLabel(p)}`)}
+                  />
+                }
+              />
+            ))}
+          </CellGroup>
+        </>
+      )}
       {error ? <Note tone="error">{error}</Note> : null}
       <PersonSheet
         person={open}
@@ -162,7 +174,7 @@ function PersonSheet(props: { person: Person | null; onClose: () => void }) {
   const sent = (page?.sent ?? []).filter((c) => c.state !== "removed");
   return (
     <Sheet visible title={personLabel(p)} onClose={props.onClose} testID="person-sheet">
-      <Text style={[styles.hint, { color: colors.muted }]}>{[about(p, ""), p.server].filter(Boolean).join(" · ")}</Text>
+      <Text style={[styles.hint, { color: colors.muted }]}>{[about(p), p.server].filter(Boolean).join(" · ")}</Text>
       <SectionLabel inSheet>{`You sent ${first}`}</SectionLabel>
       <CellGroup>
         {sent.map((c) => (

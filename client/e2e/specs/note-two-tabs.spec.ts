@@ -77,7 +77,9 @@ for (const kept of [false, true]) {
   }) => {
     const { a, b } = await two(browser, cadenza, "Same line\nalpha", kept);
     for (let round = 1; round <= 3; round++) {
-      await Promise.all([writeAfter(a, "alpha", ` a${round}`), writeAfter(b, "alpha", ` b${round}`)]);
+      // A merge can keep both unversioned lines: both tabs go on in the same complete line.
+      const target = await line(a, "alpha").first().innerText();
+      await Promise.all([writeAfter(a, target, ` a${round}`), writeAfter(b, target, ` b${round}`)]);
       await expect(async () => expect(await canvasText(a).innerText()).toBe(await canvasText(b).innerText())).toPass();
       for (const p of [a, b]) await expectSaved(p);
       for (const who of ["a", "b"]) await expect.poll(() => everything(cadenza)).toContain(`${who}${round}`);

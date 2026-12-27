@@ -90,7 +90,7 @@ func (d *door) in(t *testing.T) bool {
 func TestShareLinkPage(t *testing.T) {
 	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleEdit})
 	code, body := d.open("")
-	for _, want := range []string{"ana shared an artifact with you", `<p class="meta">@ana on cadenza.test</p>`, "You can edit it. Sign in to accept.", `<a class="go" href="/signin?return=%2Fl%2F` + d.token} {
+	for _, want := range []string{"ana shared an artifact with you", `<p class="meta">@ana on cadenza.test</p>`, "You can edit it. Sign in to accept.", `<a class="go" rel="noreferrer" href="/signin?return=%2Fl%2F` + d.token} {
 		if code != http.StatusOK || !strings.Contains(body, want) {
 			t.Errorf("signed out %d, without %q: %s", code, want, body)
 		}
@@ -135,6 +135,30 @@ func TestShareLinkPageSaysHowYouWillBeSeen(t *testing.T) {
 	}
 }
 
+// A session that ends before Accept leads through signing in back to the link.
+func TestAcceptSignedOutLeadsThroughSignInAndBack(t *testing.T) {
+	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleView})
+	page := d.call(d.baoToken, http.MethodGet, "/l/"+d.token, nil, nil)
+	csrf := csrfField.FindStringSubmatch(page.Body.String())[1]
+	w := d.call("", http.MethodPost, "/l/accept", url.Values{"token": {d.token}, "csrf": {csrf}}, page.Result().Cookies())
+	if w.Code != http.StatusUnauthorized || !strings.Contains(w.Body.String(), `<a class="go" rel="noreferrer" href="/signin?return=%2Fl%2F`+d.token+`">`) {
+		t.Errorf("%d, no way to sign in: %s", w.Code, w.Body)
+	}
+}
+
+// The old address of a link that was reset says whom to ask, as any wrong one.
+func TestAShareLinkThatWasResetSaysWhomToAsk(t *testing.T) {
+	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleView})
+	if _, err := d.Sharing.RenewShareLink(t.Context(), d.ana, d.link.ID, d.link.Address); err != nil {
+		t.Fatal(err)
+	}
+	reset, was := d.open("")
+	d.token = "never-was-one"
+	if wrong, body := d.open(""); reset != http.StatusNotFound || !strings.Contains(was, "Ask the sender for a new link.") || wrong != reset || body != was {
+		t.Errorf("reset: %d %s\nwrong: %d %s", reset, was, wrong, body)
+	}
+}
+
 // Accept takes the form's own token and the link's token in the form.
 func TestShareLinkPageAccept(t *testing.T) {
 	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleEdit})
@@ -159,6 +183,28 @@ func TestShareLinkPageAccept(t *testing.T) {
 	}
 	if _, again := d.open(d.baoToken); !strings.Contains(again, "Launch checklist") || strings.Contains(again, "<form") {
 		t.Errorf("opened again by who is in: %s", again)
+	}
+}
+
+// Who can view already is told that a Can edit link changes nothing for them,
+// and whom to ask.
+func TestShareLinkPageSaysThatTheRoleStays(t *testing.T) {
+	d := newDoor(t, sharing.ShareLinkInput{Role: librarydomain.RoleEdit})
+	view, err := d.Sharing.MakeShareLink(t.Context(), d.ana, d.artifact, sharing.ShareLinkInput{Role: librarydomain.RoleView, SendID: "press-view"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Sharing.AcceptShareLink(t.Context(), d.bao, view.Address, ""); err != nil {
+		t.Fatal(err)
+	}
+	code, body := d.open(d.baoToken)
+	for _, want := range []string{"You already have this", "You can view it. Ask ana to change it.", `href="https://app.cadenza.test/a/` + d.artifact + `"`} {
+		if code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("%d, without %q: %s", code, want, body)
+		}
+	}
+	if strings.Contains(body, "Added to your library") {
+		t.Error("nothing was added")
 	}
 }
 

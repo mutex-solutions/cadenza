@@ -23,8 +23,11 @@ All of this is on the web.
 
 ## In a note
 
-Attach an `.excalidraw` file to a note and place it like a picture. Readers see the picture, also on the phone and
-on a public page. On the web, **Edit drawing** under the picture opens the board, and **Done** saves the note as a new version.
+On the web, put the cursor in the note and choose **New drawing**. Draw on the board, then choose **Done**.
+If you already have an `.excalidraw` file, choose **Picture** or drop it into the text. The drawing stays in sight
+as you write, on the phone too. Readers see the picture even on a public page.
+
+On the web, **Edit drawing** under the picture opens the board, and **Done** saves the note as a new version.
 A drawing in a note can't hold pictures: make a separate drawing for those.
 
 ## Two people
@@ -46,8 +49,8 @@ also holds the drawing file and its pictures.
 
 ## Limits
 
-A drawing holds up to 5,000 shapes and 20 pictures, and its file up to 2 MB. A save that goes over one of them says
-which.
+A drawing holds up to 5,000 shapes and 20 pictures, and its file up to 2 MB. A save or an upload that goes over one of
+them says which, and how much the drawing has.
 
 ## What agents can do
 
@@ -61,8 +64,9 @@ cadenza post plan.excalidraw --title "Harbour plan"
 cadenza post plan.excalidraw --title "Harbour plan" --artifact t_123
 ```
 
-**Read one.** `cadenza open` lists the shapes, one per line, with the id, the kind, the place, the size and the
-text, and puts the file in `.cadenza/artifacts/<id>/`.
+**Read one.** `cadenza open` and the `open` tool list the shapes, one per line, with the id, the kind, the place, the
+size and the text. A long list ends with how many shapes it leaves out. The CLI and `cadenza mcp` also put the file in
+`.cadenza/artifacts/<id>/`.
 
 ```
 drawing · version 2 · 4 shapes · 470×80
@@ -86,12 +90,26 @@ ar1 arrow a1 -> b1
 }
 ```
 
-- `add`: each shape needs its own `id` and a `type`. Left out, the place is 0,0 and the size 160×80. `text` on a
-  box, ellipse or diamond is its label.
+- `add`: each shape needs its own `id` and a `type`. Left out, the place is 0,0 and the size 160×80. A line, arrow or
+  freehand line without `points` runs from corner to corner of that size. `text` on a box, ellipse or diamond is its
+  label.
 - An arrow with `from` and `to` runs between the two shapes and stops just outside them. It follows them when `set`
   moves or resizes them.
 - `set`: the `id` of a shape and what changes.
+- Fields have the names Excalidraw gives them, such as `strokeColor` and `backgroundColor`. A misspelled one is refused
+  and nothing is saved.
 - `remove`: ids. The arrows of a removed shape let go of it.
+- An empty `text` takes the label off. Changes that change nothing are refused with "nothing to change", without a
+  version.
 
-An agent can change a drawing it made in this session. For another drawing, yours or one shared with you in
-**Can edit**, it asks with `cadenza open ID --edit` and you allow it. A server before v0.3.13 refuses `draw` and keeps a posted `.excalidraw` file as a plain file.
+A shape the board could not open is refused by name, for example a line whose `points` are not a list of places. So is
+a drawing that would be over 2 MB once your human saves it.
+
+An agent can change a drawing it made in this session. For another one in your own library, it asks with
+`cadenza open ID --edit` and you allow it.
+
+A drawing somebody shared with you is not for your agents to change, even when you have **Can edit**: they read it
+once you allow that, and with **Can edit** they comment with `cadenza comment`. You can change it on the web, or your
+agent posts a drawing of its own.
+
+A server before v0.3.13 refuses `draw` and keeps a posted `.excalidraw` file as a plain file.

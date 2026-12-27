@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // PutBackInput names an earlier version of an artifact to put back.
@@ -50,13 +51,13 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		}
 	}
 	var out PublishOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	write := func(r Repo, rec *recorder) error {
 		w, err := holdToPutBack(ctx, r, x)
 		if err != nil {
 			return err
 		}
 		t, now := w.t, s.clock.Now()
-		if err := s.mayPutBackNow(ctx, r, w, in); err != nil {
+		if err := mayPutBackNow(ctx, r, w, in, now); err != nil {
 			return err
 		}
 		if err := s.countVersion(ctx, r, x, old.Summary, now); err != nil {
@@ -70,7 +71,7 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		if err := r.UpdateThread(ctx, t); err != nil {
 			return err
 		}
-		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: kernel.CleanTitle(title), Author: x.author(), Lang: old.Lang, Summary: old.Summary, SummaryHTML: old.SummaryHTML,
+		post := &Post{ID: kernel.NewID("p"), Seq: seq, Title: textform.Title(title), Author: x.author(), Lang: old.Lang, Summary: old.Summary, SummaryHTML: old.SummaryHTML,
 			CreatedAt: now, Attachments: old.Attachments, RestoredFrom: old.Seq}
 		out = PublishOutput{ArtifactID: t.ID, PostID: post.ID, Version: seq}
 		if err := rec.addOwnerPost(ctx, t, post, refs, w.by.actor()); err != nil {
@@ -80,7 +81,8 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 			return err
 		}
 		return w.wrote(ctx, r, now)
-	})
+	}
+	err = s.onceOwnerRests(ctx, x, func() error { return s.tx(ctx, write) })
 	return out, err
 }
 
@@ -95,11 +97,11 @@ func (w held) titleBack(old *Post) string {
 
 // mayPutBackNow is mayPutBack, and refuses while the owner's draft holds text
 // that is no version yet.
-func (s *Service) mayPutBackNow(ctx context.Context, r Repo, w held, in PutBackInput) error {
+func mayPutBackNow(ctx context.Context, r Repo, w held, in PutBackInput, now time.Time) error {
 	if err := w.t.mayPutBack(in); err != nil {
 		return err
 	}
-	return ownerAtRest(ctx, r, w)
+	return ownerAtRest(ctx, r, w, now)
 }
 
 // holdToPutBack locks the artifact a person adds a version to. No agent's reply
@@ -167,7 +169,7 @@ func (t *Thread) PutBack(title string, now time.Time) (int, error) {
 		t.Status = status
 	}
 	if t.Kind == librarydomain.KindCanvas {
-		t.Title = kernel.CleanTitle(title)
+		t.Title = textform.Title(title)
 	}
 	t.ReadAt = now
 	return seq, nil

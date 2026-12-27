@@ -18,6 +18,9 @@ const (
 	HeaderMinAppVersion = "Cadenza-Min-App-Version"
 )
 
+// HeaderAfter on me is a starting position for the signed-in app’s change stream.
+const HeaderAfter = "Cadenza-After"
+
 // HeaderAppShows names, in an app's request, what the app shows that older ones
 // don't, separated by commas. An app without ShowsAuthors opens no artifact in
 // which somebody beside the owner wrote (needs_update).

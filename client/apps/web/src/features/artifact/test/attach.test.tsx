@@ -24,7 +24,7 @@ const away = () => {
 };
 
 const asked = () => threadView("t1", { questions: [question("q_1")] });
-const card = async () => screen.findByRole("region", { name: "Claude Code asks" });
+const card = async () => screen.findByRole("region", { name: /^Claude Code asks/ });
 const form = async () => within(await card()).getByRole("form");
 const attachIn = async (el: HTMLElement, ...files: File[]) => {
   const input = await waitFor(() => {

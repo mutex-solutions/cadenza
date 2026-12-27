@@ -121,14 +121,27 @@ func (s *Service) LookShareLink(ctx context.Context, viewer kernel.OwnerID, toke
 		}
 		return s.linkItem(ctx, l, SharePerson{Role: l.Role})
 	}
-	row, in, err := s.lets(ctx, s.d.Store, l, viewer, s.sentToViewer(ctx, l, viewer))
+	notTheirs := s.sentToViewer(ctx, l, viewer)
+	row, in, err := s.lets(ctx, s.d.Store, l, viewer, notTheirs)
 	if err != nil {
 		return SharedItem{}, err
 	}
-	if !in {
-		row.Person, row.Role = viewer, s.roleBy(l, &row)
+	if in {
+		return s.alreadyIn(ctx, l, row, notTheirs)
 	}
+	row.Person, row.Role = viewer, s.roleBy(l, &row)
 	return s.linkItem(ctx, l, row)
+}
+
+// alreadyIn is the artifact for somebody who had it before they opened l, and
+// says when l gives others more: it doesn't raise them. A link that would let
+// them not in gives nothing.
+func (s *Service) alreadyIn(ctx context.Context, l *OpenLink, row SharePerson, notTheirs error) (SharedItem, error) {
+	it, err := s.linkItem(ctx, l, row)
+	if err == nil && notTheirs == nil && !librarydomain.RoleMay(row.Role, l.Role) && s.linkOpen(l, row.Person) == nil {
+		it.LinkRole = l.Role
+	}
+	return it, err
 }
 
 // roleBy is the role l gives somebody who stands at row: the one the owner
@@ -166,7 +179,8 @@ func (s *Service) linkItem(ctx context.Context, l *OpenLink, row SharePerson) (S
 }
 
 // AcceptShareLink lets viewer into the artifact a link leads to. For who is in
-// already nothing changes, and the answer is the same. as is the handle the
+// already nothing changes: the answer is the same, and says when the link gives
+// more (alreadyIn). as is the handle the
 // others will see, when viewer had none (goLive).
 func (s *Service) AcceptShareLink(ctx context.Context, viewer kernel.OwnerID, token, as string) (SharedItem, error) {
 	l, err := s.byShareToken(ctx, s.d.Store, token)
@@ -178,6 +192,7 @@ func (s *Service) AcceptShareLink(ctx context.Context, viewer kernel.OwnerID, to
 	}
 	notTheirs := s.sentToViewer(ctx, l, viewer)
 	var row SharePerson
+	var in bool
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := library.LockBoth(ctx, r, l.Owner, viewer); err != nil {
 			return err
@@ -193,7 +208,6 @@ func (s *Service) AcceptShareLink(ctx context.Context, viewer kernel.OwnerID, to
 		if l, err = s.byShareToken(ctx, r, token); err != nil {
 			return err
 		}
-		var in bool
 		if row, in, err = s.lets(ctx, r, l, viewer, notTheirs); err != nil || in {
 			return err
 		}
@@ -210,6 +224,9 @@ func (s *Service) AcceptShareLink(ctx context.Context, viewer kernel.OwnerID, to
 	})
 	if err != nil {
 		return SharedItem{}, err
+	}
+	if in {
+		return s.alreadyIn(ctx, l, row, notTheirs)
 	}
 	return s.linkItem(ctx, l, row)
 }

@@ -28,6 +28,21 @@ func (s *Signin) Signup() string {
 	return SignupInvite
 }
 
+// NewcomersCanJoin reports whether somebody with no account and no invite gets
+// one by signing in: with an emailed code where sign-up is open, or with
+// company SSO.
+func (s *Signin) NewcomersCanJoin(ctx context.Context) (bool, error) {
+	if s.localMode() {
+		return false, nil
+	}
+	st, err := s.settings(ctx, s.d.Store)
+	if err != nil {
+		return false, err
+	}
+	return s.d.SSO != nil && st.Allows(MethodSSO, AccountMember) ||
+		s.d.OpenSignup && s.mailReady() && st.Allows(MethodEmail, AccountMember), nil
+}
+
 // OnSignUp sets what runs once an open sign-up made an account, such as
 // recording that the person accepted the terms (they did so when they asked
 // for the code). It runs for each sign-in that finished an open sign-up,

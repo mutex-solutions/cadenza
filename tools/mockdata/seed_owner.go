@@ -2,9 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/ecdh"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -220,26 +217,12 @@ func (s *seeder) devices(ctx context.Context) error {
 	return nil
 }
 
-// mockP256DH is a fresh P-256 public key, the shape a browser's
-// subscription carries; nothing ever encrypts to it.
-func mockP256DH() string {
-	k, err := ecdh.P256().GenerateKey(rand.Reader)
-	if err != nil {
-		panic(err)
-	}
-	return base64.RawURLEncoding.EncodeToString(k.PublicKey().Bytes())
-}
-
-// webPushToken is a web push subscription nothing can deliver to: the
-// endpoint is this computer, which the server refuses to call.
+// webPushToken is a web push subscription nothing can deliver to: its keys
+// can't be read, so the server fails before it calls the push service.
 func webPushToken(i int) json.RawMessage {
-	sub := map[string]any{
-		"endpoint": fmt.Sprintf("https://127.0.0.1:9/push/mock-%d", i),
-		"keys": map[string]string{
-			"p256dh": mockP256DH(),
-			"auth":   base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("mock-auth-%04d", i))),
-		},
-	}
-	b, _ := json.Marshal(sub)
+	b, _ := json.Marshal(map[string]any{
+		"endpoint": fmt.Sprintf("https://fcm.googleapis.com/fcm/send/mock-%d", i),
+		"keys":     map[string]string{"p256dh": "!mock", "auth": "!mock"},
+	})
 	return b
 }

@@ -5,10 +5,12 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -29,6 +31,8 @@ type view struct {
 	// opens over the page.
 	Placed []library.AttachmentView
 	Base   string
+	// Drawn is a drawing whose picture turns dark with the page.
+	Drawn bool
 	// Live is the copy's id on a page sent to a person (/s/): the page
 	// script follows the reader's changes and drops the copy when it is
 	// taken back. Empty on public pages, which have no reader to follow.
@@ -41,9 +45,16 @@ type view struct {
 	Message string
 	Form    *form
 	Link    *link
+	// Newcomer is a quieter line under Link, for somebody without an account.
+	Newcomer string
+	// Or is another way on, drawn as the lesser button under Link.
+	Or *link
 	// Stop is the address of the question before all invites to the reader's
 	// address stop; empty hides the choice.
 	Stop string
+	// Library is the address of the reader's library, on a copy that is in it;
+	// empty says nothing about it.
+	Library string
 	// Report links to the report form about this page; empty hides it.
 	Report string
 	// Leave asks in the web app whether the reader takes this copy, sent to
@@ -114,6 +125,7 @@ type part struct {
 // summary already shows is in neither; Placed names it for the viewer.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	attachments := content.Post.Attachments
+	drawn := content.Kind == "drawing" && !holdsPhotos(attachments)
 	if content.Kind == "drawing" {
 		// A copy names no maker and needs no editor or drawing source to show the picture.
 		if len(attachments) > 0 && attachments[0].File != nil && isImage(*attachments[0].File) {
@@ -128,20 +140,29 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 			content.Post.SummaryHTML = ""
 		} else {
 			attachments = nil
-			content.Post.SummaryHTML = `<p lang="en">Drawing changed. Open it on the web to see it.</p>` + content.Post.SummaryHTML
+			content.Post.SummaryHTML = `<p lang="en">The picture of this drawing isn't here yet. Try again later.</p>` + content.Post.SummaryHTML
 		}
 	}
 	summary, placed := placeFiles(content.Post.SummaryHTML, attachments, base)
-	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base}
+	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base, Drawn: drawn}
+	v.addAttachments(attachments, placed, base)
+	return v
+}
+
+func (v *view) addAttachments(attachments []library.AttachmentView, placed map[string]bool, base string) {
 	for _, a := range attachments {
 		if a.File != nil && placed[a.File.SHA256] {
-			if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
+			if a.File.Block != nil {
+				v.Post = append(v.Post, a)
+			} else if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
 				v.Placed = append(v.Placed, a)
 			}
 			continue
 		}
 		v.Post = append(v.Post, a)
 		switch {
+		case a.File != nil && a.File.Block != nil:
+			v.Parts = append(v.Parts, part{Name: a.File.Block.Name, Slots: markup("<pre>" + esc(template.CustomBlockText(a.File.Block.Data)) + "</pre>")})
 		case a.File != nil:
 			v.Parts = append(v.Parts, part{Name: a.File.Name, Href: base + "/files/" + a.File.SHA256,
 				Image: isImage(*a.File), Width: a.File.Width, Height: a.File.Height})
@@ -149,7 +170,14 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, base)})
 		}
 	}
-	return v
+}
+
+// holdsPhotos reports whether a drawing has photos inside, which turned dark
+// with the rest of its picture would be negatives.
+func holdsPhotos(attachments []library.AttachmentView) bool {
+	return slices.ContainsFunc(attachments, func(a library.AttachmentView) bool {
+		return a.File != nil && a.File.Drawing != nil && len(a.File.Drawing.Inside) > 0
+	})
 }
 
 // nameChecks gives a task list's boxes a name for screen readers. The renderer
@@ -186,6 +214,10 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 			return alt
 		}
 		placed[sha] = true
+		if f.Block != nil {
+			return fmt.Sprintf(`<span data-cz-block="%s">%s</span>`, esc(sha), esc(template.CustomBlockText(f.Block.Data)))
+		}
+		drawn := false
 		if strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
 			image, found := pictures["drawing-"+sha+".png"]
 			if !found {
@@ -194,11 +226,16 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 			if found {
 				f, sha = image, image.SHA256
 				placed[sha] = true
+				drawn = true // a drawing in a note never holds photos
 			}
 		}
 		href := base + "/files/" + url.PathEscape(sha)
 		if isImage(f) {
-			return picture(esc(href), alt, f.Width, f.Height)
+			img := picture(esc(href), alt, f.Width, f.Height)
+			if drawn {
+				img = strings.Replace(img, "<img ", `<img class="drawn" `, 1)
+			}
+			return img
 		}
 		link := fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
 		if media.KindOf(f.Type) == media.KindVideo { // the link saves it

@@ -17,6 +17,9 @@ type target struct {
 	email   string
 	byEmail bool // the sender gave the address, not a handle
 	stopped bool
+	// canJoin is whether somebody new gets an account by signing in, asked for
+	// every address alike, with an account or without.
+	canJoin bool
 }
 
 // findPerson resolves @handle or email to an account here. Only a verified
@@ -70,6 +73,11 @@ func (s *Service) withMail(ctx context.Context, t target) (target, error) {
 		return t, nil
 	}
 	var err error
-	t.stopped, err = s.d.Accounts.InvitesStopped(ctx, t.email)
+	if t.stopped, err = s.d.Accounts.InvitesStopped(ctx, t.email); err != nil {
+		return t, err
+	}
+	if t.byEmail && s.d.NewcomersCanJoin != nil {
+		t.canJoin, err = s.d.NewcomersCanJoin(ctx)
+	}
 	return t, err
 }

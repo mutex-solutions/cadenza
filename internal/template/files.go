@@ -139,6 +139,10 @@ func (c *checker) storedRef(where string, m map[string]any, b Block) any {
 		c.add(where+" has a bad file reference", "pass "+c.fileShape(want))
 		return nil
 	}
+	if ref.Block != nil {
+		c.add(where+" includes a block record", "send a file or fill the block by name")
+		return nil
+	}
 	ref = ref.Stored()
 	if err := ref.Validate(); err != nil {
 		var ke *kernel.Error

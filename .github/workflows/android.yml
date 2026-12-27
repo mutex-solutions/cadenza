@@ -60,26 +60,24 @@ jobs:
         working-directory: client
         run: pnpm install --frozen-lockfile
 
-      # Gradle's dependencies, wrapper and build cache. Saved by
-      # main only; a pull request restores main's newest.
-      - if: github.ref == 'refs/heads/main'
+      # Gradle's dependencies, wrapper and build cache, almost 3 GB. One per lock file, not per commit: a few of them
+      # push every other cache out of the repository's 10 GB. Saved by main, or by a release branch when main has none.
+      - if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
+          key: gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}
           restore-keys: gradle-apk-arm64-
-      - if: github.ref != 'refs/heads/main'
+      - if: ${{ !(github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/v')) }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: |
-            gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}-
-            gradle-apk-arm64-
+          key: gradle-apk-arm64-${{ hashFiles('client/pnpm-lock.yaml') }}
+          restore-keys: gradle-apk-arm64-
 
       - name: Version for this build
         env:

@@ -45,7 +45,7 @@ func TestMCPImmediateRequestErrorKeepsOpeningSpan(t *testing.T) {
 	defer tracework.Finish(w.b.client, "/api/mcp")
 	ctx, end := tracework.Start(w.b.client, "usecase.open")
 	defer end()
-	if _, err := (opener{b: w.b}).RequestState(ctx, "missing", time.Minute); err == nil {
+	if _, err := (&opener{b: w.b}).RequestState(ctx, "missing", time.Minute); err == nil {
 		t.Fatal("missing request was found")
 	}
 	if !trace.SpanFromContext(ctx).IsRecording() {

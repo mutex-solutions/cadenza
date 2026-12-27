@@ -161,13 +161,17 @@
     },
     {
       "name": "wait",
-      "usage": "wait \u003cquestion-id|post-id|request-id\u003e [--timeout 10m]",
+      "usage": "wait \u003cquestion-id|post-id|request-id\u003e [--timeout 10m] [--brief]",
       "summary": "Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…).",
       "agent": true,
       "flags": [
         {
           "name": "timeout",
           "value": true
+        },
+        {
+          "name": "brief",
+          "value": false
         }
       ],
       "exits": [
@@ -422,7 +426,7 @@
     {
       "name": "add-template",
       "usage": "add-template \u003cfile.json|-\u003e",
-      "summary": "Add a custom template made of blocks.",
+      "summary": "Add a template or block.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -623,7 +627,7 @@
           "name": "base_version",
           "type": "integer",
           "required": false,
-          "description": "version from open when updating"
+          "description": "version from open"
         },
         {
           "name": "data",
@@ -647,7 +651,7 @@
           "name": "lang",
           "type": "string",
           "required": false,
-          "description": "BCP 47 language; omit to keep"
+          "description": "BCP 47; omit to keep"
         },
         {
           "name": "new_thread",
@@ -665,7 +669,7 @@
           "name": "questions",
           "type": "array of object",
           "required": false,
-          "description": "Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top."
+          "description": "Up to 100, with choices or a proposal. Wait on the post id. at: after part, 2:part or file:2; default: top."
         },
         {
           "name": "review",
@@ -677,7 +681,7 @@
           "name": "summary",
           "type": "string",
           "required": false,
-          "description": "1–2 Markdown sentences"
+          "description": "1-2 Markdown sentences"
         },
         {
           "name": "template",
@@ -708,7 +712,7 @@
           "name": "at",
           "type": "string",
           "required": false,
-          "description": "place after this part (needs post_id)"
+          "description": "after this part (needs post_id)"
         },
         {
           "name": "choices",
@@ -774,7 +778,7 @@
           "name": "replaces",
           "type": "string",
           "required": false,
-          "description": "open question id to replace"
+          "description": "open question id"
         },
         {
           "name": "review",
@@ -831,6 +835,12 @@
           "type": "string",
           "required": true,
           "description": "question, post (all answers) or share request id"
+        },
+        {
+          "name": "brief",
+          "type": "boolean",
+          "required": false,
+          "description": "only new answers until all are in"
         },
         {
           "name": "seconds",
@@ -893,7 +903,7 @@
           "name": "thread_id",
           "type": "string",
           "required": false,
-          "description": "defaults to latest open artifact"
+          "description": "default: latest open"
         }
       ]
     },
@@ -1142,7 +1152,7 @@
     },
     {
       "name": "add-template",
-      "description": "Add a custom template made of blocks.",
+      "description": "Add a template or block.",
       "remote_only": false,
       "arguments": [
         {
@@ -1293,6 +1303,131 @@
       "output": "ThreadList"
     },
     {
+      "name": "catalog",
+      "method": "GET",
+      "path": "/api/v1/catalog",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Browse templates and blocks.",
+      "query": "CatalogQuery",
+      "output": "CatalogList"
+    },
+    {
+      "name": "catalog-item",
+      "method": "GET",
+      "path": "/api/v1/catalog/{kind}/{name}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Show versions and uses.",
+      "query": "CatalogItemQuery",
+      "output": "CatalogItem"
+    },
+    {
+      "name": "catalog-use",
+      "method": "POST",
+      "path": "/api/v1/catalog/{kind}/{name}/use",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Choose a version.",
+      "input": "CatalogUseInput"
+    },
+    {
+      "name": "catalog-discard",
+      "method": "POST",
+      "path": "/api/v1/catalog/{kind}/{name}/discard",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Discard the waiting version."
+    },
+    {
+      "name": "catalog-delete",
+      "method": "DELETE",
+      "path": "/api/v1/catalog/{kind}/{name}",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Remove from the catalog."
+    },
+    {
+      "name": "catalog-restore",
+      "method": "POST",
+      "path": "/api/v1/catalog/{kind}/{name}/restore",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Undo removal."
+    },
+    {
+      "name": "catalog-check",
+      "method": "POST",
+      "path": "/api/v1/catalog/check",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Check a pasted definition.",
+      "input": "CatalogPasteInput",
+      "output": "CatalogCheck"
+    },
+    {
+      "name": "catalog-save",
+      "method": "POST",
+      "path": "/api/v1/catalog",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Save a pasted definition.",
+      "input": "CatalogPasteInput",
+      "output": "MakeTemplateOutput"
+    },
+    {
+      "name": "page-preview",
+      "method": "POST",
+      "path": "/api/v1/pages/preview",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Preview a filled page.",
+      "input": "PagePreviewInput",
+      "output": "PagePreview"
+    },
+    {
+      "name": "page-new",
+      "method": "POST",
+      "path": "/api/v1/artifacts/pages",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Create a page.",
+      "input": "PageNewInput",
+      "output": "PublishOutput"
+    },
+    {
+      "name": "page-save",
+      "method": "POST",
+      "path": "/api/v1/artifacts/{id}/page",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Save a new page version.",
+      "input": "PageSaveInput",
+      "output": "NoteSaved"
+    },
+    {
+      "name": "block-fill",
+      "method": "POST",
+      "path": "/api/v1/blocks/{name}/fill",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Fill a block for a note.",
+      "input": "BlockFillInput",
+      "output": "FileRef"
+    },
+    {
       "name": "templates",
       "method": "GET",
       "path": "/api/v1/templates",
@@ -1319,7 +1454,7 @@
       "auth": "any",
       "guard": "catalog",
       "agent": true,
-      "summary": "Add a custom template made of blocks.",
+      "summary": "Add a template or block.",
       "input": "MakeTemplateInput",
       "output": "MakeTemplateOutput"
     },
@@ -2028,7 +2163,9 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Take back one of your artifacts: agents see nothing of it until you publish it again."
+      "summary": "Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages are switched off. Copies you sent and people you share it with stay.",
+      "input": "UnpublishInput",
+      "output": "UnpublishOutput"
     },
     {
       "name": "artifact-publish",
@@ -2037,7 +2174,9 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Publish an unpublished artifact again, as it was."
+      "summary": "Let agents read an unpublished artifact again. Its public pages stay off, except those named in open.",
+      "input": "PublishAgainInput",
+      "output": "PublishAgainOutput"
     },
     {
       "name": "artifact-export",
@@ -3615,7 +3754,7 @@
       "guard": "shared",
       "role": "view",
       "agent": false,
-      "summary": "Leave an artifact somebody shared with you. Only a new invitation lets you in again."
+      "summary": "Leave an artifact somebody shared with you. You can accept an open link to it again."
     },
     {
       "name": "share-link-create",
@@ -3708,8 +3847,8 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Set what your agents may share by mention: off, view or edit.",
-      "input": "MentionSettings"
+      "summary": "Set mentions to off, view or edit, or ask again for a person.",
+      "input": "MentionSettingsInput"
     },
     {
       "name": "mention-questions",
@@ -3728,7 +3867,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Allow or refuse one invitation to view this artifact by mention.",
+      "summary": "Allow an invitation to view here, with remember also later agent mentions of the person, or refuse here.",
       "input": "MentionDecision"
     },
     {
@@ -4076,7 +4215,7 @@
         "shown_default": "the browsers' own services",
         "mode": "Both",
         "group": "Notifications",
-        "description": "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows Chrome's, Firefox's, Safari's and Edge's services."
+        "description": "Comma-separated hosts a browser's push subscription may point at; each also allows its subdomains. Unset allows the services of Chrome, Chromium, Firefox, Safari and Edge."
       },
       {
         "name": "CADENZA_PUSH_RELAY",

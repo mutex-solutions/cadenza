@@ -1,0 +1,179 @@
+// A fresh page, never a copy of sample data. Only the latest input may replace its preview.
+import { useEffect, useState, useMemo } from "react";
+import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
+import { useServices } from "../../app/services.tsx";
+import { Link, artifactPath, navigate } from "../../app/router.tsx";
+import { entryName, plainName } from "@cadenza/app-state";
+import { ErrorText } from "@cadenza/ui-web";
+import { errorLine } from "@cadenza/app-transport";
+import { builtIn } from "./catalog.ts";
+import { type Field, type Values, fieldsFor, complete, dataFor } from "./fields.ts";
+import { FieldInput } from "./FieldInput.tsx";
+import { Preview } from "./Preview.tsx";
+const words = S.templates;
+export default function PageForm({ kind, name }: { kind: string; name: string }) {
+  const { client } = useServices();
+  const [item, setItem] = useState<CatalogItem>();
+  const [fields, setFields] = useState<Field[]>([]);
+  const [values, setValues] = useState<Values>({});
+  const [title, setTitle] = useState("");
+  const [pending, setPending] = useState(0);
+  const [saving, save] = useState(false);
+  const [error, fail] = useState("");
+  const [tries, again] = useState(0);
+  const [unread, missed] = useState<unknown>();
+  const [tab, select] = useState("form");
+  const [preview, show] = useState<PagePreview>();
+  const [problem, warn] = useState("");
+  useEffect(() => {
+    let live = true;
+    missed(undefined);
+    void client
+      .call("catalog-item", { params: { kind, name } })
+      .then(async (result) => {
+        if (result.entry.missing) throw Error(plainName(result.entry.missing) + " is missing.");
+        const inputs = await fieldsFor(client, result);
+        if (live) {
+          setItem(result);
+          setFields(inputs);
+        }
+      })
+      .catch((e) => {
+        if (live) missed(e);
+      });
+    return () => {
+      live = false;
+    };
+  }, [client, kind, name, tries]);
+  const ownTitle = fields.some((f) => f.name === "title" && ["text", "long"].includes(f.type));
+  const heading = (ownTitle ? String(values.title ?? "") : title).trim();
+  const typed =
+    Object.values(
+      dataFor(
+        fields.map((f) => ({ ...f, type: "" })),
+        values,
+      ),
+    ).length > 0;
+  const missing = fields.filter((f) => !complete([f], values)).map((f) => f.label || plainName(f.name));
+  const data = useMemo(() => {
+    if (!item || !complete(fields, values)) return;
+    const data = dataFor(fields, values);
+    return kind === "block" && builtIn(item.entry) ? data.value : data;
+  }, [fields, item, kind, values]);
+  useEffect(() => {
+    show(undefined);
+    warn("");
+    if (data === undefined || !Object.keys(values).length) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      void client.call("page-preview", { body: { template: name, data } }).then(
+        (v) => {
+          if (live) show(v);
+        },
+        (e) => {
+          if (live) warn(errorLine(e));
+        },
+      );
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [client, name, data, values]);
+  const body = useMemo(
+    () => ({
+      template: name,
+      data,
+      title: heading,
+      retry_id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""),
+    }),
+    [name, data, heading],
+  );
+  const ready = !!heading && data !== undefined && !pending && !saving;
+  async function create() {
+    if (!ready) return;
+    save(true);
+    fail("");
+    try {
+      const result = await client.call("page-new", { body });
+      navigate(artifactPath(result.artifact_id));
+    } catch (e) {
+      fail(errorLine(e));
+      save(false);
+    }
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void create();
+      }}
+    >
+      <div className="head">
+        <Link className="back" aria-label={words.back} to="/templates/pick">
+          ←
+        </Link>
+        <h1>New from {entryName({ kind, name })}</h1>
+        <Link className="btn sec" to="/templates">
+          {words.cancel}
+        </Link>
+        <button type="submit" className="btn pri" disabled={!ready}>
+          {words.create}
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <ErrorText error={unread} onRetry={() => again((n) => n + 1)} />
+      <div className="tabs" role="tablist">
+        {[words.form, words.page].map((t) => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t.toLowerCase()} onClick={() => select(t.toLowerCase())}>
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="two" data-tab={tab}>
+        <fieldset disabled={saving || !!pending} className="box pane-form">
+          <p className="note">{words.start}</p>
+          {item && !ownTitle && (
+            <>
+              <label htmlFor="new-title">
+                Title <small>{words.needed.toLowerCase()}</small>
+              </label>
+              <input className="in" id="new-title" required value={title} onChange={(e) => setTitle(e.target.value)} />
+            </>
+          )}
+          {fields.map((f) => (
+            <FieldInput
+              key={f.name}
+              field={f}
+              value={values[f.name]}
+              change={(v) => setValues((prev) => ({ ...prev, [f.name]: v }))}
+              busy={(delta) => setPending((n) => n + delta)}
+            />
+          ))}
+        </fieldset>
+        <div className="box pane-page page" aria-label={words.pageLabel}>
+          <h3 className={heading ? "" : "ghost"}>{heading || "Title"}</h3>
+          {problem ? (
+            <p role="alert">{problem}</p>
+          ) : preview ? (
+            <Preview preview={preview} />
+          ) : typed ? (
+            <p className="closed">{missing.length ? words.addToSee(missing) : S.app.loading}</p>
+          ) : (
+            <>
+              {fields
+                .filter((f) => f.name !== "title")
+                .map((f) => (
+                  <div className="slot" key={f.name}>
+                    {f.label || plainName(f.name)}: {words.nothing.toLowerCase()}
+                  </div>
+                ))}
+              <p className="closed">{words.fills}</p>
+            </>
+          )}
+        </div>
+      </div>
+    </form>
+  );
+}

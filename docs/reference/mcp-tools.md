@@ -24,16 +24,16 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `title` | string | yes |  |
-| `base_version` | integer | no | version from open when updating |
+| `base_version` | integer | no | version from open |
 | `data` | object | no | template slots or standalone pages |
 | `file_refs` | array of object | no |  |
 | `files` | array of string | no | attachment paths (local only) |
-| `lang` | string | no | BCP 47 language; omit to keep |
+| `lang` | string | no | BCP 47; omit to keep |
 | `new_thread` | boolean | no |  |
 | `notify_title` | string | no |  |
-| `questions` | array of object | no | Up to 100 questions with choices or a proposal. Wait on the post id. Use at to place after part, 2:part or file:2; default: top. |
+| `questions` | array of object | no | Up to 100, with choices or a proposal. Wait on the post id. at: after part, 2:part or file:2; default: top. |
 | `review` | boolean | no | request approval; wait for the answer |
-| `summary` | string | no | 1–2 Markdown sentences |
+| `summary` | string | no | 1-2 Markdown sentences |
 | `template` | string | no |  |
 | `thread_id` | string | no | artifact to update |
 
@@ -58,7 +58,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `text` | string | yes | Markdown |
-| `at` | string | no | place after this part (needs post_id) |
+| `at` | string | no | after this part (needs post_id) |
 | `choices` | array of string | no |  |
 | `if_no` | string | no | required with if_yes |
 | `if_yes` | string | no | required for standalone yes/no or review |
@@ -69,7 +69,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | `proposal` | string | no | Markdown for approval, changes or rejection |
 | `reason` | string | no | why you recommend it |
 | `recommend` | string | no | highlight, never preselect |
-| `replaces` | string | no | open question id to replace |
+| `replaces` | string | no | open question id |
 | `review` | boolean | no | approve or request changes |
 | `thread_id` | string | no | without post_id: update this artifact |
 | `title` | string | no |  |
@@ -95,6 +95,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `question_id` | string | yes | question, post (all answers) or share request id |
+| `brief` | boolean | no | only new answers until all are in |
 | `seconds` | integer | no |  |
 
 ## inbox
@@ -135,7 +136,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | Argument | Type | Required | What it is |
 |---|---|---|---|
 | `summary` | string | no |  |
-| `thread_id` | string | no | defaults to latest open artifact |
+| `thread_id` | string | no | default: latest open |
 
 ## archive
 
@@ -271,7 +272,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## add-template
 
-Add a custom template made of blocks.
+Add a template or block.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

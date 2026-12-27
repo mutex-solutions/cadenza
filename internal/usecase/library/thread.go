@@ -6,6 +6,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Thread is one task. Its status:
@@ -44,7 +45,7 @@ type Thread struct {
 func NewThread(a Actor, title string, now time.Time) *Thread {
 	return &Thread{
 		ID: kernel.NewID("t"), Owner: a.Owner, SessionID: a.SessionID, MachineID: a.MachineID, Author: permissiondomain.AuthorAgent,
-		Kind: librarydomain.KindPost, Title: kernel.CleanTitle(title), Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
+		Kind: librarydomain.KindPost, Title: textform.Title(title), Status: librarydomain.ThreadActive, NextSeq: 1, CreatedAt: now, UpdatedAt: now,
 	}
 }
 

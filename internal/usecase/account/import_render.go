@@ -7,6 +7,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -20,7 +21,7 @@ import (
 // and it stops with ctx.
 func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	defs := importedTemplateDefs(tables)
-	attached := importedFiles(tables)
+	attached, notes := importedFiles(tables), importedNotes(tables)
 	left := int64(maxRenderedBytes)
 	for _, t := range tables {
 		if t.Name != "posts" && t.Name != "questions" && t.Name != "attachments" {
@@ -33,7 +34,7 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 			n, err := 0, error(nil)
 			switch t.Name {
 			case "posts":
-				n, err = s.renderImportedPost(r, attached)
+				n, err = s.renderImportedPost(r, attached, notes)
 			case "questions":
 				n, err = s.renderImportedQuestion(r)
 			default:
@@ -56,6 +57,23 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 func ownerPost(r Row) bool {
 	session, _ := r["session_id"].(string)
 	return session == ""
+}
+
+// importedNotes are the ids of the canvases.
+func importedNotes(tables []Table) map[string]bool {
+	out := map[string]bool{}
+	for _, t := range tables {
+		if t.Name != "threads" {
+			continue
+		}
+		for _, r := range t.Rows {
+			if kind, _ := r["kind"].(string); kind == librarydomain.KindCanvas {
+				id, _ := r["id"].(string)
+				out[id] = true
+			}
+		}
+	}
+	return out
 }
 
 // importedFiles are the files attached to each post, by post id, in order.
@@ -90,7 +108,7 @@ func importedFiles(tables []Table) map[string][]media.FileRef {
 
 // renderImportedPost makes a post's HTML from its text and the files attached
 // to it, and returns how many bytes that is.
-func (s *Service) renderImportedPost(r Row, attached map[string][]media.FileRef) (int, error) {
+func (s *Service) renderImportedPost(r Row, attached map[string][]media.FileRef, notes map[string]bool) (int, error) {
 	id, _ := r["id"].(string)
 	md, _ := r["summary"].(string)
 	limit := maxImportedText
@@ -102,7 +120,13 @@ func (s *Service) renderImportedPost(r Row, attached map[string][]media.FileRef)
 	}
 	html := ""
 	if s.d.Renderer != nil && md != "" {
-		html = library.RenderWithFiles(s.d.Renderer, md, attached[id])
+		render := library.RenderWithFiles
+		thread, _ := r["thread_id"].(string)
+		was, _ := r["summary_html"].(string)
+		if _, note := library.ShownHTML(was); note || notes[thread] {
+			render = library.NoteHTML
+		}
+		html = render(s.d.Renderer, md, attached[id])
 	}
 	r["summary_html"] = html
 	return len(html), nil
@@ -157,6 +181,14 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 		r["view"] = ""
 		return
 	}
+	// An inserted block belongs to the saved view, not the template
+	// definition. Never re-fill it with a different version on import.
+	shown, _ := r["view"].(string)
+	var v template.View
+	if json.Unmarshal([]byte(shown), &v) == nil && slices.ContainsFunc(v.Slots, func(slot template.ViewSlot) bool { return slot.Added }) {
+		r["view"] = s.renderShown(name, rowInt(r["version"]), []byte(shown))
+		return
+	}
 	data, _ := r["data"].(string)
 	if name == template.LayoutName && s.d.Renderer != nil && data != "" {
 		if l, err := template.ParseLayout(json.RawMessage(data)); err == nil {
@@ -173,7 +205,6 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 			return
 		}
 	}
-	shown, _ := r["view"].(string)
 	r["view"] = s.renderShown(name, rowInt(r["version"]), json.RawMessage(shown))
 }
 

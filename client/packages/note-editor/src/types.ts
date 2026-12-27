@@ -18,6 +18,9 @@ export interface NoteChange {
   composing: boolean;
 }
 
+/** An attachment drawn by the host instead of an image returns its cleanup when mounted. */
+export type PictureSource = string | ((box: HTMLElement) => () => void);
+
 export interface NoteEditorOptions {
   /** The element the editor fills. */
   parent: HTMLElement;
@@ -31,10 +34,12 @@ export interface NoteEditorOptions {
    * "my%20photo.png"); null for a name that is not attached. The editor asks
    * nobody else, so a picture from the open web is never loaded.
    */
-  pictureUrl?: (name: string) => string | null;
+  pictureUrl?: (name: string) => PictureSource | null;
   /** Only names on this original, never a directory. */
   mentions?: () => { names: Record<string, string>; pattern: RegExp } | undefined;
   onMention?: (handle: string) => void;
+  /** When a command becomes available or runs out of steps. Both start off. */
+  onHistory?: (canUndo: boolean, canRedo: boolean) => void;
   onChange?: (change: NoteChange) => void;
   onSelection?: (selection: NoteSelection) => void;
   onVimMode?: (mode: VimMode) => void;

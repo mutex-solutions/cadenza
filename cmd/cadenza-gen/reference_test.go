@@ -160,3 +160,12 @@ func TestSharingHasTheWordsOfTheApps(t *testing.T) {
 		}
 	}
 }
+
+// The page says how to read the guide on a computer that has the CLI. Only
+// setup --print prints it: help is the list of commands.
+func TestTheAgentGuidePageNamesTheCommandThatPrintsIt(t *testing.T) {
+	intro, _, _ := strings.Cut(AgentGuideReference(), "Post work for your human.")
+	if !strings.Contains(intro, "`cadenza setup --print`") || strings.Contains(intro, "`cadenza help`") {
+		t.Errorf("intro: %s", intro)
+	}
+}

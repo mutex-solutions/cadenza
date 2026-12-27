@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -202,5 +203,60 @@ func TestGzipSizeFromTrailer(t *testing.T) {
 	}
 	if cat["assets/lonely.js"] != nil {
 		t.Error("a lone Brotli copy can't be sent to every client, so it isn't served")
+	}
+}
+
+// The diagram script is embedded as gzip only; every Accept-Encoding gets a
+// whole copy that inflates to the script: the gzip copy to clients that take
+// gzip (Brotli-only ones included, as they don't accept gzip), else the file
+// inflated on the fly.
+func TestGzipOnlyFileServesEveryClient(t *testing.T) {
+	gz := gzipped(t, script)
+	h := handler(fstest.MapFS{
+		"index.html":                  {Data: []byte("<html>app</html>")},
+		"viewer/viewer-diagram.js.gz": {Data: gz},
+	})
+	cases := []struct {
+		accept, encoding, length string
+	}{
+		{"br", "", strconv.Itoa(len(script))},
+		{"gzip, deflate, br", "gzip", strconv.Itoa(len(gz))},
+		{"gzip", "gzip", strconv.Itoa(len(gz))},
+		{"br;q=0, gzip", "gzip", strconv.Itoa(len(gz))},
+		{"identity", "", strconv.Itoa(len(script))},
+		{"", "", strconv.Itoa(len(script))},
+	}
+	for _, c := range cases {
+		for _, method := range []string{"GET", "HEAD"} {
+			t.Run(c.accept+" "+method, func(t *testing.T) {
+				r := request(h, method, "/viewer/viewer-diagram.js", "Accept-Encoding", c.accept)
+				if r.Code != 200 {
+					t.Fatalf("status %d", r.Code)
+				}
+				hd := r.Header()
+				if hd.Get("Content-Encoding") != c.encoding || hd.Get("Content-Length") != c.length {
+					t.Errorf("encoding %q length %q, want %q %q", hd.Get("Content-Encoding"), hd.Get("Content-Length"), c.encoding, c.length)
+				}
+				if hd.Get("Vary") != "Accept-Encoding" || hd.Get("Cache-Control") != cacheRevalidate {
+					t.Errorf("Vary %q, Cache-Control %q", hd.Get("Vary"), hd.Get("Cache-Control"))
+				}
+				if method == "HEAD" {
+					return
+				}
+				body := r.Body.Bytes()
+				if hd.Get("Content-Encoding") == "gzip" {
+					zr, err := gzip.NewReader(bytes.NewReader(body))
+					if err != nil {
+						t.Fatalf("gzip body: %v", err)
+					}
+					if body, err = io.ReadAll(zr); err != nil {
+						t.Fatalf("gzip body: %v", err)
+					}
+				}
+				if string(body) != script {
+					t.Errorf("body: got %d bytes, want %d", len(body), len(script))
+				}
+			})
+		}
 	}
 }

@@ -35,9 +35,9 @@ describe("markdown preview", () => {
     const md = "# Title\n\nOne\ntwo **bold**\n\n- a\n- b\n1. x\n\n> q1\n> q2\n\n```\ncode <b>\n```\n#### deep";
     expect(markdownBlocks(md)).toEqual([
       { kind: "heading", level: 1, spans: [{ text: "Title" }] },
-      { kind: "paragraph", spans: [{ text: "One two " }, { text: "bold", bold: true }] },
+      { kind: "paragraph", spans: [{ text: "One\ntwo " }, { text: "bold", bold: true }] },
       { kind: "list", ordered: false, items: [[{ text: "a" }], [{ text: "b" }], [{ text: "x" }]] },
-      { kind: "quote", spans: [{ text: "q1 q2" }] },
+      { kind: "quote", spans: [{ text: "q1\nq2" }] },
       { kind: "code", text: "code <b>" },
       { kind: "heading", level: 3, spans: [{ text: "deep" }] },
     ]);
@@ -60,8 +60,18 @@ describe("markdown preview", () => {
   });
 
   it("leaves a line with a | as text when no rule of dashes follows", () => {
-    expect(markdownBlocks("a | b\n---")).toEqual([{ kind: "paragraph", spans: [{ text: "a | b ---" }] }]);
-    expect(markdownBlocks("a | b\nc | d")).toEqual([{ kind: "paragraph", spans: [{ text: "a | b c | d" }] }]);
+    expect(markdownBlocks("a | b\n---")).toEqual([{ kind: "paragraph", spans: [{ text: "a | b\n---" }] }]);
+    expect(markdownBlocks("a | b\nc | d")).toEqual([{ kind: "paragraph", spans: [{ text: "a | b\nc | d" }] }]);
+  });
+
+  it("keeps each typed line a line, also in italics and under a checklist", () => {
+    expect(markdownBlocks("Mutex Solutions\n12 _Harbour\n  Road_")).toEqual([
+      { kind: "paragraph", spans: [{ text: "Mutex Solutions\n12 " }, { text: "Harbour\nRoad", italic: true }] },
+    ]);
+    expect(markdownBlocks("- [ ] book\nAdded later")).toEqual([
+      { kind: "list", ordered: false, items: [[{ text: "book" }]], done: [false] },
+      { kind: "paragraph", spans: [{ text: "Added later" }] },
+    ]);
   });
 
   it("keeps an unclosed code block to the end", () => {

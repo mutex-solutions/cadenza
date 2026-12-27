@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
@@ -11,7 +12,24 @@ import (
 
 func (r *repo) SaveAgentArchive(ctx context.Context, owner kernel.OwnerID, id string, a library.AgentArchive) error {
 	return wrap(r.q.SaveAgentArchive(ctx, db.SaveAgentArchiveParams{OwnerID: string(owner), ArtifactID: id, Agent: a.Agent,
-		ArchivedAt: ms(a.At), WasStatus: a.Was}), "save who archived it")
+		ArchivedAt: ms(a.At), WasStatus: wasState(a)}), "save who archived it")
+}
+
+// wasState is what the artifact goes back to: "ready 1700000000000 0", its
+// status and when it had last changed and been read. An earlier server wrote
+// the status alone, and reads this as active.
+func wasState(a library.AgentArchive) string {
+	if a.WasUpdated.IsZero() {
+		return a.Was
+	}
+	return fmt.Sprintf("%s %d %d", a.Was, ms(a.WasUpdated), ms(a.WasRead))
+}
+
+func readWasState(s string, a *library.AgentArchive) {
+	var updated, read int64
+	if n, _ := fmt.Sscanf(s, "%s %d %d", &a.Was, &updated, &read); n == 3 {
+		a.WasUpdated, a.WasRead = tm(updated), tm(read)
+	}
 }
 
 func (r *repo) GetAgentArchive(ctx context.Context, owner kernel.OwnerID, id string) (*library.AgentArchive, error) {
@@ -23,7 +41,8 @@ func (r *repo) GetAgentArchive(ctx context.Context, owner kernel.OwnerID, id str
 	if err != nil {
 		return nil, err
 	}
-	out := &library.AgentArchive{Agent: a.Agent, At: tm(a.ArchivedAt), Was: a.WasStatus}
+	out := &library.AgentArchive{Agent: a.Agent, At: tm(a.ArchivedAt)}
+	readWasState(a.WasStatus, out)
 	if a.SeenAt != 0 {
 		out.SeenAt = tm(a.SeenAt)
 	}

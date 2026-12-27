@@ -2,13 +2,13 @@
  * The people a field offers while you type, for any field that takes a person: put `input` on it, ask `onKey` first
  * about a key, and show `list` under it. Nobody is chosen before you say so, so Enter sends what is typed.
  */
+import { composing } from "@cadenza/ui-web";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject } from "react";
-import { offerLine, PeopleOffers, unchosenPeople, type PersonBox } from "@cadenza/app-state";
+import { initials, offerLine, PeopleOffers, unchosenPeople, type PersonBox } from "@cadenza/app-state";
 import type { FoundPerson } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { inView, sendButton } from "../../app/inView.ts";
 import { useServices } from "../../app/services.tsx";
-import { initials } from "../accounts/initials.ts";
 import "./names.css";
 
 function useOfferedPeople(offers: PeopleOffers, chosen?: readonly PersonBox[]) {
@@ -59,7 +59,7 @@ export function useOffers({
   };
   /** True when the list took the key. */
   const onKey = (e: KeyboardEvent): boolean => {
-    if (!open || e.nativeEvent.isComposing) return false;
+    if (!open || composing(e.nativeEvent)) return false;
     const n = people.length;
     const current = at === undefined ? undefined : people[at];
     if (e.key === "ArrowDown") setAt(at === undefined ? 0 : (at + 1) % n);

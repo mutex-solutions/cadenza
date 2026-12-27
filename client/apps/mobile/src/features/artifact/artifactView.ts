@@ -1,6 +1,6 @@
 import {
   agentLabel,
-  isOwnArtifact,
+  isYours,
   olderPlace,
   pinnedReplies,
   repoName,
@@ -19,8 +19,8 @@ import type { HostMarker } from "../../lib/bridge";
  */
 export function crumbs(t: ThreadSummary, sourceName?: string, row?: RowItem, received = false): string[] {
   if (received) return [sourceName, S.member.crumb].filter((x): x is string => !!x);
-  // Your own uploads and canvases sit under Yours, as in the library.
-  if (isOwnArtifact(t)) return [sourceName, "Yours"].filter((x): x is string => !!x);
+  // Your own uploads, canvases and pages sit under Yours, as in the library.
+  if (isYours(t)) return [sourceName, "Yours"].filter((x): x is string => !!x);
   const repo = row?.repo ? `${repoName(row.repo)}${row.session_id ? ` ${row.session_id.replace(/^s_/, "").slice(0, 4)}` : ""}` : "";
   return [sourceName, t.machine, agentLabel(t.agent), repo].filter((x): x is string => !!x);
 }

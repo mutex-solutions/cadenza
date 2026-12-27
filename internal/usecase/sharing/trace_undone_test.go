@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -311,11 +312,25 @@ func (l *ledger) pagesAndCopies(t *testing.T) (host string) {
 		}, append([]string{"sent_copies", "events", "sqlite_sequence"}, hostKeeps...)...)
 	}
 	publish("team")
-	l.step(t, "person page_changed", func() error {
+	l.step(t, "person page_changed_renamed", func() error {
 		name := "for the team"
 		_, err := l.Sharing.SetPage(ctx, l.ana, page.ID, sharing.CopySetInput{Name: &name})
 		return err
 	})
+	never, name := int64(0), "for the press"
+	soon := kernel.Millis(l.Clock.Now().Add(24 * time.Hour))
+	l.step(t, "person page_changed", func() error {
+		_, err := l.Sharing.SetPage(ctx, l.ana, page.ID, sharing.CopySetInput{Name: &name, EndsAt: &soon})
+		return err
+	}, hostKeeps...)
+	_, err = l.Sharing.SetPage(ctx, l.ana, page.ID, sharing.CopySetInput{EndsAt: &never})
+	must(t, err)
+	// The host told them before its line here, and tells nobody twice.
+	l.step(t, "person page_told", func() error {
+		_, err := l.Sharing.TellPage(ctx, l.ana, page.ID, sharing.PageTellInput{To: "@bao"})
+		l.Sharing.FinishMail()
+		return err
+	}, append([]string{"shared_pages", "events", "sqlite_sequence", "share_invites"}, hostKeeps...)...)
 	l.step(t, "person sync_on", func() error {
 		_, err := l.Sharing.SetSync(ctx, l.ana, page.ID, true)
 		return err
@@ -357,11 +372,12 @@ func (l *ledger) copyByLink(t *testing.T, host string) {
 		c, err = l.Sharing.CopyLink(ctx, l.ana, l.artifact, sharing.CopyLinkInput{HostID: host, SendID: "send-link"})
 		return err
 	}, append([]string{"sent_copies", "events", "sqlite_sequence"}, hostKeeps...)...)
+	soon := kernel.Millis(l.Clock.Now().Add(24 * time.Hour))
 	l.step(t, "person copy_changed", func() error {
 		name := "for the class"
-		_, err := l.Sharing.SetPage(ctx, l.ana, c.ID, sharing.CopySetInput{Name: &name})
+		_, err := l.Sharing.SetPage(ctx, l.ana, c.ID, sharing.CopySetInput{Name: &name, EndsAt: &soon})
 		return err
-	})
+	}, hostKeeps...)
 	_, err := l.Sharing.AcceptCopyLink(ctx, l.bao, slugOf(c.Link), "")
 	must(t, err)
 	// The host takes the reader out, and tells them, before the line here.

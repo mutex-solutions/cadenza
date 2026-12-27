@@ -118,9 +118,7 @@
 .cz-access-line span {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .cz-access-line b {
   color: var(--ink);
@@ -131,6 +129,13 @@
 }
 .cz-tempo .cz-link {
   margin-left: 0.5rem;
+}
+/* A button on this line stands apart from the words, also where it wraps under them. */
+.cz-tempo:has(> .cz-btn) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.75rem;
 }
 .cz-inline-img {
   display: block;
@@ -1422,12 +1427,6 @@ video.cz-inline-img {
   margin-bottom: 0.75rem;
 }
 
-/* Fit the vector image and its pin surface to the same column. */
-.draw-picture .cz-image:has(img),
-.draw-picture .cz-image img {
-  width: 100%;
-}
-
 /* Leave the menu reachable beside Edit even with enlarged text. */
 .cz-art .back-bar:has(.cz-btn) .back {
   min-width: 0;
@@ -1444,6 +1443,11 @@ video.cz-inline-img {
 .cz-btn:is(.draw-inline, .draw-convert) {
   min-height: max(44px, 2.75rem);
   margin-block: 0.5rem 1rem;
+}
+.draw-unsaved {
+  margin-inline-start: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .cz-btn.draw-convert[hidden] {
   display: none;

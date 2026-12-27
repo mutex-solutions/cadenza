@@ -313,3 +313,16 @@ func TestDrawingExportOpensAsPictureAndFile(t *testing.T) {
 		t.Fatalf("open drawing: %v (%d files)", err, opened.Files)
 	}
 }
+
+func TestComposedSenderName(t *testing.T) {
+	s := newSide(t, 1)
+	up, err := s.Library.Upload(ctx, s.owner, library.UploadArtifactInput{Title: "Test", Files: []media.FileRef{s.Upload("plan.html", media.TypeHTML, []byte("<p>test</p>"))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("ế", fileshare.MaxSenderName)
+	out, err := s.share.Export(ctx, s.owner, up.ArtifactID, fileshare.ExportFileInput{SenderName: norm.NFD.String(name)})
+	if err != nil || out.SenderName != name {
+		t.Fatalf("sender name: %q %v", out.SenderName, err)
+	}
+}

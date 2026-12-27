@@ -99,6 +99,49 @@ afterEach(() => {
   everythingSeenPref.set(false);
 });
 
+describe("editing without a keyboard", () => {
+  it("offers Undo and Redo only when the editor has a step", async () => {
+    const { editor } = await open();
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(button("Undo").disabled).toBe(true);
+    expect(button("Redo").disabled).toBe(true);
+    const undo = vi.spyOn(editor, "undo");
+    const redo = vi.spyOn(editor, "redo");
+    act(() => editor.options.onHistory?.(true, false));
+    fireEvent.click(button("Undo"));
+    expect(undo).toHaveBeenCalledOnce();
+    act(() => editor.options.onHistory?.(false, true));
+    expect(button("Undo").disabled).toBe(true);
+    fireEvent.click(button("Redo"));
+    expect(redo).toHaveBeenCalledOnce();
+  });
+
+  function paste(editor: FakeEditor, html: string, plain?: string) {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", html);
+    if (plain !== undefined) clipboardData.setData("text/plain", plain);
+    return fireEvent.paste(editor.box, { clipboardData });
+  }
+
+  it("pastes HTML alone as paragraphs and lines without scripts or styles", async () => {
+    const { editor } = await open();
+    paste(editor, "<style>hidden</style><p>One &amp; <b>two</b></p>\n<p>Three<br>Four<script>bad()</script></p>");
+    expect(editor.text()).toBe("\nOne & two\n\nThree\nFour");
+  });
+
+  it("leaves a plain copy to the editor, even if it is empty", async () => {
+    const { editor } = await open();
+    for (const plain of ["", "  plain\n"]) expect(paste(editor, "<b>other</b>", plain)).toBe(true);
+    expect(editor.text()).toBe("\n");
+  });
+
+  it("explains an HTML paste with no words", async () => {
+    const { editor } = await open();
+    paste(editor, "<img alt='picture'><script>bad()</script>");
+    expect(screen.getByText("No text to paste.")).toBeTruthy();
+  });
+});
+
 describe("a new note", () => {
   it("has no Publish and no Draft: it saves itself and says Saving, then Saved", async () => {
     const { editor } = await open();
@@ -202,6 +245,13 @@ describe("a note with versions", () => {
   it("has no class of the viewer's captions, which would shrink everything on it once a version was opened", async () => {
     const { view } = await open({ id: "t_1" });
     expect(view.container.querySelector(".cz-note")).toBeNull();
+  });
+
+  it("explains the title on the selected access rule", async () => {
+    await open({ id: "t_1" });
+    fireEvent.click(await screen.findByRole("button", { name: /Agents see the title/ }));
+    const rule = await screen.findByRole("radio", { checked: true });
+    expect(rule.textContent).toContain("Agents see the title");
   });
 
   it("opens Agent access from the line under the title", async () => {
@@ -459,6 +509,14 @@ describe("the buttons over the text", () => {
     expect(await screen.findByRole("button", { name: "Untick" })).toBeTruthy();
   });
 
+  it.each(["Checklist", "Table"])("puts the caret back in the text after %s, so what is typed next lands there", async (name) => {
+    const { editor } = await open();
+    const button = screen.getByRole("button", { name });
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(editor.box);
+  });
+
   it("switches Vim keys with the setting, shows the mode, and :w keeps a version while :q goes back", async () => {
     notesVimPref.set(true);
     const { editor } = await open();
@@ -476,13 +534,22 @@ describe("the buttons over the text", () => {
 });
 
 describe("the page over time", () => {
-  it("has the caret in a new canvas at once, and leaves it where it is in one with text", async () => {
+  it("has the caret in the text at once, in a new canvas and in one with text", async () => {
     const { editor } = await open();
     await waitFor(() => expect(document.activeElement).toBe(editor.box));
     server.note("t_1", "one");
     const old = await open({ id: "t_1" });
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(document.activeElement).not.toBe(old.editor.box);
+    expect(document.activeElement).toBe(old.editor.box);
+  });
+
+  it("starts under the title of a canvas with text, so the first words typed leave the title alone", async () => {
+    const fresh = await open();
+    expect(fresh.editor.box.selectionStart).toBe(0);
+    server.note("t_1", "one");
+    const { editor } = await open({ id: "t_1" });
+    const { selectionStart: from, selectionEnd: to, value } = editor.box;
+    expect([value.slice(0, from), value.slice(to)]).toEqual([value.slice(0, value.indexOf("\n") + 1), "one"]);
   });
 
   it("says who can read a new canvas once the server kept its first version, and offers Delete no more", async () => {
@@ -811,11 +878,23 @@ describe("pictures over time", () => {
     expect(server.saves().at(-1)?.files ?? []).toEqual([]);
     await type(editor, withIt);
     await pause();
-    expect(
-      server
-        .saves()
-        .at(-1)
-        ?.files?.map((f) => f.name),
-    ).toEqual(["secret.png"]);
+    const files = server.saves().at(-1)?.files;
+    expect(files?.map((f) => f.name)).toEqual(["secret.png"]);
   });
+});
+
+it("offers Invite while writing in a kept note", async () => {
+  const person = { id: "o_mai", name: "Mai", handle: "mai", server: "example.test" };
+  let waiting = false;
+  server = noteServer((call) => {
+    if (call.path !== "/api/v1/artifacts/t_1/mentions") return others(call);
+    return { body: { items: waiting ? [{ person, by_kind: "owner", excerpt: "Ask @mai" }] : [] } };
+  });
+  server.note("t_1", "Ask @mai");
+  const { news } = await open({ id: "t_1" });
+  waiting = true;
+  await news("sharing.changed");
+  await pause();
+  expect(screen.queryByText("Your mention didn’t invite @mai")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
 });

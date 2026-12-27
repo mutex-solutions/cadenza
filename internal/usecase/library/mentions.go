@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -97,7 +96,20 @@ func replyMentions(ctx context.Context, r MentionWriter, by TraceActor, rep, pre
 	if previous != nil {
 		before = []string{previous.Text, previous.Note}
 	}
-	return queueWords(ctx, r, Mention{Owner: rep.Owner, ArtifactID: rep.ThreadID, Place: rep.ID, By: by, At: rep.CreatedAt}, []string{rep.Text, rep.Note}, before)
+	return queueWords(ctx, replyWords{r, rep}, Mention{Owner: rep.Owner, ArtifactID: rep.ThreadID, Place: rep.ID, By: by, At: rep.CreatedAt}, []string{rep.Text, rep.Note}, before)
+}
+
+// Report only the submitted words. Matching remains off the save path.
+type replyWords struct {
+	MentionWriter
+	reply *Reply
+}
+
+func (r replyWords) QueueMention(ctx context.Context, m Mention) error {
+	if m.By.Kind == librarydomain.ActorPerson && m.By.ID == string(m.Owner) {
+		r.reply.mentions = append(r.reply.mentions, m.Handle)
+	}
+	return r.MentionWriter.QueueMention(ctx, m)
 }
 
 func agentMentions(ctx context.Context, r MentionWriter, rep *Reply, a Actor, in replyText) error {
@@ -121,23 +133,11 @@ func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before [
 			}
 			seen[word.Handle] = true
 			m.Handle = word.Handle
-			m.Excerpt = excerpt(text, word)
+			m.Excerpt = mention.Excerpt(text, word)
 			if err := r.QueueMention(ctx, m); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
-}
-
-func excerpt(text string, word mention.Mention) string {
-	const sideBytes = 120
-	left, right := max(0, word.Start-sideBytes), min(len(text), word.End+sideBytes)
-	for !utf8.RuneStart(text[left]) {
-		left++
-	}
-	for right < len(text) && !utf8.RuneStart(text[right]) {
-		right--
-	}
-	return strings.Clone(text[left:right])
 }

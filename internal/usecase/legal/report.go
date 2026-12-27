@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Limits on what a report may carry.
@@ -94,6 +95,7 @@ func NewReport(in ReportInput, hosts []string, now time.Time) (*Report, error) {
 		return nil, kernel.Invalid("unknown reason %q", in.Reason).
 			WithFix("use one of copyright, malware, phishing, illegal, harassment or other")
 	}
+	in.Name = textform.Compose(in.Name)
 	if err := checkFields(reportFields(in)); err != nil {
 		return nil, err
 	}
@@ -143,6 +145,7 @@ func (r *Report) AddCounter(in CounterInput, now time.Time) error {
 	if !takesCounter(r.Status) {
 		return kernel.Conflict("report %s is %s; a counter-notice answers content that was taken down", r.ID, r.Status)
 	}
+	in.Name = textform.Compose(in.Name)
 	if err := checkFields(counterFields(in)); err != nil {
 		return err
 	}
@@ -210,8 +213,8 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 		WithFix("reload the reports to see where it stands")
 }
 
-// DateText is a day as every screen and email writes it: 5 Jan 2027, in UTC.
-func DateText(t time.Time) string { return t.UTC().Format("2 Jan 2006") }
+// DateText is a day as every email writes it: 5 January 2027 UTC.
+func DateText(t time.Time) string { return t.UTC().Format("2 January 2006 UTC") }
 
 // AddBusinessDays is t plus n days, counting only Monday to Friday.
 func AddBusinessDays(t time.Time, n int) time.Time {

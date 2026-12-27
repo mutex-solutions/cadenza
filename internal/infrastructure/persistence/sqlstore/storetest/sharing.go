@@ -252,6 +252,20 @@ func testShareInvites(t *testing.T, s Store) {
 			t.Fatalf("an invite to %s: %v %v", email, open, err)
 		}
 	}
+	// Of what waits for an address, an invite for whoever has the link is not listed.
+	anyone, _ := sharingdomain.NewInvite("mai", "new@example.com", "c_2", at)
+	anyone.EmailOnly = false
+	must(t, st.CreateShareInvite(ctx, anyone))
+	for _, c := range []struct {
+		email string
+		now   time.Time
+		want  int
+	}{{"new@example.com", at, 1}, {"other@example.com", at, 0}, {"new@example.com", inv.ExpiresAt, 0}} {
+		got, err := st.ListOpenShareInvitesTo(ctx, c.email, c.now)
+		if err != nil || len(got) != c.want || c.want == 1 && *got[0] != *inv {
+			t.Fatalf("waiting for %s at %s: %+v %v", c.email, c.now, got, err)
+		}
+	}
 	if open, _ := st.OpenShareInviteTo(ctx, "new@example.com", inv.ExpiresAt); open {
 		t.Fatal("an invite that ran out")
 	}
@@ -262,7 +276,7 @@ func testShareInvites(t *testing.T, s Store) {
 	if got, err := st.ShareInviteByHash(ctx, kernel.HashSecret(token)); err != nil || got.Email != "new@example.com" {
 		t.Fatalf("invite by hash: %+v %v", got, err)
 	}
-	if n, _ := st.CountShareInvitesSince(ctx, "mai", at); n != 1 {
+	if n, _ := st.CountShareInvitesSince(ctx, "mai", at); n != 2 {
 		t.Fatalf("invites counted: %d", n)
 	}
 }

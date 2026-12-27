@@ -141,8 +141,6 @@ it("opens Share and permissions, sharing the settings load", async () => {
     "GET grants",
     "GET mutes",
     "GET access-requests",
-    "GET library?also=readable&limit=200",
-    "GET library?need=true&limit=200",
   );
 });
 it("polls an empty log without downloading the same inbox and stops in background", async () => {

@@ -44,6 +44,10 @@ func (s *Service) MentionNotice(ctx context.Context, owner kernel.OwnerID, id, r
 	return Mention{}, true, missingShare()
 }
 
+func (m Mention) byOwner() bool {
+	return m.By.Kind == librarydomain.ActorPerson && m.By.ID == string(m.Owner)
+}
+
 func (s *Service) currentMention(ctx context.Context, r Repo, w *mentionWork) (bool, error) {
 	ok, err := s.mentionAllowed(ctx, r, w)
 	if err != nil || !ok {
@@ -51,12 +55,12 @@ func (s *Service) currentMention(ctx context.Context, r Repo, w *mentionWork) (b
 	}
 	m := w.m
 	now := s.d.Clock.Now()
-	had, err := personOn(ctx, r, m.ArtifactID, m.Person, now)
+	had, err := w.stands(ctx, r, now)
 	if err != nil {
 		return false, err
 	}
 	if m.State == mentionAsked {
-		return had.State == "", nil
+		return !w.blocked && (had.State == "" || m.PromptSeq != 0 && had.State == librarydomain.ShareRemoved), nil
 	}
 	return had.open(now) || had.State == librarydomain.ShareIn, nil
 }

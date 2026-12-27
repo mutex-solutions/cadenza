@@ -5,11 +5,15 @@ import { useServices, useSync } from "../../app/services.tsx";
 
 /**
  * One artifact from the sync store, saved copy first; opening it, or a change while on screen, marks it
- * read. saved: it is still the copy kept on this device, the server hasn't answered yet.
+ * read. saved: it is still the copy kept on this device, the server hasn't answered yet. last: as it was last on screen,
+ * also after it closed.
  */
-export function useArtifactView(id: string): { view?: ThreadView; error: unknown; refresh: () => void; saved: boolean } {
+export function useArtifactView(id: string): { view?: ThreadView; last?: ThreadView; error: unknown; refresh: () => void; saved: boolean } {
   const { sync, library } = useServices();
   const view = useSync((s) => s.threads[id]);
+  const shown = useRef(view);
+  if (view) shown.current = view;
+  const last = shown.current?.thread.id === id ? shown.current : undefined;
   const gone = useSync((s) => s.unavailable[id]);
   const [error, setError] = useState<unknown>(null);
 
@@ -54,5 +58,5 @@ export function useArtifactView(id: string): { view?: ThreadView; error: unknown
     void load.catch((e: unknown) => setError(e));
   }, [id, sync]);
   // It can go, and come back when the delete is undone, while this screen stays open.
-  return { view, error: view ? null : (error ?? gone), refresh, saved: !!savedPosts && view?.posts === savedPosts };
+  return { view, last, error: view ? null : (error ?? gone), refresh, saved: !!savedPosts && view?.posts === savedPosts };
 }

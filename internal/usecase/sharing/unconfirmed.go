@@ -100,8 +100,10 @@ func (s *Service) begin(ctx context.Context, h *sharingdomain.Host, sent *sharin
 		} else if now.Key != h.Key {
 			return kernel.Conflict("%s was connected again meanwhile", h.Name).WithFix("share it again")
 		}
-		if err := r.HoldArtifact(ctx, sent.Owner, sent.ArtifactID); err != nil {
+		if published, err := r.HoldPublished(ctx, sent.Owner, sent.ArtifactID); err != nil {
 			return err
+		} else if ownWork && !published {
+			return errTakenFromAgents()
 		}
 		if err := notDown(ctx, r, sent.Owner, sent.ArtifactID); err != nil {
 			return err
@@ -155,7 +157,8 @@ func takeUp(ctx context.Context, r Repo, x, sent *sharingdomain.Sent, ownWork bo
 // finish records the source's answer; ownWork also tells the owner that an
 // agent published it. A copy removed while it was made (its original was
 // deleted with its copies), or whose original an admin took down meanwhile, is
-// removed on the source too.
+// removed on the source too. So is an agent's when the owner unpublished the
+// original meanwhile.
 func (s *Service) finish(ctx context.Context, sent *sharingdomain.Sent, source string, ownWork bool) error {
 	sent.UpdatedAt = s.d.Clock.Now()
 	down := false
@@ -164,7 +167,7 @@ func (s *Service) finish(ctx context.Context, sent *sharingdomain.Sent, source s
 			return err
 		}
 		var err error
-		down, err = r.ArtifactDown(ctx, sent.Owner, sent.ArtifactID)
+		down, err = closedMeanwhile(ctx, r, sent, ownWork)
 		switch {
 		case down:
 			return r.RemoveSent(ctx, sent.Owner, sent.ID, sent.UpdatedAt)
@@ -193,6 +196,23 @@ func (s *Service) finish(ctx context.Context, sent *sharingdomain.Sent, source s
 			WithFix("ask an admin of %s to remove %s", source, sent.Link)
 	}
 	return kernel.NotFound("the copy was removed while it was made")
+}
+
+// closedMeanwhile reports whether an admin took sent's original down, or for an
+// agent's own page (ownWork) whether the owner unpublished it.
+func closedMeanwhile(ctx context.Context, r Repo, sent *sharingdomain.Sent, ownWork bool) (bool, error) {
+	down, err := r.ArtifactDown(ctx, sent.Owner, sent.ArtifactID)
+	if err != nil || down || !ownWork {
+		return down, err
+	}
+	published, err := r.HoldPublished(ctx, sent.Owner, sent.ArtifactID)
+	return err == nil && !published, err
+}
+
+// errTakenFromAgents refuses an agent's new page of what the owner unpublished
+// since the agent opened it.
+func errTakenFromAgents() error {
+	return kernel.NotFound("your human unpublished this meanwhile").WithFix("go on without sharing it")
 }
 
 // nextCopyID is the id of the copy made after the one with this id was

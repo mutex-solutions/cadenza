@@ -39,7 +39,7 @@ func Page(m Manifest, c Content) ([]byte, error) {
 	}
 	b.WriteString(pageHead + escText(m.Artifact.Title) + pageStyle + lang + ">" + escText(m.Artifact.Title) + "</h1>\n<p><small>Version " +
 		strconv.Itoa(m.Artifact.Version) + " · from " + escText(m.Sender.Name) + " (" + escText(m.Sender.Fingerprint()) + ") · " +
-		escText(time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006")) + "</small></p>\n")
+		escText(time.UnixMilli(m.CreatedAt).UTC().Format("2 Jan 2006 UTC")) + "</small></p>\n")
 	if m.Artifact.Lang != "" {
 		b.WriteString("<div" + lang + ">")
 	}
@@ -48,7 +48,7 @@ func Page(m Manifest, c Content) ([]byte, error) {
 		if len(files) > 0 && (files[0].Type == "image/png" || files[0].Type == "image/webp") {
 			b.WriteString(`<img src="files/` + escPath(files[0].SHA256) + `" alt="` + escText(m.Artifact.Title) + `" style="max-width:100%">`)
 		} else {
-			b.WriteString(`<p lang="en">Drawing changed. Open it on the web to see it.</p>`)
+			b.WriteString(`<p lang="en">This file has no picture of the drawing. Open it in Cadenza to see it.</p>`)
 		}
 	}
 	for _, text := range []string{c.Body, c.Text} {

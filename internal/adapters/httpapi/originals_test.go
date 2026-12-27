@@ -265,6 +265,8 @@ type ownersArtifact struct {
 	ids map[string]string
 }
 
+const ownerPlan = "Plan for the private retreat"
+
 func newOwnersArtifact(t *testing.T) *ownersArtifact {
 	t.Helper()
 	w := &ownersArtifact{harness: newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = &hurriedClock{} })}
@@ -274,7 +276,7 @@ func newOwnersArtifact(t *testing.T) *ownersArtifact {
 	var actor library.Actor
 	w.agentKey, actor = w.Session(t, w.Machine(t, "vm-03"), "s-1")
 	ref := w.UploadAs(t, actor, "a.png", media.TypePNG, []byte("pixels"))
-	shown, err := w.Library.Show(t.Context(), actor, library.ShowInput{Title: "Plan", Summary: "x", RetryID: "r1",
+	shown, err := w.Library.Show(t.Context(), actor, library.ShowInput{Title: ownerPlan, Summary: "x", RetryID: "r1",
 		Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {
 		t.Fatal(err)

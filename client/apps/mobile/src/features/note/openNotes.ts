@@ -7,7 +7,11 @@ export const openNotes = {
   add: (place: string, key: string) => void open.add(name(place, key)),
   remove(place: string, key: string, unsent = false) {
     open.delete(name(place, key));
-    if (unsent) for (const notify of waiting) notify(place);
+    if (unsent) openNotes.waits(place);
+  },
+  /** A note waits to be sent that nobody has open. */
+  waits(place: string) {
+    for (const notify of waiting) notify(place);
   },
   onWaiting(notify: (place: string) => void) {
     waiting.add(notify);

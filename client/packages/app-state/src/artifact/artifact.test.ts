@@ -102,6 +102,12 @@ const names: Names = {
 };
 
 describe("access words", () => {
+  it("distinguishes a listed title from a hidden note", () => {
+    const listed = { rule: "follow", hidden: false };
+    expect(ruleLabel(listed, 2, names, true)).toBe("Agents see the title");
+    expect(ruleLabel({ ...listed, hidden: true }, 4, names, true)).toBe("Only you");
+    expect(ruleLabel({ ...listed, rule: "owner" }, 4, names, true)).toBe("Agents see the title");
+  });
   it("names the rule", () => {
     expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same computer (your default)");
     expect(ruleLabel({ rule: "owner" }, 2, names)).toBe("Only you");
@@ -193,6 +199,10 @@ describe("heading", () => {
     expect(isOwnArtifact({ kind: "post" })).toBe(false);
     expect(isOwnArtifact({})).toBe(false);
   });
+  it("puts a page you made from a template under Yours, and an agent's under its agent", () => {
+    expect(artifactCrumbs({ ...t, kind: "page", machine: "", agent: "" }).map((c) => c.label)).toEqual(["Yours", "Nightly"]);
+    expect(artifactCrumbs({ ...t, kind: "page" }).map((c) => c.label)).toEqual(["vm0", "Claude Code", "Nightly"]);
+  });
   it("builds the path", () => {
     expect(artifactCrumbs(t)).toEqual([{ label: "vm0" }, { label: "Claude Code" }, { label: "Nightly", current: true }]);
     expect(artifactCrumbs({ ...t, kind: "canvas" })).toEqual([{ label: "Yours" }, { label: "Nightly", current: true }]);
@@ -254,6 +264,7 @@ describe("uploads", () => {
     expect(uploadProblem({ name: "a.txt", size: 0, type: "text/plain" })).toMatch(/empty/);
   });
   it("names an upload of several files", () => {
+    expect(uploadTitle(["Ke\u0302\u0301.pdf"])).toBe("Kế.pdf");
     expect(uploadTitle(["a.pdf"])).toBe("a.pdf");
     expect(uploadTitle(["a.pdf", "b.png", "c.png"])).toBe("a.pdf and 2 more");
     expect(uploadTitle([])).toBe("Upload");

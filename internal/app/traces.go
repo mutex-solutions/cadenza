@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"net/http"
 	"net/url"
@@ -27,7 +28,7 @@ func traceSettings(get func(string) string) traceConfig {
 // WithSpanExporter records local audits without a collector.
 func WithSpanExporter(e sdk.SpanExporter) Option { return func(o *options) { o.exporter = e } }
 
-func (c traceConfig) sampling() (sdk.Sampler, error) {
+func (c traceConfig) sampling(log *slog.Logger) (sdk.Sampler, error) {
 	name, parent := strings.CutPrefix(c.sampler, "parentbased_")
 	var sampler sdk.Sampler
 	switch name {
@@ -45,7 +46,8 @@ func (c traceConfig) sampling() (sdk.Sampler, error) {
 		}
 		sampler = sdk.TraceIDRatioBased(ratio)
 	default:
-		return nil, errors.New("unsupported OTEL_TRACES_SAMPLER")
+		log.Warn("unknown OTEL_TRACES_SAMPLER; using parentbased_always_on")
+		return sdk.ParentBased(sdk.AlwaysSample()), nil
 	}
 	if parent {
 		sampler = sdk.ParentBased(sampler)
@@ -53,7 +55,7 @@ func (c traceConfig) sampling() (sdk.Sampler, error) {
 	return sampler, nil
 }
 
-func (c traceConfig) exporter() (*otlp, error) {
+func (c traceConfig) exporter(log *slog.Logger) (*otlp, error) {
 	u, err := url.Parse(c.endpoint)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, errors.New("OTEL_EXPORTER_OTLP_ENDPOINT must be an HTTP or HTTPS base URL")
@@ -71,18 +73,18 @@ func (c traceConfig) exporter() (*otlp, error) {
 		}
 	}
 	h.Set("Content-Type", "application/x-protobuf")
-	return &otlp{service: c.service, url: u.JoinPath("v1/traces").String(), headers: h}, nil
+	return &otlp{log: log, service: c.service, url: u.JoinPath("v1/traces").String(), headers: h}, nil
 }
 
 // No global provider, environment resource detector or fallback collector.
-func (o *options) monitor(cfg Config) (*tracework.Monitor, *sdk.TracerProvider, error) {
+func (o *options) monitor(cfg Config, log *slog.Logger) (*tracework.Monitor, *sdk.TracerProvider, error) {
 	if cfg.traces.endpoint == "" && o.exporter == nil && cfg.MetricsToken == "" {
 		return nil, nil, nil
 	}
 	var m tracework.Monitor
 	var provider *sdk.TracerProvider
 	if cfg.traces.endpoint != "" || o.exporter != nil {
-		sampler, err := cfg.traces.sampling()
+		sampler, err := cfg.traces.sampling(log)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -90,7 +92,7 @@ func (o *options) monitor(cfg Config) (*tracework.Monitor, *sdk.TracerProvider, 
 		if o.exporter != nil {
 			processor = sdk.WithSyncer(o.exporter)
 		} else {
-			e, err := cfg.traces.exporter()
+			e, err := cfg.traces.exporter(log)
 			if err != nil {
 				return nil, nil, err
 			}

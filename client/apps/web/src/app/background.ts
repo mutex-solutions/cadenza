@@ -2,6 +2,7 @@
 import type { Client } from "@cadenza/app-transport";
 import { sendKeptNotes } from "./sendKeptNotes.ts";
 import type { Services } from "./services.tsx";
+import { closeSettledQuestions } from "./settledQuestions.ts";
 import { startSettingsSync } from "./settingsSync.ts";
 import { quietly } from "./staleChunks.ts";
 
@@ -14,6 +15,10 @@ function sendNotes(client: Client, { sources, sync, toaster }: Services): () => 
 }
 
 export function startBackground(client: Client, services: Services): () => void {
-  const stops = [sendNotes(client, services), startSettingsSync(client, services.sources)];
+  const stops = [
+    sendNotes(client, services),
+    startSettingsSync(client, services.sources),
+    closeSettledQuestions(client, services.onChange),
+  ];
   return () => stops.forEach((stop) => stop());
 }

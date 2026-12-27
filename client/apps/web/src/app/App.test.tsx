@@ -107,6 +107,57 @@ describe("handing the sign-in to an app", () => {
   });
 });
 
+describe("the sign-in page of somebody signed in", () => {
+  it("offers another account, signs out only when asked, and comes back to the invitation after signing in", async () => {
+    history.replaceState(null, "", "/signin?other=1&return=%2Finvites%2Fcz_in_x");
+    let session = true;
+    const { services, f } = makeServices({
+      ...signedIn,
+      "GET /api/v1/me": () => (session ? { body: { owner_id: "o" } } : unauthorized),
+      "POST /api/v1/auth/logout": () => {
+        session = false;
+        return { status: 204 };
+      },
+      "POST /api/v1/auth/login": () => ({ body: { token: "t", expires: 1 } }),
+    });
+    const go = vi.spyOn(location, "assign").mockImplementation(() => undefined);
+    renderWith(<App />, services);
+    const out = await screen.findByRole("button", { name: "Sign out and continue" });
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
+    fireEvent.click(out);
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "right" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in with the password" }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/invites/cz_in_x"));
+  });
+
+  it("goes to the page they came for, and only to one of this server", async () => {
+    const go = vi.spyOn(location, "replace").mockImplementation(() => undefined);
+    const open = (address: string) => {
+      history.replaceState(null, "", address);
+      return renderWith(<App />, makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) }).services);
+    };
+    const { unmount } = open("/signin?return=%2Fl%2Fabc%3Fx%3D1");
+    await waitFor(() => expect(go).toHaveBeenCalledWith("/l/abc?x=1"));
+    unmount();
+    go.mockClear();
+    for (const elsewhere of ["https://evil.test/", "//evil.test/", "/\\evil.test", "javascript:alert(1)"]) {
+      const page = open("/signin?return=" + encodeURIComponent(elsewhere));
+      await waitFor(() => expect(location.pathname + location.search).toBe("/"));
+      page.unmount();
+    }
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("stays in the app when they keep their account", async () => {
+    history.replaceState(null, "", "/signin?other=1&return=%2Finvites%2Fcz_in_x");
+    const { services, f } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Stay signed in" }));
+    await waitFor(() => expect(location.pathname + location.search).toBe("/"));
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
+  });
+});
+
 describe("email verification link", () => {
   it("opens the verification page without signing in", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
@@ -374,6 +425,32 @@ describe("shell", () => {
     "GET /api/v1/machines": () => ({ body: { machines: [] } }),
     "GET /api/v1/sessions": () => ({ body: { sessions: [] } }),
   };
+
+  it("adds a block between parts of an agent page and keeps the form after a stale save", async () => {
+    history.replaceState(null, "", "/a/t1");
+    const block = { kind: "block", name: "week-card", source: "agent", version: 1, group: "yours" };
+    const { services, f } = makeServices({
+      ...routes,
+      "GET /api/v1/version": () => ({ body: { ...version().body, features: ["templates"] } }),
+      "GET /api/v1/threads/t1": () => ({ body: threadView("t1") }),
+      "GET /api/v1/catalog": () => ({ body: { items: [block], recent: [] } }),
+      "GET /api/v1/catalog/block/week-card": () => ({ body: { entry: block, definition: { fields: [{ name: "label", type: "text" }] } } }),
+      "POST /api/v1/artifacts/t1/page": () => ({ status: 409, body: { error: { kind: "conflict", message: "a newer version is ready" } } }),
+    });
+    renderWith(<App />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }, { timeout: 2000 }));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add a block here" }))[1]!);
+    fireEvent.click(await screen.findByText("Week card"));
+    const input = (await screen.findByLabelText("Label")) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Keep me" } });
+    fireEvent.click(screen.getByText("Save version"));
+    expect(await screen.findByText("A newer version is ready.")).toBeTruthy();
+    expect(input.value).toBe("Keep me");
+    expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      base_version: 1,
+      add: { at: 1, block: "week-card", data: { label: "Keep me" } },
+    });
+  });
 
   it("lands on the full-page library and counts what needs you in the tab title", async () => {
     const { services } = makeServices(routes);

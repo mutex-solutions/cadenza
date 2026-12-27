@@ -612,6 +612,7 @@ describe("a comment on a spot", () => {
     await draw([gallery(2)], h.media);
     await open(0);
     await press(named("Comment"));
+    expect(spoken()).toBe("With the keyboard, your comment is about the whole picture. Use a pointer to choose a spot.");
     await press(named("Whole picture"));
     expect(h.comment).toHaveBeenCalledWith({ attachment: 0, block: "shots", quote: "Image 1: Shot 1" });
   });

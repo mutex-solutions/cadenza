@@ -93,19 +93,24 @@ export function boxWaits(v: LibraryView, key: string, by: GroupBy): Waits {
   }
   // The rows of a CLI outside any session have no count of their own.
   if (key.startsWith("m:")) return loaded;
-  return { ...groupWaits(v, key, by), unread: loaded.unread };
+  return groupWaits(v, key, by);
 }
 
-/** What waits in a whole group, a CLI with all its sessions too. */
-export function groupWaits(v: LibraryView, key: string, by: GroupBy): Waits {
+/**
+ * What waits in a whole group, a CLI with all its sessions too. The server doesn't count what is unread in it: that is
+ * said once all of it is known, by its rows or by its sessions' own counts (`counted`), and is 0 until then.
+ */
+export function groupWaits(v: LibraryView, key: string, by: GroupBy, counted?: Waits): Waits {
   const mine = (i: LibraryItem) => groupKey(i, by) === key;
   const loaded = countRows([...v.items, ...v.waiting].filter((i) => !i.starred && mine(i)));
   const c = groupCount(v.counts, key, by);
-  if (!c || !v.next) return loaded;
+  if (!c || !v.next) return counted ? { ...loaded, unread: counted.unread } : loaded;
   const stars = countRows(starredRows(v.items, v.starred).filter(mine));
+  const total = Math.max(loaded.total, c.total - stars.total);
+  const known = counted ?? loaded;
   return {
-    total: Math.max(loaded.total, c.total - stars.total),
-    unread: loaded.unread,
+    total,
+    unread: known.total >= total ? known.unread : 0,
     needsYou: Math.max(loaded.needsYou, c.needs_you - stars.needsYou),
   };
 }

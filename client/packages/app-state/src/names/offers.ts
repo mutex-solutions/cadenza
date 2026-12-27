@@ -51,7 +51,7 @@ export class PeopleOffers {
     if (this.none || q.includes("@")) return this.show([]);
     this.timer = setTimeout(() => {
       this.client.call("people-find", { query: { q } }).then(
-        ({ people }) => mine === this.asked && this.show(isWhole(people, q) ? [] : people),
+        ({ people }) => mine === this.asked && this.show(people),
         (e: unknown) => {
           if (e instanceof ApiError && e.status === 404) this.none = true;
           if (mine === this.asked) this.show([]);
@@ -66,11 +66,6 @@ export class PeopleOffers {
     this.asked++;
     this.show([]);
   }
-}
-
-/** The one person there is to offer is typed already. */
-function isWhole(people: readonly FoundPerson[], q: string): boolean {
-  return people.length === 1 && people[0]?.handle === q.toLowerCase();
 }
 
 /** The small line under a person: "@mai.pham · was @maip until 2 March", with the server when there are several. */

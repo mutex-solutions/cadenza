@@ -4,8 +4,9 @@ import { invitationWords, sharedLine, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
+import { onHold } from "../../ui/hold";
 
-/** A share request as one compact row at the top of the library; tapping it opens the request. */
+/** A share request as one compact row at the top of the library; tapping or holding it opens the request with its answers. */
 export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; first: boolean; last: boolean; onOpen: () => void }) {
   const { colors } = useTheme();
   const { item } = props;
@@ -30,6 +31,7 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
         accessibilityRole="button"
         accessibilityLabel={[line, sender, may?.toLowerCase()].filter(Boolean).join(", ")}
         onPress={props.onOpen}
+        {...onHold(props.onOpen)}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
       >
         <Text numberOfLines={invited ? undefined : 2} style={[styles.title, { color: colors.text }]}>

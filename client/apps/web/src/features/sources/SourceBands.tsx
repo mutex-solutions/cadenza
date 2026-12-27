@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import type { LibraryState } from "@cadenza/app-state/web";
-import { useServices } from "../../app/services.tsx";
+import { useServices, useSync } from "../../app/services.tsx";
 import { LibraryList } from "../library/LibraryList.tsx";
 import { NeedsYouNews } from "../library/lazy.tsx";
 import { useLibrary } from "../library/useLibrary.ts";
 import { SourceBand } from "./SourceBand.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { useSources } from "./useSources.ts";
-import type { SourceView } from "./sourceModel.ts";
+import { isAway, type SourceView } from "./sourceModel.ts";
 
 /** One other source's rows, with its own services. */
 function SourceRows(props: { compact: boolean; currentId?: string; shut: boolean }) {
@@ -53,12 +53,13 @@ export function SourceBands({
   currentSource?: string;
 }) {
   const st = useSources();
+  const away = useSync(isAway);
   if (!st.enabled || st.sources.length === 0) return <>{home(false)}</>;
   const showHome = st.only === null || st.only === "home";
   const homeLine = {
     host: location.host,
     mode: st.homeMode,
-    status: homeState.error?.offline ? ("offline" as const) : ("ok" as const),
+    status: away || homeState.error?.offline ? ("offline" as const) : ("ok" as const),
     needs: homeState.counts?.needs_you ?? 0,
     total: homeState.counts?.total ?? 0,
   };

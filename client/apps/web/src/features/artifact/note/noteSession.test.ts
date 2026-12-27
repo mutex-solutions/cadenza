@@ -42,6 +42,19 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("typing in a note", () => {
+  it("keeps title and body through continuous typing without sending early", async () => {
+    const { server, page } = world();
+    const { type } = await page();
+    for (let i = 1; i <= 20; i++) {
+      type(`Plan ${i}\nline ${i}`);
+      await vi.advanceTimersByTimeAsync(125);
+      if (i % 10 === 0) expect(unsentNotes<KeptNote>("home")[0]?.entry.kept.text).toMatchObject({ title: `Plan ${i}`, body: `line ${i}` });
+    }
+    expect(server.saves()).toEqual([]);
+    await settle();
+    expect(server.saves()).toHaveLength(1);
+  });
+
   it("saves after a pause and says Saving, then Saved", async () => {
     const { server, page } = world();
     const { type, view } = await page();

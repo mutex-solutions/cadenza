@@ -207,6 +207,7 @@ func importedBlocks(f *cadenzafile.File) ([]library.ImportedBlock, error) {
 		if err := json.Unmarshal(raw, &bf); err != nil {
 			return nil, kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
 		}
+		bf.Data, bf.View = library.StoredBlockNames(bf.Data, bf.View)
 		out = append(out, library.ImportedBlock{Index: b.Index, Data: bf.Data, View: bf.View})
 	}
 	return out, nil

@@ -14,10 +14,11 @@ export function RenameDialog({
 }) {
   const [value, setValue] = useState(title);
   const save = useAction(onRename);
-  const ok = !!value.trim() && value.trim() !== title && !save.busy;
+  const next = value.trim().normalize();
+  const ok = !!next && next !== title.normalize() && !save.busy;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (ok) void save.run(value.trim());
+    if (ok) void save.run(next);
   };
   return (
     <Dialog title="Rename" onClose={onClose}>
@@ -26,7 +27,6 @@ export function RenameDialog({
           className="cz-field"
           aria-label="Name"
           value={value}
-          maxLength={200}
           data-autofocus
           onChange={(e) => setValue(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}

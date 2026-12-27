@@ -191,6 +191,18 @@ describe("rows stay where they are", () => {
     expect(screen.getByTestId("offline-line")).toBeTruthy();
   });
 
+  it("counts and reads a mention prompt until the owner answers", async () => {
+    const { server, store } = await setup(session("s1", 1, { title: "Plan", needs_you: true, review_mentions: true }));
+    expect(screen.getByRole("header", { name: "Library, 1, 1 needs you" })).toBeTruthy();
+    expect(screen.getByText("Review mentions")).toHaveStyle({ color: "#4C30DB" });
+    expect(screen.getByRole("button", { name: /Plan, .*Review mentions/ })).toBeTruthy();
+    await press("Needs you, 1");
+    server.put("s1-1", { needs_you: false, review_mentions: undefined });
+    await quiet(store);
+    expect(screen.queryByText("Review mentions")).toBeNull();
+    expect(screen.getByRole("button", { name: "Needs you, 0" })).toBeTruthy();
+  });
+
   it("under Needs you an answered row stays as Done, still opens, and zero is said with the filter on", async () => {
     const { server, store, props } = await setup(session("s1", 2, asks));
     await press("Needs you, 2");

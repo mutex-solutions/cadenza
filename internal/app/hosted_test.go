@@ -108,6 +108,9 @@ func TestSplitServerAllowsOnlyTheWebApp(t *testing.T) {
 		t.Fatalf("preflight: %d %v", pre.StatusCode, pre.Header)
 	}
 	get := do(t, http.MethodGet, srv.URL+"/api/v1/version", "Origin", webURL)
+	if !strings.Contains(get.Header.Get("Access-Control-Expose-Headers"), "Cadenza-After") {
+		t.Fatal("the web app cannot read the change number")
+	}
 	if get.Header.Get("Access-Control-Allow-Origin") != webURL || !strings.Contains(get.Header.Get("Access-Control-Expose-Headers"), spec.HeaderRequestID) {
 		t.Fatalf("simple request: %v", get.Header)
 	}

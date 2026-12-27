@@ -1,10 +1,11 @@
 // The note page's link between the editor, which loads late, and the saving (NoteSession): starts both, hears the
 // server's changes, and saves on every way out of the page.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { retryDelay, type NoteOwner } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { drawingPicture, isDrawingFile, retryDelay, type NoteOwner } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import type { NoteEditor, NoteSelection, VimMode } from "@cadenza/note-editor";
+import type { NoteEditor, NoteSelection, PictureSource, VimMode } from "@cadenza/note-editor";
 import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices, type Services } from "../../../app/services.tsx";
 import { loadEditor } from "./loadEditor.ts";
@@ -36,9 +37,12 @@ export interface Note {
   editor: NoteEditor | undefined;
   session: NoteSession | undefined;
   vimMode: VimMode;
+  canUndo: boolean;
+  canRedo: boolean;
   task: NoteSelection["task"];
   reload: () => void;
   /** Uploads pictures and puts them at the caret. */
+  addBlock: (file: FileRef, label: string) => void;
   addPictures: (files: File[]) => Promise<void>;
 }
 
@@ -58,22 +62,51 @@ function freeName(name: string, taken: Set<string>): string {
 function usePictures(
   files: FileRef[] | undefined,
   editor: NoteEditor | undefined,
-  urls: Map<string, string>,
+  urls: Sources,
   saved: boolean,
   of: string | undefined,
 ): void {
   const { resolveFile } = useServices();
   useEffect(() => {
     let live = true;
-    for (const f of files ?? []) {
-      const key = `${f.sha256} ${f.name}`;
+    if (!files) return;
+    for (const f of files) {
+      const drawing = isDrawingFile(f);
+      const target = drawingPicture(files, f) ?? f;
+      const key = `${target.sha256} ${f.name}`;
       if (urls.has(key)) continue;
-      const own = () => resolveFile(f.sha256, f.name);
-      void (of ? resolveFile(f.sha256, f.name, of).catch(own) : own()).then(
+      if (f.block) {
+        const draw = (box: HTMLElement) => {
+          let closed = false;
+          let destroy = () => undefined as void;
+          void import("@cadenza/viewer")
+            .then(({ renderPost }) => {
+              if (closed) return;
+              const viewer = renderPost(box, [{ index: 0, file: f }], { resolveFile, pageFrame: "/page-frame.html" });
+              destroy = () => viewer.destroy();
+            })
+            .catch(() => {
+              if (!closed) box.textContent = f.name;
+            });
+          return () => {
+            closed = true;
+            destroy();
+          };
+        };
+        urls.set(key, draw);
+        urls.set(f.name, draw);
+        editor?.refreshPictures();
+        continue;
+      }
+      const own = () => resolveFile(target.sha256, target.name);
+      const resolve = () => (of ? resolveFile(target.sha256, target.name, of).catch(own) : own());
+      const picture = drawing && target === f ? import("../drawing/inline.ts").then((m) => m.renderInline(f, resolve)) : resolve();
+      void picture.then(
         (url) => {
           if (!live) return;
           urls.set(key, url);
           urls.set(f.name, url);
+          if (drawing) urls.set(`cadenza-file:${f.sha256}`, url);
           editor?.refreshPictures();
         },
         () => undefined,
@@ -93,13 +126,15 @@ interface Live {
   session: NoteSession;
 }
 
+type Sources = Map<string, PictureSource>;
 interface PageParts {
   scope: string;
   host: HTMLElement;
   start: NoteStart;
   mod: typeof import("@cadenza/note-editor");
-  urls: Map<string, string>;
+  urls: Sources;
   show: (view: NoteView, title: string) => void;
+  onHistory: (canUndo: boolean, canRedo: boolean) => void;
   onSelection: (s: NoteSelection) => void;
   onVimMode: (mode: VimMode) => void;
   leave: () => void;
@@ -150,6 +185,7 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     titleLine: !theirs,
     vim: notesVimPref.get(),
     pictureUrl: (name) => urls.get(name) ?? null,
+    onHistory: p.onHistory,
     onChange: (c) => {
       if (!c.fromVersion) late.session?.changed();
     },
@@ -161,6 +197,8 @@ function makePage(p: PageParts): Live & { stop: () => void } {
     onVimMode: p.onVimMode,
     onVimCommand: (c) => (c === "save" ? void late.session?.leave() : p.leave()),
   });
+  // Under the title when there is text: the first words typed would else change the title.
+  if (!theirs && start.text.body.trim()) editor.select(start.text.title.length + 1);
   const paper = paperOf(editor, mod, theirs ? start.text.title : undefined);
   // Saving hears every edit, but a body edit alone changes nothing outside the editor.
   let shown: { title: string; view: NoteView } | undefined;
@@ -193,11 +231,11 @@ function listen(onChange: Services["onChange"]): { to: (session: NoteSession) =>
     // No event: the app was away and caught up, so anything may have changed.
     if (e && !NEWS.has(e.kind)) return;
     if (!session) missed = true;
-    else if (!e || session.hold.isAbout(e)) session.heard();
+    else if (!e || session.hold.isAbout(e)) session.heard(!e || e.kind === "shared.changed");
   });
   const to = (s: NoteSession) => {
     session = s;
-    if (missed) s.heard();
+    if (missed) s.heard(true);
   };
   return { to, stop };
 }
@@ -227,17 +265,38 @@ function useWaysOut(session: NoteSession | undefined): void {
 
 /** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
 async function putPictures({ editor, session }: Live, picked: File[], upload: Services["upload"]): Promise<void> {
-  const refs = await upload(picked);
+  const previews: FileRef[] = [];
+  const refs: FileRef[] = [];
+  if (picked.some(isDrawingFile)) {
+    const { importInline } = await import("../drawing/inline.ts");
+    for (const source of picked) {
+      if (!isDrawingFile(source)) refs.push(...(await upload([source])));
+      else {
+        const { file, preview } = await importInline(source, upload);
+        refs.push(file);
+        previews.push(preview);
+      }
+    }
+  } else refs.push(...(await upload(picked)));
+  attach(refs, session, editor, undefined, previews);
+}
+
+function attach(refs: FileRef[], session: NoteSession, editor: NoteEditor, description?: string, previews: FileRef[] = []) {
   // Asked for now: another picture may have come in while this one went up.
   const files = [...session.attached()];
   const taken = new Set(files.map((f) => f.name));
-  for (const ref of refs) {
+  const inserts = refs.map((ref) => {
     const name = freeName(ref.name, taken);
     taken.add(name);
-    files.push({ ...ref, name });
+    return { ...ref, name };
+  });
+  files.push(...inserts);
+  for (const preview of previews) {
+    if (!taken.has(preview.name)) files.push(preview);
+    taken.add(preview.name);
   }
   session.setFiles(files);
-  for (const { name } of files.slice(-refs.length)) editor.insertPicture(name);
+  for (const file of inserts) editor.insertPicture(file.name, isDrawingFile(file) ? S.drawing.name : description);
 }
 
 /** A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again. */
@@ -251,18 +310,62 @@ function useAskAgain(phase: Note["phase"], error: unknown, setAttempt: (f: (n: n
   }, [phase, error, setAttempt]);
 }
 
+/** What the editor says for the page's buttons, and how it says it. */
+function useEditorSays(): [
+  Pick<Note, "vimMode" | "canUndo" | "canRedo" | "task">,
+  Pick<PageParts, "onHistory" | "onSelection" | "onVimMode">,
+] {
+  const [vimMode, onVimMode] = useState<VimMode>("off");
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [task, setTask] = useState<NoteSelection["task"]>(null);
+  const [tell] = useState(() => ({
+    onHistory: (undo: boolean, redo: boolean) => {
+      setCanUndo(undo);
+      setCanRedo(redo);
+    },
+    onSelection: (s: NoteSelection) => setTask(s.task),
+    onVimMode,
+  }));
+  return [{ vimMode, canUndo, canRedo, task }, tell];
+}
+
+function useLoading() {
+  const [phase, setPhase] = useState<Note["phase"]>("loading");
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  useAskAgain(phase, error, setAttempt);
+  const reload = useCallback(() => {
+    setError(null);
+    setPhase("loading");
+    setAttempt((n) => n + 1);
+  }, []);
+
+  return { phase, setPhase, error, setError, attempt, reload };
+}
+
+function useInserts(live: Live | undefined, upload: Services["upload"]) {
+  const addBlock = (file: FileRef, label: string) => {
+    if (live) attach([file], live.session, live.editor, label);
+  };
+  const addPictures = useCallback(
+    async (picked: File[]) => {
+      if (live && picked.length) await putPictures(live, picked, upload);
+    },
+    [live, upload],
+  );
+  return { addBlock, addPictures };
+}
+
 export function useNote(artifactId: string | undefined, draftId: string | undefined, onLeave: () => void): Note {
   const { client, source, onChange, upload } = useServices();
   const scope = source?.id ?? "home";
   const host = useRef<HTMLDivElement>(null);
-  const [phase, setPhase] = useState<Note["phase"]>("loading");
-  const [error, setError] = useState<unknown>(null);
+  const { phase, setPhase, error, setError, attempt, reload } = useLoading();
   const [{ view, title }, setShown] = useState<Pick<Note, "title"> & { view?: NoteView }>({ title: "" });
-  const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState<Live>();
-  const [vimMode, setVimMode] = useState<VimMode>("off");
-  const [task, setTask] = useState<NoteSelection["task"]>(null);
-  const [urls] = useState(() => new Map<string, string>());
+  const [says, tell] = useEditorSays();
+  const [urls] = useState<Sources>(() => new Map());
   const leaveRef = useRef(onLeave);
   leaveRef.current = onLeave;
 
@@ -281,13 +384,12 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
         mod,
         urls,
         show: (v, t) => on && setShown({ view: v, title: t }),
-        onSelection: (s) => setTask(s.task),
-        onVimMode: setVimMode,
+        ...tell,
         leave: () => leaveRef.current(),
       });
       stop = page.stop;
       news.to(page.session);
-      setVimMode(page.editor.vimMode());
+      tell.onVimMode(page.editor.vimMode());
       setLive(page);
       setShown((s) => ({ ...s, title: start.text.title }));
       setPhase("ready");
@@ -301,30 +403,18 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       on = false;
       news.stop();
       setLive(undefined);
+      tell.onHistory(false, false);
       stop();
     };
-  }, [client, scope, artifactId, draftId, attempt, urls, onChange]);
+  }, [client, scope, artifactId, draftId, attempt, urls, onChange, tell, setError, setPhase]);
 
-  useAskAgain(phase, error, setAttempt);
-
-  // A new canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
-  const fresh = phase === "ready" && !artifactId ? live?.editor : undefined;
-  useEffect(() => fresh?.focus(), [fresh]);
+  // A canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
+  const shown = phase === "ready" ? live?.editor : undefined;
+  useEffect(() => shown?.focus(), [shown]);
   useWaysOut(live?.session);
   const owner = live?.session.hold.owner;
   usePictures(view?.files, live?.editor, urls, view?.status === "saved", owner && artifactId);
 
-  const addPictures = useCallback(
-    async (picked: File[]) => {
-      if (live && picked.length) await putPictures(live, picked, upload);
-    },
-    [live, upload],
-  );
-  const reload = useCallback(() => {
-    setError(null);
-    setPhase("loading");
-    setAttempt((n) => n + 1);
-  }, []);
-
-  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, vimMode, task, reload, addPictures };
+  const inserts = useInserts(live, upload);
+  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, ...says, reload, ...inserts };
 }

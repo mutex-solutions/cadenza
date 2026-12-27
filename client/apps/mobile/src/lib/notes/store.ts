@@ -244,6 +244,11 @@ export class NoteStore {
     return next;
   }
 
+  /** Whether something talks to a source about the note now, or waits for its turn. */
+  busy(key: string): boolean {
+    return this.requests.has(key);
+  }
+
   async remove(key: string): Promise<void> {
     await this.drop(await this.load(), key);
   }

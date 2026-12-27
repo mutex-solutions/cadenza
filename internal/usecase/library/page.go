@@ -94,10 +94,11 @@ type PageQuery struct {
 type PageRow struct {
 	ThreadRow
 	// QuestionPosts are how many of the artifact's posts are only a question.
-	QuestionPosts int
-	Repo          string
-	Starred       bool
-	NeedsYou      bool
+	QuestionPosts  int
+	Repo           string
+	Starred        bool
+	NeedsYou       bool
+	ReviewMentions bool
 	// SharedSlug is the slug of an accepted copy; the service builds its link.
 	SharedSlug string
 	// SharedPicture is the first attachment of a received drawing, for the thumbnail only.

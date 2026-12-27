@@ -16,7 +16,7 @@ Pass file paths, never contents. See `--help`.
 - `cadenza withdraw p_123`
   Take back your open questions (q_…, or all of post p_…).
 - `cadenza wait q_123 --timeout 30m`
-  Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…). Flags: --timeout.
+  Wait for a question's answer, a post's answers (p_…) or a publish or send request (pr_…). Flags: --timeout --brief.
 - `cadenza inbox`
   New replies and updates. Flags: --no-ack.
 - `cadenza reply r_123 "fixed in round 2"`
@@ -50,15 +50,15 @@ Pass file paths, never contents. See `--help`.
 - `cadenza templates web-page --start page.html`
   List templates or show one. Flags: --start.
 - `cadenza add-template ./my-template.json`
-  Add a custom template made of blocks.
+  Add a template or block.
 
 ## Templates and files
 
 `cadenza templates NAME` shows slots and example;
 fill them with `--data` (JSON or `@file.json`); file slots take `{"file": "<path>"}`. `options` also asks a
-question. None fits? `cadenza add-template`, pages (`post --help`), or files: `cadenza post --title "Perf" report.html demo.mp4`.
-Text files: 100,000 characters. A webpage is **one self-contained HTML file** (no network).
-To match your human's theme, start from `templates web-page` (background and text color together). Secrets in text and pages are hidden, in other files only warned about; secret files refused.
+question. None fits? `cadenza add-template` (design a block: `templates block`), pages (`post --help`), or files: `cadenza post --title "Perf" report.html demo.mp4`.
+Text files: 100,000 characters. A webpage is one self-contained HTML file (no network).
+For your human's theme start from `templates web-page` (both colors). Secrets in text and pages are hidden, in other files only warned about; secret files refused.
 
 ## Asking, reviews and waiting
 
@@ -83,7 +83,7 @@ no, don't ask again. Never publish work shared by another person. To edit others
 
 ## Artifacts, versions and questions
 
-Each `post` makes a **new artifact** (`thread` in the output); `--artifact <id>` adds a version.
+Each `post` makes a new artifact (`thread` in the output); `--artifact <id>` adds a version.
 The same `post` again returns the first; `--retry-id <new id>` makes another.
 A revision, or the fix after "request changes"? A version. Anything else: new.
 

@@ -2,6 +2,7 @@ package librarydomain
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -83,6 +84,7 @@ const (
 	TracePageMade    = "page_made"
 	TracePageChanged = "page_changed" // its name, end, switch or address
 	TracePageRemoved = "page_removed"
+	TracePageTold    = "page_told" // about the person, with the page as LinkID; else about the page
 	TraceCopySent    = "copy_sent"
 	TraceCopyRemoved = "copy_removed"
 	TracePageUpdated = "page_updated" // it shows another version
@@ -114,10 +116,54 @@ const (
 
 var traceActions = []string{TraceOpened, TraceVersion, TracePutBack, TraceAsked, TraceWithdrew, TraceAnswered, TraceSkipped, TraceApproved,
 	TraceChanges, TraceCommented, TraceReplied, TraceTookBack, TraceDismissed, TraceReady, TraceArchived, TraceReopened, TraceRenamed,
-	TraceUnpublished, TracePublished, TraceDeleted, TraceRestored, TracePageMade, TracePageChanged, TracePageRemoved, TraceCopySent,
+	TraceUnpublished, TracePublished, TraceDeleted, TraceRestored, TracePageMade, TracePageChanged, TracePageRemoved, TracePageTold, TraceCopySent,
 	TraceCopyRemoved, TracePageUpdated, TraceCopyUpdated, TraceSyncOn, TraceSyncOff, TraceAccessGiven, TraceAccess, TraceAccessEnded,
 	TraceMentionShared, TraceMentionDropped, TracePersonInvited, TracePersonJoined, TracePersonOut, TracePersonLeft, TraceCopyChanged, TraceCopyReader, TraceLinkMade, TraceLinkChanged,
 	TraceLinkDeleted, TraceRoleChanged, TraceTakenDown, TraceTakedownEnded}
+
+// How something was done, stored behind the action (see Traced). A page, copy
+// link or share link that changed in more than one way has none, but a switch
+// always says so.
+const (
+	HowOff     = "off"
+	HowOn      = "on"
+	HowReset   = "reset" // it got another link
+	HowRenamed = "renamed"
+	HowEnds    = "ends"  // it ends at another time
+	HowEmail   = "email" // told by email: the address and whose it is stay out
+)
+
+var traceHows = map[string][]string{
+	TracePageChanged: {HowOff, HowOn, HowReset, HowRenamed, HowEnds},
+	TraceCopyChanged: {HowOff, HowOn, HowReset, HowRenamed, HowEnds},
+	TraceLinkChanged: {HowOff, HowOn, HowReset, HowRenamed, HowEnds},
+	TracePageTold:    {HowEmail},
+}
+
+// Traced is the word a line stores for action done how, "" for no more than
+// the action.
+func Traced(action, how string) string {
+	if how == "" {
+		return action
+	}
+	return action + "_" + how
+}
+
+// ReadTraced takes a stored word apart. Lines from before there was a how, and
+// words nobody knows, are the action alone.
+func ReadTraced(stored string) (action, how string) {
+	for action, hows := range traceHows {
+		if how, ok := strings.CutPrefix(stored, action+"_"); ok && slices.Contains(hows, how) {
+			return action, how
+		}
+	}
+	return stored, ""
+}
+
+func knownAction(stored string) bool {
+	action, _ := ReadTraced(stored)
+	return slices.Contains(traceActions, action)
+}
 
 // TraceActor is who did something: a person, an agent session for its person,
 // or the server by itself.
@@ -151,7 +197,7 @@ type TraceLine struct {
 	Action      string // Trace*
 	SubjectKind string // Subject*, "" for the artifact itself
 	SubjectID   string
-	// LinkID is the link a person came by.
+	// LinkID is the link a person came by, or the page they were told about.
 	LinkID     string
 	Version    int
 	QuestionNo int
@@ -172,7 +218,7 @@ func (l TraceLine) About(kind, id string) TraceLine {
 // that holds anything but ids, numbers and the words above.
 func (l *TraceLine) Check() error {
 	switch {
-	case !slices.Contains(traceActions, l.Action), l.Owner == "", l.ArtifactID == "", !l.By.known(),
+	case !knownAction(l.Action), l.Owner == "", l.ArtifactID == "", !l.By.known(),
 		(l.SubjectKind == "") != (l.SubjectID == ""), l.SubjectKind != "" && !slices.Contains(subjectKinds, l.SubjectKind),
 		!knownRole(l.RoleFrom), !knownRole(l.RoleTo):
 		return kernel.Internal(nil, "a trace line that is not complete: %q by %q about %q", l.Action, l.By.Kind, l.SubjectKind)

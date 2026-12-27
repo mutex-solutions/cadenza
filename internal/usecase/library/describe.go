@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -9,6 +10,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
+
+// PostGrace gives an agent time to finish or ask about the version it just
+// posted. Its question or finish is announced immediately instead.
+const PostGrace = 2 * time.Second
 
 // EventInfo is what a notification about an event needs: who and where, and
 // the short title the agent chose. Never the work itself.
@@ -120,21 +125,29 @@ func (s *Service) describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 	case eventlogdomain.EventReplyAdded, eventlogdomain.EventArtifactPublished:
 		return info, s.describePerson(ctx, e, &info)
 	case eventlogdomain.EventPostAdded:
-		p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
-		if err != nil {
-			return info, err
-		}
-		info.FirstPost = p.Seq == 1
-		if p.ByGrant {
-			// Another agent than the one that made the artifact added it.
-			info.Agent, info.Machine = accessdomain.AgentLabel(p.ByAgent), p.ByMachine
-		}
-		if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
-			return info, err
-		}
-		if p.Title != "" {
-			info.Title = p.Title
-		}
+		return s.describePost(ctx, e, row, info)
+	}
+	return info, nil
+}
+
+func (s *Service) describePost(ctx context.Context, e eventlogdomain.Event, row *ThreadRow, info EventInfo) (EventInfo, error) {
+	p, err := s.store.GetPost(ctx, e.Owner, e.RefID)
+	if err != nil {
+		return info, err
+	}
+	if row.Status == librarydomain.ThreadReady && p.Seq == row.NextSeq-1 && row.UpdatedAt.Sub(p.CreatedAt) <= PostGrace {
+		return info, kernel.NotFound("the finish announces this post")
+	}
+	info.FirstPost = p.Seq == 1
+	if p.ByGrant {
+		// Another agent than the one that made the artifact added it.
+		info.Agent, info.Machine = accessdomain.AgentLabel(p.ByAgent), p.ByMachine
+	}
+	if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
+		return info, err
+	}
+	if p.Title != "" {
+		info.Title = p.Title
 	}
 	return info, nil
 }
@@ -179,7 +192,7 @@ func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post
 		if q.PostID != p.ID || q.SessionID != p.SessionID {
 			continue
 		}
-		if q.RetryID == "post:"+p.RetryID {
+		if q.RetryID == "post:"+p.RetryID || q.Ordinal == 0 && q.CreatedAt.Sub(p.CreatedAt) <= PostGrace {
 			info.Asks, info.Waiting, info.Review = true, q.Waiting, q.Review
 		}
 		if q.Ordinal > 0 {

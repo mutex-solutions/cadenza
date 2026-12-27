@@ -3,11 +3,13 @@ import type { DraftSummary } from "@cadenza/app-transport/api";
 import { shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { draftPath, Link } from "../../app/router.tsx";
+import { DraftMenu } from "./lazy.tsx";
+import { openRowMenu } from "./rowEl.ts";
 
 export function DraftRow({ draft, compact, now }: { draft: DraftSummary; compact: boolean; now: number }) {
   const title = draft.title.trim() || S.library.untitledCanvas;
   return (
-    <li className="lrow">
+    <li className="lrow" onContextMenu={openRowMenu}>
       <Link to={draftPath(draft.id)} className="row" tabIndex={-1} aria-label={`${title}, ${S.library.onlyYou}`}>
         <span className="rtx">
           <span className="ttl">{title}</span>
@@ -18,6 +20,7 @@ export function DraftRow({ draft, compact, now }: { draft: DraftSummary; compact
           </span>
         </span>
       </Link>
+      <DraftMenu draft={draft} title={title} />
     </li>
   );
 }

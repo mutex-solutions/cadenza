@@ -46,3 +46,9 @@ describe("CreateSheet", () => {
     for (const k of KEYS.filter((k) => k !== fn)) expect(fns[k]).not.toHaveBeenCalled();
   });
 });
+
+it("offers From a template when the source supports it", async () => {
+  const { fns } = setup();
+  await render(<CreateSheet visible {...fns} onTemplate={jest.fn()} />, { wrapper: SafeArea });
+  expect(screen.queryByText("From a template")).not.toBeNull();
+});

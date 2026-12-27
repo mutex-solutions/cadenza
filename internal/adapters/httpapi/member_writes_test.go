@@ -21,26 +21,54 @@ func (w *together) invitedAgent(t *testing.T) string {
 	return key
 }
 
-// A member agent refused a write is told the id it named and how to go on,
-// like archive and done, without learning whether the artifact exists.
-func TestMemberAgentWriteRefusalNamesTheArtifact(t *testing.T) {
+// An agent that may open the artifact is told why it can't write there: its
+// person has Can view. Any other is told "not found", in the same words as for
+// an artifact nobody has, so it can't ask which ones exist.
+func TestMemberAgentWriteRefusalSaysWhyToWhoMayOpen(t *testing.T) {
 	w := newTogether(t)
 	note, _ := w.sharedNote(t, w.anaToken, "Trip")
 	w.place(t, w.ana, note, w.mai, librarydomain.RoleView, librarydomain.ShareIn)
 	key := w.invitedAgent(t)
-	base := "/api/v1/shared-artifacts/" + note
-	for _, tc := range []struct {
+	writes := []struct {
 		path string
 		in   any
 	}{
 		{"/comments", map[string]string{"text": "hello"}},
 		{"/note", map[string]any{"base_version": 1, "body": "hello"}},
-	} {
-		code, e := w.call(t, "POST", base+tc.path, key, tc.in, nil)
-		if code != http.StatusNotFound || !strings.Contains(e.Message, note) || e.Fix == "" {
-			t.Errorf("%s: %d %+v", tc.path, code, e)
+	}
+	refused := func(id, path string, in any, want int) spec.ErrorBody {
+		t.Helper()
+		code, e := w.call(t, "POST", "/api/v1/shared-artifacts/"+id+path, key, in, nil)
+		if code != want || !strings.Contains(e.Message, id) || e.Fix == "" {
+			t.Errorf("%s: %d %+v, want %d", path, code, e, want)
+		}
+		return e
+	}
+	for _, x := range writes {
+		e := refused(note, x.path, x.in, http.StatusForbidden)
+		if !strings.Contains(e.Message, "you can view") || !strings.Contains(e.Message, "Can edit") {
+			t.Errorf("%s doesn't say why: %+v", x.path, e)
 		}
 	}
+	const nobodys = "t_nobodyhasthis"
+	hidden := func(why string) {
+		t.Helper()
+		for _, x := range writes {
+			got, want := refused(note, x.path, x.in, http.StatusNotFound), refused(nobodys, x.path, x.in, http.StatusNotFound)
+			got.Message = strings.ReplaceAll(got.Message, note, nobodys)
+			got.Fix = strings.ReplaceAll(got.Fix, note, nobodys)
+			if got.Message != want.Message || got.Fix != want.Fix || got.Reason != want.Reason {
+				t.Errorf("%s, %s: %+v, but for one nobody has %+v", why, x.path, got, want)
+			}
+		}
+	}
+	w.mustCall(t, "POST", "/api/v1/access/level", w.maiToken, spec.AccessLevelInput{Level: 1}, nil)
+	hidden("the agent may not open it yet")
+	w.mustCall(t, "POST", "/api/v1/access/level", w.maiToken, spec.AccessLevelInput{Level: 4}, nil)
+	w.mustCall(t, "POST", "/api/v1/shared-artifacts/"+note+"/agents", w.maiToken, map[string]bool{"on": false}, nil)
+	hidden("its person keeps agents out")
+	w.place(t, w.ana, note, w.mai, librarydomain.RoleView, librarydomain.ShareRemoved)
+	hidden("its person was removed")
 }
 
 func (w *together) checkNoAgentMentions(t *testing.T, id string) {

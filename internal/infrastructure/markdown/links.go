@@ -8,6 +8,7 @@ import (
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -68,7 +69,11 @@ func attached(files map[string]string, dest string) (string, bool) {
 	if u, err := url.PathUnescape(name); err == nil {
 		name = u
 	}
-	sha, ok := files[name]
+	if sha, ok := files[name]; ok {
+		return sha, true
+	}
+	// A copied file may now have a one-line name. Keep the original Markdown.
+	sha, ok := files[media.StoredName(name)]
 	return sha, ok
 }
 

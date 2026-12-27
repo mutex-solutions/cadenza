@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // questionSpec is what a new question says.
@@ -30,7 +31,7 @@ func (s *Service) newQuestion(ctx context.Context, r Repo, rec *recorder, a Acto
 		in.textHTML = s.render.Render(in.text)
 	}
 	q := &Question{ID: kernel.NewID("q"), Owner: a.Owner, ThreadID: t.ID, PostID: in.postID, SessionID: a.SessionID,
-		Text: in.text, TextHTML: in.textHTML, Choices: in.choices, Waiting: in.waiting, NotifyTitle: kernel.CleanTitle(in.notify),
+		Text: in.text, TextHTML: in.textHTML, Choices: in.choices, Waiting: in.waiting, NotifyTitle: textform.Title(in.notify),
 		Status: librarydomain.QuestionOpen, RetryID: in.retryID, Review: in.review, ByGrant: in.byGrant, Ordinal: in.ordinal, Detail: in.detail,
 		CreatedAt: in.at}
 	if err := r.CreateQuestion(ctx, q); err != nil {

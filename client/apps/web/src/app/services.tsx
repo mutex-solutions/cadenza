@@ -7,7 +7,7 @@ import {
   csrfFromCookies,
   deviceChange,
   indexedDBStorage,
-  SyncEngine,
+  type SyncEngine,
   type Client,
   type KV,
   type SyncState,
@@ -19,6 +19,7 @@ import { withEarly } from "./early.ts";
 import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
 import { read, SIGNED_IN } from "./kept.ts";
+import { homeSync, type HomeSync } from "./homeSync.ts";
 import { keptLibrary } from "./keptLibrary.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
@@ -36,7 +37,7 @@ interface UploadHow {
 /** Everything the screens need from the outside world; tests pass fakes. */
 export interface Services {
   client: Client;
-  sync: SyncEngine;
+  sync: HomeSync;
   /** The library, shared by the full page and the sidebar. */
   library: LibraryStore;
   /** Messages at the bottom of the screen, with Undo. */
@@ -78,18 +79,21 @@ export interface ServiceOptions {
 /** Loaded once someone is signed in, so a picked file is sent at once. */
 export const sendingFiles = () => import("./uploads.ts");
 
-/** How changes on the server arrive: what a test gives, or the browser's own stream; null where there is none. */
-function liveStream(given: ServiceOptions["eventSource"]): ServiceOptions["eventSource"] {
-  if (given !== undefined) return given;
-  return typeof EventSource === "function" ? (url: string) => new EventSource(url, { withCredentials: true }) : null;
+/** Sends picked files to a server; the code for it loads with the first ones. */
+function uploader(o: ServiceOptions): Services["uploadTo"] {
+  return async (to, files, how) => {
+    if (!files.length) return [];
+    const { sendFiles } = await untilLoaded(sendingFiles);
+    return sendFiles(to, files, { ...how, converter: o.converter, fetch: o.fetch });
+  };
 }
 
-function homeClient(o: ServiceOptions, onUnauthorized: () => void): Client {
+function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], onMe: (after: number) => void): Client {
   const baseUrl = o.baseUrl ?? apiUrl();
   return createClient({
     baseUrl,
-    fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init))),
-    onUnauthorized,
+    fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init)), onMe),
+    onUnauthorized: () => unauthorized.handler(),
     csrf: () => csrfFromCookies(document.cookie),
     signIn: () => read(SIGNED_IN),
     showsDrawings: true,
@@ -99,7 +103,7 @@ function homeClient(o: ServiceOptions, onUnauthorized: () => void): Client {
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
-  const direct = homeClient(o, () => unauthorized.handler());
+  const direct = homeClient(o, unauthorized, (after) => sync.followFrom(after));
   const { client, own } = ownWork(direct, (id) => library.changed(id));
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const storage = o.storage ?? indexedDBStorage("cadenza");
@@ -113,7 +117,11 @@ export function createServices(o: ServiceOptions = {}): Services {
     );
   };
   const recent = browserRecent();
-  const sync = new SyncEngine({
+  const onChange: SyncEngine["onChange"] = (f) => {
+    changeListeners.add(f);
+    return () => changeListeners.delete(f);
+  };
+  const sync = homeSync(onChange, {
     libraryOnly: true,
     onGone: (id) => recent.gone("", id),
     client,
@@ -123,7 +131,7 @@ export function createServices(o: ServiceOptions = {}): Services {
       toaster.clear();
       return kept.forget();
     },
-    eventSource: liveStream(o.eventSource),
+    eventSource: o.eventSource,
     pollMs: o.pollMs,
     onEvent: (e) => {
       if (!deviceChange(e.kind)) library.changed(own(e));
@@ -154,11 +162,7 @@ export function createServices(o: ServiceOptions = {}): Services {
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
   sources.subscribe(() => followSources(sources));
-  const uploadTo: Services["uploadTo"] = async (to, files, how) => {
-    if (!files.length) return [];
-    const { sendFiles } = await untilLoaded(sendingFiles);
-    return sendFiles(to, files, { ...how, converter: o.converter, fetch: o.fetch });
-  };
+  const uploadTo = uploader(o);
   return {
     client,
     sync,
@@ -167,10 +171,7 @@ export function createServices(o: ServiceOptions = {}): Services {
     upload: (files, how) => uploadTo(client, files, how),
     uploadTo,
     resolveFile: fileResolver(client),
-    onChange: (f) => {
-      changeListeners.add(f);
-      return () => changeListeners.delete(f);
-    },
+    onChange,
     unauthorized,
     sources,
     homeLibrary: library,

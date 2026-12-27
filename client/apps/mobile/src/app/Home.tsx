@@ -29,10 +29,20 @@ import { PHONE } from "../lib/notes/store";
 import { pickMedia } from "../native/photos";
 import { useTheme } from "../theme";
 import { EdgeSwipe, useWideSwipe } from "../ui/EdgeSwipe";
+import { TemplateSheet } from "../features/templates/TemplateSheet";
+import { useTemplateSources } from "../features/templates/useTemplateSources";
 import { AppBar } from "./AppBar";
 import { SourceScope, useLibrary, useShell } from "./shell";
 import { UpdateNotice } from "./UpdateNotice";
 import { useLinkOpener } from "./useLinkOpener";
+
+type NewThing = "canvas" | "file" | "template";
+
+function useSidebar() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  return sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
+}
 
 /** The library or an artifact; on a Fold or tablet the library can also show as a sidebar beside the artifact. */
 export function Home(props: {
@@ -44,10 +54,10 @@ export function Home(props: {
   const shell = useShell();
   const { sources, nav, toast } = shell;
   const lib = useLibrary();
-  const [sheet, setSheet] = useState<"create" | "menu" | "link" | "file" | null>(null);
+  const [sheet, setSheet] = useState<"create" | "menu" | "link" | "file" | "template" | null>(null);
   const [access, setAccess] = useState<{ source: string; id: string } | null>(null);
   /** What waits for the phone's question where it goes. */
-  const [asking, setAsking] = useState<"canvas" | "file" | null>(null);
+  const [asking, setAsking] = useState<NewThing | null>(null);
   const [fileTo, setFileTo] = useState<string>();
   const [pairing, setPairing] = useState(false);
   const [share, setShare] = useState<{ source: string; id: string; title: string; kind: string } | null>(null);
@@ -60,9 +70,7 @@ export function Home(props: {
   // The full library unmounts while an artifact is open; Back puts it where it was.
   const libraryScroll = useRef({ current: 0 }).current;
   const links = useLinkOpener();
-  const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const side = sidebarFor(insets.left, width - insets.left - insets.right, useFolds());
+  const side = useSidebar();
   const needsYou = lib.libs.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
   const badge = badgeFor(lib.allLibs);
   useEffect(() => {
@@ -78,16 +86,21 @@ export function Home(props: {
       (e: unknown) => toast(errorText(e)),
     );
   };
+  const templateSources = useTemplateSources(sources, sheet === "create");
   const firstSignedIn = placesOf(sources)[0]?.id;
-  const make = (what: "canvas" | "file", source: string) => {
+  const make = (what: NewThing, source: string) => {
     if (what === "canvas") return nav({ type: "push", screen: { name: "canvas", source } });
     setFileTo(source);
-    setSheet("file");
+    setSheet(what);
   };
-  const makeNew = async (what: "canvas" | "file") => {
+  const makeNew = async (what: NewThing) => {
     // A note needs no source: without one, or when the person keeps new notes here, it starts on this phone.
     if (what === "canvas" && (!firstSignedIn || (await notePrefs.flag("notesOnPhone")))) return make(what, PHONE);
-    const at = startPlace(sources, await savedPlace(), what === "canvas");
+    const at = startPlace(
+      what === "template" ? { list: templateSources, conns: sources.conns } : sources,
+      await savedPlace(),
+      what === "canvas",
+    );
     if (at) make(what, at);
     else setAsking(what);
   };
@@ -173,6 +186,7 @@ export function Home(props: {
       <CreateSheet
         visible={sheet === "create"}
         onClose={() => setSheet(null)}
+        onTemplate={templateSources.length ? () => void makeNew("template") : undefined}
         onCanvas={() => void makeNew("canvas")}
         onCamera={() => addMedia("camera")}
         onLibrary={() => addMedia("library")}
@@ -230,6 +244,7 @@ export function Home(props: {
       />
       <PlaceSheet
         visible={asking !== null}
+        places={asking === "template" ? templateSources : undefined}
         onClose={() => setAsking(null)}
         onPhone={
           asking === "canvas"
@@ -247,6 +262,11 @@ export function Home(props: {
           else if (what) setTimeout(() => make(what, source), SHEET_GONE_MS);
         }}
       />
+      {sheet === "template" && fileTo && templateSources.some((s) => s.id === fileTo) ? (
+        <SourceScope sourceId={fileTo} key={fileTo}>
+          <TemplateSheet places={templateSources} onSource={setFileTo} onClose={() => setSheet(null)} />
+        </SourceScope>
+      ) : null}
       {fileTo ? (
         <SourceScope sourceId={fileTo}>
           <OpenFileSheet visible={sheet === "file"} onClose={() => setSheet(null)} onSource={setFileTo} />

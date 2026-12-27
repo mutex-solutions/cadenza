@@ -10,6 +10,7 @@ import {
   hasEmails,
   latelyGivenTo,
   limitLine,
+  accountFirstLine,
   sendCopies,
   sendLabel,
   tellPeople,
@@ -326,6 +327,23 @@ it("says before sending when the list is over what is left, without saying who h
   expect(limitLine(list, "", { copies: 9, invites: 2 })).toBe("2 email invitations left today. Use @names for the rest.");
   expect(limitLine(list, "", { copies: 9, invites: 0 })).toBe("No email invitations left today. Use @names for the rest.");
   expect(limitLine(new PeopleList(readRecipient), "", { copies: 0, invites: 0 })).toBe("");
+});
+
+it("says that new people need an account first, for every email address alike, and what the reader can do about it", () => {
+  const closed = { accountFirst: true };
+  for (const to of ["a@x.com", "somebody-with-an-account@x.com", "@bao, a@x.com"]) {
+    const { list } = setup(to);
+    expect(accountFirstLine(list, "", { ...closed, admin: true })).toBe(
+      "New people need an account here first. Invite them under Admin → Users.",
+    );
+    // A member has no Admin.
+    expect(accountFirstLine(list, "", closed)).toBe("New people need an account here first. Ask an admin to invite them.");
+  }
+  const { list } = setup("a@x.com, b@x.com");
+  expect(accountFirstLine(list, "", { accountFirst: false })).toBe("");
+  // Another server has its own rule, and who has an @name has an account.
+  expect(accountFirstLine(list, "h1", closed)).toBe("");
+  expect(accountFirstLine(setup("@bao").list, "", closed)).toBe("");
 });
 
 it("does not guess limits for another server or one that does not say", () => {

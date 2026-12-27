@@ -222,3 +222,11 @@ func TestLongestCanvasIsNotCut(t *testing.T) {
 		t.Fatalf("the end of a %d-character canvas is missing", library.MaxCanvasBody)
 	}
 }
+
+// The Markdown still spells the old name after a copy cleans its files.
+func TestImageWithOldFileName(t *testing.T) {
+	got := New().RenderFiles(`![plan](plan%0A%E2%80%AE.png)`, map[string]string{"plan__.png": "ab12"})
+	if !strings.Contains(got, `src="cadenza-file:ab12"`) {
+		t.Errorf("lost image: %s", got)
+	}
+}

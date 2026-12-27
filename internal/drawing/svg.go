@@ -39,9 +39,9 @@ func safeCSS(s string) bool {
 
 // CheckSVG accepts only the static subset exported by the editor.
 func CheckSVG(b []byte) error {
-	bad := kernel.Invalid("expected a self-contained drawing picture up to 3 MB")
+	bad := kernel.Invalid("expected a self-contained drawing picture")
 	if len(b) > MaxSVG {
-		return bad
+		return tooLarge("the picture of this drawing", len(b), MaxSVG)
 	}
 	d := xml.NewDecoder(bytes.NewReader(b))
 	depth := 0

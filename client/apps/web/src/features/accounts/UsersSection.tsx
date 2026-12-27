@@ -13,7 +13,7 @@ import type { Invite, InviteOutput, Me } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, Icon, TextField } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
-import { initials } from "./initials.ts";
+import { initials } from "@cadenza/app-state";
 import { Link } from "../../app/router.tsx";
 import { InviteForm } from "./InviteForm.tsx";
 import { InviteReceipt } from "./InviteReceipt.tsx";

@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -106,10 +107,11 @@ func cmdReply(ctx context.Context, a *App, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.call(ctx, "reply", map[string]string{"id": f.pos[0]}, nil, spec.AgentReplyInput{Text: media.Redact(strings.Join(f.pos[1:], " "))}, nil); err != nil {
+	text := media.Redact(strings.Join(f.pos[1:], " "))
+	if err := c.call(ctx, "reply", map[string]string{"id": f.pos[0]}, nil, spec.AgentReplyInput{Text: text}, nil); err != nil {
 		return err
 	}
-	return a.print(map[string]bool{"ok": true})
+	return a.print(mcptools.ReplyAnswer(text))
 }
 
 func cmdDone(ctx context.Context, a *App, args []string) error {
@@ -279,6 +281,16 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(b, &obj) == nil && obj["html"] != nil {
+		v, err := c.version(ctx)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(v.Features, spec.FeatureTemplates) {
+			return kernel.Invalid("this server is older; ask your human to update")
+		}
 	}
 	var out spec.MakeTemplateOutput
 	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {

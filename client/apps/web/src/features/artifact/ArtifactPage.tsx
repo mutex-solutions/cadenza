@@ -1,3 +1,4 @@
+import { BlockButton } from "../../app/BlockButton.tsx";
 import { memo, Suspense, useContext, useRef, useState, useSyncExternalStore } from "react";
 import {
   agentLabel,
@@ -5,11 +6,13 @@ import {
   artifactCrumbs,
   artifactMeta,
   holdsOnlyQuestions,
+  invitedTo,
   leaveWords,
   isOwnArtifact,
   commenting,
   hasReader,
   ruleLabel,
+  unpublishedLine,
   versionBy,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -24,7 +27,7 @@ import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { DrawingTools } from "./drawing/DrawingTools.tsx";
 import { DrawingActions, useDrawingActions } from "./drawing/actions.ts";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
-import type { OpenPlace } from "./comments/useBlockComments.tsx";
+import { useOpenPlace } from "./comments/useOpenPlace.ts";
 import { useArtifactCommands } from "./useArtifactCommands.ts";
 import { useArtifactFeedback } from "./useArtifactFeedback.ts";
 import { ArtifactLoading } from "./ArtifactLoading.tsx";
@@ -67,31 +70,38 @@ function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
     .join(" · ");
 }
 
-/** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
-export default function ArtifactPage({ id }: { id: string }) {
-  const { library, source } = useServices();
-  const sourceHere = useSourceHere();
-  const base = useContext(PathBase);
-  const { view, error, refresh, saved } = useArtifactView(id);
+function usePageMembership(id: string, machine: Parameters<typeof useMembership>[2]) {
+  const { library } = useServices();
   const listed = useSyncExternalStore(library.subscribe, () => {
     const { items, starred } = library.getState();
     return items.find((it) => it.id === id) ?? starred.find((it) => it.id === id);
   });
-  const whose = useMembership(id, listed, view?.thread.machine);
+  const whose = useMembership(id, listed, machine);
   const failed = !!whose.error;
-  const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
+  const { member, count: inside, unsure } = whose;
   const count = inside ?? 1;
   const people = count > 1 ? count - 1 : 0;
   const shared = !!member || count > 1;
   const edits = member?.role === "edit";
   const viewsOnly = unsure || (!!member && member.role !== "edit");
-  const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner");
+  return { listed, whose, failed, count, people, shared, edits, viewsOnly };
+}
+
+/** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
+export default function ArtifactPage({ id }: { id: string }) {
+  const { source } = useServices();
+  const sourceHere = useSourceHere();
+  const base = useContext(PathBase);
+  const { view, last, error, refresh, saved } = useArtifactView(id);
+  const { listed, whose, failed, count, people, shared, edits, viewsOnly } = usePageMembership(id, view?.thread.machine);
+  const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
   useRememberOpened(id, view?.thread.title);
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  const [agentAsked, setAgentAsked] = useState(false);
+  const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner", agentAsked || dialog === "who");
   // A comment nobody would take: what was typed is kept, as when it is closed.
   if (dialog === "comment" && viewsOnly) setDialog(null);
-  // The part whose comments are open.
-  const [place, setPlace] = useState<OpenPlace | null>(null);
+  const [place, setPlace] = useOpenPlace(viewsOnly);
   useUnsentMark(id, view);
   const pictures = usePictures(viewsOnly);
   const shown = useShownPost(view, dialog !== null || place !== null || pictures.busy, saved, member?.owner);
@@ -153,7 +163,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   );
   const restore = t?.status === "archived" ? menu.find((m) => m.label === S.menu.restore)?.onSelect : undefined;
 
-  if (!view || !t || !loaded) return <ArtifactLoading id={id} member={member} error={error} retry={retry} />;
+  if (!view || !t || !loaded) return <ArtifactLoading id={id} member={member} error={error} retry={retry} last={last} />;
 
   const agent = agentLabel(t.agent);
   const by = versionBy(view.posts, view.posts[round]?.id, t, writers.who);
@@ -164,7 +174,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       : artifactCrumbs(t, listed?.session_id ? { id: listed.session_id, repo: listed.repo } : undefined, sourceHere);
   // Questions between are not versions, here as in the tabs.
   const { newest, shownVersion } = drawing;
-  const shownAt = (shownVersion < newest && view.posts[round]?.created_at) || t.updated_at;
+  // Yours says when its text changed: unpublishing or renaming it moves updated_at too.
+  const shownAt = ((shownVersion < newest || isOwnArtifact(t)) && view.posts[round]?.created_at) || t.updated_at;
   const page = (
     <div className="cz-art">
       <ArtifactHeader
@@ -195,6 +206,15 @@ export default function ArtifactPage({ id }: { id: string }) {
               }}
             />
           </FilesOf.Provider>
+          {!pending &&
+            !member &&
+            !unsure &&
+            !source &&
+            !view.origin &&
+            shownVersion === newest &&
+            t.status === "active" &&
+            (t.kind === "page" || t.kind === "post") &&
+            view.posts[round] && <BlockButton id={id} post={view.posts[round]} refresh={refresh} />}
           {writable && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit
@@ -209,6 +229,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           <AccessLines
             readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}
             count={count}
+            invited={invitedTo(whose.roster)}
             onReaders={() => setDialog("who")}
             onPeople={() => setDialog("people")}
           />
@@ -227,7 +248,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         )}
         {t.unpublished && (
           <div className="cz-unpub">
-            Unpublished. Agents you allowed see nothing until you publish again.
+            {unpublishedLine}
             <button type="button" className="cz-link" onClick={menu.find((m) => m.hint === "u")?.onSelect}>
               Publish again
             </button>
@@ -255,6 +276,7 @@ export default function ArtifactPage({ id }: { id: string }) {
             member={member}
             roster={whose.roster}
             names={access.names}
+            onAgent={setAgentAsked}
             refresh={askWhose}
           />
         )}

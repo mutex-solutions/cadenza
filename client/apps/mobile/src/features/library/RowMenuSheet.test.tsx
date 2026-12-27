@@ -104,12 +104,14 @@ describe("RowMenuSheet", () => {
     const a = { ...actions(), publish: jest.fn() };
     const mine = libItem("u1", { kind: "upload", title: "Plan" });
     const first = await render(<RowMenuSheet item={mine} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Unpublish, Agents see nothing until you publish again" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Unpublish, Hides it from agents and turns off its public pages" }));
     expect(a.publish).toHaveBeenCalledWith(mine, false);
     await first.unmount();
     const taken = libItem("u2", { kind: "canvas", title: "Rules", unpublished: true });
     const second = await render(<RowMenuSheet item={taken} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again" }));
+    await fireEvent.press(
+      screen.getByRole("menuitem", { name: "Publish again, Agents you allowed can read it again. Public pages stay off" }),
+    );
     expect(a.publish).toHaveBeenCalledWith(taken, true);
     await second.unmount();
     await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });

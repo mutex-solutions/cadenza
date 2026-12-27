@@ -57,7 +57,12 @@ Admin and the log remind you to set a key. Only use versions that understand wra
 
 `backup` shows `secrets_wrapped` and `key_fingerprint`. Label the saved key with that fingerprint.
 Restore needs the matching key, even with `--force`. If the key is lost, the server cannot start
-from that backup. For Docker, put the saved file back in the volume before restoring.
+from that backup. For Docker, put the saved file back in the volume before restoring, readable by the
+image's user, which runs as 65532, still mode 0600. Copy it in again (for example
+`docker compose cp ./secret.key cadenza:/data/secret.key`), then on the host
+`sudo chown 65532:65532 "$(docker volume inspect <volume> --format '{{.Mountpoint}}')/secret.key"` and
+`sudo chmod 600` it. `<volume>` is `cadenza` for `docker run`, or `<project>_cadenza-data` for a Compose
+stack, where `<project>` is its `COMPOSE_PROJECT_NAME` (`docker compose ps -a -q cadenza | xargs docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}'`).
 
 To change the wrapping key, stop the server. Keep the current setting and make another key file
 with a new name. Run `cadenza-server keys rewrap /absolute/path/new.key`. After success point the

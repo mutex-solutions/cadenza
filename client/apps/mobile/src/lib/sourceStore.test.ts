@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
@@ -296,4 +296,91 @@ it("writes the existing sign-in once with this phone's protection", async () => 
   };
   for (let i = 0; i < 2; i++) expect((await createSourceStore(mem).load()).tokens[a.source.id]).toEqual(token);
   expect(writes).toEqual([JSON.stringify(token)]);
+});
+
+it("asks for what doesn't depend on another answer at once, as the library shows only after it", async () => {
+  const mem = memStore();
+  const a = addSource([], "https://a.example.com", 1);
+  if (!a.ok) throw new Error(a.error);
+  const b = addSource(a.list, "https://b.example.com", 2);
+  if (!b.ok) throw new Error(b.error);
+  const before = createSourceStore(mem);
+  await before.saveSources(b.list);
+  await before.setToken(a.source.id, { kind: "password", token: "a" });
+  await before.setToken(b.source.id, { kind: "password", token: "b" });
+  await before.load();
+  // Each round of answers comes only once nothing more is asked for.
+  const rounds: string[][] = [];
+  let answers: (() => void)[] = [];
+  const store = createSourceStore({
+    ...mem,
+    getItemAsync: (k) => {
+      if (!answers.length) {
+        rounds.push([]);
+        setTimeout(() => {
+          const now = answers;
+          answers = [];
+          now.forEach((answer) => answer());
+        }, 0);
+      }
+      rounds.at(-1)?.push(k);
+      return new Promise((done) => answers.push(() => done(mem.data.get(k) ?? null)));
+    },
+  });
+  const saved = await store.load();
+  expect(Object.keys(saved.tokens)).toEqual([a.source.id, b.source.id]);
+  expect(rounds).toEqual([
+    [SOURCES_KEY, STORE_KEYS.tokensLocal],
+    [tokenKey(a.source.id), tokenKey(b.source.id)],
+  ]);
+});
+
+it("opens signed in when the phone can't say whether the sign-ins were protected, and protects them the next time", async () => {
+  const mem = memStore();
+  const a = addSource([], "https://a.example.com", 1);
+  if (!a.ok) throw new Error(a.error);
+  await createSourceStore(mem).saveSources(a.list);
+  await createSourceStore(mem).setToken(a.source.id, { kind: "password", token: "a" });
+  const get = mem.getItemAsync;
+  mem.getItemAsync = (k) => (k === STORE_KEYS.tokensLocal ? Promise.reject(new Error("locked")) : get(k));
+  expect((await createSourceStore(mem).load()).tokens[a.source.id]).toEqual({ kind: "password", token: "a" });
+  expect(mem.data.has(STORE_KEYS.tokensLocal)).toBe(false);
+  mem.getItemAsync = get;
+  await createSourceStore(mem).load();
+  expect(mem.data.get(STORE_KEYS.tokensLocal)).toBe("1");
+});
+
+describe("reading ahead, before anything shows", () => {
+  async function phone() {
+    const mem = memStore();
+    const a = addSource([], "https://a.example.com", 1);
+    if (!a.ok) throw new Error(a.error);
+    const before = createSourceStore(mem);
+    await before.saveSources(a.list);
+    await before.setToken(a.source.id, { kind: "password", token: "a" });
+    await before.load();
+    return { mem, id: a.source.id };
+  }
+
+  it("answers the first load with what was read then, and reads again for the next", async () => {
+    const { mem, id } = await phone();
+    const get = vi.spyOn(mem, "getItemAsync");
+    const store = createSourceStore(mem);
+    store.readAhead();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(3));
+    const saved = await store.load();
+    expect(saved.tokens[id]).toEqual({ kind: "password", token: "a" });
+    expect(get).toHaveBeenCalledTimes(3);
+    await store.saveSources([]);
+    expect((await store.load()).sources).toEqual([]);
+  });
+
+  it("reads once more when the phone couldn't read that early", async () => {
+    const { mem, id } = await phone();
+    const get = vi.spyOn(mem, "getItemAsync").mockRejectedValueOnce(new Error("locked"));
+    const store = createSourceStore(mem);
+    store.readAhead();
+    await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    expect((await store.load()).tokens[id]).toEqual({ kind: "password", token: "a" });
+  });
 });

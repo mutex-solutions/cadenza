@@ -178,6 +178,9 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	if prior, ok := ctx.Value(priorMCPRetry{}).(string); ok && name == "post" {
+		req.Header.Set(spec.HeaderMCPRetry, prior)
+	}
 	req.Header.Set("User-Agent", "cadenza-cli/"+a.Version)
 	res, err := a.HTTP.Do(req)
 	if err != nil {

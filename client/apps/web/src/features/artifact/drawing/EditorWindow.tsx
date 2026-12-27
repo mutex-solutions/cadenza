@@ -1,14 +1,28 @@
 // Keep the editor reachable (and dismissible) even before its code has arrived.
-import { Suspense, useLayoutEffect, useRef, type ComponentProps } from "react";
+import { Suspense, useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { Icon, trapTab } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import { lazy } from "../../../app/lazy.ts";
+import { getTrouble, onTrouble } from "../../../app/staleChunks.ts";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import "../ui/ui.css";
 import "./drawing.css";
 
 const Editor = lazy(() => import("./DrawingEditor.tsx"));
+
+/** The app's own message lies under the editor, out of reach. */
+function NeedsReload() {
+  if (useSyncExternalStore(onTrouble, getTrouble) !== "reload") return null;
+  return (
+    <div role="alert">
+      <span>{S.drawing.reload}</span>
+      <button className="cz-btn" onClick={() => location.reload()}>
+        {S.app.reload}
+      </button>
+    </div>
+  );
+}
 
 export function EditorWindow(props: ComponentProps<typeof Editor>) {
   const box = useRef<HTMLDivElement>(null);
@@ -41,6 +55,7 @@ export function EditorWindow(props: ComponentProps<typeof Editor>) {
   );
   return createPortal(
     <div className="draw-page" role="dialog" aria-modal="true" aria-label={S.drawing.name} ref={box} tabIndex={-1}>
+      <NeedsReload />
       <Suspense fallback={waiting}>
         <Editor {...props} />
       </Suspense>

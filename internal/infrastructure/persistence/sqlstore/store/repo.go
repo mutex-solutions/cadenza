@@ -46,6 +46,7 @@ type Store struct {
 	dialect sqlstore.Dialect
 	fill    *sqlstore.SearchFill
 	shared  atomic.Pointer[sharedPage]
+	copies  copyReads
 }
 
 // New is the store on pools, which it closes.
@@ -194,7 +195,7 @@ func (s *Store) Library() library.Store { return libraryStore{s.base(), s} }
 func (s *Store) Files() files.Repo { return s.base() }
 
 // Catalog returns the repo for package catalog.
-func (s *Store) Catalog() catalogdomain.Repo { return s.base() }
+func (s *Store) Catalog() catalogdomain.Repo { return catalogStore{s.base(), s} }
 
 // Notify returns the repo for package notify.
 func (s *Store) Notify() notifydomain.Repo { return s.base() }
@@ -209,7 +210,7 @@ var (
 	_ access.Repo           = (*repo)(nil)
 	_ library.Repo          = (*repo)(nil)
 	_ files.Repo            = (*repo)(nil)
-	_ catalogdomain.Repo    = (*repo)(nil)
+	_ catalogdomain.Writer  = (*repo)(nil)
 	_ notifydomain.Repo     = (*repo)(nil)
 	_ eventlogdomain.Reader = eventReader{}
 )
@@ -418,25 +419,6 @@ func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]n
 		return nil, wrap(err, "list devices")
 	}
 	return openRows(ds, r.openDevice)
-}
-
-func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) error {
-	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: e.ID, OwnerID: string(e.Owner), DeviceID: e.DeviceID,
-		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: e.Status, Error: e.Error,
-		CreatedAt: ms(e.CreatedAt), Kind: e.Kind}), "log notification")
-}
-
-func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notifydomain.Entry, error) {
-	ns, err := r.q.ListNotifications(ctx, db.ListNotificationsParams{OwnerID: string(owner), RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "list notifications")
-	}
-	out := make([]notifydomain.Entry, 0, len(ns))
-	for _, n := range ns {
-		out = append(out, notifydomain.Entry{ID: n.ID, Owner: kernel.OwnerID(n.OwnerID), DeviceID: n.DeviceID, Provider: n.Provider,
-			Title: n.Title, Body: n.Body, ThreadID: n.ThreadID, Status: n.Status, Error: n.Error, CreatedAt: tm(n.CreatedAt), Kind: n.Kind})
-	}
-	return out, nil
 }
 
 func (r *repo) LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error) {
