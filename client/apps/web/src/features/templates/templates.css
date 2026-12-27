@@ -425,6 +425,11 @@
 .tpl .box > a.link {
   display: flex;
 }
+.tpl .box > a.link + a.link {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--line);
+}
 .tpl .detail .row {
   justify-content: space-between;
   padding: 0.5rem 0;
@@ -700,6 +705,8 @@
   table {
     width: 100%;
     border-collapse: collapse;
+    /* A long name doesn't push the other columns off the card. */
+    overflow-wrap: anywhere;
   }
   th,
   td {
