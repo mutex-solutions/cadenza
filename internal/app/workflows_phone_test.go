@@ -416,3 +416,13 @@ ls "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" >> "$CALLS"; m
 		}
 	}
 }
+
+// The iPhone app is not only built before a release: it is started and used, on this commit's code, and what it showed is
+// kept however the run ends.
+func TestTheIPhoneAppIsUsedInTheSimulator(t *testing.T) {
+	requireAll(t, "macos.yml ios", workflowJobs(t, "macos.yml")["ios"], "uses: ./.github/workflows/ios.yml")
+	job := workflowJobs(t, "ios.yml")["simulator"]
+	requireAll(t, "ios.yml simulator", job, `CADENZA_UPDATES: "off"`, "scripts/ios-e2e.sh prepare ", "scripts/ios-e2e.sh run ",
+		"if: ${{ always() }}\n        uses: actions/upload-artifact@", "path: ${{ runner.temp }}/ios/keep\n")
+	requireNone(t, "ios.yml simulator", job, "secrets.", "continue-on-error")
+}

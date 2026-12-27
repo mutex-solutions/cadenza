@@ -283,8 +283,10 @@ After the Release workflow succeeds for a version tag of the newest line, `.gith
 the signed iOS release IPA and uploads it to TestFlight for internal testers; a candidate goes there as its release's
 version (see
 [docs/maintainers/ios-testflight-setup.md](docs/maintainers/ios-testflight-setup.md)). It also runs by hand from Actions for builds that
-are not tied to a release; a rejected tag triggers neither. The unsigned iOS simulator
-app builds nightly and before a release (`.github/workflows/macos.yml`).
+are not tied to a release; a rejected tag triggers neither. Nightly and before a release
+(`.github/workflows/macos.yml`) the app is built for the iOS simulator and used there: it starts, signs in with a password, and
+opens a question and a note. A crash or an error the app logs fails the run; its pictures and logs are kept for five days as
+`ios-simulator`. Push, sharing into the app, Universal Links and updates over the air are tested only on a real iPhone.
 
 A build run by hand takes its version from `expo.version` in `client/apps/mobile/app.json`, which on `main` is the
 next minor: TestFlight hides a build whose version is below one testers already have.

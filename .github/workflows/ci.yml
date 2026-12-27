@@ -250,7 +250,8 @@ jobs:
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
             scripts/test-signing.sh scripts/test-install-release.sh \
-            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh
+            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh \
+            scripts/ios-e2e.sh scripts/test-ios-e2e.sh
           shellcheck scripts/sign-android.sh scripts/sign-ios.sh
           sh scripts/test-install.sh
           CADENZA_TEST_AS=darwin sh scripts/test-install.sh
@@ -260,6 +261,7 @@ jobs:
           pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
           sh scripts/test-compose-up.sh
           sh scripts/test-modes-android.sh
+          sh scripts/test-ios-e2e.sh
       - name: Phone speed and swipe scripts
         run: python3 -m unittest scripts/phone_speed_test.py scripts/pictures_test.py
       - name: Hosted alert rules
