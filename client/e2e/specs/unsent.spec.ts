@@ -259,14 +259,26 @@ test("an answer that was on its way when the browser closed says that it was not
   const q = await a.ask(a.claude, "Queue", "When do we switch?");
   const b = await browser(PHONE);
   let page = await b.tab(`/a/${q.thread}`);
-  await page.route("**/answer", () => undefined);
+  // Removing a Playwright route can let a pending POST through. Hold it in this tab until the browser closes.
+  const answer = await page.evaluateHandle((id) => {
+    const send = window.fetch;
+    const attempt = { started: false };
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith(`/questions/${id}/answer`)) return send(input, init);
+      attempt.started = true;
+      return new Promise<Response>(() => undefined);
+    };
+    return attempt;
+  }, q.question);
   await answerBox(page).fill("Monday");
   await card(page).getByRole("button", { name: /^Send/ }).click();
+  await page.waitForFunction((attempt) => attempt.started, answer);
   await expect(card(page).getByRole("button", { name: /^Sending/ })).toBeVisible();
   await b.close();
   page = await b.tab(`/a/${q.thread}`);
   await expect(answerBox(page)).toHaveValue("Monday");
   await expect(card(page)).toContainText(/not sent/i);
+  expect((await a.waits(a.claude, q.question)).code).toBe(2);
 });
 
 test("someone else signing in finds nothing, nor does the first person afterwards", async () => {
