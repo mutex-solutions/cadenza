@@ -2163,7 +2163,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages are switched off. Copies you sent and people you share it with stay.",
+      "summary": "Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages and open share links are switched off. People who already have it keep it.",
       "input": "UnpublishInput",
       "output": "UnpublishOutput"
     },
@@ -2174,7 +2174,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Let agents read an unpublished artifact again. Its public pages stay off, except those named in open.",
+      "summary": "Let agents read an unpublished artifact again. Its public pages and share links stay off, except those named in open.",
       "input": "PublishAgainInput",
       "output": "PublishAgainOutput"
     },

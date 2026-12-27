@@ -1721,6 +1721,7 @@ export interface PublishAgainInput {
 
 export interface PublishAgainOutput {
   pages_off?: number;
+  links_off?: number;
 }
 
 export interface PublishDecisionInput {
@@ -2637,6 +2638,7 @@ export interface UnpublishInput {
 
 export interface UnpublishOutput {
   closed: ClosedPage[];
+  closed_links?: string[];
   people?: number;
   copies?: number;
   links?: number;
@@ -2950,9 +2952,9 @@ export const endpoints = {
   "artifact-put-back": { method: "POST", path: "/api/v1/artifacts/{id}/put-back", auth: "owner" },
   /** Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },
-  /** Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages are switched off. Copies you sent and people you share it with stay. */
+  /** Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages and open share links are switched off. People who already have it keep it. */
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner" },
-  /** Let agents read an unpublished artifact again. Its public pages stay off, except those named in open. */
+  /** Let agents read an unpublished artifact again. Its public pages and share links stay off, except those named in open. */
   "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner" },
   /** Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. */
   "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner" },

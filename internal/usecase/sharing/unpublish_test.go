@@ -62,8 +62,13 @@ func TestUnpublishClosesThePublicPagesAndUndoOpensJustThose(t *testing.T) {
 
 		off, err := p.svc.Republish(ctx, p.ana, p.artifact, []string{open.ID})
 		must(t, err)
-		if off != 1 || p.hidden(t) {
-			t.Errorf("after Undo %d pages are off, hidden from agents: %v", off, p.hidden(t))
+		if off.Pages != 1 || p.hidden(t) {
+			t.Errorf("after Undo %d pages are off, hidden from agents: %v", off.Pages, p.hidden(t))
+		}
+		trace, err = p.svc.Trace(ctx, library.Caller{Account: p.ana}, p.artifact, 0, 1)
+		must(t, err)
+		if line := trace.Lines[0]; line.SubjectID != open.ID || line.Change != librarydomain.HowOn {
+			t.Errorf("Undo trace: %s %s", line.Action, line.Change)
 		}
 		p.opens(t, open.Link, true)
 		p.opens(t, wasOff.Link, false)
@@ -78,8 +83,8 @@ func TestPublishAgainOpensNoPublicPage(t *testing.T) {
 		p.unpublish(t)
 		off, err := p.svc.Republish(ctx, p.ana, p.artifact, nil)
 		must(t, err)
-		if off != 1 || p.hidden(t) {
-			t.Errorf("%d pages said to be off, hidden from agents: %v", off, p.hidden(t))
+		if off.Pages != 1 || p.hidden(t) {
+			t.Errorf("%d pages said to be off, hidden from agents: %v", off.Pages, p.hidden(t))
 		}
 		p.opens(t, c.Link, false)
 	})

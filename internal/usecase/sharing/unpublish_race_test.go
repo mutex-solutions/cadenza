@@ -66,14 +66,26 @@ func TestUnpublishDuringAnAgentsPublishLeavesNoPageOpen(t *testing.T) {
 	p.closedWhileHidden(t, out.Link)
 }
 
-// A copy's link lets in new people as a share link does: Unpublish counts it so.
+// Only the Undo of Publish again leaves links open. A copy link counts too.
 func TestUnpublishCountsACopysLinkAsALink(t *testing.T) {
 	p := hereOnly(t)
 	p.canvas(t)
+	l := p.opening(t, sharing.ShareLinkInput{})
 	c := p.link(t, sharing.CopyLinkInput{})
-	out := p.unpublish(t)
-	p.accept(t, p.chi, c.Link)
-	if out.Links != 1 || out.Copies != 0 {
-		t.Errorf("a new person came in by the link; Unpublish said %d links and %d copies sent to people", out.Links, out.Copies)
+	out, err := p.svc.Unpublish(ctx, p.ana, p.artifact, true)
+	must(t, err)
+	if out.Links != 2 || out.Copies != 0 {
+		t.Errorf("want two links still open: %+v", out)
 	}
+	p.fixture.accept(t, p.bao, l.Address)
+	p.accept(t, p.chi, c.Link)
+}
+
+func TestUnpublishDuringUndoLeavesShareLinkClosed(t *testing.T) {
+	p := hereOnly(t)
+	p.canvas(t)
+	l := p.opening(t, sharing.ShareLinkInput{})
+	p.unpublish(t)
+	_, _ = p.unpublishing(t).Republish(ctx, p.ana, p.artifact, []string{l.ID})
+	p.fixture.refused(t, "unpublished again", p.chi, l.Address, kernel.KindNotFound, kernel.ReasonOff)
 }
