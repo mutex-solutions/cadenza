@@ -77,6 +77,53 @@ it("does not ask older servers for a catalog", async () => {
   expect(await screen.findByText("Templates need a newer server.")).toBeTruthy();
   expect(f.calls).toHaveLength(0);
 });
+const noConnection = () => {
+  throw new TypeError("Failed to fetch");
+};
+const cantReach = "Can't reach the Cadenza server. Check your connection.";
+/** The screen on a server that hasn't said yet what it can do. */
+function showUnheard(version: () => { body: unknown } | Promise<{ body: unknown }>) {
+  const { services } = makeServices({
+    "GET /api/v1/catalog": () => ({ body: { recent: [week], items: [week] } }),
+    "GET /api/v1/version": version,
+  });
+  const match = matchRoute(ROUTES, "/templates")!;
+  const Screen = match.route.component;
+  renderWith(
+    <Suspense>
+      <Screen params={match.params} />
+    </Suspense>,
+    services,
+  );
+}
+it("says without a connection that the server can't be reached, not that it is old, and opens once it is back", async () => {
+  let down = true;
+  showUnheard(() => (down ? noConnection() : { body: { server: "0.3.15", features: ["templates"] } }));
+  expect((await screen.findByText(/Can't reach|newer server/)).textContent).toContain(cantReach);
+  down = false;
+  fireEvent(window, new Event("online"));
+  expect(await screen.findByText("Weekly numbers")).toBeTruthy();
+});
+it("says that the server is old only once it has said what it can do", async () => {
+  let answer = () => {};
+  const wait = new Promise<void>((r) => (answer = r));
+  showUnheard(() => wait.then(() => ({ body: { server: "0.3.1" } })));
+  expect((await screen.findByText(/Loading|newer server/)).textContent).toBe("Loading…");
+  answer();
+  expect(await screen.findByText("Templates need a newer server.")).toBeTruthy();
+});
+it.each(["hoà nhập", "hòa nhập", "hoa nhap", "HOÀ", "báo cáo", "cáo tuần"])(
+  "finds %s in Browse however its accents are typed",
+  async (q) => {
+    const report = { ...week, name: "bao-cao", use_for: "Báo cáo tuần, hòa nhập" };
+    show("/browse", [], true, { "GET /api/v1/catalog": () => ({ body: { recent: [], items: [report, plan] } }) });
+    for (const form of ["NFC", "NFD"]) {
+      fireEvent.change(await screen.findByRole("searchbox"), { target: { value: q.normalize(form) } });
+      expect(screen.queryByText("No matches"), form).toBeNull();
+      expect(screen.queryByText("Plan"), form).toBeNull();
+    }
+  },
+);
 
 const definition = {
   fields: [
@@ -116,6 +163,20 @@ it("switches to the Page tab and previews without creating", async () => {
   expect(page.getAttribute("aria-selected")).toBe("true");
   expect(await screen.findByText("Preview result")).toBeTruthy();
   expect(f.calls.at(-1)?.body).toEqual({ template: week.name, data: { title: "Report" } });
+});
+it("says without a connection that the page can't be drawn, not that it may have been made, and draws it once back", async () => {
+  let down = true;
+  show("/new/block/weekly-numbers", [], true, {
+    ...details,
+    "POST /api/v1/pages/preview": () =>
+      down ? noConnection() : { body: { view: { slots: [{ name: "preview", block: "text", value: "Preview result" }] } } },
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
+  expect((await screen.findByRole("alert")).textContent).toBe(cantReach);
+  down = false;
+  fireEvent(window, new Event("online"));
+  expect(await screen.findByText("Preview result")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 const waiting = {

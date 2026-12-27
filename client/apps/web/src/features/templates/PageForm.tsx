@@ -1,12 +1,13 @@
 // A fresh page, never a copy of sample data. Only the latest input may replace its preview.
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
 import { Link, artifactPath, navigate } from "../../app/router.tsx";
 import { entryName, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
-import { errorLine } from "@cadenza/app-transport";
+import { ApiError, errorLine } from "@cadenza/app-transport";
+import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
 import { builtIn } from "./catalog.ts";
 import { type Field, type Values, fieldsFor, complete, dataFor } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
@@ -26,6 +27,14 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   const [tab, select] = useState("form");
   const [preview, show] = useState<PagePreview>();
   const [problem, warn] = useState("");
+  const [lost, lose] = useState(false);
+  const [draws, redraw] = useState(0);
+  useRetryWhenBack(
+    lost,
+    useCallback(() => {
+      if (lost) redraw((n) => n + 1);
+    }, [lost]),
+  );
   useEffect(() => {
     let live = true;
     missed(undefined);
@@ -64,6 +73,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   useEffect(() => {
     show(undefined);
     warn("");
+    lose(false);
     if (data === undefined || !Object.keys(values).length) return;
     let live = true;
     const timer = setTimeout(() => {
@@ -72,7 +82,9 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
           if (live) show(v);
         },
         (e) => {
-          if (live) warn(errorLine(e));
+          if (!live) return;
+          warn(errorLine(e));
+          lose(e instanceof ApiError && e.offline);
         },
       );
     }, 300);
@@ -80,7 +92,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       live = false;
       clearTimeout(timer);
     };
-  }, [client, name, data, values]);
+  }, [client, name, data, values, draws]);
   const body = useMemo(
     () => ({
       template: name,

@@ -1,7 +1,7 @@
 // A source's recent templates first. Browse searches all groups, never the fields somebody filled.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { entryName, groupName, type Source } from "@cadenza/app-state";
+import { entryName, groupName, plainName, textHas, type Source } from "@cadenza/app-state";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { useApp, errorText } from "../../context";
 import { Sheet } from "../../ui/Sheet";
@@ -46,7 +46,7 @@ export function TemplateSheet(props: { places: Source[]; onSource: (id: string) 
   const groups = new Map<string, CatalogEntry[]>();
   for (const item of browse ? (catalog?.items ?? []) : (catalog?.recent ?? [])) {
     if (browse) {
-      if (!`${entryName(item)} ${item.name} ${item.use_for}`.toLowerCase().includes(query.trim().toLowerCase())) continue;
+      if (!textHas(`${entryName(item)} ${item.name} ${item.use_for}`, query)) continue;
       if (
         filter !== "All" &&
         filter !== (item.source === "builtin" ? "Built in" : "Yours") &&

@@ -228,6 +228,17 @@ describe("createClient", () => {
     });
   });
 
+  it("doesn't say so of a page preview or a paste check, which change nothing", async () => {
+    const preview = (c: ReturnType<typeof createClient>) => c.call("page-preview", { body: { template: "brief", data: {} } });
+    const check = (c: ReturnType<typeof createClient>) => c.call("catalog-check", { body: { text: "{}" } });
+    const lost = createClient({ fetch: () => Promise.reject(new TypeError("Failed to fetch")) });
+    const proxied = createClient({ fetch: async () => new Response("<h1>Bad gateway</h1>", { status: 502 }) });
+    for (const call of [preview, check]) {
+      await expect(call(lost)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("Can't reach") });
+      await expect(call(proxied)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("isn't answering") });
+    }
+  });
+
   describe("an app that shows who wrote what", () => {
     const old = { status: 409, body: { error: { kind: "conflict", message: "update the app to open this", reason: "needs_update" } } };
     const read = { params: { id: "t1" } };

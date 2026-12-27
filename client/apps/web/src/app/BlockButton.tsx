@@ -1,5 +1,5 @@
 // Editing a page and inserting in a note share the same lazy block picker.
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import type { Target } from "../features/templates/BlockDialog.tsx";
 import { useFeature } from "./useFeature.ts";
 import { lazy } from "./lazy.ts";
@@ -15,7 +15,7 @@ export function BlockButton(target: Target) {
       <button type="button" className={note ? undefined : "cz-link"} onClick={() => open(target)}>
         {note ? "Add a block" : "Edit"}
       </button>
-      {opened && <BlockDialog target={opened} close={() => open(undefined)} />}
+      <Suspense fallback={null}>{opened && <BlockDialog target={opened} close={() => open(undefined)} />}</Suspense>
     </>
   );
 }

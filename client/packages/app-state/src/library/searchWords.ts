@@ -82,6 +82,12 @@ export function hasWord(title: readonly string[], word: string): boolean {
   return pieces.length > 0 && pieces.every((p) => spellings(p).some((s) => title.some((t) => t.startsWith(s))));
 }
 
+/** Whether a text has every word of a search, each as any part of it. */
+export function textHas(text: string, query: string): boolean {
+  const name = searchName(text);
+  return queryWords(query).every((w) => name.includes(w));
+}
+
 /** The text a word may be any part of: a name as written, then without accents. */
 export function searchName(name: string): string {
   const text = lower(name);

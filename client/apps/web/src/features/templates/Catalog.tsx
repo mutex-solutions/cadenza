@@ -4,7 +4,7 @@ import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
-import { entryName, groupName } from "@cadenza/app-state";
+import { entryName, groupName, textHas } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { builtIn, itemPath } from "./catalog.ts";
 import { CardSample } from "./Sample.tsx";
@@ -82,7 +82,7 @@ export function Catalog({
       (!customOnly || !builtIn(e)) &&
       (!onPick || e.kind === "block") &&
       [true, !builtIn(e), builtIn(e), e.kind === "template", e.kind === "block"][filter] &&
-      `${entryName(e)} ${e.name} ${e.use_for} ${e.group}`.toLowerCase().includes(query.trim().toLowerCase()),
+      textHas(`${entryName(e)} ${e.name} ${e.use_for} ${e.group}`, query),
   );
   const paste = (
     <Link className="btn sec" to="/templates/paste">

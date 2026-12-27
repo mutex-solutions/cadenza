@@ -100,10 +100,13 @@ function limitFor(name: EndpointName): number {
   return endpoints[name].method === "GET" ? READ_LIMIT_MS : CHANGE_LIMIT_MS;
 }
 
+/** The calls that send something and change nothing. */
+const ONLY_LOOKS: ReadonlySet<EndpointName> = new Set<EndpointName>(["catalog-check", "page-preview"]);
+const onlyReads = (name: EndpointName) => endpoints[name].method === "GET" || ONLY_LOOKS.has(name);
+
 /** What to say when a call was sent and no answer came: a change may have been made, a read or a sign-in is just tried again. */
 function noAnswer(name: EndpointName): ApiError {
-  const { method, auth } = endpoints[name];
-  return method === "GET" || auth === "none" ? unreachable() : unanswered();
+  return onlyReads(name) || endpoints[name].auth === "none" ? unreachable() : unanswered();
 }
 
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
@@ -192,9 +195,7 @@ const isAway = (status: number) => status === 404 || (status >= 502 && status <=
 /** Something in between answered, not Cadenza: like no answer at all, so the apps show what they kept and try again. */
 const answeredByAnother = (name: EndpointName) =>
   // The proxy may have passed a change on before it gave up.
-  endpoints[name].method === "GET"
-    ? new ApiError("offline", "The Cadenza server isn't answering right now", 0, "try again in a moment")
-    : noAnswer(name);
+  onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't answering right now", 0, "try again in a moment") : noAnswer(name);
 
 /** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */
 function retryAfterHeader(h: string | null): number | undefined {
