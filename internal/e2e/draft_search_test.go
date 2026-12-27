@@ -3,6 +3,8 @@ package e2e
 import (
 	"fmt"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -18,7 +20,8 @@ func TestANewNoteIsFoundWhileItIsWritten(t *testing.T) {
 		var kept spec.DraftOutput
 		s.api("POST", "/api/v1/drafts", spec.DraftInput{Title: "Kept", Body: "Zebra2 with a version"}, &kept)
 		s.api("POST", "/api/v1/drafts/"+kept.ID+"/publish", nil, nil)
-		// rows are the title and the first line of each draft listed for a search.
+		// rows are the title and the first line of each draft listed for a search,
+		// sorted: drafts saved within one millisecond are listed in any order.
 		rows := func(q string) string {
 			t.Helper()
 			var list struct {
@@ -32,15 +35,20 @@ func TestANewNoteIsFoundWhileItIsWritten(t *testing.T) {
 			if list.Searched != (q != "") {
 				t.Errorf("search %q: searched is %v", q, list.Searched)
 			}
-			return fmt.Sprintf("%q", list.Drafts)
+			rows := make([]string, len(list.Drafts))
+			for i, d := range list.Drafts {
+				rows[i] = fmt.Sprintf("%q", d)
+			}
+			slices.Sort(rows)
+			return strings.Join(rows, " ")
 		}
 		for q, want := range map[string]string{
-			"":             `[{"" ""} {"Shopping" ""} {"" "Zebra1 ở Huế"}]`,
-			"zebra":        `[{"" "Zebra1 ở Huế"}]`,
-			"MILK hue":     `[{"" "Zebra1 ở Huế"}]`,
-			"shop bread":   `[{"Shopping" ""}]`,
-			"zebra1 bread": `[]`,
-			"%":            `[]`,
+			"":             `{"" ""} {"" "Zebra1 ở Huế"} {"Shopping" ""}`,
+			"zebra":        `{"" "Zebra1 ở Huế"}`,
+			"MILK hue":     `{"" "Zebra1 ở Huế"}`,
+			"shop bread":   `{"Shopping" ""}`,
+			"zebra1 bread": ``,
+			"%":            ``,
 		} {
 			if got := rows(q); got != want {
 				t.Errorf("search %q: %s, want %s", q, got, want)
