@@ -87,6 +87,7 @@ it("saves the agent mention level and explains who counts as known", async () =>
   const level = await screen.findByRole("combobox", { name: "Mentions by agents" });
   expect((level as HTMLSelectElement).value).toBe("view");
   expect(screen.getByText(/accepted something from you/)).toBeTruthy();
+  expect(screen.queryByText(/people you allow or/)).toBeNull();
   expect(screen.getByText("When an agent mentions someone")).toBeTruthy();
   fireEvent.change(level, { target: { value: "edit" } });
   await waitFor(() => expect(f.of("POST", "/api/v1/settings/mentions")[0]?.body).toEqual({ level: "edit" }));
@@ -123,4 +124,17 @@ it("recovers the agent mention level on resync after a temporary failure", async
   });
   expect(tries).toBe(2);
   expect((screen.getByRole("combobox", { name: "Mentions by agents" }) as HTMLSelectElement).value).toBe("edit");
+});
+
+it("asks again for an allowed mention", async () => {
+  const { services, f } = makeServices({
+    "GET /api/v1/people": () => ({ body: { handle: "long", contacts: [], blocked: [], who_can_send: "approve" } }),
+    "GET /api/v1/settings/mentions": () => ({ body: { level: "view", allowed: [{ id: "p1", handle: "mai" }] } }),
+    "POST /api/v1/settings/mentions": () => ({ body: {} }),
+  });
+  renderWith(<PeopleSection />, services);
+  await screen.findByRole("combobox", { name: "Mentions by agents" });
+  fireEvent.click(screen.getByRole("button", { name: "Ask again for @mai" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Ask again for @mai" })).toBeNull());
+  expect(f.of("POST", "/api/v1/settings/mentions")[0]?.body).toEqual({ forget: "p1" });
 });

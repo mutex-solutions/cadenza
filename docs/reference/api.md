@@ -257,9 +257,9 @@ A signed-in person: the web and phone apps.
 | `share-link-look` | `POST /api/v1/share-links/look` | owner-only | What a link leads to before you accept it: who shares it, what kind of thing, and your role; no title. | `ShareLinkTokenInput` | `SharedItem` |
 | `share-link-accept` | `POST /api/v1/share-links/accept` | owner-only | Accept a link: the artifact is in your library and in Shared with you. Accepted again, the answer is the same. | `ShareLinkTokenInput` | `SharedItem` |
 | `settings-mentions` | `GET /api/v1/settings/mentions` | owner-only | Read what your agents may share by mentioning somebody you know. |  | `MentionSettings` |
-| `settings-mentions-set` | `POST /api/v1/settings/mentions` | owner-only | Set what your agents may share by mention: off, view or edit. | `MentionSettings` |  |
+| `settings-mentions-set` | `POST /api/v1/settings/mentions` | owner-only | Set mentions to off, view or edit, or ask again for a person. | `MentionSettingsInput` |  |
 | `mention-questions` | `GET /api/v1/artifacts/{id}/mentions` | owner-only | List mentions waiting for your decision on this artifact. |  | `MentionQuestions` |
-| `mention-decide` | `POST /api/v1/artifacts/{id}/mentions/{person}/decide` | owner-only | Allow or refuse one invitation to view this artifact by mention. | `MentionDecision` |  |
+| `mention-decide` | `POST /api/v1/artifacts/{id}/mentions/{person}/decide` | owner-only | Allow an invitation to view and remember the person for enabled agent mentions, or refuse here. | `MentionDecision` |  |
 | `sharing` | `GET /api/v1/artifacts/{id}/sharing` | shared, view | Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. |  | `ArtifactSharing` |
 | `member-agents-set` | `POST /api/v1/shared-artifacts/{id}/agents` | shared, view | Let your agents open this shared artifact under your access rules, or keep them out. | `MemberAgentsInput` |  |
 | `note-text` | `GET /api/v1/artifacts/{id}/note` | shared, view | The newest version of a note as Markdown, never its draft. |  | `NoteText` |

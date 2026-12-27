@@ -9,39 +9,21 @@ import (
 	"context"
 )
 
-const acceptedFromOwner = `-- name: AcceptedFromOwner :one
-SELECT CAST(CASE WHEN EXISTS (
-  SELECT 1 FROM share_people p WHERE p.owner_id = ?1 AND p.person_id = ?2 AND p.state = 'in'
-    AND p.mention_seq <= ?3
-) OR EXISTS (
-  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
-  WHERE c.owner_id = ?1 AND r.person_id = ?2 AND r.state = 'accepted'
-    AND r.mention_seq <= ?3
-) THEN 1 ELSE 0 END AS BIGINT) AS known
-`
-
-type AcceptedFromOwnerParams struct {
-	OwnerID   string
-	PersonID  string
-	SeqAtSave int64
-}
-
-func (q *Queries) AcceptedFromOwner(ctx context.Context, arg AcceptedFromOwnerParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, acceptedFromOwner, arg.OwnerID, arg.PersonID, arg.SeqAtSave)
-	var known int64
-	err := row.Scan(&known)
-	return known, err
-}
-
 const agentPostMentions = `-- name: AgentPostMentions :many
 WITH accepted AS (
   SELECT person_id, mention_seq FROM share_people WHERE owner_id = ?1 AND state = 'in'
   UNION ALL
   SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
     WHERE c.owner_id = ?1 AND r.state = 'accepted'
+), eligible AS (
+  SELECT a.person_id, a.mention_seq FROM accepted a WHERE NOT EXISTS (
+    SELECT 1 FROM mention_permissions x WHERE x.owner_id = ?1 AND x.person_id = a.person_id
+  )
+  UNION ALL
+  SELECT person_id, mention_seq FROM mention_permissions WHERE owner_id = ?1 AND allowed
 ), known AS (
   SELECT p.handle, p.owner_id, MIN(a.mention_seq) AS first_seq
-  FROM accepted a JOIN share_profiles p ON p.owner_id = a.person_id
+  FROM eligible a JOIN share_profiles p ON p.owner_id = a.person_id
   GROUP BY p.handle, p.owner_id
 )
 SELECT m.seq, m.owner_id, m.artifact_id, m.first_place, m.by_kind, m.by_id, m.handle_text, m.excerpt, m.name_seq, m.level_at_save, m.created_at, m.pending, m.already_in, CAST(COALESCE(k.owner_id, '') AS TEXT) AS recipient,
@@ -67,7 +49,7 @@ type AgentPostMentionsRow struct {
 	Decision   string
 }
 
-// Only match against people who accepted from this owner before the post.
+// An explicit choice takes precedence over prior acceptances.
 // No lookup of a stranger's account on the post path.
 func (q *Queries) AgentPostMentions(ctx context.Context, arg AgentPostMentionsParams) ([]AgentPostMentionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, agentPostMentions,
@@ -164,8 +146,23 @@ func (q *Queries) ForgetMention(ctx context.Context, seq int64) error {
 	return err
 }
 
+const forgetMentionPermission = `-- name: ForgetMentionPermission :exec
+UPDATE mention_permissions SET allowed = FALSE WHERE owner_id = ?1 AND person_id = ?2
+`
+
+type ForgetMentionPermissionParams struct {
+	OwnerID  string
+	PersonID string
+}
+
+func (q *Queries) ForgetMentionPermission(ctx context.Context, arg ForgetMentionPermissionParams) error {
+	_, err := q.db.ExecContext(ctx, forgetMentionPermission, arg.OwnerID, arg.PersonID)
+	return err
+}
+
 const listMentions = `-- name: ListMentions :many
-SELECT owner_id, artifact_id, person_id, first_place, by_kind, by_id, handle_text, excerpt, state, created_at, invited_at FROM mentions WHERE owner_id = ?1 AND artifact_id = ?2 ORDER BY created_at, person_id
+SELECT m.owner_id, m.artifact_id, m.person_id, m.first_place, m.by_kind, m.by_id, m.handle_text, m.excerpt, m.state, m.created_at, m.invited_at, CAST(COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = m.owner_id), 'view') AS TEXT) AS agent_level
+FROM mentions m WHERE m.owner_id = ?1 AND artifact_id = ?2 ORDER BY created_at, person_id
 `
 
 type ListMentionsParams struct {
@@ -173,15 +170,30 @@ type ListMentionsParams struct {
 	ArtifactID string
 }
 
-func (q *Queries) ListMentions(ctx context.Context, arg ListMentionsParams) ([]Mention, error) {
+type ListMentionsRow struct {
+	OwnerID    string
+	ArtifactID string
+	PersonID   string
+	FirstPlace string
+	ByKind     string
+	ByID       string
+	HandleText string
+	Excerpt    string
+	State      string
+	CreatedAt  int64
+	InvitedAt  int64
+	AgentLevel string
+}
+
+func (q *Queries) ListMentions(ctx context.Context, arg ListMentionsParams) ([]ListMentionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listMentions, arg.OwnerID, arg.ArtifactID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Mention{}
+	items := []ListMentionsRow{}
 	for rows.Next() {
-		var i Mention
+		var i ListMentionsRow
 		if err := rows.Scan(
 			&i.OwnerID,
 			&i.ArtifactID,
@@ -194,6 +206,7 @@ func (q *Queries) ListMentions(ctx context.Context, arg ListMentionsParams) ([]M
 			&i.State,
 			&i.CreatedAt,
 			&i.InvitedAt,
+			&i.AgentLevel,
 		); err != nil {
 			return nil, err
 		}
@@ -280,6 +293,79 @@ func (q *Queries) MentionPreviousPost(ctx context.Context, arg MentionPreviousPo
 		&i.Lang,
 	)
 	return i, err
+}
+
+const mentionSettings = `-- name: MentionSettings :many
+SELECT CAST(COALESCE(s.level, 'view') AS TEXT) AS level, CAST(COALESCE(a.person_id, '') AS TEXT) AS person_id,
+  -- As in MovedAway, keep the name the viewer knew before a block.
+  CAST(CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
+      SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
+    THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle
+FROM mention_clock c LEFT JOIN mention_settings s ON s.owner_id = ?1
+LEFT JOIN mention_permissions a ON a.owner_id = ?1 AND a.allowed
+LEFT JOIN share_profiles p ON p.owner_id = a.person_id
+LEFT JOIN share_blocks b ON b.owner_id = a.person_id AND b.person_id = a.owner_id
+WHERE c.id = 1 ORDER BY handle, a.person_id
+`
+
+type MentionSettingsRow struct {
+	Level    string
+	PersonID string
+	Handle   string
+}
+
+func (q *Queries) MentionSettings(ctx context.Context, ownerID string) ([]MentionSettingsRow, error) {
+	rows, err := q.db.QueryContext(ctx, mentionSettings, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MentionSettingsRow{}
+	for rows.Next() {
+		var i MentionSettingsRow
+		if err := rows.Scan(&i.Level, &i.PersonID, &i.Handle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mentionStanding = `-- name: MentionStanding :one
+SELECT CAST(COALESCE((
+  SELECT CASE WHEN NOT a.allowed THEN 'ask' WHEN a.mention_seq > ?1 THEN 'settled' ELSE 'known' END
+  FROM mention_permissions a
+  WHERE a.owner_id = ?2 AND a.person_id = ?3
+), CASE WHEN EXISTS (
+  SELECT 1 FROM share_people p WHERE p.owner_id = ?2 AND p.person_id = ?3 AND p.state = 'in'
+    AND p.mention_seq <= ?1
+) OR EXISTS (
+  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
+  WHERE c.owner_id = ?2 AND r.person_id = ?3 AND r.state = 'accepted'
+    AND r.mention_seq <= ?1
+) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
+`
+
+type MentionStandingParams struct {
+	SeqAtSave int64
+	OwnerID   string
+	PersonID  string
+}
+
+// A word still waiting for the worker when the owner allowed the person
+// is settled like an earlier question, not a new invitation.
+func (q *Queries) MentionStanding(ctx context.Context, arg MentionStandingParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, mentionStanding, arg.SeqAtSave, arg.OwnerID, arg.PersonID)
+	var standing string
+	err := row.Scan(&standing)
+	return standing, err
 }
 
 const pendingMentions = `-- name: PendingMentions :many

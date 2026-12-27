@@ -113,6 +113,7 @@ it("sets the agent mention level without treating new people as known", async ()
   const { call } = await show(PEOPLE, "view");
   expect(await screen.findByText("Mentions by agents")).toBeTruthy();
   expect(screen.getByText(/accepted something from you/)).toBeTruthy();
+  expect(screen.queryByText(/people you allow or/)).toBeNull();
   for (const level of ["edit", "off", "view"]) {
     const name = level === "off" ? /^Off/ : level === "edit" ? /^Can edit/ : /^Can view/;
     await fireEvent.press(screen.getByRole("radio", { name }));
@@ -147,4 +148,17 @@ it("recovers the mention setting on resync without replaying a change", async ()
   await act(async () => sync.onChange.mock.calls.forEach(([hear]) => hear()));
   expect(screen.getByRole("radio", { name: /^Can edit/, checked: true })).toBeTruthy();
   expect(call.mock.calls.some(([name]) => name === "settings-mentions-set")).toBe(false);
+});
+
+it("asks again for an allowed mention", async () => {
+  const { client, call } = fakeClient({
+    people: PEOPLE,
+    "settings-mentions": { level: "view", allowed: [MAI] },
+    "settings-mentions-set": {},
+  });
+  await renderInApp(<PeopleSection title="People" />, { client, sync: fakeSync() });
+  await screen.findByText("Mentions by agents");
+  await fireEvent.press(screen.getByRole("button", { name: "Ask again for @mai" }));
+  expect(call).toHaveBeenCalledWith("settings-mentions-set", { body: { forget: "p1" } });
+  expect(screen.queryByRole("button", { name: "Ask again for @mai" })).toBeNull();
 });

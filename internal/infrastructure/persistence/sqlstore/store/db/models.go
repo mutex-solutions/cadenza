@@ -420,6 +420,13 @@ type MentionName struct {
 	Seq        int64
 }
 
+type MentionPermission struct {
+	OwnerID    string
+	PersonID   string
+	Allowed    bool
+	MentionSeq int64
+}
+
 type MentionSetting struct {
 	OwnerID   string
 	Level     string

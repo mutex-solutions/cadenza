@@ -149,3 +149,41 @@ func TestNeedsOwnerOnlyAsksForAClaimedHandle(t *testing.T) {
 		t.Fatalf("owner questions: %+v", questions.Items)
 	}
 }
+
+func TestMentionAskAgainInPeople(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Person(t, "ana")
+	mai, other := h.Person(t, "mai")
+	key, _ := h.Session(t, h.machineOf(t, owner, "home"), "writer")
+	post := func(title string) spec.ShowOutput {
+		in := spec.ShowInput{Title: title, RetryID: title, Summary: "@mai", Attachments: []spec.Attachment{{Template: "note", Data: []byte(`{"body":"Plan"}`)}}}
+		var out spec.ShowOutput
+		h.mustCall(t, "POST", "/api/v1/posts", key, in, &out)
+		must(t, h.Sharing.ProcessMentions(t.Context()))
+		return out
+	}
+	id := post("First").ThreadID
+	path := "/api/v1/artifacts/" + id + "/mentions"
+	if !strings.Contains(h.answer(t, "GET", path, token), `"remember":true`) {
+		t.Error("question does not explain future mentions")
+	}
+	h.mustCall(t, "POST", path+"/"+string(mai)+"/decide", token, spec.MentionDecision{Allow: true}, nil)
+	const settings = "/api/v1/settings/mentions"
+	if !strings.Contains(h.answer(t, "GET", settings, token), `"handle":"mai"`) {
+		t.Fatal("missing allowed person in Settings")
+	}
+	if strings.Contains(h.answer(t, "GET", settings, other), `"handle":"mai"`) {
+		t.Fatal("another account saw permission")
+	}
+	input := map[string]string{"forget": string(mai)}
+	if status, _ := h.call(t, "POST", settings, key, input, nil); status == 200 {
+		t.Fatal("agent changed permission")
+	}
+	h.mustCall(t, "POST", settings, token, input, nil)
+	if strings.Contains(h.answer(t, "GET", settings, token), `"handle":"mai"`) {
+		t.Fatal("still allowed")
+	}
+	if got := post("Next").Mentions; len(got) != 1 || got[0].State != "needs_owner" {
+		t.Fatalf("after undo: %+v", got)
+	}
+}

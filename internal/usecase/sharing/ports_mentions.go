@@ -8,8 +8,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// PendingMention is a word not yet resolved. NameSeq orders both handle
-// changes and acceptances visible at save time, independent of the word.
+// PendingMention is a word not yet resolved. NameSeq orders handle
+// changes, permissions and acceptances visible at save time.
 type PendingMention struct {
 	library.Mention
 	Seq, NameSeq int64
@@ -22,7 +22,11 @@ type Mention struct {
 	Person    kernel.OwnerID
 	State     string
 	InvitedAt time.Time
+	Remember  bool // Allow would apply to later agent mentions too.
 }
+
+// MentionStanding separates earlier, settled words from new invitations.
+type MentionStanding struct{ Known, Settled bool }
 
 // MentionRepo is the private inbox and its decisions. Claim and delivery
 // commit together. A missed name stays claimed until the next week's purge.
@@ -34,15 +38,17 @@ type MentionRepo interface {
 	ForgetMention(context.Context, int64) error
 	ExpireMentions(context.Context, time.Time) error
 	MentionNameChanged(context.Context, kernel.OwnerID, int64) (bool, error)
-	AcceptedFromOwner(context.Context, kernel.OwnerID, kernel.OwnerID, int64) (bool, error)
+	MentionStanding(context.Context, kernel.OwnerID, kernel.OwnerID, int64) (MentionStanding, error)
 	ListMentions(context.Context, kernel.OwnerID, string) ([]Mention, error)
 	StoreMention(context.Context, Mention) error
+	MentionSettings(context.Context, kernel.OwnerID) (MentionSettings, error)
+	ForgetMentionPermission(context.Context, kernel.OwnerID, kernel.OwnerID) error
 	MentionLevel(context.Context, kernel.OwnerID) (string, error)
 	SetMentionLevel(context.Context, kernel.OwnerID, string, time.Time) error
 }
 
 // PostMention is the agent's own word, with a recipient only if they
-// accepted something from this owner before this post.
+// were known to this owner before this post.
 type PostMention struct {
 	PendingMention
 	Recipient kernel.OwnerID

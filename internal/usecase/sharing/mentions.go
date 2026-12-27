@@ -173,8 +173,11 @@ func (w *mentionWork) role(ctx context.Context, r Repo) (string, error) {
 		if m.By.ForPerson != m.Owner {
 			return "", nil
 		}
-		known, err := r.AcceptedFromOwner(ctx, m.Owner, m.Person, w.job.NameSeq)
-		if err != nil || !known {
+		standing, err := r.MentionStanding(ctx, m.Owner, m.Person, w.job.NameSeq)
+		if standing.Settled {
+			return "", err
+		}
+		if err != nil || !standing.Known {
 			return mentionAsked, err
 		}
 		return w.agentRole(ctx, r)

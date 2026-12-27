@@ -1,12 +1,18 @@
 /** The owner's message when somebody can open an artifact they shared, as the server's notification says it. */
 import type { Client } from "@cadenza/app-transport";
-import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
+import type { Event as ChangeEvent, MentionQuestion } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { removePersonWords } from "./sharePeople.ts";
 import { GATHER_MS, LATE_MS, type Arrival } from "./received.ts";
 import { personLabel } from "./wording.ts";
 
 const MENTION = "mention-shared:";
+
+/** An invitation on another artifact can settle a question here. Only
+ * recheck for a person we are asking about, never infer a decision. */
+export function mentionsChanged(e: ChangeEvent, id: string, waiting: MentionQuestion[]): boolean {
+  return e.kind === "sharing.changed" && (e.thread === id || waiting.some((q) => q.by_kind === "agent" && e.ref === MENTION + q.person.id));
+}
 
 /**
  * Hears a source's changes and shows "Khoa joined “Offer”". The event also says that somebody left or that a link

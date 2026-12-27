@@ -3708,8 +3708,8 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Set what your agents may share by mention: off, view or edit.",
-      "input": "MentionSettings"
+      "summary": "Set mentions to off, view or edit, or ask again for a person.",
+      "input": "MentionSettingsInput"
     },
     {
       "name": "mention-questions",
@@ -3728,7 +3728,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Allow or refuse one invitation to view this artifact by mention.",
+      "summary": "Allow an invitation to view and remember the person for enabled agent mentions, or refuse here.",
       "input": "MentionDecision"
     },
     {

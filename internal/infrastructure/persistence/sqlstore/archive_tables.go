@@ -127,6 +127,7 @@ var NotArchived = map[string]string{
 	"publish_requests":       "agents' requests end with their sessions",
 	"mentions":               "decisions to share on this server",
 	"mention_asks":           "names awaiting matching on this server",
+	"mention_permissions":    "people allowed for mentions on this server",
 	"mention_settings":       "permission to share on this server",
 	"mention_names":          "order of name changes on this server",
 	"mention_clock":          "order of names and acceptances on this server",

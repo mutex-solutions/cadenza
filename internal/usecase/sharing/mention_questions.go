@@ -3,14 +3,37 @@ package sharing
 import (
 	"context"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// MentionLevel is what the owner's agents may give to known people.
-func (s *Service) MentionLevel(ctx context.Context, owner kernel.OwnerID) (string, error) {
-	return s.d.Store.MentionLevel(ctx, owner)
+// MentionSettings lists only people the owner explicitly allowed.
+type MentionSettings struct {
+	Level   string
+	Allowed []MentionPermission
+}
+
+type MentionPermission struct{ ID, Handle string }
+
+func (s *Service) MentionSettings(ctx context.Context, owner kernel.OwnerID) (MentionSettings, error) {
+	return s.d.Store.MentionSettings(ctx, owner)
+}
+
+// ForgetMentionPermission leaves existing invitations and memberships alone.
+func (s *Service) ForgetMentionPermission(ctx context.Context, owner kernel.OwnerID, person string) error {
+	// Like a missing permission, a non-account is a no-op. Don't take a
+	// writer lock for it. A server's first owner can predate account ids.
+	if !kernel.HasPrefix(person, "o") && kernel.OwnerID(person) != accessdomain.SingletonOwnerID {
+		return nil
+	}
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		return r.ForgetMentionPermission(ctx, owner, kernel.OwnerID(person))
+	})
 }
 
 // SetMentionLevel never changes existing shares or pending questions.
@@ -33,6 +56,7 @@ type MentionQuestion struct {
 	Person         Person
 	By             library.TraceActor
 	Place, Excerpt string
+	Remember       bool
 }
 
 func (s *Service) ownerMentions(ctx context.Context, c library.Caller, id string) ([]Mention, error) {
@@ -66,7 +90,7 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 		if !allowed {
 			continue
 		}
-		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: m.By, Place: m.Place, Excerpt: m.Excerpt})
+		out = append(out, MentionQuestion{Person: v.person(w.to.person), By: m.By, Place: m.Place, Excerpt: m.Excerpt, Remember: m.Remember})
 	}
 	return out, nil
 }

@@ -66,3 +66,43 @@ func (d mentionPostgres) ExecContext(ctx context.Context, query string, args ...
 	b := sqlBuilder{d: Postgres}
 	return d.DB.ExecContext(ctx, b.finish(query), args...)
 }
+
+func TestMentionPermissionStartsWithNextDecision(t *testing.T) {
+	eachEngine(t, "mention_permission_test", func(t *testing.T, d *sql.DB, engine string) {
+		ctx := t.Context()
+		if err := MigrateTo(ctx, d, engine, 73); err != nil {
+			t.Fatal(err)
+		}
+		exec(t, d, engine, `INSERT INTO mentions(owner_id,artifact_id,person_id,first_place,by_kind,by_id,handle_text,excerpt,state,created_at) VALUES
+ ('ana','past','alex','p','agent','a','alex','','shared',1),
+ ('ana','now','mai','p','agent','a','mai','@mai','asked',1),
+ ('ana','other','mai','p','agent','b','mai','@mai','asked',1),
+ ('ana','member','mai','p','person','c','mai','@mai','asked',1),
+ ('ana','off','chi','p','agent','a','chi','@chi','asked',1),
+ ('eve','theirs','mai','p','agent','d','mai','@mai','asked',1)`)
+		if err := Migrate(ctx, d, engine); err != nil {
+			t.Fatal(err)
+		}
+		check := func(query string, want int) {
+			t.Helper()
+			var got int
+			if err := d.QueryRowContext(ctx, query).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Fatalf("%s: got %d, want %d", query, got, want)
+			}
+		}
+		exec(t, d, engine, `UPDATE mentions SET state='shared', excerpt='' WHERE artifact_id='now'`)
+		check(`SELECT COUNT(*) FROM mentions WHERE state='asked'`, 3)
+		check(`SELECT COUNT(*) FROM mentions WHERE artifact_id='other' AND excerpt=''`, 1)
+		const allowed = `SELECT COUNT(*) FROM mention_permissions WHERE allowed`
+		check(allowed, 1)
+		exec(t, d, engine, `UPDATE mentions SET state='shared' WHERE artifact_id='member'`)
+		check(`SELECT COUNT(*) FROM mentions WHERE artifact_id='theirs' AND state='asked'`, 1)
+		exec(t, d, engine, `INSERT INTO mention_settings(owner_id,level,updated_at) VALUES ('ana','off',2)`)
+		check(allowed, 0)
+		exec(t, d, engine, `UPDATE mentions SET state='shared' WHERE artifact_id='off'`)
+		check(allowed, 0)
+	})
+}
