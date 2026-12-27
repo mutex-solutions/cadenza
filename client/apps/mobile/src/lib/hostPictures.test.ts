@@ -18,6 +18,7 @@ interface Media {
 }
 type Sent = Record<string, unknown> & { type: string };
 interface Bridge {
+  look: (theme: string, css: string) => void;
   render: (posts: object[], at?: object, comments?: boolean) => void;
   resolved: (id: number, answer: string | null) => void;
   commented: () => void;
@@ -221,4 +222,20 @@ it.each(["png", "webp"])("keeps an edited drawing in the note between the paragr
   ]);
   expect(document.querySelector("p + img + p")?.textContent).toBe("Last");
   expect(renderPost.mock.calls[0]?.[1]).toEqual([]);
+});
+
+it("changes the drawing picture in place with the phone theme", () => {
+  const drawing = vi.fn(() => ({ attachments: [picture], close: vi.fn(), resolveFile: vi.fn() }));
+  const bridge = boot({ drawing });
+  document.head.innerHTML = '<style id="look"></style>';
+  document.documentElement.dataset.theme = "light";
+  const posts = hostPosts(map, "drawing", true);
+  bridge.render(posts);
+  const section = document.getElementById("posts")!.firstChild;
+  bridge.look("dark", "");
+  expect(drawing).toHaveBeenLastCalledWith(posts[0], true, expect.any(Function));
+  expect(document.getElementById("posts")!.firstChild).toBe(section);
+  bridge.render([]);
+  bridge.look("light", "");
+  expect(drawing).toHaveBeenCalledTimes(2);
 });

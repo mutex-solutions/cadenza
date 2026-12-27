@@ -1,6 +1,7 @@
 // The bar above the drawing, and the choices when saving needs help.
 export const drawing = {
   name: "Drawing",
+  edit: "Edit drawing",
   inlinePhoto: "Pictures inside drawings need a separate drawing.",
   commentFailed: "Drawing saved. Couldn't leave a comment.",
   untitled: "Untitled drawing",
@@ -25,6 +26,10 @@ export const drawing = {
   upload: "Add as a drawing you can edit",
   convert: "Edit as drawing",
   comment: "I made a drawing from this",
+  invalid: "Couldn't read this drawing. Choose another file or turn off “Add as a drawing you can edit”.",
+  first: "Only the first time on this device.",
+  unavailable: "Couldn't get the drawing tools.",
+  safe: "Your drawings are safe.",
   getting: "Getting the drawing tools…",
   retry: "Try again",
   leaves: "It leaves Cadenza and opens in a new tab.",

@@ -11,7 +11,7 @@ export function DrawingChoices({ session: s, owner, discard }: { session: Sessio
   const base = useContext(PathBase);
   const { draft: d, conflict: c } = s;
   const writer = c?.name || owner;
-  const other = writer ? `${writer}’s` : `version ${c?.version}`;
+  const other = `version ${c?.version}`;
   const changed = d.changed && new Date(d.changed);
   return (
     <>

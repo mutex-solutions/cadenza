@@ -66,7 +66,10 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   expect.soft(await page.locator(".cz-over-head").textContent()).toContain("Hà Nội · version 1");
   await page.keyboard.press("Escape");
   const scene = page.waitForResponse((r) => r.url().includes("/blob/") && r.request().resourceType() === "fetch");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  await edit.press("Enter");
+  await editor.waitFor();
+  expect.soft(await editor.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   expect((await (await scene).json()).elements[0]).toMatchObject({ text: label, fontFamily: 6 });
   await expect(editor.getByRole("status")).toHaveText("Saved · version 1");
   await write(page, "Huế");
@@ -113,6 +116,7 @@ test("a wide imported drawing opens with both ends visible on a narrow screen", 
       ...[0, 440].map((x) => ({
         type: "rectangle",
         id: `r${x}`,
+        link: "https://example.org/" + "wide".repeat(100),
         x,
         y: 50,
         width: 100,
@@ -128,8 +132,17 @@ test("a wide imported drawing opens with both ends visible on a narrow screen", 
   await page.getByRole("menuitem", { name: /Upload files/ }).click();
   await (await file).setFiles({ name: "wide.excalidraw", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(input)) });
   await expect(page.getByLabel("Add as a drawing you can edit")).toBeChecked();
+  expect.soft(await page.getByRole("textbox", { name: "Name" }).inputValue()).toBe("wide");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await checkLibraryAndHeader(page, url);
+  await page.locator(".cz-pick-area img").first().click();
+  const plate = page.locator(".cz-over-plate");
+  await expect(plate).toBeVisible();
+  expect.soft((await plate.boundingBox())!.width).toBeCloseTo((await page.locator(".cz-over-stage").boundingBox())!.width, 0);
+  expect.soft(await plate.evaluate((el) => getComputedStyle(el).boxShadow)).toBe("none");
+  // A white plate peeks out above and below a dark SVG at fractional heights.
+  expect.soft(await plate.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Escape");
   const downloading = page.waitForEvent("download");
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Download" }).click();
@@ -146,23 +159,50 @@ test("a wide imported drawing opens with both ends visible on a narrow screen", 
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
   expect.soft((await bar.boundingBox())!.height).toBeLessThan(200);
   await page.evaluate(() => (document.documentElement.style.fontSize = ""));
-  await expect
-    .poll(() =>
-      canvas.evaluate((el: HTMLCanvasElement) => {
-        const { width, height } = el;
-        const pixels = el.getContext("2d")!.getImageData(0, 0, width, height).data;
-        let left = false,
-          right = false;
-        for (let i = 0; i < pixels.length; i += 4)
-          if (pixels[i]! > 190 && pixels[i + 1]! < 90 && pixels[i + 3]! > 200) {
-            if ((i / 4) % width < width * 0.32) left = true;
-            else if ((i / 4) % width > width * 0.68) right = true;
-          }
-        return [left, right];
-      }),
-    )
-    .toEqual([true, true]);
+  await checkRotationAndLink(page);
 });
+
+async function checkRotationAndLink(page: Page) {
+  const canvas = page.locator(".draw-board canvas").first();
+  const ends = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const { width, height } = el;
+      const pixels = el.getContext("2d")!.getImageData(0, 0, width, height).data;
+      let left = false,
+        right = false;
+      for (let i = 0; i < pixels.length; i += 4)
+        if (pixels[i]! > 190 && pixels[i + 1]! < 90 && pixels[i + 3]! > 200) {
+          if ((i / 4) % width < width * 0.32) left = true;
+          else if ((i / 4) % width > width * 0.68) right = true;
+        }
+      return [left, right];
+    });
+  await expect.poll(ends).toEqual([true, true]);
+  await checkLink(page, Math.round((await canvas.boundingBox())!.height / 2));
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect.poll(ends).toEqual([true, true]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(ends).toEqual([true, true]);
+}
+
+async function checkLink(page: Page, y: number) {
+  await page
+    .locator(".draw-board canvas")
+    .last()
+    .click({ position: { x: 60, y } });
+  await page.locator("a.excalidraw-hyperlinkContainer-link").click();
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+  const open = page.getByRole("link", { name: "Open", exact: true });
+  for (const control of [cancel, open]) {
+    const box = (await control.boundingBox())!;
+    expect.soft(box.height).toBeGreaterThanOrEqual(44);
+    expect.soft(box.y + box.height).toBeLessThanOrEqual(844);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+  await cancel.click();
+  await page.keyboard.press("Escape");
+}
 
 async function checkConflict(page: Page) {
   const editor = page.locator(".draw-page");
@@ -179,9 +219,29 @@ async function checkLibraryAndHeader(page: Page, url: string) {
   await page.goto(url);
   await expect(thumbnail).toBeVisible();
   expect.soft(await thumbnail.evaluate((img) => getComputedStyle(img).objectFit)).toBe("contain");
+  expect.soft(await thumbnail.evaluate((img) => parseFloat(getComputedStyle(img).paddingLeft))).toBeGreaterThan(0);
   await page.goBack();
   await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
   expect.soft(await page.evaluate(() => document.body.scrollWidth)).toBe(390);
   await page.evaluate(() => (document.documentElement.style.fontSize = ""));
 }
+
+test("first opening offline explains what is missing and recovers", async ({ page, empty }) => {
+  const { url, token } = empty;
+  await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  await page.goto(url);
+  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  const start = page.getByRole("menuitem", { name: "New drawing" });
+  await expect(start).toBeVisible();
+  await page.context().setOffline(true);
+  await start.click();
+  const dialog = page.getByRole("dialog", { name: "Drawing" });
+  await expect(dialog).toContainText("Couldn't get the drawing tools");
+  const retry = dialog.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await page.context().setOffline(false);
+  await retry.click();
+  await expect(dialog.locator("canvas").first()).toBeVisible();
+});

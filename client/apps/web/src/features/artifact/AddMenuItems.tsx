@@ -6,10 +6,10 @@ import { navigate } from "../../app/router.tsx";
 import { S } from "@cadenza/strings";
 import { useFeature } from "../../app/useFeature.ts";
 import { artifactPath, NEW_CANVAS_PATH } from "./paths.ts";
+import { EditorWindow } from "./drawing/EditorWindow.tsx";
 import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
 
 // Opening a .cadenza file or a link is rare: their dialogs (and the file reader) load on use.
-const Editor = lazy(() => import("./drawing/DrawingEditor.tsx"));
 const OpenFileDialog = lazy(() => import("./fileshare/OpenFileDialog.tsx").then((m) => ({ default: m.OpenFileDialog })));
 const OpenLinkDialog = lazy(() => import("../links/OpenLinkDialog.tsx").then((m) => ({ default: m.OpenLinkDialog })));
 
@@ -54,15 +54,13 @@ export function AddMenuItems(menu: MenuParts) {
       </MenuPopup>
       {/* In <body>: the header's backdrop-filter would pin the dialog to the header instead of the window. */}
       {drawing && (
-        <Suspense fallback={null}>
-          <Editor
-            start={{ title: "", resolve: async () => "" }}
-            close={(id, share) => {
-              draw(false);
-              if (id) navigate(artifactPath(id) + (share ? "?do=share" : ""));
-            }}
-          />
-        </Suspense>
+        <EditorWindow
+          start={{ title: "", resolve: async () => "" }}
+          close={(id, share) => {
+            draw(false);
+            if (id) navigate(artifactPath(id) + (share ? "?do=share" : ""));
+          }}
+        />
       )}
       {opening &&
         createPortal(

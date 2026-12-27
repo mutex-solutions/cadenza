@@ -92,6 +92,7 @@ export function versionTabs(
   posts: readonly VersionPost[],
   questions: readonly Pick<QuestionView, "post_id" | "status">[] = [],
   artifactTitle = "",
+  kind?: string,
 ): VersionTab[] {
   const seen = new Set<string>();
   const taken = new Set([artifactTitle.trim().toLowerCase()]);
@@ -106,7 +107,7 @@ export function versionTabs(
   return posts.map((p) => {
     if (!isDecisionPost(p)) {
       const from = p.restored_from && numbers.get(p.restored_from);
-      const title = from ? `restored from version ${from}` : versionTitle(p, taken);
+      const title = from ? `restored from version ${from}` : kind === "drawing" ? "" : versionTitle(p, taken);
       numbers.set(p.seq, n + 1);
       return { id: p.id, label: title ? `Version ${++n} · ${title}` : `Version ${++n}`, n };
     }

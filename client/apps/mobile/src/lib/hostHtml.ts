@@ -214,6 +214,7 @@ ${SIDEWAYS_SCRIPT}
     viewers = {};
     root.textContent = "";
     drawings = [];
+    redrawPictures = [];
   }
   // Until the posts are here the page is empty: its height would take the reader's place in the app's scroll view.
   var shown = false;
@@ -298,15 +299,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
         var o = {};
         for (var k in opts) o[k] = opts[k];
         o.pages = pagesOf(post.id, (at || {})[post.id]);
-        if (post.drawing) {
-          // A kept viewer from before drawings can still show the PNG and its pins.
-          var picture = V.drawing && V.drawing(post, themeNow() === "dark", opts.resolveFile);
-          attachments = picture ? picture.attachments : attachments.slice(0, 1);
-          if (picture) {
-            o.resolveFile = picture.resolveFile;
-            cleanups.push(picture.close);
-          }
-        }
+        if (post.drawing) attachments = drawingFor(post, o);
         o.media = openedOn(post.id, comments);
         o.comments = commentText(post, sec);
         try { viewers[post.id] = V.renderPost(box, attachments, o); }

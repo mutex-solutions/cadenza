@@ -32,7 +32,7 @@ describe("full-page library", () => {
     renderWith(<LibraryPage />, services);
     const row = await screen.findByRole("link", { name: /^Trip.*From Mai · can view/ });
     expect(row.getAttribute("href")).toBe("/a/t1");
-    expect(screen.getByText("From Mai · can view")).toBeTruthy();
+    expect(row.querySelector(".from")?.textContent).toBe("From Mai · can view");
   });
 
   it("says that a copy is one and who sent it, and how many people can open yours", async () => {

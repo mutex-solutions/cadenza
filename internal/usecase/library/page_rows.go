@@ -133,6 +133,9 @@ func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
 	if r.Kind == librarydomain.KindCanvas || (r.Kind != librarydomain.KindUpload && f.Template != "") {
 		return media.FileRef{}, false
 	}
+	if r.SharedPicture != nil {
+		f.Files = []media.FileRef{*r.SharedPicture}
+	}
 	if len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
 		return media.FileRef{}, false
 	}

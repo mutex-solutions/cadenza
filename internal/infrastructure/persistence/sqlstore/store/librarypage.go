@@ -62,7 +62,7 @@ func (a libraryStore) LibraryPage(ctx context.Context, owner kernel.OwnerID, q l
 	if len(out) > q.Limit {
 		out = out[:q.Limit]
 	}
-	return out, nil
+	return out, a.drawingCopies(ctx, owner, out)
 }
 
 // LibraryFound reads the places a search matched inside the page's artifacts,

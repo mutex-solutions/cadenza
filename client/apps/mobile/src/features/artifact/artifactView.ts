@@ -32,8 +32,9 @@ export function roundTabs(
   posts: readonly TabPost[],
   questions: readonly QuestionView[] = [],
   artifactTitle?: string,
+  kind?: string,
 ): { value: string; label: string }[] {
-  return versionTabs(posts, questions, artifactTitle).map((t) => ({ value: t.id, label: t.label }));
+  return versionTabs(posts, questions, artifactTitle, kind).map((t) => ({ value: t.id, label: t.label }));
 }
 
 /** The line under the title: "Canvas · 4m ago", and on an older version "Canvas · version 1 of 3 · 2h ago". */

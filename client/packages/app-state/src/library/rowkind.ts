@@ -95,8 +95,8 @@ export function drawingNotice(agent?: string): string {
 }
 
 /** The line under a row's title: where a search found its words, then what the artifact is. */
-export function rowLine(it: RowItem): string {
-  const notice = it.kind === "drawing" && it.files?.count === 1 ? drawingNotice(it.from ? undefined : it.agent) : "";
+export function rowLine(it: RowItem, web = false): string {
+  const notice = !web && it.kind === "drawing" && it.files?.count === 1 ? drawingNotice(it.from ? undefined : it.agent) : "";
   return [rowFound(it), rowKind(it), notice].filter(Boolean).join(" · ");
 }
 

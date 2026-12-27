@@ -14,6 +14,7 @@ import {
   rowNewLabel,
   rowLine,
   shortAgo,
+  lineParts,
   wrapLine,
   type RowItem,
 } from "@cadenza/app-state";
@@ -69,7 +70,7 @@ function Thumb({ item }: { item: RowItem }) {
         <img src={t.url} alt="" loading="lazy" onError={() => setFailed(t.url)} />
       </span>
     );
-  if (t.kind === "ext")
+  if (t.kind === "ext" && item.kind !== "drawing")
     return (
       <span className="thumb ext" aria-hidden="true">
         <b>{t.label}</b>
@@ -119,7 +120,8 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
   const access = accessLabel(item);
   const from = peopleLine(item);
   const verdict = done ? S.library.done : rowVerdict(item);
-  const what = rowLine(item);
+  const [name, role] = need || verdict ? [wrapLine(from), ""] : lineParts(from);
+  const what = rowLine(item, true);
   // "Agents on macbook" names the computer already.
   const named = !need && !verdict && item.access?.mode === "machine" && item.access.machine === item.machine;
   const place = agentInHeading || isOwn(item) || named ? "" : item.machine;
@@ -130,7 +132,9 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
     () => item.kind === "drawing" && readOwn(source?.id ?? HOME, placeOf(source?.id ?? HOME) + "drawing/" + item.id) !== null,
   );
   const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
-  const label = [rowLabel(item, agentInHeading, now), done && S.library.done, unsaved && "not saved", newLabel].filter(Boolean).join(", ");
+  const label = [rowLabel(item, agentInHeading, now, what), done && S.library.done, unsaved && "not saved", newLabel]
+    .filter(Boolean)
+    .join(", ");
   const body = (
     <>
       <span className="ttl">
@@ -171,7 +175,8 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
         {from && (
           <span className="acc from">
             <Icon name="people" size={14} />
-            <span>{wrapLine(from)}</span>
+            <span>{name}</span>
+            {role && <span> {role}</span>}
           </span>
         )}
         <span className="when">{shortAgo(item.updated_at, now)}</span>

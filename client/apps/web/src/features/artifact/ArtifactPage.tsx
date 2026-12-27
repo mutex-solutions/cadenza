@@ -234,7 +234,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           </div>
         )}
         <OpenInCadenza origin={source?.url} path={artifactPath(id)} place={placeQuery} />
-        <RoundTabs posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
+        <RoundTabs kind={t.kind} posts={view.posts} questions={view.questions} title={t.title} round={round} onRound={setRound} />
         {by && !pending && <p className="cz-by">{by}</p>}
         <PutBack
           view={view}

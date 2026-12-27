@@ -120,11 +120,11 @@ export function fileKind(file: { name: string; type: string }): string {
   return ext?.toUpperCase() ?? (file.type === "application/pdf" ? "PDF" : "File");
 }
 
-const PICTURE_ENDING = /(\S\s*)\.(?:png|jpe?g|webp|heic|heif|avif|gif|bmp|tiff?|svg)$/i;
+const PICTURE_ENDING = /(\S\s*)\.(?:png|jpe?g|webp|heic|heif|avif|gif|bmp|tiff?|svg|excalidraw)$/i;
 
 /**
- * The default name of an upload: its file, or "a.pdf and 2 more". A picture goes without its ending, which may be the
- * one from before it was converted. The server names an upload sent without a name in the same way (titleOf).
+ * The default name of an upload: its file, or "a.pdf and 2 more". Pictures and drawings go without their last
+ * extension. A picture may still have the extension it had before conversion.
  */
 export function uploadTitle(names: string[]): string {
   const first = names[0]?.replace(PICTURE_ENDING, "$1") ?? "Upload";

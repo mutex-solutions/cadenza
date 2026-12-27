@@ -139,3 +139,16 @@ func SharedPageSQL(d Dialect, person string, after *library.Cursor, limit int) (
 	}
 	return b.finish(sql), b.args
 }
+
+// SharedPicturesSQL reads only the pictures of accepted drawings on the
+// final page. Searching and counting copies need only their heads.
+func SharedPicturesSQL(d Dialect, person string, ids []string) (string, []any) {
+	b := &sqlBuilder{d: d}
+	picture := "json_extract(c.content, '$.post.attachments[0].file')"
+	if d == Postgres {
+		picture = "copy_json(c.content) #>> '{post,attachments,0,file}'"
+	}
+	query := "SELECT h.copy_id, " + picture + " FROM " + received + " JOIN copies c ON c.id = h.copy_id WHERE r.person_id = " + b.arg(person) +
+		" AND r.state = '" + sharingdomain.ShareAccepted + "' AND h.kind = 'drawing' AND h.copy_id IN (" + b.list(ids) + ") AND " + seen("h", "r") + " AND " + senderActive("h")
+	return b.finish(query), b.args
+}

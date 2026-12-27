@@ -217,6 +217,8 @@ class MediaWindow implements MediaView {
     const small = onPage(item);
     const img = h(doc, "img", { attrs: { alt: small?.alt || item.caption || item.title, draggable: "false" } });
     this.plate = h(doc, "div", { class: "cz-over-plate" }, img);
+    // Fractional SVG edges would otherwise show the white backing through a dark drawing.
+    if ("drawingAlt" in item.file) this.plate.style.backgroundColor = "transparent";
     if (!small?.naturalWidth || !small.src) {
       this.p.stage.replaceChildren(h(doc, "p", { class: "cz-over-note", text: PICTURES.loading }));
       return;

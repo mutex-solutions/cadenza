@@ -59,3 +59,28 @@ peopleTest("both editors can point to a change on a shared drawing", async ({ br
     await expect(dialog).toBeHidden();
   }
 });
+
+peopleTest("a received drawing and its copy both show a picture, with Leave last", async ({ cadenza, page }) => {
+  const { client } = await cadenza.people!.join("artist", "Nguyễn Thị Minh Khai Phương");
+  const id = await drawing(client);
+  await client.call("share-give", { params: { id }, body: { to: "@yuki", role: "view" } });
+  await cadenza.owner.client.call("shared-decide", { params: { id }, body: { decision: "always" } });
+  await client.call("copy-send", { params: { id }, body: { to: "@yuki" } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const rows = page.locator(".row").filter({ hasText: "Map" });
+  await expect(rows).toHaveCount(2);
+  await expect.soft(rows.locator(".thumb img")).toHaveCount(2);
+  const meta = page.locator(`[data-row="${id}"] .meta`);
+  const from = await meta.locator(".from").boundingBox();
+  const time = await meta.locator(".when").boundingBox();
+  expect.soft(time!.y).toBeLessThan(from!.y + from!.height);
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+  const name = await meta.locator(".from span").first().boundingBox();
+  expect.soft(name!.width).toBeGreaterThan(120);
+  await page.goto(`/a/${id}`);
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  const menu = page.getByRole("menuitem");
+  await expect(menu.filter({ hasText: "Download" })).toBeVisible();
+  expect.soft(await menu.last().textContent()).toContain("Leave");
+});
