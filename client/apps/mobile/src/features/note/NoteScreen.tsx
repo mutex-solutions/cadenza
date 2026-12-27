@@ -27,6 +27,7 @@ import { LocalVersionsSheet, MoveNoteSheet, NoteMenuSheet } from "./NoteSheets";
 import { NoteStrips } from "./NoteStrips";
 import { NoteToolbar } from "./NoteToolbar";
 import { NoteWho } from "./NoteWho";
+import { NoteLeaving } from "./NoteLeaving";
 import { NoteProblem } from "./NoteProblem";
 import { MentionCard } from "../sharing/MentionCard";
 import { MentionQuestions } from "../sharing/MentionQuestions";
@@ -273,6 +274,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         />
       ) : null}
       <NoteProblem state={state} problem={problem} discard={() => setSheet("delete")} save={() => n.session.current?.saveRefused()} />
+      <NoteLeaving session={n.session} local={n.local} />
       <MentionQuestions compact mentions={mentions} />
       {mentions.person ? <MentionCard key={mentions.person.person?.id} mentions={mentions} /> : null}
       {n.opening !== undefined ? (

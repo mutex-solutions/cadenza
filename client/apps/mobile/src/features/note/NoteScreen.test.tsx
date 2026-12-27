@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import * as Clipboard from "expo-clipboard";
 import { AppState, Keyboard } from "react-native";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react-native";
-import { askServerHas, MEMBER_SAVE_AFTER_MS, NoteHold } from "@cadenza/app-state";
+import { askServerHas, heldBack, MEMBER_SAVE_AFTER_MS, NoteHold } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ApiError, createClient, uploadFiles } from "@cadenza/app-transport";
 import type { SourceConn } from "../../app/connections";
@@ -35,6 +36,7 @@ jest.mock("../../native/secureStore", () => jest.requireActual<Mocks>("../../tes
 jest.mock("../../native/fontFiles", () => ({ fontFiles: async () => [] }));
 jest.mock("../../native/editorPage", () => ({ editorPage: async () => "<html></html>" }));
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 
 async function show(at: Parameters<typeof NoteScreen>[0]["at"], place?: NotePlace, client = place?.client) {
@@ -77,6 +79,29 @@ describe("NoteScreen", () => {
     await waitFor(() => expect(publishes(s)).toHaveLength(1));
     expect(publishes(s)[0]!.query.get("keep")).toBe("true");
     expect(s.server.versions("t_1")).toEqual(["milk"]);
+  });
+
+  it("is not left with words that neither the phone nor the source has, before the person says so", async () => {
+    await show({ place: PHONE });
+    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+    const store = notes.of(PHONE);
+    const write = jest.spyOn(store, "write").mockRejectedValue(new Error("ENOSPC"));
+    await type("Shopping\nmilk");
+    const went = jest.fn();
+    const leave = () => act(async () => void (heldBack(went) || went()));
+    await leave();
+    expect(screen.getByText(S.leaving.phoneOnly)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Copy text" }));
+    expect(jest.mocked(Clipboard.setStringAsync)).toHaveBeenLastCalledWith("Shopping\nmilk");
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByText("Still not saved.")).toBeTruthy());
+    expect(went).not.toHaveBeenCalled();
+    write.mockRestore();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(went).toHaveBeenCalledTimes(1));
+    // On the phone by now: nobody is asked.
+    await leave();
+    expect(went).toHaveBeenCalledTimes(2);
   });
 
   describe("of somebody else", () => {

@@ -3,6 +3,7 @@ import { S } from "@cadenza/strings";
 import { useEffect, useRef, useState } from "react";
 import { Dialog } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { useAskLeaving } from "../../app/useAskLeaving.tsx";
 import { Catalog } from "./Catalog.tsx";
 import { errorLine } from "@cadenza/app-transport";
 import { HOME } from "../../app/unsentWords.ts";
@@ -44,56 +45,69 @@ export default function BlockDialog({ target, close }: { target: Target; close: 
       hold(-1);
     }
   }
-  const back = () => {
+  const { ask, question } = useAskLeaving({
+    loses: () => chosen?.kept.loses() ?? false,
+    again: () => undefined,
+    why: S.leaving.form,
+    text: () => chosen?.kept.text(chosen.fields) ?? "",
+  });
+  /** What was filled in and could not be kept is asked about first. */
+  const unless = (go: () => void) => {
     if (busy) return;
+    const may = ask();
+    if (!may) return go();
+    void may.then((yes) => yes && go());
+  };
+  const back = () => {
     fail("");
     if (chosen) set(undefined);
     else place(undefined);
   };
   return (
-    <Dialog
-      title={chosen ? chosen.title : at === undefined ? "Edit" : words.add}
-      onClose={() => {
-        if (!busy) close();
-      }}
-      onBack={chosen || (!note && at !== undefined) ? back : undefined}
-      className="tpl-dialog"
-    >
-      <div className="tpl">
-        {error && <p role="alert">{error}</p>}
-        {chosen ? (
-          <BlockForm chosen={chosen} target={target} at={at ?? 0} busy={busy} hold={hold} close={close} />
-        ) : at !== undefined || note ? (
-          <Catalog pick browse customOnly={note} onPick={(entry) => void pick(addition(client, entry))} />
-        ) : (
-          <>
-            <p className="note">{words.newVersion}</p>
-            {[...partsOf(target.post), null].map((part, i) => (
-              <div key={part?.name ?? "end"}>
-                <button className="link here" aria-label={words.here} onClick={() => place(i)}>
-                  ＋
-                </button>
-                {part && (
-                  <div className="part">
-                    {titleOf(part)}
-                    {editable(target.post, part) && (
-                      <button
-                        type="button"
-                        className="link"
-                        aria-label={`Edit ${titleOf(part)}`}
-                        disabled={busy}
-                        onClick={() => void pick(correction(client, target.post, part))}
-                      >
-                        Edit
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </>
-        )}
-      </div>
-    </Dialog>
+    <>
+      {question}
+      <Dialog
+        title={chosen ? chosen.title : at === undefined ? "Edit" : words.add}
+        onClose={() => unless(close)}
+        onBack={chosen || (!note && at !== undefined) ? () => unless(back) : undefined}
+        className="tpl-dialog"
+      >
+        <div className="tpl">
+          {error && <p role="alert">{error}</p>}
+          {chosen ? (
+            <BlockForm chosen={chosen} target={target} at={at ?? 0} busy={busy} hold={hold} close={close} />
+          ) : at !== undefined || note ? (
+            <Catalog pick browse customOnly={note} onPick={(entry) => void pick(addition(client, entry))} />
+          ) : (
+            <>
+              <p className="note">{words.newVersion}</p>
+              {[...partsOf(target.post), null].map((part, i) => (
+                <div key={part?.name ?? "end"}>
+                  <button className="link here" aria-label={words.here} onClick={() => place(i)}>
+                    ＋
+                  </button>
+                  {part && (
+                    <div className="part">
+                      {titleOf(part)}
+                      {editable(target.post, part) && (
+                        <button
+                          type="button"
+                          className="link"
+                          aria-label={`Edit ${titleOf(part)}`}
+                          disabled={busy}
+                          onClick={() => void pick(correction(client, target.post, part))}
+                        >
+                          Edit
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      </Dialog>
+    </>
   );
 }

@@ -98,3 +98,41 @@ for (const how of ["Picture", "drop", "New drawing"]) {
     await expect(text).toContainText("Station");
   });
 }
+
+test("a drawing put into a note takes its room at once: no Markdown shows, and the text below moves once", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/new");
+  const text = canvasText(page);
+  await text.focus();
+  await page.keyboard.insertText("Trip\nStation\n\nGa Đà Nẵng.");
+  await expectSaved(page);
+  await page.keyboard.press("ArrowUp");
+  // The server is slow with every file it gives.
+  await page.route(/\/(blob|api\/v1\/files)\//, async (route) => {
+    await new Promise((done) => setTimeout(done, 700));
+    await route.continue().catch(() => undefined);
+  });
+  await text.evaluate((el) => {
+    const seen = { markdown: false, tops: [] as number[] };
+    Object.assign(window, { seen });
+    const look = () => {
+      const lines = [...el.querySelectorAll<HTMLElement>(".cm-line")];
+      seen.markdown ||= lines.some((l) => l.textContent?.includes("excalidraw"));
+      const below = lines.find((l) => l.textContent?.includes("Ga Đà Nẵng"));
+      const top = below && Math.round(below.getBoundingClientRect().top - el.getBoundingClientRect().top);
+      if (top !== undefined && Math.abs(top - (seen.tops.at(-1) ?? -9)) > 1) seen.tops.push(top);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page
+    .getByLabel("Choose pictures")
+    .setInputFiles({ name: "route.excalidraw", mimeType: "application/octet-stream", buffer: Buffer.from(JSON.stringify(scene)) });
+  await expect(text.getByRole("img", { name: "Drawing" })).toBeVisible();
+  await expectSaved(page);
+  // Longer than the server takes to give the picture.
+  await page.waitForTimeout(1500);
+  const seen = await page.evaluate(() => (window as unknown as { seen: { markdown: boolean; tops: number[] } }).seen);
+  expect(seen.markdown).toBe(false);
+  expect(seen.tops, "where the text below stood: before, and with the drawing").toHaveLength(2);
+});

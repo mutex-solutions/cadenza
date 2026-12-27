@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from "react";
+import { askLeaving as ask, heldBack, type MayLeave } from "@cadenza/app-state";
 
 /** The address of an artifact. Agents, notifications and share links use it. */
 export function artifactPath(id: string): string {
@@ -22,8 +23,19 @@ let visits = 0;
 /** Goes up with each move through the browser's history; arrived is that number while such a move was the last one. */
 let steps = 0;
 let arrived = 0;
-const shownPath = () => (renamed?.to === location.pathname ? renamed.shown : location.pathname);
+/** The path and depth this tab was at last: a move through the history is heard of only once the address has changed. */
+let last = { path: "", search: "", depth: 0 };
+const here = () => ({ path: location.pathname, search: location.search, depth: depth() });
+/** The browser went elsewhere and is brought back: until then the screen stays as it was. */
+let returning = false;
+/** The next move through the history was let go already. */
+let passing = false;
+const shownPath = () => {
+  const path = returning ? last.path : location.pathname;
+  return renamed?.to === path ? renamed.shown : path;
+};
 const notify = () => {
+  last = here();
   if (renamed && renamed.to !== location.pathname) {
     // At the address the screen had before, e.g. New note once more: a new visit, not that screen.
     if (renamed.shown === location.pathname) visits++;
@@ -32,7 +44,38 @@ const notify = () => {
   for (const f of listeners) f();
 };
 
+/** Asks f before this screen goes, by a link, a key or the browser's Back. Returns what ends it. */
+export function askLeaving(f: MayLeave): () => void {
+  last = here();
+  return ask(f);
+}
+
+/** The browser is elsewhere already: back to the page that is held, and there again when it is let go. */
+function heldStep(): boolean {
+  const by = depth() - last.depth;
+  const to = location.pathname + location.search;
+  // The same number of screens deep, e.g. at an address the app didn't open: the way back isn't known.
+  const go = by
+    ? () => {
+        passing = true;
+        history.go(by);
+      }
+    : () => move(to);
+  if (location.pathname === last.path || !heldBack(go)) return false;
+  if (by) {
+    returning = true;
+    history.go(-by);
+  } else history.pushState({ depth: last.depth }, "", last.path + last.search);
+  return true;
+}
+
 const stepped = () => {
+  if (returning) {
+    returning = false;
+    return;
+  }
+  if (!passing && heldStep()) return;
+  passing = false;
   arrived = ++steps;
   notify();
 };
@@ -87,6 +130,11 @@ export function beforeLeaving(f: () => void): () => void {
 /** Goes to an address in the app without reloading; Back and Forward work. */
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
   if (to === location.pathname + location.search) return;
+  const go = () => move(to, opts);
+  if (new URL(to, location.href).pathname === location.pathname || !heldBack(go)) go();
+}
+
+function move(to: string, opts: { replace?: boolean } = {}): void {
   leaving?.();
   arrived = 0;
   if (opts.replace) history.replaceState(history.state, "", to);
@@ -99,6 +147,7 @@ export function navigate(to: string, opts: { replace?: boolean } = {}): void {
 export function renameHere(to: string): void {
   renamed = { to, shown: shownPath() };
   history.replaceState(history.state, "", to);
+  last = here();
 }
 
 /** The current path; re-renders on navigation. */
@@ -113,7 +162,7 @@ export function useVisit(): number {
 
 /** The current query string, e.g. "?do=share"; re-renders on navigation. */
 export function useSearch(): string {
-  return useSyncExternalStore(subscribe, () => location.search);
+  return useSyncExternalStore(subscribe, () => (returning ? last.search : location.search));
 }
 
 /** Which of the browser's own Back or Forward led here, each another number; 0 when a link or a press did. */

@@ -19,3 +19,6 @@ export const LOOK_AGAIN_MS = 30_000;
 
 /** When an editor that didn't take a text from elsewhere is asked again. */
 export const SHOW_AGAIN_MS = 5_000;
+
+/** How long leaving a note waits for the phone or the source to take the last words, before the person is asked. */
+export const SAFE_WAIT_MS = 2_000;

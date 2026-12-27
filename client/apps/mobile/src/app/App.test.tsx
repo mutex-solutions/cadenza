@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState, BackHandler, StyleSheet, type ViewStyle } from "react-native";
-import { readVersion } from "@cadenza/app-state";
+import { askLeaving, readVersion } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { renderTrace } from "../test/renderTrace";
 import App from "../../App";
@@ -124,6 +124,30 @@ it("leads back to the library from the Settings a notification opened", async ()
   expect(screen.queryByTestId("home")).toBeNull();
   await act(async () => mockShell.nav?.({ type: "pop" }));
   expect(screen.getByTestId("home")).toBeTruthy();
+});
+
+it("leaves a screen with words that are nowhere else only once it lets go, by Back as by a notification", async () => {
+  type OnBack = Parameters<typeof BackHandler.addEventListener>[1];
+  const backs: OnBack[] = [];
+  const spy = jest.spyOn(BackHandler, "addEventListener").mockImplementation((_, f) => {
+    backs.push(f);
+    return { remove: () => void backs.splice(backs.indexOf(f), 1) };
+  });
+  await render(<App />);
+  await act(async () => mockShell.nav?.({ type: "push", screen: { name: "licences" } }));
+  let answer = (_: boolean) => {};
+  const stop = askLeaving(() => new Promise((done) => (answer = done)));
+  const licences = () => screen.queryByRole("header", { name: "Open-source licences" });
+  await act(async () => void backs.at(-1)?.({} as Parameters<OnBack>[0]));
+  expect(licences()).toBeTruthy();
+  await act(async () => answer(false));
+  expect(licences()).toBeTruthy();
+  await act(async () => mockShell.nav?.({ type: "open", source: "home", id: "t1" }));
+  expect(licences()).toBeTruthy();
+  await act(async () => answer(true));
+  expect(licences()).toBeNull();
+  stop();
+  spy.mockRestore();
 });
 
 it("opens nothing for a request for a key where the source doesn't offer keys", async () => {

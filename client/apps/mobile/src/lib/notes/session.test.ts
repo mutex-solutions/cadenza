@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MEMBER_SAVE_AFTER_MS, retryDelay, type NoteSaved } from "@cadenza/app-state";
 import type { NoteRecord } from "./store";
-import { LOOK_AGAIN_MS, NOTE_IDLE_MS } from "./timing";
+import { LOOK_AGAIN_MS, NOTE_IDLE_MS, SAFE_WAIT_MS } from "./timing";
 import { Away, Closed, diskOf, fakeLink, gate, Gone, open, settle, T, Waits } from "./session.fake";
 
 it.each(["local", "own", "shared"])("keeps a %s note on disk through continuous typing without sending early", async (kind) => {
@@ -869,4 +869,59 @@ it("a page that was left and hears of a deletion leaves the file to the page tha
   answer.open();
   await settle();
   expect((await b.file())?.text.body).toBe("pending");
+});
+
+describe("before a note is left", () => {
+  const full = (n: ReturnType<typeof open>) => {
+    const write = n.disk.write.bind(n.disk);
+    n.disk.write = () => Promise.reject(new Error("ENOSPC"));
+    return () => void (n.disk.write = write);
+  };
+  it("nothing is asked once the phone has the words", async () => {
+    const n = open({ link: fakeLink() });
+    await n.session.start();
+    expect(n.session.safe()).toBeUndefined();
+    n.type(T("Plan", "one"));
+    expect(await n.session.safe()).toBe(true);
+    expect(n.session.safe()).toBeUndefined();
+  });
+
+  it("words that only the screen has are not safe, until the phone or the source takes them", async () => {
+    const link = fakeLink();
+    link.answer = () => Promise.reject(new Away("offline"));
+    const n = open({ link });
+    await n.session.start();
+    const room = full(n);
+    n.type(T("Plan", "one"));
+    expect(await n.session.safe()).toBe(false);
+    // Also later, with nothing typed since.
+    expect(await n.session.safe()).toBe(false);
+    link.answer = undefined;
+    expect(await n.session.safe()).toBe(true);
+    n.type(T("Plan", "one two"));
+    room();
+    expect(await n.session.safe()).toBe(true);
+    expect((await n.file())?.text.body).toBe("one two");
+  });
+
+  it("a source that doesn't answer is not waited for", async () => {
+    const link = fakeLink();
+    link.answer = () => new Promise(() => {});
+    const n = open({ link });
+    await n.session.start();
+    full(n);
+    n.type(T("Plan", "one"));
+    const safe = n.session.safe();
+    await settle();
+    await n.pause(SAFE_WAIT_MS);
+    expect(await safe).toBe(false);
+  });
+
+  it("a note of this phone only has nowhere else to go", async () => {
+    const n = open();
+    await n.session.start();
+    full(n);
+    n.type(T("Plan", "one"));
+    expect(await n.session.safe()).toBe(false);
+  });
 });

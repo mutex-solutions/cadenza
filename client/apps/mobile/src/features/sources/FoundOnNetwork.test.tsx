@@ -32,13 +32,27 @@ describe("FoundOnNetwork", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("shows where to find the address and Look again from the start, not after the scan gives up", async () => {
+  it("shows where to find the address from the start, and Search again only once the search is over", async () => {
+    jest.useFakeTimers();
     const retry = jest.fn();
     await render(<FoundOnNetwork servers={[]} scanning onChoose={() => undefined} onRetry={retry} />);
     expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
     expect(screen.getByText(/Use the same Wi-Fi as the server/)).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("discovery-retry"));
-    expect(retry).toHaveBeenCalled();
+    const button = () => screen.getByTestId("discovery-retry");
+    const wait = () => act(async () => void jest.advanceTimersByTime(25_000));
+    expect(screen.queryByText("Search again")).toBeNull();
+    expect(button()).toHaveTextContent("Searching…");
+    expect(button()).toBeDisabled();
+    await wait();
+    expect(screen.getByText("No server found on this network.")).toBeTruthy();
+    expect(button()).toHaveTextContent("Search again");
+    await fireEvent.press(button());
+    expect(retry).toHaveBeenCalledTimes(1);
+    // It looks again, and says so for its whole time.
+    expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
+    expect(button()).toBeDisabled();
+    await wait();
+    expect(button()).toBeEnabled();
   });
 
   it("stops promising a scan after 25 seconds with nothing found", async () => {

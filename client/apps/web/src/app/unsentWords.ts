@@ -7,7 +7,9 @@ import { read, write } from "./kept.ts";
 export const HOME = "home";
 
 export const PREFIX = "cadenza.unsent/";
-const MARK = "cadenza.unsent-mark/";
+export const MARK = "cadenza.unsent-mark/";
+/** The place a tab had for a form (keptForm.ts), for when it is loaded again; without locks also its words. In the tab's own storage. */
+export const HAD = "cadenza.form/";
 /** Half-written answers of a tab opened before 0.3.5. */
 export const OLD_ANSWERS = "cadenza.answer.";
 
@@ -78,6 +80,7 @@ export function forgetWords(source = ""): void {
   for (const k of kept(source ? placeOf(source) : PREFIX)) write(k, null);
   // A full browser takes it only now.
   if (read(MARK + encodeURIComponent(source)) !== id) write(MARK + encodeURIComponent(source), id);
+  for (const k of names(() => sessionStorage, HAD + (source ? placeOf(source) : PREFIX))) sessionStorage.removeItem(k);
   if (!source || source === HOME) dropOldAnswers();
 }
 

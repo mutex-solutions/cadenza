@@ -47,6 +47,15 @@ describe("a question's card", () => {
     ]);
     expect(card({}, { note: "well" }).buttons.some((b) => b.off)).toBe(false);
   });
+  it("says what Skip and Add to queue do where it is asked to, only beside both of them", () => {
+    const explain = { explain: true };
+    const hint = "Add to queue saves your answer to send later. Skip tells the agent you won't answer.";
+    expect(card({}, {}, explain).hint).toBe(hint);
+    expect(card({}, { choice: "A" }, explain).hint).toBe(hint);
+    expect(card({}).hint).toBeUndefined();
+    expect(card({}, {}, { ...explain, together: false, canQueue: false }).hint).toBeUndefined();
+    expect(card({ state: "waiting" }, { choice: "A" }, explain).hint).toBeUndefined();
+  });
   it("doesn't repeat the question the artifact is named after, until it is answered", () => {
     expect(card({}, {}, { title: "Which?" }).html).toBe("");
     expect(card({}, {}, { title: "Colours" }).html).toBe("<p>Which?</p>");
