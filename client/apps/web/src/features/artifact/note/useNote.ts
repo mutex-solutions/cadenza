@@ -70,6 +70,11 @@ function usePictures(
   useEffect(() => {
     let live = true;
     if (!files) return;
+    // A block and its pictures come from the note as any other picture does.
+    const link = (sha256: string, name?: string) => {
+      const own = () => resolveFile(sha256, name);
+      return of ? resolveFile(sha256, name, of).catch(own) : own();
+    };
     for (const f of files) {
       const drawing = isDrawingFile(f);
       const target = drawingPicture(files, f) ?? f;
@@ -82,7 +87,7 @@ function usePictures(
           void import("@cadenza/viewer")
             .then(({ renderPost }) => {
               if (closed) return;
-              const viewer = renderPost(box, [{ index: 0, file: f }], { resolveFile, pageFrame: "/page-frame.html" });
+              const viewer = renderPost(box, [{ index: 0, file: f }], { resolveFile: link, pageFrame: "/page-frame.html" });
               destroy = () => viewer.destroy();
             })
             .catch(() => {
@@ -98,8 +103,7 @@ function usePictures(
         editor?.refreshPictures();
         continue;
       }
-      const own = () => resolveFile(target.sha256, target.name);
-      const resolve = () => (of ? resolveFile(target.sha256, target.name, of).catch(own) : own());
+      const resolve = () => link(target.sha256, target.name);
       const picture = drawing && target === f ? import("../drawing/inline.ts").then((m) => m.renderInline(f, resolve)) : resolve();
       void picture.then(
         (url) => {

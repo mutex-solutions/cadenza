@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Link } from "../../app/router.tsx";
+import { putSearch, searchHere } from "../../app/searchAddress.ts";
 import { useServices } from "../../app/services.tsx";
 import { entryName, groupName, textHas } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
@@ -30,8 +31,13 @@ export function Catalog({
   const [list, setList] = useState<CatalogList>();
   const [error, fail] = useState<unknown>();
   const [tries, again] = useState(0);
-  const [query, search] = useState("");
-  const [filter, show] = useState(0);
+  // The page's search and filter stay in its address, so Back finds them again. A dialog has none of its own.
+  const kept = browse && !onPick;
+  const [query, search] = useState(() => (kept && searchHere()) || "");
+  const [filter, show] = useState(() => (kept && (history.state as { filter?: number } | null)?.filter) || 0);
+  useEffect(() => {
+    if (kept) putSearch(query, { filter });
+  }, [kept, query, filter]);
   useEffect(() => {
     let live = true;
     fail(undefined);

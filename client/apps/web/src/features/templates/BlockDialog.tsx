@@ -14,7 +14,9 @@ import { FieldInput } from "./FieldInput.tsx";
 import "./templates.css";
 const words = S.templates;
 const titleOf = (part: Part) => part.label || plainName(partName(part));
-export type Target = { insert: (file: FileRef, label: string) => void } | { id: string; post: PostView; refresh: () => void };
+export type Target =
+  | { insert: (file: FileRef, label: string) => void; /** Once the dialog is gone: takes the focus. */ inserted?: () => void }
+  | { id: string; post: PostView; refresh: () => void };
 
 export default function BlockDialog({ target, close }: { target: Target; close: () => void }) {
   const note = "insert" in target;

@@ -600,6 +600,10 @@ describe("shell", () => {
     history.replaceState(entry, "", "/?q=private+words");
     act(() => void dispatchEvent(new PopStateEvent("popstate")));
     expect(location.pathname + location.search).toBe("/");
+    // The templates keep their search in the address too.
+    history.replaceState(entry, "", "/templates/browse?q=private+words");
+    act(() => void dispatchEvent(new PopStateEvent("popstate")));
+    expect(location.pathname + location.search).toBe("/templates/browse");
     // An address somebody opens at sign-in is theirs.
     history.replaceState(null, "", "/?q=opened");
     act(() => void dispatchEvent(new PopStateEvent("popstate")));
