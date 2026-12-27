@@ -85,9 +85,9 @@ func (s *Service) TakenDown(c *Copy) bool { return s.isDown(c.path()) }
 // isDown reports whether an admin took down path, an address on this server.
 func (s *Service) isDown(path string) bool { return s.down != nil && s.down(s.d.BaseURL+path) }
 
-// TellReaders tells the people the copy at path was sent to that an admin took
-// it, or one of its files, down or restored it, so what they have open is
-// read again. It never notifies.
+// TellReaders tells the people the copy at path was sent to, and whoever sent
+// it from here, that an admin took it, or one of its files, down or restored
+// it, so what they have open is read again. It never notifies.
 func (s *Service) TellReaders(ctx context.Context, path string) error {
 	if l, err := s.linkAt(ctx, path); l != nil || err != nil {
 		return err // who came by a link keeps the artifact, whatever becomes of the link
@@ -96,7 +96,24 @@ func (s *Service) TellReaders(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	return s.TellReadersOfCopy(ctx, c.ID)
+	return errors.Join(s.tellSender(ctx, c), s.TellReadersOfCopy(ctx, c.ID))
+}
+
+// tellSender has the apps of c's owner read again what they say of it, when it
+// was sent from this server.
+func (s *Service) tellSender(ctx context.Context, c *Copy) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		sent, err := r.ListActiveSent(ctx, c.Owner, "")
+		if err != nil {
+			return err
+		}
+		for i := range sent {
+			if o := &sent[i]; o.CopyID == c.ID || o.RemoteID == c.ID {
+				return rec.add(ctx, o.Owner, sharingdomain.EventCopyChanged, o.ArtifactID, o.ID, s.d.Clock.Now())
+			}
+		}
+		return nil
+	})
 }
 
 // TellReadersOfCopy is TellReaders for the copy with this id, which an admin

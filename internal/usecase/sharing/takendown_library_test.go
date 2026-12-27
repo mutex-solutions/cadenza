@@ -128,6 +128,37 @@ func TestATakedownTellsThePersonWhoHasTheCopyOpen(t *testing.T) {
 	}
 }
 
+// A takedown and its undoing each have the owner's open windows read the page
+// again, as switching it off does.
+func TestATakedownHasTheOwnersWindowsReadThePageAgain(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	sent, err := f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID})
+	must(t, err)
+	told := func() (n int) {
+		t.Helper()
+		events, err := f.Store.Events().ListEventsAfter(ctx, 0, 1000)
+		must(t, err)
+		for _, ev := range events {
+			if ev.Owner == f.ana && ev.Kind == sharingdomain.EventCopyChanged && ev.ThreadID == f.artifact && ev.RefID == sent.ID {
+				n++
+			}
+		}
+		return n
+	}
+	before := told()
+	rep := f.takeDown(t, sent.Link)
+	if n := told() - before; n != 1 {
+		t.Errorf("taken down: told %d times, want once", n)
+	}
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
+	if n := told() - before; n != 2 {
+		t.Errorf("restored: told %d times in all, want twice", n)
+	}
+}
+
 // Nobody is told when the reported address names no copy.
 func TestTellReadersNeedsACopy(t *testing.T) {
 	f := setup(t)

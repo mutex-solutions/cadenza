@@ -51,11 +51,10 @@ func (b *sqlBuilder) anotherHead(one, other string) string {
 }
 
 // seen is whether the person sees a copy whose sender isn't suspended. One an
-// admin took down is not seen until that ends. The reports are read once per
-// query, not once per copy: no index finds them by path.
+// admin took down is not seen until that ends.
 func seen(head, recipient string) string {
 	return head + ".removed_at IS NULL AND " + recipient + ".state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + `')
-    AND ` + head + `.slug NOT IN (SELECT substr(d.path, 4) FROM reports d WHERE d.status IN ('disabled', 'countered', 'upheld') AND substr(d.path, 1, 3) = '/s/')`
+    AND ` + head + `.slug NOT IN (` + slugsDownSQL("/s/") + `)`
 }
 
 // place orders the copies of one original, the one to show first.
