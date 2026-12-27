@@ -13,14 +13,14 @@ import (
 // holdMemberAgent is only for comments and text saves. Keep holdFor closed
 // to sessions: no other change by a person is open to their agent. Remove
 // and the member's switch take these same locks before changing access.
-func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach) (held, error) {
+func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach, maker *Thread) (held, error) {
 	if !x.Agent() || x.role != librarydomain.RoleEdit {
 		return held{}, permission.NotFound(x.id)
 	}
 	if err := LockBoth(ctx, r, x.owner, x.caller); err != nil {
 		return held{}, err
 	}
-	w, err := hold(ctx, r, x.owner, holding{id: x.id})
+	w, err := hold(ctx, r, x.owner, holding{id: x.id, maker: maker})
 	if err != nil {
 		return held{}, err
 	}
@@ -50,7 +50,7 @@ func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (stri
 	}
 	var id string
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
-		w, err := s.holdMemberAgent(ctx, r, x)
+		w, err := s.holdMemberAgent(ctx, r, x, nil)
 		if err != nil {
 			return err
 		}
@@ -87,9 +87,12 @@ func (s *Service) SharedNoteSave(ctx context.Context, x Reach, base int, body st
 	return s.saveNote(ctx, x, NoteSave{BaseVersion: base, Body: body, Files: attachedFiles(*p)})
 }
 
-func (s *Service) holdSave(ctx context.Context, r Repo, x Reach) (held, error) {
+func (s *Service) holdSave(ctx context.Context, r Repo, x Reach, maker *Thread) (held, error) {
 	if x.Agent() {
-		return s.holdMemberAgent(ctx, r, x)
+		return s.holdMemberAgent(ctx, r, x, maker)
+	}
+	if !x.Owned() {
+		return holdFor(ctx, r, x, holding{id: x.id, maker: maker})
 	}
 	return holdToPutBack(ctx, r, x)
 }
