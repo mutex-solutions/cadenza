@@ -7,6 +7,7 @@ import {
   relayProbeUrl,
   type PhoneOS,
 } from "@cadenza/app-state";
+import { askKeys, askKeysAgain, keysKnown } from "@cadenza/app-state/keys/switch";
 import { S } from "@cadenza/strings";
 import { goneIsDone, withTimeLimit, type Client, PlainError } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
@@ -23,6 +24,8 @@ export interface DeviceRegistration {
   registeredAt?: number;
   /** When the relay handle expires (Unix ms); only relay handles expire. */
   expiresAt?: number;
+  /** The source knows that this phone shows requests for keys; absent when it wasn't told so. */
+  keys?: true;
 }
 
 /** Where the phone keeps its push registration for one source. */
@@ -30,6 +33,8 @@ export interface DeviceRegistrations {
   get(): Promise<DeviceRegistration | null>;
   set(registration: DeviceRegistration): Promise<void>;
   clear(): Promise<void>;
+  /** What stands for the stored record: whoever works with it waits in one line, also when the source's client was replaced. */
+  readonly queue: object;
 }
 
 /** What push registration needs from the phone and the source; tests supply fakes. */
@@ -60,7 +65,7 @@ export function needsRenewal(reg: DeviceRegistration, now: number, gone = false)
   return now >= reg.expiresAt - RELAY_HANDLE_RENEW_BEFORE_MS;
 }
 
-/** Operations for one source run one at a time, so renewal, enable and disable can't interleave. */
+/** Operations on one stored registration run one at a time, so renewal, enable, disable and a tap can't interleave. */
 const queues = new WeakMap<object, Promise<void>>();
 
 function serialize<T>(key: object, work: () => Promise<T>): Promise<T> {
@@ -78,7 +83,7 @@ function serialize<T>(key: object, work: () => Promise<T>): Promise<T> {
 
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export function enablePushNotifications(d: PushRegistrationDeps): Promise<DeviceRegistration> {
-  return serialize(d.client, () => enablePushNotificationsNow(d));
+  return serialize(d.devices.queue, () => enablePushNotificationsNow(d));
 }
 
 async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<DeviceRegistration> {
@@ -90,11 +95,11 @@ async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<Devi
 }
 
 /**
- * Renews a saved registration without prompting when the relay handle is due or the server reported it gone; a
- * phone the owner removed elsewhere is forgotten, not re-added.
+ * Renews a saved registration without prompting when the relay handle is due, the server reported it gone, or the
+ * server began or stopped to offer keys for agents since; a phone the owner removed elsewhere is forgotten, not re-added.
  */
 export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
-  return serialize(d.client, () => ensurePushRegistrationNow(d));
+  return serialize(d.devices.queue, () => ensurePushRegistrationNow(d));
 }
 
 async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
@@ -111,7 +116,10 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
   const current = route === saved.route ? saved : { ...saved, route };
   const renewal = needsRenewal(current, d.now(), status.gone);
   const backfill = route === "relay" && !current.relayServer;
-  if (!renewal && !backfill) {
+  await askKeysAgain(d.client);
+  /** Whether the source knows from this phone what holds now. */
+  const told = () => (keysKnown(d.client, d.client.baseUrl) ?? !!saved.keys) === !!saved.keys;
+  if (!renewal && !backfill && told()) {
     if (route !== saved.route) await d.devices.set(current);
     return current;
   }
@@ -120,7 +128,7 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
     if (route !== saved.route) await d.devices.set(current);
     return current;
   }
-  if (!renewal) {
+  if (!renewal && told()) {
     const updated = cfg.relay_server ? { ...current, relayServer: cfg.relay_server } : current;
     if (updated !== current || route !== saved.route) await d.devices.set(updated);
     return updated;
@@ -136,12 +144,16 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
 export async function relayServerOf(client: Client, devices: DeviceRegistrations): Promise<string | undefined> {
   const saved = await devices.get();
   if (saved?.relayServer) return saved.relayServer;
-  const cfg = await client.call("push-config");
-  const relayServer = cfg.relay_server;
-  if (saved && relayServer && (saved.route === "relay" || saved.route === undefined)) {
-    await devices.set({ ...saved, relayServer });
-  }
+  const relayServer = (await client.call("push-config")).relay_server;
+  // Added to what is saved by then: this phone may have registered anew meanwhile. Who asked doesn't wait for that.
+  if (saved && relayServer) void serialize(devices.queue, () => addRelayServer(devices, relayServer)).catch(() => undefined);
   return relayServer;
+}
+
+async function addRelayServer(devices: DeviceRegistrations, relayServer: string): Promise<void> {
+  const saved = await devices.get();
+  if (!saved || saved.relayServer || (saved.route !== "relay" && saved.route !== undefined)) return;
+  await devices.set({ ...saved, relayServer });
 }
 
 interface ServerStatus {
@@ -170,7 +182,7 @@ function routeFromProvider(provider: string | undefined): PushRoute | undefined 
 
 /** Stops notifications to this phone from one source, clearing the saved registration only once the server confirms. */
 export function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
-  return serialize(d.client, () => disablePushRegistrationNow(d));
+  return serialize(d.devices.queue, () => disablePushRegistrationNow(d));
 }
 
 async function disablePushRegistrationNow(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
@@ -188,10 +200,18 @@ async function registerRoute(
 ): Promise<DeviceRegistration> {
   const native = await d.nativeToken(route);
   const minted = route === "relay" ? await mintRelayHandle(d, cfg, native) : { token: native, mintedAt: d.now() };
+  // Asked last: getting the token may take a while. At the start of the app the source may have said nothing yet; then
+  // it is asked where this phone said before that it shows keys.
+  await askKeysAgain(d.client);
+  const known = () => keysKnown(d.client, d.client.baseUrl);
+  if (known() === undefined && old?.keys) await askKeys(d.client);
+  // Chosen as the request leaves: it may wait for a check of the connection or a fresh token. What was sent is saved.
+  let told: { keys?: true } = {};
   const out = await d.client.call("device-register", {
     body: { provider: route, token: minted.token, name: d.deviceName },
+    last: () => (told = known() ? { keys: true } : {}),
   });
-  const registered = registrationOf(out.device_id, route, minted.mintedAt, cfg.relay_server);
+  const registered = { ...registrationOf(out.device_id, route, minted.mintedAt, cfg.relay_server), ...told };
   await d.devices.set(registered);
   if (old && old.deviceId !== registered.deviceId) await removeDevice(d.client, old.deviceId);
   return registered;

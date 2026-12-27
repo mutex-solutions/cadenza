@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { readVersion } from "@cadenza/app-state";
 import type { Version } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
@@ -13,8 +14,11 @@ export function useAdminVersion() {
     const latest = begin();
     setError(null);
     setVersion(null);
-    client.call("version").then(
-      (v) => latest() && setVersion(v),
+    // Not askVersion: a request from before the change may still be on its way.
+    readVersion(client).then(
+      (v) => {
+        if (latest()) setVersion(v);
+      },
       (e: unknown) => latest() && setError(e),
     );
   }, [client, begin]);

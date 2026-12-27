@@ -2,6 +2,7 @@ import { errorLine, PlainError } from "@cadenza/app-transport";
 import { useAppTheme } from "./useAppTheme.ts";
 /** Cloudflare Turnstile on the public forms, only when the server asks for it (version.turnstile_site_key). */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { readVersion } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import { useServices } from "./services.tsx";
 
@@ -33,7 +34,7 @@ const siteKeys = new WeakMap<Client, Promise<string>>();
 function siteKeyOf(client: Client): Promise<string> {
   let p = siteKeys.get(client);
   if (!p) {
-    p = client.call("version").then(
+    p = readVersion(client).then(
       (v) => v.turnstile_site_key ?? "",
       (e: unknown) => {
         if (e instanceof ApiError && !e.offline && e.status < 500) return "";

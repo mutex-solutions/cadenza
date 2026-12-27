@@ -156,10 +156,10 @@ export class SourceTokens {
     const asked = this.signIn(id);
     const still = () => this.signIn(id) === asked;
     const over = () => new PlainError("You signed out, so nothing else will be sent.");
-    const send = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const send: RequestSession["fetch"] = async (input, init, last) => {
       const headers = new Headers(init?.headers);
       headers.delete("Authorization");
-      const go = () => this.fetchFn(input, { ...init, headers, credentials: "omit" });
+      const go = () => this.fetchFn(input, { ...init, ...last?.(), headers, credentials: "omit" });
       // Another origin never gets this source's token, and what was asked signed out goes without one.
       if (asked === undefined || !origin || originOf(requestUrl(input)) !== origin) return go();
       try {
@@ -175,7 +175,7 @@ export class SourceTokens {
       headers.set("Authorization", `Bearer ${token}`);
       return go();
     };
-    return { fetch: send as typeof fetch, still };
+    return { fetch: send, still };
   }
 }
 

@@ -30,7 +30,11 @@ function isOf(bearer: string, now: SourceToken | null): boolean {
  * A request belongs to the sign-in whose token it was made with: once that one
  * is over it is not sent, and what the server says of it signs nobody out.
  */
-export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fetch: typeof fetch; session: () => RequestSession } {
+export function sourceAuth(d: SourceAuthDeps): {
+  token: () => string | null;
+  fetch: RequestSession["fetch"];
+  session: () => RequestSession;
+} {
   let pending: { of: SourceToken; done: Promise<void> } | null = null;
 
   async function refresh(t: SourceToken & { kind: "app" }): Promise<void> {
@@ -61,10 +65,10 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
     return t && bearerOf(t);
   }
 
-  const send = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const send: RequestSession["fetch"] = async (input, init, last) => {
     const headers = init?.headers as Record<string, string> | undefined;
     const bearer = headers?.Authorization?.replace("Bearer ", "");
-    if (!bearer) return d.fetch(input, init);
+    if (!bearer) return d.fetch(input, last ? { ...init, ...last() } : init);
     const still = () => {
       if (!isOf(bearer, d.get())) throw new PlainError("You signed out, so nothing else will be sent.");
     };
@@ -80,10 +84,10 @@ export function sourceAuth(d: SourceAuthDeps): { token: () => string | null; fet
       throw err;
     }
     still();
-    const res = await d.fetch(input, { ...init, headers: { ...headers, Authorization: `Bearer ${token()}` } });
+    const res = await d.fetch(input, { ...init, ...last?.(), headers: { ...headers, Authorization: `Bearer ${token()}` } });
     if (res.status === 401) still();
     return res;
-  }) as typeof fetch;
+  };
 
   return {
     token,

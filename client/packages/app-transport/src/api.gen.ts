@@ -637,6 +637,7 @@ export interface DeviceInput {
   provider: string;
   token: unknown;
   name: string;
+  keys?: boolean;
 }
 
 export interface DeviceList {

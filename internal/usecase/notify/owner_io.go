@@ -9,6 +9,8 @@ type DeviceInput struct {
 	Provider string          `json:"provider"` // webpush, unifiedpush, relay, expo, fcm
 	Token    json.RawMessage `json:"token"`    // provider specific: web push subscription JSON, Expo token string, FCM token
 	Name     string          `json:"name"`
+	// Keys is whether the app can show a request to use a key.
+	Keys bool `json:"keys,omitempty"`
 }
 
 // DeviceOutput is the device just registered.

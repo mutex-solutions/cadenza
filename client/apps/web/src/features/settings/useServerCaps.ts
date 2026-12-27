@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { capabilitiesOf, visibleSettings } from "@cadenza/app-state";
+import { askVersion, capabilitiesOf, visibleSettings } from "@cadenza/app-state";
 import type { Version } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
@@ -12,22 +12,23 @@ interface WebSettingsShow {
   admin: boolean;
 }
 
-/** Reads the server's capabilities once; null until known, so no section flashes in and out. */
+/** Reads the server's capabilities once; null until known, so no section flashes in and out. Another server starts anew. */
 export function useServerCaps(role?: string) {
   const { client } = useServices();
-  const [version, setVersion] = useState<Version | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [said, setSaid] = useState<{ client: object; version: Version | null }>();
+  const heard = said?.client === client ? said : undefined;
+  const version = heard?.version ?? null;
   useEffect(() => {
     let active = true;
-    client.call("version").then(
-      (v) => active && setVersion(v),
-      () => active && setFailed(true),
+    askVersion(client).then(
+      (v) => active && setSaid({ client, version: v }),
+      () => active && setSaid({ client, version: null }),
     );
     return () => {
       active = false;
     };
   }, [client]);
-  if (!version && !failed) return { version, show: null };
+  if (!heard) return { version, show: null };
   const caps = capabilitiesOf(version);
   // The web app's push is the server's web push; the generated type has { web, apps } there.
   const webPush = (version as { push?: { web?: boolean } } | null)?.push?.web;

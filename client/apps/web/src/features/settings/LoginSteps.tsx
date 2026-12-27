@@ -1,7 +1,7 @@
 /** Pair a CLI by hand: the installer and the `cadenza login` line for this source, each with a Copy button. */
 import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
-import { CLI_INSTALL, loginCommands } from "@cadenza/app-state";
+import { askVersion, CLI_INSTALL, loginCommands } from "@cadenza/app-state";
 import type { ServerAddress } from "@cadenza/app-transport/api";
 import { Button, ErrorText } from "@cadenza/ui-web";
 import { copyKeysHint } from "../../app/clipboard.ts";
@@ -35,7 +35,7 @@ export function LoginSteps() {
   const [addresses, setAddresses] = useState<ServerAddress[]>([]);
   useEffect(() => {
     let live = true;
-    client.call("version").then(
+    askVersion(client).then(
       (v) => live && setAddresses(v.addresses ?? []),
       () => {},
     );

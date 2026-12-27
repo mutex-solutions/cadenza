@@ -250,6 +250,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../../packages/app-transport
+      '@cadenza/key-card':
+        specifier: workspace:*
+        version: link:../../packages/key-card
       '@cadenza/note-editor':
         specifier: workspace:*
         version: link:../../packages/note-editor
@@ -377,6 +380,9 @@ importers:
       '@cadenza/app-transport':
         specifier: workspace:*
         version: link:../../packages/app-transport
+      '@cadenza/key-card':
+        specifier: workspace:*
+        version: link:../../packages/key-card
       '@cadenza/keys':
         specifier: workspace:*
         version: link:../../packages/keys
@@ -520,6 +526,19 @@ importers:
       fake-indexeddb:
         specifier: 6.2.8
         version: 6.2.8
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(yaml@2.9.1))
+
+  packages/key-card:
+    dependencies:
+      '@cadenza/app-transport':
+        specifier: workspace:*
+        version: link:../app-transport
+    devDependencies:
       typescript:
         specifier: 7.0.2
         version: 7.0.2

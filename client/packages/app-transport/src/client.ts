@@ -1,12 +1,21 @@
-import { PlainError } from "./apiError.ts";
-import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
-import { ApiError, notSent, unanswered, unreachable } from "./apiError.ts";
+import { endpoints, type Endpoint, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
+import { ApiError, notSent, PlainError, unanswered, unreachable } from "./apiError.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
 export { ApiError };
 
+/** Calls that stand apart from the table every app loads, such as those about keys for agents. */
+const added = new Map<string, Endpoint>();
+
+/** Makes these calls known to every client. The code that makes them adds them; until then no client has them. */
+export function addEndpoints(more: Readonly<Record<string, Endpoint>>): void {
+  for (const [name, endpoint] of Object.entries(more)) added.set(name, endpoint);
+}
+
+export const endpointOf = (name: EndpointName): Endpoint => endpoints[name] ?? (added.get(name) as Endpoint);
+
 /** Names of the `{param}` parts of a path, e.g. "/api/v1/threads/{id}" -> "id". */
-type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
+export type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
 
 type PathOf<N extends EndpointName> = (typeof endpoints)[N]["path"];
 export type Input<N extends EndpointName> = EndpointTypes[N]["input"];
@@ -30,6 +39,11 @@ type CallOptions<N extends EndpointName> = ParamsArg<N> &
     signal?: AbortSignal;
     /** Lets the request finish after the page is gone, when it is small enough for the browser to allow it. */
     keepalive?: boolean;
+    /**
+     * Called in the step in which the request leaves, after all it waited for: a check of the connection, a fresh token.
+     * What it returns goes into the body; what it throws is the call's error, and nothing is sent.
+     */
+    last?: () => Partial<Input<N>> | undefined;
   };
 
 /** Every option is optional for endpoints with no params and no body. */
@@ -41,7 +55,8 @@ type CallArgs<N extends EndpointName> = [ParamNames<PathOf<N>>] extends [never]
 
 /** Who one request is of: it goes out as the sign-in there was when it was made, or not at all. */
 export interface RequestSession {
-  fetch: typeof fetch;
+  /** last: called with nothing left to wait for; what it returns goes over init, and what it throws sends nothing. */
+  fetch: (input: RequestInfo | URL, init?: RequestInit, last?: () => RequestInit) => Promise<Response>;
   /** Whether that sign-in is the current one all the same. */
   still(): boolean;
 }
@@ -103,14 +118,14 @@ const SLOW: ReadonlySet<EndpointName> = new Set<EndpointName>([
 
 function limitFor(name: EndpointName): number {
   if (SLOW.has(name)) return FILE_LIMIT_MS;
-  return endpoints[name].method === "GET" ? READ_LIMIT_MS : CHANGE_LIMIT_MS;
+  return endpointOf(name).method === "GET" ? READ_LIMIT_MS : CHANGE_LIMIT_MS;
 }
 
 /** The calls that send something and change nothing anybody sees: a file that went up belongs to nothing yet. */
 const ONLY_LOOKS: ReadonlySet<EndpointName> = new Set<EndpointName>(["catalog-check", "page-preview", "upload"]);
-const onlyReads = (name: EndpointName) => endpoints[name].method === "GET" || ONLY_LOOKS.has(name);
+const onlyReads = (name: EndpointName) => endpointOf(name).method === "GET" || ONLY_LOOKS.has(name);
 /** Whether a call that got lost may have changed something: a read or a sign-in is just tried again. */
-const changes = (name: EndpointName) => !onlyReads(name) && endpoints[name].auth !== "none";
+const changes = (name: EndpointName) => !onlyReads(name) && endpointOf(name).auth !== "none";
 
 /** What to say when a call was sent and no answer came. */
 function noAnswer(name: EndpointName): ApiError {
@@ -227,12 +242,12 @@ function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): Reques
 
 /** Whether an error means the session is gone; a 401 from a call that needs no sign-in is a wrong password or code. */
 function lostSession(name: EndpointName, err: ApiError): boolean {
-  return err.unauthorized && endpoints[name].auth !== "none";
+  return err.unauthorized && endpointOf(name).auth !== "none";
 }
 
 /** Whether a call signs in (a sign-in call needs no session) or signs out, so the session's CSRF value changes. */
 function startsOrEndsSession(name: EndpointName): boolean {
-  const ep = endpoints[name];
+  const ep = endpointOf(name);
   return name === "logout" || name === "invite-link-join" || (ep.auth === "none" && ep.path.startsWith("/api/v1/auth/"));
 }
 
@@ -243,13 +258,19 @@ interface CallParts {
   query?: object;
   signal?: AbortSignal;
   keepalive?: boolean;
+  last?: () => object | undefined;
 }
 
 /** One request as sent: the body already encoded, with its content type; a file takes as long as it takes. */
-type RequestParts = Omit<CallParts, "body"> & { body?: BodyInit; contentType?: string; unlimited?: boolean };
+type RequestParts = Omit<CallParts, "body" | "last"> & {
+  body?: BodyInit;
+  contentType?: string;
+  unlimited?: boolean;
+  last?: () => RequestInit;
+};
 
 /** same: whether the session is still the one it was asked under, given whether the server took it for signed in. */
-type SentParts = RequestParts & { same: (accepted: boolean) => boolean; fetch: typeof fetch };
+type SentParts = RequestParts & { same: (accepted: boolean) => boolean; fetch: RequestSession["fetch"] };
 
 /**
  * The session a browser is signed in with, by its CSRF value, which each change carries; askMe calls "me", whose answer
@@ -273,16 +294,16 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     throw new PlainError("Someone else signed in, so nothing else will be sent.");
   };
   const valueFor = async (name: EndpointName): Promise<string | undefined> => {
-    if (opts.token || endpoints[name].method === "GET") return undefined;
+    if (opts.token || endpointOf(name).method === "GET") return undefined;
     const fromCookie = opts.csrf?.();
     if (fromCookie) {
       // Sign out means this browser, whoever is signed in by then.
-      if (endpoints[name].auth !== "none" && name !== "logout") await samePerson(fromCookie);
+      if (endpointOf(name).auth !== "none" && name !== "logout") await samePerson(fromCookie);
       return fromCookie;
     }
     // Only an API on another origin keeps its cookie out of reach. Calls that need no sign-in are not checked;
     // every other change is, also the ones under /api/v1/auth/ (adding a passkey, signing out).
-    if (baseUrl && !learned && endpoints[name].auth !== "none") {
+    if (baseUrl && !learned && endpointOf(name).auth !== "none") {
       try {
         await askMe();
       } catch {
@@ -344,9 +365,10 @@ function authorCalls(opts: ClientOptions, request: <N extends EndpointName>(name
 
   async function call<N extends EndpointName>(name: N, ...args: CallArgs<N>): Promise<Output<N>> {
     const o = (args[0] ?? {}) as CallParts;
-    const json = endpoints[name].method !== "GET" && o.body !== undefined;
-    const send = () =>
-      request(name, { ...o, body: json ? JSON.stringify(o.body) : undefined, contentType: json ? "application/json" : undefined });
+    const json = endpointOf(name).method !== "GET" && o.body !== undefined;
+    const encoded = (more?: object) => (json ? JSON.stringify(more ? { ...(o.body as object), ...more } : o.body) : undefined);
+    const last = o.last && (() => ({ body: encoded(o.last?.()) }));
+    const send = () => request(name, { ...o, body: encoded(), contentType: json ? "application/json" : undefined, last });
     const said = saysAuthors;
     try {
       return await send();
@@ -369,12 +391,37 @@ function shownFeatures(name: EndpointName, authors: boolean, drawings: boolean, 
   return [authors && "authors", content && drawings && "drawings", content && templates && "templates"].filter(Boolean).join(",");
 }
 
+function initOf(name: EndpointName, o: RequestParts, headers: Record<string, string>, credentials: RequestCredentials): RequestInit {
+  const { body, signal } = o;
+  const keepalive = o.keepalive && typeof body === "string" && body.length <= KEEPALIVE_CHARS;
+  return { method: endpointOf(name).method, headers, body, signal, ...(keepalive ? { keepalive } : {}), credentials };
+}
+
+/** What is chosen as a request leaves. Its no is told as it is, and not taken for a lost connection. */
+function lastWord(last?: () => RequestInit) {
+  let stopped: { why: unknown } | undefined;
+  const say = () => {
+    try {
+      return last?.() ?? {};
+    } catch (why) {
+      stopped = { why };
+      throw why;
+    }
+  };
+  return {
+    say: last && say,
+    rethrow: () => {
+      if (stopped) throw stopped.why;
+    },
+  };
+}
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
 
   const authHeaders = () => bearerHeaders(opts.token?.());
   const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
-    baseUrl + fillPath(endpoints[name].path, params) + queryString(query);
+    baseUrl + fillPath(endpointOf(name).path, params) + queryString(query);
 
   const csrf = csrfKeeper(opts, baseUrl, () => call("me"));
 
@@ -384,16 +431,16 @@ export function createClient(opts: ClientOptions = {}): Client {
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const [session, same] = [opts.session?.(), csrf.sameSession()];
-    const sent = {
+    const sent: SentParts = {
       ...o,
-      fetch: session?.fetch ?? opts.fetch ?? plainFetch,
+      fetch: session?.fetch ?? ((input, init, last) => (opts.fetch ?? plainFetch)(input, { ...init, ...last?.() })),
       same: (accepted: boolean) => same(accepted) && (session?.still() ?? true),
     };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     const features = shownFeatures(name, shows(name), !!opts.showsDrawings && acceptsDrawings, templates);
     if (features) headers[SHOWS_HEADER] = features;
-    if (opts.beforeRead && endpoints[name].method === "GET" && name !== "events" && name !== "version") await opts.beforeRead();
+    if (opts.beforeRead && endpointOf(name).method === "GET" && name !== "events" && name !== "version") await opts.beforeRead();
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
     if (o.unlimited) return exchange(name, sent, headers);
@@ -407,19 +454,13 @@ export function createClient(opts: ClientOptions = {}): Client {
 
   /** Sends one request and reads its answer. */
   async function exchange<N extends EndpointName>(name: N, o: SentParts, headers: Record<string, string>): Promise<Output<N>> {
-    const body = o.body;
     const cut = !!opts.noWay?.();
+    const last = lastWord(o.last);
     let res: globalThis.Response;
     try {
-      res = await o.fetch(url(name, o.params, o.query), {
-        method: endpoints[name].method,
-        headers,
-        body,
-        signal: o.signal,
-        ...(o.keepalive && typeof body === "string" && body.length <= KEEPALIVE_CHARS ? { keepalive: true } : {}),
-        credentials: credentialsFor(baseUrl, opts.token),
-      });
+      res = await o.fetch(url(name, o.params, o.query), initOf(name, o, headers, credentialsFor(baseUrl, opts.token)), last.say);
     } catch (err) {
+      last.rethrow();
       if (isAbort(err)) throw err;
       throw cut && opts.noWay?.() ? neverLeft(name) : noAnswer(name);
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
-import { DEVICE_POLL_MS } from "@cadenza/app-state";
+import { DEVICE_POLL_MS, whenHeard } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { SafeArea } from "../../test/safeArea";
 import { colorsFor } from "../../lib/palette";
@@ -50,6 +50,14 @@ const answers = (mode: string) => ({
 });
 
 describe("DevicesSection", () => {
+  it("tells the other sections what the server says it can do", async () => {
+    const { client } = fakeClient({ version: { mode: "public", features: ["share"] } });
+    const heard = jest.fn();
+    whenHeard(client, heard);
+    await renderSection(client);
+    await waitFor(() => expect(heard).toHaveBeenCalledWith(["share"]));
+  });
+
   it("pauses device polls in the background and resumes once on return", async () => {
     const { client, call } = fakeClient(answers("local"));
     const initial = AppState.currentState;

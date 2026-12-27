@@ -2,7 +2,7 @@
 // they come once and stay where they are; the files that show it load at once only when there is something to show.
 // Not with Suspense: React holds back for up to 300 ms what comes out of one, and the rows with it.
 import { useEffect, useState, type FunctionComponent } from "react";
-import { receivedItems, shareEvent, shareRequests } from "@cadenza/app-state";
+import { readVersion, receivedItems, shareEvent, shareRequests } from "@cadenza/app-state";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { quietly } from "../../app/staleChunks.ts";
 import { useFirstScreen } from "../../app/firstScreen.ts";
@@ -54,7 +54,7 @@ function useLoaded<P>(file: PartFile<P>, now: boolean): FunctionComponent<P> | u
 
 /** The devices that wait for approval; none where nobody approves them, or this person can't. */
 async function pendingDevices({ client, sources }: Services): Promise<PendingDevice[]> {
-  const mode = sources.getState().homeMode || (await client.call("version")).mode;
+  const mode = sources.getState().homeMode || (await readVersion(client)).mode;
   return mode === "local" ? (await client.call("trusted-device-requests")).requests : [];
 }
 

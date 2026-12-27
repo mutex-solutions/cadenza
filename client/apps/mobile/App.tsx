@@ -4,6 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
 import { forgetSource, newestOnly } from "@cadenza/app-state";
+import { askKeys } from "@cadenza/app-state/keys/switch";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
@@ -24,6 +25,8 @@ import { useToast } from "./src/app/useToast";
 import { useWelcomeChoice } from "./src/app/useWelcomeChoice";
 import { useNoteOutbox } from "./src/features/note/useNoteOutbox";
 import { CanvasPage } from "./src/features/canvas/CanvasPage";
+import { KeysScreen } from "./src/features/keys/KeysScreen";
+import { screenOfKeyTap } from "./src/features/keys/push";
 import { LicencesScreen } from "./src/features/settings/LicencesScreen";
 import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
 import { YourNameScreen } from "./src/features/names/YourNameScreen";
@@ -36,7 +39,8 @@ import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { findNotificationSource, isOf, navReducer, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
-import { relayServerOf, type DeviceRegistration } from "./src/lib/pushRegistration";
+import { relayServerOf } from "./src/lib/pushRegistration";
+import { devicesOf } from "./src/lib/sourceStore";
 import { useAppearance, useLook } from "./src/native/appearance";
 import { useSettingsSync } from "./src/app/useSettingsSync";
 import { sourceDisk } from "./src/native/disk";
@@ -185,6 +189,9 @@ interface ScreensProps {
 
 function Screens(props: ScreensProps) {
   const { sources, nav, toast } = useShell();
+  /** The sources as they are when an answer comes. */
+  const latest = useRef(sources);
+  latest.current = sources;
   const [upload, setUpload] = useState<PendingUpload | null>(null);
   const links = useLinkOpener();
   useArrivals((link) => void links.open(link));
@@ -207,21 +214,31 @@ function Screens(props: ScreensProps) {
           nav({ type: "push", screen: { name: "settings" } });
           return;
         }
-        void findNotificationSource(list, t, {
+        // Who is signed out of a source is asked for no key of it.
+        // The sign-ins as they were at the tap.
+        const tapped = { ...latest.current.conns };
+        const from = t.key ? list.filter((s) => tapped[s.id]?.signedIn) : list;
+        void findNotificationSource(from, t, {
           saved: (s) => sourceStore.getDevice(s.id),
           ask: async (s) => {
             const conn = sources.conns[s.id];
             if (!conn) return undefined;
-            return relayServerOf(conn.client, {
-              get: () => sourceStore.getDevice(s.id),
-              set: (registration: DeviceRegistration) => sourceStore.setDevice(s.id, registration),
-              clear: () => sourceStore.clearDevice(s.id),
-            });
+            return relayServerOf(conn.client, devicesOf(sourceStore, s.id));
           },
           patience: () => new Promise((done) => setTimeout(done, RELAY_ASK_MS)),
         }).then((s) => {
           if (!s) return;
-          if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
+          if (t.key) {
+            const conn = tapped[s.id];
+            // Not when the person signed out, or in again, while its source was found or asked.
+            const still = () => latest.current.conns[s.id] === conn;
+            if (!conn || !still()) return;
+            const request = t.key;
+            void askKeys(conn.client).then(() => {
+              const screen = still() && screenOfKeyTap(s, conn.client, request);
+              if (screen) nav({ type: "push", screen });
+            });
+          } else if (t.shared) void WebBrowser.openBrowserAsync(new URL("/shared", s.url).toString());
           else if (t.id) nav({ type: "open", source: s.id, id: t.id });
         });
       },
@@ -268,6 +285,21 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
       return swipeBack(<LicencesScreen />);
     case "source-settings":
       return swipeBack(<SourceSettingsScreen sourceId={top.source} />);
+    case "agent-keys": {
+      const conn = sources.conns[top.source];
+      return swipeBack(
+        <SourceScope sourceId={top.source}>
+          <KeysScreen
+            // The same request may be open twice: each closes by itself.
+            key={`${props.stack.length}/${top.source}/${top.request ?? ""}`}
+            machine={top.machine}
+            request={top.request}
+            signedOut={!conn?.signedIn || conn.client !== top.client}
+            onBack={() => nav({ type: "pop" })}
+          />
+        </SourceScope>,
+      );
+    }
     case "sources":
       return swipeBack(
         <SourcesScreen

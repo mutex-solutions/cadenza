@@ -57,6 +57,7 @@ type App struct {
 	// args are the command's arguments: an error that starts with one keeps
 	// it as it was typed.
 	args []string
+	keys keySwitch
 }
 
 // NewApp returns an App wired to the real process environment.
@@ -135,6 +136,7 @@ func (a *App) deprecated(old, now string) {
 func (a *App) Run(args []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	a.keys.on = false // an earlier run's yes was for that command only
 	if len(args) == 0 {
 		a.usage()
 		return 0
@@ -145,6 +147,9 @@ func (a *App) Run(args []string) int {
 	if args = globalsLast(args); len(args) == 0 {
 		a.usage()
 		return 0
+	}
+	if code, done := a.keyCommand(ctx, args); done {
+		return code
 	}
 	// Help never dispatches a command, so no command or guide refresh runs.
 	if code, done := a.helpCommand(args); done {

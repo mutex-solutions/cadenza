@@ -95,6 +95,15 @@ const ReasonOwnerOnly = "owner_only"
 // words an artifact holds.
 const ReasonNeedsUpdate = "needs_update"
 
+// Reasons about letting an agent's program use a key.
+const (
+	ReasonNotPaired    = "not_paired"    // no helper on this computer that the owner allowed
+	ReasonPaired       = "paired"        // the computer has another helper already
+	ReasonBlocked      = "blocked"       // the owner blocked requests from this computer
+	ReasonBadSignature = "bad_signature" // not signed by the helper it names
+	ReasonClosed       = "closed"        // the request is over
+)
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -59,7 +58,7 @@ func TestReferenceJSONHasEveryToolAndArgument(t *testing.T) {
 
 func TestReferenceJSONHasTheRest(t *testing.T) {
 	r := parsedReference(t)
-	if len(r.Endpoints) != len(spec.Endpoints) || len(r.Env.Server) != len(app.EnvVars) || len(r.Env.CLI) != len(spec.CLIEnv) ||
+	if len(r.Endpoints) != len(spec.Endpoints) || len(r.Env.Server) != len(shownServerVars()) || len(r.Env.CLI) != len(shownCLIVars()) ||
 		len(r.ErrorKinds) != len(kernel.Kinds) || len(r.Env.Installer) == 0 {
 		t.Error("endpoints, variables or error kinds are missing")
 	}

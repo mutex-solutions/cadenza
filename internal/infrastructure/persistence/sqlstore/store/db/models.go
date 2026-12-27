@@ -228,6 +228,7 @@ type Device struct {
 	DisabledAt  sql.NullInt64
 	SigninRef   string
 	BadgeOthers int64
+	Keys        bool
 }
 
 type DeviceRequest struct {
@@ -371,6 +372,45 @@ type InviteLink struct {
 type InviteStop struct {
 	Email     string
 	CreatedAt int64
+}
+
+type KeyHelper struct {
+	OwnerID    string
+	MachineID  string
+	HelperID   string
+	VerifyKey  string
+	Statement  string
+	Signature  string
+	State      string
+	Round      int64
+	Warned     string
+	ApprovedBy string
+	Unanswered int64
+	RetryAt    int64
+	CreatedAt  int64
+	ChangedAt  int64
+}
+
+type KeyRequest struct {
+	ID                string
+	OwnerID           string
+	MachineID         string
+	SessionID         string
+	HelperID          string
+	VerifyKey         string
+	Request           string
+	Signature         string
+	AskedAt           int64
+	DeadlineAt        int64
+	State             string
+	Result            string
+	Warned            string
+	AnsweredBy        string
+	Uses              int64
+	Status            int64
+	LastReportMissing bool
+	Sealed            sql.NullString
+	ClosedAt          sql.NullInt64
 }
 
 type Machine struct {

@@ -222,4 +222,37 @@ describe("another sign-in while a request is on its way", () => {
     await slow;
     expect(sent).toEqual(["Bearer fresh2", "Bearer fresh2"]);
   });
+
+  it("chooses what goes in last once the token was refreshed, and sends the request once", async () => {
+    let refreshed!: () => void;
+    const token = new Promise<void>((done) => (refreshed = done));
+    let asked!: () => void;
+    const asking = new Promise<void>((done) => (asked = done));
+    const bodies: unknown[] = [];
+    let current: SourceToken = { kind: "app", access: "acc1", refresh: "ref1", expiresAt: 1_000_030 };
+    const auth = sourceAuth({
+      origin: "https://a.example.com",
+      get: () => current,
+      save: async (t) => void (current = t),
+      now: () => 1_000_000,
+      fetch: async (input, init) => {
+        if (String(input).endsWith("/api/v1/auth/app/token")) {
+          asked();
+          await token;
+          return json({ access_token: "acc2", refresh_token: "ref2", expires: 1_900_000 });
+        }
+        bodies.push(JSON.parse(String(init?.body)));
+        return json({ device_id: "d" });
+      },
+    });
+    const client = createClient({ baseUrl: "https://a.example.com", token: auth.token, session: auth.session });
+    let keys = true;
+    const body = { provider: "fcm", token: "t", name: "Phone" };
+    const sending = client.call("device-register", { body, last: () => (keys ? { keys: true } : {}) });
+    await asking;
+    keys = false;
+    refreshed();
+    await sending;
+    expect(bodies).toEqual([body]);
+  });
 });

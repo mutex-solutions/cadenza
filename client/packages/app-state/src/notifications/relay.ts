@@ -79,7 +79,9 @@ export function relayNotification(data: unknown): { title: string; body: string;
   const d = (data ?? {}) as { kind?: unknown; id?: unknown; badge?: unknown; title?: unknown; body?: unknown };
   const kind = typeof d.kind === "string" ? d.kind : "";
   const id = typeof d.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(d.id) ? d.id : "";
-  const url = kind === "device" ? "/settings" : kind === "shared" && !sharedOriginal(id) ? "/shared" : id ? `/a/${id}` : "/";
+  // A request for a key is no artifact, whatever its id looks like.
+  const url =
+    kind === "key" ? "/" : kind === "device" ? "/settings" : kind === "shared" && !sharedOriginal(id) ? "/shared" : id ? `/a/${id}` : "/";
   // FCM data values are strings, APNs sends a number.
   const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
   const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;

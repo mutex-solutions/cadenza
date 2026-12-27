@@ -44,6 +44,14 @@ describe("relay push display", () => {
     stop();
   });
 
+  it("does not announce a key request without a source offering keys", () => {
+    const stop = onRelayPush();
+    received?.({ request: { content: { data: { kind: "key", id: "kr_1", badge: "1", server: "srv" } } } });
+    stop();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+    expect(Notifications.setBadgeCountAsync).not.toHaveBeenCalled();
+  });
+
   it("leaves a push that already carries the fixed title to the system", () => {
     const stop = onRelayPush();
     received?.({
