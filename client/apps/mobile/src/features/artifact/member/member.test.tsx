@@ -286,6 +286,21 @@ describe("somebody else's artifact", () => {
     }
   });
 
+  it("shows a comment that was being written to copy when an editor comes back as a viewer", async () => {
+    unsent.keep("src1", "p1.comment", { text: "Ask Vera first" });
+    try {
+      await show({ role: "view" });
+      expect(screen.getByText("Your comment")).toBeTruthy();
+      expect(screen.getByText(/Ask Vera first/)).toBeTruthy();
+      await fireEvent.press(screen.getByText("Discard"));
+      expect(screen.queryByTestId("unsent-card")).toBeNull();
+      expect(unsent.read("src1", "p1.comment").text).toBeUndefined();
+    } finally {
+      await screen.unmount();
+      unsent.keep("src1", "p1.comment", {});
+    }
+  });
+
   it("leaves Close room beside the reader heading", async () => {
     textAt(2);
     await show({ role: "view" });

@@ -17,6 +17,7 @@ import { useFeature } from "../../../app/useFeature.ts";
 import { EditorWindow } from "../drawing/EditorWindow.tsx";
 import { pastedText } from "./pastedText.ts";
 import { NoteInsert } from "./NoteInsert.tsx";
+import { isWriting } from "./noteSending.ts";
 import { useNote } from "./useNote.ts";
 
 const STATUS = {
@@ -93,7 +94,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   // Nothing was written yet, so nothing is saved.
   const blank = view?.status === "saved" && !artifactId && !view.draftId;
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
-  const waiting = owner && view?.error instanceof ApiError && view.error.reason === "writing";
+  const waiting = owner && isWriting(view?.error);
   const refused = !waiting && !!view?.error && !(view.error instanceof ApiError && view.error.offline);
   const tools = ready && !waits && !versions && !blocked;
 
@@ -245,7 +246,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
           </p>
         )}
         <ErrorText error={refused ? view.error : null} />
-        {closed?.viewOnly && <p className="cz-hint">{S.member.wordsToCopy}</p>}
+        {closed?.viewOnly && view?.needsSave && <p className="cz-hint">{S.member.wordsToCopy}</p>}
         {view?.needsSave && (
           <RefusedActions
             text={() => editor?.text() ?? ""}

@@ -10,16 +10,19 @@ import {
   type DraftText,
   type NoteHoldState,
 } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 
 /** What is kept in the browser for one editor. */
 export interface KeptNote {
   text: DraftText;
   state: NoteHoldState;
-  /** The note takes nothing from you any more: the text waits for you to copy it, or to be let in again. */
+  /** The server refused it, so the note takes nothing from you any more: the text waits for you to copy it, or to press Save. */
   closed?: boolean;
 }
+
+/** Refused only because the owner writes in the note now. */
+export const isWriting = (e: unknown): boolean => e instanceof ApiError && e.reason === "writing";
 
 /** Web Locks, which let one tab hold an editor's place. A page over plain HTTP has none. */
 export const tabLocks = () => (typeof navigator === "undefined" ? undefined : (navigator.locks as LockManager | undefined));
@@ -52,16 +55,15 @@ export async function send(client: Client, scope: string, editor: string): Promi
   if (!now || now.entry.kept.closed) return;
   const { text, state } = now.entry.kept;
   const hold = NoteHold.from(own, state);
-  // If storage fills while the server decides, a refusal must already be safe on disk.
-  const stored = state.member ? keepUnsentNote(editor, { ...now.entry, kept: { ...now.entry.kept, closed: true } }) : now.stored;
-  if (!stored) throw new Error("No room in this browser to save the note.");
   try {
     await hold.save(text);
   } catch (e) {
-    if (state.member && !(e instanceof NoteClosed) && unsentNote(scope, editor)?.stored === stored) keepUnsentNote(editor, now.entry);
+    // Only a refusal closes a text. That a save was on its way says nothing: it may have arrived, or wait for the owner.
+    if (state.member && e instanceof NoteClosed && unsentNote(scope, editor)?.stored === now.stored)
+      keepUnsentNote(editor, { ...now.entry, kept: { ...now.entry.kept, closed: true } });
     throw e;
   }
-  dropUnsentNote(scope, editor, stored);
+  dropUnsentNote(scope, editor, now.stored);
   await hold.keep();
 }
 

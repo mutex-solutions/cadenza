@@ -81,7 +81,7 @@ export function useClosedNotes(scope: string): ClosedNote[] {
  * sign-in the text belongs to.
  */
 export function keepUnsentNote(editor: string, entry: UnsentNote, mark = markOf(entry.scope)): string | undefined {
-  // Reserve the flag while there is room for the words. Marking a shared save closed must never need more space.
+  // Reserve the flag while there is room for the words: a refusal must be stored also when the browser is full by then.
   const keptNote = entry.kept as Partial<MaybeClosed>;
   const stored = JSON.stringify(keptNote.state?.member ? { ...entry, kept: { closed: false, ...keptNote } } : entry);
   const kept = words.keep(entry.scope, "note", editor, stored, signInAt(mark));

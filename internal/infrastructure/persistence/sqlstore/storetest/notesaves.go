@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ func noteSaveTests() map[string]func(*testing.T, Store) {
 		"NoteSaveOrRemove":        testNoteSaveOrRemove,
 		"NoteSavesAtOnce":         testNoteSavesAtOnce,
 		"NoteSaveAndDraft":        testNoteSaveAndDraft,
+		"NoteSaveAfterOwner":      testNoteSaveAfterOwner,
 		"NoteSavesLimited":        testNoteSavesLimited,
 		"NoteSavesBothWays":       testNoteSavesBothWays,
 		"MemberAgentWriteOrClose": testMemberAgentWriteOrClose,
@@ -179,6 +181,58 @@ func testNoteSaveAndDraft(t *testing.T, s Store) {
 		}
 		if got != want {
 			t.Errorf("pair %d: theirs %v, the owner's %v: %s", p, theirs[p], owners[p], got)
+		}
+	}
+}
+
+// While the owner writes, a person's save waits. A minute after they stopped,
+// their text is kept as a version at once: nobody is told that they write now,
+// and the save meets that version as any other.
+func testNoteSaveAfterOwner(t *testing.T, s Store) {
+	withAccounts(t, s)
+	clock := kernel.NewFakeClock(t0)
+	lib := libraryAt(s.Library(), clock)
+	for name, change := range map[string]func(library.Reach) error{
+		"save": func(x library.Reach) error {
+			_, err := lib.SaveNote(ctx, x, library.NoteSave{BaseVersion: 2, Body: "theirs"})
+			return err
+		},
+		"put back": func(x library.Reach) error {
+			_, err := lib.PutBackAs(ctx, x, library.PutBackInput{Version: 1, BaseVersion: 2})
+			return err
+		},
+	} {
+		id := note(t, s, "Trip "+name)
+		x := editor(t, s, owner, id, guest)
+		_, err := lib.SaveNote(ctx, x, library.NoteSave{BaseVersion: 1, Body: "second"})
+		must(t, err)
+		in := library.DraftInput{ArtifactID: id, BaseVersion: 2, Title: "Trip", Body: "the owner's", Live: true, Revision: new(int64)}
+		d, err := lib.SaveDraft(ctx, owner, in)
+		must(t, err)
+		texts := func() (out []string) {
+			t.Helper()
+			posts, err := s.Library().ListPosts(ctx, owner, id)
+			must(t, err)
+			for i := range posts {
+				out = append(out, posts[i].Summary)
+			}
+			return out
+		}
+		clock.Advance(59 * time.Second)
+		if err := change(x); !kernel.HasReason(err, kernel.ReasonWriting) || len(texts()) != 2 {
+			t.Errorf("%s while the owner writes: %v, %q", name, err, texts())
+		}
+		clock.Advance(time.Second)
+		if err := change(x); !kernel.Is(err, kernel.KindConflict) || kernel.HasReason(err, kernel.ReasonWriting) || !slices.Equal(texts(), []string{"text", "second", "the owner's"}) {
+			t.Errorf("%s a minute after the owner stopped: %v, %q", name, err, texts())
+		}
+		out, err := lib.SaveNote(ctx, x, library.NoteSave{BaseVersion: 3, Body: "the owner's and theirs"})
+		if err != nil || out.Version != 4 {
+			t.Errorf("made from the owner's version it is taken: %+v %v", out, err)
+		}
+		now, err := lib.Draft(ctx, owner, d.ID)
+		if err != nil || now.Dirty || now.Body != "the owner's and theirs" {
+			t.Errorf("the owner goes on from it: %+v %v", now, err)
 		}
 	}
 }
