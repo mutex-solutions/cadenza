@@ -58,6 +58,7 @@ if [ "\$1" = serve ]; then
 fi
 [ "\$1" != health ] || [ "\$CADENZA_ADDR" != :11111 ] || exit 0
 [ "\$1" != health ] || [ ! -e "$t/no-session" ] || grep -q serve "/proc/\$(tail -1 "$t/served" 2>/dev/null || echo none)/cmdline" 2>/dev/null || exit 1
+[ "\$*" != "version --schema" ] || [ ! -e "$t/schema-$1" ] || { cat "$t/schema-$1"; exit 0; }
 [ "\$1" != health ] || [ ! -e "$t/slow" ] || sleep 5
 [ "\$1" != health ] || [ ! -e "$t/no-answer" ] || exit 1
 echo cadenza-server $1
@@ -305,7 +306,7 @@ run --uninstall || fail "uninstall"
 [ ! -e "$t/bin/cadenza-server" ] || fail "binary not removed"
 [ ! -e "$unit" ] || fail "unit not removed"
 [ -f "$envf" ] || fail "uninstall deleted the settings"
-run --uninstall --purge || fail "purge"
+run --uninstall --purge --yes || fail "purge"
 [ ! -e "$envf" ] || fail "purge kept the settings"
 [ ! -e "$home/.local/share/cadenza-server" ] || fail "purge kept the data"
 run --uninstall || fail "uninstall with nothing installed"
@@ -493,7 +494,7 @@ third=$(noted)
 # --uninstall ends it. Other files beside the settings stay, whatever their names.
 echo mine >"$state/server.pid"
 echo mine >"$state/server.log"
-run --uninstall --purge || { cat "$t/out"; fail "uninstall without a user session"; }
+run --uninstall --purge --yes || { cat "$t/out"; fail "uninstall without a user session"; }
 if runs "$third"; then fail "the server still runs after --uninstall"; fi
 if [ "$(cat "$state/server.pid" "$state/server.log" 2>/dev/null | grep -c mine)" != 2 ]; then fail "--purge removed files that are not the server's"; fi
 [ "$(ls -A "$state")" = "$(printf 'server.log\nserver.pid')" ] || fail "--purge left $(ls -A "$state")"
@@ -503,7 +504,7 @@ mkdir -p "$bg"
 echo mine >"$bg/log"
 if run --yes --service; then fail "a folder that is not the server's must stop the install"; fi
 has "$t/out" "$bg is there already and is not this script's"
-run --uninstall --purge || { cat "$t/out"; fail "uninstall beside a folder that is not the server's"; }
+run --uninstall --purge --yes || { cat "$t/out"; fail "uninstall beside a folder that is not the server's"; }
 [ "$(cat "$bg/log")" = mine ] || fail "somebody else's log was changed"
 rm -r "$state"
 # Another program at the server's port is not taken for the server.
@@ -513,7 +514,7 @@ if run --yes --service --cli --port 11111; then fail "another program at the por
 has "$t/out" "something else answers at this server's address already"
 [ ! -s "$t/served" ] || fail "a server was started at a port that is in use"
 lacks "$t/cadenza.log" "login"
-run --uninstall --purge || { cat "$t/out"; fail "uninstall of a server that never started"; }
+run --uninstall --purge --yes || { cat "$t/out"; fail "uninstall of a server that never started"; }
 # A server that stops at once is an error that names the log.
 touch "$t/serve-fails"
 if run --yes --service; then fail "a background server that stops must fail the install"; fi
@@ -553,7 +554,7 @@ cp "$envf" "$t/before"
 if run --port 9001; then fail "a relative data folder with no service must stop the update"; fi
 has "$t/out" "run this again with --data-dir and the full path"
 cmp -s "$envf" "$t/before" || fail "a stopped update changed the settings"
-if run --uninstall --purge; then fail "--purge of a relative folder with no service must fail"; fi
+if run --uninstall --purge --yes; then fail "--purge of a relative folder with no service must fail"; fi
 [ -x "$t/bin/cadenza-server" ] || fail "a refused --purge removed the server"
 [ -d "$t/here/data" ] || fail "--purge deleted a folder of the same name"
 run --yes --service --no-cli --data-dir "$home/data" || { cat "$t/out"; fail "service with a data folder"; }
@@ -563,7 +564,7 @@ has "$envf" "CADENZA_DATA_DIR='$home/data'"
 has "$t/out" "Your data folder is $home/data"
 [ "$(stat -c %a "$envf")" = 600 ] || fail "env file is not private after the data folder"
 relative
-run --uninstall --purge || { cat "$t/out"; fail "--purge of a relative folder"; }
+run --uninstall --purge --yes || { cat "$t/out"; fail "--purge of a relative folder"; }
 [ ! -e "$home/data" ] || fail "--purge kept the service's data"
 [ -d "$t/here/data" ] || fail "--purge deleted the folder of the same name"
 cd "$root"
@@ -624,11 +625,106 @@ in_work() {
 in_work --yes --no-service --no-cli --data-dir ./ || { cat "$t/out"; fail "install in a work folder"; }
 [ -f "$t/work/env" ] || fail "the settings are not in the work folder"
 mkdir -p "$t/work/blobs/sha256" "$t/work/.cadenza-backup-1"
+mkdir -p "$t/work/blobs/tmp" "$t/work/blobs/damaged-before-restore/ab" "$t/work/.cadenza-restore-22"
+for kept in cadenza.db.before-restore cadenza.db.before-restore.1 cadenza.db.before-restore.12; do
+  touch "$t/work/$kept" "$t/work/$kept-wal" "$t/work/$kept-shm"
+done
+touch "$t/work/secret.key" "$t/work/cadenza.db.restoring" "$t/work/console.key.tmp" "$t/work/setup-token"
+# Names close to the server's, and a backup, are not the server's.
+for mine in backup.tar.gz cadenza.db.before-restore.1.gz my-secret.key .cadenza-backup-notes; do echo mine >"$t/work/$mine"; done
+echo mine >"$t/work/blobs/readme"
 touch "$t/work/cadenza.db" "$t/work/cadenza.db-wal" "$t/work/cadenza.db.lock" "$t/work/server.json" "$t/work/console.key" "$t/work/env.bak"
-in_work --uninstall --purge || { cat "$t/out"; fail "--purge in a work folder"; }
-[ "$(cd "$t/work" 2>/dev/null && find . -type f | sort | tr '\n' ' ')" = "./notes.txt ./src/main.go " ] \
+in_work --uninstall --purge --yes || { cat "$t/out"; fail "--purge in a work folder"; }
+[ "$(cd "$t/work" 2>/dev/null && find . -type f | sort | tr '\n' ' ')" = "./.cadenza-backup-notes ./backup.tar.gz ./blobs/readme ./cadenza.db.before-restore.1.gz ./my-secret.key ./notes.txt ./src/main.go " ] \
   || fail "--purge in a work folder left: $(find "$t/work" 2>&1)"
-has "$t/out" "Kept the folder $t/work"
+has "$t/out" "Kept the folder $t/work. In it is what is not the server's: .cadenza-backup-notes, backup.tar.gz, blobs, cadenza.db.before-restore.1.gz, my-secret.key, notes.txt, src"
+# Before it starts it says what goes, the key too, and what stays.
+has "$t/out" "This deletes for good:"
+has "$t/out" "- the server's data in $t/work: "
+has "$t/out" "cadenza.db.before-restore,"
+has "$t/out" "The server key goes too ($t/work/secret.key). Without it no backup of this server can be restored"
+has "$t/out" "Backups and other files you keep elsewhere stay."
+said=$(grep -n 'This deletes for good' "$t/out" | cut -d: -f1)
+gone=$(grep -n "Removed $t/bin/cadenza-server" "$t/out" | cut -d: -f1)
+[ "${said:-99}" -lt "${gone:-0}" ] || fail "--purge says what goes only after it started"
+
+# 23a. On a terminal --purge asks first, and only a yes deletes. --yes and a
+# script without a terminal go on. What the settings keep elsewhere is named.
+fresh_purge() {
+  rm -rf "${home:?}" "${t:?}/bin"
+  mkdir -p "$home"
+  run --yes --no-service "$@" || { cat "$t/out"; fail "install before --purge"; }
+  touch "$home/.local/share/cadenza-server/cadenza.db"
+}
+answer() { # what is typed
+  printf '%s\n' "$1" | env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/bin" \
+    script -qec "sh '$t/install-server.sh' --uninstall --purge" /dev/null >"$t/out" 2>&1 || true
+}
+for no in "" n; do
+  fresh_purge
+  answer "$no"
+  has "$t/out" "Uninstall and delete this? [y/N]"
+  has "$t/out" "Nothing was changed."
+  { [ -x "$t/bin/cadenza-server" ] && [ -f "$envf" ] && [ -f "$home/.local/share/cadenza-server/cadenza.db" ]; } || fail "the answer '$no' deleted something"
+done
+answer y
+[ ! -e "$envf" ] || fail "the answer y kept the settings"
+[ ! -e "$home/.local/share/cadenza-server" ] || fail "the answer y kept the data"
+S3_KEYS=1 fresh_purge --db postgres --postgres-url 'postgres://u:pw-42@db:5432/c' --storage s3 --s3-bucket pictures
+setsid -w env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/bin" sh "$t/install-server.sh" --uninstall --purge </dev/null >"$t/out" 2>&1 \
+  || { cat "$t/out"; fail "--purge without a terminal"; }
+[ ! -e "$envf" ] || fail "--purge without a terminal kept the settings"
+has "$t/out" "The Postgres database stays."
+has "$t/out" "The files in the bucket pictures stay."
+lacks "$t/out" "pw-42"
+# The home folder is never the server's own: its files stay, and it says so.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home"
+run --yes --no-service --data-dir "$home" || fail "install with the data in the home folder"
+touch "$home/cadenza.db"
+run --uninstall --purge --yes || { cat "$t/out"; fail "--purge with the data in the home folder"; }
+has "$t/out" "The server's files in $home stay"
+[ -e "$home/cadenza.db" ] || fail "--purge deleted from the home folder"
+
+# 23b. The installer names the file of the server key and why to keep it.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home"
+key="$home/.local/share/cadenza-server/secret.key"
+run --yes --no-service || { cat "$t/out"; fail "install before the first start"; }
+has "$t/out" "The server key: $key (the first start makes it)"
+has "$t/out" "Without it no backup of this server can be restored"
+touch "$key"
+run --yes --service || { cat "$t/out"; fail "install with a key"; }
+has "$t/out" "The server key: $key"
+lacks "$t/out" "the first start makes it"
+echo "CADENZA_SECRET_KEY='key-42'" >>"$envf"
+run || { cat "$t/out"; fail "update with a key in the settings"; }
+has "$t/out" "The server key: CADENZA_SECRET_KEY in $envf"
+lacks "$t/out" "key-42"
+# A server that has data and no key gets none, so nothing is said of one.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home/.local/share/cadenza-server"
+touch "$home/.local/share/cadenza-server/cadenza.db"
+run --yes --no-service || { cat "$t/out"; fail "install over data without a key"; }
+lacks "$t/out" "The server key"
+
+# 23c. An update says that the database changes only when it does. Releases
+# that don't tell may change it.
+for schemas in "76 76 makes no database changes since v0.2.11" "76 77 updates the database when it starts" "- 77 -"; do
+  read -r before after says <<EOF
+$schemas
+EOF
+  rm -rf "${home:?}" "${t:?}/bin" "$t/schema-0.2.11"
+  mkdir -p "$home"
+  VER=0.2.11 run --yes --no-service --no-cli || { cat "$t/out"; fail "install 0.2.11 before schema $after"; }
+  [ "$before" = - ] || echo "sqlite $before postgres $before" >"$t/schema-0.2.11"
+  echo "sqlite $after postgres $after" >"$t/schema-9.9.9"
+  run --no-service || { cat "$t/out"; fail "update to schema $after"; }
+  lacks "$t/out" "The new version updates the database when it starts"
+  has "$t/out" "A new version may update the database when it starts"
+  if [ "$says" = - ]; then lacks "$t/out" "v9.9.9 updates the database"; lacks "$t/out" "makes no database changes"; else has "$t/out" "v9.9.9 $says"; fi
+done
+rm -f "$t/schema-0.2.11" "$t/schema-9.9.9"
 
 # 24. "Started" is said only of a server that answers. One whose service is
 # down is an error that names the log; the CLI is installed, not paired. One
@@ -718,6 +814,13 @@ for MAC in "" 1; do
   has "$t/out" "$log"
   has "$t/out" "$again"
   rm "$t/restart-fails"
+
+  # --purge takes the log launchd kept for the server on a Mac.
+  fresh
+  run --yes --service --no-cli --port 8123 || { cat "$t/out"; fail "install before --purge$on"; }
+  [ -z "$MAC" ] || echo said >"$log"
+  run --uninstall --purge --yes || { cat "$t/out"; fail "--purge$on"; }
+  [ -z "$MAC" ] || [ ! -e "$log" ] || fail "--purge kept the server's log$on"
 done
 MAC=""
 
@@ -789,7 +892,7 @@ has "$envf" "DO_NOT_TRACK='1'"
 # --purge takes the note that it was said, too.
 rm -rf "$home/.config" "${t:?}/bin"
 run --yes --no-service || { cat "$t/out"; fail "install before --purge"; }
-run --uninstall --purge || { cat "$t/out"; fail "--purge after the update check"; }
+run --uninstall --purge --yes || { cat "$t/out"; fail "--purge after the update check"; }
 [ ! -d "$home/.config/cadenza-server" ] || fail "--purge left $(ls -A "$home/.config/cadenza-server")"
 
 if [ "$fails" -gt 0 ]; then

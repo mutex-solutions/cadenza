@@ -30,8 +30,9 @@
 #                            service runs to pair it with, it prints the two commands to run later.
 #   --yes                    take the defaults, ask nothing
 #   --uninstall              stop and remove the service and the binary; keeps settings and data
-#   --purge                  with --uninstall, also delete the settings and the server's data; other files in
-#                            those folders stay
+#   --purge                  with --uninstall, also delete the settings and the server's data, with its key and the
+#                            databases earlier restores kept. It says what goes and, on a terminal without --yes,
+#                            asks first. Other files in those folders stay, and it names them
 #
 # Env overrides:
 #   CADENZA_VERSION=v0.2.0             install a specific tag (default: latest)
@@ -106,7 +107,7 @@ main() {
     keep=1
     [ ! -e "$install_dir/$BINARY" ] || upgrading=1
   fi
-  [ "$upgrading" = 1 ] && info "Updating cadenza-server. The new version updates the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
+  [ "$upgrading" = 1 ] && info "Updating cadenza-server. A new version may update the database when it starts; back it up first if you have not: cadenza-server backup <file> (https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)"
   # Settings are asked for and checked first, so a wrong one installs nothing.
   if [ "$set_data" = 1 ]; then
     data_dir=${data_dir-${CADENZA_DATA_DIR:-}}
@@ -162,6 +163,7 @@ main() {
     print_address 0 || true
     [ "$cli_mode" != 1 ] || pair_later "the server is not running."
   fi
+  say_key
   printf '\n  Show the addresses, setup token and QR code again any time:\n    set -a; . "%s"; set +a; %s address\n' "$env_file" "$install_dir/$BINARY"
   printf '\n  Next:\n'
   if [ "$cli_paired" = 1 ]; then
@@ -241,6 +243,13 @@ detect_platform() {
   esac
 }
 
+# confirm asks a question that only a yes answers. With --yes, or without a
+# terminal to ask on, the options were the answer.
+confirm() {
+  if [ "$yes" = 1 ] || ! (: </dev/tty) 2>/dev/null; then return 0; fi
+  case "$(ask "$1 [y/N]" n)" in [Yy]*) return 0 ;; *) return 1 ;; esac
+}
+
 # pick_install_dir prefers the folder of a cadenza-server already on the PATH,
 # so a rerun updates it in place.
 pick_install_dir() {
@@ -303,6 +312,8 @@ refuse_homebrew() {
 install_binary() {
   bin=$1
   old=$(installed_version "$install_dir/$bin")
+  old_schema=""
+  [ -z "$old" ] || [ "$bin" != "$BINARY" ] || old_schema=$(schema_of "$install_dir/$bin")
   [ -n "$version" ] || version="${CADENZA_VERSION:-}"
   if [ -z "$version" ]; then
     info "Finding the latest release…"
@@ -340,8 +351,25 @@ install_binary() {
     info "$bin $new was already installed; reinstalled $install_dir/$bin"
   elif [ -n "$old" ]; then
     info "Updated $bin v${old#v} → $new"
+    [ "$bin" != "$BINARY" ] || say_schema
   else
     info "Installed $install_dir/$bin"
+  fi
+}
+
+# schema_of prints the database schemas the server at $1 has, as in "sqlite 76
+# postgres 76". Releases before v0.3.16 don't tell, and give nothing.
+schema_of() { "$1" version --schema 2>/dev/null | grep -Ex 'sqlite [0-9]+ postgres [0-9]+' || true; }
+
+# say_schema says whether the server just installed changes the database of
+# the one before it, when both tell.
+say_schema() {
+  new_schema=$(schema_of "$install_dir/$BINARY")
+  if [ -z "$old_schema" ] || [ -z "$new_schema" ]; then return 0; fi
+  if [ "$old_schema" = "$new_schema" ]; then
+    info "$new makes no database changes since v${old#v}."
+  else
+    info "$new updates the database when it starts."
   fi
 }
 
@@ -501,6 +529,31 @@ write_env() {
   umask "$old_umask"
   mv "$env_file.tmp" "$env_file"
   info "Wrote $env_file."
+}
+
+# key_place prints where the server key is, or nothing for a server without
+# one: the setting that holds it, or its file.
+key_place() {
+  if [ -n "$(saved CADENZA_SECRET_KEY)" ]; then printf 'CADENZA_SECRET_KEY in %s' "$env_file"; return 0; fi
+  key_file=$(saved CADENZA_SECRET_KEY_FILE)
+  [ -n "$key_file" ] || key_file=$(saved CADENZA_DATA_DIR) key_file="${key_file%/}/secret.key"
+  [ ! -f "$key_file" ] || printf '%s' "$key_file"
+}
+
+# say_key says where the server key is and why to keep a copy. The first
+# start of a new server on SQLite makes it.
+say_key() {
+  place=$(key_place)
+  key_data=$(saved CADENZA_DATA_DIR)
+  why="Without it no backup of this server can be restored, and a backup does not hold it: keep a copy in a private place, apart from your backups."
+  if [ -n "$place" ]; then
+    printf '\n  The server key: %s\n' "$place"
+    info "$why"
+  elif [ "$(saved CADENZA_AUTO_SECRET_KEY)" = 1 ] && [ -z "$(saved CADENZA_DATABASE)$(saved CADENZA_SECRET_KEY_FILE)" ] \
+    && [ ! -e "$key_data/cadenza.db" ]; then
+    printf '\n  The server key: %s (the first start makes it)\n' "$key_data/secret.key"
+    info "$why"
+  fi
 }
 
 # keep_update_check saves what this shell says about the update check: the
@@ -950,20 +1003,76 @@ print_address() {
   (set -a; . "$env_file"; set +a; "$install_dir/$BINARY" address --wait "$1")
 }
 
-# delete_data deletes what the server and its backup commands write to the
-# data folder, and nothing else: it may be a folder with other work in it.
-delete_data() {
-  for name in cadenza.db cadenza.db-wal cadenza.db-shm cadenza.db-journal cadenza.db.lock \
-    server.json console.key setup-token; do
-    rm -f "$dir/$name"
-  done
-  rm -rf "$dir/blobs" "$dir"/.cadenza-backup-* "$dir"/.cadenza-restore-*
+# server_files is the one list of what the server and its commands write to
+# the data folder, as extended regular expressions for whole names. --purge
+# deletes these and nothing else: it may be a folder with other work in it.
+# cmd/cadenza-server/purge_test.go compares it with what the server writes.
+server_files() {
+  cat <<'LIST'
+cadenza\.db(\.before-restore(\.[0-9]+)?)?(-wal|-shm|-journal|\.lock)?
+cadenza\.db\.restoring
+server\.json
+setup-token
+console\.key(\.tmp)?
+secret\.key
+\.cadenza-(backup|restore)-[0-9]+
+blobs/(sha256|tmp|damaged-before-restore)
+LIST
 }
 
-# remove_empty removes the folder $1, or says why it stays.
+# data_here prints which of server_files are in the data folder now.
+data_here() {
+  [ -d "$dir" ] || return 0
+  {
+    ls -A "$dir"
+    # shellcheck disable=SC2012 # whole names against a fixed list
+    [ ! -d "$dir/blobs" ] || ls -A "$dir/blobs/" | sed 's|^|blobs/|'
+  } | grep -Ex "$(server_files)" || true
+}
+
+# delete_data deletes them. A link to a folder elsewhere stays, for the
+# person who made it.
+delete_data() {
+  data_here | while IFS= read -r name; do
+    if [ ! -L "$dir/$name" ] || [ ! -d "$dir/$name" ]; then rm -rf "${dir:?}/$name"; fi
+  done
+  rmdir "$dir/blobs" 2>/dev/null || true
+}
+
+# listed prints the lines it reads as one, with commas, and only the first ten.
+listed() { awk 'NR <= 10 { out = out (NR > 1 ? ", " : "") $0 } END { if (NR > 10) out = out " and " NR - 10 " more"; print out }'; }
+
+# remove_empty removes the folder $1, or names what keeps it.
 remove_empty() {
   [ -d "$1" ] || return 0
-  rmdir "$1" 2>/dev/null || info "Kept the folder $1: it holds files that are not the server's."
+  # shellcheck disable=SC2012 # the names are only shown
+  rmdir "$1" 2>/dev/null || info "Kept the folder ${1%/}. In it is what is not the server's: $(ls -A "$1" | listed)"
+}
+
+# say_purge says what --purge is about to delete and what stays.
+say_purge() {
+  info "This deletes for good:"
+  info "- the settings in $config_dir"
+  here=$(data_here)
+  if [ -z "$dir" ]; then
+    info "The server's files in $(saved CADENZA_DATA_DIR) stay: that folder is not the server's own, so delete them yourself."
+  elif [ -n "$here" ]; then
+    info "- the server's data in $dir: $(printf '%s\n' "$here" | listed)"
+  fi
+  place=$(key_place)
+  case "$place" in
+    "CADENZA_SECRET_KEY in "*|"${dir:-//}/secret.key")
+      info "The server key goes too ($place). Without it no backup of this server can be restored: copy it first if you keep one." ;;
+  esac
+  info "Backups and other files you keep elsewhere stay."
+  database=$(saved CADENZA_DATABASE)
+  case "$database" in
+    ""|"sqlite:$dir/cadenza.db") ;;
+    sqlite:*) info "The database ${database#sqlite:} stays." ;;
+    *) info "The Postgres database stays." ;;
+  esac
+  bucket=$(saved CADENZA_S3_BUCKET)
+  [ -z "$bucket" ] || info "The files in the bucket $bucket stay."
 }
 
 do_uninstall() {
@@ -973,6 +1082,13 @@ do_uninstall() {
   if [ -f "$env_file" ] && ! dir=$(service_data_dir); then
     [ "$purge" = 0 ] || err "the data folder in $env_file is relative ($(saved CADENZA_DATA_DIR)), so --purge can't tell which one to delete; write its full path there, or uninstall without --purge"
     dir=$(saved CADENZA_DATA_DIR)
+  fi
+  if [ "$purge" = 1 ] && [ -f "$env_file" ]; then
+    # These are never the server's own folder, whatever the settings say.
+    dir=${dir%/}
+    case "$dir" in "${HOME%/}") dir="" ;; esac
+    say_purge
+    confirm "Uninstall and delete this?" || { info "Nothing was changed."; return 0; }
   fi
   if [ "$os" = darwin ]; then
     plist=$(launchd_plist)
@@ -1005,10 +1121,8 @@ do_uninstall() {
   if [ ! -f "$env_file" ]; then
     [ "$found" = 1 ] || info "Nothing to uninstall: no cadenza-server in $install_dir and no settings in $config_dir."
   elif [ "$purge" = 1 ]; then
-    case "$dir" in
-      ""|/|"$HOME"|"$HOME/") dir="" ;;
-      *) delete_data; info "Deleted the server's data in $dir" ;;
-    esac
+    if [ -n "$dir" ]; then delete_data; info "Deleted the server's data in $dir"; fi
+    [ "$os" != darwin ] || rm -f "$HOME/Library/Logs/cadenza-server.log"
     rm -f "$env_file" "$env_file.bak" "$env_file.tmp" "$config_dir/.update-check-told"
     if has_background; then
       rm -f "$background/log" "$background/process" "$background/server.sh.new" "$background/server.sh"
@@ -1016,9 +1130,12 @@ do_uninstall() {
     fi
     info "Deleted the settings in $config_dir"
     [ -z "$dir" ] || remove_empty "$dir"
-    [ "$dir" = "$config_dir" ] || remove_empty "$config_dir"
+    [ "$dir" = "${config_dir%/}" ] || remove_empty "$config_dir"
   else
     info "Kept your settings ($env_file) and data${dir:+ ($dir)}; --purge deletes them."
+  fi
+  if [ -f "$install_dir/cadenza" ]; then
+    info "The cadenza CLI stays. To remove it too: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh -s -- --uninstall"
   fi
 }
 

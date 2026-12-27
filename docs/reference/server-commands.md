@@ -28,7 +28,7 @@ the server. `cadenza-server <command> --help` explains each one.
 | `cadenza-server health` | Exits 0 when this machine's running server answers `/healthz`. |
 | `cadenza-server upgrade [--check] [--version V]` | Updates the server; see below. |
 | `cadenza-server update-check` | Prints what the [daily update check](../update-check.md) sends, and sends nothing. |
-| `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. |
+| `cadenza-server version` | Prints the version, such as `cadenza-server 0.3.0`. With `--schema`, the database schemas this version has: the same ones in two versions mean that going from one to the other changes nothing in the database. |
 
 ## Keep the server key
 
@@ -38,6 +38,7 @@ on a persistent volume. A server that already has data gets no key by itself, si
 then need a file you don't know of. With Postgres the server never makes a key either, since the data
 folder may not outlive the container. In both cases supply one as below. A `secret.key` that is
 already in the folder is used.
+`install-server.sh` and `backup` print where the key is.
 Copy the key to a private place **separate from your backups**. Cadenza's backup command never
 includes this file. A backup of the whole volume does. The key protects stored secrets, not your
 artifacts or the backup as a whole. Keep backups private too.
@@ -135,7 +136,7 @@ Compose, run `docker compose exec cadenza /cadenza-server device approve <code>`
 
 ## Update the server
 
-A new version updates the database when it starts, and an older version will not start on it afterwards. Back up
+A new version may update the database when it starts, and an older version will not start on it afterwards. Back up
 first: `cadenza-server backup <file>` ([backups and restore](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/)).
 
 `cadenza-server upgrade --check` names the backup command for a server that `install-server.sh` set up.
@@ -161,8 +162,9 @@ cadenza-server upgrade --version 0.3.0    # update to the version you name
 It downloads the release for this OS and architecture from GitHub Releases, checks that the release workflow signed
 the release's `checksums.txt` and that the download matches it, makes sure the new binary runs, and swaps it in.
 Releases before v0.3.5 have no signature; `--version` installs one on its checksum alone. If anything fails, the old binary stays. Then it
-restarts the systemd user service or launchd agent that `install-server.sh` set up, or tells you to restart the
-server yourself:
+restarts what `install-server.sh` started: the systemd user service, the launchd agent or, without either, the server in
+the background. A server you started by hand is not stopped: the command says that it still runs and prints the line that
+starts the new version.
 
 ```text
 v0.3.0 updates the database when it starts. Back it up first if you have not: cadenza-server backup <file> (…)
@@ -170,6 +172,7 @@ Updated cadenza-server v0.2.11 → v0.3.0
 Restarted the cadenza-server service: v0.3.0 is running.
 ```
 
+The first line says "makes no database changes" when that is so, and "may update" for a version that does not tell.
 When `install-server.sh` set the server up, the backup command it names is longer: it backs up that server's data, whatever
 settings your shell has for another server.
 
@@ -177,7 +180,7 @@ It says that the new version is running only once that version answers. If it do
 command exits 1 and names the log and the way back to the version before.
 
 It never installs an older version unless `--version` names it. A binary installed by Homebrew, or a server in a
-container, is not replaced: the command prints the commands from the table above instead and exits 1. If it cannot
+container that `install-server.sh` did not set up, is not replaced: the command prints the commands from the table above instead and exits 1. If it cannot
 write the binary's folder, run it as a user who can (for example with `sudo`).
 
 ### install-server.sh again
@@ -199,6 +202,26 @@ says so.
 
 `CADENZA_VERSION=v0.3.0` picks a version. `install.sh` does the same for the CLI on its own; the CLI also updates
 itself with [`cadenza upgrade`](cli.md#upgrade).
+
+## Remove Cadenza
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-server.sh | sh -s -- --uninstall   # the server
+curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh -s -- --uninstall          # the CLI
+```
+
+Without more, the server's settings and data and the CLI's pairings stay. Add `--purge` to delete them too:
+
+- **The server:** the settings, the library, its files, the databases earlier restores kept, and `secret.key`. It lists
+  them first and asks when it runs in a terminal; `--yes` skips the question. Without the key no backup can be restored,
+  so copy it first if you keep one. Backups elsewhere, a Postgres database and an S3 bucket stay, and so does every other
+  file in the data folder, which it names.
+- **The CLI:** `~/.config/cadenza`. It always takes the guide out of your agents (`cadenza setup --remove`). What stays is the
+  guide in projects you added it to, and the `.cadenza` folders beside your agents' work. A server lists this
+  computer until you remove it in **Settings → Clients**.
+
+With Homebrew: `cadenza setup --remove && brew uninstall cadenza`, and `brew uninstall cadenza-server`. With Docker Compose:
+`docker compose down`, with `-v` to delete the data.
 
 ## Go back to an earlier version
 

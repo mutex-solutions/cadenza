@@ -33,6 +33,7 @@ const DefaultAndroidAppURL = "https://github.com/mutex-solutions/cadenza/release
 type Config struct {
 	secretKey []byte
 	autoKey   string
+	keyPlace  string // where the key comes from: its file in full, or CADENZA_SECRET_KEY
 	traces    traceConfig
 	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
 	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
