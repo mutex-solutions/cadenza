@@ -1,7 +1,7 @@
 // The message bridge between the viewer WebView and the app. It is the only
 // channel between them, and it carries only these few message shapes. Agent
 // webpages never reach it: they run in a sandboxed iframe inside the viewer.
-import { drawingNotice } from "@cadenza/app-state";
+import { drawingNotice } from "@cadenza/app-state/drawingNotice";
 import type { PostView, Spot } from "@cadenza/app-transport/api";
 import { KEPT_SCHEME } from "./kept/scheme";
 import { QUESTION_ACTS, type QuestionAct } from "./hostQuestions";
