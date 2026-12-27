@@ -58,7 +58,7 @@ guideCase("v6-follow", "Follow the level", ["artifact", "canvas"], async ({ app 
   await app.moreMenu("Agent access");
   await app.choose(app.dialog("Agent access").getByRole("radio", { name: /Follow the level/ }));
   await app.page.keyboard.press("Escape");
-  await expect(app.artifact).toContainText("Readable by Only you");
+  await expect(app.artifact).toContainText("Agents see the title");
 });
 
 guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {

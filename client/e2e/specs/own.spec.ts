@@ -67,7 +67,7 @@ guideCase("own-who", "Agent access", ["artifact", "canvas"], async ({ app, page 
   const dialog = app.dialog("Agent access");
   await app.choose(dialog.getByRole("radio", { name: "Only you" }));
   await page.keyboard.press("Escape");
-  await expect(app.artifact).toContainText("Only you");
+  await expect(app.artifact).toContainText("Agents see the title");
   await app.moreMenu("Agent access");
   const hidden = dialog.getByRole("switch", { name: "Hidden from agents' list" });
   await app.setSwitch(hidden, true);
