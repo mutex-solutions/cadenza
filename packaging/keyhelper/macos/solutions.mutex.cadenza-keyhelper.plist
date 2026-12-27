@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The Cadenza key helper. "cadenza-keyhelper allow <user>" writes the user's
+     number as SockPathOwner beside SockPathMode and starts it. Without one the
+     socket is root's alone. 384 is the mode 0600: launchd reads decimals. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>solutions.mutex.cadenza-keyhelper</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Library/PrivilegedHelperTools/cadenza-keyhelper</string>
+		<string>serve</string>
+	</array>
+	<key>UserName</key>
+	<string>_cadenza-keyhelper</string>
+	<key>GroupName</key>
+	<string>_cadenza-keyhelper</string>
+	<key>Umask</key>
+	<integer>18</integer>
+	<key>Sockets</key>
+	<dict>
+		<key>Control</key>
+		<dict>
+			<key>SockPathName</key>
+			<string>/var/run/cadenza-keyhelper/control.sock</string>
+			<key>SockPathMode</key>
+			<integer>384</integer>
+		</dict>
+	</dict>
+	<key>inetdCompatibility</key>
+	<dict>
+		<key>Wait</key>
+		<true/>
+	</dict>
+	<key>ExitTimeOut</key>
+	<integer>10</integer>
+	<key>HardResourceLimits</key>
+	<dict>
+		<key>Core</key>
+		<integer>0</integer>
+	</dict>
+	<key>SoftResourceLimits</key>
+	<dict>
+		<key>Core</key>
+		<integer>0</integer>
+	</dict>
+</dict>
+</plist>
