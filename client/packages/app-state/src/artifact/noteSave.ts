@@ -1,6 +1,6 @@
 // The owner's note goes into a live draft first. Leaving the editor asks the server to keep that draft as a version.
 import type { Client } from "@cadenza/app-transport";
-import type { DraftText } from "./draftTexts.ts";
+import { sameText, type DraftText } from "./draftTexts.ts";
 import type { NoteHoldState } from "./noteHoldState.ts";
 
 /** The owner's live draft. A title nobody touched here follows a rename on the server. */
@@ -29,4 +29,11 @@ export async function keepLiveDraft(client: Client, id: string, revision: number
     // Kept after five quiet minutes all the same.
     return undefined;
   }
+}
+
+type Tries = Pick<NoteHoldState, "unanswered" | "unansweredFirst">;
+
+/** The saves without an answer once `text` goes out too. */
+export function trying({ unanswered: last, unansweredFirst: first }: Tries, text: DraftText): Tries {
+  return { unanswered: text, unansweredFirst: first ?? (last && !sameText(last, text) ? last : undefined) };
 }
