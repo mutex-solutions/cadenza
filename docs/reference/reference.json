@@ -3897,7 +3897,7 @@
         "default": "",
         "mode": "Both",
         "group": "Database and files",
-        "description": "With `1`, create and use `secret.key` in the data folder unless a key is supplied. Creates it only when the SQLite database is in that folder too; with Postgres, supply a key. Docker and new installations with `install-server.sh` set this."
+        "description": "With `1`, create and use `secret.key` in the data folder unless a key is supplied. Creates it only together with a new SQLite database in that folder; an existing server and one with Postgres need a key from you. Docker and new installations with `install-server.sh` set this."
       },
       {
         "name": "CADENZA_DATABASE",

@@ -377,6 +377,9 @@ func runBackup(cfg app.Config, args []string) error {
 	if err != nil {
 		return err
 	}
+	if m.SecretsWrapped {
+		fmt.Fprintln(os.Stderr, "This backup can't be restored without the server key. Keep a copy of the key apart from your backups.")
+	}
 	return report(map[string]any{"backup": args[0], "secrets_wrapped": m.SecretsWrapped, "key_fingerprint": m.KeyFingerprint, "engine": m.Engine, "schema_version": m.SchemaVersion, "files": m.Files,
 		"storage": m.Storage, "note": storageNote(m.Storage)})
 }

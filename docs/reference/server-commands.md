@@ -32,10 +32,12 @@ the server. `cadenza-server <command> --help` explains each one.
 
 ## Keep the server key
 
-With SQLite, Docker and new installations with `install-server.sh` create `secret.key` in the data
-folder (`/data/secret.key` in Docker), beside the database. Keep that folder on a persistent volume.
-With Postgres the server never makes a key itself, since the data folder may not outlive the
-container: supply one as below. A `secret.key` that is already in the folder is used.
+With SQLite, a **new** server in Docker or from `install-server.sh` creates `secret.key` in the data
+folder (`/data/secret.key` in Docker), beside the database, and says so in its log. Keep that folder
+on a persistent volume. A server that already has data gets no key by itself, since its backups would
+then need a file you don't know of. With Postgres the server never makes a key either, since the data
+folder may not outlive the container. In both cases supply one as below. A `secret.key` that is
+already in the folder is used.
 Copy the key to a private place **separate from your backups**. Cadenza's backup command never
 includes this file. A backup of the whole volume does. The key protects stored secrets, not your
 artifacts or the backup as a whole. Keep backups private too.

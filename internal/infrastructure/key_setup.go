@@ -31,6 +31,9 @@ func configureKeys(ctx context.Context, s Settings, st Store, log *slog.Logger) 
 			return err
 		}
 		next = key
+		if log != nil {
+			log.Warn("Made the server key. A backup can't be restored without it: keep a copy apart from your backups.", "file", s.AutoKey)
+		}
 	}
 	if next == nil && log != nil {
 		log.Warn("Server secrets are not wrapped. Set CADENZA_SECRET_KEY or CADENZA_SECRET_KEY_FILE.")
