@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import { EMPTY_FILTER } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
-import { aThread, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
+import { aThread, aView, fakeClient, fakeShell, fakeSync, inApp, renderInApp } from "../../test/artifact";
 import { fakeLibrary, libItem, sourceLib } from "../../test/library";
 import { ArtifactBar } from "./ArtifactBar";
 
@@ -102,6 +102,16 @@ describe("ArtifactBar", () => {
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
   });
+  it("needs a connection to archive the open artifact", async () => {
+    const s = setup(aView());
+    const sync = fakeSync();
+    sync.getState().connection = "offline";
+    await renderInApp(s.ui, { ...s, sync });
+    await openMenu();
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Archive" }));
+    expect(s.shell.toast).toHaveBeenCalledWith("You need a connection to do that.");
+    expect(s.client.call).not.toHaveBeenCalledWith("thread-status", expect.anything());
+  });
   it("Archive sets the status, refreshes and offers Restore as undo", async () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
@@ -116,6 +126,7 @@ describe("ArtifactBar", () => {
     expect(library.returned).not.toHaveBeenCalled();
     undo?.();
     await waitFor(() => expect(library.returned).toHaveBeenCalledWith("src1", "t1"));
+    expect(s.shell.toast).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("thread-status", { params: { id: "t1" }, body: { status: "active" } }));
   });
   it("an archived artifact offers Restore", async () => {

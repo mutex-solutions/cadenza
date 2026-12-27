@@ -5,6 +5,7 @@ import { useRemoveReceived } from "../shared/useRemoveReceived";
 import type { Managed } from "./ManageSheets";
 import type { RowMenuActions } from "./RowMenuSheet";
 import { starSaid } from "./starSaid";
+import { useSetArchived } from "./useArchived";
 
 /** What the screen around the library does for a row's menu. */
 export interface RowMenuLinks {
@@ -16,6 +17,7 @@ export interface RowMenuLinks {
 /** What the menu of a row of this source does; `received` is a copy someone sent you. */
 export function useRowMenu(src: string, links: RowMenuLinks, manage: (m: Managed) => void, received = false): RowMenuActions {
   const { sources, toast } = useShell();
+  const setArchived = useSetArchived();
   const removeReceived = useRemoveReceived(received ? sources.conns[src]?.client : undefined, src);
   const publish = (source: string, id: string, on: boolean) => {
     const client = sources.conns[source]?.client;
@@ -34,6 +36,7 @@ export function useRowMenu(src: string, links: RowMenuLinks, manage: (m: Managed
     copyLink: (it) => links.copyLink(src, it.id),
     access: (it) => links.access(src, it.id),
     share: links.share ? (it) => links.share?.(src, it.id, it.title, it.kind) : undefined,
+    archive: (it) => setArchived(src, it.id, it.status !== "archived"),
     rename: (it) => manage({ source: src, item: it, action: "rename" }),
     remove: (it) => manage({ source: src, item: it, action: "delete" }),
     report: (it) => manage({ source: src, item: it, action: "report" }),

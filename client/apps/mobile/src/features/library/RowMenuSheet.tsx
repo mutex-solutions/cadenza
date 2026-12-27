@@ -11,6 +11,7 @@ export interface RowMenuActions {
   access: (item: LibraryItem) => void;
   /** Share, where the source can share. */
   share?: (item: LibraryItem) => void;
+  archive?: (item: LibraryItem) => void;
   /** Rename one of your uploads or canvases. */
   rename?: (item: LibraryItem) => void;
   /** Unpublish one of your uploads or canvases, or publish it again. */
@@ -103,6 +104,12 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
                   label: S.sharing.remove,
                   hint: S.sharing.removeHint,
                   run: () => actions.removeReceived?.(x),
+                },
+              !shared &&
+                actions.archive && {
+                  icon: "dl",
+                  label: x.status === "archived" ? S.menu.restore : S.menu.archive,
+                  run: () => actions.archive?.(x),
                 },
               own && actions.rename && { icon: "pen", testID: "row-rename", label: "Rename", run: () => actions.rename?.(x) },
               own &&
