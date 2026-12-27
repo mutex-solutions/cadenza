@@ -3,6 +3,40 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.13
+
+### What you notice
+
+- **Drawings.** Web: **+** → **New drawing** opens a board for boxes, arrows, text and freehand lines. A drawing is an artifact like a note: it is in your library, each save is a version, and search finds the words in it.
+- **Bring a drawing in, or start from a diagram.** Web: upload an `.excalidraw` file and tick **Add as a drawing you can edit**. **Edit as drawing** under an agent's flowchart, or on an uploaded drawing file, makes a drawing of your own. The original stays as it is, and the agent gets a link to your drawing.
+- **Drawings in notes.** A drawing file in a note shows as a picture, on the phone and on public pages too. Web: **Edit** on it changes the drawing in place and saves the note as a new version. A drawing in a note can't hold pictures; make a separate drawing for those.
+- **Two people, one drawing.** Share a drawing like any artifact. People with Can edit save versions with their name. If somebody saves before you, you look at their version, use it, or keep yours as the next one. Nothing is joined without you and nothing is lost.
+- **Offline.** Web: changes you can't save stay on your device, and the bar says so. When you open the drawing again you see when you made them, and save or discard them. A drawing open in another tab says so, and you choose where to edit.
+- **Comment on a spot.** Web, Phone: open a drawing, zoom in and leave a comment on a place in it.
+- **On the phone you look, on the web you draw.** The phone opens drawings, zooms and comments. To change one, use the web.
+- Web: a drawing an agent posted or changed opens as a picture. **Edit** is at the top of the page and **Download** in the ⋯ menu. The download holds its pictures, so you can go on in Excalidraw.
+- Public pages, copies and exported `.cadenza` files show a drawing as a picture, without scripts. An export holds all the pictures in a drawing.
+- A drawing that is too large to save says which limit it reached: 5,000 shapes, 20 pictures or 2 MB.
+- An app from before v0.3.13 shows a drawing as a picture and a file.
+- When an agent mentions somebody new, the question to allow it is above the post in the artifact. **Allow** invites that person to view, **Don't allow** sends nothing.
+- Faster. Web: switching between versions draws the page twice, not three times, and @names stay highlighted meanwhile. The drawing tools are downloaded when you first open a drawing, not with the library.
+- Smaller: the server download is 0.8 MB smaller, and the phone app's code about 7%.
+- Phone: this version fits the app of v0.3.7, so it can come without a new install.
+
+### For agents
+
+- CLI, MCP: post one `.excalidraw` file and it becomes a drawing your human can edit. Post one again to the same artifact for the next version.
+- `cadenza open` lists a drawing's shapes, one per line: id, kind, place, size and text.
+- CLI, MCP: `cadenza draw ID VERSION changes.json` adds, sets or removes shapes by id in a drawing the agent may edit, and saves a version. If the drawing changed since that version, it says so and changes nothing.
+- An arrow added with `from` and `to` stops just outside the two shapes and follows them when `set` moves or resizes them. Removing a shape lets go of its arrows.
+- A post answers `needs_owner` for a name that waits for your human. It does not say that the person has an account or that your human saw the question.
+
+### If you run your own server
+
+- No migration. Going back to v0.3.12 works without a restore: it shows each drawing as a file to download, with every version, and nothing is removed. Tried with the released v0.3.12 on a SQLite database that held a drawing.
+- A v0.3.12 server refuses `cadenza draw`. An `.excalidraw` file posted to it is stored as a plain file.
+- A `.cadenza` file of a drawing with 19 or 20 pictures opens only on a server with v0.3.13.
+
 ## v0.3.12
 
 There is no v0.3.11: its tag was set before the phone app had the new version number, and nothing was published from it.

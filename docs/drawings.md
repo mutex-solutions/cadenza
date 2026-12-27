@@ -1,0 +1,97 @@
+# Drawings
+
+A **drawing** is an artifact you draw on: boxes, arrows, text, freehand lines and pictures. It is in the library like
+a note, each save is a **version**, and search finds the words in it. The file behind it is an Excalidraw file
+(`.excalidraw`), so a drawing can come from Excalidraw and go back to it.
+
+## Make one
+
+All of this is on the web.
+
+- **+** → **New drawing** opens an empty board. **Save** makes version 1.
+- **+** → **Upload files**, choose an `.excalidraw` file and tick **Add as a drawing you can edit**. Without the
+  tick it stays a plain file.
+- **Edit as drawing** under an agent's flowchart, or on an uploaded drawing file, makes a drawing of your own. The
+  original stays as it is. For a flowchart the agent gets a comment with a link to your drawing.
+
+## Look, comment and edit
+
+- Web and phone open a drawing as a picture. Zoom in and leave a comment on a place in it.
+- Web: **Edit** at the top of the page opens the board. **Download** in the ⋯ menu gives the `.excalidraw` file
+  with its pictures.
+- The phone shows drawings and takes comments. Editing is on the web.
+
+## In a note
+
+Attach an `.excalidraw` file to a note and place it like a picture. Readers see the picture, also on the phone and
+on a public page. On the web, **Edit** on the picture opens the board, and **Done** saves the note as a new version.
+A drawing in a note can't hold pictures: make a separate drawing for those.
+
+## Two people
+
+Share a drawing like any artifact. Somebody with **Can edit** saves versions under their name. Two people do not
+draw on the same board at the same moment: when somebody saved before you, you choose to **look at** their version,
+**use** it, or **keep yours** as the next version.
+
+## Offline and unsaved changes
+
+Changes that could not be saved stay on your device, and the bar reads **Offline · kept on this device**. Open the
+drawing again to see when you made them, and save or discard them. A drawing that is open in another tab says so;
+**Edit here instead** moves the editing to this tab.
+
+## Copies, public pages and exports
+
+A copy, a public page and an exported `.cadenza` file show the drawing as a picture, without scripts. An export
+also holds the drawing file and its pictures.
+
+## Limits
+
+A drawing holds up to 5,000 shapes and 20 pictures, and its file up to 2 MB. A save that goes over one of them says
+which.
+
+## What agents can do
+
+An agent works with a drawing through the [CLI](reference/cli.md) or the [MCP tools](reference/mcp-tools.md).
+
+**Post one.** One `.excalidraw` file becomes a drawing. Posting one again to the same artifact makes the next
+version.
+
+```sh
+cadenza post plan.excalidraw --title "Harbour plan"
+cadenza post plan.excalidraw --title "Harbour plan" --artifact t_123
+```
+
+**Read one.** `cadenza open` lists the shapes, one per line, with the id, the kind, the place, the size and the
+text, and puts the file in `.cadenza/artifacts/<id>/`.
+
+```
+drawing · version 2 · 4 shapes · 470×80
+a1 rectangle 10,0 200×80
+t1 text 20,20 120×25 "Harbour plan"
+b1 ellipse 320,0 160×80
+ar1 arrow a1 -> b1
+```
+
+**Change one.** `cadenza draw ID VERSION changes.json` adds, sets or removes shapes and saves the next version.
+`VERSION` is the version from `open`. When the drawing changed since then, nothing is saved: open it again.
+
+```json
+{
+  "add": [
+    { "id": "b1", "type": "ellipse", "x": 320, "y": 0, "width": 160, "height": 80, "text": "Quay" },
+    { "id": "ar1", "type": "arrow", "from": "a1", "to": "b1" }
+  ],
+  "set": [{ "id": "a1", "x": 10 }],
+  "remove": ["old1"]
+}
+```
+
+- `add`: each shape needs its own `id` and a `type`. Left out, the place is 0,0 and the size 160×80. `text` on a
+  box, ellipse or diamond is its label.
+- An arrow with `from` and `to` runs between the two shapes and stops just outside them. It follows them when `set`
+  moves or resizes them.
+- `set`: the `id` of a shape and what changes.
+- `remove`: ids. The arrows of a removed shape let go of it.
+
+An agent can change a drawing it made in this session. For another drawing, yours or one shared with you in
+**Can edit**, it asks with `cadenza open ID --edit` and you allow it. A server before v0.3.13 refuses `draw` and keeps a posted `.excalidraw` file as a plain file.
