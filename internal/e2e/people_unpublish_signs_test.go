@@ -90,6 +90,33 @@ func TestUnpublishIsSaidOnEveryList(t *testing.T) {
 	})
 }
 
+// A page an admin takes down after a report is not public in the owner's lists,
+// before Share is opened, and is again once the admin restores it.
+func TestATakedownIsSaidOnEveryList(t *testing.T) {
+	onEachTown(t, func(t *testing.T, w *town) {
+		mai := w.mai
+		id := mai.note("Trip")
+		here := str(mai.ok("POST", "/api/v1/share-hosts/here", nil), "id")
+		page := mai.ok("POST", "/api/v1/artifacts/"+id+"/copies", obj{"host_id": here, "send_id": "press-0001"})
+		link := str(page, "link")
+		mai.signs("published", id, true, true)
+		rep := str(mai.ok("POST", "/api/v1/reports", obj{"url": link, "reason": "phishing", "name": "Bao",
+			"email": "bao@example.com", "details": "asks for passwords"}), "id")
+		mai.signs("reported", id, true, true)
+		w.long.ok("POST", "/api/v1/reports/"+rep+"/decide", obj{"action": "disable"})
+		if code, _ := publicPage(t, link); code == http.StatusOK {
+			t.Errorf("the page opens after the takedown: %d", code)
+		}
+		mai.signs("taken down", id, false, true)
+		if got := str(mai.sent(id, str(page, "id")), "state"); got != "taken_down" {
+			t.Errorf("Share says %q", got)
+		}
+		w.long.ok("POST", "/api/v1/reports/"+rep+"/decide", obj{"action": "restore"})
+		mai.signs("restored", id, true, true)
+		shows(t, "restored", link, "Trip", "")
+	})
+}
+
 // After Unpublish nobody without rights reads anything: not a stranger, not
 // another account, not the owner's own agents.
 func TestNobodyWithoutRightsReadsAfterUnpublish(t *testing.T) {

@@ -17,6 +17,7 @@ func unconfirmedSentTests() map[string]func(*testing.T, Store) {
 		"OnlyAnUnconfirmedSentCopyIsDropped":  testDropUnfinishedSent,
 		"UnconfirmedSentCopyIsNotPublishedBy": testUnconfirmedNotPublishedBy,
 		"OnlyAnOpenPageIsPublic":              testOnlyAnOpenPageIsPublic,
+		"PageTakenDownHereIsNotPublic":        testPageTakenDownHereIsNotPublic,
 		"UnpublishedIsNotReadable":            testUnpublishedIsNotReadable,
 		"LaterSendStandsForTheCopyItFinished": testSendTookUp,
 	}
