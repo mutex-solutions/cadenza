@@ -22,7 +22,8 @@ export function AccessLines({ readers, count, invited, onReaders, onPeople }: Pr
         <button type="button" className="cz-access-line" onClick={onReaders}>
           <Icon name="lock" size={16} />
           <span>
-            {people ? S.member.agents : S.member.readBy} <b>{readers}</b>
+            {S.member.readBy(readers, people)}
+            <b>{readers}</b>
           </span>
           <Icon name="chev" size={16} />
         </button>

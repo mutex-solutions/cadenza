@@ -122,7 +122,7 @@ test("Long deletes and undoes: the note comes back for Long alone", async ({ tow
   await mais.page.goto(`/a/${id}`);
   await expect(mais.page.getByRole("alert")).toContainText("No longer available");
   await longs.read(id);
-  await expect(longs.page.getByRole("button", { name: /^Readable by/ })).toBeVisible();
+  await expect(longs.page.getByRole("button", { name: "Agents see the title" })).toBeVisible();
 });
 
 test("Mai blocks Long: what Long shared goes from the screen, and Long is not told", async ({ town, browser }) => {

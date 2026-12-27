@@ -266,7 +266,7 @@ describe("reading an artifact", () => {
 
   it("says of your own artifact that follows the level what its library row says", async () => {
     openArtifact(ownView("canvas"), {}, { access: access({ rule: "follow" }) });
-    expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Agents see the title" })).toBeTruthy();
     expect(screen.queryByText(/your default/)).toBeNull();
   });
 

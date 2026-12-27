@@ -16,7 +16,7 @@ import {
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
-import { isWriting, tabLocks, type KeptNote } from "./noteSending.ts";
+import { DeletedElsewhere, isWriting, tabLocks, type KeptNote } from "./noteSending.ts";
 import { editorId, type NoteStart } from "./noteStart.ts";
 
 /** @internal Exported for its tests. */
@@ -24,10 +24,6 @@ export const SAVE_AFTER_MS = 800;
 const STORE_AFTER_MS = 250;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MOST_MS = 60_000;
-
-class DeletedElsewhere extends Error {
-  override message = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
-}
 
 export interface NoteView {
   /** kept: this browser has it, and it goes to the server after a longer pause. */

@@ -16,7 +16,13 @@ beforeEach(() => {
   sessionStorage.clear();
   history.replaceState(null, "", "/sources/callback?code=c&state=s");
 });
-afterEach(() => setSyncChoice(SYNC_OFF));
+// A source left running would fetch its library again after the test's page is gone.
+let stop = () => {};
+afterEach(() => {
+  act(() => stop());
+  stop = () => {};
+  setSyncChoice(SYNC_OFF);
+});
 
 /** Comes back from Work's sign-in, with what adding it also asked for. */
 function back(also: { sync: boolean; publish: boolean } | null, routes: Routes = {}) {
@@ -28,6 +34,7 @@ function back(also: { sync: boolean; publish: boolean } | null, routes: Routes =
     "POST /api/v1/auth/app/token": () => ({ body: { access_token: "acc", refresh_token: "ref2", expires: 9e12 } }),
     ...routes,
   });
+  stop = () => made.services.sources.stop();
   const said: string[] = [];
   made.services.toaster.subscribe(() => said.push(made.services.toaster.getState()?.text ?? ""));
   act(() => {

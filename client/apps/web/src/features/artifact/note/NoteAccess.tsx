@@ -120,7 +120,7 @@ function Kept({ artifactId, version, title }: Props & { artifactId: string }) {
     <>
       <button type="button" className="cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
         <Icon name={link ? "globe" : "lock"} size={16} />
-        <span>{people > 1 && readers === S.library.onlyYou ? `${S.member.agents} ${readers}` : (readers ?? "…")}</span>
+        <span>{people > 1 && readers === S.library.onlyYou ? S.member.readBy(readers, true) + readers : (readers ?? "…")}</span>
         <Icon name="chev" size={16} />
       </button>
       {(people > 1 || invited > 0) && (

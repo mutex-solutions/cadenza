@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArtifactSharing, ThreadView } from "@cadenza/app-transport/api";
 import { libItem, libPage, type Routes } from "../../../app/test/helpers.tsx";
-import { openArtifact, ownView, question, request, threadView } from "./setup.tsx";
+import { access, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", async () => ({ ...(await import("./idleViewer.ts")), downloadFile: () => undefined }));
 
@@ -336,7 +336,10 @@ describe("somebody else's artifact", () => {
     expect(screen.queryByText("Copy rules")).toBeNull();
   });
 
-  it("says on your own that Only you means the agents once people are in, and how many can open it", async () => {
+  it.each([
+    { hidden: true, alone: "Readable by Only you", agents: "Agents: Only you" },
+    { hidden: false, alone: "Agents see the title", agents: "Agents see the title" },
+  ])("says on your own what agents see once people are in, and how many can open it: $agents", async ({ hidden, alone, agents }) => {
     const own = (state: string): Routes => {
       const people = [
         { person: mai, role: "view", state },
@@ -347,18 +350,20 @@ describe("somebody else's artifact", () => {
         [`GET ${SHARING}`]: () => ({ body: { role: "owner", owner: long, people, links: [], copies: [] } as unknown as ArtifactSharing }),
       };
     };
-    const invited = openArtifact(note(), own("invited"));
-    expect(await screen.findByRole("button", { name: "Readable by Only you" })).toBeTruthy();
+    const invited = openArtifact(note(), own("invited"), { access: access({ hidden }) });
+    expect(await screen.findByRole("button", { name: alone })).toBeTruthy();
     await waitFor(() => expect(invited.f.of("GET", SHARING)).toHaveLength(1));
     // They can't open it yet, so it is still only yours; the page says that they were asked.
     fireEvent.click(await screen.findByRole("button", { name: "2 invited" }));
     expect(await screen.findByRole("dialog", { name: "Who can see it" })).toBeTruthy();
     cleanup();
-    openArtifact(note(), own("in"));
-    expect(await screen.findByRole("button", { name: "Agents: Only you" })).toBeTruthy();
+    openArtifact(note(), own("in"), { access: access({ hidden }) });
+    expect(await screen.findByRole("button", { name: agents })).toBeTruthy();
     expect(screen.queryByText(/Readable by/)).toBeNull();
     const more = await menu();
-    expect(within(more).getByRole("menuitem", { name: /^Agent access/ }).textContent).toContain("Agents: Only you");
+    const item = within(more).getByRole("menuitem", { name: /^Agent access/ }).textContent;
+    expect(item).toContain(agents);
+    expect(item).not.toContain("Agents: Agents");
     fireEvent.keyDown(more, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Shared with 2" }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
@@ -499,7 +504,7 @@ describe("somebody else's artifact", () => {
       );
       await screen.findByRole("button", { name: "Edit" });
       await waitFor(() => expect(f.of("GET", "/api/v1/version").length).toBeGreaterThan(0));
-      expect(await screen.findByText(/Readable by/)).toBeTruthy();
+      expect(await screen.findByRole("button", { name: "Agents see the title" })).toBeTruthy();
       expect(screen.queryByText(/you can/)).toBeNull();
       if (!features.length) expect(f.of("GET", SHARING)).toHaveLength(0);
       document.body.innerHTML = "";
