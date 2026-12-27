@@ -4,23 +4,18 @@ import { S } from "@cadenza/strings";
 import { errorLine } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
+import { chosenLink, keepChosen } from "./chosenFiles.ts";
+import { RemoveButton } from "./RemoveButton.tsx";
 
 const ACCEPT: Record<string, string> = { picture: "image/*", video: "video/mp4", webpage: "text/html" };
 
-/** The files chosen since the page loaded: the server gives an uploaded file out only once it is saved in something. */
-const chosen = new Map<string, File>();
-
 function Thumb({ file }: { file: FileRef }) {
   const { resolveFile } = useServices();
-  const [url, show] = useState("");
+  const own = chosenLink(file.sha256);
+  const [url, show] = useState(own);
   const hash = file.preview_sha256 ?? file.sha256;
   useEffect(() => {
-    const mine = chosen.get(file.sha256);
-    if (mine) {
-      const own = URL.createObjectURL(mine);
-      show(own);
-      return () => URL.revokeObjectURL(own);
-    }
+    if (own) return;
     let live = true;
     resolveFile(hash).then(
       (u) => {
@@ -31,19 +26,18 @@ function Thumb({ file }: { file: FileRef }) {
     return () => {
       live = false;
     };
-  }, [hash, file.sha256, resolveFile]);
-  return url ? <img src={url} alt="" /> : null;
+  }, [hash, own, resolveFile]);
+  return <div className="thumb">{url && <img src={url} alt="" />}</div>;
 }
 
 export function FileField(props: {
   id: string;
-  name: string;
   type: string;
   value: FileRef | undefined;
   change: (file: FileRef | undefined) => void;
   busy: (delta: number) => void;
 }) {
-  const { id, name, type, value, change, busy } = props;
+  const { id, type, value, change, busy } = props;
   const { upload } = useServices();
   const [error, fail] = useState("");
   if (value)
@@ -51,16 +45,14 @@ export function FileField(props: {
       <div className="file" id={id}>
         {type === "picture" && <Thumb key={value.sha256} file={value} />}
         <span>{value.name}</span>
-        <button type="button" className="link" aria-label={`${S.templates.remove} ${value.name}`} onClick={() => change(undefined)}>
-          {S.templates.remove}
-        </button>
+        <RemoveButton what={value.name} press={() => change(undefined)} />
       </div>
     );
   return (
     <>
       <input
         id={id}
-        aria-label={name}
+        className="pick"
         type="file"
         accept={ACCEPT[type] ?? ""}
         onChange={(e) => {
@@ -71,7 +63,7 @@ export function FileField(props: {
           void upload([file])
             .then(
               ([ref]) => {
-                if (ref) chosen.set(ref.sha256, file);
+                if (ref) keepChosen(ref.sha256, file);
                 change(ref);
               },
               (err) => fail(errorLine(err)),
@@ -79,6 +71,9 @@ export function FileField(props: {
             .finally(() => busy(-1));
         }}
       />
+      <label className="btn" htmlFor={id}>
+        {S.templates.chooseFile[type] ?? S.templates.chooseFile.file}
+      </label>
       {error && <p role="alert">{error}</p>}
     </>
   );

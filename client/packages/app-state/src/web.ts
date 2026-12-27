@@ -2,6 +2,7 @@
 // stay out of the index.
 export { NOT_A_LINK, linkOutcome, openInAppUrl, parseLink } from "./links/pastedLink.ts";
 export { typedAddress } from "./links/typedAddress.ts";
+export { drawableCells } from "./templates/drawableCells.ts";
 export { newId } from "./artifact/newId.ts";
 export { forgetAgentPublishing } from "./sharing/agentPublishing.ts";
 export { NoteFiles } from "./artifact/noteFiles.ts";

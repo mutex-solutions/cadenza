@@ -262,6 +262,19 @@ it("says which block version a template keeps, and saves it again for the newer 
   fireEvent.click(screen.getByText("Use the newer blocks"));
   await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
 });
+it("draws a template's sample with the block version it keeps", async () => {
+  const look = (words: string) => ({ ...definition, html: `<p>${words} {{title}}</p>` });
+  const template = keeps["GET /api/v1/catalog/template/day-report"]().body;
+  show("/item/template/day-report", [], true, {
+    "GET /api/v1/catalog/template/day-report": () => ({
+      body: { ...template, definition: { ...template.definition, example: { card: { title: "Friday" } } } },
+    }),
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: { ...item, definition: look("Newer"), versions: [{ version: 1, definition: look("Older") }] },
+    }),
+  });
+  await waitFor(() => expect(document.querySelector("iframe")?.getAttribute("srcdoc")).toContain("<p>Older Friday</p>"), { timeout: 2000 });
+});
 it("asks for the fields of the block version the template keeps", async () => {
   const f = show("/new/template/day-report", [], true, {
     ...keeps,

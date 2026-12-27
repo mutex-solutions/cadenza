@@ -247,6 +247,26 @@ describe("webpage attachments", () => {
     }
   });
 
+  it("takes what the host has not saved yet from the host", async () => {
+    const own = new Blob(["<b>Mine</b>"]);
+    const resolveFile = vi.fn(() => Promise.reject(new Error("not saved")));
+    const opts = { ...options(), resolveFile, localFile: () => own };
+    const el = renderAttachment({ index: 0, file: ref("page.html", "text/html") }, opts);
+    await vi.waitFor(() => expect(el.querySelector("iframe")?.getAttribute("srcdoc")).toContain("<b>Mine</b>"));
+    const picture = ref("photo.png", "image/webp");
+    const block = { name: "week", version: 1, data: {}, pictures: [picture] };
+    const filled = renderAttachment({ index: 0, file: { ...ref("part.html", "text/html"), block } }, opts);
+    await vi.waitFor(() => expect(filled.querySelector("iframe")).not.toBeNull());
+    const postMessage = vi.fn();
+    Object.defineProperty(filled.querySelector("iframe"), "contentWindow", { value: window });
+    const ports = [{ postMessage, close: vi.fn() } as unknown as MessagePort];
+    window.dispatchEvent(new MessageEvent("message", { source: window, origin: "null", data: "cz-page-links", ports }));
+    await vi.waitFor(() =>
+      expect(postMessage).toHaveBeenCalledWith({ pictures: [{ name: picture.name, sha256: picture.sha256, blob: own }] }),
+    );
+    expect(resolveFile).not.toHaveBeenCalled();
+  });
+
   it("previews unsaved blocks without asking the file store", async () => {
     const file = ref("preview.html", "text/html");
     const o = options({ inlineHtml: { [file.sha256]: "<p>Draft</p>" } });
