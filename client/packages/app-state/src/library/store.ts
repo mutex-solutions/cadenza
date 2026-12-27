@@ -122,6 +122,8 @@ export class LibraryStore {
   private sortSince: number | undefined;
   /** Goes up when rows change under a request for more of a box: that answer is asked for again. */
   private moved = 0;
+  /** Goes up when you take a row out of the list: a next page on its way can still have it. */
+  private taken = 0;
   /** What you removed or brought back here since the last answer. */
   private gone = new Set<string>();
   private back = new Set<string>();
@@ -298,17 +300,26 @@ export class LibraryStore {
 
   /** Loads the next page, if there is one and none is loading. */
   async loadMore(): Promise<void> {
-    const { next, loadingMore } = this.state;
-    if (!next || loadingMore) return;
-    const { seq, life } = this;
+    const { filters, loadingMore } = this.state;
+    if (!this.state.next || loadingMore) return;
+    const { life } = this;
     const keep = this.keeping();
     this.set({ loadingMore: true });
     try {
-      const page = await askLibrary(this.client, this.query(next, this.pageSize));
-      if (seq !== this.seq) return this.set({ loadingMore: false });
-      this.show(addPage(this.state.view, page, this.now()), { loadingMore: false, error: undefined });
-      keep?.(this.state.view);
-      void this.fill();
+      while (this.state.next) {
+        const { next } = this.state;
+        const { taken } = this;
+        const page = await askLibrary(this.client, this.query(next, this.pageSize));
+        if (life !== this.life) return;
+        if (filters !== this.state.filters) break;
+        // A refresh needn't interrupt scrolling. Retry only if the boundary moved or we removed a row meanwhile.
+        if (next !== this.state.next || taken !== this.taken) continue;
+        const items = page.items.filter((i) => !this.gone.has(i.id));
+        this.show(addPage(this.state.view, { ...page, items }, this.now()), { loadingMore: false, error: undefined });
+        keep?.(this.state.view);
+        return void this.fill();
+      }
+      this.set({ loadingMore: false });
     } catch (e) {
       if (life === this.life) this.set({ loadingMore: false, error: asApiError(e) });
     }
@@ -396,9 +407,10 @@ export class LibraryStore {
     this.back.delete(id);
     this.gone.add(id);
     this.moved++;
-    // A page or separate list of stars already on its way may still contain the row.
+    this.taken++;
+    // A list of stars already on its way may still contain the row.
     this.seq++;
-    this.show(dropRow(this.state.view, id), { loading: false, loadingMore: false });
+    this.show(dropRow(this.state.view, id), { loading: false });
     void this.copy?.removed(id);
     this.schedule();
   }
@@ -441,9 +453,11 @@ export class LibraryStore {
     const was = !![...before.items, ...before.starred, ...(open ? [open] : [])].find((i) => i.id === id)?.starred;
     if (was === on) return;
     flip(on);
-    if (leaves) this.gone.add(id);
-    else this.gone.delete(id);
-    if (leaves) this.moved++;
+    if (leaves) {
+      this.gone.add(id);
+      this.moved++;
+      this.taken++;
+    } else this.gone.delete(id);
     // A first page asked for before this still has the old star: its answer is dropped and asked for again.
     const stale = this.state.loading;
     if (stale) this.seq++;

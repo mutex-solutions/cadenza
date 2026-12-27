@@ -26,12 +26,16 @@ const UnsentFor = 30 * 24 * time.Hour
 // maxSeen is how many archived artifacts one call marks seen.
 const maxSeen = 200
 
-// AgentArchive is an agent's archiving of an artifact.
+// AgentArchive is one archiving of an artifact: who did it, and what bringing
+// it back restores.
 type AgentArchive struct {
-	Agent string
+	Agent string // "" when the owner did it
 	At    time.Time
-	// Was is the status the artifact had, which bringing it back restores.
+	// Was is the status the artifact had.
 	Was string
+	// WasUpdated and WasRead are when it had last changed and been read; zero
+	// for an archiving from before they were kept.
+	WasUpdated, WasRead time.Time
 	// SeenAt is when the owner first saw it in Archived; zero before.
 	SeenAt time.Time
 }
@@ -46,7 +50,7 @@ type SeenArchive struct {
 // AgentArchives stores who archived what, and what stops an agent.
 type AgentArchives interface {
 	SaveAgentArchive(ctx context.Context, owner kernel.OwnerID, id string, a AgentArchive) error
-	// GetAgentArchive is nil when no agent archived the artifact.
+	// GetAgentArchive is nil when nothing is known of the artifact's archiving.
 	GetAgentArchive(ctx context.Context, owner kernel.OwnerID, id string) (*AgentArchive, error)
 	EndAgentArchive(ctx context.Context, owner kernel.OwnerID, id string) error
 	// SeeAgentArchive keeps the first time the owner saw this archiving;
@@ -73,15 +77,44 @@ func (t *Thread) ArchiveByAgent(now time.Time) {
 	t.changeQuietly(now)
 }
 
-// BringBack undoes an agent's archiving: the thread is as it was.
-func (t *Thread) BringBack(was string, now time.Time) {
-	switch was {
+// BringBack undoes an archiving: the thread is as it was, at its old place in
+// the library. What changed while it was archived stays changed.
+func (t *Thread) BringBack(by AgentArchive, now time.Time) {
+	was := t.before(&by)
+	switch was.Was {
 	case librarydomain.ThreadChangesRequested, librarydomain.ThreadReady, librarydomain.ThreadApproved:
-		t.Status = was
+		t.Status = was.Was
 	default:
 		t.Status = librarydomain.ThreadActive
 	}
-	t.changeQuietly(now)
+	if by.WasUpdated.IsZero() {
+		t.changeQuietly(now)
+		return
+	}
+	t.UpdatedAt, t.ReadAt = was.WasUpdated, was.WasRead
+}
+
+// before is what bringing t back restores: how it is now, or, archived
+// already by by, how it was before that. by is nil when nothing is known of it.
+func (t *Thread) before(by *AgentArchive) AgentArchive {
+	was := AgentArchive{Was: t.Status, WasUpdated: t.UpdatedAt, WasRead: t.ReadAt}
+	if !t.Archived() {
+		return was
+	}
+	if by == nil {
+		was.Was = librarydomain.ThreadActive
+		return was
+	}
+	was.Was = by.Was
+	if by.WasUpdated.IsZero() || t.UpdatedAt.After(by.At) {
+		return was
+	}
+	was.WasUpdated = by.WasUpdated
+	// Not after the archiving itself, which can mark it read too.
+	if !t.ReadAt.After(by.At) {
+		was.WasRead = by.WasRead
+	}
+	return was
 }
 
 // changeQuietly moves the thread in the library and leaves it read or unread.
@@ -109,7 +142,8 @@ func (s *Service) Archive(ctx context.Context, a Actor, id string) error {
 			if err := nothingWaits(ctx, r, t, now); err != nil {
 				return err
 			}
-			by := AgentArchive{Agent: a.Agent, At: now, Was: t.Status}
+			by := t.before(nil)
+			by.Agent, by.At = a.Agent, now
 			t.ArchiveByAgent(now)
 			if err := r.UpdateThread(ctx, t); err != nil {
 				return err
@@ -208,8 +242,31 @@ func answerUnread(ctx context.Context, r Repo, t *Thread, now time.Time) (bool, 
 	return false, nil
 }
 
-// endAgentArchive is the owner deciding about an artifact an agent archived:
-// it returns that archiving, nil for none, and forgets it.
+// setStatusByOwner is the owner approving, archiving or reopening t. Reopening
+// what is archived brings it back as it was.
+func setStatusByOwner(ctx context.Context, r Repo, t *Thread, status string, now time.Time) error {
+	by, err := endAgentArchive(ctx, r, t)
+	if err != nil {
+		return err
+	}
+	if by != nil && t.Archived() && status == librarydomain.ThreadActive {
+		t.BringBack(*by, now)
+		return nil
+	}
+	was := t.before(by)
+	if err := t.SetStatus(status, now); err != nil || !t.Archived() {
+		return err
+	}
+	was.At = now
+	if err := r.SaveAgentArchive(ctx, t.Owner, t.ID, was); err != nil {
+		return err
+	}
+	// Their own archiving they have seen: its days before deletion count from now.
+	return r.SeeAgentArchive(ctx, t.Owner, SeenArchive{ID: t.ID, ArchivedAt: now}, now)
+}
+
+// endAgentArchive is the owner deciding about an archived artifact: it
+// returns the archiving, nil when none is known, and forgets it.
 func endAgentArchive(ctx context.Context, r Repo, t *Thread) (*AgentArchive, error) {
 	by, err := r.GetAgentArchive(ctx, t.Owner, t.ID)
 	if err != nil || by == nil {
@@ -268,7 +325,7 @@ func (s *Service) archivedBy(ctx context.Context, t *Thread) (*ArchivedBy, error
 		return nil, nil
 	}
 	by, err := s.store.GetAgentArchive(ctx, t.Owner, t.ID)
-	if err != nil || by == nil {
+	if err != nil || by == nil || by.Agent == "" {
 		return nil, err
 	}
 	return &ArchivedBy{Agent: by.Agent, At: kernel.Millis(by.At)}, nil

@@ -1,4 +1,7 @@
 /** Where focus lands after a jump to another screen. */
+import type { LibraryStore } from "@cadenza/app-state/web";
+import { navigateBack } from "./router.tsx";
+import { rowBeside } from "./rowsShown.ts";
 
 const LAND_FOR = 2500;
 /** The library still says "Loading…": its rows come later. */
@@ -6,6 +9,13 @@ const LOADING = ".lib-main > p.lib-msg";
 
 /** The library's row that Tab reaches, once the list is loaded. */
 export const LIBRARY_ROW = ".lib-main .lib-list:not([aria-busy='true']) [data-row][tabindex='0']";
+
+/** From an artifact that is gone to the library: where you were in it, with focus on the row that took its place. */
+export function landWithout(id: string, library: LibraryStore): void {
+  const beside = rowBeside(library, id);
+  navigateBack("/");
+  land(beside ? `.lib-main [data-row="${CSS.escape(beside)}"]` : LIBRARY_ROW);
+}
 
 /**
  * Puts focus on the first of the selectors that is on the page, waiting for the screen a jump leads to. A better

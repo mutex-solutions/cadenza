@@ -1,7 +1,7 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
 import { stillReading, type LibraryFilters, type RecentStore, type Source } from "@cadenza/app-state";
 import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
-import type { Client, SyncEngine } from "@cadenza/app-transport";
+import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 
 export const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
@@ -111,6 +111,9 @@ export function sourceFilters(f: LibraryFilters): LibraryFilters {
   return { ...f, machine: "", session: "" };
 }
 
+/** Whether the last request that followed a server's changes, or opened something there, didn't reach it. */
+export const isAway = (s: Pick<SyncState, "connection">): boolean => s.connection === "offline";
+
 export function statusOf(signedIn: boolean, s: Pick<LibraryState, "ready" | "error">): SourceStatus {
   if (!signedIn || s.error?.unauthorized) return "signed-out";
   if (s.error) return "offline";
@@ -118,9 +121,13 @@ export function statusOf(signedIn: boolean, s: Pick<LibraryState, "ready" | "err
 }
 
 /** What the screens show of one source, from its library as it stands; without one it's loading or signed out. */
-export function viewOf(source: Source, now: { signedIn: boolean; library?: LibraryState; lastOk?: number; mode?: string }): SourceView {
-  const { signedIn, library, lastOk, mode } = now;
-  const status = library ? statusOf(signedIn, library) : signedIn ? "loading" : "signed-out";
+export function viewOf(
+  source: Source,
+  now: { signedIn: boolean; library?: LibraryState; away?: boolean; lastOk?: number; mode?: string },
+): SourceView {
+  const { signedIn, library, away, lastOk, mode } = now;
+  const answered = library ? statusOf(signedIn, library) : signedIn ? "loading" : "signed-out";
+  const status = away && answered === "ok" ? "offline" : answered;
   return {
     source,
     status,

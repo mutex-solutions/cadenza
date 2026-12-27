@@ -207,7 +207,7 @@ describe("loading as you scroll", () => {
     const made = makeServices({
       "GET /api/v1/library": (c) => {
         const from = Number(new URL(c.url, "http://x").searchParams.get("cursor") ?? 0);
-        return libPage(all.slice(from, from + 2), {}, from + 2 < all.length ? String(from + 2) : undefined);
+        return libPage(all.slice(from, from + 2), { total: all.length }, from + 2 < all.length ? String(from + 2) : undefined);
       },
     });
     return made.services;
@@ -240,6 +240,20 @@ describe("loading as you scroll", () => {
     await look();
     expect(services.library.getState().items.length).toBeLessThanOrEqual(6);
     expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy();
+  });
+
+  it("says how much is loaded when a page lands in folded sessions", async () => {
+    const services = pages([...session(2, "a"), ...session(30, "o", { updated_at: NOW - 5 * DAY })]);
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact a1,/ });
+    await look();
+    const before = rows();
+    const loaded = () => services.library.getState().view.pages.length;
+    const had = loaded();
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(loaded()).toBe(had + 2));
+    expect(rows()).toEqual(before);
+    expect(await screen.findByText(`${had + 2} of 32 loaded, the oldest from 5 d ago`)).toBeTruthy();
   });
 });
 
