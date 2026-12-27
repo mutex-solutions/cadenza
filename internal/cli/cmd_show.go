@@ -226,6 +226,13 @@ func (a *App) showData(ctx context.Context, c *client, f *flags) (string, []stri
 		return "", nil, nil, def, err
 	}
 	res, err := def.Validate(raw, template.Local)
+	if kernel.Is(err, kernel.KindInvalid) {
+		// The server takes the fields of the block versions in use too.
+		now := def.WithBlocks(c.blockLookup(ctx))
+		if r, e := now.Validate(raw, template.Local); e == nil {
+			def, res, err = now, r, nil
+		}
+	}
 	if err != nil {
 		return "", nil, nil, def, err
 	}
@@ -287,7 +294,18 @@ func (c *client) definition(ctx context.Context, name string) (template.Definiti
 		}
 		return template.SingleBlock(name, info.Version, func(string) (*template.CustomBlock, int, bool) { return &b, info.Version, true }), nil
 	}
-	d, err := template.ParseDefinitionWith(info.Definition, c.blockLookup(ctx))
+	inUse, kept := c.blockLookup(ctx), map[string]*template.CustomBlock{}
+	for _, b := range info.Blocks {
+		if block, err := template.StoredBlock(b.Name, b.Definition); err == nil {
+			kept[b.Name] = &block
+		}
+	}
+	d, err := template.ParseDefinitionWith(info.Definition, func(name string) (*template.CustomBlock, int, bool) {
+		if b := kept[name]; b != nil {
+			return b, 0, true
+		}
+		return inUse(name)
+	})
 	if err != nil {
 		return template.Definition{}, err
 	}

@@ -1,7 +1,7 @@
 // A source's recent templates first. Browse searches all groups, never the fields somebody filled.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { entryName, groupName, plainName, textHas, type Source } from "@cadenza/app-state";
+import { entryName, groupName, textHas, type Source } from "@cadenza/app-state";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { useApp, errorText } from "../../context";
 import { Sheet } from "../../ui/Sheet";

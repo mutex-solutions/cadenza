@@ -35,3 +35,18 @@ it("presents structured slots as rows and fetches a repeated custom block once",
     s4: { date: "2026-01-03" },
   });
 });
+
+it("asks for the fields of the block version the template keeps", async () => {
+  const call = vi.fn(async (_name: string, { params }: { params: { name: string }; query?: { version: number } }) =>
+    params.name === "card"
+      ? {
+          definition: { fields: [{ name: "who", type: "text" }] },
+          versions: [{ version: 1, definition: { fields: [{ name: "day", type: "text" }] } }],
+        }
+      : { definition: { slots: [{ name: "one", block: "card" }] }, blocks: [{ name: "card", version: 1, in_use: 2 }] },
+  );
+  const entry = { name: "report", kind: "template", source: "agent", version: 1, group: "yours", use_for: "Today" };
+  const form = await pageFields({ call } as unknown as Client, entry);
+  expect(call.mock.calls[1]?.[1].query).toEqual({ version: 1 });
+  expect(form[0]?.fields?.map((f) => f.name)).toEqual(["day"]);
+});

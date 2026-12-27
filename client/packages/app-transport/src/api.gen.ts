@@ -359,6 +359,12 @@ export interface BlockUse {
   pictures?: DrawingImage[];
 }
 
+export interface CatalogBlock {
+  name: string;
+  version: number;
+  in_use: number;
+}
+
 export interface CatalogCheck {
   entry: CatalogEntry;
   problems?: string[];
@@ -383,6 +389,7 @@ export interface CatalogItem {
   definition: unknown;
   versions: CatalogVersion[];
   used_in: CatalogThread[];
+  blocks?: CatalogBlock[];
 }
 
 export interface CatalogItemQuery {
@@ -2524,6 +2531,12 @@ export interface SyncedSettings {
   settings: Record<string, SyncedSetting>;
 }
 
+export interface TemplateBlock {
+  name: string;
+  version: number;
+  definition: unknown;
+}
+
 export interface TemplateInfo {
   kind?: string;
   group?: string;
@@ -2533,6 +2546,7 @@ export interface TemplateInfo {
   definition: unknown;
   guide: string;
   example: unknown;
+  blocks?: TemplateBlock[];
 }
 
 export interface TemplateList {

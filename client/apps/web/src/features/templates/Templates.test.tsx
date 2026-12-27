@@ -61,6 +61,11 @@ it("offers Browse even without history", async () => {
   expect(await screen.findByText("Nothing used yet")).toBeTruthy();
   expect(screen.getByText("Browse all")).toBeTruthy();
 });
+it("says of a deleted block that it was added again", async () => {
+  show("", [{ ...week, missing: week.name } as typeof week]);
+  expect(await screen.findByText("Deleted, and added again")).toBeTruthy();
+  expect(screen.queryByText("weekly-numbers is missing")).toBeNull();
+});
 it("counts yours only when there are some", async () => {
   show();
   expect((await screen.findByText(/^Browse all \d/)).textContent).toBe("Browse all 1 built in and 1 of yours →");
@@ -206,6 +211,71 @@ it("shows both samples and accepts exactly the waiting version", async () => {
   await waitFor(() => expect(document.querySelectorAll("iframe")).toHaveLength(2));
   fireEvent.click(use);
   await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 2 }));
+});
+it("goes back to an earlier version and says what keeps this one", async () => {
+  const f = show("/item/block/weekly-numbers", [], true, {
+    ...versions,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: {
+        ...waiting,
+        entry: { ...week, version: 3, waiting_version: 4 },
+        versions: [4, 3, 2, 1].map((version) => ({ version, definition })),
+      },
+    }),
+    "POST /api/v1/catalog/block/weekly-numbers/use": () => ({ body: {} }),
+  });
+  expect(await screen.findByText("Pages you made keep version 3, and so do templates made with it.", {}, { timeout: 1700 })).toBeTruthy();
+  expect(screen.queryByText("Use version 3")).toBeNull();
+  fireEvent.click(screen.getByText("Use version 1"));
+  await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 1 }));
+});
+it("offers a deleted block that was added again, and nothing else to do with it", async () => {
+  const f = show("/item/block/weekly-numbers", [], true, {
+    ...versions,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({ body: { ...waiting, entry: { ...week, missing: week.name } } }),
+    "POST /api/v1/catalog/block/weekly-numbers/use": () => ({ body: {} }),
+  });
+  expect(await screen.findByText(/You deleted this block. It was added again/, {}, { timeout: 1700 })).toBeTruthy();
+  expect(screen.queryByText("Delete")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Use" })).toBeNull();
+  fireEvent.click(screen.getByText("Use version 2"));
+  await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 2 }));
+});
+const dayReport = { kind: "template", name: "day-report", source: "agent", group: "yours", version: 1, use_for: "Reports" };
+const keeps = {
+  "GET /api/v1/catalog/template/day-report": () => ({
+    body: {
+      entry: dayReport,
+      definition: { name: "day-report", slots: [{ name: "card", block: "weekly-numbers", required: true }] },
+      versions: [{ version: 1 }],
+      used_in: [],
+      blocks: [{ name: "weekly-numbers", version: 1, in_use: 2 }],
+    },
+  }),
+};
+it("says which block version a template keeps, and saves it again for the newer one", async () => {
+  const f = show("/item/template/day-report", [], true, {
+    ...keeps,
+    "POST /api/v1/catalog": () => ({ body: { name: "day-report", kind: "template" } }),
+  });
+  expect(await screen.findByText("Uses Weekly numbers version 1. Version 2 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
+  fireEvent.click(screen.getByText("Use the newer blocks"));
+  await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
+});
+it("asks for the fields of the block version the template keeps", async () => {
+  const f = show("/new/template/day-report", [], true, {
+    ...keeps,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: {
+        ...item,
+        definition: { fields: [{ name: "who", type: "text" }] },
+        versions: [{ version: 1, definition: { fields: [{ name: "day", type: "text" }] } }],
+      },
+    }),
+  });
+  expect(await screen.findByLabelText(/^Day/, {}, { timeout: 1800 })).toBeTruthy();
+  expect(screen.queryByLabelText(/^Who/)).toBeNull();
+  expect(f.calls.some((c) => c.url.endsWith("/block/weekly-numbers?version=1"))).toBe(true);
 });
 it("offers a copyable request and can discard a proposal", async () => {
   const f = show("/item/block/weekly-numbers", [], true, {

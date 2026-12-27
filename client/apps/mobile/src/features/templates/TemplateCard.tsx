@@ -2,6 +2,7 @@ import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { entryName, partsOfEntry, plainName } from "@cadenza/app-state";
 import type { CatalogEntry } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
 import { Sketch } from "./Sketch";
@@ -13,7 +14,8 @@ export const TemplateCard = memo(function TemplateCard(props: { entry: CatalogEn
   const { colors } = useTheme();
   const title = entryName(entry);
   const kind = entry.kind === "block" ? "Block" : "Template";
-  const hint = entry.missing ? `${plainName(entry.missing)} is missing` : entry.use_for;
+  const gone = entry.missing === entry.name ? S.templates.addedAgain : `${plainName(entry.missing ?? "")} is missing`;
+  const hint = entry.missing ? gone : entry.use_for;
   return (
     <Pressable
       accessibilityRole="button"

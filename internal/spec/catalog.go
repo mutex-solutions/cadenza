@@ -46,6 +46,14 @@ type CatalogItem struct {
 	Definition json.RawMessage  `json:"definition"`
 	Versions   []CatalogVersion `json:"versions"`
 	UsedIn     []CatalogThread  `json:"used_in"`
+	Blocks     []CatalogBlock   `json:"blocks,omitempty"`
+}
+
+// CatalogBlock is a block of a template that keeps an earlier version of it.
+type CatalogBlock struct {
+	Name    string `json:"name"`
+	Version int    `json:"version"`
+	InUse   int    `json:"in_use"`
 }
 
 // CatalogVersion includes the definition for active, waiting and requested blocks.

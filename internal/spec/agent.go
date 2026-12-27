@@ -360,6 +360,16 @@ type TemplateInfo struct {
 	Definition json.RawMessage `json:"definition"`
 	Guide      string          `json:"guide"`
 	Example    json.RawMessage `json:"example"`
+
+	Blocks []TemplateBlock `json:"blocks,omitempty"`
+}
+
+// TemplateBlock gives the fields of a block of which the template keeps
+// another version than the one in use.
+type TemplateBlock struct {
+	Name       string          `json:"name"`
+	Version    int             `json:"version"`
+	Definition json.RawMessage `json:"definition"`
 }
 
 // MakeTemplateInput creates a custom template, usable at once.

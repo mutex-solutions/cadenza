@@ -163,11 +163,13 @@ type ShownTemplate struct {
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`
 	Definition json.RawMessage `json:"definition"`
+
+	Blocks []spec.TemplateBlock `json:"blocks,omitempty"`
 }
 
 // ShownTemplateOf is t without what its definition holds too.
 func ShownTemplateOf(t spec.TemplateInfo) ShownTemplate {
-	return ShownTemplate{Name: t.Name, Version: t.Version, Source: t.Source, Definition: t.Definition}
+	return ShownTemplate{Name: t.Name, Version: t.Version, Source: t.Source, Definition: t.Definition, Blocks: t.Blocks}
 }
 
 // shownOnce is a template as an agent reads it; a list of them stays as it is.
