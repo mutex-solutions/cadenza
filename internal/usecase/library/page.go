@@ -9,6 +9,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 )
 
@@ -99,6 +100,8 @@ type PageRow struct {
 	NeedsYou      bool
 	// SharedSlug is the slug of an accepted copy; the service builds its link.
 	SharedSlug string
+	// SharedPicture is the first attachment of a received drawing, for the thumbnail only.
+	SharedPicture *media.FileRef
 	// Role and From are set for somebody else's artifact: what the owner of
 	// the library may do with it, and whose it is, as Owner says too. A copy
 	// has only From: who sent it.

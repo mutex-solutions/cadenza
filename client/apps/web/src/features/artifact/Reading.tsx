@@ -34,7 +34,9 @@ export function Reading({
   onPlace,
   viewsOnly,
   received,
+  shared,
 }: {
+  shared: boolean;
   received: boolean;
   /** You can only view it: nothing here is yours to answer. */
   viewsOnly: boolean;
@@ -58,7 +60,7 @@ export function Reading({
   const [drawn, setDrawn] = useState<{ postId: string; viewer: PostViewer; page?: string }>();
   const viewer = drawn && drawn.postId === post?.id ? drawn.viewer : null;
   const questions = useQuestions({ view, postId: post?.id, viewer, page: viewer ? drawn?.page : undefined, agent, notify });
-  const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify, viewsOnly });
+  const comments = useBlockComments({ view, post, viewer, place, onPlace, access, agent, notify, viewsOnly, shared });
   const [listed, setListed] = useState(false);
   const spots = useMemo(() => spotsOf(questions.asked), [questions.asked]);
   const go = (dir: 1 | -1) => (e: KeyboardEvent) => inReadingPane(e.target) && questions.step(dir);

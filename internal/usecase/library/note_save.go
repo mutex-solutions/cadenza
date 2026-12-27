@@ -69,7 +69,8 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 		return NoteSaved{}, err
 	}
 	var out NoteSaved
-	err = s.txWithFiles(ctx, x, added, func(r Repo, rec *recorder, record files.RecordFiles) error {
+	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files) }
+	err = s.txAfterFiles(ctx, x, added, prepare, func(r Repo, rec *recorder, record files.RecordFiles) error {
 		w, err := s.holdSave(ctx, r, x)
 		if err != nil {
 			return err
@@ -204,7 +205,7 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 			refs[i] = was
 			continue
 		}
-		if !x.Owned() && media.KindOf(f.Type) != media.KindImage {
+		if !x.Owned() && media.KindOf(f.Type) != media.KindImage && !sceneFile(f) {
 			return nil, nil, kernel.Invalid("only pictures can be added to somebody else's note, and %q is none", f.Name).
 				WithFix("attach it to a comment instead")
 		}

@@ -62,7 +62,7 @@ func (s *Service) CopyLink(ctx context.Context, owner kernel.OwnerID, artifactID
 	if err := s.checkCopyLinks(ctx, h); err != nil {
 		return SentCopy{}, err
 	}
-	keepsIDs, err := s.pushFiles(ctx, owner, Conn{URL: h.URL, Key: h.Key}, snap.Files)
+	keepsIDs, err := s.pushFiles(ctx, owner, Conn{URL: h.URL, Key: h.Key}, &snap)
 	if err != nil {
 		return SentCopy{}, err
 	}

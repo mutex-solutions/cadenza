@@ -14,6 +14,8 @@ What stays here:
   project keeps.
 - [mentions.md](mentions.md): how an @name in text becomes a mention, and that copies and public pages show names as
   plain text.
+- [drawings.md](drawings.md): drawings on the web and the phone, in notes and with two people, and what agents can
+  do with `cadenza draw`.
 - [maintainers/](maintainers/): release, store and benchmark setup for contributors, and how to
   [trace a server request](maintainers/tracing.md).
 - [release-notes/](release-notes/): the notes for each release.

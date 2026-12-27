@@ -332,3 +332,13 @@ describe("editing by the setting", () => {
     expect(commentRecipient({ made_by: { kind: "agent", ...old } }, access)?.line).toContain("Claude Code on laptop is gone.");
   });
 });
+
+it("a personal version of a shared drawing does not need an agent recipient", () => {
+  const post = {
+    made_by: { kind: "owner" },
+    attachments: [
+      { index: 1, file: { name: "map.excalidraw", type: "application/octet-stream", sha256: "j", size: 1, drawing: { shapes: 1 } } },
+    ],
+  };
+  expect(commentRecipient(post, { editors: [] })).toMatchObject({ blocked: false, choices: [] });
+});

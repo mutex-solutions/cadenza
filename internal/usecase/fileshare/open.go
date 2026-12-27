@@ -175,7 +175,8 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err != nil {
 		return "", err
 	}
-	out, err := s.d.Library.Import(ctx, owner, library.Imported{Lang: m.Artifact.Lang, Title: m.Artifact.Title, Body: f.Body, Files: m.Artifact.Files, Blocks: blocks})
+	out, err := s.d.Library.Import(ctx, owner, library.Imported{Kind: m.Artifact.Kind, Lang: m.Artifact.Lang, Title: m.Artifact.Title,
+		Body: f.Body, Files: m.Artifact.Files, Blocks: blocks})
 	if err != nil {
 		return "", err
 	}

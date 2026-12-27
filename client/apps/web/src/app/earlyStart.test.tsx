@@ -198,3 +198,9 @@ it("follows the grouping another tab chose after the library opened", async () =
   act(() => void window.dispatchEvent(new StorageEvent("storage", { key: groupByPref.key, storageArea: localStorage })));
   expect(services.library.getState().groupBy).toBe("author");
 });
+
+it("asks for drawing rows even when the library is read before the app starts", async () => {
+  const { page } = open(fakeFetch({ ...routes, "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }) }));
+  await window.cadenzaEarly?.answers["/api/v1/version"];
+  expect(page.of("GET", "/api/v1/library")[0]?.headers["Cadenza-App-Shows"]).toBe("drawings");
+});

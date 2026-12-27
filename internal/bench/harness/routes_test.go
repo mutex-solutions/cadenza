@@ -101,7 +101,7 @@ func (p readProbe) probeRoutes(t *testing.T, people []sharingAccount, k routeKey
 		"artifact-rename": k.artifact, "thread-read": k.artifact, "star": k.artifact, "unstar": k.artifact, "note-save": k.artifact,
 		"draft": draft(), "draft-discard": draft(), "draft-publish": draft(), "pair-poll": pair.PairID,
 		"wait": question("wait"), "answer": question("answer"), "dismiss": question("dismiss"), "post-answers": post.PostID,
-		"thread-status": post.ThreadID, "artifact-export": k.artifact,
+		"draw": post.ThreadID, "thread-status": post.ThreadID, "artifact-export": k.artifact,
 	}
 	bodies := map[string]any{
 		"artifact-rename": spec.RenameArtifactInput{Title: "Notes"}, "draft-save": spec.DraftInput{Title: "A note", Body: canvasBody},
@@ -192,7 +192,7 @@ func allowedRepeats(name string, call *tracedCall, postgres bool) bool {
 	switch name {
 	case "done", "archive":
 		if postgres {
-			allowed["LockThread"] = true
+			allowed["LockAndGetThread"] = true
 		} else {
 			allowed["GetThread"] = true
 		}

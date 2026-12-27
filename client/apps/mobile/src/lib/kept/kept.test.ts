@@ -237,6 +237,24 @@ describe("kept files", () => {
     expect((url.mock.calls as unknown[][]).every((c) => c[2] === "t_9")).toBe(true);
   });
 
+  it("keeps both drawing pictures as plain bytes scoped to their shared artifact", async () => {
+    const { files, disk, state } = setup();
+    disk.remote = { [link(A)]: "light", [link(B)]: "dark" };
+    const file = {
+      sha256: C,
+      type: "application/vnd.excalidraw+json",
+      size: 4,
+      name: "map.excalidraw",
+      drawing: { svg: A, svg_dark: B, shapes: 1 },
+    };
+    const hints = fileHints([{ index: 2, file }], "t_9");
+    expect(hints[A]?.of).toBe("t_9");
+    await files.keep(hints);
+    state.offline = true;
+    expect(await files.get(A, hints)).toBe(`data:text/plain;base64,${btoa("light")}`);
+    expect(await files.get(B, hints)).toBe(`data:text/plain;base64,${btoa("dark")}`);
+  });
+
   it("keeps an opened artifact's images and pages, once", async () => {
     const { files, disk } = setup();
     disk.remote = { [link(A)]: "full", [link(B)]: "pre", [link(C)]: "<p>page</p>" };

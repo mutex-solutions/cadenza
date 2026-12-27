@@ -67,8 +67,9 @@ func TestRenderTimeGrowsWithTheText(t *testing.T) {
 		}
 		return best
 	}
-	for name, piece := range map[string]string{"quotes": ">", "quotes with spaces": "> ", "opened links": "[a]("} {
-		short, long := took(strings.Repeat(piece, MaxInput/4/len(piece))), took(strings.Repeat(piece, MaxInput/len(piece)))
+	for name, piece := range map[string]string{"quotes": ">", "quotes with spaces": "> ", "opened links": "[a](", "lists": "- ", "numbered lists": "1. "} {
+		// The last letter makes the marks before it a list, not a line.
+		short, long := took(strings.Repeat(piece, MaxInput/4/len(piece)-1)+"a"), took(strings.Repeat(piece, MaxInput/len(piece)-1)+"a")
 		if long > 8*short {
 			t.Errorf("%s: %v for a quarter of the longest text, %v for all of it", name, short.Round(time.Millisecond), long.Round(time.Millisecond))
 		}

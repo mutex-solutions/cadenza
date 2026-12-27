@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -25,6 +26,20 @@ func add[In any](s tools, name, description string, fn func(context.Context, Bac
 }
 
 func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, In) *mcp.CallToolResult) {
+	// A file read from a post may describe a drawing, but the upload and
+	// post tools only accept plain files (media.FileRef.Validate).
+	if tool.Name == "post" || tool.Name == uploadTool {
+		schema, err := jsonschema.For[In](nil)
+		if err != nil {
+			panic(err)
+		}
+		field := "file_refs"
+		if tool.Name == uploadTool {
+			field = "files"
+		}
+		delete(schema.Properties[field].Items.Properties, "drawing")
+		tool.InputSchema = schema
+	}
 	operation := "usecase." + tool.Name
 	mcp.AddTool(s.server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (result *mcp.CallToolResult, _ any, _ error) {
 		defer recoverTool(tool.Name, &result)

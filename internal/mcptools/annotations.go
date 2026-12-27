@@ -9,7 +9,7 @@ func definition(name, description string) *mcp.Tool {
 	switch name {
 	case "list", "artifacts", "hosts", "templates", "people", "trace":
 		a.ReadOnlyHint = true
-	case "archive", "withdraw", "note-save":
+	case "archive", "withdraw", "note-save", "draw":
 		a.DestructiveHint = new(true)
 	case "share", uploadTool:
 		a.OpenWorldHint = new(true)

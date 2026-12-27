@@ -33,3 +33,5 @@ export function loadThrough(app: <T>(load: () => Promise<T>) => Promise<T>): voi
     media: () => app(() => import("./lazy/media.ts")),
   });
 }
+
+export { drawing } from "./drawing.ts";

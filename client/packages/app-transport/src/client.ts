@@ -65,6 +65,8 @@ export interface ClientOptions {
    * before 0.3.10 doesn't allow the header, and the browser would then make no request at all.
    */
   showsAuthors?: "always" | "asked";
+  /** Other origins may not accept the header until their server supports drawings. */
+  showsDrawings?: boolean;
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -352,6 +354,7 @@ export function createClient(opts: ClientOptions = {}): Client {
 
   const csrf = csrfKeeper(opts, baseUrl, () => call("me"));
 
+  let acceptsDrawings = opts.showsAuthors !== "asked";
   const { call, shows } = authorCalls(opts, request);
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
@@ -364,6 +367,8 @@ export function createClient(opts: ClientOptions = {}): Client {
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
     if (shows(name)) headers[SHOWS_HEADER] = "authors";
+    if (opts.showsDrawings && acceptsDrawings && (name === "thread-view" || name === "library"))
+      headers[SHOWS_HEADER] = shows(name) ? "authors,drawings" : "drawings";
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
     if (o.unlimited) return exchange(name, sent, headers);
@@ -405,6 +410,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
     const out = await readOutput(name, res);
+    if (name === "version" && opts.showsAuthors === "asked") acceptsDrawings = !!(out as Output<"version">)?.features?.includes("drawings");
     if (name === "me" && out && o.same(true)) csrf.heard(out as { csrf?: string; owner_id?: string });
     return out;
   }

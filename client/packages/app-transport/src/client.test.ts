@@ -445,3 +445,19 @@ describe("a browser whose session changes", () => {
     expect(b.answers()).toBe(1);
   });
 });
+
+it("only sends the drawings header to another origin after its version advertises it", async () => {
+  const base = "https://api.example.com";
+  let features: string[] = [];
+  const f = fakeFetch({
+    [`GET ${base}/api/v1/version`]: () => ({ body: { features } }),
+    [`GET ${base}/api/v1/threads/t1`]: () => ({ body: { posts: [] } }),
+  });
+  const client = createClient({ baseUrl: base, fetch: f.fetch, showsAuthors: "asked", showsDrawings: true });
+  for (const list of [[], ["drawings"]]) {
+    features = list;
+    await client.call("version");
+    await client.call("thread-view", { params: { id: "t1" } });
+  }
+  expect(f.calls.map((c) => c.headers["Cadenza-App-Shows"])).toEqual([undefined, undefined, undefined, "drawings"]);
+});

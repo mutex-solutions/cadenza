@@ -2,10 +2,13 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/drawing"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -184,6 +187,7 @@ func (o *cliOpener) RequestState(ctx context.Context, id string, d time.Duration
 // opened is what `cadenza open` prints for a readable artifact: its latest
 // version, and where its files were saved.
 type opened struct {
+	Drawing  string             `json:"drawing,omitempty"`
 	Status   string             `json:"status"`
 	Artifact spec.ArtifactEntry `json:"artifact"`
 	Version  int                `json:"version"`
@@ -246,6 +250,13 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 				return out, err
 			}
 			out.Files = append(out.Files, p)
+			if drawingSceneFile(ct.Artifact.Kind, ref) {
+				b, err := os.ReadFile(a.abs(p))
+				if err != nil {
+					return out, err
+				}
+				out.Drawing = describeDrawing(b, ct.Version, ref.Drawing)
+			}
 		}
 	}
 	if ct.Artifact.SharedBy != "" {
@@ -268,4 +279,24 @@ func (c *client) openedFile(ctx context.Context, artifact spec.ArtifactEntry, ha
 		params["id"] = artifact.ID
 	}
 	return u, c.call(ctx, route, params, nil, nil, &u)
+}
+
+func drawingSceneFile(kind string, ref media.FileRef) bool {
+	return kind == spec.KindDrawing && ref.Size <= drawing.MaxScene && strings.HasSuffix(strings.ToLower(ref.Name), ".excalidraw")
+}
+
+func describeDrawing(b []byte, v int, p *media.DrawingPictures) string {
+	scene, _ := drawing.Read(b)
+	n := scene.Count()
+	kind := "shapes"
+	if n == 1 {
+		kind = "shape"
+	}
+	var w, h float64
+	if p != nil && len(p.Box) == 4 {
+		w, h = p.Box[2], p.Box[3]
+	} else {
+		w, h = scene.Dimensions()
+	}
+	return fmt.Sprintf("drawing · version %d · %d %s · %.0f×%.0f\n%s", v, n, kind, w, h, scene.Short())
 }

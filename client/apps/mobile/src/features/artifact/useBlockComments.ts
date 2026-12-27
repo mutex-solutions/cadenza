@@ -17,7 +17,7 @@ export function useBlockComments(
   open: (target: CommentTarget) => void,
   setPicking: (postId: string | null) => void,
   /** You can only view somebody else's artifact: its comments are read, none is added. */
-  viewsOnly = false,
+  { viewsOnly, shared }: { viewsOnly: boolean; shared: boolean },
 ) {
   const store = useWordsStore();
   const from = useRef<CommentTarget>(null);
@@ -28,7 +28,7 @@ export function useBlockComments(
           setPicking(shown.id);
         }
       : undefined;
-  const may = view ? commenting(view, shown, viewsOnly) : "none";
+  const may = view ? commenting(view, shown, viewsOnly, shared) : "none";
   const postId = shown?.id;
   const replies = view?.replies;
   const comments = useMemo<HostComments | undefined>(

@@ -615,6 +615,9 @@ video.cz-inline-img {
   font-size: 0.8125rem;
   cursor: pointer;
 }
+.cz-rounds[data-kind="drawing"] button {
+  padding-inline: min(0.75rem, 8px);
+}
 .cz-rounds button:focus-visible {
   outline-offset: -2px;
 }
@@ -1417,4 +1420,31 @@ video.cz-inline-img {
 }
 .cz-review-comments {
   margin-bottom: 0.75rem;
+}
+
+/* Fit the vector image and its pin surface to the same column. */
+.draw-picture .cz-image:has(img),
+.draw-picture .cz-image img {
+  width: 100%;
+}
+
+/* Leave the menu reachable beside Edit even with enlarged text. */
+.cz-art .back-bar:has(.cz-btn) .back {
+  min-width: 0;
+}
+.cz-art .back-bar:has(.cz-btn) .back span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cz-art .back-bar .cz-btn {
+  padding-inline: 0.5rem;
+}
+
+.cz-btn:is(.draw-inline, .draw-convert) {
+  min-height: max(44px, 2.75rem);
+  margin-block: 0.5rem 1rem;
+}
+.cz-btn.draw-convert[hidden] {
+  display: none;
 }

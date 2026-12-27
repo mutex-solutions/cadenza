@@ -23,7 +23,15 @@ func (a *API) libraryHandlers() map[string]handler {
 			if err != nil {
 				return err
 			}
-			return readingJSON(w, r, specmap.LibraryPageToSpec(out))
+			page := specmap.LibraryPageToSpec(out)
+			if !shows(r, spec.FeatureDrawings) {
+				for i := range page.Items {
+					if page.Items[i].Kind == spec.KindDrawing {
+						page.Items[i].Kind = spec.KindUpload
+					}
+				}
+			}
+			return readingJSON(w, r, page)
 		},
 	}
 }

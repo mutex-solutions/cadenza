@@ -22,12 +22,13 @@ func TestLeastRoleForEachSharedRoute(t *testing.T) {
 		"shared-artifact-report": spec.RoleView,
 		"shared-comment":         spec.RoleEdit,
 		"shared-note-save":       spec.RoleEdit,
-		"note-save":              spec.RoleEdit,
-		"answer":                 spec.RoleEdit,
-		"send-answers":           spec.RoleEdit,
-		"add-reply":              spec.RoleEdit,
-		"reply-take-back":        spec.RoleEdit,
-		"artifact-put-back":      spec.RoleEdit,
+		"drawing-save":           spec.RoleEdit, "drawing-pictures": spec.RoleEdit,
+		"note-save":         spec.RoleEdit,
+		"answer":            spec.RoleEdit,
+		"send-answers":      spec.RoleEdit,
+		"add-reply":         spec.RoleEdit,
+		"reply-take-back":   spec.RoleEdit,
+		"artifact-put-back": spec.RoleEdit,
 	}
 	for _, e := range spec.Endpoints {
 		if e.Guard != spec.GuardShared {

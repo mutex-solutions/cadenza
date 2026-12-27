@@ -54,3 +54,8 @@ export const test = base.extend<object, { world: World; empty: World; dense: Wor
   world: [({}, use) => serve("default", use), { scope: "worker" }],
   empty: [({}, use) => serve("empty", use), { scope: "worker" }],
 });
+
+// Tests that write must not change what a later screenshot sees.
+export const writingTest = base.extend<{ empty: World }>({
+  empty: async ({}, use) => serve("empty", use),
+});

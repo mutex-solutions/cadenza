@@ -5,7 +5,6 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -124,7 +123,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 	if err != nil {
 		return SentCopy{}, err
 	}
-	keepsIDs, err := s.pushFiles(ctx, owner, Conn{URL: h.URL, Key: h.Key}, snap.Files)
+	keepsIDs, err := s.pushFiles(ctx, owner, Conn{URL: h.URL, Key: h.Key}, &snap)
 	if err != nil {
 		return SentCopy{}, err
 	}
@@ -145,7 +144,11 @@ func (s *Service) incoming(audience, to, artifactID string, snap library.Snapsho
 // through short-lived signed links, and reports whether the host keeps the
 // ids of the copies it is sent. It asks with no files too, to learn that:
 // a host that keeps no ids refuses an empty list.
-func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, refs []media.FileRef) (keepsIDs bool, err error) {
+func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, snap *library.Snapshot) (keepsIDs bool, err error) {
+	refs, err := s.forHost(ctx, owner, c, snap)
+	if err != nil {
+		return false, err
+	}
 	srcs := make([]FileSource, 0, len(refs))
 	for _, ref := range refs {
 		u, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)

@@ -65,9 +65,9 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
               setFailed(url);
             }}
             onLoad={() => failedPictures.delete(picture)}
-            style={StyleSheet.absoluteFill}
+            style={props.item.kind === "drawing" ? styles.drawing : StyleSheet.absoluteFill}
             resizeMethod="resize"
-            resizeMode="cover"
+            resizeMode={props.item.kind === "drawing" ? "contain" : "cover"}
           />
         ) : null
       ) : t.kind === "bars" ? (
@@ -99,6 +99,7 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
 
 const styles = StyleSheet.create({
   thumb: { width: 56, height: 44, borderRadius: 6, borderWidth: 1, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  drawing: { width: 48, height: 36, backgroundColor: "white" },
   bars: { position: "absolute", left: 9, right: 9, top: 9, bottom: 8, flexDirection: "row", alignItems: "flex-end", gap: 4 },
   bar: { flex: 1, borderRadius: 1.5 },
   ext: { fontFamily: MONO, fontSize: 12, fontWeight: "700" },

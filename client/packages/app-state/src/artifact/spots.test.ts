@@ -34,6 +34,13 @@ describe("spots", () => {
       { index: 1, file: { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" } },
     ],
   } as PostView;
+  it("names the drawing rather than its generated preview", () => {
+    const source = {
+      index: 2,
+      file: { sha256: "b", name: "map.excalidraw", type: "application/octet-stream", size: 1, drawing: { shapes: 1, png: "a" } },
+    };
+    expect(describeSpot({ attachment: 1, x: 0.25, y: 0.5 }, { attachments: [...post.attachments, source] })).toBe("this drawing");
+  });
   it("describes spots in plain words", () => {
     expect(describeSpot({ attachment: 0, block: "fix", line: 12, side: "old" }, post)).toBe("line 12 (old) of Fix");
     expect(describeSpot({ attachment: 0, block: "demo", time_ms: 12_000 }, post)).toBe("0:12 in Demo");

@@ -17,7 +17,7 @@ import (
 // NewOwnerArtifact starts an upload or a canvas of the owner's. It is
 // published by adding its first version.
 func NewOwnerArtifact(owner kernel.OwnerID, kind, title string, now time.Time) (*Thread, error) {
-	if kind != librarydomain.KindUpload && kind != librarydomain.KindCanvas {
+	if kind != librarydomain.KindDrawing && kind != librarydomain.KindUpload && kind != librarydomain.KindCanvas {
 		return nil, kernel.Invalid("unknown kind %q", kind).WithFix("use %q or %q", librarydomain.KindUpload, librarydomain.KindCanvas)
 	}
 	if err := checkText("title", title, true, MaxTitle); err != nil {

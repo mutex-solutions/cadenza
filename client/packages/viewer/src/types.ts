@@ -109,6 +109,8 @@ export interface CommentsHost {
 }
 
 export interface ViewerOptions {
+  /** When the host offers conversion, the original stays where it is. */
+  editDiagram?: (source: string) => HTMLElement;
   /** Returns a signed URL for a stored file. */
   resolveFile: (sha256: string, name?: string) => Promise<string>;
   /** Downloads text (webpages, previews); signal stops it when it takes too long. Default: fetch, UTF-8 or UTF-16. */

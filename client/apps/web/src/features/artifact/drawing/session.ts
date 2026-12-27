@@ -1,0 +1,173 @@
+// A send owns a snapshot. A later stroke is never marked saved by an earlier answer.
+import { editorId as retry } from "../note/noteStart.ts";
+import { saveInline } from "./inline.ts";
+import { ApiError } from "@cadenza/app-transport";
+import { agentLabel, versionOnScreen } from "@cadenza/app-state";
+import type { FileRef } from "@cadenza/app-transport/api";
+import type { Services } from "../../../app/services.tsx";
+import { notesStartPref } from "../../../app/notePrefs.ts";
+import { HOME } from "../../../app/unsentWords.ts";
+import { S } from "@cadenza/strings";
+import { device, type Draft } from "./unsavedDrawings.ts";
+import { readScene, storeScene, type Scene, type Resolve } from "./scene.ts";
+import { loadDrawing } from "./loadDrawing.ts";
+
+export interface Start {
+  id?: string;
+  version?: number;
+  title: string;
+  file?: FileRef | File;
+  initial?: Scene;
+  inline?: string;
+  diagram?: { source: string; post: string };
+  resolve: Resolve;
+  audience?: { rule: string; machine_id?: string; hidden?: boolean };
+}
+
+export class Session {
+  draft: Draft;
+  dirty = false;
+  resume = false;
+  lost = false;
+  offline = false;
+  error = "";
+  busy = false;
+  blocked = false;
+  conflict?: { version: number; name?: string };
+  store: ReturnType<typeof device>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private idle?: ReturnType<typeof setTimeout>;
+  private sending?: Promise<boolean>;
+  constructor(
+    readonly app: Services,
+    readonly start: Start,
+    readonly notify: () => void,
+  ) {
+    this.store = device(
+      app.source?.id ?? HOME,
+      start.inline
+        ? `${start.id}/${start.inline}`
+        : (start.id ??
+            (start.diagram ? `copy/${start.diagram.post}` : start.file && "sha256" in start.file ? `copy/${start.file.sha256}` : "new")),
+    );
+    this.draft = {
+      scene: start.initial ?? { elements: [], files: {} },
+      title: start.title,
+      id: start.id,
+      version: start.version ?? 0,
+      retry: retry(),
+    };
+  }
+  async open() {
+    const kept = this.store.read();
+    if (kept) {
+      this.draft = kept;
+      this.resume = this.dirty = true;
+      return;
+    }
+    if (this.start.diagram) this.draft.scene = await (await loadDrawing()).convert(this.start.diagram.source);
+    if (this.start.file) this.draft.scene = await readScene(this.start.file, this.start.resolve);
+    if (!this.start.id && (this.start.file || this.start.initial || this.start.diagram)) this.change(this.draft.scene);
+  }
+  change(scene: Scene, title = this.draft.title) {
+    if (this.blocked || this.lost || this.resume) return;
+    this.draft = { ...this.draft, scene, title, changed: Date.now(), retry: retry() };
+    this.dirty = true;
+    this.error = "";
+    clearTimeout(this.timer);
+    clearTimeout(this.idle);
+    this.timer = setTimeout(() => this.keep(), 1000);
+    this.idle = setTimeout(() => void this.save(), 300000);
+    this.notify();
+  }
+  keep() {
+    if (this.dirty && !this.blocked && !this.store.keep(this.draft)) {
+      this.error = S.drawing.full;
+      this.notify();
+    }
+  }
+  stop() {
+    clearTimeout(this.timer);
+    clearTimeout(this.idle);
+    this.keep();
+  }
+  save(): Promise<boolean> {
+    if (!this.dirty) return Promise.resolve(true);
+    if (this.sending) return this.sending.then((ok) => ok && this.save());
+    if (!this.store.current() || this.lost || this.blocked || this.conflict) return Promise.resolve(false);
+    this.resume = false;
+    this.keep();
+    if (!navigator.onLine) {
+      this.offline = true;
+      this.notify();
+      return Promise.resolve(false);
+    }
+    this.busy = true;
+    this.error = "";
+    this.notify();
+    this.sending = this.send(this.draft).finally(() => {
+      this.sending = undefined;
+      this.busy = false;
+      this.notify();
+    });
+    return this.sending;
+  }
+  private async saveDrawing(d: Draft) {
+    const { client, upload } = this.app;
+    const image = await (await loadDrawing()).pictures(d.scene);
+    const data = { ...(await image.upload(upload)), ...(await storeScene(d.scene, upload)) };
+    if (!this.store.current() || this.lost || this.blocked) throw Error(S.drawing.lost);
+    const out = d.id
+      ? await client.call("drawing-save", { params: { id: d.id }, body: { ...data, base_version: d.version, save_id: d.retry } })
+      : await client.call("drawing-new", {
+          body: {
+            ...data,
+            title: d.title.trim() || S.drawing.untitled,
+            retry_id: d.retry,
+            ...(this.start.audience ?? (notesStartPref.get() === "owner" ? { rule: "owner", hidden: true } : {})),
+          },
+        });
+    return out;
+  }
+  private async send(d: Draft) {
+    const { client, library } = this.app;
+    try {
+      const out = this.start.inline && d.id ? await saveInline(this.app, d, this.start.inline) : await this.saveDrawing(d);
+      this.dirty = this.draft !== d;
+      this.draft = { ...this.draft, id: out.artifact_id, version: out.version };
+      this.offline = false;
+      if (!this.blocked && this.store.current()) {
+        if (!d.id) {
+          this.store.clear();
+          this.store = device(this.app.source?.id ?? HOME, out.artifact_id);
+        }
+        if (this.dirty) this.keep();
+        else this.store.clear();
+      }
+      library.changed(out.artifact_id);
+      if (!d.id && this.start.diagram)
+        await client
+          .call("add-reply", {
+            body: { kind: "note", post_id: this.start.diagram.post, text: S.drawing.comment, artifacts: [out.artifact_id] },
+          })
+          .catch(() => this.app.toaster.show(S.drawing.commentFailed));
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) this.lost = true;
+      else if (e instanceof ApiError && e.reason === "stale" && d.id) {
+        try {
+          const view = await client.call("thread-view", { params: { id: d.id } });
+          const post = view.posts.at(-1);
+          this.conflict = {
+            version: versionOnScreen(view.posts),
+            name: post?.author?.name || (post?.made_by?.agent ? agentLabel(post.made_by.agent) : undefined),
+          };
+        } catch {
+          this.error = S.drawing.lost;
+        }
+      } else if (e instanceof ApiError && e.offline) this.offline = true;
+      else this.error = (e instanceof Error && e.message) || S.drawing.lost;
+      return false;
+    }
+  }
+}

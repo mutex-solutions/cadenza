@@ -43,6 +43,14 @@ func Page(m Manifest, c Content) ([]byte, error) {
 	if m.Artifact.Lang != "" {
 		b.WriteString("<div" + lang + ">")
 	}
+	if m.Artifact.Kind == "drawing" {
+		files := m.Artifact.Files
+		if len(files) > 0 && (files[0].Type == "image/png" || files[0].Type == "image/webp") {
+			b.WriteString(`<img src="files/` + escPath(files[0].SHA256) + `" alt="` + escText(m.Artifact.Title) + `" style="max-width:100%">`)
+		} else {
+			b.WriteString(`<p lang="en">Drawing changed. Open it on the web to see it.</p>`)
+		}
+	}
 	for _, text := range []string{c.Body, c.Text} {
 		if text != "" {
 			b.WriteString("<pre>" + escText(text) + "</pre>\n")

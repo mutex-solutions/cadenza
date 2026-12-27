@@ -104,6 +104,12 @@ func NewThread(ctx context.Context, x Execer, d Dialect, threadID string) error 
 	return mark(ctx, x, d, threadID)
 }
 
+// FreshThread reports whether this transaction inserted the thread.
+func FreshThread(x Execer, id string) bool {
+	once, ok := x.(*DocsOnce)
+	return ok && once.fresh[id]
+}
+
 // refreshDoc sees to it that the artifact's row of the SQLite word index is
 // written again. PostgreSQL indexes the places themselves.
 func refreshDoc(ctx context.Context, x Execer, d Dialect, threadID string) error {

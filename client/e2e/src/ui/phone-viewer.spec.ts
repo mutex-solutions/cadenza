@@ -38,6 +38,10 @@ const file = (n: number, name: string, type: string) => ({ sha256: String(n).rep
 const FILES: Record<string, string> = {
   ["1".repeat(64)]: AGENT_PAGE,
   ["7".repeat(64)]: LONG_PAGE,
+  ["d".repeat(64)]:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="white"/><circle cx="200" cy="100" r="60" fill="navy"/></svg>',
+  ["e".repeat(64)]:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="401" height="200"><rect width="401" height="200" fill="black"/><circle cx="200" cy="100" r="60" fill="skyblue"/></svg>',
   ["2".repeat(64)]: Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n"),
 };
 
@@ -664,4 +668,20 @@ test("Contents keeps the open count beside a wrapping page title", async ({ page
   const badge = await phone.box(".cz-page-left");
   const link = (await phone.web.locator(".cz-contents-page").first().boundingBox())!;
   expect.soft(Math.abs(badge.y + badge.height / 2 - link.y - link.height / 2)).toBeLessThan(2);
+});
+
+test("the open drawing follows the phone theme without reloading the page", async ({ page }) => {
+  const phone = new Phone(page, { width: 390, height: 844 });
+  await phone.open([]);
+  const png = picture("a");
+  const drawing = { shapes: 1, png: png.file.sha256, svg: "d".repeat(64), svg_dark: "e".repeat(64) };
+  const scene = { file: { ...file(3, "plan.excalidraw", "application/octet-stream"), drawing } };
+  await phone.call("render", [{ id: "p1", title: "Plan", drawing: true, attachments: [png, scene] }] as HostPost[]);
+  const image = phone.web.locator(".cz-pick-area img").first();
+  const width = () => image.evaluate((img: HTMLImageElement) => img.naturalWidth);
+  await expect.poll(width).toBe(401);
+  for (const theme of ["light", "dark"] as const) {
+    await phone.call("look", theme, hostLook({ theme }).css);
+    await expect.poll(width).toBe(theme === "light" ? 400 : 401);
+  }
 });

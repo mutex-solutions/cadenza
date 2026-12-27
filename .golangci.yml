@@ -95,6 +95,7 @@ linters:
           # Rules with no I/O shared by the CLI and the server.
           list-mode: strict
           files:
+            - "**/internal/drawing/**"
             - "**/internal/media/**"
             - "**/internal/template/**"
             - "**/internal/spec/**"
@@ -127,6 +128,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/usecase
             - github.com/mutex-solutions/cadenza/internal/pkg
             - github.com/mutex-solutions/cadenza/internal/media
+            - github.com/mutex-solutions/cadenza/internal/drawing
             - github.com/mutex-solutions/cadenza/internal/template
             - github.com/mutex-solutions/cadenza/internal/cadenzafile
             - github.com/google/wire

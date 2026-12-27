@@ -16,13 +16,7 @@ Every tool returns JSON text. A failed call returns the error text with `isError
 Post work, or add a version to an artifact named with thread_id. Safe to repeat: the same call twice posts once. Tag @names only when asked. Invited means sent. Wait for your human if approval is needed. For Markdown (up to 100,000 characters) use template note with data {"body":"…"}. Pages: data without template. Link to #id or #id/name. Max 64 pages, 30 blocks each, 96 total. Example:
 
 ```json
-{"$pages": [
-  {"id": "start", "title": "Review", "blocks": [
-    {"block": "text", "value": "Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks)."}]},
-  {"id": "plan", "title": "Plan", "blocks": [
-    {"name": "steps", "block": "list", "label": "Steps", "value": ["Move the promo field", "Check both apps"]},
-    {"name": "risks", "block": "text", "label": "Risks", "folded": true, "value": "Old links may break. Back to the [start](#start)."}]}
-]}
+{"$pages":[{"id":"start","title":"Review","blocks":[{"block":"text","value":"Start here."}]}]}
 ```
 
 Offered by `cadenza mcp` and `/api/mcp`.
@@ -42,6 +36,18 @@ Offered by `cadenza mcp` and `/api/mcp`.
 | `summary` | string | no | 1–2 Markdown sentences |
 | `template` | string | no |  |
 | `thread_id` | string | no | artifact to update |
+
+To link two pages, pass this as `data` without a template:
+
+```json
+{"$pages": [
+  {"id": "start", "title": "Review", "blocks": [
+    {"block": "text", "value": "Two changes. Start with the [plan](#plan) or go to the [risks](#plan/risks)."}]},
+  {"id": "plan", "title": "Plan", "blocks": [
+    {"name": "steps", "block": "list", "label": "Steps", "value": ["Move the promo field", "Check both apps"]},
+    {"name": "risks", "block": "text", "label": "Risks", "folded": true, "value": "Old links may break. Back to the [start](#start)."}]}
+]}
+```
 
 ## ask
 
@@ -172,6 +178,20 @@ Offered by `cadenza mcp` and `/api/mcp`.
 |---|---|---|---|
 | `artifact` | string | yes |  |
 | `text` | string | yes |  |
+
+## draw
+
+Add, set or remove shapes using the ids and version from open.
+
+Offered by `cadenza mcp` and `/api/mcp`.
+
+| Argument | Type | Required | What it is |
+|---|---|---|---|
+| `artifact` | string | yes |  |
+| `base_version` | integer | yes |  |
+| `add` | array of object | no |  |
+| `remove` | array of string | no |  |
+| `set` | array of object | no |  |
 
 ## note-save
 

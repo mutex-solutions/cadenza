@@ -103,6 +103,11 @@ func (s *Service) tx(ctx context.Context, fn func(r Repo, rec *recorder) error) 
 // account, only if the change is stored. refs hold the previews too; one that is
 // refused is a files.RefusedFile.
 func (s *Service) txWithFiles(ctx context.Context, x Reach, refs []media.FileRef, fn func(r Repo, rec *recorder, record files.RecordFiles) error) error {
+	return s.txAfterFiles(ctx, x, refs, nil, fn)
+}
+
+// Prepare reads confirmed files while their grants are held, before opening the transaction.
+func (s *Service) txAfterFiles(ctx context.Context, x Reach, refs []media.FileRef, prepare func() error, fn func(r Repo, rec *recorder, record files.RecordFiles) error) error {
 	confirm := func(store func(files.RecordFiles) error) error { return s.files.ConfirmWith(ctx, x.owner, refs, store) }
 	if !x.Owned() {
 		// They uploaded the files to their own account; the owner gets them too.
@@ -111,6 +116,11 @@ func (s *Service) txWithFiles(ctx context.Context, x Reach, refs []media.FileRef
 		}
 	}
 	return confirm(func(record files.RecordFiles) error {
+		if prepare != nil {
+			if err := prepare(); err != nil {
+				return err
+			}
+		}
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			if x.Owned() {
 				return fn(r, rec, record)

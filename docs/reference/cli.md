@@ -240,6 +240,14 @@ cadenza comment ID "text"
 
 Comment on work shared with Can edit. @names share nothing.
 
+### draw
+
+```sh
+cadenza draw ID VERSION changes.json
+```
+
+Drawing: add, set or remove shapes; ids from open.
+
 ### note-save
 
 ```sh

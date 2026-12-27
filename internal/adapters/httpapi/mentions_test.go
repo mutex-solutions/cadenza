@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -119,5 +120,32 @@ func TestAgentPostReportsMentions(t *testing.T) {
 			t.Errorf("post: %s", got)
 		}
 		must(t, h.Sharing.ProcessMentions(t.Context()))
+	}
+}
+
+func TestNeedsOwnerOnlyAsksForAClaimedHandle(t *testing.T) {
+	h := newHarness(t)
+	owner, token := h.Person(t, "ana")
+	h.Person(t, "mai")
+	_, lee := h.Member(t, "lee@example.com", spec.RoleMember)
+	var profile spec.PeopleSettings
+	h.mustCall(t, "GET", "/api/v1/people", lee, nil, &profile)
+	if profile.Handle != "" || profile.Suggested != "lee" {
+		t.Fatalf("expected @lee to be a suggestion only, got %q and %q", profile.Handle, profile.Suggested)
+	}
+	key, _ := h.Session(t, h.machineOf(t, owner, "home"), "writer")
+	in := spec.ShowInput{Title: "Plan", RetryID: "once", Summary: "Check with @mai and @lee",
+		Attachments: []spec.Attachment{{Template: "note", Data: []byte(`{"body":"Plan"}`)}}}
+	var post spec.ShowOutput
+	h.mustCall(t, "POST", "/api/v1/posts", key, in, &post)
+	want := []spec.MentionResult{{Handle: "mai", State: "needs_owner"}, {Handle: "lee", State: "needs_owner"}}
+	if !slices.Equal(post.Mentions, want) {
+		t.Fatalf("agent receipts: %+v", post.Mentions)
+	}
+	must(t, h.Sharing.ProcessMentions(t.Context()))
+	var questions spec.MentionQuestions
+	h.mustCall(t, "GET", "/api/v1/artifacts/"+post.ThreadID+"/mentions", token, nil, &questions)
+	if len(questions.Items) != 1 || questions.Items[0].Person.Handle != "mai" {
+		t.Fatalf("owner questions: %+v", questions.Items)
 	}
 }

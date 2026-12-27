@@ -8,10 +8,12 @@ const OWNER_KINDS = ["canvas", "upload"] as const;
 /** Anything with an artifact kind; agents' threads may have none. */
 export interface Kinded {
   kind?: string;
+  agent?: string;
 }
 
 /** True for your own uploads and canvases. */
 export function isOwnArtifact(t: Kinded): boolean {
+  if (t.kind === "drawing") return !t.agent;
   return (OWNER_KINDS as readonly string[]).includes(t.kind ?? "");
 }
 
@@ -66,6 +68,7 @@ export function artifactMeta(
   const when = agoText(t.updated_at, now);
   const version = olderPlace(shown, t.posts);
   const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+  if (t.kind === "drawing") return line("Drawing", version || `version ${shown}`, when);
   if (t.kind === "canvas") return line("Canvas", version, `edited ${when}`);
   if (t.kind === "upload") {
     const f = t.files;

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
@@ -33,6 +34,9 @@ type VersionsSeen struct {
 func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, pl *postPlan) error {
 	t := to.t
 	if to.created {
+		if singleScene(pl.post) {
+			t.Kind = librarydomain.KindDrawing
+		}
 		return nil
 	}
 	if t.OwnerMade() && (pl.onlyAsks() || len(pl.in.Questions) > 0) {
@@ -43,6 +47,9 @@ func (s *Service) checkVersion(ctx context.Context, r Repo, a Actor, to placed, 
 		if err := s.checkBase(ctx, r, a, to, pl.in.BaseVersion); err != nil {
 			return err
 		}
+	}
+	if t.Kind == librarydomain.KindDrawing {
+		return drawingVersion(t, pl)
 	}
 	if !t.OwnerMade() {
 		return nil
@@ -158,6 +165,9 @@ func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *post
 	if err != nil {
 		return err
 	}
+	if pl.noteDrawingErr != nil {
+		return pl.noteDrawingErr
+	}
 	if err := checkText("the text", body, true, MaxCanvasBody); err != nil {
 		return err
 	}
@@ -198,7 +208,7 @@ func canvasContent(p *Post) (string, []media.FileRef, error) {
 	var files []media.FileRef
 	for _, at := range p.Attachments {
 		switch {
-		case at.File != nil && media.KindOf(at.File.Type) != media.KindImage:
+		case at.File != nil && media.KindOf(at.File.Type) != media.KindImage && !sceneFile(*at.File):
 			return "", nil, kernel.Invalid("%s is not a picture; you can add Markdown text and pictures to your human's canvas", at.File.Name).
 				WithFix("post other files in an artifact of your own: leave out --artifact")
 		case at.File != nil:

@@ -88,6 +88,21 @@ func MaxBytes(contentType string) int64 {
 // FileRef points at stored bytes by their SHA-256. It is what posts, replies
 // and template data carry; the bytes live only in object storage.
 type FileRef struct {
+	Drawing *DrawingPictures `json:"drawing,omitempty"`
+	SHA256  string           `json:"sha256"`
+	Size    int64            `json:"size"`
+	Type    string           `json:"type"`
+	Name    string           `json:"name"`
+	// PreviewSHA256 is set for images: a PreviewSide-pixel WebP.
+	PreviewSHA256 string `json:"preview_sha256,omitempty"`
+	// Width and Height are a picture's size in pixels as it is shown, so its
+	// place is kept before it loads. Both are 0 when nobody said.
+	Width  int `json:"width,omitempty"`
+	Height int `json:"height,omitempty"`
+}
+
+// DrawingImage is a file reference without nested drawing metadata.
+type DrawingImage struct {
 	SHA256 string `json:"sha256"`
 	Size   int64  `json:"size"`
 	Type   string `json:"type"`
@@ -100,8 +115,21 @@ type FileRef struct {
 	Height int `json:"height,omitempty"`
 }
 
+// DrawingPictures names the previews and source pictures of a drawing.
+type DrawingPictures struct {
+	SVG     string         `json:"svg,omitempty"`
+	SVGDark string         `json:"svg_dark,omitempty"`
+	PNG     string         `json:"png,omitempty"`
+	Inside  []DrawingImage `json:"inside,omitempty"`
+	Box     []float64      `json:"box,omitempty"`
+	Shapes  int            `json:"shapes"`
+}
+
 // Validate checks a reference coming from an untrusted caller.
 func (f FileRef) Validate() error {
+	if f.Drawing != nil {
+		return kernel.Invalid("send drawing pictures through the drawing editor")
+	}
 	if !ValidSHA256(f.SHA256) {
 		return kernel.Invalid("file %q has a bad sha256", f.Name).WithFix("send the lowercase hex SHA-256 of the file")
 	}
