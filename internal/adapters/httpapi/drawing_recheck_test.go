@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -63,7 +64,7 @@ func TestRecheckLargestDrawingSaveBesideAnotherWriter(t *testing.T) {
 		if !strings.HasPrefix(got, c.want) {
 			t.Errorf("%s: %.200s, want %s", c.name, got, c.want)
 		}
-		if took > 3*time.Second || slowest > time.Second {
+		if took > pace.Within(3*time.Second) || slowest > time.Second {
 			t.Errorf("%s: the save took %v and another person's write waited %v; want under 3s and 1s", c.name, took, slowest)
 		}
 	}
