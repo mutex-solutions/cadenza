@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -15,8 +16,12 @@ import (
 // addressedFiles gives links at the address the request set for them, as storage on disk does.
 type addressedFiles struct{ sharing.Files }
 
-func (addressedFiles) DownloadURL(ctx context.Context, _ kernel.OwnerID, sha, _ string) (files.FileURL, error) {
-	return files.FileURL{URL: linkbase.Files(ctx) + "/blob/" + sha}, nil
+func (addressedFiles) CopyDownloads(ctx context.Context, _ kernel.OwnerID, refs []media.FileRef, _ []int) ([]files.FileURL, error) {
+	urls := make([]files.FileURL, len(refs))
+	for i, r := range refs {
+		urls[i].URL = linkbase.Files(ctx) + "/blob/" + r.SHA256
+	}
+	return urls, nil
 }
 
 // The server reads the files it copies through its own links: a request must not send it to another address.

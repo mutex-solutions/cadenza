@@ -138,6 +138,17 @@ func (m *memRepo) FileUse(_ context.Context, owner kernel.OwnerID, sha, session 
 	return Use{Stored: true, Size: r.Size, Mine: m.uploads[string(owner)+sha+session]}, nil
 }
 
+func (m *memRepo) CopyRecords(ctx context.Context, owner kernel.OwnerID, hashes []string) (map[string]CopyRecord, error) {
+	out := map[string]CopyRecord{}
+	for _, h := range hashes {
+		if r, err := m.GetFile(ctx, owner, h); err == nil {
+			pending, _ := m.DeletionPending(ctx, h)
+			out[h] = CopyRecord{Record: *r, Pending: pending}
+		}
+	}
+	return out, nil
+}
+
 func (m *memRepo) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*Record, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -667,6 +678,31 @@ func TestConfirm(t *testing.T) {
 	}
 	if err := s.Confirm(ctx, "o_1", nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestConfirmCopyChecksPendingDeletesAndSizes(t *testing.T) {
+	ctx := t.Context()
+	s, repo, blobs := newSvc()
+	refs := []media.FileRef{ref(shaA, 10)}
+	uploadAs(t, s, blobs, "o_1", refs[0])
+	if _, err := s.ConfirmCopy(ctx, "o_1", refs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmCopy(ctx, "o_1", []media.FileRef{ref(shaA, 11)}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("size mismatch: %v", err)
+	}
+	if err := repo.MarkDeletion(ctx, shaA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmCopy(ctx, "o_1", refs); err != nil {
+		t.Fatal(err)
+	}
+	if err := blobs.Delete(ctx, shaA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ConfirmCopy(ctx, "o_1", refs); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("missing bytes: %v", err)
 	}
 }
 

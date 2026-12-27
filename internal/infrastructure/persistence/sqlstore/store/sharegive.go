@@ -76,12 +76,3 @@ func (r *repo) CloseMailedLink(ctx context.Context, id string, at time.Time) err
 func (r *repo) UseMailedLink(ctx context.Context, id string, by kernel.OwnerID, at time.Time) error {
 	return wrap(r.q.UseMailedLink(ctx, db.UseMailedLinkParams{ID: id, UsedBy: string(by), UsedAt: ms(at)}), "use a mailed link")
 }
-
-func (r *repo) CountGivenSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (int, error) {
-	people, err := r.q.CountGivenByHandleSince(ctx, db.CountGivenByHandleSinceParams{OwnerID: string(owner), Since: ms(since)})
-	if err != nil {
-		return 0, wrap(err, "count whom an artifact was given to")
-	}
-	mailed, err := r.q.CountMailedLinksSince(ctx, db.CountMailedLinksSinceParams{OwnerID: string(owner), Since: ms(since)})
-	return int(people + mailed), wrap(err, "count mailed links")
-}

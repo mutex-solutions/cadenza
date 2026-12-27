@@ -38,11 +38,3 @@ UPDATE share_links SET deleted_at = sqlc.arg(at) WHERE id = sqlc.arg(id) AND sen
 -- The first who comes in by it has it.
 UPDATE share_links SET used_by = sqlc.arg(used_by), used_at = sqlc.arg(used_at)
 WHERE id = sqlc.arg(id) AND sent_to_sealed <> '' AND used_at = 0;
-
--- name: CountGivenByHandleSince :one
-SELECT COUNT(*) FROM share_people
-WHERE owner_id = sqlc.arg(owner_id) AND came_by = 'handle' AND created_at >= sqlc.arg(since);
-
--- name: CountMailedLinksSince :one
-SELECT COUNT(*) FROM share_links
-WHERE owner_id = sqlc.arg(owner_id) AND sent_to_sealed <> '' AND created_at >= sqlc.arg(since);

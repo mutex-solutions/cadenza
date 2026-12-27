@@ -155,8 +155,20 @@ WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
     OR (sc.updated_at = sqlc.arg(after_updated_at) AND sc.id > sqlc.arg(after_id)))
 ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
--- name: CountPersonCopiesSince :one
-SELECT COUNT(*) FROM copies WHERE owner_id = sqlc.arg(owner_id) AND audience = 'person' AND created_at >= sqlc.arg(since);
+-- name: CountSendsSince :one
+-- One count per address. A page's email invite counts instead of the
+-- reader it brings; a person copy already counts the email it went to.
+SELECT
+  CAST((SELECT COUNT(*) FROM copies pc
+    WHERE pc.owner_id = sqlc.arg(owner_id) AND pc.audience = 'person' AND pc.created_at >= sqlc.arg(since)) AS BIGINT) AS copies_sent,
+  CAST((SELECT COUNT(*) FROM shared_pages p
+    WHERE p.from_id = sqlc.arg(owner_id) AND p.told_at >= sqlc.arg(since) AND p.told_at > 0) +
+    (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
+    WHERE i.sender_id = sqlc.arg(owner_id) AND i.created_at >= sqlc.arg(since) AND i.email_only = 1 AND c.audience = 'public') AS BIGINT) AS told,
+  CAST((SELECT COUNT(*) FROM share_people g
+    WHERE g.owner_id = sqlc.arg(owner_id) AND g.came_by = 'handle' AND g.created_at >= sqlc.arg(since)) +
+    (SELECT COUNT(*) FROM share_links l
+    WHERE l.owner_id = sqlc.arg(owner_id) AND l.sent_to_sealed <> '' AND l.created_at >= sqlc.arg(since)) AS BIGINT) AS given;
 
 -- name: CreateCopy :exec
 INSERT INTO copies (id, owner_id, slug, audience, content, origin, sent_by, key_id, created_at, updated_at, removed_at, ends_at)
@@ -325,8 +337,11 @@ ON CONFLICT (owner_id, person_id) DO NOTHING;
 -- name: RemoveContact :exec
 DELETE FROM share_contacts WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
 
--- name: IsContact :one
-SELECT COUNT(*) FROM share_contacts WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
+-- name: Standing :one
+SELECT CAST((SELECT COUNT(*) FROM share_contacts c
+    WHERE c.owner_id = sqlc.arg(owner_id) AND c.person_id = sqlc.arg(person_id)) AS BIGINT) AS contact,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = sqlc.arg(owner_id) AND b.person_id = sqlc.arg(person_id)) AS BIGINT) AS blocked;
 
 -- name: ListContacts :many
 SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
@@ -399,14 +414,6 @@ WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
 -- name: TellByHandle :exec
 UPDATE shared_pages SET told_at = sqlc.arg(told_at) WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id) AND told_at = 0;
-
--- name: CountToldSince :one
--- By handle: CountPageInvitesSince has the email addresses.
-SELECT COUNT(*) FROM shared_pages WHERE from_id = sqlc.arg(from_id) AND told_at >= sqlc.arg(since) AND told_at > 0;
-
--- name: CountPageInvitesSince :one
-SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
-WHERE i.sender_id = sqlc.arg(sender_id) AND i.created_at >= sqlc.arg(since) AND i.email_only = 1 AND c.audience = 'public';
 
 -- name: ListPageReaders :many
 SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;

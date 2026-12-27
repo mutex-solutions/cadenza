@@ -314,14 +314,22 @@ func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Pr
 	return d, err
 }
 
-// deliver stores a copy for a person (an account here, or an invite) and
+// deliver runs under the sender lock. It stores a copy for a person and
 // applies their consent. A sender with no live handle gets one: as (goLive).
 // A blocked sender's copy is stored but never shown, so the sender can't tell.
 func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (delivered, error) {
-	now := s.d.Clock.Now()
-	if err := r.LockOwner(ctx, c.Owner); err != nil {
-		return delivered{}, err
+	var prior []Received
+	if c.Origin.ByHandle && to.person.Owner != "" {
+		rows, err := r.ReceivedCopies(ctx, to.person.Owner, c.Owner)
+		if err != nil {
+			return delivered{}, err
+		}
+		if err := s.handleOnce(ctx, r, c, to, rows); err != nil {
+			return delivered{}, err
+		}
+		prior = rows
 	}
+	now := s.d.Clock.Now()
 	n, err := sentThisHour(ctx, r, c.Owner, now)
 	if err != nil {
 		return delivered{}, err
@@ -347,7 +355,7 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 		}
 	}
 	if p.Owner != "" {
-		if shown, err = s.reach(ctx, r, rec, c, p, now); err != nil {
+		if shown, err = c.reach(ctx, r, rec, p, now, prior); err != nil {
 			return delivered{}, err
 		}
 	}
@@ -362,38 +370,33 @@ func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, t
 // lock (LockOwner), which every answer to a sender's copies takes too, so an
 // answer and a copy that arrives with it can't miss each other. shown is
 // whether p sees something new.
-func (s *Service) reach(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) (shown bool, err error) {
-	contact, blocked, err := standing(ctx, r, p.Owner, c.Owner)
+func (c *Copy) reach(ctx context.Context, r Repo, rec *recorder, p sharingdomain.Profile, now time.Time, prior []Received) (shown bool, err error) {
+	contact, blocked, err := r.Standing(ctx, p.Owner, c.Owner)
 	if err != nil {
 		return false, err
 	}
 	d := sharingdomain.Deliver(p, contact, blocked)
 	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
 	rc.Delivered = contact
-	if err := answerAsBefore(ctx, r, c, rc, now); err != nil {
+	// Neither a decision nor an update can pass the sender lock. The new
+	// recipient is excluded from both questions about earlier copies.
+	if prior == nil {
+		prior, err = r.ReceivedCopies(ctx, p.Owner, c.Owner)
+		if err != nil {
+			return false, err
+		}
+	}
+	if err := answerAsBefore(prior, c, rc, now); err != nil {
 		return false, err
 	}
 	if err := r.CreateRecipient(ctx, rc); err != nil {
 		return false, err
 	}
-	has, err := hasVersion(ctx, r, p.Owner, c)
-	if err != nil {
-		return false, err
-	}
+	has := hasVersion(prior, c)
 	if has && d == sharingdomain.Accept {
 		return false, nil
 	}
 	return rc.Visible() && !has, tellArrived(ctx, rec, c, rc, d, now)
-}
-
-// standing is whether person always accepts from sender, and whether they
-// blocked them.
-func standing(ctx context.Context, r Repo, person, sender kernel.OwnerID) (contact, blocked bool, err error) {
-	if contact, err = r.IsContact(ctx, person, sender); err != nil {
-		return false, false, err
-	}
-	blocked, err = r.IsBlocked(ctx, person, sender)
-	return contact, blocked, err
 }
 
 // tellArrived tells the apps of rc's person what just arrived, if they see it.
