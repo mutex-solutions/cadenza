@@ -12,6 +12,9 @@ What stays here:
   pages against the code. [cadenza.md](cadenza.md) is the agent guide as the CLI prints its path.
 - [update-check.md](update-check.md): the server's daily update check: what it sends, how to turn it off and what the
   project keeps.
+- [templates-and-blocks.md](templates-and-blocks.md): make a page from a form, add a block and review an agent's
+  changes to a design.
+- [library.md](library.md): archive and restore work on your phone, or turn off an artifact's public pages.
 - [mentions.md](mentions.md): how an @name in text becomes a mention, and that copies and public pages show names as
   plain text.
 - [drawings.md](drawings.md): drawings on the web and the phone, in notes and with two people, and what agents can

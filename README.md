@@ -161,6 +161,13 @@ ones a tab away.
   </picture>
 </p>
 
+### Make a page from a template
+
+On the web or your phone, choose **From a template**. Pick a recent template or **Browse all**, fill in the form
+and see the page before you create it. Ask an agent to make a template or just one block, like a table of test
+results. On the web you can add that block to a note or to a page your agent made. When the design changes, old
+pages keep theirs. [Templates and blocks](docs/templates-and-blocks.md).
+
 ### Review, answer and approve from the web and your phone
 
 An agent runs `cadenza ask` with a few choices; your phone notifies you; you tap an answer and the agent reads it
@@ -176,9 +183,10 @@ as sending an artifact to a teammate.
 
 ### Draw it, or let the agent draw it
 
-On the web, **+** → **New drawing** opens a board for boxes, arrows and text. An agent's flowchart becomes your own
-drawing with **Edit as drawing**. Each save is a version, people with Can edit save theirs, and the phone shows the
-drawing and takes comments on a spot. Agents post an Excalidraw file and change single shapes with `cadenza draw`.
+On the web, **+** → **New drawing** opens a board for boxes, arrows and text. In a note, choose **New drawing**
+or drop a drawing into the text. An agent's flowchart becomes your own drawing with **Edit as drawing**.
+Each save is a version, people with Can edit save theirs, and the phone shows the drawing and takes comments on a
+spot. Agents post an Excalidraw file and change single shapes with `cadenza draw`.
 More in [drawings](docs/drawings.md).
 
 ### One library for every agent and every computer
@@ -186,6 +194,9 @@ More in [drawings](docs/drawings.md).
 Artifacts are grouped by Client (the CLI, browser or phone they came from) and by agent, with search, stars and
 a "Needs you" filter. Search looks at titles and inside the work: its text, the questions and what you answered. You
 [decide which artifacts agents may read](https://mutex.solutions/docs/cadenza/use/control-what-agents-can-read/).
+
+On your phone, hold an artifact you own and tap **Archive**. To bring it back, open **Archived** in the library
+menu, hold the row and tap **Restore**. [More about the library](docs/library.md).
 
 <p align="center">
   <picture>
@@ -202,8 +213,9 @@ approve a plan. Invite people by @name or email, with a link, or by writing thei
 what, open **Trace**.
 
 For just one version, send a read-only copy to the people you name, by @name or email. Or publish a page that
-anyone with the link can view. A page can follow new versions, expire by itself, be switched off and on, and be
-unpublished at any time.
+anyone with the link can view. A page can follow new versions or expire by itself. **Unpublish** in the artifact
+menu [turns off its public pages](docs/library.md#turn-off-public-pages) and hides it from agents. It doesn't take
+back sent copies, close share links or remove people you shared with.
 
 <p align="center">
   <picture>
