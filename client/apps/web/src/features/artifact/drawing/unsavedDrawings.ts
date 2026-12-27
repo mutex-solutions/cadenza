@@ -2,13 +2,18 @@
 import { words } from "../../../app/unsentStore.ts";
 import { markOf, signInAt, unsavedKept } from "../../../app/unsentWords.ts";
 import type { Scene } from "./scene.ts";
-export interface Draft {
+/** A save as it went out. */
+export interface Sent {
   scene: Scene;
   title: string;
   version: number;
   retry: string;
-  changed?: number;
   id?: string;
+}
+export interface Draft extends Sent {
+  changed?: number;
+  /** The last save, for as long as nobody knows whether it arrived. Without a scene it is the draft's own. */
+  sent?: Omit<Sent, "scene"> & { scene?: Scene };
 }
 export function device(source: string, key: string) {
   const mark = markOf(source);
@@ -21,7 +26,10 @@ export function device(source: string, key: string) {
       return text && current() ? (JSON.parse(text) as Draft) : undefined;
     },
     keep(d: Draft) {
-      const kept = current() && words.keep(source, "drawing", key, JSON.stringify(d), signInAt(mark));
+      const put = (draft: Draft) => words.keep(source, "drawing", key, JSON.stringify(draft), signInAt(mark));
+      const alone = d.sent ? { ...d, sent: { ...d.sent, scene: undefined } } : d;
+      // Without room for both, the newest strokes go before what was sent.
+      const kept = current() && ((!!d.sent && d.sent.retry !== d.retry && put(d)) || put(alone));
       unsavedKept();
       return kept;
     },

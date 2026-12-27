@@ -8,7 +8,11 @@ interface Waiting {
   answers: number;
   comments: number;
   canvases: number;
+  /** Only the web app draws. */
+  drawings?: number;
 }
+
+type Doing = "Signing out" | "Removing it" | "Deleting your account";
 
 const KIND = /\.(comments?|spots|send|edit)$/;
 
@@ -37,16 +41,17 @@ export const leavingWords = {
   confirm: "Delete and sign out",
   stay: "Stay signed in",
   changed: "What waits changed while this was open. Look again before you go on.",
-  lost({ answers, comments, canvases }: Waiting, doing: "Signing out" | "Removing it", device: "browser" | "phone"): string {
+  lost({ answers, comments, canvases, drawings = 0 }: Waiting, doing: Doing, device: "browser" | "phone"): string {
     const parts = [
       ...several(answers, "answer", "answers"),
       ...several(comments, "comment", "comments"),
       ...several(canvases, "canvas", "canvases").map((c) => `text in ${c}`),
+      ...several(drawings, "drawing", "drawings"),
     ];
     if (!parts.length) return "";
     const last = parts.pop();
     const list = parts.length ? `${parts.join(", ")} and ${last}` : last;
-    const them = answers + comments + canvases === 1 ? "it" : "them";
+    const them = answers + comments + canvases + drawings === 1 ? "it" : "them";
     return `Not sent yet: ${list}. ${doing} deletes ${them} from this ${device}.`;
   },
 } as const;

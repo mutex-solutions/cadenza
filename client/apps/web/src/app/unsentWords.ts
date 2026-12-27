@@ -91,6 +91,12 @@ export function onUnsaved(f: () => void): () => void {
 
 export const unsavedKept = () => listeners.forEach((f) => f());
 
+/** Whether an artifact's drawing, or one inside a note, has changes that wait here. */
+export function drawingWaits(source: string, artifact: string): boolean {
+  const name = `${placeOf(source)}drawing/${artifact}`;
+  return kept(name).some((k) => (k === name || k[name.length] === "/") && readOwn(source, k) !== null);
+}
+
 const waits = (kind: string) =>
   kept(PREFIX).some((k) => {
     const [, source, of] = k.split("/");

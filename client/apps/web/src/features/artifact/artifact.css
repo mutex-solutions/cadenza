@@ -1445,6 +1445,11 @@ video.cz-inline-img {
   min-height: max(44px, 2.75rem);
   margin-block: 0.5rem 1rem;
 }
+.draw-unsaved {
+  margin-inline-start: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
 .cz-btn.draw-convert[hidden] {
   display: none;
 }
