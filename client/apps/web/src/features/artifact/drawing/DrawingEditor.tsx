@@ -1,5 +1,5 @@
 // The app owns Save and navigation. Only the canvas and export know about the editor package.
-import { useEffect, useReducer, useState, useCallback } from "react";
+import { useRef, useLayoutEffect, useEffect, useReducer, useState, useCallback } from "react";
 import { Dialog } from "../ui/Dialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import { Icon } from "@cadenza/ui-web";
@@ -120,6 +120,13 @@ export default function DrawingEditor({
     };
   }, [s]);
   const { draft: d, conflict: c } = s;
+  const save = useRef<HTMLButtonElement>(null);
+  const deciding = useRef(false);
+  useLayoutEffect(() => {
+    // Keep mine removes the focused choice and brings Save back.
+    if (deciding.current && !c) save.current?.focus();
+    deciding.current = !!c;
+  }, [c]);
   const done = async (share = false) => {
     if (s.lost || s.blocked || s.resume) {
       close(d.id);
@@ -168,7 +175,14 @@ export default function DrawingEditor({
         {(engine || s.lost) && <span role="status">{status}</span>}
         {!start.insert && !c && !s.blocked && !s.lost && (
           <>
-            <button className="cz-btn primary" disabled={s.busy || !s.dirty || !!c} onClick={() => void s.save()}>
+            <button
+              ref={save}
+              className="cz-btn primary"
+              aria-disabled={s.busy || !s.dirty}
+              onClick={() => {
+                if (!s.busy && s.dirty) void s.save();
+              }}
+            >
               {text.save}
             </button>
             <button className="cz-link" disabled={s.busy || (!d.id && !s.dirty) || !!c || s.resume} onClick={() => void done(true)}>
