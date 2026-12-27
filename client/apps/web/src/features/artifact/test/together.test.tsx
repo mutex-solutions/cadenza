@@ -331,7 +331,7 @@ describe("an artifact that goes with an answer", () => {
     fireEvent.click(screen.getByRole("radio", { name: /Retry once/ }));
     expect((screen.getByRole("button", { name: /Add to queue/ }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/can't be queued/)).toBeTruthy();
-    expect(screen.queryByText("Queue for later. Skip tells the agent.")).toBeNull();
+    expect(screen.queryByText("Add to queue saves your answer to send later. Skip tells the agent you won't answer.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Send/ }));
     await waitFor(() =>
       expect(f.of("POST", "/api/v1/questions/q_1/answer")[0]?.body).toMatchObject({ choice: "Retry once", artifacts: ["t2"] }),

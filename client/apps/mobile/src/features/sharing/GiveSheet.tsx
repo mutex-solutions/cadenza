@@ -8,6 +8,7 @@ import {
   copiesTitle,
   LinkMaker,
   newCopySync,
+  nobodyToSend,
   pagePlace,
   pageState,
   PeopleList,
@@ -29,6 +30,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
+import { Alone } from "./Alone";
 import { CopiesSent } from "./CopiesSent";
 import { useFirstShare } from "./FirstShareCard";
 import type { GiveProps } from "./give";
@@ -244,7 +246,9 @@ export function GiveSheet(props: GiveSheetProps) {
             testID="give-tabs"
           />
           {props.note && tab !== "share" ? <Note testID="share-note">{props.note}</Note> : null}
-          {tab === "share" ? (
+          {tab === "share" && !sharing?.taken_down && nobodyToSend(here, data.hosts) ? (
+            <Alone here={here} hosts={data.hosts} onConnected={onConnected} pollMs={pollMs} />
+          ) : tab === "share" ? (
             <ShareTab
               closed={closed}
               {...give}
@@ -267,7 +271,14 @@ export function GiveSheet(props: GiveSheetProps) {
               onLook={look}
             />
           ) : tab === "copy" ? (
-            <SendCopyTab {...give} people={toSend} via={via} onCopies={() => setStep({ at: "copies" })} />
+            <SendCopyTab
+              {...give}
+              people={toSend}
+              via={via}
+              onCopies={() => setStep({ at: "copies" })}
+              onConnected={onConnected}
+              pollMs={pollMs}
+            />
           ) : (
             <PublishTab
               {...publish}

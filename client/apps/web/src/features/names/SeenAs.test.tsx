@@ -271,3 +271,22 @@ it("holds Allow back again when the line says that your live name is another one
     vi.useRealTimers();
   }
 });
+
+it("asks for a name when the one kept was made up, and sends nothing until there is one", async () => {
+  const { press, bodies, done } = send({
+    "GET /api/v1/people": () => ({ body: own({ email: "", suggested: "reader.8339", suggested_from: "nothing" }) }),
+  });
+  const field = (await screen.findByLabelText("They will see you as")) as HTMLInputElement;
+  expect(field.value).toBe("");
+  // Whoever types a person's address goes on typing there.
+  expect(document.activeElement).not.toBe(field);
+  expect(screen.getByText(/^Choose the @name people here see/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("reader.8339");
+  press();
+  expect(await screen.findByText("Choose your @name, then press again.")).toBeTruthy();
+  expect(bodies()).toEqual([]);
+  fireEvent.change(field, { target: { value: "mai" } });
+  press();
+  await waitFor(() => expect(done).toHaveBeenCalled());
+  expect(bodies()).toEqual([{ to: "@thu.le", as: "mai" }]);
+});

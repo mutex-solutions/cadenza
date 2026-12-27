@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { agoText } from "@cadenza/app-state";
-import { useServices } from "../../app/services.tsx";
+import { useMachines } from "../../app/useMachines.ts";
 
 const ONLINE_MS = 5 * 60_000;
 
@@ -13,18 +13,6 @@ export function machineState(lastSeen: number | undefined, now: number = Date.no
 
 /** Each paired machine's last-seen time, by id; empty until it loads or when it can't. */
 export function useMachineStates(shown: boolean): Map<string, number> {
-  const { client } = useServices();
-  const [seen, setSeen] = useState(new Map<string, number>());
-  useEffect(() => {
-    if (!shown) return;
-    let live = true;
-    client.call("machines").then(
-      (r) => live && setSeen(new Map(r.machines.map((m) => [m.id, m.last_seen_at]))),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, [client, shown]);
-  return seen;
+  const machines = useMachines(shown);
+  return useMemo(() => new Map(machines.map((m) => [m.id, m.last_seen_at])), [machines]);
 }

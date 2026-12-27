@@ -320,6 +320,17 @@ describe("the tab Share", () => {
     expect(screen.queryByTestId("share-give")).toBeNull();
   });
 
+  it("on a home server with nowhere to send says so before anybody is typed, with what to do", async () => {
+    await open({ mode: "local", sharing: {}, hosts: [] });
+    expect(await screen.findByText(/^Home is for one person: you\. To share with others, connect a server they can reach/)).toBeTruthy();
+    expect(screen.queryByTestId("share-to")).toBeNull();
+    expect(screen.getByRole("button", { name: "Connect Cadenza Hosted" })).toBeTruthy();
+    await tab("Share");
+    expect(await screen.findByTestId("share-alone")).toBeTruthy();
+    expect(screen.queryByTestId("share-give")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
   it("offers nothing for an artifact an admin closed", async () => {
     await open({ mode: "public", sharing: { ...SHARING, taken_down: true } });
     expect(await screen.findByText(/^An admin took this down after a report/)).toBeTruthy();

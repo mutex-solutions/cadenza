@@ -405,6 +405,10 @@ video.cz-inline-img {
   color: var(--muted);
   font-weight: 400;
 }
+/* The question is the title above: the answers keep their distance from who asks. */
+.cz-ask-who + .sr-only + form {
+  margin-top: 0.75rem;
+}
 .cz-ask-q {
   margin: 0.75rem 0;
   font-size: 1.125rem;

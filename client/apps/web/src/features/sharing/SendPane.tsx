@@ -9,6 +9,7 @@ import {
   personCopies,
   sendCopies,
   accountFirstLine,
+  nobodyToSend,
   limitLine,
   sendVia,
   viaChoice,
@@ -19,6 +20,7 @@ import { S } from "@cadenza/strings";
 import { useCopyLink } from "./useCopyLink.tsx";
 import { ErrorText, Select } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { Alone } from "./Alone.tsx";
 import { Cell } from "./Cell.tsx";
 import { PeopleForm } from "./PeopleForm.tsx";
 import type { Shared } from "./shared.ts";
@@ -57,6 +59,18 @@ export function SendPane({
   const sent = personCopies(copies);
   const link = useCopyLink(what, hostId, sending.line, sending.busy);
   const offer = allowLinks && (hostId ? can?.copyLinks : here.mode === "public");
+  const out = sent.length > 0 && (
+    <div className="cell-g">
+      <Cell line={copiesTitle(sent)} more={copiesSentCount(sent)} onOpen={onCopies} />
+    </div>
+  );
+  if (nobodyToSend(here, hosts))
+    return (
+      <>
+        <Alone here={here} hosts={hosts} onConnected={reload} />
+        {out}
+      </>
+    );
   return (
     <>
       <p className="dlg-hint">
@@ -80,11 +94,7 @@ export function SendPane({
       {offer && link.result}
       {invites && <ErrorText error={error} onRetry={retry} />}
       <p className="note">{S.shareOriginal.accept}</p>
-      {sent.length > 0 && (
-        <div className="cell-g">
-          <Cell line={copiesTitle(sent)} more={copiesSentCount(sent)} onOpen={onCopies} />
-        </div>
-      )}
+      {out}
     </>
   );
 }

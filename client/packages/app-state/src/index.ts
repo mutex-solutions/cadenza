@@ -131,6 +131,7 @@ export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askedOn, askedText, barOf, commentsElsewhere, placeOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
+export { titleAsks, withoutAskedPart } from "./questions/once.ts";
 export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
 export {
   answerBody,
@@ -246,8 +247,7 @@ export {
   toggleAlso,
 } from "./library/filters.ts";
 export type { GroupBy, LibraryFilters } from "./library/filters.ts";
-export { buildSections, rowOrder } from "./library/sections.ts";
-export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
+export { buildSections, rowOrder, type OlderSessions, type Section, type SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
 export { accessLabel, foundVersion, isOwn, onlyInvited, publicSign, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
@@ -265,8 +265,7 @@ export {
   sourceFilterTags,
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
-export { libraryRows } from "./library/rows.ts";
-export type { LibraryRow, LibraryRowOptions, SourceLibrary } from "./library/rows.ts";
+export { libraryRows, type LibraryRow, type LibraryRowOptions, type SourceLibrary } from "./library/rows.ts";
 export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export { noAnswerText } from "./library/starTaps.ts";
@@ -326,6 +325,7 @@ export {
   copiesTitle,
   personCopies,
   personCopy,
+  nobodyToSend,
   sendVia,
   shareRows,
   shareVersions,
@@ -389,7 +389,7 @@ export {
   unpublishWords,
 } from "./sharing/publicPages.ts";
 export { publishedHint, publishedOrNot, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
-export { choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { aloneRows, choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {
