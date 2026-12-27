@@ -132,6 +132,7 @@ try "the app works" run
 passed
 kept end.png app.log server.log maestro/takeScreenshot/5-note.png maestro/commands.json
 grep -q "simctl install GOOD $t/Cadenza.app" "$t/calls" || fail "the app was not installed"
+grep -B1 "simctl install GOOD" "$t/calls" | grep -q "bootstatus GOOD -b" || fail "nobody looked whether the simulator still runs"
 grep -q 'maestro --device GOOD test .*-e SERVER_URL=http://127.0.0.1:18480 .*/e2e/ios/start.yaml$' "$t/calls" || fail "Maestro did not run the flow"
 
 touch "$t/flow-fails"

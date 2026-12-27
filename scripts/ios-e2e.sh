@@ -162,6 +162,8 @@ run() {
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$password"
 
   say "Install the app"
+  # The app was built since the simulator started, and it may have shut down meanwhile: this starts it again.
+  xcrun simctl bootstatus "$udid" -b >>"$dir/keep/start-simulator.log" 2>&1
   xcrun simctl install "$udid" "$app"
   installed=1
 

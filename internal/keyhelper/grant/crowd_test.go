@@ -60,7 +60,7 @@ func TestACrowd(t *testing.T) {
 	var all sync.WaitGroup
 	for range 8 {
 		all.Go(func() {
-			for round := range 150 {
+			for round := range 40 {
 				oneOfMany(t, m, &bodies, round)
 			}
 		})
@@ -83,14 +83,16 @@ func wantNoKeys(t *testing.T, m *grant.Manager, keys *atomic.Int32) {
 	}
 }
 
-// oneOfMany asks and, if it gets the place, uses the key on six connections. It
-// ends the request while they run, or goes away after the ask.
+// oneOfMany asks until it gets the place, then uses the key on six connections.
+// It ends the request while they run, or goes away after the ask.
 func oneOfMany(t *testing.T, m *grant.Manager, bodies *sync.Map, round int) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	r := m.Do(ctx, keywire.Control{Op: "ask", Profile: "npm"})
-	if !r.OK {
-		return
+	for !r.OK {
+		// Another has the place. Not asking again would let one of them take it while all others run out of rounds.
+		runtime.Gosched()
+		r = m.Do(ctx, keywire.Control{Op: "ask", Profile: "npm"})
 	}
 	bodies.Store(r.ID, r.Request)
 	if round%5 == 0 || !m.Do(ctx, keywire.Control{Op: "wait", ID: r.ID}).OK {
