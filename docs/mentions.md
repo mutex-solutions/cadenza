@@ -13,8 +13,15 @@ server finds the name only in text somebody wrote: a name in code, in a link, in
 - a name nobody owns, or a removed or blocked person, is left alone.
 
 The owner's setting is **Mentions by agents** in Settings → People: **Off**, **Can view** or **Can edit**. With Off,
-every mention by an agent asks the owner first. The agent reads in the answer to its post which names were invited
-and which wait for the owner.
+agents need permission even for people the owner knows.
+
+**Where to answer.** Open the artifact. The question appears above the post, sometimes a moment after the agent
+posts. **Allow** invites that person to view this artifact. **Don't allow** sends nothing. Neither choice answers a
+question on another artifact.
+
+**What the agent sees.** The answer to a post says `invited` for an invitation sent. `needs_owner` does not mean a
+question reached the owner. For privacy, a new person's @name and a name nobody has claimed get the same answer.
+A name suggested in **Settings → People** is private until the person confirms it or first sends or accepts something.
 
 A **known** person is one who accepted something from the owner before. Each name is one invitation or question per
 person and artifact: writing it again changes nothing, and editing it out changes nothing.
