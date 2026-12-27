@@ -172,7 +172,7 @@ func (s *Service) keepNext(ctx context.Context, r Repo, rec *recorder, t *Thread
 	if err != nil {
 		return kept{}, err
 	}
-	if latest != nil && t.Title == v.title && latest.Summary == v.body && slices.Equal(attachedFiles(*latest), v.files) {
+	if latest != nil && t.Title == v.title && latest.Summary == v.body && slices.EqualFunc(attachedFiles(*latest), v.files, equalFile) {
 		return kept{artifactID: t.ID, postID: latest.ID, version: latest.Seq}, nil
 	}
 	return s.keepVersion(ctx, r, rec, t, false, v)

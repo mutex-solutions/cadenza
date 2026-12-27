@@ -228,3 +228,16 @@ it("asks for drawing rows even when the library is read before the app starts", 
   await window.cadenzaEarly?.answers["/api/v1/version"];
   expect(page.of("GET", "/api/v1/library")[0]?.headers["Cadenza-App-Shows"]).toBe("drawings");
 });
+
+it("asks for template pages on first load and when reading an artifact", async () => {
+  const extra = {
+    ...routes,
+    "GET /api/v1/version": () => ({ body: { features: ["templates", "drawings"] } }),
+    "GET /api/v1/threads/t1": () => ({ body: { posts: [] } }),
+  };
+  const { page, services, f } = open(fakeFetch(extra), extra);
+  await services.client.call("version");
+  expect(page.of("GET", "/api/v1/library")[0]?.headers["Cadenza-App-Shows"]).toBe("drawings,templates");
+  await services.client.call("thread-view", { params: { id: "t1" } });
+  expect(f.of("GET", "/api/v1/threads/t1")[0]?.headers["Cadenza-App-Shows"]).toContain("templates");
+});

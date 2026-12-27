@@ -87,7 +87,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 			return nil, err
 		}
 	}
-	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+	if err := s.confirmPostFiles(ctx, a, &c, post); err != nil {
 		return nil, err
 	}
 	// Only a canvas needs the mixed post's scenes to be self-contained.
@@ -99,6 +99,20 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	}
 	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
+}
+
+func (s *Service) confirmPostFiles(ctx context.Context, a Actor, c *checked, post *Post) error {
+	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+		return err
+	}
+	for _, g := range c.generated {
+		if err := s.storeBlock(ctx, a.Owner, g); err != nil {
+			return err
+		}
+		c.refs = append(c.refs, g.ref)
+		post.Files = append(post.Files, g.ref.SHA256)
+	}
+	return nil
 }
 
 // postPlan is a checked post, ready to store.
@@ -166,7 +180,11 @@ func (s *Service) postIn(ctx context.Context, r Repo, rec *recorder, a Actor, pl
 	if err != nil {
 		return ShowOutput{}, err
 	}
-	return s.postTo(ctx, r, rec, a, to, pl)
+	out, err := s.postTo(ctx, r, rec, a, to, pl)
+	if err != nil {
+		return ShowOutput{}, err
+	}
+	return out, markPostUsed(ctx, r, pl.post)
 }
 
 // postTo is postIn for a caller that has found and locked the thread, and
@@ -291,11 +309,12 @@ func checkShow(in ShowInput) error {
 // they use, the question a template asks, if any, and whether a template
 // asks for review by default.
 type checked struct {
-	atts     []Attachment
-	refs     []media.FileRef
-	question *TemplateQuestion
-	review   bool
-	pages    bool // an attachment has pages
+	generated []generatedBlock
+	atts      []Attachment
+	refs      []media.FileRef
+	question  *TemplateQuestion
+	review    bool
+	pages     bool // an attachment has pages
 }
 
 // withReview adds the review question a post asks for: with --review,

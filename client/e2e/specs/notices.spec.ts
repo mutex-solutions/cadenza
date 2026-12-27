@@ -4,7 +4,7 @@ import { openPost, postAsking } from "../src/ask.ts";
 import { expect, test } from "../src/fixtures.ts";
 
 // Notices that come by themselves lie over the page: it stays where it was when they come and when they go.
-// Each answer is held back until the library is drawn, which is when they used to push it down.
+// The notice is held back until the library is drawn, which is when they used to push it down.
 
 /** Set to a folder to keep a picture of each notice. */
 const pictures = process.env.CADENZA_E2E_PICTURES;

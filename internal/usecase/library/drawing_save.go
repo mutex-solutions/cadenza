@@ -102,7 +102,7 @@ func (s *Service) NewDrawing(ctx context.Context, owner kernel.OwnerID, up Uploa
 		return PublishOutput{}, err
 	}
 	up.Files = refs
-	return s.upload(ctx, owner, up, &in)
+	return s.upload(ctx, owner, up, &in, nil)
 }
 
 func drawingStale(id string) error {

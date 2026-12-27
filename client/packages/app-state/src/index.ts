@@ -181,15 +181,16 @@ export {
 } from "./questions/wording.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
-export { artifactCrumbs, artifactMeta, isOwnArtifact, olderPlace } from "./artifact/heading.ts";
+export { keepsPaper } from "./templates/blockLook.ts";
+export { entryName, groupName, partName, plainName, typeName } from "./templates/words.ts";
+export { artifactCrumbs, artifactMeta, isOwnArtifact, isYours, olderPlace } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal, type Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
 export { olderVersion, putBackWords, putVersionBack, type OlderVersion } from "./artifact/putBack.ts";
 export type { Crumb } from "./artifact/heading.ts";
-export { prefixLine, wrapSelection } from "./artifact/markdown-edit.ts";
+export { prefixLine, wrapSelection, type Edit } from "./artifact/markdown-edit.ts";
 export { markdownBlocks } from "./artifact/markdown-preview.ts";
 export type { MdBlock, Span } from "./artifact/markdown-preview.ts";
-export type { Edit } from "./artifact/markdown-edit.ts";
 export { cadenzaFile, fileKind, uploadProblem, uploadTitle } from "./artifact/uploads.ts";
 export { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf, agentsEditTitle } from "./settings/agentsEdit.ts";
 export { ACCESS_LEVELS, levelChangedMessage, levelTitle, narrowingNote } from "./settings/levels.ts";
@@ -232,8 +233,7 @@ export { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl,
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { BOX_ROWS } from "./library/boxKeys.ts";
-export { waitingWords } from "./library/boxes.ts";
-export type { Waits } from "./library/boxes.ts";
+export { waitingWords, type Waits } from "./library/boxes.ts";
 export {
   ALSO_OPTIONS,
   GROUP_OPTIONS,

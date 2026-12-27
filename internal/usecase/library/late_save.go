@@ -53,6 +53,9 @@ func (s *Service) saveRendered(ctx context.Context, owner kernel.OwnerID, in Dra
 		if err != nil {
 			return err
 		}
+		if err := s.checkDraftBlocks(ctx, r, to); err != nil {
+			return err
+		}
 		return to.store(ctx, r, rec, owner, in, now)
 	})
 	return to, late, err

@@ -39,6 +39,10 @@ func readActions() []Action {
 		{Name: "events", Endpoint: "events", Rate: 1, Call: func(w *World, _ int) Call {
 			return Call{Method: "GET", Path: fmt.Sprintf("/api/v1/events?after=%d", max(0, w.latest-eventsBehind)), Token: w.owner}
 		}},
+		{Name: "catalog", Endpoint: "catalog", Rate: 0.1, Call: func(w *World, _ int) Call { return Call{Method: "GET", Path: "/api/v1/catalog", Token: w.owner} }},
+		{Name: "catalog-item", Endpoint: "catalog-item", Rate: 0.1, Call: func(w *World, _ int) Call {
+			return Call{Method: "GET", Path: "/api/v1/catalog/template/progress", Token: w.owner}
+		}},
 		{Name: "templates", Endpoint: "templates", Rate: 0.1, Call: func(w *World, _ int) Call {
 			return Call{Method: "GET", Path: "/api/v1/templates", Token: w.owner}
 		}},

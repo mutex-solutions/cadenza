@@ -1,3 +1,4 @@
+import { heardFeatures } from "@cadenza/app-state";
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";

@@ -13,6 +13,20 @@ const C = "c".repeat(64);
 const link = (sha: string) => `https://files.test/${sha}`;
 
 describe("the saved copy on the phone", () => {
+  it("keeps custom block pictures, not references typed into the form", () => {
+    const picture = { sha256: B, type: "image/png", name: "logo.png", size: 72 };
+    const file = {
+      sha256: A,
+      type: "text/html",
+      size: 99,
+      name: "brand.html",
+      block: { name: "brand", version: 1, data: { ...picture, sha256: C }, pictures: [picture] },
+    };
+    const hints = fileHints([{ index: 0, template: "weekly", data: { slots: [{ block: "webpage", value: { file } }] } }], "t_9");
+    expect(hints[B]).toEqual({ type: "image/png", name: "logo.png", size: 72, of: "t_9" });
+    expect(hints[C]).toBeUndefined();
+  });
+
   it("keeps a value under its key and gives it back after a restart", async () => {
     const disk = fakeDisk();
     await diskKV(disk).set("sync:v1", { v: 1, inbox: [{ id: "t1" }] });

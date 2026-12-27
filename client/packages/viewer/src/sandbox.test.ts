@@ -54,6 +54,25 @@ describe("sandboxSrcdoc", () => {
     firstInHead(html);
   });
 
+  it("leaves out what could take a closed block out of its frame, and nothing else", () => {
+    const html =
+      '<meta http-equiv="refresh" content="0;url=https://x.test"><base href="https://x.test" target="_top"><link rel="preconnect" href="https://x.test">' +
+      '<noscript><p title="</noscript><meta http-equiv=refresh content=0>">x</p></noscript><p>Hello</p>';
+    const closed = sandboxSrcdoc(html, "", true);
+    expect(closed).not.toContain("x.test");
+    expect(closed).not.toContain("refresh");
+    expect(closed).toContain("<p>Hello</p>");
+    expect(sandboxSrcdoc(html)).toContain("https://x.test");
+  });
+
+  it("connects to nobody by a hint in any page", () => {
+    const html =
+      '<link rel="PreConnect" href="https://a.test"><p>x</p><link rel="icon dns-prefetch" href="//b.test"><link rel="icon" href="data:,">';
+    const out = sandboxSrcdoc(html);
+    expect(out).not.toMatch(/[ab]\.test/);
+    expect(out).toContain('rel="icon" href="data:,"');
+  });
+
   it("can't be fooled by a <head> inside a comment", () => {
     const html = "<html><body><!-- <head> --><script>'<head>'</script></body></html>";
     const out = sandboxSrcdoc(html);
@@ -181,6 +200,62 @@ describe("webpage links", () => {
 });
 
 describe("webpage attachments", () => {
+  it("drops a frame on a second load", async () => {
+    const el = renderAttachment({ index: 0, file: ref("report.html", "text/html") }, options());
+    await flush();
+    const frame = el.querySelector("iframe")!;
+    frame.dispatchEvent(new Event("load"));
+    expect(el.querySelector("iframe")).toBe(frame);
+    frame.dispatchEvent(new Event("load"));
+    expect(el.querySelector("iframe")).toBeNull();
+  });
+
+  it("places unseen blocks for printing without page controls", async () => {
+    installIO(false);
+    const file = { ...ref("part.html", "text/html"), block: { name: "week", version: 1, data: {} } };
+    const el = renderAttachment({ index: 0, file }, options());
+    expect(el.querySelector("iframe")).toBeNull();
+    window.dispatchEvent(new Event("beforeprint"));
+    await flush();
+    expect(el.querySelector("iframe")).not.toBeNull();
+    expect(el.querySelector(".cz-page-line")).toBeNull();
+  });
+
+  it("sends picture bytes only to the block port", async () => {
+    const picture = ref("photo.png", "image/webp");
+    const file = { ...ref("part.html", "text/html"), block: { name: "week", version: 1, data: {}, pictures: [picture] } };
+    const read = vi.fn(async () => new Response("image", { headers: { "Content-Type": "image/webp" } }));
+    vi.stubGlobal("fetch", read);
+    try {
+      const el = renderAttachment({ index: 0, file }, options());
+      await flush();
+      const frame = el.querySelector("iframe")!;
+      const postMessage = vi.fn();
+      Object.defineProperty(frame, "contentWindow", { value: window });
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source: window,
+          origin: "null",
+          data: "cz-page-links",
+          ports: [{ postMessage, close: vi.fn() } as unknown as MessagePort],
+        }),
+      );
+      await flush();
+      expect(postMessage).toHaveBeenCalledWith({ pictures: [{ name: picture.name, sha256: picture.sha256, blob: expect.anything() }] });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("previews unsaved blocks without asking the file store", async () => {
+    const file = ref("preview.html", "text/html");
+    const o = options({ inlineHtml: { [file.sha256]: "<p>Draft</p>" } });
+    const el = renderAttachment({ index: 0, file }, o);
+    await flush();
+    expect(o.resolveFile).not.toHaveBeenCalled();
+    expect(el.querySelector("iframe")?.srcdoc).toContain("Draft");
+  });
+
   it("render in a locked sandboxed iframe via srcdoc", async () => {
     const o = options();
     const f = ref("./report.html", "text/html");

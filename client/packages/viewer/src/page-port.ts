@@ -3,6 +3,11 @@
 import { isWebUrl, openLink } from "./dom.ts";
 import type { Ctx } from "./types.ts";
 
+/** Count the page itself, not the empty frame document it may be written into. */
+export function onePage(frame: HTMLIFrameElement) {
+  frame.addEventListener("load", () => frame.addEventListener("load", () => frame.remove(), { once: true }), { once: true });
+}
+
 /** Hand the page to the host's empty frame document, once, when that document says it is ready. */
 export function sendPage(ctx: Ctx, frame: HTMLIFrameElement, html: string): void {
   const host = ctx.doc.defaultView;
@@ -11,6 +16,7 @@ export function sendPage(ctx: Ctx, frame: HTMLIFrameElement, html: string): void
     if (event.origin !== "null" || !event.source || event.source !== frame.contentWindow || event.data !== "cz-page-ready") return;
     host.removeEventListener("message", ready);
     // An opaque origin can only be addressed with "*"; the source check above names the frame.
+    onePage(frame);
     frame.contentWindow.postMessage(html, "*");
   };
   host.addEventListener("message", ready);

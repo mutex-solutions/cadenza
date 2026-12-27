@@ -110,6 +110,7 @@ func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
 func IncomingUploadToSpec(v sharing.IncomingUploadOutput) spec.UploadResponse {
 	out := UploadResponseToSpec(v.UploadResponse)
 	out.KeepsIDs, out.SetsPages, out.TellsPeople, out.MatchesEmail = v.KeepsIDs, v.Can.SetPages, v.Can.Tell, v.Can.MatchEmail
+	out.Templates = v.Can.Templates
 	out.Drawings = v.Can.Drawings
 	out.NoMail, out.CopyLinks = v.Can.NoMail, v.Can.CopyLinks
 	return out

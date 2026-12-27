@@ -209,6 +209,10 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 			policy = s.contentSecurityPolicy(public(), added) //nolint:contextcheck // naming the bucket on AWS calls nothing
 		}
 		webapp.SetSecurityHeaders(w.Header(), policy, s.cfg.Secure())
+		if strings.EqualFold(r.Header.Get("Sec-Fetch-Dest"), "iframe") && (r.URL.Path != "/page-frame.html" || r.Method != http.MethodGet) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }

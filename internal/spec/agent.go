@@ -340,6 +340,9 @@ type TemplateList struct {
 
 // TemplateSummary is one template in the catalog listing.
 type TemplateSummary struct {
+	Kind  string `json:"kind,omitempty"`
+	Group string `json:"group,omitempty"`
+
 	Name    string `json:"name"`
 	Version int    `json:"version"`
 	UseFor  string `json:"use_for"`
@@ -348,6 +351,9 @@ type TemplateSummary struct {
 
 // TemplateInfo is the full definition plus guide and example.
 type TemplateInfo struct {
+	Kind  string `json:"kind,omitempty"`
+	Group string `json:"group,omitempty"`
+
 	Name       string          `json:"name"`
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`
@@ -363,6 +369,9 @@ type MakeTemplateInput struct {
 
 // MakeTemplateOutput is the template an agent just added.
 type MakeTemplateOutput struct {
+	Kind  string `json:"kind,omitempty"`
+	Waits bool   `json:"waits"`
+
 	Name    string `json:"name"`
 	Version int    `json:"version"`
 	Created bool   `json:"created"` // false when this added a version to an existing name

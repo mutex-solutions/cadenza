@@ -109,6 +109,12 @@ export interface CommentsHost {
 }
 
 export interface ViewerOptions {
+  /** In a copy a custom block shows its filled HTML but runs no author scripts. */
+  staticBlocks?: boolean;
+  /** How high a custom block may get before it scrolls inside its place, in pixels. */
+  blockHeight?: number;
+  /** A note can name attached blocks in its text instead of below it. */
+  blockRoot?: HTMLElement | null;
   /** When the host offers conversion, the original stays where it is. */
   editDiagram?: (source: string) => HTMLElement;
   /** Returns a signed URL for a stored file. */
@@ -120,6 +126,8 @@ export interface ViewerOptions {
    * host's own policy blocks inline scripts; default: a srcdoc frame, which inherits the host's policy.
    */
   pageFrame?: string;
+  /** Unsaved pages of a preview, by file hash. */
+  inlineHtml?: Record<string, string>;
   /** Draws charts and diagrams again when the look of the page changes. A host that does so itself leaves it out. */
   followsLook?: boolean;
   /** A line to show under a webpage, given its HTML. */
@@ -232,6 +240,9 @@ export interface PagesModule {
 
 /** What the part that draws a web page in the page works on. */
 export interface InPageArgs {
+  maxHeight?: number;
+  /** A filled block: it takes the font of the page around it and, unless it keeps its own white paper, its colours. */
+  block?: { paper: boolean };
   doc: Document;
   /** The area around the page's frame, and the frame. */
   wrap: HTMLElement;

@@ -195,7 +195,7 @@ func (s *Store) Library() library.Store { return libraryStore{s.base(), s} }
 func (s *Store) Files() files.Repo { return s.base() }
 
 // Catalog returns the repo for package catalog.
-func (s *Store) Catalog() catalogdomain.Repo { return s.base() }
+func (s *Store) Catalog() catalogdomain.Repo { return catalogStore{s.base(), s} }
 
 // Notify returns the repo for package notify.
 func (s *Store) Notify() notifydomain.Repo { return s.base() }
@@ -210,7 +210,7 @@ var (
 	_ access.Repo           = (*repo)(nil)
 	_ library.Repo          = (*repo)(nil)
 	_ files.Repo            = (*repo)(nil)
-	_ catalogdomain.Repo    = (*repo)(nil)
+	_ catalogdomain.Writer  = (*repo)(nil)
 	_ notifydomain.Repo     = (*repo)(nil)
 	_ eventlogdomain.Reader = eventReader{}
 )

@@ -53,6 +53,8 @@ var ArchiveTables = []ArchiveTable{
 	{Name: "files"},
 	{Name: "artifact_files"},
 	{Name: "templates"},
+	{Name: "blocks"},
+	{Name: "catalog_heads"},
 	{Name: "access_levels", Replace: true},
 	{Name: "artifact_access"},
 	{Name: "grants"},
@@ -198,4 +200,31 @@ func placeholder(d Dialect, n int) string {
 		return "$" + strconv.Itoa(n)
 	}
 	return "?"
+}
+
+// An export needs every table's columns. Read the schema in one trip, in column order.
+func archiveColumns(ctx context.Context, q Querier, d Dialect) (map[string][]Column, error) {
+	query := `SELECT t.name, c.name, c.type FROM sqlite_schema t JOIN pragma_table_info(t.name) c
+WHERE t.type = 'table' ORDER BY t.name, c.cid`
+	if d == Postgres {
+		query = `SELECT table_name, column_name, data_type FROM information_schema.columns
+WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position`
+	}
+	rows, err := q.QueryContext(ctx, query)
+	if err != nil {
+		return nil, kernel.Internal(err, "read archive columns")
+	}
+	defer rows.Close()
+	out := map[string][]Column{}
+	for rows.Next() {
+		var table, name, typ string
+		if err := rows.Scan(&table, &name, &typ); err != nil {
+			return nil, kernel.Internal(err, "read archive columns")
+		}
+		out[table] = append(out[table], Column{Name: name, Bool: strings.EqualFold(typ, "boolean")})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, kernel.Internal(err, "read archive columns")
+	}
+	return out, nil
 }

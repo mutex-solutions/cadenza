@@ -21,6 +21,7 @@ const PATHS = {
   lines: "M4 6h16M4 12h10M4 18h6",
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
   needs: "M3 15a9 9 0 0 1 18 0M12 14.5h.01",
   passkey: "M8 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a6 6 0 0 1 10-4.5M17 11v10m0 0 2-2m-2 2-2-2m2-8a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
   lock: "M4 10h16v11H4zM8 10V7a4 4 0 0 1 8 0v3",

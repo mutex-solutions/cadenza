@@ -1,0 +1,376 @@
+package catalog
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
+)
+
+func (s *Service) blocks(ctx context.Context, owner kernel.OwnerID) template.BlockLookup {
+	return s.pinnedBlocks(ctx, owner, nil)
+}
+
+func (s *Service) pinnedBlocks(ctx context.Context, owner kernel.OwnerID, pins map[string]int) template.BlockLookup {
+	type match struct {
+		b *template.CustomBlock
+		v int
+	}
+	cache := map[string]match{}
+	return func(name string) (*template.CustomBlock, int, bool) {
+		if v, ok := cache[name]; ok {
+			return v.b, v.v, v.b != nil
+		}
+		if _, builtIn := template.Builtin(name); builtIn {
+			return nil, 0, false
+		}
+		cache[name] = match{}
+		h, err := s.repo.Head(ctx, owner, "block", name)
+		if err != nil || h.Deleted != 0 && pins[name] == 0 {
+			return nil, 0, false
+		}
+		if pins[name] > 0 {
+			h.Use = pins[name]
+		}
+		b, err := s.blockAt(ctx, owner, name, h.Use)
+		if err != nil {
+			return nil, 0, false
+		}
+		cache[name] = match{b, h.Use}
+		return b, h.Use, true
+	}
+}
+
+// Definition limits apply on save, not when reading a version already in use.
+func (s *Service) blockAt(ctx context.Context, owner kernel.OwnerID, name string, version int) (*template.CustomBlock, error) {
+	row, err := s.repo.GetBlock(ctx, owner, name, version)
+	if err != nil {
+		return nil, err
+	}
+	b, err := template.StoredBlock(name, row.Definition)
+	return &b, err
+}
+
+var external = regexp.MustCompile(`(?i)(?:(?:https?|wss?):)?//[^"'\s()<>]+`)
+
+func addressWarnings(text string) []string {
+	var warnings []string
+	for _, loc := range external.FindAllStringIndex(text, -1) {
+		address := text[loc[0]:loc[1]]
+		// A scheme-relative URL needs an address context, not just two
+		// slashes in prose or at the start of a script comment.
+		if strings.HasPrefix(address, "//") {
+			before := strings.TrimRight(text[:loc[0]], " \t\r\n")
+			if len(before) == 0 || !strings.ContainsRune(`"'=(,`, rune(before[len(before)-1])) {
+				continue
+			}
+		}
+		u, err := url.Parse(address)
+		if err != nil || u.Hostname() == "" {
+			continue
+		}
+		if strings.HasSuffix(u.Host, ":") {
+			continue
+		}
+		warnings = append(warnings, "Would not load: "+address)
+		if len(warnings) == 30 {
+			break
+		}
+	}
+	return warnings
+}
+
+func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawMessage, name string) (Check, error) {
+	var out Check
+	var obj map[string]json.RawMessage
+	if len(raw) > template.MaxDataBytes || json.Unmarshal(raw, &obj) != nil || obj == nil {
+		return out, kernel.Invalid("paste one JSON object up to 256 KB")
+	}
+	if name != "" {
+		obj["name"], _ = json.Marshal(name)
+		raw, _ = json.Marshal(obj)
+	}
+	raw = media.RedactJSON(raw)
+	e := Entry{Group: "yours", Source: "pasted", Version: 1}
+	if obj["html"] != nil {
+		b, sample, err := template.BlockSample(raw, 512<<10)
+		if err != nil {
+			return out, err
+		}
+		e.Kind, e.Name, e.UseFor = "block", b.Name, b.UseFor
+		e.HTML = string(sample)
+		out.Warnings = addressWarnings(b.HTML + " " + b.CSS + " " + b.Script)
+		out.Definition = raw
+	} else {
+		d, err := template.ParseDefinitionWith(raw, s.blocks(ctx, owner))
+		if err != nil {
+			return out, err
+		}
+		e.Kind, e.Name, e.UseFor = "template", d.Name, d.UseFor
+		e.HTML = sampleHTML(d)
+		out.Definition, _ = json.Marshal(d)
+	}
+	if _, ok := template.Builtin(e.Name); ok || template.Block(e.Name).Valid() || e.Name == "block" {
+		return out, kernel.Conflict("%q is a built-in name", e.Name)
+	}
+	out.Entry = e
+	return out, nil
+}
+
+// CheckPaste validates a proposed definition without saving it.
+func (s *Service) CheckPaste(ctx context.Context, owner kernel.OwnerID, text, name string) Check {
+	out, err := s.parse(ctx, owner, json.RawMessage(strings.TrimSpace(text)), name)
+	if err == nil {
+		var h catalogdomain.Head
+		h, err = headForSave(ctx, s.repo, owner, out.Entry, 0)
+		if err == nil {
+			h, out.Entry.Version, _, err = planSave(ctx, s.repo, owner, out, h)
+		}
+		if err == nil && h.Use != 0 && out.Entry.Version != h.Use && out.Entry.Version != h.Waiting {
+			out.Warnings = append([]string{fmt.Sprintf("Replaces your %s %s with version %d", out.Entry.Kind, out.Entry.Name, out.Entry.Version)}, out.Warnings...)
+		}
+	}
+	if err != nil {
+		out.Problems = []string{err.Error()}
+	}
+	return out
+}
+
+// Make adds a version under the name given in the definition.
+func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage) (MakeTemplateOutput, error) {
+	return s.Save(ctx, owner, source, raw, "")
+}
+
+// Save selects a first version immediately but holds later agent proposals.
+func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage, name string) (MakeTemplateOutput, error) {
+	var out MakeTemplateOutput
+	check, err := s.parse(ctx, owner, raw, name)
+	if err != nil {
+		return out, err
+	}
+	e := check.Entry
+	now := s.clock.Now()
+	err = s.repo.Change(ctx, owner, func(w catalogdomain.Writer) error {
+		h, err := headForSave(ctx, w, owner, e, now.UnixMilli())
+		if err != nil {
+			return err
+		}
+		row := &catalogdomain.Stored{Owner: owner, Name: e.Name, Source: source, CreatedAt: now, Definition: check.Definition, Version: 1}
+		if e.Kind == "template" && h.Use == 0 {
+			started, err := w.StartTemplate(ctx, row)
+			if err != nil {
+				return err
+			}
+			if started {
+				out = MakeTemplateOutput{Kind: e.Kind, Name: e.Name, Version: 1, Created: true}
+				return nil
+			}
+		}
+		h, version, existing, err := planSave(ctx, w, owner, check, h)
+		if err != nil {
+			return err
+		}
+		if existing {
+			out = MakeTemplateOutput{Kind: e.Kind, Name: e.Name, Version: version, Waits: version == h.Waiting}
+			return nil
+		}
+		row.Version = version
+		create := w.CreateTemplate
+		if e.Kind == "block" {
+			create = w.CreateBlock
+		}
+		if err = create(ctx, row); err != nil {
+			return err
+		}
+		wait := version > 1 && source == catalogdomain.SourceAgent
+		if wait {
+			h.Waiting = version
+		} else {
+			h.Use, h.Waiting = version, 0
+		}
+		out = MakeTemplateOutput{Kind: e.Kind, Name: e.Name, Version: version, Created: version == 1, Waits: wait}
+		return w.PutHead(ctx, owner, h)
+	})
+	return out, err
+}
+
+func builtin(kind, name string) bool {
+	_, ok := template.Builtin(name)
+	return kind == "template" && ok || kind == "block" && template.Block(name).Valid()
+}
+
+// Change selects, discards, removes or restores a catalog entry.
+func (s *Service) Change(ctx context.Context, owner kernel.OwnerID, kind, name, action string, version int) error {
+	if builtin(kind, name) {
+		return kernel.Invalid("built-in items cannot be changed")
+	}
+	return s.repo.Change(ctx, owner, func(w catalogdomain.Writer) error {
+		h, err := w.Head(ctx, owner, kind, name)
+		if err != nil {
+			return err
+		}
+		if h.Deleted != 0 && action != "restore" {
+			return kernel.NotFound("item removed")
+		}
+		switch action {
+		case "use":
+			rows, err := w.Versions(ctx, owner, kind, name)
+			if err != nil {
+				return err
+			}
+			found := false
+			for _, r := range rows {
+				if version == r.Version {
+					found = true
+				}
+			}
+			if !found {
+				return kernel.NotFound("no such version")
+			}
+			h.Use, h.Waiting = version, 0
+		case "discard":
+			h.Waiting = 0
+		case "delete":
+			h.Deleted = s.clock.Now().UnixMilli()
+		case "restore":
+			h.Deleted = 0
+		default:
+			return kernel.Invalid("unknown action")
+		}
+		return w.PutHead(ctx, owner, h)
+	})
+}
+
+// Used records which templates and blocks a saved page used.
+func (s *Service) Used(ctx context.Context, owner kernel.OwnerID, names []string) error {
+	return s.repo.Change(ctx, owner, func(w catalogdomain.Writer) error {
+		for _, name := range names {
+			if name == template.LayoutName {
+				continue
+			}
+			kind := "template"
+			if template.Block(name).Valid() {
+				kind = "block"
+			}
+			h, err := w.Head(ctx, owner, kind, name)
+			if kernel.Is(err, kernel.KindNotFound) {
+				if builtin(kind, name) {
+					h = catalogdomain.Head{Kind: kind, Name: name, Use: 1}
+				} else {
+					h, err = w.Head(ctx, owner, "block", name)
+					if err != nil {
+						continue
+					}
+				}
+			} else if err != nil {
+				return err
+			}
+			h.Used = s.clock.Now().UnixMilli()
+			if err = w.PutHead(ctx, owner, h); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// JSON object order and whitespace can change between a paste and a retry.
+func sameDefinition(a, b json.RawMessage) bool {
+	if bytes.Equal(a, b) {
+		return true
+	}
+	canonical := func(raw json.RawMessage) []byte {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var v any
+		if dec.Decode(&v) != nil {
+			return nil
+		}
+		data, _ := json.Marshal(v)
+		return data
+	}
+	return bytes.Equal(canonical(a), canonical(b))
+}
+
+// Block history stores only metadata in the list. Opening the item and
+// checking for a retry need the same two definitions, never all fifty.
+func currentVersions(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head) ([]catalogdomain.Stored, error) {
+	rows, err := r.Versions(ctx, owner, h.Kind, h.Name)
+	if err != nil || h.Kind != "block" || len(rows) == 0 {
+		return rows, err
+	}
+	use := h.Use
+	if use == 0 {
+		use = rows[0].Version
+	}
+	for i, v := range rows {
+		if v.Version != use && v.Version != h.Waiting {
+			continue
+		}
+		block, err := r.GetBlock(ctx, owner, h.Name, v.Version)
+		if err != nil {
+			return nil, err
+		}
+		rows[i].Definition = block.Definition
+	}
+	return rows, nil
+}
+
+// planSave runs again under the account lock. Only active and waiting
+// versions are retries; a discarded version may be proposed again.
+func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, c Check, h catalogdomain.Head) (catalogdomain.Head, int, bool, error) {
+	rows, err := currentVersions(ctx, r, owner, h)
+	if err != nil {
+		return h, 0, false, err
+	}
+	if len(rows) == 0 {
+		return h, 1, false, nil
+	}
+	if h.Use == 0 {
+		h.Use = rows[0].Version
+	}
+	for _, v := range []int{h.Use, h.Waiting} {
+		for _, row := range rows {
+			if row.Version == v && sameDefinition(row.Definition, c.Definition) {
+				return h, v, true, nil
+			}
+		}
+	}
+	next := rows[0].Version + 1
+	if next > 50 {
+		return h, 0, false, kernel.Invalid("keep at most 50 versions")
+	}
+	return h, next, false, nil
+}
+
+func headForSave(ctx context.Context, w catalogdomain.CatalogReader, owner kernel.OwnerID, e Entry, created int64) (catalogdomain.Head, error) {
+	heads, err := w.Heads(ctx, owner)
+	if err != nil {
+		return catalogdomain.Head{}, err
+	}
+	h := catalogdomain.Head{Kind: e.Kind, Name: e.Name, Created: created}
+	n := 0
+	for _, v := range heads {
+		if v.Kind == e.Kind && !builtin(v.Kind, v.Name) {
+			n++
+		}
+		if v.Name == e.Name {
+			if v.Kind != e.Kind || v.Deleted != 0 {
+				return catalogdomain.Head{}, kernel.Conflict("choose another name")
+			}
+			h = v
+		}
+	}
+	if h.Use == 0 && n >= 200 {
+		return catalogdomain.Head{}, kernel.Invalid("keep at most 200 names of each kind")
+	}
+	return h, nil
+}

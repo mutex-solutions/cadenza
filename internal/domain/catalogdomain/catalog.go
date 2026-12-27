@@ -21,12 +21,50 @@ type Stored struct {
 	Name       string
 	Version    int
 	Source     string
+	Selected   bool // An agent block version previously chosen by the owner.
 	Definition json.RawMessage
 	CreatedAt  time.Time
 }
 
 // Repo stores custom templates.
 type Repo interface {
+	CatalogReader
+	Change(context.Context, kernel.OwnerID, func(Writer) error) error
+}
+
+// Head records the selected and proposed versions, with times in milliseconds.
+type Head struct {
+	Kind, Name             string
+	Use, Waiting           int
+	Used, Deleted, Created int64
+}
+
+// Thread identifies one artifact that uses a catalog entry.
+type Thread struct{ ID, Title string }
+
+// Writer changes the catalog under the account lock.
+type Writer interface {
+	CatalogReader
+	PutHead(context.Context, kernel.OwnerID, Head) error
+	// StartTemplate saves version one and selects it for a new name. False
+	// means an older template exists even though it has no catalog head.
+	StartTemplate(context.Context, *Stored) (bool, error)
+	CreateBlock(context.Context, *Stored) error
+}
+
+// BlockReader checks a filled block within the transaction saving its note.
+type BlockReader interface {
+	GetBlock(context.Context, kernel.OwnerID, string, int) (*Stored, error)
+	Head(context.Context, kernel.OwnerID, string, string) (Head, error)
+}
+
+// CatalogReader provides access to definitions, versions and their uses.
+type CatalogReader interface {
+	BlockReader
+	Heads(context.Context, kernel.OwnerID) ([]Head, error)
+	// Versions returns metadata only for blocks; GetBlock reads one definition.
+	Versions(context.Context, kernel.OwnerID, string, string) ([]Stored, error)
+	Threads(context.Context, kernel.OwnerID, string) ([]Thread, error)
 	CreateTemplate(ctx context.Context, t *Stored) error
 	GetTemplate(ctx context.Context, owner kernel.OwnerID, name string, version int) (*Stored, error)
 	LatestTemplate(ctx context.Context, owner kernel.OwnerID, name string) (*Stored, error)

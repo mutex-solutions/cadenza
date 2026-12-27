@@ -272,7 +272,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## add-template
 
-Add a custom template made of blocks.
+Add a template or block.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

@@ -128,6 +128,9 @@ func (s *Service) readySave(ctx context.Context, x Reach, in *NoteSave) (html st
 	if in.Files, added, err = noteFiles(x, posts, in.Files); err != nil {
 		return "", nil, err
 	}
+	if err := s.checkBlockEchoes(ctx, s.store, x.owner, added); err != nil {
+		return "", nil, err
+	}
 	old := slices.DeleteFunc(withPreviews(in.Files), func(f media.FileRef) bool { return slices.Contains(added, f) })
 	if err := s.files.Confirm(ctx, x.owner, old); err != nil {
 		return "", nil, err
@@ -147,7 +150,9 @@ func (s *Service) versionsWith(ctx context.Context, x Reach, refs []media.FileRe
 		return nil, err
 	}
 	has := attachedFiles(*latest)
-	if !slices.ContainsFunc(refs, func(f media.FileRef) bool { return !slices.Contains(has, f) }) {
+	if !slices.ContainsFunc(refs, func(f media.FileRef) bool {
+		return !slices.ContainsFunc(has, func(old media.FileRef) bool { return equalFile(old, f) })
+	}) {
 		return []Post{*latest}, nil
 	}
 	return s.store.ListPosts(ctx, x.owner, x.id)
@@ -160,7 +165,7 @@ func maySave(ctx context.Context, r Repo, w held, in NoteSave, now time.Time) (s
 	if err != nil {
 		return nil, err
 	}
-	sameFiles := slices.Equal(attachedFiles(*latest), in.Files)
+	sameFiles := slices.EqualFunc(attachedFiles(*latest), in.Files, equalFile)
 	if latest.Summary == in.Body && sameFiles {
 		return latest, nil
 	}
@@ -224,7 +229,7 @@ func sameFile(known []media.FileRef, f media.FileRef) (media.FileRef, bool) {
 	var found media.FileRef
 	for _, was := range known {
 		switch {
-		case was == f:
+		case equalFile(was, f):
 			return was, true
 		case was.SHA256 != f.SHA256:
 		case found.SHA256 == "", was.Name == f.Name && found.Name != f.Name:

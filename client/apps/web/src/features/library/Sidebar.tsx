@@ -1,7 +1,8 @@
+import { useFeature } from "../../app/useFeature.ts";
 import { S } from "@cadenza/strings";
 import { Icon } from "@cadenza/ui-web";
 import { sidebarPref } from "../../app/prefs.ts";
-import { Link } from "../../app/router.tsx";
+import { Link, usePath } from "../../app/router.tsx";
 import { AddMenu } from "../artifact/AddMenu.tsx";
 import { AddressHint } from "./AddressHint.tsx";
 import { FilterLine } from "./FilterLine.tsx";
@@ -16,6 +17,8 @@ import { LazySourceBands as SourceBands, LazySourceList as SourceList } from "..
 
 /** The sidebar beside an artifact: compact rows with the same search and filters as the full page. */
 export function Sidebar({ currentId, currentSource }: { currentId?: string; currentSource?: string }) {
+  const templates = useFeature("templates");
+  const path = usePath();
   const state = useLibrary();
   const homeId = currentSource ? undefined : currentId;
   const need = state.counts?.needs_you ?? 0;
@@ -49,6 +52,12 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
           <SearchBox q={state.filters.q} loading={state.loading} />
           <GroupByMenu groupBy={state.groupBy} compact />
         </div>
+        {templates && (
+          <Link className="side-link" to="/templates" aria-current={path.startsWith("/templates") ? "page" : undefined}>
+            <Icon name="grid" size={16} />
+            Templates
+          </Link>
+        )}
         <AddressHint q={state.filters.q} />
         <FilterLine state={state} compact />
         {!recent.showing && <ResultLine state={state} />}

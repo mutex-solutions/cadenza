@@ -35,7 +35,10 @@ export class PageHeight {
   private times: number[] = [];
   private held: number | undefined;
 
-  constructor(screen: number) {
+  constructor(
+    screen: number,
+    private readonly limit = MAX_HEIGHT,
+  ) {
     this.height = screen;
   }
 
@@ -47,8 +50,8 @@ export class PageHeight {
     if (Math.abs(at - this.height) > 1) return {};
     const first = !this.answered;
     this.answered = true;
-    this.capped = want > MAX_HEIGHT;
-    const next = Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(want)));
+    this.capped = want > this.limit;
+    const next = Math.min(this.limit, Math.max(MIN_HEIGHT, Math.round(want)));
     if (Math.abs(next - this.height) <= 1) {
       this.chase = 0;
       this.held = undefined;

@@ -1,3 +1,4 @@
+import { BlockButton } from "../../app/BlockButton.tsx";
 import { memo, Suspense, useContext, useRef, useState, useSyncExternalStore } from "react";
 import {
   agentLabel,
@@ -69,24 +70,31 @@ function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
     .join(" · ");
 }
 
-/** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
-export default function ArtifactPage({ id }: { id: string }) {
-  const { library, source } = useServices();
-  const sourceHere = useSourceHere();
-  const base = useContext(PathBase);
-  const { view, last, error, refresh, saved } = useArtifactView(id);
+function usePageMembership(id: string, machine: Parameters<typeof useMembership>[2]) {
+  const { library } = useServices();
   const listed = useSyncExternalStore(library.subscribe, () => {
     const { items, starred } = library.getState();
     return items.find((it) => it.id === id) ?? starred.find((it) => it.id === id);
   });
-  const whose = useMembership(id, listed, view?.thread.machine);
+  const whose = useMembership(id, listed, machine);
   const failed = !!whose.error;
-  const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
+  const { member, count: inside, unsure } = whose;
   const count = inside ?? 1;
   const people = count > 1 ? count - 1 : 0;
   const shared = !!member || count > 1;
   const edits = member?.role === "edit";
   const viewsOnly = unsure || (!!member && member.role !== "edit");
+  return { listed, whose, failed, count, people, shared, edits, viewsOnly };
+}
+
+/** Reading one artifact: header, title, who can read it, the agent's cards, then the body. */
+export default function ArtifactPage({ id }: { id: string }) {
+  const { source } = useServices();
+  const sourceHere = useSourceHere();
+  const base = useContext(PathBase);
+  const { view, last, error, refresh, saved } = useArtifactView(id);
+  const { listed, whose, failed, count, people, shared, edits, viewsOnly } = usePageMembership(id, view?.thread.machine);
+  const { member, count: inside, answering, pending, unsure, known, filesOf, ask: askWhose, links } = whose;
   useRememberOpened(id, view?.thread.title);
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [agentAsked, setAgentAsked] = useState(false);
@@ -198,6 +206,15 @@ export default function ArtifactPage({ id }: { id: string }) {
               }}
             />
           </FilesOf.Provider>
+          {!pending &&
+            !member &&
+            !unsure &&
+            !source &&
+            !view.origin &&
+            shownVersion === newest &&
+            t.status === "active" &&
+            (t.kind === "page" || t.kind === "post") &&
+            view.posts[round] && <BlockButton id={id} post={view.posts[round]} refresh={refresh} />}
           {writable && (
             <button type="button" className="cz-link" onClick={() => navigate(base + editPath(id))}>
               Edit

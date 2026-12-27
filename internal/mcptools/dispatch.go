@@ -27,7 +27,7 @@ func add[In any](s tools, name, description string, fn func(context.Context, Bac
 }
 
 func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, In) *mcp.CallToolResult) {
-	// A file read from a post may describe a drawing, but the upload and
+	// A file read from a post may describe a drawing or filled block, but the upload and
 	// post tools only accept plain files (media.FileRef.Validate).
 	schema, err := jsonschema.For[In](nil)
 	if err != nil {
@@ -36,8 +36,10 @@ func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, 
 	switch tool.Name {
 	case "post":
 		delete(schema.Properties["file_refs"].Items.Properties, "drawing")
+		delete(schema.Properties["file_refs"].Items.Properties, "block")
 	case uploadTool:
 		delete(schema.Properties["files"].Items.Properties, "drawing")
+		delete(schema.Properties["files"].Items.Properties, "block")
 	case "withdraw":
 		ids := schema.Properties["ids"]
 		ids.Type, ids.Types = "array", nil

@@ -40,6 +40,7 @@ describe("route registry", () => {
   it("keeps the library in the first load and the rest lazy", () => {
     const lazyOnes = ROUTES.filter((r) => (r.component as { $$typeof?: symbol }).$$typeof === Symbol.for("react.lazy")).map((r) => r.name);
     expect(lazyOnes).toEqual([
+      "templates",
       "artifact",
       "edit",
       "new-canvas",

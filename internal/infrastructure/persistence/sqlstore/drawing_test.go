@@ -15,3 +15,12 @@ func TestDrawingHashes(t *testing.T) {
 		}
 	}
 }
+
+func TestBlockHashes(t *testing.T) {
+	got := fileHashes([]media.FileRef{{SHA256: "page", Block: &media.BlockUse{Pictures: []media.DrawingImage{{SHA256: "photo", PreviewSHA256: "thumb"}}}}})
+	for _, h := range []string{"page", "photo", "thumb"} {
+		if !slices.Contains(got, h) {
+			t.Errorf("not indexed: %s", h)
+		}
+	}
+}

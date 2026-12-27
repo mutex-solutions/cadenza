@@ -343,19 +343,25 @@ function authorCalls(opts: ClientOptions, request: <N extends EndpointName>(name
   return { call, shows: (name: EndpointName) => saysAuthors && NEEDS_AUTHORS.has(name) };
 }
 
+function bearerHeaders(token?: string | null): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+function shownFeatures(name: EndpointName, authors: boolean, drawings: boolean, templates: boolean) {
+  const content = name === "thread-view" || name === "library";
+  return [authors && "authors", content && drawings && "drawings", content && templates && "templates"].filter(Boolean).join(",");
+}
+
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
 
-  const authHeaders = (): Record<string, string> => {
-    const t = opts.token?.();
-    return t ? { Authorization: `Bearer ${t}` } : {};
-  };
-
+  const authHeaders = () => bearerHeaders(opts.token?.());
   const url = (name: EndpointName, params?: Record<string, string>, query?: object) =>
     baseUrl + fillPath(endpoints[name].path, params) + queryString(query);
 
   const csrf = csrfKeeper(opts, baseUrl, () => call("me"));
 
+  let templates = false;
   let acceptsDrawings = opts.showsAuthors !== "asked";
   const { call, shows } = authorCalls(opts, request);
 
@@ -368,9 +374,8 @@ export function createClient(opts: ClientOptions = {}): Client {
     };
     const headers: Record<string, string> = { Accept: "application/json", ...authHeaders() };
     if (o.contentType) headers["Content-Type"] = o.contentType;
-    if (shows(name)) headers[SHOWS_HEADER] = "authors";
-    if (opts.showsDrawings && acceptsDrawings && (name === "thread-view" || name === "library"))
-      headers[SHOWS_HEADER] = shows(name) ? "authors,drawings" : "drawings";
+    const features = shownFeatures(name, shows(name), !!opts.showsDrawings && acceptsDrawings, templates);
+    if (features) headers[SHOWS_HEADER] = features;
     if (opts.beforeRead && endpoints[name].method === "GET" && name !== "events" && name !== "version") await opts.beforeRead();
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
@@ -413,6 +418,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       throw err.kind === "http" && isAway(err.status) ? answeredByAnother(name) : err;
     }
     const out = await readOutput(name, res);
+    if (name === "version" && opts.showsDrawings) templates = !!(out as Output<"version">)?.features?.includes("templates");
     if (name === "version" && opts.showsAuthors === "asked") acceptsDrawings = !!(out as Output<"version">)?.features?.includes("drawings");
     if (name === "me" && out && o.same(true)) csrf.heard(out as { csrf?: string; owner_id?: string });
     return out;

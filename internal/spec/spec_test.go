@@ -232,3 +232,16 @@ func TestLookup(t *testing.T) {
 		t.Fatal("Lookup(nope) should fail")
 	}
 }
+
+func TestTemplateOwnerCalls(t *testing.T) {
+	for _, name := range strings.Fields("catalog catalog-item catalog-use catalog-discard catalog-delete catalog-restore catalog-check catalog-save page-preview page-new page-save block-fill") {
+		if !slices.ContainsFunc(Endpoints, func(e Endpoint) bool {
+			return e.Name == name && e.Auth == AuthOwner && e.Guard == GuardOwnerOnly && !e.Agent
+		}) {
+			t.Errorf("missing owner call %s", name)
+		}
+	}
+	if !slices.Contains(ServerFeatures(), "templates") {
+		t.Error("missing templates feature")
+	}
+}

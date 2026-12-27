@@ -1,3 +1,4 @@
+import type { PictureSource } from "./types.ts";
 // Live Markdown: lines the caret is not on look finished, the line it is on shows its source. Everything here
 // is a decoration over the text, so the text itself is never touched.
 import { noteEditor } from "@cadenza/strings/noteEditor";
@@ -50,7 +51,7 @@ function fileName(target: string): string {
 }
 
 /** The address the picture on this line is drawn from, or null when it isn't. */
-const drawnPicture = (state: EditorState, { image }: LineInfo): string | null =>
+const drawnPicture = (state: EditorState, { image }: LineInfo): PictureSource | null =>
   (image && state.facet(noteConfig).pictureUrl(fileName(image.src))) || null;
 
 /** Match paired underscores like stars, leaving underscores in handles and every source offset intact. */

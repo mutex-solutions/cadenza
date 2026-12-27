@@ -3,6 +3,13 @@ package media
 // Related lists the extra files reached through a drawing. The PNG is also
 // an attachment; callers that only need hashes can include it here too.
 func (f FileRef) Related() []FileRef {
+	if f.Block != nil {
+		refs := make([]FileRef, len(f.Block.Pictures))
+		for i, p := range f.Block.Pictures {
+			refs[i] = p.Ref()
+		}
+		return refs
+	}
 	d := f.Drawing
 	if d == nil {
 		return nil
@@ -37,8 +44,8 @@ func (f FileRef) HasHash(h string) bool {
 	if h == f.SHA256 || h == f.PreviewSHA256 {
 		return true
 	}
-	if f.Drawing != nil {
-		if h == f.Drawing.PNG {
+	if f.Drawing != nil || f.Block != nil {
+		if f.Drawing != nil && h == f.Drawing.PNG {
 			return true
 		}
 		for _, r := range f.Related() {

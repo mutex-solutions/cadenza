@@ -2,22 +2,7 @@
 import { memoryStorage } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { libItem, libPage, makeServices } from "./test/helpers.tsx";
-
-/** The live stream as the browser gives it: it reports errors and is closed by whoever listens. */
-class Stream {
-  listeners = new Map<string, ((m: { data: string }) => void)[]>();
-  onerror: (() => void) | null = null;
-  readyState = 0;
-  addEventListener(type: string, fn: (m: { data: string }) => void) {
-    this.listeners.set(type, [...(this.listeners.get(type) ?? []), fn]);
-  }
-  emit(type: string, data: object = {}) {
-    for (const fn of this.listeners.get(type) ?? []) fn({ data: JSON.stringify(data) });
-  }
-  close() {
-    this.readyState = 2;
-  }
-}
+import { Stream } from "./test/stream.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();

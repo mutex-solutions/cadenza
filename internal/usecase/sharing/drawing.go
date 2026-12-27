@@ -9,13 +9,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/drawing"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // forHost strips drawing metadata from upload requests. Only a host that
 // advertises drawings receives the extra files and the full post.
 func (s *Service) forHost(ctx context.Context, owner kernel.OwnerID, c Conn, snap *library.Snapshot) ([]media.FileRef, error) {
-	if snap.Kind != librarydomain.KindDrawing && !slices.ContainsFunc(snap.Files, func(f media.FileRef) bool { return f.Drawing != nil }) {
+	if snap.Kind != librarydomain.KindPage && snap.Kind != librarydomain.KindDrawing && !slices.ContainsFunc(snap.Files, func(f media.FileRef) bool { return f.Block != nil || f.Drawing != nil }) {
 		return snap.Files, nil
 	}
 	var can ShareHostCan
@@ -26,27 +27,23 @@ func (s *Service) forHost(ctx context.Context, owner kernel.OwnerID, c Conn, sna
 			return nil, err
 		}
 	}
-	if !can.Drawings {
-		if snap.Kind == librarydomain.KindDrawing {
-			snap.Kind = librarydomain.KindUpload
-		}
-		snap.Post.Attachments = slices.Clone(snap.Post.Attachments)
-		for i, a := range snap.Post.Attachments {
-			if a.File != nil {
-				f := *a.File
-				f.Drawing = nil
-				snap.Post.Attachments[i].File = &f
-			}
-		}
+	if err := adaptSnapshot(snap, can); err != nil {
+		return nil, err
 	}
+	return s.hostFiles(ctx, owner, snap.Files, can)
+}
+
+func (s *Service) hostFiles(ctx context.Context, owner kernel.OwnerID, files []media.FileRef, can ShareHostCan) ([]media.FileRef, error) {
 	var refs []media.FileRef
 	seen := map[string]bool{}
-	for _, f := range snap.Files {
+	for _, f := range files {
 		related := f.Related()
+		send := f.Drawing != nil && can.Drawings || f.Block != nil && can.Templates
+		f.Block = nil
 		f.Drawing = nil
 		refs = append(refs, f)
 		seen[f.SHA256] = true
-		if can.Drawings {
+		if send {
 			for _, im := range related {
 				if seen[im.SHA256] {
 					continue
@@ -64,6 +61,42 @@ func (s *Service) forHost(ctx context.Context, owner kernel.OwnerID, c Conn, sna
 		}
 	}
 	return refs, nil
+}
+
+func adaptSnapshot(snap *library.Snapshot, can ShareHostCan) error {
+	if !can.Templates {
+		if snap.Kind == librarydomain.KindPage {
+			snap.Kind = librarydomain.KindPost
+		}
+		snap.Post.Attachments = slices.Clone(snap.Post.Attachments)
+		for i, a := range snap.Post.Attachments {
+			if a.File != nil {
+				f := *a.File
+				f.Block = nil
+				snap.Post.Attachments[i].File = &f
+			} else if len(a.Data) != 0 {
+				view, err := template.WithoutBlocks(a.Data)
+				if err != nil {
+					return err
+				}
+				snap.Post.Attachments[i].Data = view
+			}
+		}
+	}
+	if !can.Drawings {
+		if snap.Kind == librarydomain.KindDrawing {
+			snap.Kind = librarydomain.KindUpload
+		}
+		snap.Post.Attachments = slices.Clone(snap.Post.Attachments)
+		for i, a := range snap.Post.Attachments {
+			if a.File != nil {
+				f := *a.File
+				f.Drawing = nil
+				snap.Post.Attachments[i].File = &f
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) confirmCopy(ctx context.Context, owner kernel.OwnerID, c CopyContent) error {
@@ -96,7 +129,8 @@ func (s *Service) confirmCopy(ctx context.Context, owner kernel.OwnerID, c CopyC
 			}
 		}
 	}
-	if err := s.d.Files.Confirm(ctx, owner, copyFiles(c)); err != nil {
+	refs := copyFiles(c)
+	if err := s.d.Files.Confirm(ctx, owner, refs); err != nil {
 		return err
 	}
 	if err := s.checkUnopened(ctx, owner, c, scenes); err != nil {

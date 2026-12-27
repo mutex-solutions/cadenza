@@ -17,6 +17,11 @@ export function isOwnArtifact(t: Kinded): boolean {
   return (OWNER_KINDS as readonly string[]).includes(t.kind ?? "");
 }
 
+/** Whether an artifact is named as yours: also a page you made from a template, which has no agent. */
+export function isYours(t: Kinded): boolean {
+  return isOwnArtifact(t) || (t.kind === "page" && !t.agent);
+}
+
 /** One step of the path header: `vm0 › Claude Code › title`. */
 export interface Crumb {
   label: string;
@@ -45,7 +50,7 @@ export function artifactCrumbs(
 ): Crumb[] {
   const from = source ? [{ label: source.name, source: source.id }] : [];
   const title = { label: t.title, current: true };
-  if (isOwnArtifact(t)) return [...from, { label: "Yours" }, title];
+  if (isYours(t)) return [...from, { label: "Yours" }, title];
   const machine = t.machine ? [{ label: t.machine }] : [];
   const repo = session?.repo ? { label: repoName(session.repo), session: session.id } : { label: agentLabel(t.agent) };
   return [...from, ...machine, repo, title];

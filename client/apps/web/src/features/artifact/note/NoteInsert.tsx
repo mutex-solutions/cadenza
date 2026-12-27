@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import { S } from "@cadenza/strings";
 import { useOpeningClick } from "@cadenza/ui-web";
+import { BlockButton } from "../../../app/BlockButton.tsx";
 import type { Note } from "./useNote.ts";
 
 export function NoteInsert({
@@ -35,12 +36,12 @@ export function NoteInsert({
       <button type="button" disabled={!note.canRedo} onClick={() => step("redo")}>
         Redo
       </button>
+      {!note.owner && <BlockButton insert={note.addBlock} />}
       <button type="button" disabled={busy} onClick={() => picker.current?.click()}>
         Picture
       </button>
       {drawings && (
         <button type="button" disabled={busy} onClick={draw}>
-          <span aria-hidden="true">+ </span>
           {S.library.newDrawing}
         </button>
       )}

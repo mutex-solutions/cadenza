@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -280,6 +281,16 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	c, err := a.agentClient(ctx, f)
 	if err != nil {
 		return err
+	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(b, &obj) == nil && obj["html"] != nil {
+		v, err := c.version(ctx)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(v.Features, spec.FeatureTemplates) {
+			return kernel.Invalid("this server is older; ask your human to update")
+		}
 	}
 	var out spec.MakeTemplateOutput
 	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {

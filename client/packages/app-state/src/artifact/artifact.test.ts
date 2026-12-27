@@ -199,6 +199,10 @@ describe("heading", () => {
     expect(isOwnArtifact({ kind: "post" })).toBe(false);
     expect(isOwnArtifact({})).toBe(false);
   });
+  it("puts a page you made from a template under Yours, and an agent's under its agent", () => {
+    expect(artifactCrumbs({ ...t, kind: "page", machine: "", agent: "" }).map((c) => c.label)).toEqual(["Yours", "Nightly"]);
+    expect(artifactCrumbs({ ...t, kind: "page" }).map((c) => c.label)).toEqual(["vm0", "Claude Code", "Nightly"]);
+  });
   it("builds the path", () => {
     expect(artifactCrumbs(t)).toEqual([{ label: "vm0" }, { label: "Claude Code" }, { label: "Nightly", current: true }]);
     expect(artifactCrumbs({ ...t, kind: "canvas" })).toEqual([{ label: "Yours" }, { label: "Nightly", current: true }]);

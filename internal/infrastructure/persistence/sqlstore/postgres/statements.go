@@ -276,6 +276,10 @@ SELECT DISTINCT r.id FROM replies r JOIN reply_grants g ON g.owner_id = r.owner_
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.author_id = $3
 ORDER BY r.id
 `
+	case "BlockVersions":
+		return `-- name: BlockVersions :many
+SELECT version, source, created_at FROM blocks WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+`
 	case "CancelDeviceRequestsFrom":
 		return `-- name: CancelDeviceRequestsFrom :exec
 UPDATE device_requests SET status = 'cancelled'
@@ -284,6 +288,19 @@ WHERE install_hash = $1 AND status IN ('pending', 'approved')
 	case "CancelShareInvites":
 		return `-- name: CancelShareInvites :exec
 UPDATE share_invites SET expires_at = $1 WHERE email = $2 AND claimed_at IS NULL AND expires_at > $1
+`
+	case "CatalogHead":
+		return `-- name: CatalogHead :one
+SELECT owner_id, kind, name, use_version, waiting_version, used_at, deleted_at, created_at FROM catalog_heads WHERE owner_id = $1 AND kind = $2 AND name = $3
+`
+	case "CatalogHeads":
+		return `-- name: CatalogHeads :many
+SELECT owner_id, kind, name, use_version, waiting_version, used_at, deleted_at, created_at FROM catalog_heads WHERE owner_id = $1 ORDER BY used_at DESC, name
+`
+	case "CatalogThreads":
+		return `-- name: CatalogThreads :many
+SELECT DISTINCT t.id, t.title FROM threads t JOIN posts p ON p.thread_id=t.id JOIN attachments a ON a.post_id=p.id
+WHERE t.owner_id=$1 AND (a.template=$2 OR a.view LIKE $3 OR a.file LIKE $3) ORDER BY t.title,t.id
 `
 	case "ClaimAccountReport":
 		return `-- name: ClaimAccountReport :execrows
@@ -639,6 +656,11 @@ VALUES ($1, $2, $3, $4, $5, $6,
 		return `-- name: CreateAttachment :exec
 INSERT INTO attachments (post_id, idx, template, version, data, view, file)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+	case "CreateBlock":
+		return `-- name: CreateBlock :exec
+INSERT INTO blocks (owner_id, name, version, source, definition, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 	case "CreateCopy":
 		return `-- name: CreateCopy :exec
@@ -1223,6 +1245,10 @@ SELECT owner_id, artifact_id, rule, machine_id, hidden, updated_at FROM artifact
 	case "GetArtifactDraft":
 		return `-- name: GetArtifactDraft :one
 SELECT id, owner_id, artifact_id, title, body, files, created_at, updated_at, revision, client_id, client_name, base_version, live, kept_revision, only_owner, mention_seq FROM drafts WHERE owner_id = $1 AND artifact_id = $2 AND artifact_id <> ''
+`
+	case "GetBlock":
+		return `-- name: GetBlock :one
+SELECT owner_id, name, version, source, definition, created_at FROM blocks WHERE owner_id = $1 AND name = $2 AND version = $3
 `
 	case "GetBlockNames":
 		return `-- name: GetBlockNames :one
@@ -2095,6 +2121,12 @@ SELECT artifact_id FROM artifact_access
 WHERE owner_id = $1 AND rule = 'machine' AND machine_id = $2
 ORDER BY artifact_id
 `
+	case "MarkCatalogUsed":
+		return `-- name: MarkCatalogUsed :exec
+INSERT INTO catalog_heads (owner_id, kind, name, use_version, used_at, created_at)
+VALUES ($1, $2, $3, 1, $4, 0)
+ON CONFLICT (owner_id, kind, name) DO UPDATE SET used_at = excluded.used_at
+`
 	case "MarkDelivered":
 		return `-- name: MarkDelivered :execrows
 UPDATE replies SET delivered_at = $1
@@ -2402,6 +2434,13 @@ DELETE FROM trace WHERE owner_id = $1 AND artifact_id = $2
 		return `-- name: PurgeUnsentMarks :exec
 DELETE FROM unsent_marks WHERE artifact_id = $1 AND owner_id = $2
 `
+	case "PutCatalogHead":
+		return `-- name: PutCatalogHead :exec
+INSERT INTO catalog_heads (owner_id,kind,name,use_version,waiting_version,used_at,deleted_at,created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (owner_id,kind,name) DO UPDATE SET use_version=excluded.use_version,
+waiting_version=excluded.waiting_version,used_at=excluded.used_at,deleted_at=excluded.deleted_at
+`
 	case "PutSharePerson":
 		return `-- name: PutSharePerson :exec
 INSERT INTO share_people (owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_sealed, ends_at, owner_set, created_at, accepted_at)
@@ -2482,6 +2521,13 @@ UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'publishing'
+`
+	case "RememberBlockSelection":
+		return `-- name: RememberBlockSelection :exec
+UPDATE blocks SET source = 'agent-selected'
+WHERE blocks.owner_id = $1 AND blocks.name = $2 AND source = 'agent'
+AND version > 1 AND version <> $3
+AND version = (SELECT use_version FROM catalog_heads h WHERE h.owner_id = $1 AND h.kind = 'block' AND h.name = $2)
 `
 	case "RememberExpiredEvents":
 		return `-- name: RememberExpiredEvents :exec
@@ -2966,6 +3012,10 @@ RETURNING id_hash, kind, owner_id, binding_hash, data, created_at, expires_at
 	case "TellByHandle":
 		return `-- name: TellByHandle :exec
 UPDATE shared_pages SET told_at = $1 WHERE copy_id = $2 AND person_id = $3 AND told_at = 0
+`
+	case "TemplateVersions":
+		return `-- name: TemplateVersions :many
+SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
 `
 	case "ThreadSessions":
 		return `-- name: ThreadSessions :many

@@ -33,6 +33,19 @@ beforeEach(() => {
   setLazyLoaders({ chart: never, diagram: never });
 });
 
+it("heads a block somebody added with its name, not with the server's name for the place", () => {
+  const file = { ...ref("week.html", "text/html"), block: { name: "weekly-numbers", version: 1, data: {} } };
+  const slots = [
+    { name: "added_1", label: "", block: "webpage", value: { file } },
+    { name: "added_2", label: "", block: "checklist", value: [] },
+  ];
+  const el = renderAttachment(
+    { index: 0, data: { template: "plan", version: 1, slots } } as Parameters<typeof renderAttachment>[0],
+    options(),
+  );
+  expect([...el.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Weekly numbers", "Checklist"]);
+});
+
 describe("built-in templates", () => {
   it("covers all 15 built-ins", () => {
     expect(BUILTINS).toHaveLength(15);

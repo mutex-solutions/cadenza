@@ -5,7 +5,7 @@ import { S } from "@cadenza/strings";
 import { drawingPicture, isDrawingFile, retryDelay, type NoteOwner } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import type { NoteEditor, NoteSelection, VimMode } from "@cadenza/note-editor";
+import type { NoteEditor, NoteSelection, PictureSource, VimMode } from "@cadenza/note-editor";
 import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices, type Services } from "../../../app/services.tsx";
 import { loadEditor } from "./loadEditor.ts";
@@ -42,6 +42,7 @@ export interface Note {
   task: NoteSelection["task"];
   reload: () => void;
   /** Uploads pictures and puts them at the caret. */
+  addBlock: (file: FileRef, label: string) => void;
   addPictures: (files: File[]) => Promise<void>;
 }
 
@@ -61,7 +62,7 @@ function freeName(name: string, taken: Set<string>): string {
 function usePictures(
   files: FileRef[] | undefined,
   editor: NoteEditor | undefined,
-  urls: Map<string, string>,
+  urls: Sources,
   saved: boolean,
   of: string | undefined,
 ): void {
@@ -74,6 +75,29 @@ function usePictures(
       const target = drawingPicture(files, f) ?? f;
       const key = `${target.sha256} ${f.name}`;
       if (urls.has(key)) continue;
+      if (f.block) {
+        const draw = (box: HTMLElement) => {
+          let closed = false;
+          let destroy = () => undefined as void;
+          void import("@cadenza/viewer")
+            .then(({ renderPost }) => {
+              if (closed) return;
+              const viewer = renderPost(box, [{ index: 0, file: f }], { resolveFile, pageFrame: "/page-frame.html" });
+              destroy = () => viewer.destroy();
+            })
+            .catch(() => {
+              if (!closed) box.textContent = f.name;
+            });
+          return () => {
+            closed = true;
+            destroy();
+          };
+        };
+        urls.set(key, draw);
+        urls.set(f.name, draw);
+        editor?.refreshPictures();
+        continue;
+      }
       const own = () => resolveFile(target.sha256, target.name);
       const resolve = () => (of ? resolveFile(target.sha256, target.name, of).catch(own) : own());
       const picture = drawing && target === f ? import("../drawing/inline.ts").then((m) => m.renderInline(f, resolve)) : resolve();
@@ -102,12 +126,13 @@ interface Live {
   session: NoteSession;
 }
 
+type Sources = Map<string, PictureSource>;
 interface PageParts {
   scope: string;
   host: HTMLElement;
   start: NoteStart;
   mod: typeof import("@cadenza/note-editor");
-  urls: Map<string, string>;
+  urls: Sources;
   show: (view: NoteView, title: string) => void;
   onHistory: (canUndo: boolean, canRedo: boolean) => void;
   onSelection: (s: NoteSelection) => void;
@@ -253,6 +278,10 @@ async function putPictures({ editor, session }: Live, picked: File[], upload: Se
       }
     }
   } else refs.push(...(await upload(picked)));
+  attach(refs, session, editor, undefined, previews);
+}
+
+function attach(refs: FileRef[], session: NoteSession, editor: NoteEditor, description?: string, previews: FileRef[] = []) {
   // Asked for now: another picture may have come in while this one went up.
   const files = [...session.attached()];
   const taken = new Set(files.map((f) => f.name));
@@ -267,7 +296,7 @@ async function putPictures({ editor, session }: Live, picked: File[], upload: Se
     taken.add(preview.name);
   }
   session.setFiles(files);
-  for (const file of inserts) editor.insertPicture(file.name, isDrawingFile(file) ? S.drawing.name : undefined);
+  for (const file of inserts) editor.insertPicture(file.name, isDrawingFile(file) ? S.drawing.name : description);
 }
 
 /** A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again. */
@@ -301,17 +330,42 @@ function useEditorSays(): [
   return [{ vimMode, canUndo, canRedo, task }, tell];
 }
 
+function useLoading() {
+  const [phase, setPhase] = useState<Note["phase"]>("loading");
+  const [error, setError] = useState<unknown>(null);
+  const [attempt, setAttempt] = useState(0);
+  useAskAgain(phase, error, setAttempt);
+  const reload = useCallback(() => {
+    setError(null);
+    setPhase("loading");
+    setAttempt((n) => n + 1);
+  }, []);
+
+  return { phase, setPhase, error, setError, attempt, reload };
+}
+
+function useInserts(live: Live | undefined, upload: Services["upload"]) {
+  const addBlock = (file: FileRef, label: string) => {
+    if (live) attach([file], live.session, live.editor, label);
+  };
+  const addPictures = useCallback(
+    async (picked: File[]) => {
+      if (live && picked.length) await putPictures(live, picked, upload);
+    },
+    [live, upload],
+  );
+  return { addBlock, addPictures };
+}
+
 export function useNote(artifactId: string | undefined, draftId: string | undefined, onLeave: () => void): Note {
   const { client, source, onChange, upload } = useServices();
   const scope = source?.id ?? "home";
   const host = useRef<HTMLDivElement>(null);
-  const [phase, setPhase] = useState<Note["phase"]>("loading");
-  const [error, setError] = useState<unknown>(null);
+  const { phase, setPhase, error, setError, attempt, reload } = useLoading();
   const [{ view, title }, setShown] = useState<Pick<Note, "title"> & { view?: NoteView }>({ title: "" });
-  const [attempt, setAttempt] = useState(0);
   const [live, setLive] = useState<Live>();
   const [says, tell] = useEditorSays();
-  const [urls] = useState(() => new Map<string, string>());
+  const [urls] = useState<Sources>(() => new Map());
   const leaveRef = useRef(onLeave);
   leaveRef.current = onLeave;
 
@@ -352,9 +406,7 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
       tell.onHistory(false, false);
       stop();
     };
-  }, [client, scope, artifactId, draftId, attempt, urls, onChange, tell]);
-
-  useAskAgain(phase, error, setAttempt);
+  }, [client, scope, artifactId, draftId, attempt, urls, onChange, tell, setError, setPhase]);
 
   // A canvas is typed in at once. Only now is the editor on the screen: a hidden one takes no focus.
   const shown = phase === "ready" ? live?.editor : undefined;
@@ -363,17 +415,6 @@ export function useNote(artifactId: string | undefined, draftId: string | undefi
   const owner = live?.session.hold.owner;
   usePictures(view?.files, live?.editor, urls, view?.status === "saved", owner && artifactId);
 
-  const addPictures = useCallback(
-    async (picked: File[]) => {
-      if (live && picked.length) await putPictures(live, picked, upload);
-    },
-    [live, upload],
-  );
-  const reload = useCallback(() => {
-    setError(null);
-    setPhase("loading");
-    setAttempt((n) => n + 1);
-  }, []);
-
-  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, ...says, reload, addPictures };
+  const inserts = useInserts(live, upload);
+  return { phase, error, view, title, owner, host, editor: live?.editor, session: live?.session, ...says, reload, ...inserts };
 }

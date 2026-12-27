@@ -379,7 +379,7 @@ cadenza templates web-page --start page.html
 cadenza add-template <file.json|->
 ```
 
-Add a custom template made of blocks.
+Add a template or block.
 
 Example:
 

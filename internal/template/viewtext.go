@@ -31,6 +31,8 @@ func ViewText(view json.RawMessage) string {
 		}
 		if len(v.Pages) > 0 {
 			s.Label = s.Heading
+		} else if serverName.MatchString(s.Name) {
+			s.Label = s.title()
 		}
 		lines := slotLines(s)
 		if len(lines) == 0 {
@@ -50,6 +52,15 @@ func ViewText(view json.RawMessage) string {
 func slotLines(s ViewSlot) []string {
 	var lines []string
 	switch s.Block {
+	case BlockWebpage:
+		value, _ := s.Value.(map[string]any)
+		file, _ := value["file"].(map[string]any)
+		block, _ := file["block"].(map[string]any)
+		fields, _ := block["data"].(map[string]any)
+		if fields != nil {
+			return blockLines(fields)
+		}
+		words(s.Value, &lines)
 	case BlockTable:
 		t, _ := s.Value.(map[string]any)
 		rows, _ := t["rows"].([]any)
@@ -210,4 +221,46 @@ func words(v any, out *[]string) {
 			}
 		}
 	}
+}
+
+// CustomBlockText gives a reader without scripts the fields of a filled block,
+// not the HTML file, its version or its picture references.
+func CustomBlockText(data json.RawMessage) string {
+	value, _ := decodeJSON(data)
+	fields, _ := value.(map[string]any)
+	return strings.Join(blockLines(fields), "\n")
+}
+
+func blockLines(fields map[string]any) []string {
+	var lines []string
+	for _, key := range sortedKeys(fields) {
+		values, list := fields[key].([]any)
+		if !list {
+			values = []any{fields[key]}
+		}
+		for _, value := range values {
+			if text := blockLine(value); text != "" {
+				lines = append(lines, key+": "+text)
+			}
+		}
+	}
+	return lines
+}
+
+// A row contains fields (even ones named file or html), not rendered Markdown.
+func blockLine(value any) string {
+	m, ok := value.(map[string]any)
+	if !ok {
+		return oneLine(value)
+	}
+	if typ, ok := m["type"].(string); ok && strings.HasPrefix(typ, "image/") && m["sha256"] != nil {
+		return oneLine(m["name"])
+	}
+	var parts []string
+	for _, k := range sortedKeys(m) {
+		if text := blockLine(m[k]); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, " ")
 }
