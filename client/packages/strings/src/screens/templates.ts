@@ -59,7 +59,7 @@ export const templates = {
   comesBack: (kind: string, version: number) => `You deleted this ${kind}. It was added again: use version ${version} to have it back.`,
   addedAgain: "Deleted, and added again",
   keepsBlock: (block: string, version: number, inUse: number) => `Uses ${block} version ${version}. Version ${inUse} is in use now.`,
-  update: "Use the newer blocks",
+  update: (older: boolean) => (older ? "Use the blocks in use now" : "Use the newer blocks"),
   copy: "Copy",
   sample: "Sample",
   changes: "What should change?",

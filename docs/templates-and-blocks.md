@@ -58,6 +58,7 @@ Give the request to your agent. When the new version is ready, compare the two s
 
 Pages you already made keep the version you filled in. A template also keeps the version of each block it was made
 with. When a block has a newer one, the template's page says so: choose **Use the newer blocks** to switch.
+After you go back to an earlier version of a block, the button says **Use the blocks in use now**.
 
 To go back to an earlier version of a block or template, open it and choose one under **Other versions**.
 

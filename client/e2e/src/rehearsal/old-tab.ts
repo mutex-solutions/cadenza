@@ -50,7 +50,8 @@ const library = await open(context, "/");
 
 // Up to v0.3.6 a canvas is a form with Publish; from v0.3.7 on it is one text that saves itself, its title in the first line.
 const form = editor.page.getByRole("textbox", { name: "Body" });
-const note = editor.page.getByRole("textbox", { name: "Note text" });
+// That text is called "Canvas text" up to v0.3.14 and "Note text" from v0.3.15 on.
+const note = editor.page.getByRole("textbox", { name: /^(Canvas|Note) text$/ });
 await editor.page.getByRole("button", { name: "Edit", exact: true }).click();
 await form.or(note).first().waitFor();
 const savesItself = await note.isVisible();

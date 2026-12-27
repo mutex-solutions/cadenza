@@ -262,8 +262,8 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 }
 
 const createTemplate = `-- name: CreateTemplate :exec
-INSERT INTO templates (owner_id, name, version, source, definition, created_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+INSERT INTO templates (owner_id, name, version, source, definition, created_at, blocks)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
 `
 
 type CreateTemplateParams struct {
@@ -273,6 +273,7 @@ type CreateTemplateParams struct {
 	Source     string
 	Definition string
 	CreatedAt  int64
+	Blocks     string
 }
 
 func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) error {
@@ -283,6 +284,7 @@ func (q *Queries) CreateTemplate(ctx context.Context, arg CreateTemplateParams) 
 		arg.Source,
 		arg.Definition,
 		arg.CreatedAt,
+		arg.Blocks,
 	)
 	return err
 }
@@ -568,7 +570,7 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 }
 
 const getTemplate = `-- name: GetTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = ?1 AND name = ?2 AND version = ?3
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = ?1 AND name = ?2 AND version = ?3
 `
 
 type GetTemplateParams struct {
@@ -587,6 +589,7 @@ func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (Templ
 		&i.Source,
 		&i.Definition,
 		&i.CreatedAt,
+		&i.Blocks,
 	)
 	return i, err
 }
@@ -685,7 +688,7 @@ func (q *Queries) LatestEventSeq(ctx context.Context, ownerID string) (int64, er
 }
 
 const latestTemplate = `-- name: LatestTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC LIMIT 1
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC LIMIT 1
 `
 
 type LatestTemplateParams struct {
@@ -703,6 +706,7 @@ func (q *Queries) LatestTemplate(ctx context.Context, arg LatestTemplateParams) 
 		&i.Source,
 		&i.Definition,
 		&i.CreatedAt,
+		&i.Blocks,
 	)
 	return i, err
 }
@@ -854,7 +858,7 @@ func (q *Queries) ListHeldOwners(ctx context.Context) ([]string, error) {
 }
 
 const listLatestTemplates = `-- name: ListLatestTemplates :many
-SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at FROM templates t
+SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at, t.blocks FROM templates t
 WHERE t.owner_id = ?1
   AND t.version = (SELECT MAX(t2.version) FROM templates t2 WHERE t2.owner_id = t.owner_id AND t2.name = t.name)
 ORDER BY t.name
@@ -876,6 +880,7 @@ func (q *Queries) ListLatestTemplates(ctx context.Context, ownerID string) ([]Te
 			&i.Source,
 			&i.Definition,
 			&i.CreatedAt,
+			&i.Blocks,
 		); err != nil {
 			return nil, err
 		}

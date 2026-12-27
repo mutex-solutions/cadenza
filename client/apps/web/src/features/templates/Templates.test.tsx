@@ -262,6 +262,15 @@ it("says which block version a template keeps, and saves it again for the newer 
   fireEvent.click(screen.getByText("Use the newer blocks"));
   await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
 });
+it("doesn't call the blocks in use newer after going back to an earlier one", async () => {
+  const body = keeps["GET /api/v1/catalog/template/day-report"]().body;
+  show("/item/template/day-report", [], true, {
+    "GET /api/v1/catalog/template/day-report": () => ({ body: { ...body, blocks: [{ name: "weekly-numbers", version: 2, in_use: 1 }] } }),
+  });
+  expect(await screen.findByText("Uses Weekly numbers version 2. Version 1 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Use the blocks in use now" })).toBeTruthy();
+  expect(screen.queryByText("Use the newer blocks")).toBeNull();
+});
 it("draws a template's sample with the block version it keeps", async () => {
   const look = (words: string) => ({ ...definition, html: `<p>${words} {{title}}</p>` });
   const template = keeps["GET /api/v1/catalog/template/day-report"]().body;

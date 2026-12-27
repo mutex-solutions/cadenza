@@ -852,8 +852,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 	case "CreateTemplate":
 		return `-- name: CreateTemplate :exec
-INSERT INTO templates (owner_id, name, version, source, definition, created_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO templates (owner_id, name, version, source, definition, created_at, blocks)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 	case "CreateThread":
 		return `-- name: CreateThread :exec
@@ -1436,7 +1436,7 @@ SELECT created_at FROM stars WHERE owner_id = $1 AND artifact_id = $2
 `
 	case "GetTemplate":
 		return `-- name: GetTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 AND version = $3
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 AND version = $3
 `
 	case "GetThread":
 		return `-- name: GetThread :one
@@ -1587,7 +1587,7 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 `
 	case "LatestTemplate":
 		return `-- name: LatestTemplate :one
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC LIMIT 1
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC LIMIT 1
 `
 	case "LibraryPlaces":
 		return `-- name: LibraryPlaces :many
@@ -1739,7 +1739,7 @@ ORDER BY l.created_at DESC, l.id, j.place
 `
 	case "ListLatestTemplates":
 		return `-- name: ListLatestTemplates :many
-SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at FROM templates t
+SELECT t.owner_id, t.name, t.version, t.source, t.definition, t.created_at, t.blocks FROM templates t
 WHERE t.owner_id = $1
   AND t.version = (SELECT MAX(t2.version) FROM templates t2 WHERE t2.owner_id = t.owner_id AND t2.name = t.name)
 ORDER BY t.name
@@ -2875,6 +2875,11 @@ INSERT INTO settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING
 UPDATE share_people SET accepted_at = CASE WHEN state = 'in' THEN 0 ELSE accepted_at END, state = $1
 WHERE owner_id = $2 AND artifact_id = $3 AND person_id = $4
 `
+	case "SetTemplateBlocks":
+		return `-- name: SetTemplateBlocks :exec
+UPDATE templates SET blocks = $1
+WHERE owner_id = $2 AND name = $3 AND version = $4
+`
 	case "ShareInviteByHash":
 		return `-- name: ShareInviteByHash :one
 SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE token_hash = $1
@@ -3022,7 +3027,12 @@ UPDATE shared_pages SET told_at = $1 WHERE copy_id = $2 AND person_id = $3 AND t
 `
 	case "TemplateVersions":
 		return `-- name: TemplateVersions :many
-SELECT owner_id, name, version, source, definition, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+`
+	case "TemplatesWithoutBlock":
+		return `-- name: TemplatesWithoutBlock :many
+SELECT name, version FROM templates
+WHERE owner_id = $1 AND definition LIKE $2 AND blocks NOT LIKE $3 ORDER BY name, version
 `
 	case "ThreadSessions":
 		return `-- name: ThreadSessions :many

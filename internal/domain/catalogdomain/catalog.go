@@ -24,6 +24,9 @@ type Stored struct {
 	Selected   bool // An agent block version previously chosen by the owner.
 	Definition json.RawMessage
 	CreatedAt  time.Time
+	// Blocks are the versions of the owner's blocks a template was made with.
+	// Templates from before v0.3.16 name none until such a block changes.
+	Blocks map[string]int
 }
 
 // Repo stores custom templates.
@@ -50,6 +53,11 @@ type Writer interface {
 	// means an older template exists even though it has no catalog head.
 	StartTemplate(context.Context, *Stored) (bool, error)
 	CreateBlock(context.Context, *Stored) error
+	// TemplatesWithout names the template versions that may use a block and
+	// don't say which version of it, without their definitions.
+	TemplatesWithout(ctx context.Context, owner kernel.OwnerID, block string) ([]Stored, error)
+	// KeepBlocks saves only the block versions of a template.
+	KeepBlocks(context.Context, *Stored) error
 }
 
 // BlockReader checks a filled block within the transaction saving its note.
