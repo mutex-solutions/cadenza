@@ -195,10 +195,12 @@ func ValidName(name string) error {
 
 // NameOnOneLine replaces line breaks, controls and direction overrides
 // with underscores when showing an older name among other words.
-func NameOnOneLine(name string) string {
+func NameOnOneLine(name string) string { return replaceBreaks(name, '_') }
+
+func replaceBreaks(name string, replacement rune) string {
 	return strings.Map(func(r rune) rune {
 		if kernel.BreaksPlainLine(r) {
-			return '_'
+			return replacement
 		}
 		return r
 	}, name)

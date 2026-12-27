@@ -127,6 +127,9 @@ func (f *File) verify() error {
 	if sum := sha256.Sum256(body); hex.EncodeToString(sum[:]) != m.Content {
 		return refused("its content does not match the manifest")
 	}
+	// Verify the bytes as signed before adapting older display names.
+	media.CleanStoredNames(m.Artifact.Files)
+	media.CleanStoredNames(m.Artifact.BlockFiles)
 	if err := f.checkFiles(m.Artifact); err != nil {
 		return err
 	}

@@ -169,7 +169,11 @@ func toAttachment(a db.Attachment) (library.Attachment, error) {
 	if err != nil {
 		return library.Attachment{}, kernel.Internal(err, "decode attachment file")
 	}
-	return library.Attachment{Index: int(a.Idx), Template: a.Template, Version: int(a.Version), Data: raw(a.Data), View: raw(a.View), File: f}, nil
+	if f != nil {
+		f.Name = media.StoredName(f.Name)
+	}
+	data, view := library.StoredBlockNames(raw(a.Data), raw(a.View))
+	return library.Attachment{Index: int(a.Idx), Template: a.Template, Version: int(a.Version), Data: data, View: view, File: f}, nil
 }
 
 func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
