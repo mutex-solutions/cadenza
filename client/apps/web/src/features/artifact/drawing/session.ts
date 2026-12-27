@@ -9,6 +9,7 @@ import type { Services } from "../../../app/services.tsx";
 import { notesStartPref } from "../../../app/notePrefs.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { S } from "@cadenza/strings";
+import { mayTry } from "@cadenza/app-state/web";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { device, type Draft, type Sent } from "./unsavedDrawings.ts";
 import { readScene, sceneFile, storeScene, unsaveable, type Scene, type Resolve } from "./scene.ts";
@@ -126,9 +127,9 @@ export class Session {
     clearTimeout(this.idle);
     this.keep();
   }
-  save(): Promise<boolean> {
+  save(explicit = false): Promise<boolean> {
     if (!this.dirty) return Promise.resolve(true);
-    if (this.sending) return this.sending.then((ok) => ok && this.save());
+    if (this.sending) return this.sending.then((ok) => ok && this.save(explicit));
     if (!this.store.current() || this.lost || this.blocked || this.conflict) return Promise.resolve(false);
     this.resume = false;
     this.keep();
@@ -140,7 +141,7 @@ export class Session {
       this.notify();
       return Promise.resolve(false);
     }
-    if (!navigator.onLine) {
+    if (!mayTry(navigator.onLine, explicit, this.app.client.baseUrl, typeof location === "undefined" ? "" : location.href)) {
       this.offline = true;
       this.notify();
       return Promise.resolve(false);

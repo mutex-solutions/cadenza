@@ -4,6 +4,7 @@ import { LinkDialog } from "./LinkDialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import { composing, Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
+import { mayTry } from "@cadenza/app-state/web";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useServices } from "../../../app/services.tsx";
 import { beforeLeaving } from "../../../app/router.tsx";
@@ -91,18 +92,18 @@ export default function DrawingEditor({
   useEffect(() => {
     const leave = () => {
       s.stop();
-      if (!s.resume && !s.start.insert) void s.save();
+      if (!s.resume && !s.start.insert) void s.save(true);
     };
     const off = beforeLeaving(leave);
     const key = (e: KeyboardEvent) => {
       if (!composing(e) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         e.stopImmediatePropagation();
-        void s.save();
+        void s.save(true);
       }
     };
     const online = () => {
-      s.offline = !navigator.onLine;
+      s.offline = !mayTry(navigator.onLine, false, app.client.baseUrl, location.href);
       notify();
     };
     const warn = (e: BeforeUnloadEvent) => {
@@ -144,7 +145,7 @@ export default function DrawingEditor({
       close(d.id);
       return;
     }
-    if ((await s.save()) && !s.dirty) close(s.draft.id, share);
+    if ((await s.save(true)) && !s.dirty) close(s.draft.id, share);
     else if (!share && s.offline && !s.error && s.store.read()?.retry === s.draft.retry) close(s.draft.id);
   };
   const discard = () => {
@@ -182,7 +183,7 @@ export default function DrawingEditor({
               className="cz-btn primary"
               aria-disabled={s.busy || !s.dirty}
               onClick={() => {
-                if (!s.busy && s.dirty) void s.save();
+                if (!s.busy && s.dirty) void s.save(true);
               }}
             >
               {text.save}

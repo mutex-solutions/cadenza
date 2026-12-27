@@ -2,6 +2,7 @@
 import { fireEvent, screen, waitFor, act } from "@testing-library/react";
 import { it, expect, vi, beforeEach, afterEach } from "vitest";
 import { loadDrawing } from "./loadDrawing.ts";
+import { ApiError } from "@cadenza/app-transport";
 import { openArtifact, ownView, threadView } from "../test/setup.tsx";
 
 beforeEach(() => localStorage.clear());
@@ -123,18 +124,70 @@ it("offers Edit as drawing for a plain upload", async () => {
   await screen.findByRole("heading", { level: 1 });
   expect.soft(screen.getByText("Edit as drawing").classList.contains("cz-btn")).toBe(true);
 });
-it("saves again once back online", async () => {
+it("saves once from an explicit Save when the browser says offline and the local server answers", async () => {
   const { f } = await edit();
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
     fireEvent.click(screen.getByText("Draw"));
     fireEvent.click(screen.getByText("Save"));
-    expect(screen.getByText(/Offline · kept/)).toBeTruthy();
+    await screen.findByText("Saved · version 2");
+    expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Draw more"));
+    await act(async () => void fireEvent.click(screen.getByText("Done")));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(2));
+  } finally {
+    online.mockRestore();
+  }
+});
+it("keeps changes and saves again once back online when the server does not answer", async () => {
+  const { services, f } = await edit();
+  let down = true;
+  const call = services.client.call;
+  services.client.call = ((name: "drawing-save", ...args: never[]) => {
+    if (name === "drawing-save" && down) return Promise.reject(new ApiError("offline", "offline", 0));
+    return (call as (...all: unknown[]) => unknown)(name, ...args);
+  }) as typeof call;
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    fireEvent.click(screen.getByText("Draw"));
+    fireEvent.click(screen.getByText("Save"));
+    await screen.findByText(/Offline · kept/);
     expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(0);
+    down = false;
     online.mockReturnValue(true);
     fireEvent(window, new Event("online"));
     await screen.findByText("Saved · version 2");
   } finally {
+    online.mockRestore();
+  }
+});
+it("saves by itself on a local server when the browser says offline", async () => {
+  const { f } = await edit();
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByText("Draw"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300000);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+    online.mockRestore();
+  }
+});
+it("does not ask a public server by itself while the browser says offline", async () => {
+  const { services, f } = await edit();
+  (services.client as { baseUrl: string }).baseUrl = "https://cadenza.example.com";
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByText("Draw"));
+    await act(async () => vi.advanceTimersByTimeAsync(300000));
+    expect(f.of("POST", "/api/v1/artifacts/t1/drawing")).toHaveLength(0);
+  } finally {
+    vi.useRealTimers();
     online.mockRestore();
   }
 });
@@ -266,14 +319,19 @@ it("says the tools are loading and offers a retry on failure", async () => {
   }
 });
 it("lets Done keep an offline change for the next opening", async () => {
-  await edit();
+  const { services } = await edit();
+  const call = services.client.call;
+  services.client.call = ((name: "drawing-save", ...args: never[]) => {
+    if (name === "drawing-save") return Promise.reject(new ApiError("offline", "offline", 0));
+    return (call as (...all: unknown[]) => unknown)(name, ...args);
+  }) as typeof call;
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
     fireEvent.click(screen.getByText("Draw"));
     await act(async () => {
       fireEvent.click(screen.getByText("Done"));
     });
-    expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull());
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     await screen.findByText("Discard");
   } finally {
@@ -533,14 +591,19 @@ it("goes on in a note after a save that was stored but not answered", async () =
 });
 
 it("says at a note's drawing that changes wait on this device", async () => {
-  await editInNote(() => ({ body: {} }));
+  const { services } = await editInNote(() => ({ body: {} }));
   const mark = () => screen.getByText("Not saved yet", { selector: ".draw-unsaved" });
   expect(mark().hidden).toBe(true);
+  const call = services.client.call;
+  services.client.call = ((name: "note-text", ...args: never[]) => {
+    if (name === "note-text") return Promise.reject(new ApiError("offline", "offline", 0));
+    return (call as (...all: unknown[]) => unknown)(name, ...args);
+  }) as typeof call;
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
     fireEvent.click(screen.getByText("Draw"));
     await act(async () => void fireEvent.click(screen.getByText("Done")));
-    expect(mark().hidden).toBe(false);
+    await waitFor(() => expect(mark().hidden).toBe(false));
   } finally {
     online.mockRestore();
   }
