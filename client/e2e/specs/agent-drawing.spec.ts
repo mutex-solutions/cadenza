@@ -17,14 +17,12 @@ test("renders the original and updated drawings from the CLI", async ({ app, pag
     // Hold the picture back until the pin has been sent on the source alone.
     let release!: () => void;
     const keep = new Promise<void>((resolve) => (release = resolve));
-    await page.route(
-      `**/artifacts/${thread}/drawing/pictures`,
-      async (route) => {
-        await keep;
-        await route.continue();
-      },
-      { times: 1 },
-    );
+    // A cached older version can send its pictures first. Only hold the version under test.
+    const pictures = `**/artifacts/${thread}/drawing/pictures`;
+    await page.route(pictures, async (route) => {
+      if (route.request().postDataJSON().version === i + 1) await keep;
+      await route.continue();
+    });
     await page.goto(`/a/${thread}`);
     const image = page.locator(".cz-pick-area img").first();
     await expect(image).toHaveAttribute("alt", label);
@@ -44,6 +42,7 @@ test("renders the original and updated drawings from the CLI", async ({ app, pag
     );
     release();
     expect((await kept).ok()).toBe(true);
+    await page.unroute(pictures);
     if (i) {
       expect(await page.getByRole("tab").allTextContents()).toEqual(["Version 1", "Version 2"]);
       await page.setViewportSize({ width: 390, height: 844 });
