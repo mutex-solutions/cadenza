@@ -16,6 +16,7 @@ async function write(page: Page, value: string) {
   await page.keyboard.press("Escape");
 }
 test("drawing loads on demand, stays local, saves Vietnamese and asks after a stale save", async ({ page, empty, browser }) => {
+  await page.clock.install();
   const { url, token } = empty;
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   const outside: string[] = [],
@@ -43,8 +44,10 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   const editor = page.locator(".draw-page");
   await expect.soft(editor.locator(".default-sidebar-trigger")).not.toBeVisible();
   await editor.getByLabel("Title").fill("Hà Nội");
-  await editor.getByText("Save", { exact: true }).click();
+  const save = editor.getByText("Save", { exact: true });
+  await save.press("Enter");
   await expect(editor.getByRole("status")).toHaveText("Saved · version 1");
+  expect.soft(await save.evaluate((el) => el === document.activeElement), "Save keeps focus").toBe(true);
   await editor.getByText("Done").click();
   await expect(page).toHaveURL(/\/a\//);
   const svg = page.waitForResponse((r) => r.url().includes("/blob/") && r.request().resourceType() === "fetch");
@@ -88,8 +91,10 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   await editor.getByText("Save", { exact: true }).click();
   await expect(editor.getByText(/Keep mine as version/)).toBeVisible();
   await checkConflict(page);
-  await editor.getByText("Keep mine as version 3").click();
+  await editor.getByText("Keep mine as version 3").press("Enter");
   await expect(editor.getByRole("status")).toHaveText("Saved · version 3");
+  await page.clock.fastForward(3500);
+  expect.soft(await save.evaluate((el) => el === document.activeElement), "Keep mine returns to Save").toBe(true);
   expect(outside).toEqual([]);
 });
 

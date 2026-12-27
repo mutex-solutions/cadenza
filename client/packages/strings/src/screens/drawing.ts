@@ -1,6 +1,7 @@
 // The bar above the drawing, and the choices when saving needs help.
 export const drawing = {
   name: "Drawing",
+  menu: "Menu",
   edit: "Edit drawing",
   inlinePhoto: "Pictures inside drawings need a separate drawing.",
   commentFailed: "Drawing saved. Couldn't leave a comment.",

@@ -16,6 +16,8 @@ import { useRef } from "react";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import type { Services } from "../../../app/services.tsx";
 
+import { boardMenu } from "./boardMenu.ts";
+import { placeShape } from "./placeShape.ts";
 import type { Scene } from "./scene.ts";
 
 export function Canvas({
@@ -36,7 +38,7 @@ export function Canvas({
   const view = useRef<AppState | undefined>(undefined);
   const fit = useRef(true);
   const fitting = useRef(false);
-  return (
+  const board = (
     <Excalidraw
       theme={theme}
       excalidrawAPI={(ready) => {
@@ -93,6 +95,11 @@ export function Canvas({
         <MainMenu.DefaultItems.ClearCanvas />
       </MainMenu>
     </Excalidraw>
+  );
+  return (
+    <div ref={boardMenu} style={{ height: "100%" }} onKeyDownCapture={(event) => placeShape(event, api.current)}>
+      {board}
+    </div>
   );
 }
 export async function pictures(scene: Scene) {

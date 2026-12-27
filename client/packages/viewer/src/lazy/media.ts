@@ -393,6 +393,7 @@ class MediaWindow implements MediaView {
     this.p.bar.hidden = !on;
     this.p.head.toggleAttribute("inert", on);
     if (on) this.p.barWhole.focus({ preventScroll: true });
+    this.p.spoken.textContent = on ? PICTURES.keyboardComment : "";
     this.p.stage.classList.toggle("cz-marking", on);
     this.drawPins();
     drawZoom(this.p, this.stage, !!this.plate?.isConnected);
