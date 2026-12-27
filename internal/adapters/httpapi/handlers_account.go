@@ -50,10 +50,10 @@ func (a *API) removeHandle(w http.ResponseWriter, r *http.Request, p *accessdoma
 	return done(w, a.d.Accounts.RemoveHandle(r.Context(), p.Owner, kernel.OwnerID(r.PathValue("id")), in.Handle))
 }
 
-// sessionUsage leaves out the machine count and reports no account details.
-func (a *API) sessionUsage(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	u, err := a.d.Accounts.Usage(r.Context(), p.Owner)
-	return reply(w, spec.SessionUsage{Artifacts: u.Artifacts, Bytes: u.Bytes, MaxArtifacts: u.MaxArtifacts, MaxBytes: u.MaxBytes}, err)
+// sessionUsage reports the limits only: a total would tell an agent of what is hidden from it.
+func (a *API) sessionUsage(w http.ResponseWriter, _ *http.Request, p *accessdomain.Principal) error {
+	l := a.d.Accounts.Limits(p.Owner)
+	return ok(w, spec.SessionUsage{MaxArtifacts: l.MaxArtifacts, MaxBytes: l.MaxBytes})
 }
 
 func (a *API) usage(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {

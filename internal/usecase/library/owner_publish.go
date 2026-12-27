@@ -51,6 +51,7 @@ func (s *Service) PublishDraft(ctx context.Context, owner kernel.OwnerID, in Pub
 	if err := s.files.Confirm(ctx, owner, withPreviews(d.Files)); err != nil {
 		return PublishOutput{}, err
 	}
+	s.startAsNewNote(ctx, d)
 	now := s.clock.Now()
 	v := version{draftSeq: d.MentionSeq, title: d.Title, body: d.Body, html: NoteHTML(s.render, d.Body, d.Files), files: d.Files, at: now}
 	var out PublishOutput

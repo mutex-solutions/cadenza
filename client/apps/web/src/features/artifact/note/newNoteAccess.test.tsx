@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   notesStartPref.set("owner");
+  answers["/api/v1/access"] = { level: 4, new_readers: 0 };
 });
 
 describe("a new note", () => {
@@ -56,6 +57,23 @@ describe("a new note", () => {
     await type(editor, "Plan");
     await pause();
     expect(server.saves()[0]?.only_you).toBe(false);
+  });
+
+  it("says from the first moment that agents will see the title", async () => {
+    notesStartPref.set("level");
+    answers["/api/v1/access"] = { level: 2, new_readers: 0 };
+    await open();
+    expect(screen.getByRole("button", { name: "Agents will see the title" })).toBeTruthy();
+    expect(screen.queryByText("Only you")).toBeNull();
+  });
+
+  it("says at the level Everything that agents will read it, and goes on saying how this note started", async () => {
+    notesStartPref.set("level");
+    await open();
+    expect(await screen.findByRole("button", { name: "All my agents" })).toBeTruthy();
+    // Chosen elsewhere, for the notes after this one.
+    act(() => notesStartPref.set("owner"));
+    expect(screen.getByRole("button", { name: "All my agents" })).toBeTruthy();
   });
 
   it("lets the person allow agents in one press, before the note had a version", async () => {

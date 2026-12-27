@@ -18,7 +18,7 @@ export function Alone({ here, hosts, onConnected, pollMs }: AloneProps) {
   return (
     <>
       <Text testID="share-alone" style={[styles.line, { color: colors.text2 }]}>
-        {S.shareOriginal.alone(here.name)}
+        {S.shareOriginal.alone(here.name, S.shareOriginal.inWebApp)}
       </Text>
       {aloneRows(here, hosts).map((r) => (
         <ConnectDest key={r.hosted ? "hosted" : "another"} row={r} onConnected={onConnected} pollMs={pollMs} />

@@ -7,6 +7,7 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -300,6 +302,47 @@ func TestADrawingAndAPageStartLikeANote(t *testing.T) {
 		s.must(s.owner, "POST", "/api/v1/settings-sync/notes", obj{"settings": obj{"notes_start": obj{"v": "level", "t": 5}}})
 		if again := page("one", nil); again != private || s.canRead(a.key, private) {
 			t.Fatal("a second try gives the first page, still private")
+		}
+	})
+}
+
+// Whatever the access level and however new notes start: what an app calls "Only
+// you" no agent reads or lists, also by its id, and a note that follows the level
+// is listed at every level and read at Everything only.
+func TestWhatAgentsSeeOfWhatYouMakeAtEachLevel(t *testing.T) {
+	onEachDB(t, []string{spec.FeatureDrawings}, func(t *testing.T, s *system) {
+		a := s.agentOn(s.pair("vm0"), "reader")
+		put := func(name, typ, b string) media.FileRef { return s.uploadTyped(s.owner, name, typ, []byte(b)) }
+		plan := put("plan.txt", media.TypeOctetStream, "plan")
+		scene := put("map.excalidraw", media.TypeOctetStream, `{"type":"excalidraw","elements":[{"id":"a","type":"text","text":"One"}]}`)
+		png, svg := put("map.png", media.TypePNG, "pixels"), put("map.svg", media.TypeOctetStream, "<svg/>")
+		made := 0
+		onlyYou := func(path string, in obj) string {
+			made++
+			maps.Copy(in, obj{"title": secretWord, "retry_id": fmt.Sprintf("m%d", made), "rule": spec.RuleOwnerOnly, "hidden": true})
+			return str(s.must(s.owner, "POST", path, in), "artifact_id")
+		}
+		for i, start := range []string{"owner", "level"} {
+			s.must(s.owner, "POST", "/api/v1/settings-sync/notes", obj{"settings": obj{"notes_start": obj{"v": start, "t": 5 + i}}})
+			for level := spec.LevelOwnWork; level <= spec.LevelEverything; level++ {
+				s.setLevel(level)
+				private, _, _ := s.newNote(secretWord, obj{"only_you": true})
+				for what, id := range map[string]string{
+					"note":   private,
+					"upload": onlyYou("/api/v1/artifacts/uploads", obj{"files": []media.FileRef{plan}}),
+					"page":   onlyYou("/api/v1/artifacts/pages", obj{"template": "note", "data": obj{"body": "Hello"}}),
+					"drawing": onlyYou("/api/v1/artifacts/drawings", obj{"file": scene, "png": png, "svg": svg, "svg_dark": svg,
+						"box": []float64{0, 0, 120, 120}}),
+				} {
+					if s.listed(a.key, id) || s.canRead(a.key, id) {
+						t.Errorf("new notes %s, level %d: an agent knows of a private %s", start, level, what)
+					}
+				}
+				follows, _, _ := s.newNote("Open", obj{"only_you": false})
+				if !s.listed(a.key, follows) || s.canRead(a.key, follows) != (level == spec.LevelEverything) {
+					t.Errorf("new notes %s, level %d: a note that follows the level", start, level)
+				}
+			}
 		}
 	})
 }

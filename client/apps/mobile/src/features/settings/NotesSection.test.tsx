@@ -25,6 +25,12 @@ describe("Settings → Notes", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("shows the person at Only you, and the person with an agent at the other choice", async () => {
+    const view = await render(<NotesSection />, { wrapper: shell.Wrapper });
+    await screen.findByRole("radio", { name: /^Only you/ });
+    expect(JSON.stringify(view.toJSON()).match(/M4 21a8|M1\.25 20/g)).toEqual(["M4 21a8", "M1.25 20"]);
+  });
+
   it("keeps new notes on this phone only when switched on", async () => {
     await render(<NotesSection />, { wrapper: shell.Wrapper });
     await fireEvent.press(await screen.findByTestId("notes-on-phone"));

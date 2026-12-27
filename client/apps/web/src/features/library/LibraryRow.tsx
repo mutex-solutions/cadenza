@@ -186,7 +186,7 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
         ) : (
           access && (
             <span className="acc">
-              <AccessSign words={access} size={14} />
+              <AccessSign words={access} size={16} />
               <span>{access}</span>
             </span>
           )

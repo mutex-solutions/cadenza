@@ -175,7 +175,7 @@ export function questionCard(a: Asked, read: (key: string) => Words, c: CardCont
     id: q.id,
     at: a.at ?? { attachment: 0 },
     head: [c.position, q.group, `${c.agent} asks`].filter(Boolean).join(" · "),
-    html: a.state === "open" && titleAsks(q, c.title) ? "" : askedText(q),
+    html: (a.state === "open" || a.state === "waiting") && titleAsks(q, c.title) ? "" : askedText(q),
     ...(q.proposal_html ? { proposal: q.proposal_html } : {}),
     open: a.state === "open",
     choices: [],

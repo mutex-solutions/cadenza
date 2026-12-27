@@ -34,11 +34,16 @@ func TestPostUsesOneTemplatePass(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			got := testing.AllocsPerRun(100, func() {
-				if _, err := s.Check(ctx, "o_1", name, 0, data); err != nil {
-					t.Fatal(err)
-				}
-			})
+			// The least of three: with the race detector on, a sync.Pool drops
+			// what it holds at random, and then the encoder is made again.
+			got := once + 100
+			for range 3 {
+				got = min(got, testing.AllocsPerRun(100, func() {
+					if _, err := s.Check(ctx, "o_1", name, 0, data); err != nil {
+						t.Fatal(err)
+					}
+				}))
+			}
 			// Allow the question object and small differences in encoder reuse.
 			if got > once+5 {
 				t.Errorf("%s: %.0f allocations, one render takes %.0f", name, got, once)

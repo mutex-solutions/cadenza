@@ -30,6 +30,8 @@ export interface NoteLink {
   readonly artifactId: string | undefined;
   /** Whose note it is, when it is somebody else's; known once it was read. */
   readonly owner?: NoteOwner;
+  /** How a new note starts: Only you, or by the access level. */
+  readonly startsOnlyYou?: boolean;
   readonly version: number;
   /** An earlier draft that waits for the person's choice. */
   readonly old?: OldDraft;

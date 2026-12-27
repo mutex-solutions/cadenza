@@ -5,17 +5,11 @@
 import { MEMBER_SAVE_AFTER_MS, retryDelay, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
 import { fileFrom } from "./noteFile";
-import { sameFiles, sameNote, sameWords } from "./sameNote";
+import { sameNote } from "./sameNote";
+import { afterApply, CLOSED, DELETED, EMPTY, isEmpty, NOT_WRITTEN, within } from "./sessionText";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
 import type { Claim } from "./store";
 import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SAFE_WAIT_MS, SHOW_AGAIN_MS } from "./timing";
-
-const EMPTY: DraftText = { title: "", body: "", files: [] };
-
-const isEmpty = (t: DraftText) => !t.title.trim() && !t.body.trim() && t.files.length === 0;
-
-const DELETED = "This note was deleted somewhere else. What you write now becomes a new note.";
-const CLOSED = "You signed out, so changes to this note are no longer saved or sent.";
 
 export class NoteSession {
   state: SessionState = { loaded: false, text: EMPTY, status: "saved", version: 0 };
@@ -40,12 +34,22 @@ export class NoteSession {
   /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
   private again: unknown;
   private tries = 0;
-  /** The phone refused the file: what is on the screen is only there. */
-  private unwritten = false;
+  /** The text in the note's file. */
+  private filed: DraftText | undefined;
+  /** Why the phone refused the file: what is on the screen is only there. */
+  private refusal: string | undefined;
 
   constructor(private readonly d: SessionDeps) {
     this.claim = d.store.claim(d.key);
     this.hasFile = !!d.record;
+    this.filed = d.record?.text;
+    // Left without a copy, and opened again before the app was closed: memory has the words, the phone does not.
+    if (d.store.unwritten(d.key)) this.refusal = NOT_WRITTEN;
+  }
+
+  /** A note of this phone only has no agents. */
+  get startsOnlyYou(): boolean {
+    return this.d.link?.startsOnlyYou ?? true;
   }
 
   private get local(): boolean {
@@ -55,6 +59,12 @@ export class NoteSession {
   /** The source has not confirmed what is in the editor. */
   private get dirty(): boolean {
     return !this.confirmed || !sameNote(this.confirmed, this.state.text);
+  }
+
+  /** How far words are that the source doesn't have: "Saved on this phone" only when the phone has them all. */
+  private here(error?: string): Pick<SessionState, "status" | "error"> {
+    if (this.refusal !== undefined) return { status: "failed", error: this.refusal };
+    return { status: this.filed && sameNote(this.filed, this.state.text) ? "onPhone" : "saving", error };
   }
 
   private set(patch: Partial<SessionState>): void {
@@ -70,7 +80,8 @@ export class NoteSession {
       this.set({
         loaded: true,
         text: record.text,
-        status: this.local || record.unsent ? "onPhone" : "saved",
+        status: "saved",
+        ...((this.local || record.unsent) && this.here()),
         artifactId: record.artifactId,
         owner: this.d.link?.owner,
         closed: record.closed,
@@ -106,7 +117,7 @@ export class NoteSession {
     } catch (e) {
       if (this.state.loaded && this.d.closed?.(e)) return this.shut(e);
       // Without the source and without a file there is nothing to show, and nothing is typed into an empty page.
-      if (this.state.loaded && this.d.away(e)) this.set({ status: "onPhone" });
+      if (this.state.loaded && this.d.away(e)) this.set(this.here());
       else this.set({ status: "failed", error: this.d.errorText(e) });
       if (!this.state.loaded && this.d.away(e)) this.tryAgain();
     }
@@ -129,7 +140,9 @@ export class NoteSession {
   typed(text: DraftText): void {
     if (!this.state.loaded || this.closed || this.state.closed || this.state.old) return;
     if (sameNote(text, this.state.text)) return;
-    this.set({ text, status: "saving", error: undefined });
+    // Not saved stays until one copy worked: another letter saves nothing.
+    const stuck = this.refusal !== undefined && this.state.status === "failed";
+    this.set(stuck ? { text } : { text, status: "saving", error: undefined });
     this.d.clearTimer(this.pause);
     // Each save of somebody else's note is a version others see, so it waits longer; the phone has the text all the same.
     const theirs = !!this.d.link?.owner;
@@ -241,19 +254,13 @@ export class NoteSession {
    * source, once that is known. A phone or a source that doesn't answer is not waited for.
    */
   safe(): Promise<boolean> | undefined {
-    if (this.closed || (this.pause === undefined && this.filing === undefined && !this.unwritten)) return undefined;
+    if (this.closed || (this.pause === undefined && this.filing === undefined && this.refusal === undefined)) return undefined;
     const kept = this.flush().then(
       () => true,
       // It is on its way to the source all the same.
       () => this.request(() => Promise.resolve()).then(() => !this.local && !this.dirty),
     );
-    return new Promise((done) => {
-      const late = this.d.setTimer(() => done(false), SAFE_WAIT_MS);
-      void kept.then((safe) => {
-        this.d.clearTimer(late);
-        done(safe);
-      });
-    });
+    return within(kept, SAFE_WAIT_MS, this.d);
   }
 
   /** The note's file went elsewhere (it was moved): nothing more is written here, also not on leaving. */
@@ -347,17 +354,20 @@ export class NoteSession {
         return fileFrom(kept, text, this.d, { unsent: this.dirty, closed: this.state.closed });
       });
     } catch (e) {
-      this.unwritten = true;
-      this.set({ status: "failed", error: this.d.errorText(e) });
+      this.refusal = this.d.errorText(e);
+      this.set({ status: "failed", error: this.refusal });
       throw e;
     }
-    this.unwritten = false;
+    const again = this.refusal !== undefined;
+    this.refusal = undefined;
     if (!held) return this.set({ status: "failed", error: CLOSED });
     this.hasFile = true;
+    this.filed = text;
     const waits = !!this.d.link?.owner && this.pause !== undefined;
     // Lines of somebody else that came in tell of themselves as typing does, and the source has them.
     const rests = waits && !this.dirty ? "saved" : "onPhone";
     if (this.local || waits) this.set({ status: sameNote(this.state.text, text) ? rests : "saving", error: undefined });
+    else if (again && this.dirty) this.set(this.state.closed ? { status: this.here().status } : this.here());
   }
 
   private send(): Promise<void> {
@@ -412,13 +422,13 @@ export class NoteSession {
       this.confirmed = how === "save" ? undefined : (waits.text ?? this.state.text);
       await this.show(link);
       await this.settle(link);
-      return this.set({ old: link.old, ...(this.dirty && { status: "onPhone" }) });
+      return this.set({ old: link.old, ...(this.dirty && this.here()) });
     }
     const writing = !!this.d.writing?.(e);
     this.waiting = writing || this.d.away(e);
     if (how === "save") {
       const error = writing ? this.d.errorText(e) : undefined;
-      this.set(this.waiting ? { status: "onPhone", error } : { status: "failed", error: this.d.errorText(e) });
+      this.set(this.waiting ? this.here(error) : { status: "failed", error: this.d.errorText(e) });
       if (this.waiting) this.tryAgain();
     } else if (this.d.deleted?.(e)) {
       this.deleted = true;
@@ -438,8 +448,13 @@ export class NoteSession {
     this.deleted = true;
     this.stopPause();
     this.reached();
-    this.set({ closed: this.d.closed?.(e), status: this.dirty ? "onPhone" : "saved", error: this.d.errorText(e) });
-    if (this.dirty) return this.write().catch(() => undefined);
+    this.set({ closed: this.d.closed?.(e), ...(this.dirty ? this.here() : { status: "saved" }), error: this.d.errorText(e) });
+    if (this.dirty) {
+      return this.write().then(
+        () => this.set({ status: this.here().status }),
+        () => undefined,
+      );
+    }
     this.hasFile = false;
     await this.d.store.removeClaimed(this.claim).catch(() => undefined);
   }
@@ -455,7 +470,7 @@ export class NoteSession {
     text: () => this.state.text,
     apply: async (next, from) => {
       const took = (!this.closed && (await this.d.apply(next, from))) || (this.closed && sameNote(this.state.text, from));
-      if (took) this.state = { ...this.state, text: this.afterApply(next, from) };
+      if (took) this.state = { ...this.state, text: afterApply(this.state.text, next, from, this.d.merge) };
       return took;
     },
   };
@@ -467,13 +482,6 @@ export class NoteSession {
     if (shown || this.closed) return;
     this.d.clearTimer(this.idle);
     this.idle = this.d.setTimer(() => this.changed(), SHOW_AGAIN_MS);
-  }
-
-  /** What the note is once the editor took `next`: the editor tells of it too, and of letters typed right after it. */
-  private afterApply(next: DraftText, from: DraftText): DraftText {
-    const now = this.state.text;
-    const files = sameFiles(now, from) ? next.files : this.d.merge(from, now, next).text.files;
-    return { ...(sameWords(now, from) ? next : now), files };
   }
 
   private async keepOnSource(): Promise<void> {

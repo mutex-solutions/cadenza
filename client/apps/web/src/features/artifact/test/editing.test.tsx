@@ -84,7 +84,7 @@ describe("who can edit, in Agent access", () => {
   it("says after Remove when that agent can still read it", async () => {
     const { dialog } = await open(access({ rule: "agents", maker, grants: [grant()] }), { "DELETE /api/v1/grants/g_1": ok });
     fireEvent.click(await within(dialog).findByRole("button", { name: "Remove" }));
-    expect(await within(dialog).findByText("Codex can still read this: all your agents can.")).toBeTruthy();
+    expect(await within(dialog).findByText("Codex can still read this (All my agents).")).toBeTruthy();
   });
 
   it("lists who edits by the setting, and says after Remove when that agent still can", async () => {

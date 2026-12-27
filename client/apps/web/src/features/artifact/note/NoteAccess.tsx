@@ -1,7 +1,7 @@
 // The line under a note's title that always says who can read it, the dialog behind it, and what is said once about
 // agents reading along.
 import { useCallback, useEffect, useState } from "react";
-import { accessLine, copyWaitLine, newestOnly, noteWords, pageState, watchCount } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, newestOnly, newNoteLine, noteWords, pageState, watchCount } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Icon, useAction } from "@cadenza/ui-web";
@@ -40,11 +40,11 @@ function New({ session, onDelete, onAsk }: Props & { onAsk: () => void }) {
   const { client, toaster } = useServices();
   const start = notesStartPref.use();
   const seen = everythingSeenPref.use();
-  const [everything, setEverything] = useState(false);
+  const [level, setLevel] = useState<number>();
   useEffect(() => {
     let live = true;
     client.call("access").then(
-      (a) => live && setEverything(a.level >= 4),
+      (a) => live && setLevel(a.level),
       () => undefined,
     );
     return () => {
@@ -57,6 +57,7 @@ function New({ session, onDelete, onAsk }: Props & { onAsk: () => void }) {
     if (session && !session.hold.startOnlyYou(true))
       toaster.show("This note already follows your access level. New ones start as Only you.");
   };
+  const line = newNoteLine(session?.hold.startsOnlyYou ?? start === "owner", level);
   // Access belongs to an artifact, and the note is one from its first version on.
   const change = useAction(async () => {
     if (!session) return;
@@ -68,8 +69,8 @@ function New({ session, onDelete, onAsk }: Props & { onAsk: () => void }) {
     <>
       <p className="cz-note-access">
         <button type="button" className="cz-note-access" aria-haspopup="dialog" disabled={change.busy} onClick={() => void change.run()}>
-          <AccessSign words={noteWords.onlyYou} size={16} />
-          <span>{noteWords.onlyYou}</span>
+          <AccessSign words={line} size={16} />
+          <span>{line}</span>
           <Icon name="chev" size={16} />
         </button>
         {onDelete && (
@@ -78,7 +79,7 @@ function New({ session, onDelete, onAsk }: Props & { onAsk: () => void }) {
           </button>
         )}
       </p>
-      {everything && !seen && start === "level" && (
+      {(level ?? 0) >= 4 && !seen && start === "level" && (
         <p className="cz-note-strip" role="status">
           {noteWords.everything}{" "}
           <button type="button" className="cz-link" onClick={onlyYou}>

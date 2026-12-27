@@ -20,9 +20,10 @@ export const member = {
   open: "Not answered yet",
   /**
    * The words before who can read an opened artifact: while only agents can beside its owner, and once people are in it,
-   * who are counted beside it. "Agents see the title" and "Hidden from agents" are sentences of their own.
+   * who are counted beside it. "Agents see the title", "All my agents" and "Hidden from agents" say it by themselves.
    */
-  readBy: (readers: string, people: boolean) => (/^(Agents see|Hidden)/.test(readers) ? "" : people ? "Agents: " : "Readable by "),
+  readBy: (readers: string, people: boolean) =>
+    /^(Agents see|All my agents|Hidden)/.test(readers) ? "" : people ? "Agents: " : "Readable by ",
   /** The server count includes the owner; the label counts only others. */
   count,
   invited,

@@ -31,6 +31,7 @@ export function NotesSection() {
       <CellGroup>
         <SheetItem
           kind="radio"
+          icon="me"
           label={noteWords.onlyYou}
           hint={noteWords.onlyYouHint}
           checked={start === "owner"}
@@ -39,6 +40,7 @@ export function NotesSection() {
         />
         <SheetItem
           kind="radio"
+          icon="agents"
           label={noteWords.seeTitle}
           hint={noteWords.seeTitleHint}
           checked={start === "level"}

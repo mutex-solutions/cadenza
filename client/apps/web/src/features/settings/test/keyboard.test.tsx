@@ -36,6 +36,9 @@ it("Settings → Notes: a new note is Only you until you choose that agents see 
   render(<NotesSection />);
   expect(screen.getByText("New notes")).toBeTruthy();
   const [only, title] = [screen.getByRole("radio", { name: /^Only you/ }), screen.getByRole("radio", { name: /^Agents see the title/ })];
+  // The person, and the person with an agent.
+  expect(only.querySelector("path")?.getAttribute("d")).toContain("M4 21a8");
+  expect(title.querySelector("path")?.getAttribute("d")).toContain("M1.25 20");
   expect(only.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(title);
   expect(notesStartPref.get()).toBe("level");

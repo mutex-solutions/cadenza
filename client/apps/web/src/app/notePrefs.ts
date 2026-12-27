@@ -29,10 +29,6 @@ export function keepNotesStart(stamps: { notes_start?: number }): void {
   if (stamps.notes_start && read(START) === null) notesStartPref.set(notesStartPref.get());
 }
 
-/** Who can read a new drawing or page from the moment it exists. Said both ways: a server decides for an app that says nothing. */
-export const newNoteAudience = () =>
-  notesStartPref.get() === "owner" ? { rule: "owner", hidden: true } : { rule: "follow", hidden: false };
-
 export const notesVimPref = makePref<boolean>("cadenza.notes.vim", false, bool);
 
 /** "Your agents can read notes while you write them" was answered. */

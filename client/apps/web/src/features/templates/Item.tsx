@@ -10,7 +10,7 @@ import { Fold } from "./Fold.tsx";
 import type { Definition } from "./fields.ts";
 import { entryName, plainName, typeName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
-import { errorLine } from "@cadenza/app-transport";
+import { ApiError, errorLine, PlainError } from "@cadenza/app-transport";
 import { backTo, builtIn, itemPath } from "./catalog.ts";
 const words = S.templates;
 export function Item({ kind, name }: { kind: string; name: string }) {
@@ -72,7 +72,8 @@ export function Item({ kind, name }: { kind: string; name: string }) {
       set(undefined);
       reload((n) => n + 1);
     } catch (e) {
-      fail(e);
+      const unfit = action === "update" && e instanceof ApiError && e.kind === "invalid";
+      fail(unfit ? new PlainError(words.noFit((item?.blocks ?? []).map((b) => `${plainName(b.name)} version ${b.in_use}`))) : e);
     } finally {
       lock(false);
     }

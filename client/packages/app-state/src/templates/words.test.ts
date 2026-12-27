@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { describeSpot, postParts } from "../artifact/spots.ts";
-import { blockName, entryName, groupName, partName, plainName, typeName } from "./words.ts";
+import { ApiError } from "@cadenza/app-transport";
+import { blockName, entryName, groupName, pageProblem, partName, plainName, typeName } from "./words.ts";
 
 describe("the words of templates", () => {
   it("reads a name in code as words", () => {
@@ -10,6 +11,11 @@ describe("the words of templates", () => {
     expect(blockName("metrics")).toBe("Key numbers");
     expect(entryName({ kind: "template", name: "web-page" })).toBe("Web page");
     expect(entryName({ kind: "template", name: "compare" })).toBe("Compare");
+  });
+  it("says why a page can't be shown, never in the words for agents", () => {
+    const invalid = new ApiError("invalid", 'slot "value" needs field "file"', 400, 'pass {"file": {"sha256": "<hex>"}}');
+    expect(pageProblem(invalid)).toBe("This page can't be shown yet. Check what you filled in.");
+    expect(pageProblem(new ApiError("offline", "Can't reach the Cadenza server.", 0))).toBe("Can't reach the Cadenza server.");
   });
   it("says what goes into a field", () => {
     expect(["text", "long", "list", "weekly-numbers"].map(typeName)).toEqual(["Text", "Long text", "List", "Weekly numbers"]);

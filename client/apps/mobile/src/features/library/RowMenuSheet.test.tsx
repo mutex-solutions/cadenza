@@ -3,6 +3,7 @@ import * as Clipboard from "expo-clipboard";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { libItem } from "../../test/library";
 import { SafeArea } from "../../test/safeArea";
+import { ICONS } from "../../ui/icons";
 import { RowMenuSheet } from "./RowMenuSheet";
 import { screenReaderProblems } from "../../test/a11y";
 
@@ -80,6 +81,17 @@ describe("RowMenuSheet", () => {
     expect(screen.queryByTestId("row-share")).toBeNull();
     expect(screen.getByText("Nothing to share yet")).toBeTruthy();
     expect(screen.getByRole("menuitem", { name: "Agent access" })).toBeTruthy();
+  });
+  it("shows the sign of agents only with the words that say which", async () => {
+    const drawn = () => JSON.stringify(screen.getByRole("menuitem", { name: /^Agent access/ }));
+    const agents = ICONS.agents.flatMap((s) => (s.t === "p" ? [s.d] : []));
+    const show = (item: ReturnType<typeof libItem>) => <RowMenuSheet item={item} actions={actions()} onClose={() => undefined} />;
+    const view = await render(show(libItem("a1", { access: { mode: "all", grants: 0 } })), { wrapper: SafeArea });
+    expect(drawn()).toContain("All my agents");
+    for (const d of agents) expect(drawn()).toContain(d);
+    // An older server doesn't say who can read it.
+    await view.rerender(show(libItem("a1", { access: undefined })));
+    for (const d of agents) expect(drawn()).not.toContain(d);
   });
   it("copies the open command and says so", async () => {
     const a = actions();

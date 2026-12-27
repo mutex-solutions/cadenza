@@ -80,8 +80,11 @@ it("puts a waiting drawing in with one press, once, beside the words written mea
   await waitFor(() => expect(putIn()).toBeTruthy());
 
   press("Put it in");
-  await screen.findByText(/still being edited/);
+  const line = await screen.findByText(/still being edited/);
   expect(kept()).toContain('"mine"');
+  // In the place of the words that were there: nothing under it moves.
+  expect(screen.getByText(/^Your drawing waits on this device/).hidden).toBe(true);
+  expect(line.nextElementSibling).toBe(putIn());
 
   Object.assign(note, { body: `${note.body}\nWritten on the phone`, version: 2 });
   at.writing = false;
@@ -138,5 +141,8 @@ for (const gone of [true, false])
     const line = screen.queryByText(/taken out of this note/);
     if (!gone) return expect(line).toBeNull();
     expect(line).not.toBeNull();
-    expect(line!.querySelector("a")!.getAttribute("href")).toBe("/a/t1/edit");
+    const link = line!.querySelector("a")!;
+    expect(link.getAttribute("href")).toBe("/a/t1/edit");
+    // "Open" is the drawing, beside the note's text.
+    expect(link.textContent).toBe("Edit note");
   });

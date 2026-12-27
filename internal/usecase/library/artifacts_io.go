@@ -32,6 +32,15 @@ type UploadArtifactInput struct {
 	ClientName string `json:"-"`
 	// unsaid: the app named no audience, and how new notes start decided.
 	unsaid bool
+	// ruleOnly: the app named a rule and not whether agents see the title.
+	ruleOnly bool
+}
+
+// SayHidden sets what the app said about agents seeing that the artifact
+// exists; nil when it said nothing.
+func (in *UploadArtifactInput) SayHidden(hidden *bool) {
+	in.ruleOnly = hidden == nil
+	in.Hidden = hidden != nil && *hidden
 }
 
 // PublishOutput is the artifact and the version just published.

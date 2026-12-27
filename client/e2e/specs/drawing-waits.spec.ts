@@ -141,7 +141,7 @@ test("a waiting drawing whose place was taken out of the note goes in at the cur
   const line = page.getByText(/^A drawing you changed was taken out of this note/);
   await expect(line).toBeVisible();
   await page.screenshot({ path: info.outputPath("page.png") });
-  await line.getByRole("link", { name: "Open" }).click();
+  await line.getByRole("link", { name: "Edit note" }).click();
   await expect(putIn(page)).toBeVisible();
   await page.screenshot({ path: info.outputPath("note.png") });
   await putIn(page).click();

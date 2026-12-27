@@ -6,12 +6,12 @@ import { useAnswers } from "../cards/answers.ts";
 import { answeredBeforePref } from "../cards/QueueHint.tsx";
 
 /** A question whose answer waits in the queue: what you will send, and Change or Remove. */
-export function WaitingCard({ q }: { q: QuestionView }) {
+export function WaitingCard({ q, titled }: { q: QuestionView; titled: boolean }) {
   const answers = useAnswers();
   useEffect(() => answeredBeforePref.set(true), []);
   return (
     <section className="cz-ask answered" aria-label={questionWords.waiting} id={`ask-${q.id}`}>
-      <AskedText q={q} />
+      <AskedText q={q} titled={titled} />
       <span className="cz-answered-text">
         {waitingAnswer(q, answers.read(q.id))}
         <small className="cz-deliv">{questionWords.waiting}</small>

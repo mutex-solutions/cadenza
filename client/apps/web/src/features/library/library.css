@@ -478,6 +478,11 @@
 .meta svg {
   flex: none;
 }
+/* Who can read it is told by a small shape: never drawn smaller than this, also where a desktop's text is denser. */
+.acc svg {
+  min-width: 16px;
+  min-height: 16px;
+}
 .flag {
   display: inline-flex;
   align-items: center;

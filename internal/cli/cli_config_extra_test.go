@@ -505,7 +505,7 @@ func TestStatusUsage(t *testing.T) {
 	f := newFakeAPI(t)
 	f.answer("GET /api/v1/version", spec.Version{Server: "0.1.0"})
 	f.answer("GET /api/v1/templates", spec.TemplateList{})
-	want := spec.SessionUsage{Artifacts: 8, MaxArtifacts: 10, Bytes: 128, MaxBytes: 256}
+	want := spec.SessionUsage{MaxArtifacts: 10, MaxBytes: 256}
 	f.answer("GET /api/v1/session/usage", want)
 	var got struct {
 		Usage spec.SessionUsage `json:"usage"`
@@ -516,7 +516,7 @@ func TestStatusUsage(t *testing.T) {
 		t.Errorf("usage: got %+v, want %+v", got.Usage, want)
 	}
 	text := strings.Join(strings.Fields(f.runText("status").out.String()), " ")
-	for _, field := range []string{"Artifacts: 8", "Max artifacts: 10", "Bytes: 128", "Max bytes: 256"} {
+	for _, field := range []string{"Max artifacts: 10", "Max bytes: 256"} {
 		if !strings.Contains(text, field) {
 			t.Errorf("missing %q in %s", field, text)
 		}

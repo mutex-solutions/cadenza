@@ -24,7 +24,7 @@ export function SeenAs({ line, where, busy }: { line: NameLine | undefined; wher
           label={words}
           typed={state.typed}
           refusal={state}
-          hint={state.asks && !state.typed ? S.names.choose : undefined}
+          hint={state.asks && !state.typed && !state.look ? S.names.choose : undefined}
           disabled={busy}
           onType={(t) => line.type(t)}
           onPick={(n) => line.pick(n)}

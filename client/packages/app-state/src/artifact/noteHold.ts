@@ -35,7 +35,7 @@ export class NoteHold {
   private revision = 0;
   private baseVersion = 0;
   private base: DraftText = EMPTY;
-  private onlyYou: boolean | undefined; // Not known for text an older app kept: the server then goes by the setting.
+  startsOnlyYou: boolean | undefined; // Or by the access level. Not known for text an older app kept: the server then goes by the setting.
   private readonly member: NoteOwner | undefined;
   private waiting: WaitingDraft | undefined;
   private unanswered: DraftText | undefined;
@@ -52,7 +52,7 @@ export class NoteHold {
   ) {
     this.canvas = at.artifactId;
     this.id = at.draftId;
-    this.onlyYou = at.onlyYou;
+    this.startsOnlyYou = at.onlyYou;
     this.member = at.member;
     this.newId = madeUpId(random);
   }
@@ -87,7 +87,7 @@ export class NoteHold {
       ...(unanswered && { unanswered }),
       ...(unansweredFirst && { unansweredFirst }),
       ...(this.ahead && { ahead: this.ahead }),
-      ...(this.onlyYou !== undefined && { onlyYou: this.onlyYou }),
+      ...(this.startsOnlyYou !== undefined && { onlyYou: this.startsOnlyYou }),
       ...(this.member && { member: this.member }),
     };
   }
@@ -183,7 +183,7 @@ export class NoteHold {
         if (gone && (this.id || this.canvas)) {
           this.startAnew(!this.id);
           // Who could read the note that is gone isn't known any more: what goes on is for the person only.
-          if (!this.canvas) this.onlyYou = true;
+          if (!this.canvas) this.startsOnlyYou = true;
           continue;
         }
         if (!met) throw e;
@@ -280,7 +280,7 @@ export class NoteHold {
    */
   startOnlyYou(on: boolean): boolean {
     if (this.id || this.canvas || this.unanswered) return false;
-    this.onlyYou = on;
+    this.startsOnlyYou = on;
     return true;
   }
 

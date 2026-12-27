@@ -13,9 +13,13 @@ export const shareOriginal = {
   copyLink: "Copy link",
   look: "Review it first",
   local: (server: string) => `${server} is private. Send a copy or publish instead.`,
-  /** Home alone, with nowhere to send through: said before anybody is typed. The cards to connect a server stand under it. */
-  alone: (server: string) =>
-    `${server} is for one person: you. To share with others, connect a server they can reach, or switch this one to Public under Server admin in the web app.`,
+  /**
+   * Home alone, with nowhere to send through: said before anybody is typed. The cards to connect a server stand under it.
+   * where: the phone has no Server admin, so it says where that is.
+   */
+  alone: (server: string, where = "") =>
+    `${server} is for one person: you. To share with others, connect a server they can reach, or switch this one to Public under Server admin${where}.`,
+  inWebApp: " in the web app",
   takenDown: "An admin took this down after a report. Only you can open it.",
   changeTitle: "Change",
   access: "Access",

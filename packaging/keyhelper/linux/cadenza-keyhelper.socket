@@ -1,0 +1,15 @@
+# The key helper's control socket. It is not started when it is installed:
+# "cadenza-keyhelper allow <user>" writes SocketUser= into a drop-in and
+# starts it. Without a user the socket would be root's alone.
+[Unit]
+Description=Control socket of the Cadenza key helper
+ConditionPathExists=/etc/cadenza-keyhelper/allowed-user
+
+[Socket]
+ListenStream=/run/cadenza-keyhelper/control.sock
+SocketMode=0600
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

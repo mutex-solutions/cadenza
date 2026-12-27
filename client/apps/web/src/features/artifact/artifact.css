@@ -704,6 +704,10 @@ video.cz-inline-img {
   background: var(--onPencil);
   transition: transform 0.15s;
 }
+.cz-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .cz-switch[aria-checked="true"] {
   background: var(--pencil);
 }
@@ -1464,14 +1468,14 @@ video.cz-inline-img {
   line-height: 1.4;
 }
 .draw-waits[hidden],
+.draw-waits > [hidden],
 .draw-waits > [role="alert"]:empty {
   display: none;
 }
-.draw-waits > .draw-unsaved {
+.draw-waits > :is(.draw-unsaved, [role="alert"]) {
   flex: 1 1 14rem;
 }
 .draw-waits > [role="alert"] {
-  flex: 1 1 100%;
   color: var(--ink);
 }
 .cz-btn.draw-convert[hidden] {

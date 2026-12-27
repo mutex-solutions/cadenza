@@ -33,6 +33,7 @@ import { Segmented } from "../../ui/Segmented";
 import { useKeyboardCover } from "../../ui/useKeyboardHeight";
 import { CanvasPlace } from "./CanvasPlace";
 import { CanvasPreview } from "./CanvasPreview";
+import { canvasesSaved } from "./unsavedCanvases";
 import { useCanvasDraft } from "./useCanvasDraft";
 import { useCaretInView } from "./useCaretInView";
 
@@ -54,6 +55,18 @@ const TOOLS: { label: string; mark: string; edit: (e: Edit) => Edit }[] = [
   { label: "Code", mark: "</>", edit: (e) => wrapSelection(e, "`", "`", "code") },
 ];
 
+/** What leaving means for changes the source doesn't have. */
+const UNSAVED = {
+  kept: "Your last changes are not saved yet. This phone keeps them until they are, or until you sign out.",
+  lost: "Your last changes are not saved, and this phone can't keep them. Copy them before you leave.",
+};
+
+const whereUnsaved = (source: string): Promise<keyof typeof UNSAVED> =>
+  canvasesSaved(source).then(
+    () => "kept",
+    () => "lost",
+  );
+
 /** New note: Markdown with Write and Preview, and a private draft saved as you type. Publish makes it version 1. */
 export function CanvasScreen(props: { artifactId?: string; draftId?: string } = {}) {
   const { colors } = useTheme();
@@ -70,7 +83,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
   const [mode, setMode] = useState<Mode>("write");
   const [sel, setSel] = useState({ start: 0, end: 0 });
   const [busy, setBusy] = useState(false);
-  const [unsaved, setUnsaved] = useState(false);
+  const [unsaved, setUnsaved] = useState<keyof typeof UNSAVED>();
   const { attach, attaching } = useCanvasAttachments(client, d);
   const [readers, setReaders] = useState<number>();
   const watch = useRef<ReadersWatch>(undefined);
@@ -95,7 +108,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     setBusy(true);
     try {
       const id = await d.publish(() => watch.current?.confirm());
-      toast(editing ? "Published a new version" : "Published. Only you can see it until you allow an agent");
+      toast(editing ? "Published a new version" : "Published");
       sources.library.returned(sourceId, id);
       nav({ type: "open", source: sourceId, id });
     } catch {
@@ -113,7 +126,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
     try {
       await d.flush();
     } catch {
-      setUnsaved(true);
+      setUnsaved(await whereUnsaved(sourceId));
       return;
     }
     if (!d.empty) toast("Draft saved");
@@ -289,14 +302,14 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
         </Pressable>
       </View>
       <ConfirmSheet
-        visible={unsaved}
+        visible={!!unsaved}
         title="Leave without saving?"
-        message="Your last changes are not saved yet. This phone keeps them until they are, or until you sign out."
+        message={UNSAVED[unsaved ?? "kept"]}
         confirmLabel="Leave"
         cancelLabel="Keep editing"
         danger
         onConfirm={() => nav({ type: "pop" })}
-        onCancel={() => setUnsaved(false)}
+        onCancel={() => setUnsaved(undefined)}
       />
     </AboveKeyboard>
   );

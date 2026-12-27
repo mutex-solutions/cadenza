@@ -215,8 +215,10 @@ Without more, the server's settings and data and the CLI's pairings stay. Add `-
 - **The server:** the settings, the library, its files, the databases earlier restores kept, and `secret.key`. It lists
   them first and asks when it runs in a terminal; `--yes` skips the question. Without the key no backup can be restored,
   so copy it first if you keep one. Backups elsewhere, a Postgres database and an S3 bucket stay, and so does every other
-  file in the data folder, which it names.
-- **The CLI:** `~/.config/cadenza`. It always takes the guide out of your agents (`cadenza setup --remove`). What stays is the
+  file in the data folder, which it names. A link there to another folder stays too, with everything behind it. If the
+  data folder is your home folder, or `/`, the data in it stays. If it can't tell which folder it is, it deletes nothing
+  and says so.
+- **The CLI:** the pairings in `~/.config/cadenza`, never your home folder. It always takes the guide out of your agents (`cadenza setup --remove`). What stays is the
   guide in projects you added it to, and the `.cadenza` folders beside your agents' work. A server lists this
   computer until you remove it in **Settings → Clients**.
 

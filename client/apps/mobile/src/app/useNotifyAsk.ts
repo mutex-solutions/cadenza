@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import { S } from "@cadenza/strings";
 import type { Client } from "@cadenza/app-transport";
 import { errorText } from "../context";
-import { NotAllowed, pickNotifyCard, type NotifyCard } from "../lib/notifyAsk";
+import { NotAllowed, pickNotifyCard, stoppedBy, type NotifyCard, type Stopped } from "../lib/notifyAsk";
 import { missingPushSetup } from "../lib/push";
 import { devicesOf, type DeviceStore, type SourceStore } from "../lib/sourceStore";
 import { canNotify, enableNotifications, openPhoneSettings, systemLimit } from "../native/notifications";
@@ -33,7 +33,7 @@ const NOTHING: Said = { card: null };
 
 type Store = DeviceStore & Pick<SourceStore, "notifyKept" | "setNotifyAnswer">;
 
-const isBlocked = async () => !!(await systemLimit())?.blocked;
+const isBlocked = async () => stoppedBy(await systemLimit());
 
 class NotifyAsker {
   /** The signed-in sources, in the order of the list. */
@@ -83,7 +83,7 @@ class NotifyAsker {
     this.say({ card: next, ...(conn ? { name: conn.source.name } : {}) });
   }
 
-  private async known({ source: { id }, client }: SourceConn, blocked: boolean) {
+  private async known({ source: { id }, client }: SourceConn, blocked: Stopped) {
     const kept = await this.store.notifyKept(id);
     // Allowed again: should the system stop them once more, that is news.
     if (!blocked && kept.answer === "told") await this.store.setNotifyAnswer(id, null);
