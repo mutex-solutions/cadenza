@@ -7,7 +7,7 @@ test.describe.configure({ timeout: 90_000 });
 
 const TEXT = `# Kế hoạch\n\n${"Đường phố đông đúc: ắ ằ ẳ ẵ ặ ế ề ể ễ ệ. ".repeat(200)}`;
 const edit = (p: Page) => p.getByRole("button", { name: "Edit", exact: true }).first();
-const failed = (p: Page) => p.getByText("Couldn't open this canvas.");
+const failed = (p: Page) => p.getByText("Couldn't open this note.");
 
 for (const size of [
   { width: 390, height: 844 },
@@ -50,7 +50,7 @@ test("one new canvas opened offline in two tabs opens in both, and both keep the
   const { client } = cadenza.owner;
   const two = await context.newPage();
   await page.goto("/");
-  await page.getByRole("button", { name: "Do it later" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
   await page.goto("/new");
   await writeCanvas(page, "Two tabs\none");
   await expect.poll(() => page.url()).toContain("/new/");

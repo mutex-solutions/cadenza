@@ -57,7 +57,7 @@ describe("Settings → Sign-in", () => {
     fireEvent.change(within(sheet).getByLabelText("Issuer URL"), { target: { value: "https://id.acme.dev/realms/acme" } });
     fireEvent.change(within(sheet).getByLabelText("Client ID"), { target: { value: "cadenza" } });
     fireEvent.change(within(sheet).getByLabelText("Client secret"), { target: { value: "s3cret" } });
-    fireEvent.change(within(sheet).getByLabelText("Who may join (email domains)"), { target: { value: "acme.dev" } });
+    fireEvent.change(within(sheet).getByLabelText("Who can join (email domains)"), { target: { value: "acme.dev" } });
     fireEvent.click(within(sheet).getByRole("switch", { name: "SSO only" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Acme SSO · acme.dev · SSO only")).toBeTruthy();
@@ -196,7 +196,7 @@ describe("Settings → Sign-in", () => {
   it.each([
     [{ owner_password_only: true }, "On. The owner's own password works alone until the owner adds a passkey."],
     [{ passkey: true }, "On. It needs a passkey too."],
-    [{ passkey: false }, "On, but it needs a passkey too, and passkeys are off: nobody can sign in with it."],
+    [{ passkey: false }, "On, but it needs a passkey too, and passkeys are off: no one can sign in with it."],
   ])("says what a password needs while passwords are on: %o", async (extra, hint) => {
     const { services } = makeServices({ "GET /api/v1/auth/settings": () => ({ body: { ...settings, password: true, ...extra } }) });
     renderWith(<SigninMethodsPanel />, services);
@@ -296,7 +296,7 @@ describe("Settings → Sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change email" }));
     fireEvent.change(screen.getByLabelText("New email"), { target: { value: "new@acme.dev" } });
     fireEvent.click(screen.getByRole("button", { name: "Send verification email" }));
-    expect(await screen.findByText(/Changing your email needs a sign-in from the last 10 minutes/)).toBeTruthy();
+    expect(await screen.findByText(/To change your email, sign in again first/)).toBeTruthy();
     expect(screen.queryByText(/This needs a sign-in/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(go).toHaveBeenCalledWith(expect.stringMatching(/^\/signin\?return=/)));
@@ -325,7 +325,7 @@ describe("passkeys", () => {
     });
     renderWith(<PasskeysPanel />, services);
     await screen.findByText("Key");
-    expect(screen.queryByText(/May work without a PIN/)).toBeTruthy();
+    expect(screen.queryByText(/May not ask for your PIN/)).toBeTruthy();
     expect(screen.queryByText(/Replace your shorter codes/)).toBeTruthy();
   });
   it("adds the first passkey and shows the recovery codes once", async () => {

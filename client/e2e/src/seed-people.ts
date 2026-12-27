@@ -6,7 +6,7 @@ import { emptySeed, type Seeded } from "./seed.ts";
 import { startServer, type OwnServer } from "./server.ts";
 import { startSmtpSink, type SmtpSink } from "./smtp-sink.ts";
 
-/** Your handle on the Public-mode people server. */
+/** Your @name on the Public-mode people server. */
 const ownerHandle = "yuki";
 
 /** The people who send you things. */

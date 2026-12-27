@@ -495,15 +495,15 @@ describe("words for a question somebody else answered first", () => {
   it("say who just answered, and keep the words to copy", () => {
     const v = view(["p1"], [answered], [answer({ choice: "Yes", author: mai })]);
     const { unsent, arrived } = unsentWords(v, reader({ q: { choice: "No", note: "not yet" } }), "p1");
-    expect(unsent).toMatchObject([{ why: "Mai just answered. Your words are still here to copy.", text: "No\nnot yet" }]);
+    expect(unsent).toMatchObject([{ why: "Mai just answered. Your text is still here to copy.", text: "No\nnot yet" }]);
     expect(arrived).toEqual([]);
   });
 
   it("name the owner to who can edit, whose correction can't go", () => {
     const v = view(["p1"], [answered], [answer({ choice: "Yes" })]);
     const why = (key: string) => unsentWords(v, reader({ [key]: { note: "No" } }), "p1", { handle: "long", name: "Long" }).unsent[0]?.why;
-    expect(why("q")).toBe("Long just answered. Your words are still here to copy.");
-    expect(why(wordsKey.again("q"))).toBe("Long just answered. Your words are still here to copy.");
+    expect(why("q")).toBe("Long just answered. Your text is still here to copy.");
+    expect(why(wordsKey.again("q"))).toBe("Long just answered. Your text is still here to copy.");
   });
 
   it("stay when that answer says the same, on your artifact and on somebody else's", () => {
@@ -531,7 +531,7 @@ describe("words for a question somebody else answered first", () => {
     const skipped = (author?: ReplyView["author"]) => view(["p1"], [answered], [answer({ skipped: true, author })]);
     const long = { handle: "long", name: "Long" };
     expect(unsentWords(skipped(mai), words).unsent).toMatchObject([
-      { why: "Mai just skipped this. Your words are still here to copy.", text: "not yet" },
+      { why: "Mai just skipped this. Your text is still here to copy.", text: "not yet" },
     ]);
     expect(unsentWords(skipped(), words, "p1", long).unsent).toHaveLength(1);
     expect(unsentWords(skipped(), words).unsent).toEqual([]);

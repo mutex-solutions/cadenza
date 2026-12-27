@@ -40,7 +40,7 @@ function inDoneCard(): boolean {
 }
 
 /**
- * Presses the button a card shows this key on (a Approve or Allow, n Don't allow or Reject, c Ask for changes, q Add to queue): in the card
+ * Presses the button a card shows this key on (a Approve or Allow, n Don't allow or Reject, c Request changes, q Add to queue): in the card
  * focus is in, else in the first that has one. Focus stays where it was. Returns false when no card takes the key.
  */
 export function pressRequest(key: string, root: ParentNode = document): boolean {

@@ -184,7 +184,7 @@ test("+ and ⋯ look the same before their menus have loaded, and a press then o
   const arrives = await hold(page, "**/assets/*Menu*.js");
   await page.goto(world.url);
   await page.locator(".lib-main .lrow").first().waitFor();
-  const buttons = ["Add a canvas or files", "More"].map((name) => page.locator(".lib-top").getByRole("button", { name, exact: true }));
+  const buttons = ["Add a note or files", "More"].map((name) => page.locator(".lib-top").getByRole("button", { name, exact: true }));
   const looks = () =>
     Promise.all(
       buttons.map((b) =>
@@ -198,7 +198,7 @@ test("+ and ⋯ look the same before their menus have loaded, and a press then o
   const before = await looks();
   await buttons[0]!.click();
   arrives();
-  await page.getByRole("menuitem", { name: /New canvas/ }).waitFor();
+  await page.getByRole("menuitem", { name: /New note/ }).waitFor();
   await page.keyboard.press("Escape");
   await buttons[1]!.click();
   await page.getByRole("menuitem", { name: /Settings/ }).waitFor();

@@ -198,7 +198,7 @@ editors("a draft published or discarded in another editor (server before 0.3.2: 
     const b = await shared("Discard draft");
     await b.typeSaved("LONG WORK typed after");
     b.press("Publish");
-    expect((await b.ui.findByRole("alert")).textContent).toMatch(/new draft of this canvas.*Readable by 1 agent session/);
+    expect((await b.ui.findByRole("alert")).textContent).toMatch(/new draft of this note.*Readable by 1 agent session/);
     expect(server.state.published).not.toContain("LONG WORK typed after");
     b.press("Publish");
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
@@ -250,7 +250,7 @@ editors("a draft that lost its place or its server (server before 0.3.2: %s)", {
     b.press("Discard draft");
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     b.unmount();
-    expect(b.services.toaster.getState()?.text).toBe("Draft not discarded — open the editor to retry.");
+    expect(b.services.toaster.getState()?.text).toBe("Couldn't discard the draft. Open the editor and try again.");
     server.state.down = false;
     expect((await open()).ui.getByDisplayValue("one")).toBeTruthy();
   });
@@ -262,9 +262,9 @@ editors("a draft that lost its place or its server (server before 0.3.2: %s)", {
     expect([...server.state.drafts.values()][0]?.artifact_id).toBeUndefined();
     const before = server.state.published.length;
     b.press("Publish");
-    expect((await b.ui.findByRole("alert")).textContent).toMatch(/saved as a new canvas, not published yet.*Readable by 5 agent sessions/);
+    expect((await b.ui.findByRole("alert")).textContent).toMatch(/saved as a new note, not published yet.*Readable by 5 agent sessions/);
     expect(server.state.published).toHaveLength(before);
-    expect(b.ui.getByText("New canvas")).toBeTruthy();
+    expect(b.ui.getByText("New note")).toBeTruthy();
     b.press("Publish");
     await waitFor(() => expect(location.pathname).toBe("/a/t_new"));
   });
@@ -562,7 +562,7 @@ editors("a draft changed in two editors (server before 0.3.2: %s)", { timeout: 1
     b.press("Cancel");
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     b.unmount();
-    await waitFor(() => expect(b.services.toaster.getState()?.text).toMatch(/not saved/i));
+    await waitFor(() => expect(b.services.toaster.getState()?.text).toMatch(/couldn't save the draft/i));
     const again = await open();
     expect(again.ui.getByDisplayValue("from B")).toBeTruthy();
     expect(again.ui.getByRole("button", { name: "Keep both" })).toBeTruthy();
@@ -652,7 +652,7 @@ editors("a save that meets another, or loses its answer (server before 0.3.2: %s
     a.press("Cancel");
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
     a.unmount();
-    await waitFor(() => expect(a.services.toaster.getState()?.text).toMatch(/not saved/i));
+    await waitFor(() => expect(a.services.toaster.getState()?.text).toMatch(/couldn't save the draft/i));
     const again = await open();
     expect(again.ui.getByDisplayValue("from A")).toBeTruthy();
     expect(again.ui.getByRole("button", { name: "Keep both" })).toBeTruthy();
@@ -662,7 +662,7 @@ editors("a save that meets another, or loses its answer (server before 0.3.2: %s
     const a = await open();
     server.state.loseAnswers = true;
     a.type("one");
-    await a.ui.findByRole("button", { name: "retry" }, { timeout: 3000 });
+    await a.ui.findByRole("button", { name: "Try again" }, { timeout: 3000 });
     server.state.loseAnswers = false;
     await a.typeSaved("one two");
     expect(a.ui.queryByRole("button", { name: "Keep both" })).toBeNull();
@@ -695,7 +695,7 @@ editors("leaving the page (server before 0.3.2: %s)", { timeout: 15_000 }, (old)
     expect(leave()).toBe(false);
     server.state.down = true;
     a.type("two");
-    await a.ui.findByRole("button", { name: "retry" }, { timeout: 3000 });
+    await a.ui.findByRole("button", { name: "Try again" }, { timeout: 3000 });
     expect(leave()).toBe(true);
     a.press("Cancel");
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));

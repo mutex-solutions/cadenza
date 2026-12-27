@@ -68,14 +68,14 @@ it("counts canvas text it had no room for in an added source too, when signing o
   noRoom();
   const content = { title: "", body: "Half a plan", files: [] };
   keepUnsaved(draftOwner(WORK.id), "new", { content, error: null, hold: new DraftHold(makeServices({}).services.client) });
-  expect(lostHere("Signing out", WORK.id)).toContain("text in 1 canvas.");
-  expect(lostHere("Signing out")).toContain("text in 1 canvas.");
+  expect(lostHere("Signing out", WORK.id)).toContain("text in 1 note.");
+  expect(lostHere("Signing out")).toContain("text in 1 note.");
 });
 
 it("counts the text of a canvas that saves itself and that the server never got", () => {
   keepUnsentNote("e1", { scope: WORK.id, note: "d:n1", kept: { text: "typed" }, at: 1 });
-  expect(lostHere("Signing out", WORK.id)).toBe("Not sent yet: text in 1 canvas. Signing out deletes it from this browser.");
-  expect(lostHere("Signing out")).toContain("text in 1 canvas.");
+  expect(lostHere("Signing out", WORK.id)).toBe("Not sent yet: text in 1 note. Signing out deletes it from this browser.");
+  expect(lostHere("Signing out")).toContain("text in 1 note.");
 });
 
 it("counts drawings that were not saved: new, changed and in a note", () => {

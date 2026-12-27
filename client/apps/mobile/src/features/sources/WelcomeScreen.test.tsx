@@ -6,14 +6,14 @@ import { WelcomeScreen } from "./WelcomeScreen";
 import { screenReaderProblems } from "../../test/a11y";
 
 describe("WelcomeScreen", () => {
-  it("shows the mark, the pitch, two option cards and Do it later, each doing its own thing", async () => {
+  it("shows the mark, the pitch, two option cards and Not now, each doing its own thing", async () => {
     const on = { onConnect: jest.fn(), onHosted: jest.fn(), onLater: jest.fn() };
     await render(<WelcomeScreen {...on} />);
     expect(screen.getByRole("image", { name: "Cadenza" })).toBeTruthy();
     expect(screen.getByText("Read what your agents make, and answer when they ask.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: /^Connect your server/ }));
     await fireEvent.press(screen.getByRole("button", { name: /^Sign in to Cadenza Hosted/ }));
-    await fireEvent.press(screen.getByRole("button", { name: "Do it later" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Not now" }));
     expect(on.onConnect).toHaveBeenCalledTimes(1);
     expect(on.onHosted).toHaveBeenCalledTimes(1);
     expect(on.onLater).toHaveBeenCalledTimes(1);

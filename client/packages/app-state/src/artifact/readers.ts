@@ -44,7 +44,7 @@ export function watchReaders(
       const before = shown;
       const n = await load();
       if (before === undefined || n === undefined || n <= before) return;
-      throw new Error(`${n} agent ${n === 1 ? "session" : "sessions"} can read this now, not ${before}. Press Publish again to go on.`);
+      throw new Error(`${n} agent ${n === 1 ? "session" : "sessions"} can read this now, not ${before}. Press Publish again to continue.`);
     },
     stop: () => {
       live = false;

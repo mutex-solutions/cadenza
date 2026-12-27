@@ -15,7 +15,7 @@ appId: solutions.mutex.cadenza
     id: "back"
 - assertNotVisible:
     id: "library"
-- tapOn: "Show the library.*"
+- tapOn: "Show sidebar.*"
 - extendedWaitUntil:
     visible:
       id: "library"
@@ -45,7 +45,7 @@ appId: solutions.mutex.cadenza
     timeout: 15000
 - assertVisible:
     id: "library"
-- tapOn: "Hide the sidebar.*"
+- tapOn: "Hide sidebar.*"
 - extendedWaitUntil:
     notVisible:
       id: "library"

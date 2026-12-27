@@ -88,7 +88,7 @@ test("the writing address of a note you can only view opens it to read", async (
   await page.goto(`/a/${trip}/edit`);
   await expect(page).toHaveURL(new RegExp(`/a/${trip}$`));
   await expect(page.getByRole("button", { name: "Ben's · you can view" })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Canvas text" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Note text" })).toHaveCount(0);
 });
 
 test("the writing address of a note you can edit opens the editor", async ({ page, cadenza }) => {
@@ -96,7 +96,7 @@ test("the writing address of a note you can edit opens the editor", async ({ pag
   const trip = await give(ben, "Trip", "edit");
   await cadenza.owner.client.call("shared-decide", { params: { id: trip }, body: { decision: "once" } });
   await page.goto(`/a/${trip}/edit`);
-  await expect(page.getByRole("textbox", { name: "Canvas text" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Note text" })).toBeVisible();
   await expect(page.getByText("Ben's · you can edit")).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/a/${trip}/edit$`));
 });

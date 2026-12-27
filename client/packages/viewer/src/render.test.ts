@@ -323,7 +323,7 @@ describe("files", () => {
       await flush();
       await flush();
       expect(el.querySelector(".cz-unavailable"), f.type).not.toBeNull();
-      expect(el.textContent).toContain("unavailable");
+      expect(el.textContent).toContain("Can't load this");
       el.lang = "vi";
       expect(el.querySelector(".cz-unavailable")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
     }

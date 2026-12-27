@@ -55,7 +55,7 @@ describe("several agents on one artifact", () => {
     expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("By Codex on vm-03");
     await fireEvent.press(screen.getByRole("tab", { name: /^Version 1/ }));
     expect(screen.getByTestId("artifact-made-by")).toHaveTextContent("By you");
-    expect(screen.getByTestId("artifact-meta")).toHaveTextContent(/^Canvas · version 1 of 2/);
+    expect(screen.getByTestId("artifact-meta")).toHaveTextContent(/^Note · version 1 of 2/);
   });
   it("offers Reply and Comment on your own work only for a version an agent made", async () => {
     const posts = [post(1, { kind: "owner" }, [TEXT]), post(2, { kind: "agent", ...CODEX }, [TEXT])];
@@ -93,7 +93,7 @@ describe("several agents on one artifact", () => {
   it("lets you choose who gets the answer when the asker is gone", async () => {
     const gone = { session_id: "s_90ne", agent: "gemini", machine: "desk-1", ended: true };
     const s = await show({ posts: [post(1, { kind: "agent", ...CLAUDE })], questions: [asked(gone)] });
-    expect(await screen.findByText("Gemini on desk-1 is gone. Send to:")).toBeTruthy();
+    expect(await screen.findByText("Gemini on desk-1's session has ended. Send to:")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: /Red/ }));
     // Nobody is picked for you, and until you pick nothing goes.
     expect(screen.getByRole("button", { name: "Send to Claude Code on laptop" }).props.accessibilityState.selected).toBe(false);
@@ -110,7 +110,7 @@ describe("several agents on one artifact", () => {
   it("can't approve for an agent that is gone until you pick who gets it", async () => {
     const gone = { session_id: "s_90ne", agent: "gemini", machine: "desk-1", ended: true };
     const s = await show({ posts: [post(1, { kind: "agent", ...CLAUDE })], questions: [asked(gone, { review: true, post_id: "p1" })] });
-    await screen.findByText("Gemini on desk-1 is gone. Send to:");
+    await screen.findByText("Gemini on desk-1's session has ended. Send to:");
     expect(screen.getByTestId("approve")).toBeDisabled();
     expect(screen.getByTestId("dismiss-review")).toBeEnabled();
     await fireEvent.press(screen.getByRole("button", { name: "Send to Claude Code on laptop" }));
@@ -132,7 +132,7 @@ describe("several agents on one artifact", () => {
   });
   it("sends nothing to an agent that is gone, also when its name was not kept", async () => {
     await show({ posts: [post(1, { kind: "agent", ...CLAUDE })], questions: [asked({ session_id: "s_90ne", ended: true })] });
-    expect(await screen.findByText("That agent is gone. Send to:")).toBeTruthy();
+    expect(await screen.findByText("That agent's session has ended. Send to:")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: /Red/ }));
     expect(screen.getByTestId("send-answer")).toBeDisabled();
   });
@@ -164,7 +164,7 @@ describe("several agents on one artifact", () => {
       { maker: { ...CLAUDE, ended: true }, editors: [MAY] },
     );
     await note();
-    expect(await screen.findByText("Claude Code on laptop is gone. Send to:")).toBeTruthy();
+    expect(await screen.findByText("Claude Code on laptop's session has ended. Send to:")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send note" })).toBeDisabled();
   });
   it("Answer again names the agent that has the answer, and says before you write that it can't edit any more", async () => {
@@ -196,7 +196,7 @@ describe("several agents on one artifact", () => {
   it("sends nothing when no agent can take it", async () => {
     const gone = { ...CLAUDE, ended: true };
     await show({ posts: [post(1, { kind: "agent", ...gone })], questions: [asked(gone)] }, { editors: [] });
-    await waitFor(() => expect(screen.getByTestId("recipient")).toHaveTextContent(/nobody to send it to/));
+    await waitFor(() => expect(screen.getByTestId("recipient")).toHaveTextContent(/no one to send it to/));
     await fireEvent.press(screen.getByRole("radio", { name: /Red/ }));
     expect(screen.getByTestId("send-answer")).toBeDisabled();
   });

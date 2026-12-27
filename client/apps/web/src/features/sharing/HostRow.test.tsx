@@ -26,7 +26,7 @@ describe("HostRow", () => {
     fireEvent.blur(name);
     expect(screen.getByRole("alert").textContent).toBe("Enter a name. It is still called Mutex.");
     expect(f.of("POST", "/api/v1/share-hosts/h1")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("switch", { name: /^Agents may publish to / }));
+    fireEvent.click(screen.getByRole("switch", { name: /^Agents can publish to / }));
     await waitFor(() => expect(f.of("POST", "/api/v1/share-hosts/h1")[1]?.body).toEqual({ agents_may_publish: false }));
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     let ask = screen.getByRole("dialog", { name: "Remove Mutex?" });
@@ -59,6 +59,6 @@ describe("HostRow", () => {
     expect(screen.queryByText(/localhost/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Remove" })).toBeNull();
     expect(screen.queryByLabelText(/^Name of/)).toBeNull();
-    expect(screen.getByRole("switch", { name: "Agents may publish to Home" })).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "Agents can publish to Home" })).toBeTruthy();
   });
 });

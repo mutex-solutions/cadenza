@@ -44,9 +44,9 @@ const PAGE_TITLES: Record<string, string> = {
   admin: "Admin",
   shared: "Shared with you",
   "open-link": "Open a link",
-  edit: "Edit canvas",
-  "new-canvas": "New canvas",
-  "new-canvas-draft": "New canvas",
+  edit: "Edit note",
+  "new-canvas": "New note",
+  "new-canvas-draft": "New note",
 };
 
 /** Shows a reload message instead of a white page when a screen or its lazy chunk fails to load. */

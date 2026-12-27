@@ -77,9 +77,9 @@ describe("a source's drafts", () => {
 
   it("are called drafts only on a source that still publishes", () => {
     expect(draftRowWords({ title: " " }, false)).toEqual({
-      title: "Untitled canvas",
+      title: "Untitled note",
       kind: "Draft · not published",
-      label: "Untitled canvas, draft, not published",
+      label: "Untitled note, draft, not published",
     });
     expect(draftRowWords({ title: "Plan" }, true)).toEqual({ title: "Plan", label: "Plan, note, only you" });
   });

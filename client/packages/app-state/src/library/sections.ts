@@ -43,7 +43,7 @@ export interface Section {
   kind: string;
   /** The heading; empty for the one flat list. */
   title: string;
-  /** Words after the heading, e.g. "canvases and uploads you added", "3 sessions". */
+  /** Words after the heading, e.g. "notes and uploads you added", "3 sessions". */
   note: string;
   /** Everything under the heading; undefined where nothing is folded. */
   waits?: Waits;
@@ -70,7 +70,7 @@ export interface SectionOptions {
 }
 
 const TITLES: Record<string, string> = { yours: "Yours", agents: "From agents", shared: "Shared with you" };
-const NOTES: Record<string, string> = { yours: "canvases and uploads you added" };
+const NOTES: Record<string, string> = { yours: "notes and uploads you added" };
 /** After a phone's or browser's name. */
 const CLIENT_NOTE = "what you added there";
 

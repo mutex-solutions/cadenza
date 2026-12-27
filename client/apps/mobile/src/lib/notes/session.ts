@@ -13,8 +13,8 @@ const EMPTY: DraftText = { title: "", body: "", files: [] };
 
 const isEmpty = (t: DraftText) => !t.title.trim() && !t.body.trim() && t.files.length === 0;
 
-const DELETED = "This note was deleted somewhere else. What you write here now becomes a new note.";
-const CLOSED = "You signed out, so nothing more of this note is kept or sent.";
+const DELETED = "This note was deleted somewhere else. What you write now becomes a new note.";
+const CLOSED = "You signed out, so changes to this note are no longer saved or sent.";
 
 export class NoteSession {
   state: SessionState = { loaded: false, text: EMPTY, status: "saved", version: 0 };
@@ -187,7 +187,7 @@ export class NoteSession {
       try {
         await this.d.link.checkAccess();
         if (this.state.closed) {
-          if (!explicit) return this.set({ error: "Your words are still here to copy. Save to share them again." });
+          if (!explicit) return this.set({ error: "Your text is still here to copy. Save to share it again." });
           this.set({ closed: undefined, error: undefined });
         }
       } catch (e) {

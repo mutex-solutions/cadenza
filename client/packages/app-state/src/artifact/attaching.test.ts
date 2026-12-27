@@ -86,7 +86,7 @@ describe("attached files", () => {
     ]);
     expect(place.read()).toBeUndefined();
     const many = Array.from({ length: 23 }, (_, i) => picked(`${i + 1}.pdf`));
-    expect(all.add(place, many)).toEqual(["21.pdf and 2 more weren't added: 20 files is the most."]);
+    expect(all.add(place, many)).toEqual(["21.pdf and 2 more weren't added. You can attach up to 20 files."]);
     expect(all.list(place)).toHaveLength(20);
   });
 
@@ -201,7 +201,7 @@ describe("attached files", () => {
       ]),
     );
     expect(states()).toEqual(["a.pdf gone", "b.pdf ready"]);
-    await expect(all.settle(place)).rejects.toThrow("Add a.pdf again, or remove it");
+    await expect(all.settle(place)).rejects.toThrow("a.pdf didn't finish uploading. Add it again, or remove it");
     all.add(place, [picked("a.pdf")]);
     await settled();
     expect(states()).toEqual(["a.pdf up", "b.pdf ready"]);
@@ -315,7 +315,7 @@ describe("attached files", () => {
     expect(states()).toEqual(["a.pdf gone", "other.pdf up", "more.pdf up"]);
   });
 
-  it("the server doesn't take are not sent up again", async () => {
+  it("the server doesn't take are not uploaded again", async () => {
     const send = vi.fn<AttachHow<string>["send"]>().mockRejectedValue(new ApiError("invalid", "It is over the 25 MB limit", 400));
     const { all, place } = setup({ send });
     all.add(place, [picked("a.gif", { type: "image/gif" })]);

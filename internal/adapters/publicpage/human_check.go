@@ -30,10 +30,10 @@ func (p *Pages) humanSiteKey() string {
 func (p *Pages) humanFailed(w http.ResponseWriter, err error) {
 	if kernel.Is(err, kernel.KindUnavailable) {
 		p.render(w, http.StatusServiceUnavailable, view{Title: "Try again in a minute",
-			Message: "The check that you're a person can't be reached right now. Go back and send the form again in a minute."})
+			Message: "Can't verify you're human right now. Go back and send the form again in a minute."})
 		return
 	}
-	p.render(w, http.StatusForbidden, view{Title: "Couldn't check you're a person",
+	p.render(w, http.StatusForbidden, view{Title: "Couldn't verify you're human",
 		Message: "Go back, let the check on the invite page finish, and send it again."})
 }
 

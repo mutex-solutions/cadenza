@@ -446,7 +446,7 @@ it("says a drawing is damaged, not that the file store is away", async () => {
   vi.mocked(loadDrawing).mockResolvedValueOnce({ ...engine, pictures: () => Promise.reject(new TypeError("no length")) });
   openArtifact(view);
   await screen.findByText("This drawing can't be shown. Its file is damaged.");
-  expect(screen.queryByText(/file store/)).toBeNull();
+  expect(screen.queryByText(/Try again later/)).toBeNull();
 });
 vi.mock("@excalidraw/mermaid-to-excalidraw", () => ({
   parseMermaidToExcalidraw: async (source: string) => ({ elements: [{ type: source.startsWith("sequence") ? "rectangle" : "image" }] }),

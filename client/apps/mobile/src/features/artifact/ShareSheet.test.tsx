@@ -215,13 +215,13 @@ describe("ShareSheet for a version with pages", () => {
       <ShareSheet
         id="t1"
         title="Plan"
-        note="All 9 pages are shared, also folded parts."
+        note="All 9 pages are shared, including collapsed parts."
         linkQuery="?post=p_1&page=plan"
         onClose={jest.fn()}
       />,
       s,
     );
-    expect(screen.getByText("All 9 pages are shared, also folded parts.")).toBeTruthy();
+    expect(screen.getByText("All 9 pages are shared, including collapsed parts.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Copy: Link on Home" }));
     expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith(expect.stringMatching(/\/a\/t1\?post=p_1&page=plan$/));
   });

@@ -29,19 +29,19 @@ export const answerWords = {
   /** On the artifact, while comments written here wait: "1 comment not sent". */
   commentsNotSent: (n: number) => `${n} ${n === 1 ? "comment" : "comments"} not sent`,
   /** Beside words whose send failed or was cut off, once the error itself is gone. */
-  notSentYet: "Not sent yet. Your words are still here to send.",
+  notSentYet: "Not sent yet. Your text is still here to send.",
   takenBack: "You took this comment back, so it isn't there. Send it again to add it as a new one.",
   unsent: {
-    viewsOnly: "You can only view this now. Your words are still here to copy.",
-    gone: "This is no longer available. Your words are still here to copy.",
-    newVersion: "A new version arrived before you sent this. Your words are still here to copy.",
-    answered: "This was already answered. Your words are still here to copy.",
+    viewsOnly: "You can only view this now. Your text is still here to copy.",
+    gone: "This is no longer available. Your text is still here to copy.",
+    newVersion: "A new version arrived before you sent this. Your text is still here to copy.",
+    answered: "This was already answered. Your text is still here to copy.",
     /** Two answered at once, and somebody else's came first. */
-    skippedBy: (who: string) => `${who} just skipped this. Your words are still here to copy.`,
-    answeredBy: (who: string) => `${who} just answered. Your words are still here to copy.`,
-    closed: "This question was closed before your answer arrived. Your words are still here to copy.",
-    withdrawn: "The agent took this question back before you sent this. Your words are still here to copy.",
-    ended: "The agent's session ended before you sent this. Your words are still here to copy.",
+    skippedBy: (who: string) => `${who} just skipped this. Your text is still here to copy.`,
+    answeredBy: (who: string) => `${who} just answered. Your text is still here to copy.`,
+    closed: "This question was closed before your answer arrived. Your text is still here to copy.",
+    withdrawn: "The agent took this question back before you sent this. Your text is still here to copy.",
+    ended: "The agent's session ended before you sent this. Your text is still here to copy.",
   },
 };
 

@@ -70,7 +70,7 @@ export function PasskeysPanel({ canAdd = true, go = (url) => location.assign(url
             <span className="set-tx">
               <span className="set-ink">{p.name}</span>
               <small>
-                {p.legacy && "May work without a PIN or biometric check · "}
+                {p.legacy && "May not ask for your PIN, face or fingerprint · "}
                 {p.synced ? "Synced" : "This device only"} · added {timeAgo(p.created_at)}
               </small>
             </span>

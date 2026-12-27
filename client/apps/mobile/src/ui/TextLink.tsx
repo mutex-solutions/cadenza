@@ -2,7 +2,7 @@ import { Pressable, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
-/** A quiet text button in the accent ink, centred, with a 44 pt tap target ("Do it later"). */
+/** A quiet text button in the accent ink, centred, with a 44 pt tap target ("Not now"). */
 export function TextLink(props: { label: string; onPress: () => void; testID?: string }) {
   const { colors } = useTheme();
   return (

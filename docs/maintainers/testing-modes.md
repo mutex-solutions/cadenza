@@ -32,7 +32,7 @@ The mock's scenario (`client/e2e/src/scenario.ts`), made the way people make it:
 - the owner, set up on first run (hosted: accepting the terms);
 - two machines, `vm0` and `macbook`, paired with the real `cadenza login` and approved by the owner;
 - their agent sessions' posts, questions (one waiting), finished threads and read requests;
-- the owner's uploads and canvases;
+- the owner's uploads and notes;
 - a share: one artifact exported as a signed `.cadenza` file.
 
 Public mode adds: the owner's email `owner@acme.dev`, company SSO through the Keycloak realm `cadenza`

@@ -29,13 +29,13 @@ export function PermissionsDialog({
     );
   });
   return (
-    <Dialog title={afterNarrowing ? "Still readable" : "All permissions"} onClose={onClose}>
+    <Dialog title={afterNarrowing ? "Still readable" : "Access you gave"} onClose={onClose}>
       <p className="set-hint">
         {afterNarrowing
-          ? "Narrowing the level keeps permissions you gave. Open one to change who can read it."
-          : `Everything agents can read beyond the level (${levelTitle(state.level)}), because you allowed it.`}
+          ? "Lowering your access level doesn't remove access you gave. Open one to change it."
+          : `What agents can read beyond your access level (${levelTitle(state.level)}), because you allowed it.`}
       </p>
-      {groups.length === 0 && <p className="set-hint">Nothing beyond the level.</p>}
+      {groups.length === 0 && <p className="set-hint">Nothing beyond your access level.</p>}
       {groups.map((g) => (
         <div key={g.who}>
           <h3 className="set-lbl">{g.who}</h3>

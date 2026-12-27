@@ -21,7 +21,7 @@ async function signIn(page: Page, { url, token }: World) {
 }
 
 async function add(page: Page, what: string) {
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: what }).click();
 }
 
@@ -38,7 +38,7 @@ async function drag(page: Page, x: number) {
 
 /** A new note with two lines, and a box on the board of a new drawing for it. */
 async function drawInNewNote(page: Page) {
-  await add(page, "New canvas");
+  await add(page, "New note");
   await canvasText(page).click();
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.insertText("Trip\nThe station.");
@@ -118,7 +118,7 @@ test("the drawing is found again once the note was left and has another id", asy
 
 test("a drawing whose note never reached the server is opened from the library", async ({ page, empty }) => {
   await signIn(page, empty);
-  await add(page, "New canvas");
+  await add(page, "New note");
   await page.getByRole("button", { name: "New drawing" }).click();
   await drag(page, 250);
   await page.context().setOffline(true);

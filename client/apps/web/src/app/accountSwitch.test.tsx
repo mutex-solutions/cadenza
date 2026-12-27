@@ -297,7 +297,7 @@ it("signing out deletes note text the server never got", async () => {
   expect(keptNotes()).toContain("never sent");
   go("/settings/server");
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
-  expect(await screen.findByText(/^Not sent yet: text in 1 canvas/)).toBeTruthy();
+  expect(await screen.findByText(/^Not sent yet: text in 1 note/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Delete and sign out" }));
   await screen.findByLabelText("Password");
   expect(keptNotes()).toBe("");

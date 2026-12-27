@@ -116,7 +116,7 @@ test("only keyboard Undo brings the title into view", async ({ app, page }) => {
 test("Agent access keeps ordinary words together", async ({ app, page }) => {
   await app.open("u1");
   await app.moreMenu("Agent access");
-  const label = app.dialog("Agent access").getByText(/^Hidden from agents' list/);
+  const label = app.dialog("Agent access").getByText(/^Hide from agents/);
   await expect(label).toBeVisible();
   for (const px of [28, 32]) {
     await page.evaluate((size) => (document.documentElement.style.fontSize = `${size}px`), px);

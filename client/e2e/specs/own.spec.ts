@@ -3,9 +3,9 @@ import { expect, guideCase } from "../src/fixtures.ts";
 
 // Test guide group "Your artifacts".
 
-guideCase("own-canvas", "New canvas", ["library", "canvas"], async ({ app, page }) => {
+guideCase("own-canvas", "New note", ["library", "canvas"], async ({ app, page }) => {
   await app.gotoLibrary();
-  await app.add("New canvas");
+  await app.add("New note");
   await writeCanvas(page, "E2E canvas\n# Hello\n\nWritten by the e2e run.");
   // Nothing to publish: what was typed is there after a reload, and leaving keeps it as the first version.
   await page.reload();
@@ -69,9 +69,9 @@ guideCase("own-who", "Agent access", ["artifact", "canvas"], async ({ app, page 
   await page.keyboard.press("Escape");
   await expect(app.artifact).toContainText("Agents see the title");
   await app.moreMenu("Agent access");
-  const hidden = dialog.getByRole("switch", { name: "Hidden from agents' list" });
+  const hidden = dialog.getByRole("switch", { name: "Hide from agents" });
   await app.setSwitch(hidden, true);
   await expect(dialog).toContainText("Agents that can't read it don't know it exists.");
   await app.setSwitch(hidden, false);
-  await app.choose(dialog.getByRole("radio", { name: /Follow the level/ }));
+  await app.choose(dialog.getByRole("radio", { name: /Follow my access level/ }));
 });

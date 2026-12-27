@@ -70,7 +70,7 @@ describe("AccountEmailSection", () => {
       "email-address": stale,
     });
     await fireEvent.press(await screen.findByRole("button", { name: /Cancel change/ }));
-    expect(await screen.findByText("Changing your email needs a sign-in from the last 10 minutes.")).toBeTruthy();
+    expect(await screen.findByText("To change your email, sign in again first.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
     expect(sources.signOut).toHaveBeenCalledWith("home", true);

@@ -138,7 +138,7 @@ describe("several sources in the library", () => {
           .catch(() => undefined)),
     );
     expect(within(work).queryByText("Online")).toBeNull();
-    expect(within(work).getByText(/can't reach it · showing/)).toBeTruthy();
+    expect(within(work).getByText(/can't reach it · last updated/)).toBeTruthy();
     expect(within(home).getByText("Online")).toBeTruthy();
     expect(within(work).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
     expect(lists()).toBe(asked);

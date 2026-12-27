@@ -456,7 +456,7 @@ func TestAnInvitedPersonDoesNotPublishTheOwnersDraft(t *testing.T) {
 	w.mustCall(t, "POST", "/api/v1/drafts/"+d.ID+"/publish?revision="+strconv.FormatInt(d.Revision, 10), w.anaToken, nil, nil)
 	d = save(2, "Trip 2027", "not for mai yet", true)
 	code, e := w.call(t, "POST", "/api/v1/artifacts/"+note+"/put-back", w.maiToken, spec.PutBackInput{Version: 1, BaseVersion: 2}, nil)
-	if code != 409 || !strings.HasSuffix(e.Message, "is writing in this canvas now") {
+	if code != 409 || !strings.HasSuffix(e.Message, "is writing in this note now") {
 		t.Errorf("while the owner writes: %d %+v", code, e)
 	}
 	if _, v, _ := w.view(t, note, w.maiToken, spec.ShowsAuthors); len(v.Posts) != 2 || strings.Contains(jsonOf(t, v), "not for mai yet") {

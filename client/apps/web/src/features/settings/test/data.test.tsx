@@ -12,7 +12,7 @@ describe("Settings → Data", () => {
     renderWith(<SettingsPage params={{ "*": "server" }} />, services);
     const data = await screen.findByRole("radiogroup", { name: "Keep archived artifacts" });
     const forever = within(data).getByRole("radio", { name: "Forever" });
-    await screen.findByText(/removed for good after 7 days/);
+    await screen.findByText(/deleted for good after 7 days/);
     expect(forever.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(within(data).getByRole("radio", { name: "30 days" }));
     expect(await screen.findByText("Archived artifacts are deleted after 30 days")).toBeTruthy();
@@ -28,7 +28,7 @@ describe("Settings → Data", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "server" }} />, services);
-    const agents = await screen.findByRole("switch", { name: "Agents may archive other agents' work" });
+    const agents = await screen.findByRole("switch", { name: "Agents can archive other agents' work" });
     expect(agents.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(agents);
     await waitFor(() => expect(agents.getAttribute("aria-checked")).toBe("true"));
@@ -39,6 +39,6 @@ describe("Settings → Data", () => {
     const { services } = makeServices(settingsRoutes({ "GET /api/v1/retention": () => ({ body: { archived_days: 0, grace_days: 7 } }) }));
     renderWith(<SettingsPage params={{ "*": "server" }} />, services);
     await waitFor(() => expect(screen.getByRole("radio", { name: "Forever" }).getAttribute("aria-checked")).toBe("true"));
-    expect(screen.queryByRole("switch", { name: /Agents may archive/ })).toBeNull();
+    expect(screen.queryByRole("switch", { name: /Agents can archive/ })).toBeNull();
   });
 });

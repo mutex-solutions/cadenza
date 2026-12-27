@@ -28,7 +28,7 @@ func (s *Service) Authors(ctx context.Context, x library.Reach, v library.Thread
 			continue
 		}
 		if id == library.AnonymousAuthor {
-			out[id] = Person{Name: "Somebody"}
+			out[id] = Person{Name: "Someone"}
 			continue
 		}
 		var err error

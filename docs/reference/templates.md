@@ -830,7 +830,7 @@ Example `--data`:
   "why": "It tests the theme code removed in v3 and fails on every run.",
   "if_yes": "I delete the file and re-run the suite.",
   "if_no": "I leave it and mark it skipped.",
-  "outcomes": "Approve: delete and rerun. Ask for changes: keep it, skipped."
+  "outcomes": "Approve: delete and rerun. Request changes: keep it, skipped."
 }
 ```
 

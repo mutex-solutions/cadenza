@@ -72,10 +72,10 @@ describe("the question", () => {
     const ask = (answers: number, comments: number, canvases: number) =>
       leavingWords.lost({ answers, comments, canvases }, "Signing out", "browser");
     expect(ask(0, 0, 0)).toBe("");
-    expect(ask(2, 1, 1)).toBe("Not sent yet: 2 answers, 1 comment and text in 1 canvas. Signing out deletes them from this browser.");
-    expect(ask(0, 3, 2)).toBe("Not sent yet: 3 comments and text in 2 canvases. Signing out deletes them from this browser.");
+    expect(ask(2, 1, 1)).toBe("Not sent yet: 2 answers, 1 comment and text in 1 note. Signing out deletes them from this browser.");
+    expect(ask(0, 3, 2)).toBe("Not sent yet: 3 comments and text in 2 notes. Signing out deletes them from this browser.");
     expect(leavingWords.lost({ answers: 0, comments: 0, canvases: 1, drawings: 2 }, "Signing out", "browser")).toBe(
-      "Not sent yet: text in 1 canvas and 2 drawings. Signing out deletes them from this browser.",
+      "Not sent yet: text in 1 note and 2 drawings. Signing out deletes them from this browser.",
     );
     expect(leavingWords.lost({ answers: 0, comments: 0, canvases: 0, forms: 1 }, "Signing out", "browser")).toBe(
       "Not sent yet: 1 filled-in form. Signing out deletes it from this browser.",

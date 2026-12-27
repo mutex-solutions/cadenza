@@ -52,7 +52,7 @@ describe("Settings → Phones and browsers", () => {
     expect(await within(devices).findByText("Galaxy Z Fold 8")).toBeTruthy();
     fireEvent.click(within(devices).getByRole("button", { name: "Remove Galaxy Z Fold 8" }));
     const ask = await screen.findByRole("dialog", { name: "Remove Galaxy Z Fold 8?" });
-    expect(ask.textContent).toContain("It is signed out and must be approved again.");
+    expect(ask.textContent).toContain("It will be signed out. To use it again, approve it again.");
     expect(removed).toBe(false);
     fireEvent.click(within(ask).getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(removed).toBe(true));

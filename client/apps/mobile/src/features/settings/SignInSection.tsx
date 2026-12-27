@@ -39,7 +39,7 @@ export function SignInSection(props: { title: string }) {
               key={k.id}
               icon="key"
               title={k.name || "Passkey"}
-              sub={`${k.legacy ? "May work without a PIN or biometric check · " : ""}${k.synced ? "Synced" : "This device only"} · added ${agoText(k.created_at)}`}
+              sub={`${k.legacy ? "May not ask for your PIN, face or fingerprint · " : ""}${k.synced ? "Synced" : "This device only"} · added ${agoText(k.created_at)}`}
               right={
                 <LinkButton
                   label="Remove"
@@ -52,7 +52,7 @@ export function SignInSection(props: { title: string }) {
             />
           ))
         ) : (
-          <Cell icon="key" title="Passkeys" sub="None yet. The safest way in: add one from the web app on this phone." />
+          <Cell icon="key" title="Passkeys" sub="None yet. The safest way to sign in. Add one from the web app on this phone." />
         )}
       </CellGroup>
       {list.old_recovery_codes && <Note>Make new recovery codes in Settings on the web to replace your shorter codes.</Note>}

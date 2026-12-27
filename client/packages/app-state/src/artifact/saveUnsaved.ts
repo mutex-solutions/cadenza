@@ -10,7 +10,7 @@ const LONGEST_NAME = 60;
 
 function named(title: string): string {
   const name = title.trim();
-  if (!name) return "Your canvas";
+  if (!name) return "Your note";
   return `“${name.length > LONGEST_NAME ? `${name.slice(0, LONGEST_NAME).trimEnd()}…` : name}”`;
 }
 
@@ -24,14 +24,14 @@ export function isRefused(e: unknown): boolean {
 export const unsavedWords = {
   later: (e: unknown) =>
     canSaveLater(e)
-      ? "Draft not saved yet. It's kept here and saves itself when the connection is back."
-      : "Draft not saved — open the canvas again to retry.",
+      ? "Draft not saved yet. It stays on this device and saves automatically when the connection is back."
+      : "Couldn't save the draft. Open the note and try again.",
   saved: (title: string, moved: boolean) => `${named(title)} is saved now${moved ? ", as a new draft" : ""}.`,
   /** A limit of the account, or of the server, doesn't go away by changing the text: the server's own words say more. */
   refused: (title: string, isNew: boolean, e: unknown) =>
     e instanceof ApiError && e.status === 403
       ? `${named(title)} is not saved. ${e.message}`
-      : `${named(title)} is not saved: the server refused it. Open ${isNew ? "New canvas" : "it"} to change it.`,
+      : `${named(title)} is not saved: the server refused it. Open ${isNew ? "New note" : "it"} to change it.`,
   choose: (title: string) => `${named(title)} was also changed somewhere else. Open it to choose which text to keep.`,
 } as const;
 

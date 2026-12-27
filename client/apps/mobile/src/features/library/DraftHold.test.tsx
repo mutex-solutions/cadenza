@@ -233,7 +233,7 @@ describe("holding a row of something written", () => {
       await hold("note-n2");
       expect(menu()).toEqual(["Open", "Delete"]);
       await fireEvent.press(screen.getByTestId("row-delete"));
-      expect(screen.getByRole("header", { name: "Delete my words?" })).toBeTruthy();
+      expect(screen.getByRole("header", { name: "Delete my text?" })).toBeTruthy();
       l.server.calls.length = 0;
       await fireEvent.press(screen.getByTestId("confirm-action"));
       await waitFor(async () => expect(await store(HOME.id).list()).toEqual([]));
@@ -274,7 +274,7 @@ describe("holding a row of something written", () => {
       await l.link.save(text("Plan", "words from the laptop"));
       await fireEvent.press(screen.getByTestId("row-delete"));
       await fireEvent.press(screen.getByTestId("confirm-action"));
-      expect(await screen.findByText(/was written in just now/)).toBeTruthy();
+      expect(await screen.findByText(/was just edited/)).toBeTruthy();
       expect(l.server.drafts.get(l.id)?.body).toBe("words from the laptop");
     });
 

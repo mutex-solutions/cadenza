@@ -41,13 +41,13 @@ export function NotesSection() {
         <SheetItem
           kind="switch"
           label="Keep new notes on this phone only"
-          hint="No source and no agent gets them until you move one."
+          hint="They stay off every server, and no agent sees them, until you move them."
           checked={onPhone}
           onPress={() => setOnPhone(!onPhone)}
           testID="notes-on-phone"
         />
       </CellGroup>
-      <Note>Settings sync can take how new notes start to your other devices. Keeping them on this phone only is for this phone.</Note>
+      <Note>With Settings sync on, “New notes start as” applies on your other devices too. The switch above is for this phone only.</Note>
     </>
   );
 }

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { focusAnswers, focusRequest, inReadingPane, pickAnswer, pressRequest } from "./keys.ts";
 
 const REVIEW = `<section class="cz-ask" id="review">
-  <button aria-keyshortcuts="c">Ask for changes</button><button aria-keyshortcuts="a">Approve</button>
+  <button aria-keyshortcuts="c">Request changes</button><button aria-keyshortcuts="a">Approve</button>
 </section>`;
 const ASK = `<section class="cz-ask" id="ask">
   <div role="radiogroup">
@@ -65,7 +65,7 @@ describe("r: go to the request", () => {
     expect(document.activeElement?.tagName).toBe("TEXTAREA");
     page(REVIEW);
     focusRequest();
-    expect(document.activeElement?.textContent).toBe("Ask for changes");
+    expect(document.activeElement?.textContent).toBe("Request changes");
   });
 
   it("goes round the open cards, one more with every press", () => {

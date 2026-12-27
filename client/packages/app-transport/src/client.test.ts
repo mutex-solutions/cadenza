@@ -185,7 +185,7 @@ describe("createClient", () => {
     const c = createClient({ fetch: (async () => new Response(page, { status })) as typeof fetch });
     const e = (await c.call("threads").catch((x: unknown) => x)) as ApiError;
     expect(e).toBeInstanceOf(ApiError);
-    expect([e.offline, e.message]).toEqual([true, "The Cadenza server isn't answering right now"]);
+    expect([e.offline, e.message]).toEqual([true, "The Cadenza server isn't responding right now"]);
   });
 
   it.each([404, 503])("keeps the server's own error with status %i", async (status) => {
@@ -274,7 +274,7 @@ describe("createClient", () => {
     const proxied = createClient({ fetch: async () => new Response("<h1>Bad gateway</h1>", { status: 502 }) });
     for (const call of [preview, check]) {
       await expect(call(lost)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("Can't reach") });
-      await expect(call(proxied)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("isn't answering") });
+      await expect(call(proxied)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("isn't responding") });
     }
   });
 
@@ -476,7 +476,7 @@ describe("a browser whose session changes", () => {
     const b = browser();
     await b.client.call("me");
     b.at.cookie = "ben-1";
-    for (let i = 0; i < 2; i++) await expect(b.answer()).rejects.toThrow("Somebody else signed in");
+    for (let i = 0; i < 2; i++) await expect(b.answer()).rejects.toThrow("Someone else signed in");
     expect(b.answers()).toBe(0);
     // Sign out still signs this browser out.
     await b.client.call("logout");

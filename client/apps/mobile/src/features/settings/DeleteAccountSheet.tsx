@@ -72,7 +72,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
   return (
     <Sheet visible={props.visible} title="Delete your account?" onClose={props.onClose} testID="delete-account-sheet">
       <Text style={[styles.hint, { color: colors.text2 }]}>
-        Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
+        This deletes everything in your account: artifacts, files, devices, access you gave and contacts. Agents lose access right away.
       </Text>
       <Button title="Open export in browser" onPress={props.onExport} testID="delete-export" />
       <Text style={[styles.hint, { color: colors.text2 }]}>

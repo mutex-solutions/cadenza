@@ -113,7 +113,7 @@ export function placeOfSpot(spot: Spot, post?: Pick<PostView, "attachments">): P
 
 /** What sharing says about a version with n pages: a link to one page still shares them all. */
 export function pagesLine(n: number): string {
-  return n > 1 ? `All ${n} pages are shared, also folded parts.` : "";
+  return n > 1 ? `All ${n} pages are shared, including collapsed parts.` : "";
 }
 
 /** The same line for a version the app has read. */

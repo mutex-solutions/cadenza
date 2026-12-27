@@ -58,7 +58,7 @@ describe("ServerMode", () => {
     expect(confirm.textContent).not.toContain("you invite them, and each signs in");
     expect(f.of("POST", "/api/v1/server/mode")).toHaveLength(0);
     fireEvent.click(within(confirm).getByRole("button", { name: "Switch to Public" }));
-    expect(await screen.findByText(/Anyone who proves an email address can make one/)).toBeTruthy();
+    expect(await screen.findByText(/Anyone who verifies an email address can create one/)).toBeTruthy();
     expect(screen.queryByText(/You invite them/)).toBeNull();
   });
 

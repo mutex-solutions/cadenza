@@ -44,7 +44,7 @@ describe("AccessSection", () => {
   it("chooses whether agents edit each other's work, and restores it from the toast", async () => {
     const { call, toast } = await show({ level: 2, agents_edit: "own" });
     expect(await screen.findAllByRole("radio")).toHaveLength(6);
-    expect(screen.getByText("Agents may edit")).toBeTruthy();
+    expect(screen.getByText("Agents can edit")).toBeTruthy();
     const checked = () => screen.getAllByRole("radio", { checked: true }).map((r) => r.props.accessibilityLabel ?? "");
     expect(screen.getByRole("radio", { name: /^Only their own work/ })).toBeChecked();
 
@@ -64,7 +64,7 @@ describe("AccessSection", () => {
   it("leaves the choice out on a server that doesn't know it", async () => {
     await show({ level: 2 });
     expect(await screen.findAllByRole("radio")).toHaveLength(4);
-    expect(screen.queryByText("Agents may edit")).toBeNull();
+    expect(screen.queryByText("Agents can edit")).toBeNull();
   });
 
   it("shows the load error instead of offering a guessed level", async () => {
@@ -96,7 +96,7 @@ describe("AccessSection", () => {
       </Wrapper>,
     );
     await fireEvent.press(await screen.findByRole("radio", { name: /^1\. Own work/ }));
-    const kept = await screen.findByText("2 artifacts are still readable through permissions you gave.");
+    const kept = await screen.findByText("2 artifacts are still readable because you gave access.");
     expect(kept.props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByTestId("review-kept")).toBeTruthy();
   });

@@ -30,7 +30,7 @@ beforeEach(async () => {
 });
 
 describe("useWelcomeChoice", () => {
-  it("shows the welcome until Do it later, and remembers that choice on this phone", async () => {
+  it("shows the welcome until Not now, and remembers that choice on this phone", async () => {
     await render(<Probe />);
     expect(await screen.findByText("show")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button"));

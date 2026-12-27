@@ -63,8 +63,8 @@ export function SendToPerson(props: {
       <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
         <PeopleToReach
           people={people}
-          label={names ? S.names.recipient : "Email or @handle"}
-          empty={names ? undefined : "@handle or email"}
+          label={names ? S.names.recipient : "Email or @name"}
+          empty={names ? undefined : "@name or email"}
           hosts={hosts}
           hostId={hostId}
           server={pick ? via.find((v) => v.value === hostId)?.label : undefined}

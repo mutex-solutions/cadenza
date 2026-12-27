@@ -55,7 +55,7 @@ guideCase("sh-hosts", "Share hosts in Settings", ["settings", "sharing"], async 
   await page.getByRole("button", { name: "Connect another source" }).click();
   await expect(page.getByRole("form", { name: "Connect a source" }).getByRole("textbox", { name: "Address of the source" })).toBeVisible();
   await page.getByRole("form", { name: "Connect a source" }).getByRole("button", { name: "Cancel" }).click();
-  const agents = page.getByRole("switch", { name: /Agents may publish to/ }).first();
+  const agents = page.getByRole("switch", { name: /Agents can publish to/ }).first();
   const was = await agents.isChecked();
   await agents.click();
   // The switch moves once the server has saved it; a reload before that would cut the save off.

@@ -44,7 +44,7 @@ function ticked(text: string, on: boolean): string {
 
 function textBox(options: NoteEditorOptions): HTMLTextAreaElement {
   const box = document.createElement("textarea");
-  box.setAttribute("aria-label", "Canvas text");
+  box.setAttribute("aria-label", "Note text");
   box.value = options.text;
   box.readOnly = !!options.readOnly;
   options.parent.append(box);

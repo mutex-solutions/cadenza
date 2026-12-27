@@ -106,7 +106,7 @@ func TestTheOwnerHearsWhatAnInvitedPersonDid(t *testing.T) {
 				_, err := w.Library.PutBackAs(ctx, x, library.PutBackInput{Version: 1, BaseVersion: 2})
 				noErr(t, err)
 			}
-		}, "mai put an earlier version of “Plan” back", "mai put back an earlier version of something you shared"},
+		}, "mai restored an earlier version of “Plan”", "mai restored an earlier version of something you shared"},
 		"writes in a note that saves itself": {writesInANote,
 			"mai wrote in “Plan”", "mai wrote in something you shared"},
 		"the owner's own": {func(t *testing.T, w *team) func(library.Reach) {

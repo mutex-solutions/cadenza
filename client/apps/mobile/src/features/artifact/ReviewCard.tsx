@@ -51,7 +51,7 @@ import { WritersContext } from "./writers";
 type Verdict = "approve" | "request_changes";
 
 /**
- * The agent wants your OK: Approve or Ask for changes. What waits in the queue goes with the decision. It can be taken
+ * The agent wants your OK: Approve or Request changes. What waits in the queue goes with the decision. It can be taken
  * back until the agent picks it up. again sends it as a correction of a decision the agent already has.
  */
 export function ReviewCard(props: {

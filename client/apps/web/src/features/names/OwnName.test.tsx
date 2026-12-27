@@ -20,7 +20,7 @@ const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement;
 
 it("says a kept name is kept, and the first choice says it is live at once", async () => {
   const { posts } = await show(own(), { "POST /api/v1/people": () => ({ body: own({ handle: "mai", suggested: undefined }) }) });
-  expect(screen.getByText("@mai.tran is kept for you. Nobody sees it until you share or accept something.")).toBeTruthy();
+  expect(screen.getByText("@mai.tran is reserved for you. No one sees it until you share or accept something.")).toBeTruthy();
   fireEvent.click(change()!);
   expect(screen.getByRole("dialog", { name: "Choose your @name" })).toBeTruthy();
   expect(screen.queryByText(/stays yours for 90 days/)).toBeNull();
@@ -36,7 +36,7 @@ it("says what a change does before it happens; Cancel changes nothing", async ()
   expect(screen.getByText(`@long.dinh on ${location.host}`)).toBeTruthy();
   fireEvent.click(change()!);
   const dialog = screen.getByRole("dialog", { name: "Change your @name" });
-  expect(dialog.textContent).toContain("People you share with see the new name at once.");
+  expect(dialog.textContent).toContain("People you share with see the new name right away.");
   expect(dialog.textContent).toContain("@long.dinh stays yours for 90 days. You can switch back. Others won't find you by that name.");
   expect(dialog.textContent).toContain("You can change again in 30 days.");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -64,8 +64,8 @@ it("after a change shows until when the old name is kept, and from when the next
   // A row of its own after the names, not a second line under the one that is live.
   const again = screen.getByText(/^You can change your @name again on \d+ \w+\.$/).closest("li")!;
   expect(again.textContent).not.toContain("@long");
-  expect(again.previousElementSibling?.textContent).toMatch(/^@long\.dinhKept for you/);
-  expect(screen.getByText(/^Kept for you until \d+ \w+\.$/)).toBeTruthy();
+  expect(again.previousElementSibling?.textContent).toMatch(/^@long\.dinhReserved for you/);
+  expect(screen.getByText(/^Reserved for you until \d+ \w+\.$/)).toBeTruthy();
   expect([change(), screen.queryByRole("button", { name: /^Take it back/ })]).toEqual([null, null]);
 });
 
@@ -82,7 +82,7 @@ it("takes an old name back through the same dialog once a change is possible", a
 
 it("says that an admin took the name away, and which one is kept now", async () => {
   await show(own({ suggested: "reader.4821", suggested_from: "nothing", handle_taken: "bad.word" }));
-  expect(screen.getByText("An admin took @bad.word away. You are @reader.4821 now.")).toBeTruthy();
+  expect(screen.getByText("An admin removed @bad.word. You're @reader.4821 now.")).toBeTruthy();
 });
 
 it("says what somebody you know was called before", async () => {
@@ -93,8 +93,8 @@ it("says what somebody you know was called before", async () => {
 
 it("keeps the old field and words for a server before v0.3.8", async () => {
   await show(oldOwn("long"));
-  expect(screen.getByLabelText(/^Your handle/)).toBeTruthy();
-  expect([change(), screen.queryByText("Your @name")]).toEqual([null, null]);
+  expect(screen.getByLabelText(/^Your @name/)).toBeTruthy();
+  expect(change()).toBeNull();
 });
 
 it("leaves a name chosen in another tab as it is, and says what changing it would do", async () => {
@@ -102,7 +102,7 @@ it("leaves a name chosen in another tab as it is, and says what changing it woul
   fireEvent.click(change()!);
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
   const dialog = await screen.findByRole("dialog", { name: "Change your @name" });
-  expect(screen.getByRole("alert").textContent).toBe("You are @long.dinh here now. You chose it in another tab or app.");
+  expect(screen.getByRole("alert").textContent).toBe("You're @long.dinh here now. You chose it in another tab or app.");
   expect(dialog.textContent).toContain("@long.dinh stays yours for 90 days.");
   expect(posts()).toEqual([{ handle: "mai.tran", handle_first: true }]);
 });

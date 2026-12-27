@@ -126,7 +126,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
             </div>
             {pending && next && (
               <div className="box">
-                <h2>Version {pending} waits</h2>
+                <h2>Version {pending} is ready</h2>
                 <Sample html={html} title={`Version ${pending}`} definition={next} />
                 <div className="foot">
                   <button className="btn pri" disabled={busy} onClick={() => void act("use")}>

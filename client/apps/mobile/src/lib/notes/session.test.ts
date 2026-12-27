@@ -236,7 +236,7 @@ describe("a note on a source", () => {
     const n = open({ link });
     await n.session.start();
     n.editor.text = T("Plan", "one\ntwo");
-    const strip = { text: "Codex changed lines you were writing. Yours stayed.", action: "Show version 8", version: 8 };
+    const strip = { text: "Codex changed lines you were writing. Yours were kept.", action: "Show version 8", version: 8 };
     link.answer = async () => ({ text: T("Plan", "one\ntwo\nthree"), strip });
     n.session.changed();
     await settle();

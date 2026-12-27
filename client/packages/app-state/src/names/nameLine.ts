@@ -45,7 +45,7 @@ interface Own {
 }
 
 const NO_LINE: NameLineState = { ...NO_REFUSAL, name: "", server: "", open: false, typed: "", look: "", busy: false, field: "" };
-const LOOK = "Look at the name others will see, then press again.";
+const LOOK = "Check the name others will see, then press again.";
 
 export class NameLine {
   private state: NameLineState = NO_LINE;
@@ -162,7 +162,7 @@ export class NameLine {
     if (host !== this.host) return false;
     const live = (this.own as Own | undefined)?.live;
     if (!this.own || live)
-      this.set({ ...NO_LINE, field: this.state.field, look: live ? `You are @${live} here now. Press again.` : "Press again." });
+      this.set({ ...NO_LINE, field: this.state.field, look: live ? `You're @${live} here now. Press again.` : "Press again." });
     else if (e.reason === "handle_changed") this.set({ ...NO_REFUSAL, open: false, look: `@${as} is not yours any more. ${LOOK}` });
     else this.set({ ...nameRefusal(e, as), open: true, typed: as });
     return true;

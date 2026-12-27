@@ -15,10 +15,10 @@ import { AlsoLinks } from "../sharing/AlsoLinks";
 import { MONO, useTheme } from "../../theme";
 import { AccessGrants, type AccessOf } from "./AccessGrants";
 
-/** The rules for one artifact (spec permission.go Rule*), with Follow the level first. */
+/** The rules for one artifact (spec permission.go Rule*), with Follow my access level first. */
 const RULES = [
-  { rule: "follow", label: "Follow the level", hint: "Settings → Access decides" },
-  { rule: "owner", label: "Only you", hint: "No agent reads it through the level" },
+  { rule: "follow", label: "Follow my access level", hint: "Set in Settings → Agent access" },
+  { rule: "owner", label: "Only you", hint: "No agent reads it unless you allow it below" },
   { rule: "agents", label: "All your agents", hint: "Every agent on every CLI" },
 ] as const;
 
@@ -138,12 +138,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
       ) : null}
       {a ? (
         <CellGroup>
-          <SheetItem
-            kind="switch"
-            label="Hide from agents' lists"
-            checked={a.hidden}
-            onPress={() => void set(a.rule, a.machine_id, !a.hidden)}
-          />
+          <SheetItem kind="switch" label="Hide from agents" checked={a.hidden} onPress={() => void set(a.rule, a.machine_id, !a.hidden)} />
         </CellGroup>
       ) : null}
       {a ? (

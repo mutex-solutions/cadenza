@@ -201,7 +201,7 @@ describe("moving a canvas to another source", () => {
     let arrive: () => void = () => undefined;
     const to = work((b) => new Promise((r) => (arrive = () => r({ body: { id: b.new_id, updated_at: 1, revision: 1 } }))));
     const { done } = move(from, to.client);
-    const failed = expect(done).rejects.toThrow(/didn't answer/);
+    const failed = expect(done).rejects.toThrow(/didn't respond/);
     await vi.advanceTimersByTimeAsync(DRAFT_REQUEST_WAIT_MS);
     await failed;
     expect(to.dropped).toEqual([]);

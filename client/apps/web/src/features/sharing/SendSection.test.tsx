@@ -118,7 +118,7 @@ describe("SendSection", () => {
     show(services);
     type("@mai");
     press("Send");
-    expect((await screen.findByRole("alert")).textContent).toBe("It may have reached @mai. Press Send again: nobody gets it twice.");
+    expect((await screen.findByRole("alert")).textContent).toBe("It may have reached @mai. Press Send again: no one gets it twice.");
   });
 
   it("sends to a handle from this source, with no Via when there is one place", async () => {

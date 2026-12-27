@@ -94,7 +94,7 @@ func (s *Service) goLive(ctx context.Context, r Repo, t *Thread, d *Draft, in Dr
 }
 
 func notFromLatest(t *Thread, base int) error {
-	return kernel.Conflict("the canvas is at version %d now; your text was made from version %d", t.Version(), base).
+	return kernel.Conflict("the note is at version %d now; your text was made from version %d", t.Version(), base).
 		WithFix("read the latest version, bring its changes into yours, then save with base_version %d", t.Version()).
 		WithArtifact(t.ID)
 }
@@ -234,7 +234,7 @@ func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInp
 		return nil, "", err
 	}
 	if !t.isNote() {
-		return nil, "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
+		return nil, "", kernel.Invalid("%s is not one of your notes; only notes have drafts", in.ArtifactID)
 	}
 	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(textform.Compose(in.Title), textform.Compose(*in.BaseTitle)) {
 		in.Title = t.Title

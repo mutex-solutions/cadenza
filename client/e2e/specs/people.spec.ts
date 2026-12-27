@@ -176,7 +176,7 @@ guideCase(
   async ({ app, page, cadenza }) => {
     await app.settings("people");
     const who = page.getByRole("combobox", { name: "Who can send to you" });
-    for (const choice of ["Nobody", "Only people you always accept", "Anyone, after you accept"]) {
+    for (const choice of ["No one", "Only people you always accept", "Anyone, after you accept"]) {
       // A reload before the server has saved the choice would cut the save off.
       const saved = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/v1/people"));
       await who.selectOption({ label: choice });
@@ -458,7 +458,8 @@ guideCase(
     await expect(send).toBeVisible();
     await expect(passkey).toBeVisible();
     expect((await send.boundingBox())!.y).toBeLessThan((await passkey.boundingBox())!.y);
-    await expect(page.getByText("We never say whether an account exists.")).toBeVisible();
+    // Sign-up is open here: a new email gets a code too.
+    await expect(page.getByText("No code? This email may not have an account here.")).toBeHidden();
     await page.getByRole("textbox", { name: "Email" }).fill("not an address");
     await send.click();
     await expect(page.getByText("Enter an email like you@acme.dev")).toBeVisible();
@@ -507,14 +508,14 @@ guideCase(
   peopleTest,
 );
 
-guideCase("perm-all", "Review all permissions", ["settings"], async ({ app, page }) => {
+guideCase("perm-all", "Review all access you gave", ["settings"], async ({ app, page }) => {
   const revoke = await app.grant("a1", "macbook");
   await app.settings("access");
-  await page.getByRole("button", { name: "Review all permissions" }).click();
-  const dialog = app.dialog("All permissions");
+  await page.getByRole("button", { name: "Review all access you gave" }).click();
+  const dialog = app.dialog("Access you gave");
   await expect(dialog.getByRole("heading", { name: /macbook/ })).toBeVisible();
   await dialog.getByRole("button", { name: /^Remove .* from Checkout redesign$/ }).click();
-  await expect(app.toast("Removed the permission for “Checkout redesign”")).toBeVisible();
+  await expect(app.toast("Removed access to “Checkout redesign”")).toBeVisible();
   await app.undo();
   await expect(dialog.getByRole("link", { name: "Checkout redesign" })).toBeVisible();
   await revoke();

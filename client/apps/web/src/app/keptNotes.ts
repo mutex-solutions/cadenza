@@ -1,4 +1,4 @@
-// Canvas text the server has not confirmed, kept in this browser so that closing the tab, a dead connection or a server
+// Note text the server has not confirmed, kept in this browser so that closing the tab, a dead connection or a server
 // that is away never loses it. One entry per open editor, on the shelf for words that were not sent (unsentStore.ts): it
 // goes with them when the person signs out or someone else signs in.
 import { useMemo, useSyncExternalStore } from "react";

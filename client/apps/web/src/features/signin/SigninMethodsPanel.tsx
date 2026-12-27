@@ -20,7 +20,7 @@ function passwordHint(s: SigninSettings): string {
       : "Off. The owner signs in with an email code or a passkey.";
   if (s.password) {
     if (s.owner_password_only) return "On. The owner's own password works alone until the owner adds a passkey.";
-    return s.passkey ? "On. It needs a passkey too." : "On, but it needs a passkey too, and passkeys are off: nobody can sign in with it.";
+    return s.passkey ? "On. It needs a passkey too." : "On, but it needs a passkey too, and passkeys are off: no one can sign in with it.";
   }
   return s.owner_password_only
     ? "Off for everyone, but the owner's own password still works alone until the owner adds a passkey."
@@ -53,7 +53,7 @@ export function SigninMethodsPanel({ onChanged }: { onChanged?: () => void }) {
         <div className="set-cells">
           <SwitchRow
             label="Passkeys"
-            hint="The safest way in. Recovery codes when you add the first one."
+            hint="The safest way to sign in. You get recovery codes when you add your first one."
             on={s.passkey}
             disabled={save.busy}
             onToggle={() => void save.run({ passkey: !s.passkey })}

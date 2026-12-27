@@ -14,7 +14,7 @@ import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { LiveText } from "../../ui/spoken";
 
-/** Settings → Access → Review all permissions: everything agents can read beyond the level, each with Remove. */
+/** Settings → Access → Review all access you gave: everything agents can read beyond the level, each with Remove. */
 export function PermissionsSheet(props: { visible: boolean; onClose: () => void; title?: string }) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -56,15 +56,15 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
   return (
     <Sheet
       visible={props.visible}
-      title={props.title ?? "All permissions"}
+      title={props.title ?? "Access you gave"}
       onClose={props.onClose}
       step={state.grants.map((g) => g.id).join()}
       testID="permissions-sheet"
     >
       <Text style={[styles.hint, { color: colors.text2 }]}>
         {props.title
-          ? "Narrowing the level keeps permissions you gave. Remove one to stop it."
-          : `Everything agents can read beyond the level (${levelTitle(state.level)}), because you allowed it.`}
+          ? "Lowering your access level doesn't remove access you gave. You can remove it here."
+          : `What agents can read beyond your access level (${levelTitle(state.level)}), because you allowed it.`}
       </Text>
       {removed ? (
         <View testID="permission-removed" style={[styles.removed, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
@@ -72,7 +72,9 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
           <LinkButton label="Undo" accessibilityLabel={`Undo removing ${removed.title}`} onPress={() => void undo()} />
         </View>
       ) : null}
-      {state.loaded && !groups.length ? <Text style={[styles.hint, { color: colors.muted }]}>Nothing beyond the level.</Text> : null}
+      {state.loaded && !groups.length ? (
+        <Text style={[styles.hint, { color: colors.muted }]}>Nothing beyond your access level.</Text>
+      ) : null}
       {groups.map((g) => (
         <View key={g.who}>
           <SectionLabel inSheet>{g.who}</SectionLabel>

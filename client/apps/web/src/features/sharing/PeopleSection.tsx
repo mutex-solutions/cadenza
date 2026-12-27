@@ -12,7 +12,7 @@ import { PersonDialog } from "./PersonDialog.tsx";
 const SENDERS: [value: string, label: string][] = [
   ["approve", "Anyone, after you accept"],
   ["contacts", "Only people you always accept"],
-  ["nobody", "Nobody"],
+  ["nobody", "No one"],
 ];
 
 export function PeopleSection() {
@@ -65,9 +65,9 @@ export function PeopleSection() {
         {!knowsNames(people) && (
           <li className="set-cell set-request">
             <label className="set-tx" htmlFor="people-handle">
-              Your handle<small>{S.people.handleHint(people.handle)}</small>
+              Your @name<small>{S.people.handleHint(people.handle)}</small>
               {invalid && <small role="alert">{validEmail(handle) ? `${S.people.handleIsEmail} ${S.people.share}` : NAME_RULE}</small>}
-              {saved && <small role="status">Handle saved</small>}
+              {saved && <small role="status">@name saved</small>}
             </label>
             <input
               id="people-handle"

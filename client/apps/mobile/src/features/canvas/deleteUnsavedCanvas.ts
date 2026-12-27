@@ -12,7 +12,7 @@ export async function deleteUnsavedCanvas(source: string, client: Client, draft:
   // Texts that were never saved are of one canvas each; the row shows the newest.
   const texts = draft ? all : all.slice(-1);
   const last = texts.at(-1);
-  if (!last || texts.some((k) => k.saving)) throw new Error("This canvas is being saved. Try again in a moment.");
+  if (!last || texts.some((k) => k.saving)) throw new Error("This note is being saved. Try again in a moment.");
   const keep = (key: string) => texts.forEach((k) => unsavedCanvases.keep(owner, key, { ...k.draft, error: undefined }));
   // Out first, so that nothing saves it while its draft goes.
   for (const { slot } of texts) unsavedCanvases.done(owner, slot);

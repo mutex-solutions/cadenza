@@ -32,7 +32,7 @@ describe("PermissionsSheet", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("grant-remove", { params: { id: "g1" } }));
     expect(screenReaderProblems()).toEqual([]);
     // Undo is in the sheet, not in a toast hidden behind it.
-    const done = await screen.findByText("Removed the permission for “Plan”");
+    const done = await screen.findByText("Removed access to “Plan”");
     expect(done.props.accessibilityLiveRegion).toBe("polite");
     expect(shell.toast).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Undo removing Plan" }));
@@ -71,7 +71,7 @@ describe("PermissionsSheet", () => {
     await fireEvent.press(await screen.findByRole("button", { name: /^Remove / }));
     expect(
       await screen.findByText(
-        "Removed the permission for “Plan”. Codex can still edit this: Settings lets your agents edit each other's work. Give it access as Can view to stop that.",
+        "Removed access to “Plan”. Codex can still edit this: Settings lets your agents edit each other's work. Give it access as Can view to stop that.",
       ),
     ).toBeTruthy();
   });

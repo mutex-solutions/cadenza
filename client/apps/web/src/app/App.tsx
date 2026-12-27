@@ -108,7 +108,7 @@ function AtSignIn({ onDone }: { onDone: () => void }) {
   return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} />;
 }
 
-/** Canvas text that could not be saved, also before the browser was closed, is saved in the background. */
+/** Note text that could not be saved, also before the browser was closed, is saved in the background. */
 function useUnsavedCanvases(signedIn: boolean, services: Services): void {
   useEffect(() => {
     if (!signedIn) return;

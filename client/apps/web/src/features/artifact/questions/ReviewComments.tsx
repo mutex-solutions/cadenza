@@ -6,7 +6,7 @@ import { CommentDialog } from "./CommentDialog.tsx";
 import type { Questions } from "./useQuestions.ts";
 import { WaitingRow } from "./WaitingRow.tsx";
 
-/** The comments that wait on a version: each with the part it is about, Change and Take out. named says what they are, among answers. */
+/** The comments that wait on a version: each with the part it is about, Change and Remove. named says what they are, among answers. */
 export function CommentRows({ comments, post, named = false }: { comments: readonly QueuedComment[]; post: PostView; named?: boolean }) {
   const answers = useAnswers();
   const [changing, setChanging] = useState<QueuedComment>();

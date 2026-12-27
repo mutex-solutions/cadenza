@@ -207,7 +207,7 @@ describe("a save that is refused", () => {
     const out = await h.save(note("a\nb mine\nc"));
     expect(out.text.body).toBe("a\nb mine\nc");
     expect(out.strip).toEqual({
-      text: "Codex on vm-03 changed lines you were writing. Yours stayed.",
+      text: "Codex on vm-03 changed lines you were writing. Yours were kept.",
       action: "Show version 2",
       version: 2,
     });

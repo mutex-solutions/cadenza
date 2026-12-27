@@ -443,7 +443,7 @@ describe("CanvasScreen", () => {
     });
     const shell = fakeShell();
     await renderInApp(<CanvasScreen artifactId="t1" />, { client, shell });
-    expect(screen.getByRole("header", { name: "Edit canvas" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Edit note" })).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("canvas-body").props.value).toBe("v2"));
     expect(screen.getByText("Published version 2. Changes are a private draft until you publish.")).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId("canvas-body"), "v3");
@@ -469,7 +469,7 @@ describe("CanvasScreen", () => {
   });
 
   describe("when Publish stops", () => {
-    const message = /saved as a new draft of this canvas/;
+    const message = /saved as a new draft of this note/;
 
     /** Typed into, and the draft was discarded somewhere else: the text goes to a new one, and Publish says so first. */
     async function moved() {
@@ -553,7 +553,7 @@ describe("CanvasScreen", () => {
       await act(async () => jest.advanceTimersByTime(29_000));
       expect(screen.getByTestId("canvas-body").props.editable).toBe(false);
       await act(async () => jest.advanceTimersByTime(1_000));
-      expect(await screen.findByText(/server didn't answer/)).toBeTruthy();
+      expect(await screen.findByText(/server didn't respond/)).toBeTruthy();
       expect(screen.getByTestId("canvas-body").props.editable).toBe(true);
     });
 
@@ -592,9 +592,9 @@ describe("CanvasScreen", () => {
     await renderInApp(<CanvasScreen artifactId="t1" draftId="d1" />, { client, shell });
     await screen.findByDisplayValue("v2");
     await fireEvent.press(screen.getByTestId("canvas-publish"));
-    expect(await screen.findByText(/saved as a new canvas, not published yet.*Readable by 5 agent sessions/)).toBeTruthy();
+    expect(await screen.findByText(/saved as a new note, not published yet.*Readable by 5 agent sessions/)).toBeTruthy();
     expect(client.call).not.toHaveBeenCalledWith("draft-publish", expect.anything());
-    expect(screen.getByRole("header", { name: "New canvas" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "New note" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("canvas-publish"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t2" }));
   });
@@ -654,7 +654,7 @@ describe("CanvasScreen", () => {
     await fireEvent.press(screen.getByTestId("confirm-action"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
     await screen.unmount();
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Draft not saved — open the canvas again to retry."));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Couldn't save the draft. Open the note and try again."));
     await renderInApp(<CanvasScreen draftId="d1" />, { client, shell });
     expect(await screen.findByDisplayValue("from the phone")).toBeTruthy();
     expect(screen.getByText("Keep both")).toBeTruthy();

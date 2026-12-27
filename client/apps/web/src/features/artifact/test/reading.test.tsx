@@ -568,7 +568,7 @@ describe("reviews", () => {
   it("asks what should change", async () => {
     const { f } = openArtifact(review(), { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
     const send = within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
@@ -638,7 +638,7 @@ describe("reviews", () => {
     await act(async () => {
       await services.sync.refreshThread("t1");
     });
-    expect((await screen.findByRole("region", { name: /^Your answer/ })).textContent).toContain("You asked for changes on Summary");
+    expect((await screen.findByRole("region", { name: /^Your answer/ })).textContent).toContain("You requested changes on Summary");
     // Once on the page: at its pin in the document, not in the card too.
     expect(screen.getAllByText(/Say Promo code/)).toHaveLength(1);
     expect(screen.getByLabelText("Pin 1")).toBeTruthy();
@@ -666,7 +666,7 @@ describe("reviews", () => {
     const { f, services, update } = openArtifact(answered, { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_2" } }) });
     const card = await screen.findByRole("region", { name: /^Your answer/ });
     fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
-    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Not yet" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
@@ -701,7 +701,7 @@ describe("reviews", () => {
     const next = { ...base, posts: [p1, { ...p1, id: "p_2", seq: 2, title: "Second", attachments: [] }] };
     const { f, services, update } = openArtifact(base);
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
     const box = within(dialog).getByRole("textbox");
     fireEvent.change(box, { target: { value: "Keep the old copy" } });
@@ -710,7 +710,7 @@ describe("reviews", () => {
       await services.sync.refreshThread("t1");
     });
     // Version 1 stays on screen while its dialog is open; the words stay in it.
-    expect(within(dialog).getByRole("status").textContent).toContain("A new version arrived");
+    expect(within(dialog).getByRole("status").textContent).toContain("A newer version arrived");
     expect((box as HTMLTextAreaElement).value).toBe("Keep the old copy");
     expect((within(dialog).getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(box, { key: "Escape" });
@@ -718,7 +718,7 @@ describe("reviews", () => {
     expect((within(kept).getByRole("textbox") as HTMLTextAreaElement).value).toBe("Keep the old copy");
     fireEvent.click(within(kept).getByRole("button", { name: "Discard" }));
     // Nothing is written on it any more: the page follows the latest version again.
-    expect(await screen.findByText(/A review waits on version 1/)).toBeTruthy();
+    expect(await screen.findByText(/A review is waiting on version 1/)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Claude Code wants your OK" })).toBeNull();
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
   });
@@ -730,9 +730,9 @@ describe("reviews", () => {
     const { f } = openArtifact(view, { "POST /api/v1/questions/q_r/dismiss": ok });
     fireEvent.click(await screen.findByRole("button", { name: "Show" }));
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    expect(within(card).getByRole("status").textContent).toContain("A new version arrived");
+    expect(within(card).getByRole("status").textContent).toContain("A newer version arrived");
     expect((within(card).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(card).getByRole("button", { name: "Ask for changes" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card).getByRole("button", { name: "Request changes" }) as HTMLButtonElement).disabled).toBe(true);
     key("a");
     expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
     fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
@@ -748,7 +748,7 @@ describe("reviews", () => {
       },
     });
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
     const dialog = screen.getByRole("dialog", { name: "What should change?" });
     fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Keep the old copy" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
@@ -771,7 +771,7 @@ describe("words not sent yet", () => {
     const withFile = { ...view, posts: [{ ...post, attachments: [{ index: 0, file }] }] };
     openArtifact(withFile, { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
     const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
-    const open = () => fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    const open = () => fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
     open();
     fireEvent.click(screen.getByRole("button", { name: "plan.pdf" }));
     fireEvent.change(box(), { target: { value: "Shorter" } });

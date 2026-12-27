@@ -18,7 +18,7 @@ const DONE: Record<Exclude<Decision, "allow" | "allow-edit">, string> = {
   "allow-session": "Allowed for this session",
   deny: "Not allowed",
   "deny-mute-session": "Not allowed, session muted",
-  "deny-mute-machine": "Not allowed, machine muted",
+  "deny-mute-machine": "Not allowed, CLI muted",
 };
 
 /** An agent asks to read or edit this artifact, with its own unverified reason. */

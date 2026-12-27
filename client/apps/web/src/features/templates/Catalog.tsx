@@ -65,7 +65,7 @@ export function Catalog({
               <div className="m">
                 {e.kind === "block" ? "Block" : "Template"} · {builtIn(e) ? "Built in" : "Yours"}
               </div>
-              {e.waiting_version && <span className="tag wait">Version {e.waiting_version} waits</span>}
+              {e.waiting_version && <span className="tag wait">Version {e.waiting_version} is ready</span>}
               {e.missing && <div>{e.missing === e.name ? words.addedAgain : `${e.missing} is missing`}</div>}
             </div>
           </>

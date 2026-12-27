@@ -83,7 +83,7 @@ describe("useIncoming", () => {
     expect(mockClear).toHaveBeenCalledTimes(1);
   });
 
-  it("opens links with no source yet (after Do it later)", async () => {
+  it("opens links with no source yet (after Not now)", async () => {
     mockLinking.url = "https://cadenza.mutex.solutions/p/team-retro";
     mockLinking.listener = undefined;
     const onLink = jest.fn();
@@ -118,7 +118,7 @@ describe("useIncoming", () => {
     const onShareProblem = jest.fn();
     const onFiles = jest.fn();
     await render(<Probe ready onLink={jest.fn()} onFiles={onFiles} onShareProblem={onShareProblem} />);
-    await waitFor(() => expect(onShareProblem).toHaveBeenCalledWith("Cadenza takes files and links. Nothing here to add."));
+    await waitFor(() => expect(onShareProblem).toHaveBeenCalledWith("Nothing to add here. Cadenza can add files and links."));
     expect(onFiles).not.toHaveBeenCalled();
   });
 });

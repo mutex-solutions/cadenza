@@ -175,7 +175,7 @@ guideCase(
     // Only the CLIs paired there can be picked, never Home's vm0 or macbook.
     await app.choose(dialog.getByRole("radio", { name: /^Agents on one CLI/ }));
     await expect(dialog.getByRole("combobox", { name: "Machine" }).getByRole("option")).toHaveText(["build-1"]);
-    await app.choose(dialog.getByRole("radio", { name: /^Follow the level/ }));
+    await app.choose(dialog.getByRole("radio", { name: /^Follow my access level/ }));
   },
   sourcesTest,
 );

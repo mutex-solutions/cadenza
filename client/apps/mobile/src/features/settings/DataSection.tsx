@@ -102,7 +102,7 @@ export function DataSection(props: { title: string; webUrl: string; role?: strin
       <CellGroup style={{ marginTop: 10 }}>
         <Cell
           title="Open export in browser"
-          sub="Export this source there: artifacts, files, versions, permissions and settings in one file. Notes on this phone only aren't included."
+          sub="Export this source there: artifacts, files, versions, access you gave and settings in one file. Notes on this phone only aren't included."
           chevron
           onPress={exportAll}
         />

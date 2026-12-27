@@ -586,7 +586,7 @@ describe("the queue", () => {
   it("says quietly that there is no connection and the answers are kept", async () => {
     await openArtifact(three(), { version: () => Promise.reject(new Error("offline")) });
     await queueFirst();
-    expect(bar().getByText("No connection. Your answers are kept here.")).toBeTruthy();
+    expect(bar().getByText("No connection. Your answers are saved on this device.")).toBeTruthy();
     expect(bar().queryByRole("alert")).toBeNull();
     expect(screen.getByTestId("question-send-all").props.accessibilityState.disabled).toBe(true);
   });
@@ -601,7 +601,7 @@ describe("the queue", () => {
     });
     await queueFirst();
     await press("question-send-all");
-    expect(bar().getByText("No connection. Your answers are kept here.")).toBeTruthy();
+    expect(bar().getByText("No connection. Your answers are saved on this device.")).toBeTruthy();
     expect(bar().queryByRole("alert")).toBeNull();
     expect(bar().getByText("1 waiting")).toBeTruthy();
     fail = false;
@@ -623,7 +623,7 @@ describe("the queue", () => {
     await press("question-waiting");
     await fireEvent.press(screen.getByRole("tab", { name: "Open" }));
     expect(screen.getAllByTestId("question-row")).toHaveLength(3);
-    await fireEvent.press(button("Take out: a?"));
+    await fireEvent.press(button("Remove: a?"));
     expect(screen.queryByTestId("list-send-all")).toBeNull();
     expect(screen.getAllByTestId("question-row")).toHaveLength(3);
   });
@@ -635,10 +635,10 @@ describe("the queue", () => {
     await fireEvent.press(button("Use recommended for the rest (1)"));
     await withClock(async (later) => {
       later(1000);
-      await tap(button("Take out: a?"));
+      await tap(button("Remove: a?"));
       later(200);
-      await tap(button("Take out: b?"));
-      expect(button("Take out: b?")).toBeTruthy();
+      await tap(button("Remove: b?"));
+      expect(button("Remove: b?")).toBeTruthy();
     });
   });
 
@@ -728,7 +728,7 @@ describe("a review", () => {
     const list = Array.from({ length: 101 }, (_, i) => ({ id: `c${i}`, text: `Comment ${i}` }));
     unsent.keep("src1", "p1.comments", { list: JSON.stringify(list) });
     const s = await openArtifact(review(), { "send-answers": () => ({ replies: [], open: 0 }) });
-    const line = "Too much for one send. Take out 1 comment first";
+    const line = "Too much to send at once. Remove 1 comment first";
     expect(screen.getByTestId("review-sends")).toHaveTextContent(line);
     await press("approve");
     expect([...s.sent("send-answers"), ...s.sent("answer")]).toEqual([]);
@@ -737,7 +737,7 @@ describe("a review", () => {
   });
 
   it.each([
-    ["can't be asked", () => Promise.reject(new Error("offline")), "No connection. Your answers are kept here."],
+    ["can't be asked", () => Promise.reject(new Error("offline")), "No connection. Your answers are saved on this device."],
     ["takes one thing at a time", () => ({ server: "0.3.3", features: [] }), /one by one/],
   ])("holds a decision back while comments wait and the server %s", async (_, version, says) => {
     unsent.keep("src1", "p1.comments", { list: JSON.stringify([{ id: "c1", text: "Shorter" }]) });
@@ -757,14 +757,14 @@ describe("a review", () => {
     await fireEvent.changeText(screen.getByTestId("change-comment-text"), "Much shorter");
     await press("change-comment-keep");
     expect(JSON.parse(unsent.read("src1", "p1.comments").list ?? "[]")).toEqual([{ id: expect.any(String), text: "Much shorter", spot }]);
-    await fireEvent.press(button("Take out: Much shorter"));
+    await fireEvent.press(button("Remove: Much shorter"));
     expect(screen.queryByTestId("review-sends")).toBeNull();
   });
 });
 
 it("points to the questions that wait on another version, one line for each version", async () => {
   await openArtifact(asking([ask("a"), ask("b")], { posts: [p1, { ...p1, id: "p2", seq: 2, title: "Second" }] }));
-  await fireEvent.press(screen.getByText("2 questions still wait on version 1 · Show"));
+  await fireEvent.press(screen.getByText("2 questions are still waiting on version 1 · Show"));
   expect(screen.getByRole("tab", { name: /Version 1/ }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByText("a?")).toBeTruthy();
 });

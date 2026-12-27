@@ -73,8 +73,8 @@ export function HostRow({
             onToggle={() => void set.run({ publishes: !host.publishes })}
           />
           <SwitchRow
-            label="Agents may publish here"
-            switchLabel={`Agents may publish to ${name}`}
+            label="Agents can publish here"
+            switchLabel={`Agents can publish to ${name}`}
             hint={anything ? agentPublishWords.switchHint : agentPublishWords.switchHintOwn}
             on={host.agents_may_publish}
             disabled={set.busy}

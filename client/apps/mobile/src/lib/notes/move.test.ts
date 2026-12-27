@@ -118,7 +118,7 @@ describe("moving a note from this phone to a source", () => {
     p.a.during = async () => void (p.a.there.get("id1")!.kept = true);
     p.a.fail = true;
     await expect(p.move("a", false)).rejects.toThrow("lost");
-    await expect(p.move("b", true)).rejects.toThrow("already put this note on A");
+    await expect(p.move("b", true)).rejects.toThrow("already moved this note to A");
     expect(p.b.there.size).toBe(0);
     expect(await p.from.list()).toHaveLength(1);
   });

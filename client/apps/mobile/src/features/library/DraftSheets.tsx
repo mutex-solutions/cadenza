@@ -46,14 +46,14 @@ function question({ of, place, title }: Held, source: string): { title: string; 
   }
   if (of.closed)
     return {
-      title: "Delete my words?",
-      message: "Only your unsent words on this phone will be deleted. The original note stays as it is.",
+      title: "Delete my text?",
+      message: "Only your unsent text on this phone will be deleted. The original note stays as it is.",
     };
   return {
     title: "Delete this note?",
     message:
       place === PHONE
-        ? "It is only on this phone. Its earlier texts go too."
+        ? "It is only on this phone. Its history is deleted too."
         : `Its text waits on this phone and will not be sent. What ${source} may already have of it goes too.`,
   };
 }
@@ -161,7 +161,7 @@ export function DraftSheets(props: { held: Held | null; onShow: (held: Held | nu
         items={
           held
             ? [
-                { icon: "pen", testID: "row-open", label: "Open", hint: "Go on writing", run: held.open },
+                { icon: "pen", testID: "row-open", label: "Open", hint: "Keep writing", run: held.open },
                 of?.kind !== "unsaved" && !note?.closed && { icon: "canvas", testID: "row-rename", label: "Rename", run: to("rename") },
                 note && place === PHONE && { icon: "upload", testID: "row-move", label: "Move to a source", run: to("move") },
                 { icon: "bin", danger: true, testID: "row-delete", label: "Delete", run: to("delete") },

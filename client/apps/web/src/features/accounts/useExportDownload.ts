@@ -43,7 +43,7 @@ export function useExportDownload() {
       } finally {
         asking = false;
       }
-      if (!over && unknown >= MAX_UNKNOWN) stop("This page can't tell how the export went. Download it again.");
+      if (!over && unknown >= MAX_UNKNOWN) stop("Couldn't confirm that the export finished. Download it again.");
     };
     const timer = setInterval(() => void ask(), EXPORT_POLL_MS);
     return () => {
@@ -58,7 +58,7 @@ export function useExportDownload() {
       if (e.detail > 1) return e.preventDefault();
       const next = newId();
       e.currentTarget.href = href(next); // the browser follows it right after this
-      setNote("Exporting. Keep this page open to see what the server put in.");
+      setNote("Exporting… Keep this page open to see what's in it.");
       setRunning(true);
       setId(next);
     },

@@ -1,7 +1,7 @@
 export const accountEmail = {
   title: "Email",
   none: "No email yet",
-  use: "Sign-in codes and shares go here.",
+  use: "Sign-in codes and sharing emails are sent here.",
   change: "Change email",
   add: "Add an email",
   field: "New email",
@@ -14,6 +14,6 @@ export const accountEmail = {
   sent: (pending: string) => `Verification email sent to ${pending}. Open the link in it to finish.`,
   resent: (pending: string) => `Verification email sent to ${pending}`,
   cancelled: (email: string) => `Change cancelled. Your email stays ${email}.`,
-  stale: "Changing your email needs a sign-in from the last 10 minutes.",
+  stale: "To change your email, sign in again first.",
   signInAgain: "Sign in again",
 } as const;

@@ -38,7 +38,7 @@ describe("OfferedPeople", () => {
     await s.type("");
     expect(screen.getByRole("button", { name: "Mai Tran, @mai.tran" })).toBeTruthy();
     expect(screen.getByText("@mai.pham · was @maip until 2 March")).toBeTruthy();
-    expect(screen.getByText(/^For anybody else, type the whole @name/)).toBeTruthy();
+    expect(screen.getByText(/^For anyone else, type their full @name/)).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: /^Mai Pham/ }));
     expect(s.onPick).toHaveBeenCalledWith("@mai.pham");
@@ -56,7 +56,7 @@ describe("OfferedPeople", () => {
 
   it("has its note under the list, not as one more row of it", async () => {
     await (await show(() => ({ people: [MAI] }), { known: true })).type("m");
-    expect(screen.getByText(/^For anybody else/).parent).toBe(screen.getByTestId("offered-people"));
+    expect(screen.getByText(/^For anyone else/).parent).toBe(screen.getByTestId("offered-people"));
     expect(screen.getByRole("button", { name: /^Mai Tran/ }).parent).not.toBe(screen.getByTestId("offered-people"));
   });
 
@@ -98,7 +98,7 @@ describe("OfferedPeople", () => {
     const s = await show(() => ({ people: [MAI] }), { server: "Work" });
     await s.type("ma");
     expect(screen.getByText("@mai.tran on Work")).toBeTruthy();
-    expect(screen.queryByText(/^For anybody else/)).toBeNull();
+    expect(screen.queryByText(/^For anyone else/)).toBeNull();
   });
 
   it("shows no more than fit above the keyboard", async () => {

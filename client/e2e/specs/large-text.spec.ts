@@ -112,12 +112,12 @@ peopleTest(
       .getByRole("list", { name: "Users" })
       .getByRole("button", { name: new RegExp(`^${long}`) })
       .click();
-    const take = page.getByRole("button", { name: `Take @${long} away` });
+    const take = page.getByRole("button", { name: `Remove the name @${long}` });
     await expect(take).toBeVisible();
     await doubleText(page);
     expect.soft(await cut(page)).toEqual([]);
     await take.click();
-    await expect(app.dialog(/^Take @/).getByRole("button", { name: "Take it away" })).toBeVisible();
+    await expect(app.dialog(/^Remove the name @/).getByRole("button", { name: "Remove @name" })).toBeVisible();
     expect.soft(await cut(page)).toEqual([]);
     await page.keyboard.press("Escape");
 
@@ -128,7 +128,7 @@ peopleTest(
       r.fulfill({ json: { entries: [{ id: "1", at: Date.now(), kind: "handle_removed", detail: `@${long}` }] } }),
     );
     await page.goto("/admin/log");
-    const said = page.getByText("Took a @name away");
+    const said = page.getByText("Removed a @name");
     await expect(said).toBeVisible();
     await fits(page);
     // Read whole, not ended by an ellipsis.

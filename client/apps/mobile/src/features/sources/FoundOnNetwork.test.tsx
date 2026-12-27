@@ -36,7 +36,7 @@ describe("FoundOnNetwork", () => {
     const retry = jest.fn();
     await render(<FoundOnNetwork servers={[]} scanning onChoose={() => undefined} onRetry={retry} />);
     expect(screen.getByText("Looking for servers on your network…")).toBeTruthy();
-    expect(screen.getByText(/Use the same Wi-Fi \(same subnet\) as the server/)).toBeTruthy();
+    expect(screen.getByText(/Use the same Wi-Fi as the server/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("discovery-retry"));
     expect(retry).toHaveBeenCalled();
   });

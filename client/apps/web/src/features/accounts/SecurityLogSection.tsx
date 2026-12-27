@@ -9,21 +9,21 @@ import { useServices } from "../../app/services.tsx";
 /** "role" → "Changed a role": what each admin action reads as. */
 const ACTIONS: Record<string, string> = {
   role: "Changed a role",
-  suspend: "Disabled an account",
-  unsuspend: "Enabled an account",
+  suspend: "Suspended an account",
+  unsuspend: "Unsuspended an account",
   delete: "Deleted an account",
   "delete-self": "Deleted their own account",
-  quota: "Changed a quota",
-  "invite-link": "Made an invite link",
+  quota: "Changed limits",
+  "invite-link": "Created an invite link",
   "invite-link-end": "Ended an invite link",
   invite: "Invited someone",
   "invite-revoke": "Revoked an invite",
-  "handle-remove": "Took a @name away",
+  "handle-remove": "Removed a @name",
   mode: "Changed the server mode",
-  "update-check": "Switched the daily update check",
+  "update-check": "Changed the daily update check",
   "report-open": "Opened a report",
   "report-dismissed": "Dismissed a report",
-  "report-removed": "Removed a reported page",
+  "report-removed": "Took down a reported page",
   "report-suspended": "Suspended a reported account",
 };
 

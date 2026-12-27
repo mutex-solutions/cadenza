@@ -53,7 +53,7 @@ describe("PeopleSection", () => {
   it("changes who can send to you and unblocks", async () => {
     const s = await show();
     expect(await screen.findByText("To send an artifact to someone, open it and choose Share → Send a copy.")).toBeTruthy();
-    await fireEvent.press(await screen.findByRole("radio", { name: /^Nobody/ }));
+    await fireEvent.press(await screen.findByRole("radio", { name: /^No one/ }));
     expect(s.call).toHaveBeenCalledWith("people-set", { body: { who_can_send: "nobody" } });
     await fireEvent.press(screen.getByRole("button", { name: "Unblock Alex Le" }));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("person-unblock", { params: { id: "p2" } }));
@@ -98,14 +98,14 @@ describe("PeopleSection", () => {
     await fireEvent.changeText(screen.getByLabelText("New @name"), "long");
     await fireEvent.press(screen.getByRole("button", { name: "Change name" }));
     expect(await screen.findByText("@long on cz.local")).toBeTruthy();
-    expect(s.shell.toast).toHaveBeenCalledWith("You are @long now");
+    expect(s.shell.toast).toHaveBeenCalledWith("You're @long now");
   });
 
   it("takes an old @name back", async () => {
     const old_handles = [{ handle: "long.dinh", until: Date.now() + 86_400_000 }];
     const s = await show({ ...PEOPLE, people_field: "known", old_handles });
     await fireEvent.press(await screen.findByRole("button", { name: "Take it back: @long.dinh" }));
-    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("You are @long.dinh again"));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("You're @long.dinh again"));
     expect(s.call).toHaveBeenCalledWith("people-set", { body: { handle: "long.dinh" } });
   });
 });

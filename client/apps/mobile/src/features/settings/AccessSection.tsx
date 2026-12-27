@@ -92,7 +92,7 @@ export function AccessSection(props: { title: string }) {
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
-      <Button title="Review all permissions" onPress={() => setReviewing("all")} testID="review-permissions" />
+      <Button title="Review all access you gave" onPress={() => setReviewing("all")} testID="review-permissions" />
       <View style={{ height: 10 }} />
       <CellGroup testID="access-levels">
         {ACCESS_LEVELS.map((l) => (

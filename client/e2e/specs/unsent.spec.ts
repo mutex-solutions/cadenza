@@ -43,7 +43,7 @@ const signOut = async (page: Page) => {
   await page.goto(`${a.server.url}/settings/server`);
   await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
   const question = page.getByRole("dialog", { name: "Sign out?" });
-  await expect(question).toContainText("Not sent yet: 1 answer and text in 1 canvas.");
+  await expect(question).toContainText("Not sent yet: 1 answer and text in 1 note.");
   await question.getByRole("button", { name: "Delete and sign out" }).click();
 };
 
@@ -126,14 +126,14 @@ test("what should change is there after closing, and goes to the agent once", as
   ]);
   const b = await browser(PHONE);
   let page = await b.tab(`/a/${out.thread}`);
-  await page.getByRole("button", { name: "Ask for changes" }).click();
+  await page.getByRole("button", { name: "Request changes" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill(VN);
   await b.close();
   page = await b.tab(`/a/${out.thread}`);
-  await page.getByRole("button", { name: "Ask for changes" }).click();
+  await page.getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByRole("dialog").getByRole("textbox")).toHaveValue(VN);
   await sendComment(page).click();
-  await expect(page.getByText(/You asked for changes/)).toBeVisible();
+  await expect(page.getByText(/You requested changes/)).toBeVisible();
   const got = await a.waits(a.codex, out.question);
   expect(got.code).toBe(0);
   expect(got.stdout).toContain("request_changes");
@@ -198,7 +198,7 @@ test("words in one tab stay to copy when another tab answers the same question",
   await expect(one.getByRole("region", { name: /^Not sent/ }).getByRole("textbox")).toHaveValue(VN.trim());
 });
 
-test("a very long title the server refuses is not lost: New canvas opens it again", async () => {
+test("a very long title the server refuses is not lost: New note opens it again", async () => {
   const b = await browser(PHONE);
   let page = await b.tab("/new");
   await replaceCanvas(page, `${VN.repeat(3)}\nshort text`);

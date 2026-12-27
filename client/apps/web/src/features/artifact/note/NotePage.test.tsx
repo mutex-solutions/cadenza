@@ -149,7 +149,7 @@ describe("a new note", () => {
     expect(screen.queryByRole("button", { name: /publish/i })).toBeNull();
     expect(document.body.textContent).not.toMatch(/draft|publish|autosave/i);
     expect(screen.getByText("Only you")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Untitled canvas");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Untitled note");
     await type(editor, "Plan\nfirst words");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Plan");
     expect(screen.getByText("Saving…")).toBeTruthy();
@@ -324,10 +324,10 @@ describe("a note with versions", () => {
     await type(editor, "T\ntwo by me");
     await pause();
     expect(editor.box.value).toBe("T\ntwo by me");
-    expect(screen.getByText(/Codex on vm-03 changed lines you were writing\. Yours stayed\./)).toBeTruthy();
+    expect(screen.getByText(/Codex on vm-03 changed lines you were writing\. Yours were kept\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Show version 3" }));
     expect(await screen.findByText("two by codex")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Put this version back" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restore this version" })).toBeTruthy();
     // The version is open: the strip that offers it waits until writing goes on.
     expect(screen.queryByText(/changed lines you were writing/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "‹ Back to writing" }));
@@ -342,12 +342,12 @@ describe("a note with versions", () => {
     expect(await screen.findByRole("button", { name: /^v2 · Codex on vm-03 (just now|\d)/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^v1 · you (just now|\d)/ }));
     expect(await screen.findByText("one")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
     await waitFor(() => expect(world.put.length).toBe(1));
     // What I typed was saved and kept as version 3 first, and the put-back names it as the newest it has seen.
     expect(server.versions("t_1")).toEqual(["one", "two", "two and mine"]);
     expect(world.put[0]).toEqual({ version: 1, base_version: 3 });
-    expect(await screen.findByText("Version 1 is back as version 4")).toBeTruthy();
+    expect(await screen.findByText("Restored version 1 as version 4")).toBeTruthy();
   });
 
   it("asks the server to keep a version when I go back, and when the tab is hidden", async () => {
@@ -365,19 +365,19 @@ describe("a note with versions", () => {
 });
 
 describe("the server away", () => {
-  it("says Not saved — retry, keeps the text in the browser, and has it when the page opens again", async () => {
+  it("says Not saved. Try again, keeps the text in the browser, and has it when the page opens again", async () => {
     server.note("t_1", "one");
     const { editor, view } = await open({ id: "t_1" });
     server.state.down = true;
     await type(editor, "T\none\nwritten offline");
     await pause();
-    const retry = screen.getByRole("button", { name: "Not saved — retry" });
+    const retry = screen.getByRole("button", { name: "Not saved. Try again" });
     expect(hasUnsentNotes()).toBe(true);
     view.unmount();
     const again = await open({ id: "t_1" });
     expect(again.editor.box.value).toBe("T\none\nwritten offline");
     server.state.down = false;
-    fireEvent.click(await screen.findByRole("button", { name: "Not saved — retry" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Not saved. Try again" }));
     await waitFor(() => expect(server.text("t_1")).toBe("one\nwritten offline"));
     expect(await screen.findByText("Saved")).toBeTruthy();
     expect(hasUnsentNotes()).toBe(false);
@@ -408,7 +408,7 @@ describe("the server away", () => {
     server.state.down = true;
     const { services } = makeServices({}, { fetch: server.fetch });
     renderWith(<NotePage id="t_1" />, services);
-    expect(await screen.findByText(/Couldn't open this canvas\./)).toBeTruthy();
+    expect(await screen.findByText(/Couldn't open this note\./)).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
     server.state.down = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -422,12 +422,12 @@ it("opens by itself once the server is back, with nothing to press", async () =>
   const { services } = makeServices({}, { fetch: server.fetch });
   const before = made.length;
   renderWith(<NotePage id="t_1" />, services);
-  expect(await screen.findByText(/Couldn't open this canvas\./)).toBeTruthy();
+  expect(await screen.findByText(/Couldn't open this note\./)).toBeTruthy();
   server.state.down = false;
   await act(() => vi.advanceTimersByTimeAsync(5_000));
   await waitFor(() => expect(made.length).toBe(before + 1));
   expect((made.at(-1) as FakeEditor).box.value).toBe("T\none");
-  await waitFor(() => expect(screen.queryByText(/Couldn't open this canvas\./)).toBeNull());
+  await waitFor(() => expect(screen.queryByText(/Couldn't open this note\./)).toBeNull());
 });
 
 describe("a draft from before notes saved themselves", () => {
@@ -621,7 +621,7 @@ describe("the page over time", () => {
     const { editor } = await open();
     await type(editor, `${"đ".repeat(201)}\nbody`);
     await pause();
-    expect(screen.getByText("Not saved — retry")).toBeTruthy();
+    expect(screen.getByText("Not saved. Try again")).toBeTruthy();
     expect(screen.getByText(/title is longer than 200/)).toBeTruthy();
   });
 
@@ -674,7 +674,7 @@ describe("the page over time", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^v1 · you / }));
     await screen.findByText("one");
     server.agentPost("t_1", "unseen");
-    fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
     await pause();
     expect(world.put).toEqual([]);
     expect(await screen.findByText(putBackWords.newer)).toBeTruthy();
@@ -693,7 +693,7 @@ describe("the page over time", () => {
     await screen.findByText("one");
     server.personPost("t_1", "two ![](a.png)", { id: "o_2", handle: "mai", name: "Mai", server: "" });
     versions[2]!.files = [picture("new")];
-    fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
     expect(await screen.findByText(putBackWords.newer)).toBeTruthy();
     expect(world.put).toEqual([]);
   });
@@ -705,7 +705,7 @@ describe("the page over time", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^v1 · you / }));
     await screen.findByText("one");
     await type(editor, "T\ntwo and more");
-    fireEvent.click(screen.getByRole("button", { name: "Put this version back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Restore this version" }));
     await waitFor(() => expect(world.put).toEqual([{ version: 1, base_version: 3 }]));
   });
 
@@ -716,7 +716,7 @@ describe("the page over time", () => {
     await type(editor, "T\ntwo by me");
     await pause();
     fireEvent.click(screen.getByRole("button", { name: "Show version 3" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Put this version back" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
     await waitFor(() => expect(world.put.length).toBe(1));
     await waitFor(() => expect(screen.queryByText(/changed lines you were writing/)).toBeNull());
   });

@@ -121,10 +121,10 @@ describe("the @name screen after signing up", () => {
     await screenShown();
     press("Continue");
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Couldn't save. You can go on. @mai.tran stays kept for you, and you can change it in Settings → People.",
+      "Couldn't save. You can continue. @mai.tran stays reserved for you, and you can change it in Settings → People.",
     );
     expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-    press("Go on");
+    press("Continue");
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
   });
 
@@ -135,10 +135,8 @@ describe("the @name screen after signing up", () => {
     await screenShown();
     away = true;
     press("Continue");
-    expect((await screen.findByRole("alert")).textContent?.trim()).toMatch(
-      /^The server didn't answer, so your @name may be saved or not\./,
-    );
-    press("Go on");
+    expect((await screen.findByRole("alert")).textContent?.trim()).toMatch(/^The server didn't respond, so your @name may not be saved\./);
+    press("Continue");
     expect(await screen.findByText(LIBRARY)).toBeTruthy();
   });
 

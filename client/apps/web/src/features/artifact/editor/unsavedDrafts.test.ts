@@ -1,4 +1,4 @@
-// Canvas text kept by this browser, as the page that typed it is closed and another opens, next to other tabs.
+// Note text kept by this browser, as the page that typed it is closed and another opens, next to other tabs.
 import { createClient } from "@cadenza/app-transport";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 

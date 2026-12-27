@@ -85,7 +85,7 @@ describe("somebody else's artifact", () => {
         },
       },
     });
-    expect(screen.getByText("Could not check agent requests.")).toBeTruthy();
+    expect(screen.getByText("Couldn't check agent requests.")).toBeTruthy();
     down = false;
     await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("button", { name: "Allow on m1" })).toBeTruthy();

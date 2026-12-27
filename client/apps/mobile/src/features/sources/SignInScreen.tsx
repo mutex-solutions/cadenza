@@ -61,7 +61,7 @@ export function SignInScreen(props: {
   /** The names of the signed-in Local sources that can publish their public links on a Public source. */
   publishers?: string[];
   onCancel?: () => void;
-  /** Do it later, on the Welcome. */
+  /** Not now, on the Welcome. */
   onLater?: () => void;
   /** A source whose server has Cadenza Hosted turned off: the Welcome doesn't offer it. */
   hostedOffBy?: string;

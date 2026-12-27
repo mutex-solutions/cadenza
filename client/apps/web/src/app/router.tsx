@@ -25,7 +25,7 @@ let arrived = 0;
 const shownPath = () => (renamed?.to === location.pathname ? renamed.shown : location.pathname);
 const notify = () => {
   if (renamed && renamed.to !== location.pathname) {
-    // At the address the screen had before, e.g. New canvas once more: a new visit, not that screen.
+    // At the address the screen had before, e.g. New note once more: a new visit, not that screen.
     if (renamed.shown === location.pathname) visits++;
     renamed = undefined;
   }

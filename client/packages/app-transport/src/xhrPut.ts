@@ -18,7 +18,7 @@ export function xhrPut(
     };
     x.upload.onprogress = (e) => how.onBytes(e.loaded);
     x.onload = end(() => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status }));
-    x.onerror = x.onabort = end(() => reject(new Error("The file didn't go up.")));
+    x.onerror = x.onabort = end(() => reject(new Error("The file didn't upload.")));
     x.open(to.method || "PUT", to.url);
     for (const [name, value] of Object.entries(to.headers ?? {})) x.setRequestHeader(name, value);
     if (how.signal.aborted) return void end(() => reject(new Error("Stopped.")))();

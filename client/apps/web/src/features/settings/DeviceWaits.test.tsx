@@ -19,7 +19,7 @@ function open(mode: string, first: object[] = []) {
 describe("a device that waits for approval", () => {
   it("is named over the library, with the way to approve it", async () => {
     open("local", [phone]);
-    expect((await screen.findByRole("status")).textContent).toContain("Pixel 9 waits for your approval.");
+    expect((await screen.findByRole("status")).textContent).toContain("Pixel 9 is waiting for your approval.");
     expect(screen.getByRole("link").getAttribute("href")).toBe("/settings/clients");
   });
 
@@ -29,7 +29,7 @@ describe("a device that waits for approval", () => {
     expect(screen.queryByRole("status")).toBeNull();
     t.now([phone, { ...phone, id: "d2" }]);
     act(() => void window.dispatchEvent(new Event("focus")));
-    expect((await screen.findByRole("status")).textContent).toContain("2 devices wait for your approval.");
+    expect((await screen.findByRole("status")).textContent).toContain("2 devices are waiting for your approval.");
     expect(screen.getByRole("link").textContent).toBe("Open Settings → Clients");
     t.now([]);
     act(() => void window.dispatchEvent(new Event("focus")));
@@ -50,10 +50,10 @@ describe("a device that waits for approval", () => {
       if (asked < 3) act(() => void window.dispatchEvent(new Event("focus")));
     }
     await act(async () => answers[2]!.found({ requests: [phone] }));
-    expect(screen.getByRole("status").textContent).toContain("Pixel 9 waits");
+    expect(screen.getByRole("status").textContent).toContain("Pixel 9 is waiting");
     await act(async () => answers[0]!.found({ requests: [] }));
     await act(async () => answers[1]!.failed(new Error("offline")));
-    expect(screen.getByRole("status").textContent).toContain("Pixel 9 waits");
+    expect(screen.getByRole("status").textContent).toContain("Pixel 9 is waiting");
   });
 
   it("is asked for when you come back, after the server did not answer at first", async () => {
@@ -67,7 +67,7 @@ describe("a device that waits for approval", () => {
     await act(async () => undefined);
     up = true;
     act(() => void window.dispatchEvent(new Event("focus")));
-    expect(await screen.findByText("Pixel 9 waits for your approval.")).toBeTruthy();
+    expect(await screen.findByText("Pixel 9 is waiting for your approval.")).toBeTruthy();
   });
 
   it("is not asked for on a Public server", async () => {
@@ -84,6 +84,6 @@ describe("a device that waits for approval", () => {
       "GET /api/v1/trusted-devices/requests": () => ({ body: { requests: [phone] } }),
     });
     renderWith(<LibraryPage />, services);
-    expect(await screen.findByText("Pixel 9 waits for your approval.")).toBeTruthy();
+    expect(await screen.findByText("Pixel 9 is waiting for your approval.")).toBeTruthy();
   });
 });

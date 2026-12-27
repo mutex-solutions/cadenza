@@ -171,7 +171,7 @@ func unseen(ctx context.Context, r Repo, t *Thread, d *Draft, base int) error {
 		if base == t.Version() {
 			return nil
 		}
-		return kernel.Conflict("the canvas is at version %d now; your text was made from version %d", t.Version(), base).
+		return kernel.Conflict("the note is at version %d now; your text was made from version %d", t.Version(), base).
 			WithFix("look at the latest version, then publish with base_version %d to add yours", t.Version()).
 			WithArtifact(t.ID)
 	}

@@ -73,7 +73,7 @@ export function GrantList({
             <span className="cz-muted">{maker.what}</span>
           </li>
         )}
-        {access.grants.length === 0 && !maker && bySetting.length === 0 && <li className="cz-muted">Nobody yet</li>}
+        {access.grants.length === 0 && !maker && bySetting.length === 0 && <li className="cz-muted">No one yet</li>}
         {access.grants.map((g) => (
           <li key={g.id}>
             <span>{grantLabel(g, names)}</span>

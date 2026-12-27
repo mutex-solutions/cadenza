@@ -37,13 +37,13 @@ export function roundTabs(
   return versionTabs(posts, questions, artifactTitle, kind).map((t) => ({ value: t.id, label: t.label }));
 }
 
-/** The line under the title: "Canvas · 4m ago", and on an older version "Canvas · version 1 of 3 · 2h ago". */
+/** The line under the title: "Note · 4m ago", and on an older version "Note · version 1 of 3 · 2h ago". */
 export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: string | undefined, ago: string, row?: RowItem): string {
   const when = ago === "now" ? "just now" : `${ago} ago`;
   // Decisions are not versions of the work: count only the work.
   const n = Math.max(1, versionOnScreen(posts));
   const at = Math.max(1, versionOnScreen(posts, shownId ?? posts[0]?.id));
-  const what = t.kind === "canvas" ? "Canvas" : t.kind === "upload" ? "File" : row?.template ? rowWhat({ ...row, posts: 1 }) : "";
+  const what = t.kind === "canvas" ? "Note" : t.kind === "upload" ? "File" : row?.template ? rowWhat({ ...row, posts: 1 }) : "";
   return [what, olderPlace(at, n), when].filter(Boolean).join(" · ");
 }
 

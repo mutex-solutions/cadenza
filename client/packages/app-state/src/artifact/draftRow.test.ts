@@ -35,8 +35,8 @@ describe.each([true, false])("a draft's row (saves by itself: %s)", (live) => {
   it("stays as it is when somebody wrote in it since it was listed", async () => {
     const { s, client, save, row } = await server(live);
     await save({ id: "d1", title: "Plan", body: "newer", revision: 1 });
-    await expect(deleteDraft(client, row, random)).rejects.toThrow("written in just now");
-    await expect(renameDraft(client, row, "Better")).rejects.toThrow("written in just now");
+    await expect(deleteDraft(client, row, random)).rejects.toThrow("just edited");
+    await expect(renameDraft(client, row, "Better")).rejects.toThrow("just edited");
     expect(s.drafts.get("d1")).toMatchObject({ title: "Plan", body: "newer" });
   });
 });
@@ -48,14 +48,14 @@ it("stays when somebody writes between the look and the Delete", async () => {
     return undefined;
   });
   look = () => void (s.drafts.get("d1")!.revision += 1);
-  await expect(deleteDraft(client, row, random)).rejects.toThrow("written in just now");
+  await expect(deleteDraft(client, row, random)).rejects.toThrow("just edited");
   expect(s.drafts.size).toBe(1);
 });
 
 it("sends one with versions by now to its own row", async () => {
   const { s, client, row } = await server(true);
   s.drafts.get("d1")!.artifact_id = "t_1";
-  await expect(deleteDraft(client, row, random)).rejects.toThrow("in your library by now");
+  await expect(deleteDraft(client, row, random)).rejects.toThrow("already in your library");
   expect(s.drafts.size).toBe(1);
 });
 

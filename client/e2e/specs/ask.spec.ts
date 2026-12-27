@@ -43,7 +43,7 @@ guideCase("ask-ok", "Approve and undo", ["artifact", "library"], async ({ app, p
   await expect(app.row(/Checkout tests/)).toBeVisible();
 });
 
-guideCase("ask-change", "Ask for changes on a block", ["artifact"], async ({ app, page }) => {
+guideCase("ask-change", "Request changes on a block", ["artifact"], async ({ app, page }) => {
   await app.open("a1");
   await page.keyboard.press("c");
   await app

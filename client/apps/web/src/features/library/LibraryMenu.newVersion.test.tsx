@@ -19,8 +19,8 @@ describe("LibraryMenu → Admin", () => {
   beforeEach(() => updateCheckToldPref.set(false));
 
   it.each([
-    ["Update check begins soon", { state: "on", first_at: 1 }],
-    ["Update check: yes or no?", { state: "ask" }],
+    ["Update check starts soon", { state: "on", first_at: 1 }],
+    ["Check for updates?", { state: "ask" }],
   ])("says once: %s", async (hint, check) => {
     menu("owner", check);
     expect(await screen.findByText(hint)).toBeTruthy();
@@ -32,7 +32,7 @@ describe("LibraryMenu → Admin", () => {
 
   it("leads from the notice to the switch", async () => {
     menu("owner", { state: "on", first_at: 1 });
-    fireEvent.click(await screen.findByText("Update check begins soon"));
+    fireEvent.click(await screen.findByText("Update check starts soon"));
     expect(location.pathname).toBe("/admin/server");
   });
 

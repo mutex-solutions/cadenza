@@ -49,10 +49,10 @@ it("keeps its editor and caret over the first save, and asks for no version yet"
   expect(server.saves().map((s) => s.body)).toEqual(["đi", "đi chợ"]);
   expect(server.calls.some((c) => c.query.get("keep") === "true")).toBe(false);
 
-  // New canvas once more is another one, and the first is kept.
+  // New note once more is another one, and the first is kept.
   act(() => navigate("/new"));
   await waitFor(() => expect(made.length).toBe(before + 2));
   await waitFor(() => expect(server.versions("t_1")).toEqual(["đi chợ"]));
   expect((made.at(-1) as FakeEditor).box.value).toBe("\n");
-  expect(screen.getAllByRole("textbox", { name: "Canvas text" })).toHaveLength(1);
+  expect(screen.getAllByRole("textbox", { name: "Note text" })).toHaveLength(1);
 });

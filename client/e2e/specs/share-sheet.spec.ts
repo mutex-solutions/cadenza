@@ -166,7 +166,7 @@ test("at phone width the two buttons of Publish keep their place after the first
 
   await page.goto("/");
   await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
-  await page.getByRole("button", { name: "Add a canvas or files" }).click();
+  await page.getByRole("button", { name: "Add a note or files" }).click();
   const menu = await page.getByRole("menu").boundingBox();
   expect([menu!.x, menu!.width, menu!.y + menu!.height].map(Math.round)).toEqual([0, 390, 844]);
   for (const item of await page.getByRole("menuitem").all()) {

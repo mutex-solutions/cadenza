@@ -58,7 +58,7 @@ export function AccessSection({ store, state, say }: { store: SettingsStore; sta
         Access
       </h2>
       <Button block className="set-wide-btn" onClick={() => setReviewing("all")}>
-        Review all permissions
+        Review all access you gave
       </Button>
       <fieldset className="set-radios" aria-busy={change.busy}>
         <legend className="sr-only">What agents can read without asking</legend>

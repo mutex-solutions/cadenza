@@ -187,7 +187,7 @@ describe("PublishRequests", () => {
       }),
     });
     renderWith(<PublishRequests />, services);
-    expect((await screen.findByText("All 5 pages are shared, also folded parts.")).closest("li")?.textContent).toContain("Plan");
+    expect((await screen.findByText("All 5 pages are shared, including collapsed parts.")).closest("li")?.textContent).toContain("Plan");
     expect(screen.getAllByText(/pages are shared/)).toHaveLength(1);
   });
 

@@ -240,7 +240,8 @@ export default function ArtifactPage({ id }: { id: string }) {
         {access.error ? <ErrorText error={member ? S.member.requestsFailed : access.error} onRetry={retry} /> : null}
         {t.status === "archived" && (
           <div className="cz-archived" role="note">
-            {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's out of the library; Library ⋯ → Archived lists it.
+            {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's hidden from the library. Find it under Library ⋯ →
+            Archived.
             {restore && (
               <button type="button" className="cz-link" onClick={restore}>
                 {S.menu.restore}

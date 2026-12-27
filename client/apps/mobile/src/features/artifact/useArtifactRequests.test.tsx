@@ -70,7 +70,7 @@ async function overtaken(first: Promise<{ version: number; pages: number }>) {
   expect(loads).toBe(2);
 }
 
-const FIVE = "All 5 pages are shared, also folded parts.";
+const FIVE = "All 5 pages are shared, including collapsed parts.";
 
 it("keeps the newer version and its page count when an earlier load ends last", async () => {
   let release!: (r: { version: number; pages: number }) => void;

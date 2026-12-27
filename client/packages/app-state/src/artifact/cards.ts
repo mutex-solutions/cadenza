@@ -67,7 +67,7 @@ function answeredCards(view: ThreadView, shown: string | undefined, owner: Param
 }
 
 /**
- * What an answered card says: "You approved", "Mai asked for changes on Summary · “note” · with photo.webp". who gave
+ * What an answered card says: "You approved", "Mai requested changes on Summary · “note” · with photo.webp". who gave
  * the answer (writersOf).
  */
 export function answerSummary(reply: ReplyView, posts: PostView[] = [], who = "You"): string {
@@ -94,7 +94,7 @@ export function answerParts(reply: ReplyView, posts: PostView[], who: string): A
   if (reply.decision) return [lead(reply.decision === "approve" ? "approved" : "rejected this"), ...note];
   if (reply.verdict === "request_changes") {
     const post = posts.find((p) => p.id === reply.post);
-    return [lead("asked for changes") + (reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""), ...note];
+    return [lead("requested changes") + (reply.spot ? ` on ${describeSpot(reply.spot, post)}` : ""), ...note];
   }
   if (reply.choice) return [lead(`answered ${reply.choice}`), ...note];
   return [lead("answered"), ...(note.length ? note : [" with files"])];
