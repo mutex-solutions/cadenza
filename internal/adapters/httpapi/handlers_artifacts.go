@@ -77,7 +77,7 @@ func (a *API) artifactHandlers() map[string]handler {
 				return err
 			}
 			off, err := a.d.Sharing.Republish(r.Context(), p.Owner, r.PathValue("id"), in.Open)
-			return respond(w)(spec.PublishAgainOutput{PagesOff: off}, err)
+			return respond(w)(spec.PublishAgainOutput{PagesOff: off.Pages, LinksOff: off.Links}, err)
 		},
 		"artifact-delete": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(spec.DeleteArtifactOutput{RestoreDays: spec.DeleteGraceDays}, a.d.Library.Delete(r.Context(), p.Owner, r.PathValue("id")))

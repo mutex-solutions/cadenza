@@ -63,7 +63,7 @@ describe("your own artifacts", () => {
 
   it("unpublishes with Undo, and says so while unpublished", async () => {
     const { f } = openArtifact(ownView("canvas"), {
-      "POST /api/v1/artifacts/t1/unpublish": () => ({ body: { closed: [{ id: "p1", host: "Team" }], copies: 1 } }),
+      "POST /api/v1/artifacts/t1/unpublish": () => ({ body: { closed: [{ id: "p1", host: "Team" }], closed_links: ["l1"], copies: 1 } }),
       "POST /api/v1/artifacts/t1/publish": ok,
     });
     await screen.findByRole("heading", { level: 1 });
@@ -73,9 +73,9 @@ describe("your own artifacts", () => {
     key(".");
     fireEvent.keyDown(screen.getByRole("menu", { name: "More" }), { key: "u" });
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(1));
-    expect(await screen.findByText("Unpublished. Its public page on Team is off. 1 sent copy stays.")).toBeTruthy();
+    expect(await screen.findByText("Unpublished. Its public page on Team is off. 1 share link is off. 1 sent copy stays.")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({ open: ["p1"] }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({ open: ["p1", "l1"] }));
   });
 
   it("says when the text was last changed, not when it was unpublished or renamed", async () => {
@@ -89,12 +89,12 @@ describe("your own artifacts", () => {
 
   it("offers Publish again on an unpublished one", async () => {
     const { f } = openArtifact(ownView("canvas", { unpublished: true }), {
-      "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1 } }),
+      "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1, links_off: 2 } }),
     });
-    expect(await screen.findByText(/^Hidden from agents\. Check public pages/)).toBeTruthy();
+    expect(await screen.findByText(/^Hidden from agents\. Check public pages and links/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
-    expect(await screen.findByText(/public page is still off: turn it on under Share → Publish/)).toBeTruthy();
+    expect(await screen.findByText(/1 public page and 2 share links are still off/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({});
   });
 

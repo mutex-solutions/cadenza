@@ -15,6 +15,18 @@ describe("Unpublish", () => {
     expect(unpublishedText({ closed: [{ id: "a" }, { id: "b" }] })).toBe("Unpublished. Its 2 public pages are off.");
   });
 
+  it("says which share links it closed and sends their ids only on Undo", async () => {
+    const { client, call } = caller({ "artifact-unpublish": { closed: [], closed_links: ["l1", "l2"] } });
+    const result = await setPublished(client, "t1", false);
+    expect(result.text).toBe("Unpublished. 2 share links are off.");
+    await result.undo();
+    expect(call).toHaveBeenLastCalledWith("artifact-publish", { params: { id: "t1" }, body: { open: ["l1", "l2"] } });
+    const { client: again } = caller({ "artifact-publish": { links_off: 1 } });
+    expect((await setPublished(again, "t1", true)).text).toBe(
+      "Agents can read it again. 1 share link is still off. Turn it on under Share.",
+    );
+  });
+
   it("says who still has it", () => {
     expect(unpublishedText({ closed: [], people: 1 })).toBe("Unpublished. 1 person still has it.");
     expect(unpublishedText({ closed: [], people: 1, copies: 2 })).toBe("Unpublished. 1 person still has it. 2 sent copies stay.");
@@ -37,9 +49,9 @@ describe("Unpublish", () => {
 
 describe("Publish again", () => {
   it("says before the press that public pages stay off, in the menu and on the page", () => {
-    expect(publishedHint(true)).toBe("Agents you allowed can read it again. Public pages stay off");
+    expect(publishedHint(true)).toBe("Agents can read it again. Public pages and share links stay off");
     // A page on a server that was away may still be open: nothing here says that it is closed.
-    expect(unpublishedLine).toBe("Hidden from agents. Check public pages under Share → Publish.");
+    expect(unpublishedLine).toBe("Hidden from agents. Check public pages and links under Share.");
   });
 
   it("says that public pages are still off, and where to turn them on", () => {

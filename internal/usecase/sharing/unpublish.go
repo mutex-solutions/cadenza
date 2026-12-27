@@ -11,53 +11,71 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// Whoever unpublishes an artifact means that nobody else reads it any more: its
-// public pages are switched off with it. They keep their links, so Undo can
-// switch on the very same ones. Copies sent to people, and the people it is
-// shared with, stay.
-
 // Unpublished is what unpublishing an artifact did, and who still has it.
 type Unpublished struct {
-	// Closed are the public pages it switched off.
-	Closed []SentCopy
+	// Closed and ClosedLinks identify just what Undo should switch back on.
+	Closed      []SentCopy
+	ClosedLinks []string
 	// People are in on the artifact, Copies were sent to people, and Links still
 	// let people in, to the artifact or to a copy.
 	People, Copies, Links int
 }
 
-// Unpublish takes one of the owner's own artifacts back from their agents and
-// switches off its public pages that are on. A page that may still be open is an
-// error, also for apps that read nothing else of the answer: nobody is told
-// that all is closed while it isn't. Asked again it goes on with what is left.
-// With keepPages, for the Undo of Republish, the pages stay as they are.
+// Unpublish hides an artifact from agents and switches off public pages and
+// share links. A host that may still let people in is an error, even for old
+// apps that ignore the response body. A retry closes what is left.
+// With keepPages, for the Undo of Republish, pages and links stay as they are.
 func (s *Service) Unpublish(ctx context.Context, owner kernel.OwnerID, id string, keepPages bool) (Unpublished, error) {
 	if err := s.d.Artifacts.SetPublished(ctx, owner, id, false); err != nil {
 		return Unpublished{}, err
 	}
 	// Whoever asked may go away; their pages are closed all the same.
 	ctx = context.WithoutCancel(ctx)
+	out := Unpublished{Closed: []SentCopy{}}
+	if !keepPages {
+		closed, _, err := s.switchLinks(ctx, owner, id, nil)
+		if err != nil {
+			return out, err
+		}
+		out.ClosedLinks = closed
+	}
+	if err := s.unpublishCopies(ctx, owner, id, keepPages, &out); err != nil {
+		return out, err
+	}
+	return out, s.stillReads(ctx, owner, id, &out)
+}
+
+// A link to a frozen copy has the same switch on its host as a public page.
+// Copies addressed to a person have no switch and stay with that person.
+func (s *Service) unpublishCopies(ctx context.Context, owner kernel.OwnerID, id string, keepPages bool, out *Unpublished) error {
 	sent, err := s.d.Store.ListActiveSent(ctx, owner, id)
 	if err != nil {
-		return Unpublished{}, err
+		return err
 	}
-	out := Unpublished{Closed: []SentCopy{}}
 	var open []*sharingdomain.Sent
 	var cause error
 	for i := range sent {
 		c := &sent[i]
-		if c.Audience == sharingdomain.AudienceLink && !c.Unfinished() && !c.TakenDown && !c.Page.Shut(s.d.Clock.Now()) {
-			out.Links++ // whoever has it can still take the copy
-			continue
-		}
-		if c.Audience != sharingdomain.AudiencePublic {
+		if c.Audience == sharingdomain.AudiencePerson {
 			out.Copies++
 			continue
 		}
-		if keepPages || c.Page.Shut(s.d.Clock.Now()) {
+		if c.Audience == sharingdomain.AudienceLink && s.knownState(c) == LinkTakenDown {
+			continue
+		}
+		if c.Page.Shut(s.d.Clock.Now()) {
+			continue
+		}
+		if keepPages {
+			if c.Audience == sharingdomain.AudienceLink && !c.Unfinished() {
+				out.Links++
+			}
 			continue
 		}
 		off, err := s.SetPage(ctx, owner, c.ID, CopySetInput{On: ptr(false)})
 		switch {
+		case err == nil && c.Audience == sharingdomain.AudienceLink:
+			out.ClosedLinks = append(out.ClosedLinks, c.ID)
 		case err == nil:
 			out.Closed = append(out.Closed, off)
 		case !s.closedAnyway(ctx, c, err):
@@ -65,9 +83,9 @@ func (s *Service) Unpublish(ctx context.Context, owner kernel.OwnerID, id string
 		}
 	}
 	if len(open) > 0 {
-		return out, s.stillOpen(ctx, open, len(out.Closed), cause)
+		return s.stillOpen(ctx, open, len(out.Closed)+len(out.ClosedLinks), cause)
 	}
-	return out, s.stillReads(ctx, owner, id, &out)
+	return nil
 }
 
 // closedAnyway reports whether nobody can open the page though switching it off
@@ -100,8 +118,11 @@ func (s *Service) stillOpen(ctx context.Context, open []*sharingdomain.Sent, clo
 		names = append(names, fmt.Sprintf("%d more", more))
 	}
 	page := "its public page on "
+	if open[0].Audience == sharingdomain.AudienceLink {
+		page = "its share link on "
+	}
 	if len(open) > 1 {
-		page = "its public pages on "
+		page = "its public pages or share links on "
 	}
 	problem := *first
 	problem.Err = cause
@@ -111,7 +132,7 @@ func (s *Service) stillOpen(ctx context.Context, open []*sharingdomain.Sent, clo
 		problem.Msg += fmt.Sprintf(" Switched off: %d.", closed)
 	}
 	if problem.Fix == "" {
-		problem.Fix = "Switch it off under Share → Publish"
+		problem.Fix = "Switch it off under Share"
 	}
 	return &problem
 }
@@ -139,28 +160,33 @@ func (s *Service) stillReads(ctx context.Context, owner kernel.OwnerID, id strin
 	return nil
 }
 
-// Republish lets agents read an unpublished artifact again. Of its public pages
-// it switches on only open, those an Undo names, and returns how many are still
-// switched off: a page never opens again unasked. When the owner unpublishes it
-// once more meanwhile, that counts: the pages stay closed and it is a conflict.
-func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string, open []string) (int, error) {
+// StillOff counts what Publish again did not switch back on.
+type StillOff struct{ Pages, Links int }
+
+// Republish lets agents read the artifact again, reopening only pages and
+// links named by Undo. A concurrent Unpublish wins and returns a conflict.
+func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string, open []string) (StillOff, error) {
 	if err := s.d.Artifacts.SetPublished(ctx, owner, id, true); err != nil {
-		return 0, err
+		return StillOff{}, err
 	}
 	ctx = context.WithoutCancel(ctx)
 	sent, err := s.d.Store.ListActiveSent(ctx, owner, id)
 	if err != nil {
-		return 0, err
+		return StillOff{}, err
 	}
 	asked := make(map[string]bool, len(open))
 	for _, c := range open {
 		asked[c] = true
 	}
-	off := 0
+	_, links, err := s.switchLinks(ctx, owner, id, asked)
+	if err != nil {
+		return StillOff{}, err
+	}
+	off := StillOff{Links: links}
 	var failed error
 	for i := range sent {
 		c := &sent[i]
-		if c.Audience != sharingdomain.AudiencePublic || c.Page.OffAt.IsZero() {
+		if c.Audience == sharingdomain.AudiencePerson || c.Page.OffAt.IsZero() {
 			continue
 		}
 		if asked[c.ID] {
@@ -168,13 +194,17 @@ func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string
 				continue
 			}
 			if errors.Is(err, errHidden) {
-				return 0, err
+				return StillOff{}, err
 			}
-			failed = errors.Join(failed, err)
+			failed = errors.Join(failed, notOnAgain(err, c.Audience))
 		}
-		off++
+		if c.Audience == sharingdomain.AudienceLink {
+			off.Links++
+		} else {
+			off.Pages++
+		}
 	}
-	return off, notOnAgain(failed)
+	return off, failed
 }
 
 // errHidden marks that the artifact was unpublished while its page was opened.
@@ -221,7 +251,7 @@ func (s *Service) openAgain(ctx context.Context, owner kernel.OwnerID, id string
 	if err != nil {
 		return err
 	}
-	if _, err = s.applyPage(ctx, *sent, sent, &IncomingCopySet{On: &on}); err == nil {
+	if _, err = s.applyPage(ctx, was, sent, &IncomingCopySet{On: &on}); err == nil {
 		return nil
 	}
 	if undo := s.d.Store.SetSentPage(ctx, &was); undo != nil && !kernel.Is(undo, kernel.KindNotFound) {
@@ -241,21 +271,29 @@ func stillPublished(ctx context.Context, r Repo, owner kernel.OwnerID, id string
 	if err != nil || published {
 		return err
 	}
+	return hiddenAgain()
+}
+
+func hiddenAgain() error {
 	again := kernel.Conflict("this was unpublished again meanwhile").WithFix("publish it again if you want it back")
 	again.Err = errHidden
 	return again
 }
 
-func notOnAgain(cause error) error {
+func notOnAgain(cause error, audience string) error {
 	first, ok := errors.AsType[*kernel.Error](cause)
 	if !ok || first.Kind == kernel.KindInternal {
 		return cause
 	}
 	problem := *first
 	problem.Err = cause
-	problem.Msg = "Agents can read it again, but its public page is still off. " + copyFailureReason(first.Msg, "its server")
+	what, where := "public page", "Share → Publish"
+	if audience == sharingdomain.AudienceLink {
+		what, where = "share link", "Share"
+	}
+	problem.Msg = "Agents can read it again, but its " + what + " is still off. " + copyFailureReason(first.Msg, "its server")
 	if problem.Fix == "" {
-		problem.Fix = "Switch it on under Share → Publish"
+		problem.Fix = "Switch it on under " + where
 	}
 	return &problem
 }
