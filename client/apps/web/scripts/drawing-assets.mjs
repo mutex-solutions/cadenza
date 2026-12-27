@@ -14,10 +14,17 @@ export function drawingAssets() {
         return `export const Commands={};export function toBase64(buffer){let binary="";for(const byte of new Uint8Array(buffer))binary+=String.fromCharCode(byte);return "data:font/woff2;base64,"+btoa(binary)}export {toBase64 as subsetToBase64}`;
     },
     transform(code, id) {
-      if (id.includes("@excalidraw/excalidraw") && code.includes("https://esm.sh/"))
+      if (!id.includes("@excalidraw/excalidraw")) return;
+      // Canvas uses the English default and has no language picker. Remove the other
+      // entries from the editor's import map before Vite builds their lazy chunks.
+      if (code.includes("./locales/en.json")) {
+        code = code.replace(/"\.\/locales\/(?!en\.json)[\w-]+\.json":\(\)=>import\("\.\/locales\/[\w-]+\.js"\),?/g, "");
+      }
+      if (code.includes("https://esm.sh/"))
         return code
           .replace(/typeof Worker<"u"/g, "false")
           .replace(/`https:\/\/esm\.sh\/[^;]+?\/dist\/prod\/`/g, 'new URL("/drawing-fonts/",location.origin).href');
+      return code;
     },
     generateBundle(_, bundle) {
       for (const file of Object.values(bundle)) {
