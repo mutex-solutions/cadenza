@@ -2,6 +2,7 @@ import { AccountUsage } from "../../ui/AccountUsage";
 import { pictureWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useApp } from "../../context";
+import { KeysRow } from "../keys/KeysRow";
 import { AccessSection } from "./AccessSection";
 import { AccountEmailSection } from "./AccountEmailSection";
 import { HomePassword } from "./HomePassword";
@@ -50,6 +51,7 @@ export function SourceSettings(props: { name: string; many: boolean; hasClient: 
       <NotificationsSection title={named("Notifications")} />
       <NotificationPrefs />
       <AccessSection title={named("Agent access")} />
+      {info ? <KeysRow /> : null}
       {info?.caps.mode === "public" ? <PeopleSection title={named("People")} /> : null}
       <MutedRequestsSection title={named(S.settings.mutedRequests)} />
       <PicturesSection title={named(pictureWords.title)} />

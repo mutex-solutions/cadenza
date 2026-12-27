@@ -1,7 +1,7 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { PushRoute } from "./push";
-import type { DeviceRegistration } from "./pushRegistration";
+import type { DeviceRegistration, DeviceRegistrations } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
 import { STORE_KEYS, accountKey, deviceKey, shareDestKey, signInKey, syncNewCopiesKey, tokenKey, WORDS_KEYS } from "./storeKeys";
 
@@ -75,6 +75,7 @@ function parseDevice(text: string | null): DeviceRegistration | null {
     if (typeof saved.relayServer === "string" && saved.relayServer) registration.relayServer = saved.relayServer;
     if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
     if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
+    if (saved.keys === true) registration.keys = true;
     return registration;
   } catch {
     return null;
@@ -251,3 +252,20 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
   };
 }
 export type SourceStore = ReturnType<typeof createSourceStore>;
+
+/** What stands for each source's push registration in a store. */
+const registrations = new WeakMap<object, Map<string, object>>();
+
+/** A source's push registration. Everyone who asks for the same source shares its queue, whatever client they have. */
+export function devicesOf(store: Pick<SourceStore, "getDevice" | "setDevice" | "clearDevice">, id: string): DeviceRegistrations {
+  const all = registrations.get(store) ?? new Map<string, object>();
+  registrations.set(store, all);
+  const queue = all.get(id) ?? {};
+  all.set(id, queue);
+  return {
+    get: () => store.getDevice(id),
+    set: (registration) => store.setDevice(id, registration),
+    clear: () => store.clearDevice(id),
+    queue,
+  };
+}

@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import type { RecentState, RecentStore, SourcesLibraryState } from "@cadenza/app-state";
 import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
-import type { SourceStore } from "../lib/sourceStore";
+import { devicesOf, type SourceStore } from "../lib/sourceStore";
 import type { Appearance, LookPrefs } from "../theme";
 import type { SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
@@ -71,7 +71,7 @@ export function SourceScope(props: { sourceId: string; children: ReactNode; fall
       drafts: conn.drafts,
       trustedDeviceId: conn.trustedDeviceId,
       nav,
-      devices: { get: () => store.getDevice(id), set: (d) => store.setDevice(id, d), clear: () => store.clearDevice(id) },
+      devices: devicesOf(store, id),
     };
   }, [conn, store, nav]);
   if (!value) return <>{props.fallback ?? null}</>;

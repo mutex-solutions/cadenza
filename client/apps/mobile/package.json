@@ -16,6 +16,7 @@
   "dependencies": {
     "@cadenza/app-state": "workspace:*",
     "@cadenza/app-transport": "workspace:*",
+    "@cadenza/key-card": "workspace:*",
     "@cadenza/note-editor": "workspace:*",
     "@cadenza/strings": "workspace:*",
     "@cadenza/tokens": "workspace:*",

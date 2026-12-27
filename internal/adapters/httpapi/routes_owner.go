@@ -28,7 +28,7 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts),
 		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery,
-		Features: spec.ServerFeatures()})
+		Features: a.features()})
 }
 
 // setupTokenNeeded reports whether setup from this client needs the setup

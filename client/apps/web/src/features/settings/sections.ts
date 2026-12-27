@@ -13,6 +13,7 @@ export type SectionKey =
   | "pictures"
   | "people"
   | "notifications"
+  | "agent-keys"
   | "server"
   | "account";
 
@@ -44,6 +45,8 @@ export interface SettingsContext {
   pictures: boolean;
   /** This browser can show other sources. */
   sources: boolean;
+  /** The row about keys for agents, once its words are here; left out where the server doesn't offer them. */
+  keys?: { title: string; hint: string };
 }
 
 /** Settings' sections in rail order; what doesn't apply to this server and mode is left out. */
@@ -64,6 +67,7 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
   if (ctx.pictures) source.push({ key: "pictures", label: pictureWords.title, hint: pictureWords.hint });
   if (pub) source.push({ key: "people", label: "People", hint: "Who can send to you" });
   if (ctx.notifications) source.push({ key: "notifications", label: "Notifications", hint: "What reaches you, quiet hours" });
+  if (ctx.keys) source.push({ key: "agent-keys", label: ctx.keys.title, hint: ctx.keys.hint });
   source.push(
     pub
       ? { key: "account", label: "Account", hint: "Sign-in, data, sign out" }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { addSource } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
-import { createSourceStore } from "./sourceStore";
+import { createSourceStore, devicesOf } from "./sourceStore";
 import {
   STORE_KEYS,
   staysHere,
@@ -65,6 +65,15 @@ describe("source store", () => {
     expect(saved.sources).toHaveLength(2);
   });
 
+  it("has one queue for each source's push registration, whoever asks for it", async () => {
+    const store = createSourceStore(memStore());
+    const home = devicesOf(store, "home");
+    await home.set({ deviceId: "d1" });
+    expect(await devicesOf(store, "home").get()).toEqual({ deviceId: "d1" });
+    expect(devicesOf(store, "home").queue).toBe(home.queue);
+    expect(devicesOf(store, "work").queue).not.toBe(home.queue);
+  });
+
   it("keeps a push registration's route, relay server and expiry, and reads older id-only records", async () => {
     const mem = memStore();
     const store = createSourceStore(mem);
@@ -75,6 +84,7 @@ describe("source store", () => {
       relayServer: "s".repeat(43),
       registeredAt: 1000,
       expiresAt: 2000,
+      keys: true,
     });
     expect(await store.getDevice(source)).toEqual({
       deviceId: "d1",
@@ -82,6 +92,7 @@ describe("source store", () => {
       relayServer: "s".repeat(43),
       registeredAt: 1000,
       expiresAt: 2000,
+      keys: true,
     });
     mem.data.set(`cadenza.device.${source}`, "old-device");
     expect(await store.getDevice(source)).toEqual({ deviceId: "old-device" });

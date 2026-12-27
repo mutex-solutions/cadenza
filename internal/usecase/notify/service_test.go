@@ -252,6 +252,38 @@ func TestRegisterReplacesTheSameSignInsOldToken(t *testing.T) {
 	}
 }
 
+// Each registration says anew whether the app shows requests to use a key.
+// Not saying it means no, whatever this device or the one before it said.
+func TestRegisterSaysAnewWhetherItShowsKeys(t *testing.T) {
+	e, owner, _ := setup(t)
+	register := func(signIn, at string, keys bool) *notifydomain.Device {
+		t.Helper()
+		out, err := e.Notify.Register(ctx, owner, signIn, notify.DeviceInput{Provider: "webpush", Token: json.RawMessage(`{"endpoint":"https://push.test/` + at + `"}`), Keys: keys})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := e.Store.Notify().GetDevice(ctx, owner, out.DeviceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for i, step := range []struct {
+		signIn, at string
+		keys       bool
+	}{
+		{"si_a", "same", true},   // new
+		{"si_b", "same", true},   // the same token under another sign-in
+		{"si_b", "same", false},  // an older app, or a server without it
+		{"si_b", "same", true},   // and again
+		{"si_b", "other", false}, // a new token inherits nothing
+	} {
+		if d := register(step.signIn, step.at, step.keys); d.Keys != step.keys || d.SignIn != step.signIn {
+			t.Errorf("step %d: keys %v from %s, want %v from %s", i, d.Keys, d.SignIn, step.keys, step.signIn)
+		}
+	}
+}
+
 // A device says when something last arrived, so registering isn't a delivery:
 // not for a new device, and not for one that registers again.
 func TestRegisteringIsNotADelivery(t *testing.T) {

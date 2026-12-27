@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { whenHeard } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { speaks } from "../../app/test/spoken.ts";
 import { LoginSteps } from "./LoginSteps.tsx";
@@ -21,4 +22,12 @@ it("says Copied in a line that was there before, so a screen reader hears it", a
   expect(line.textContent).toBe("");
   expect(screen.getByRole("alert").textContent).toMatch(/^The line is selected/);
   Reflect.deleteProperty(document, "execCommand");
+});
+
+it("tells the other sections what the server says it can do", async () => {
+  const { services } = makeServices({ "GET /api/v1/version": () => ({ body: { features: ["share"] } }) });
+  const heard = vi.fn();
+  whenHeard(services.client, heard);
+  renderWith(<LoginSteps />, services);
+  await waitFor(() => expect(heard).toHaveBeenCalledWith(["share"]));
 });

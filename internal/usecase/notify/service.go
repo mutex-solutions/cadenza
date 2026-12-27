@@ -118,7 +118,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {
 	case err == nil:
-		return DeviceOutput{DeviceID: d.ID}, s.repo.EnableDevice(ctx, owner, d.ID, name, signIn)
+		return DeviceOutput{DeviceID: d.ID}, s.repo.EnableDevice(ctx, owner, d.ID, notifydomain.Registration{Name: name, SignIn: signIn, Keys: in.Keys})
 	case !kernel.Is(err, kernel.KindNotFound):
 		return DeviceOutput{}, err
 	}
@@ -140,7 +140,7 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 			WithFix("remove a device in Settings → Notifications first")
 	}
 	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: old.lastOK,
-		SignIn: signIn}
+		SignIn: signIn, Keys: in.Keys}
 	if err := s.repo.CreateDevice(ctx, d); err != nil || old.others == 0 {
 		return DeviceOutput{DeviceID: d.ID}, err
 	}

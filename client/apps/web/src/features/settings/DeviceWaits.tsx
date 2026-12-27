@@ -3,6 +3,7 @@
  * Asked when the library opens and each time you come back to it, as after pressing Connect on the phone.
  */
 import { useEffect, useState } from "react";
+import { readVersion } from "@cadenza/app-state";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 import { useLatest } from "../../app/useLatest.ts";
@@ -19,7 +20,7 @@ export function DeviceWaits({ known }: { /** The answer, when they were asked fo
     const load = async () => {
       const latest = begin();
       try {
-        local ??= (await client.call("version")).mode === "local";
+        local ??= (await readVersion(client)).mode === "local";
         if (!local || !latest()) return;
         const { requests } = await client.call("trusted-device-requests");
         if (latest()) setWaiting(requests);

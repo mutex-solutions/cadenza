@@ -179,6 +179,7 @@ describe("the push relay", () => {
     });
     expect(JSON.stringify(n)).not.toContain("launch");
     expect(relayNotification({ kind: "shared", id: "t_1" }).url).toBe("/a/t_1");
+    expect(relayNotification({ kind: "key", id: "t_1" }).url).toBe("/");
     expect(relayNotification({ kind: "shared", id: "t_../" }).url).toBe("/shared");
     expect(relayNotification({ kind: "shared" }).url).toBe("/shared");
     expect(relayNotification({ kind: "device" }).url).toBe("/settings");

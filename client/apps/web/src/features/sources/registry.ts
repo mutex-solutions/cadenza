@@ -7,6 +7,7 @@ import {
   ownWork,
   addSource,
   createPkce,
+  readVersion,
   removeSource,
   renameSource,
   serializeSources,
@@ -405,7 +406,7 @@ export class SourceRegistry {
       if (away !== was && this.scope(s.id)?.sync === sync) this.publish();
     });
     this.scopes.set(s.id, { source: s, client, library, sync });
-    client.call("version").then(
+    readVersion(client).then(
       (v) => {
         if (this.scope(s.id)?.client !== client) return;
         this.modes.set(s.id, v.mode);

@@ -17,6 +17,11 @@ export type Screen =
   /** One source's own settings: its clients, sharing, access, notifications and server. */
   | { name: "source-settings"; source: string }
   /**
+   * Keys for agents on one source that offers them. client: that of the sign-in it was opened with; it closes when
+   * another takes its place. machine: at this computer. request: the one a notification is about.
+   */
+  | { name: "agent-keys"; source: string; client: object; machine?: string; request?: string }
+  /**
    * trusted: chosen in the app (a known source, the hosted one); a link's address is not. toOpen: on the way to
    * something a link names, so signing in asks nothing else. link: that link, which opens once you are signed in there.
    */
@@ -85,6 +90,8 @@ export interface NotificationTarget {
   server?: string;
   shared?: boolean;
   settings?: boolean;
+  /** A request for a key, by its id. It never opens an artifact. */
+  key?: string;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -100,6 +107,11 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   let origin = named && /^https?:\/\/[^/]+$/.test(named) ? named : undefined;
   const server = named && !origin && ID.test(named) ? named : undefined;
   const withServer = <T extends object>(t: T): T => (server ? { ...t, server } : t);
+  // First, whatever else it says: it opens that request or nothing.
+  if (d.kind === "key") {
+    if (typeof d.id !== "string" || !ID.test(d.id)) return null;
+    return withServer(origin ? { key: d.id, origin } : { key: d.id });
+  }
   if (d.kind === "device" || d.url === "/settings") return withServer(origin ? { settings: true, origin } : { settings: true });
   let id: string | undefined;
   if (typeof d.url === "string") {
@@ -120,7 +132,7 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
 /**
  * Picks the source a notification opens: by its origin when it names one,
  * else by the relay server id recorded on a source's push route, else the
- * first source (a v0.1 push carried no server).
+ * first source (a v0.1 push carried no server). A request for a key is never guessed at.
  * @internal Exported for its tests.
  */
 export function sourceForNotification<T extends { id: string; url: string }>(
@@ -134,7 +146,7 @@ export function sourceForNotification<T extends { id: string; url: string }>(
     return sources.find((s) => sourceId(s.url) === id);
   }
   if (target.server) return sources.find((s) => relayServers.get(s.id) === target.server);
-  return sources[0];
+  return target.key ? undefined : sources[0];
 }
 
 /** What finding a relay push's source needs: the relay id this phone saved with a source, and asking the source for it. */
@@ -151,6 +163,7 @@ export interface RelayIds<T> {
  * this phone saved are tried first, so a source that can't be reached never holds the tap up. Sources with none
  * saved are asked and the first match wins. With no match, the one source that sends this phone notifications
  * is it, unless its relay id is known to be another: a push from a server this phone doesn't have opens nothing.
+ * A request for a key is only ever opened on the source that is known to have sent it.
  */
 export async function findNotificationSource<T extends { id: string; url: string }>(
   sources: readonly T[],
@@ -181,7 +194,7 @@ export async function findNotificationSource<T extends { id: string; url: string
         });
     }
   });
-  if (asked) return asked;
+  if (asked || target.key) return asked;
   const registered = sources.filter((s, i) => saved[i] && unsure.has(s));
   if (registered.length === 1) return registered[0];
   return sources.length === 1 && unsure.size === 1 ? sources[0] : undefined;

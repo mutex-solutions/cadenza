@@ -101,12 +101,12 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
 /**
  * Shows a relay push that arrived as data only (foreground fallback): what
  * the relay would show, the owner's own title with private titles off, else
- * fixed wording for its kind, and the badge count.
+ * fixed wording for its kind, and the badge count. A request for a key says nothing here: no source has confirmed it.
  */
 export function onRelayPush(): () => void {
   const sub = addNotificationReceivedListener((n) => {
     const data = n.request.content.data;
-    if (n.request.content.title || !data || typeof data.kind !== "string") return;
+    if (n.request.content.title || !data || typeof data.kind !== "string" || data.kind === "key") return;
     const shown = relayNotification(data);
     void scheduleNotificationAsync({
       content: { title: shown.title, body: shown.body, data: { ...data, url: shown.url } },

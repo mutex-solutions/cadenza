@@ -147,7 +147,7 @@ func (c *client) call(ctx context.Context, name string, params map[string]string
 
 // do performs one call described by the spec endpoint name.
 func (a *App) do(ctx context.Context, server, name string, params map[string]string, query url.Values, token string, in, out any) error {
-	e, ok := spec.Lookup(name)
+	e, ok := a.endpoint(name)
 	if !ok {
 		return kernel.Internal(nil, "unknown endpoint %s", name)
 	}

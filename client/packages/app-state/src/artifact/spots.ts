@@ -3,6 +3,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { clock } from "../format.ts";
+import { readVersion } from "../serverFeatures.ts";
 import { isServerName, partName } from "../templates/words.ts";
 import { pageOfPart, pagesOf } from "./pages.ts";
 
@@ -111,7 +112,7 @@ function keepsPart(server: string | undefined): boolean {
 /** What a request for changes sends. A server that would drop the part gets its name in the words instead. */
 export async function changesBody(client: Pick<Client, "call">, text: string, part?: PostPart): Promise<{ text: string; spot?: Spot }> {
   if (!part) return { text };
-  const version = await client.call("version").catch(() => undefined);
+  const version = await readVersion(client).catch(() => undefined);
   return keepsPart(version?.server) ? { text, spot: part.spot } : { text: changesText(text, part) };
 }
 

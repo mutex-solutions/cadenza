@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { capabilitiesOf, visibleSettings, type Capabilities, type VisibleSettings } from "@cadenza/app-state";
+import { askVersion, capabilitiesOf, visibleSettings, type Capabilities, type VisibleSettings } from "@cadenza/app-state";
 import { useApp } from "../../context";
 
 /** What Settings knows about one source's server: its capabilities, your role, and so which sections show. */
@@ -10,19 +10,20 @@ export interface ServerInfo {
   visible: VisibleSettings;
 }
 
-/** useServerInfo asks the source in scope its capabilities and your role; null until it answers, or when that fails. */
+/** useServerInfo asks the source in scope its capabilities and your role; null until this one answers, or when that fails. */
 export function useServerInfo(): ServerInfo | null {
   const { client } = useApp();
-  const [info, setInfo] = useState<ServerInfo | null>(null);
+  const [said, setSaid] = useState<{ client: object; info: ServerInfo }>();
   useEffect(() => {
     let live = true;
     if (!client) return;
-    void Promise.all([client.call("version"), client.call("me").catch(() => null)]).then(
+    void Promise.all([askVersion(client), client.call("me").catch(() => null)]).then(
       ([v, me]) => {
         if (!live) return;
         const caps = capabilitiesOf(v);
         const role = me?.role;
-        setInfo({ caps, version: v?.server ?? "", role, visible: visibleSettings(caps, role) });
+        const info = { caps, version: v?.server ?? "", role, visible: visibleSettings(caps, role) };
+        setSaid({ client, info });
       },
       () => undefined,
     );
@@ -30,5 +31,5 @@ export function useServerInfo(): ServerInfo | null {
       live = false;
     };
   }, [client]);
-  return info;
+  return said && said.client === client ? said.info : null;
 }

@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
-	"github.com/mutex-solutions/cadenza/internal/app"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -140,11 +139,11 @@ func ReferenceJSON() string {
 			Guard: string(e.Guard), Role: e.Role, Agent: e.Agent, Summary: e.Summary, Input: goTypeName(e.Input), Query: goTypeName(e.Query),
 			Output: goTypeName(e.Output)})
 	}
-	for _, v := range app.EnvVars {
+	for _, v := range shownServerVars() {
 		r.Env.Server = append(r.Env.Server, refServerVar{Name: v.Name, Default: v.Default, Shown: v.Shown, Mode: v.Mode,
 			Group: v.Group, Description: v.About})
 	}
-	for _, v := range spec.CLIEnv {
+	for _, v := range shownCLIVars() {
 		r.Env.CLI = append(r.Env.CLI, refCLIVar{Name: v.Name, Description: v.About})
 	}
 	for _, k := range kernel.Kinds {

@@ -58,9 +58,8 @@ export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
 export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
-export { DraftConflict, draftConflictWords, DraftMoved } from "./artifact/draftTexts.ts";
+export { DraftConflict, draftConflictWords, DraftMoved, type DraftChoice, type DraftText } from "./artifact/draftTexts.ts";
 export { openDraft } from "./artifact/openDraft.ts";
-export type { DraftChoice, DraftText } from "./artifact/draftTexts.ts";
 export { moveDraft } from "./artifact/moveDraft.ts";
 export { isGone, sameText } from "./artifact/draftTexts.ts";
 export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
@@ -79,11 +78,12 @@ export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
-export { askServer, askServerHas, askVersion, heardFeatures, heardHas, serverHas, whenServerSays } from "./serverFeatures.ts";
+export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas, whenServerSays } from "./serverFeatures.ts";
+/** @internal Exported for its tests. */
+export { heardFeatures, whenHeard } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
-export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart } from "./artifact/spots.ts";
-export type { PostPart } from "./artifact/spots.ts";
+export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart, type PostPart } from "./artifact/spots.ts";
 export {
   commentButtonName,
   commenting,

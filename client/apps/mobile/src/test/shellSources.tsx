@@ -37,6 +37,7 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
     clear: jest.fn(async () => {
       saved = null;
     }),
+    queue: {},
     current: () => saved?.deviceId ?? null,
   };
 }
