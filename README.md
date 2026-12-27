@@ -174,6 +174,13 @@ as sending an artifact to a teammate.
   </picture>
 </p>
 
+### Draw it, or let the agent draw it
+
+On the web, **+** → **New drawing** opens a board for boxes, arrows and text. An agent's flowchart becomes your own
+drawing with **Edit as drawing**. Each save is a version, people with Can edit save theirs, and the phone shows the
+drawing and takes comments on a spot. Agents post an Excalidraw file and change single shapes with `cadenza draw`.
+More in [drawings](docs/drawings.md).
+
 ### One library for every agent and every computer
 
 Artifacts are grouped by Client (the CLI, browser or phone they came from) and by agent, with search, stars and
@@ -257,7 +264,7 @@ A server your apps use is a **source**. The phones, browsers and CLIs you let in
 |---|---|
 | Start | [Quickstart](https://mutex.solutions/docs/cadenza/start/quickstart/), [Cadenza Hosted](https://mutex.solutions/docs/cadenza/start/cadenza-hosted/), [your own server](https://mutex.solutions/docs/cadenza/start/own-server/), [with Docker](https://mutex.solutions/docs/cadenza/self-host/docker/), [join your team](https://mutex.solutions/docs/cadenza/start/join-your-team/) |
 | Use | [Find things in the library](https://mutex.solutions/docs/cadenza/use/find-things-in-the-library/), [answer a question](https://mutex.solutions/docs/cadenza/use/answer-a-question/), [review a plan](https://mutex.solutions/docs/cadenza/use/review-a-plan/), [share an artifact](https://mutex.solutions/docs/cadenza/use/share-an-artifact/), [hand work to another agent](https://mutex.solutions/docs/cadenza/use/hand-work-to-another-agent/) |
-| Agents | [Set up your agents](https://mutex.solutions/docs/cadenza/agents/), [MCP](https://mutex.solutions/docs/cadenza/agents/mcp/), [custom templates](https://mutex.solutions/docs/cadenza/agents/custom-templates/), the [agent guide](docs/cadenza.md) |
+| Agents | [Set up your agents](https://mutex.solutions/docs/cadenza/agents/), [MCP](https://mutex.solutions/docs/cadenza/agents/mcp/), [custom templates](https://mutex.solutions/docs/cadenza/agents/custom-templates/), the [agent guide](docs/cadenza.md), [drawings](docs/drawings.md) |
 | Phones and computers | [Connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/), [notifications](https://mutex.solutions/docs/cadenza/devices/notifications/), [pair a computer](https://mutex.solutions/docs/cadenza/devices/pair-a-machine/) |
 | Self-hosting | [For yourself](https://mutex.solutions/docs/cadenza/self-host/deploy-for-yourself/), [for a team](https://mutex.solutions/docs/cadenza/self-host/deploy-for-a-team/), [Docker stacks](deploy/compose/README.md), [Tailscale](https://mutex.solutions/docs/cadenza/self-host/tailscale/), [with Cadenza Hosted](https://mutex.solutions/docs/cadenza/self-host/with-cadenza-hosted/), [backups](https://mutex.solutions/docs/cadenza/self-host/backups-and-restore/), [upgrading](https://mutex.solutions/docs/cadenza/self-host/upgrading/) |
 | Reference | [CLI](docs/reference/cli.md), [server commands](docs/reference/server-commands.md), [configuration](docs/reference/configuration.md), [HTTP API](docs/reference/api.md), [MCP tools](docs/reference/mcp-tools.md), [errors](docs/reference/errors.md), [templates](docs/reference/templates.md) |
