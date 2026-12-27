@@ -399,9 +399,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
     await pageSays(true);
     const spot = { attachment: 0, x: 0.5, y: 0.5 };
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "spot", postId: aView().posts[0]!.id, spot, k: "test-key" }) },
-    });
+    await viewerSays({ type: "spot", postId: aView().posts[0]!.id, spot });
     expect(screen.getByTestId("comment-text")).toBeTruthy();
     expect(screen.getByTestId("sheet-scrim", hidden)).toHaveStyle({ backgroundColor: "transparent" });
     expect(screen.getByTestId("artifact-scroll", hidden).props.scrollEnabled).toBe(false);
@@ -577,9 +575,7 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView({ replies: [pinned("r1", "Too long"), pinned("r2", "Good")] }), []));
     const border = (id: string) =>
       StyleSheet.flatten(within(screen.getByTestId(`reply-${id}`)).getByTestId("sent-reply").props.style).borderColor;
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "marker", id: "r2", k: "test-key" }) },
-    });
+    await viewerSays({ type: "marker", id: "r2" });
     expect(screen.getByRole("header", { name: "Reply" })).toBeTruthy();
     expect(border("r2")).not.toBe(border("r1"));
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
@@ -595,9 +591,7 @@ describe("ArtifactScreen", () => {
     const view = aView({ thread: aThread({ kind: "upload" }), replies: [aReply({ id: "r1", kind: "comment", spot: { attachment: 0 } })] });
     view.posts = view.posts.map((p) => ({ ...p, made_by: { kind } }) as typeof p);
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(view, []));
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-    });
+    await viewerSays({ type: "marker", id: "r1" });
     expect(screen.getByTestId("reply-r1")).toBeTruthy();
     expect(!!screen.queryByLabelText("Your note")).toBe(writes);
   });
@@ -619,9 +613,7 @@ describe("ArtifactScreen", () => {
     await pageSays(true);
     (s.sync.getState() as { threads: object }).threads = { t1: aView({ posts: [first, post("p2", 2, [])] }) };
     await rerender(ui());
-    await fireEvent(screen.getByTestId("webview"), "message", {
-      nativeEvent: { data: JSON.stringify({ type: "sendFile", id: 1, sha256, k: "test-key" }) },
-    });
+    await viewerSays({ type: "sendFile", id: 1, sha256 });
     await act(async () => undefined);
     expect(shareFile).toHaveBeenCalledWith("file:///old.png", "old.png", "image/png");
     expect(screen.getByRole("tab", { name: "Version 1 · p1", ...hidden }).props.accessibilityState).toEqual({ selected: true });
@@ -762,9 +754,7 @@ it("dismisses a mention allowed on another artifact", async () => {
 it("opens the person of a mention and confirms removal", async () => {
   const s = mentioned();
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "mention", handle: "mai", k: "test-key" }) },
-  });
+  await viewerSays({ type: "mention", handle: "mai" });
   expect(await screen.findByText("Mai Tran")).toBeTruthy();
   expect(screen.getByText("Can view")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("person-remove"));
@@ -775,9 +765,7 @@ it("opens the person of a mention and confirms removal", async () => {
 it("lights a mention in a sent reply but never offers a member removal or decisions", async () => {
   const s = mentioned("edit");
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-  });
+  await viewerSays({ type: "marker", id: "r1" });
   await fireEvent.press(await screen.findByText("@mai"));
   expect(await screen.findByText("Mai Tran")).toBeTruthy();
   expect(screen.queryByTestId("person-remove")).toBeNull();
@@ -786,9 +774,7 @@ it("lights a mention in a sent reply but never offers a member removal or decisi
 it("does not light a mention with just sharing on an old server", async () => {
   const s = mentioned("owner", true);
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "mention", handle: "mai", k: "test-key" }) },
-  });
+  await viewerSays({ type: "mention", handle: "mai" });
   expect(screen.queryByText("Mai Tran")).toBeNull();
 });
 
@@ -812,9 +798,7 @@ it("lights a mention at the start of an answer inside its quotation marks", asyn
   const s = { ...setup(aView({ questions: [q], replies: [reply] }), []), client: mentioned().client };
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await within(screen.getByTestId("answered-row")).findByText("@mai")).toBeTruthy();
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-  });
+  await viewerSays({ type: "marker", id: "r1" });
   expect(within(screen.getByTestId("sent-reply")).getByText("@mai")).toBeTruthy();
 });
 
@@ -871,9 +855,7 @@ it.each([
   const s = { ...setup(aView({ replies: [aReply({ text })] }), []), client: mentioned().client };
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
-  await fireEvent(screen.getByTestId("webview"), "message", {
-    nativeEvent: { data: JSON.stringify({ type: "marker", id: "r1", k: "test-key" }) },
-  });
+  await viewerSays({ type: "marker", id: "r1" });
   expect(within(screen.getByTestId("sent-reply")).queryByText("@mai")).toBeNull();
 });
 
