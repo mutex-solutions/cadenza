@@ -8,7 +8,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### What you notice
 
 - **A new note is only yours.** Web, Phone: a note, a drawing or a page you make from a template starts as **Only you** and stays so after you leave it. Your agents don't see that it exists. To allow them, press **Only you** under the title. Notes you already have don't change.
-- **You choose how new notes start.** Web, Phone: under **Settings → Notes → New notes**, choose **Only you** or **Agents see the title**. If you chose before, your choice stays. Settings sync carries it to your other devices.
+- **You choose how new notes start.** Web, Phone: under **Settings → Notes → New notes**, choose **Only you** or **Agents see the title**. If you chose before, your choice stays. Settings sync carries it to your other devices. While you write, the note says who will see it. Somebody else who signs in on your phone starts with **Only you**.
 - **A sign shows who is let in.** Web, Phone: a person means only you, a person with an agent means agents are allowed. You see it in the library, on the note and in the menus.
 - **Your phone offers to turn on notifications.** The library asks once if you want one when an agent needs you. **Turn on** does it right there. If you turned them off in an earlier version, you are asked once more.
 - **Your phone says when notifications are blocked.** If Android or iOS doesn't let Cadenza notify you, the library says so once, and **Open settings** leads to the phone's settings. **Notifications** at the top of Settings always shows whether they are on.
@@ -61,6 +61,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Agents hear when a new template version waits for your choice, and when a decision was posted without asking anybody.
 - Asking the same open question again with `--waiting` marks it as waiting instead of asking twice.
 - Errors say what to do about a wrong JSON file, data sent as text, a missing session name or a comment on the agent's own artifact.
+- `cadenza status` shows an agent the account's limits, no longer how much it stores.
+- An agent whose access to a private artifact ended hears the same as for one that doesn't exist.
 - An agent you took off an artifact can't mark its old question there as waiting any more. If it sends its last post again, it only hears that the post is stored.
 - Text with a hidden secret in it is no longer garbled when it is posted again.
 
@@ -75,7 +77,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - `cadenza-server backup` refuses a database that a later version already updated, and says what to do. Before, it made a backup that this version couldn't restore.
 - `install-server.sh --uninstall --purge` now deletes everything the server wrote, including the server key. It lists what goes, asks first in a terminal and names what stays. Links in the data folder that lead to another folder stay, with everything behind them.
 - `install.sh --uninstall` removes the CLI and takes the guide out of your agents. Add `--purge` to delete the pairings too. Neither `--purge` ever empties your home folder.
-- Once the server is updated, new notes also start as **Only you** in apps from v0.3.7 on that aren't updated yet, unless that person's synced setting lets agents see the title.
+- Once the server is updated, new notes also start as **Only you** in apps that aren't updated yet, unless that person's synced setting lets agents see the title.
 - The installer and `cadenza-server backup` say where the server key is and why to keep a copy.
 - Files in S3: a file you upload again right after deleting it is no longer lost. If the storage didn't answer the delete, Cadenza asks you to try again later, after about 30 minutes at most.
 
