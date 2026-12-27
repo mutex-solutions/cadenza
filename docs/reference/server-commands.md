@@ -202,7 +202,7 @@ made before the update. Everything since then is undone, **also what people clos
 switched off, let expire or reset, pages an admin took down and accounts that were disabled or deleted are open again. Close them before the server is back. The
 command for that, `open-links`, came with v0.3.8; the older version's program doesn't need to know it.
 
-**Sign-ins and machines.** Use the same program or Docker image (v0.3.11 or later) for all three
+**Sign-ins and machines.** Use the same program or Docker image (v0.3.12 or later) for all three
 `open-links` commands: `save`, `check` and `close`. An earlier list cannot check sign-ins or machines.
 If you get that warning, keep the server stopped and save a new list from the later database (see below).
 
@@ -258,7 +258,7 @@ in a folder you mount. The image runs as user 65532, so give that folder to it, 
 ```sh
 mkdir going-back && cp before-update.tar.gz going-back/ && sudo chown -R 65532 going-back
 docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back:/work" \
-  ghcr.io/mutex-solutions/cadenza:v0.3.11 open-links save /work/open-links.json
+  ghcr.io/mutex-solutions/cadenza:v0.3.12 open-links save /work/open-links.json
 ```
 
 **You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
