@@ -37,7 +37,7 @@ describe("thread refresh helpers", () => {
           throw new ApiError("not_found", "No such artifact", 404);
         },
       },
-      queue: { resolve: vi.fn() },
+      queue: { resolve: vi.fn(), has: () => false },
       maxCachedThreads: 30,
       getState: () => state,
       getOrder: () => order,

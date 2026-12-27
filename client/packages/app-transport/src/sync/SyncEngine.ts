@@ -81,7 +81,7 @@ export class SyncEngine {
       isCurrent: (id, req) => req.epoch === this.epoch && this.threadGeneration.get(id) === req.generation,
       isSameSession: (req) => req.session === this.gen,
       invalidateThread: (id) => {
-        this.threadGeneration.set(id, ++this.nextRequest);
+        this.threadGeneration.delete(id);
       },
       set: (patch) => this.set(patch),
       fail: (err) => this.fail(err),
@@ -438,7 +438,7 @@ export class SyncEngine {
   /** Reads a thread again soon, and after a failure until it arrives; several asks at once make one read. */
   scheduleThread(id: string): void {
     // Only a read started after this change may satisfy it, including changes without a thread id.
-    this.threadGeneration.set(id, ++this.nextRequest);
+    this.threadGeneration.delete(id);
     this.queue.schedule(`thread:${id}`, () => this.threads.fetch(id).then((out) => out.result));
   }
 

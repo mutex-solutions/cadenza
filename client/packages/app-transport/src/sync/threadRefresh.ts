@@ -91,7 +91,12 @@ export class ThreadRefresh {
     } finally {
       const left = (running.get(id) ?? 1) - 1;
       if (left) running.set(id, left);
-      else running.delete(id);
+      else if (running === this.running) {
+        running.delete(id);
+        this.h.invalidateThread(id);
+        // A queued retry still needs the opening's place, even if the first read failed.
+        if (!this.h.getState().threads[id] && !this.h.queue.has(`thread:${id}`)) this.openedAt.delete(id);
+      }
     }
   }
 
@@ -131,7 +136,10 @@ export class ThreadRefresh {
     const state = this.h.getState();
     const order = this.placed(id);
     const threads = { ...state.threads, [id]: view };
-    for (const old of order.slice(this.h.maxCachedThreads)) delete threads[old];
+    for (const old of order.slice(this.h.maxCachedThreads)) {
+      delete threads[old];
+      if (!this.reading(old)) this.openedAt.delete(old);
+    }
     this.h.setOrder(order.slice(0, this.h.maxCachedThreads));
     const inbox = state.inbox.map((t) => (t.id === id ? { ...t, ...view.thread } : t));
     const unavailable = state.unavailable[id] ? withoutUnavailable(state.unavailable, [id]) : state.unavailable;
