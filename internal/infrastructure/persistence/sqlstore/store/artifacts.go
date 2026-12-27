@@ -106,7 +106,19 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 	for _, x := range xs {
 		out = append(out, library.Draft{ID: x.ID, Owner: owner, ArtifactID: x.ArtifactID, Title: x.Title,
 			CreatedAt: tm(x.CreatedAt), UpdatedAt: tm(x.UpdatedAt), ClientID: x.ClientID, ClientName: x.ClientName,
-			Revision: x.Revision, Live: x.Live, KeptRevision: x.KeptRevision})
+			Revision: x.Revision, Live: x.Live, KeptRevision: x.KeptRevision, Body: x.BodyStart})
+	}
+	return out, nil
+}
+
+func (r *repo) ListNewDraftTexts(ctx context.Context, owner kernel.OwnerID) ([]library.Draft, error) {
+	xs, err := r.q.ListNewDraftTexts(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list draft texts")
+	}
+	out := make([]library.Draft, len(xs))
+	for i, x := range xs {
+		out[i] = library.Draft{ID: x.ID, Owner: owner, Title: x.Title, Body: x.Body}
 	}
 	return out, nil
 }

@@ -574,6 +574,7 @@ video.cz-inline-img {
   flex: 1 1 min(15rem, 100% - 2.25rem);
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap; /* each line of the answer, as in a comment */
 }
 .cz-deliv {
   display: flex;

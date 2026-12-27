@@ -115,15 +115,16 @@ func mapMarkdown(b Block, v any, field func(any) any) any {
 // markdownField is {"md", "html"} with the HTML rendered from md here.
 // Anything else in its place becomes empty markdown.
 func markdownField(v any, r Renderer) Markdown {
-	md := ""
+	md, lines := "", false
 	switch x := v.(type) {
 	case map[string]any:
 		md, _ = x["md"].(string)
+		lines = keepsLines(x)
 	case string:
 		md = x
 	}
 	if md == "" {
 		return Markdown{}
 	}
-	return Markdown{MD: md, HTML: r.Render(md)}
+	return drawMarkdown(md, r, lines)
 }

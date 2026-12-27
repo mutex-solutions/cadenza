@@ -27,7 +27,7 @@ func (a *API) artifactHandlers() map[string]handler {
 			return created(w)(specmap.Result(specmap.PublishOutputToSpec)(a.d.Library.Upload(r.Context(), p.Owner, up)))
 		},
 		"drafts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			return respond(w)(specmap.Result(specmap.DraftListToSpec)(a.d.Library.Drafts(r.Context(), p.Owner)))
+			return respond(w)(specmap.Result(specmap.DraftListToSpec)(a.d.Library.FindDrafts(r.Context(), p.Owner, r.URL.Query().Get("q"))))
 		},
 		"draft": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.DraftToSpec)(a.d.Library.Draft(r.Context(), p.Owner, r.PathValue("id"))))

@@ -340,6 +340,7 @@ func testQuestions(t *testing.T, s Store) {
 		t.Fatalf("update lost: %+v", got)
 	}
 	notifyOpenQuestion(t, s, th.ID, q.ID, q2.ID)
+	notifyArchivedQuestion(t, s, th, q2.ID)
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")
 	if g2.Choices != nil {
 		t.Fatal("no choices should read back as nil")

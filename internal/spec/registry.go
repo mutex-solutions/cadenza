@@ -206,7 +206,7 @@ var Endpoints = append([]Endpoint{
 		Summary: "Add one or more uploaded files as one artifact, published as version 1, with who can read it.",
 		Input:   UploadArtifactInput{}, Output: PublishOutput{}},
 	{Name: "drafts", Method: "GET", Path: "/api/v1/drafts", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Your canvas drafts, newest change first. Only you ever see drafts.", Output: DraftList{}},
+		Summary: "Your canvas drafts, newest change first. Only you ever see drafts.", Query: DraftsQuery{}, Output: DraftList{}},
 	{Name: "draft", Method: "GET", Path: "/api/v1/drafts/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "One canvas draft.", Output: Draft{}},
 	{Name: "draft-save", Method: "POST", Path: "/api/v1/drafts", Auth: AuthOwner, Guard: GuardOwnerOnly,

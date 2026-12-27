@@ -1036,6 +1036,8 @@ WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND n
       AND (q.status = 'open' OR (q.ordinal > 0 AND EXISTS (
         SELECT 1 FROM questions sibling WHERE sibling.post_id = q.post_id AND sibling.session_id = q.session_id
           AND sibling.ordinal > 0 AND sibling.status = 'open')))))
+  OR (notifications.device_id <> '' AND EXISTS (
+    SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.status = 'archived'))
   OR (NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
   AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
   AND NOT EXISTS (
@@ -1688,7 +1690,9 @@ ORDER BY r.accepted_at, r.person_id LIMIT CAST($4 AS BIGINT)
 `
 	case "ListDrafts":
 		return `-- name: ListDrafts :many
-SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision FROM drafts WHERE owner_id = $1
+SELECT id, artifact_id, title, created_at, updated_at, client_id, client_name, revision, live, kept_revision,
+  CAST(CASE WHEN TRIM(title) = '' AND artifact_id = '' THEN SUBSTR(body, 1, 2000) ELSE '' END AS TEXT) AS body_start
+FROM drafts WHERE owner_id = $1
 ORDER BY updated_at DESC, id DESC
 `
 	case "ListDraftsToKeep":
@@ -1769,6 +1773,10 @@ FROM mentions m WHERE m.owner_id = $1 AND artifact_id = $2 ORDER BY created_at, 
 	case "ListMutes":
 		return `-- name: ListMutes :many
 SELECT id, owner_id, scope, subject_id, created_at FROM mutes WHERE owner_id = $1 ORDER BY created_at, id
+`
+	case "ListNewDraftTexts":
+		return `-- name: ListNewDraftTexts :many
+SELECT id, title, body FROM drafts WHERE owner_id = $1 AND artifact_id = ''
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many

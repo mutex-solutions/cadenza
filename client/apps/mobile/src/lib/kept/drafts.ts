@@ -5,7 +5,7 @@ import type { DraftSummary } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
 
 /** One row. */
-export type KeptDraft = Pick<DraftSummary, "id" | "title" | "updated_at">;
+export type KeptDraft = Pick<DraftSummary, "id" | "title" | "first_line" | "updated_at">;
 
 const FILE = "drafts.json";
 
@@ -40,7 +40,14 @@ export class KeptDrafts {
     const { drafts } = await this.o.client.call("drafts");
     if (turn > this.answered) {
       this.answered = turn;
-      this.list = drafts.filter((d) => !d.artifact_id).map(({ id, title, updated_at }) => ({ id, title, updated_at }));
+      this.list = drafts
+        .filter((d) => !d.artifact_id)
+        .map(({ id, title, first_line, updated_at }) => ({
+          id,
+          title,
+          ...(first_line && { first_line }),
+          updated_at,
+        }));
       const { list } = this;
       await this.write(async () => list);
     }

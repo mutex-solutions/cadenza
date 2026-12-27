@@ -730,6 +730,7 @@ export interface DraftInput {
 export interface DraftList {
   drafts: DraftSummary[];
   revisions: boolean;
+  searched?: boolean;
 }
 
 export interface DraftOutput {
@@ -746,11 +747,16 @@ export interface DraftSummary {
   id: string;
   artifact_id?: string;
   title: string;
+  first_line?: string;
   updated_at: number;
   client_id?: string;
   client_name?: string;
   live?: boolean;
   dirty?: boolean;
+}
+
+export interface DraftsQuery {
+  q?: string;
 }
 
 export interface DrawInput {
@@ -3632,6 +3638,7 @@ export interface EndpointQueries {
   "thread-view": ThreadViewQuery;
   "library": LibraryQuery;
   "events": EventQuery;
+  "drafts": DraftsQuery;
   "draft-discard": DiscardDraftQuery;
   "draft-publish": PublishDraftQuery;
   "account-export": ExportQuery;

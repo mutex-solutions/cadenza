@@ -28,6 +28,15 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     expect(screen.getByRole("dialog").textContent).toContain("You'll lose access to everything they shared");
   });
+  it("says when each came, so two with the same words can be told apart", () => {
+    const at = (min: number) => shared({ what: "original", kind: "canvas", role: "view", created_at: Date.now() - min * 60_000 });
+    const { services } = makeServices({});
+    renderWith(
+      [5, 50].map((min) => <RequestRow key={min} item={at(min)} onAnswered={() => {}} />),
+      services,
+    );
+    expect(screen.getAllByText(/min ago$/).map((when) => when.textContent)).toEqual(["5 min ago", "50 min ago"]);
+  });
   it("fills the answer that promises nothing for later", () => {
     renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, makeServices({}).services);
     const filled = screen.getAllByRole("button").filter((b) => b.classList.contains("pri"));

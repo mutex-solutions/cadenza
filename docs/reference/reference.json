@@ -2089,6 +2089,7 @@
       "guard": "owner-only",
       "agent": false,
       "summary": "Your canvas drafts, newest change first. Only you ever see drafts.",
+      "query": "DraftsQuery",
       "output": "DraftList"
     },
     {
