@@ -61,6 +61,14 @@ it("offers Browse even without history", async () => {
   expect(await screen.findByText("Nothing used yet")).toBeTruthy();
   expect(screen.getByText("Browse all")).toBeTruthy();
 });
+it("counts yours only when there are some", async () => {
+  show();
+  expect((await screen.findByText(/^Browse all \d/)).textContent).toBe("Browse all 1 built in and 1 of yours →");
+});
+it("says nothing of yours in a new account", async () => {
+  show("", [], true, { "GET /api/v1/catalog": () => ({ body: { recent: [], items: [plan] } }) });
+  expect((await screen.findByText(/^Browse all \d/)).textContent).toBe("Browse all 1 built in →");
+});
 it("filters groups and searches descriptions locally", async () => {
   const f = show("/browse");
   const search = await screen.findByRole("searchbox");

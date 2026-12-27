@@ -121,11 +121,14 @@ export function themeCss(l: Look, fonts = ""): string {
 
 /**
  * The look a filled block starts from: the font of the page around it, and its colours unless the block keeps its paper.
+ * Without a paper of its own it starts where the text around it does (the pixel at the end is for a frame of 436.5 px,
+ * which has 437 px inside and would cut a border there); on paper its words keep clear of the paper's edge.
  * It weighs nothing, so all that the block's author named wins.
  */
 export function blockCss(dark: boolean, paper: boolean): string {
   const colors = paper ? "" : `background:var(--cz-bg);color:var(--cz-text);color-scheme:${dark ? "dark" : "light"};`;
-  return `:where(html){${colors}font:var(--cz-size)/1.5 var(--cz-font);overflow-wrap:anywhere}:where(table){font:inherit;color:inherit}`;
+  const edge = paper ? "" : ":where(body){margin:0 1px 0 0}";
+  return `${edge}:where(html){${colors}font:var(--cz-size)/1.5 var(--cz-font);overflow-wrap:anywhere}:where(table){font:inherit;color:inherit}`;
 }
 
 const families = (list: string) => list.split(",").map((name) => name.trim().replace(/^["']|["']$/g, ""));
