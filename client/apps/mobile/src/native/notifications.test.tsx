@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Platform } from "react-native";
 import * as Notifications from "expo-notifications";
-import { onNotificationTap, onRelayPush } from "./notifications";
+import { S } from "@cadenza/strings";
+import { enableNotifications, onNotificationTap, onRelayPush, systemLimit } from "./notifications";
+import { fakeClient } from "../test/source";
+import { memDeviceIds } from "../test/shellSources";
 
 type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
 
 jest.mock("expo-notifications", () => ({
+  AndroidImportance: { NONE: 2, MIN: 3, LOW: 4, DEFAULT: 5, HIGH: 6 },
+  getPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: true })),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getNotificationChannelAsync: jest.fn(async () => null),
   setNotificationHandler: jest.fn(),
   addNotificationReceivedListener: jest.fn(),
   scheduleNotificationAsync: jest.fn(async () => "n1"),
@@ -13,6 +22,44 @@ jest.mock("expo-notifications", () => ({
   clearLastNotificationResponse: jest.fn(),
   addNotificationResponseReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+describe("what the phone's own settings let through", () => {
+  const channel = (importance: number) =>
+    jest
+      .mocked(Notifications.getNotificationChannelAsync)
+      .mockResolvedValue({ importance } as Awaited<ReturnType<typeof Notifications.getNotificationChannelAsync>>);
+  const os = Platform.OS;
+
+  beforeEach(() => {
+    Platform.OS = "android";
+  });
+  afterEach(() => {
+    Platform.OS = os;
+    jest.mocked(Notifications.getNotificationChannelAsync).mockResolvedValue(null);
+  });
+
+  it("is everything, unless the permission or Android's own switch for them is off, or they are silent", async () => {
+    expect(await systemLimit()).toBeNull();
+    channel(6);
+    expect(await systemLimit()).toBeNull();
+    channel(4);
+    expect(await systemLimit()).toEqual({ blocked: false, why: S.notifications.phoneSilences });
+    channel(2);
+    expect(await systemLimit()).toEqual({ blocked: true, why: S.notifications.phoneBlocks });
+    channel(6);
+    jest
+      .mocked(Notifications.getPermissionsAsync)
+      .mockResolvedValueOnce({ granted: false } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
+    expect(await systemLimit()).toEqual({ blocked: true, why: S.notifications.phoneBlocks });
+  });
+
+  it("stops turning on with the reason when Android's own switch for them is off", async () => {
+    channel(2);
+    const { client, call } = fakeClient({ "push-config": { providers: ["relay"] } });
+    await expect(enableNotifications(client, memDeviceIds())).rejects.toThrow(S.notifications.phoneBlocks);
+    expect(call).not.toHaveBeenCalledWith("device-register", expect.anything());
+  });
+});
 
 describe("relay push display", () => {
   let received: ((n: Received) => void) | undefined;

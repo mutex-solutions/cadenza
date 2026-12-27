@@ -7,7 +7,14 @@ import type { Device, NotificationEntry } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { missingPushSetup } from "../../lib/push";
 import { deviceRows } from "../../lib/inbox";
-import { disableNotifications, enableNotifications, pushProblem } from "../../native/notifications";
+import {
+  disableNotifications,
+  enableNotifications,
+  ensureNotifications,
+  pushProblem,
+  systemLimit,
+  type SystemLimit,
+} from "../../native/notifications";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -34,6 +41,8 @@ export function NotificationsSection(props: { title: string }) {
   const ownError = useLoadError("notifications", loadError);
   // Why this phone can't get notifications from this source; null when it can, and while checking.
   const [problem, setProblem] = useState<string | null>(null);
+  // What the phone's own settings do to them; they may change while the app is away.
+  const [limit, setLimit] = useState<SystemLimit | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -46,13 +55,19 @@ export function NotificationsSection(props: { title: string }) {
   const load = useCallback(async () => {
     // The server's list is the truth; the saved registration only says which device is this phone.
     let mine = (await ids.get())?.deviceId ?? null;
+    setLimit(await systemLimit().catch(() => null));
     try {
-      const list = (await client.call("devices")).devices;
-      setDevices(list);
-      if (mine && !list.some((d) => d.id === mine)) {
-        await ids.clear();
-        mine = null;
+      let list = (await client.call("devices")).devices;
+      const listed = () => list.some((d) => d.id === mine);
+      if (!listed()) {
+        // Lost by the server, or its sign-in ended: the renewal registers it again, or forgets one removed elsewhere.
+        await ensureNotifications(client, ids).catch(() => undefined); // the next start or foreground tries again
+        const now = (await ids.get())?.deviceId ?? null;
+        if (now && now !== mine) list = (await client.call("devices")).devices;
+        mine = now;
+        if (!listed()) mine = null;
       }
+      setDevices(list);
       setLog((await client.call("notifications")).items);
       setLoadError("");
     } catch (err) {
@@ -83,9 +98,13 @@ export function NotificationsSection(props: { title: string }) {
     }
   }
 
-  const on = deviceId !== null;
+  const on = deviceId !== null && !limit?.blocked;
   // This phone failing to reach the relay stops no push to one already registered: the server sends them.
   const serverCantSend = problem !== null && problem !== S.notifications.relayUnreachable;
+  const phoneSub =
+    deviceId === null
+      ? "Notifications are off on this phone."
+      : ((serverCantSend ? problem : limit?.why) ?? "Gets a notification when an agent needs you.");
   return (
     <View>
       <SectionLabel>{props.title}</SectionLabel>
@@ -99,7 +118,7 @@ export function NotificationsSection(props: { title: string }) {
             testID="notify-phone"
             title="This phone"
             label="Notifications on this phone"
-            sub={on ? (serverCantSend ? problem : "Gets a notification when an agent needs you.") : "Notifications are off on this phone."}
+            sub={phoneSub}
             value={on}
             disabled={busy}
             onChange={(next) =>

@@ -12,6 +12,7 @@ import { S } from "@cadenza/strings";
 import { goneIsDone, withTimeLimit, type Client, PlainError } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
+import { shortHash } from "./shortHash";
 
 /** How this phone registered for notifications with one source; no push token or handle is kept. */
 export interface DeviceRegistration {
@@ -24,6 +25,8 @@ export interface DeviceRegistration {
   registeredAt?: number;
   /** When the relay handle expires (Unix ms); only relay handles expire. */
   expiresAt?: number;
+  /** Tells whether the phone's push token is still the registered one (shortHash); absent in older records. */
+  tokenHash?: string;
   /** The source knows that this phone shows requests for keys; absent when it wasn't told so. */
   keys?: true;
 }
@@ -33,6 +36,8 @@ export interface DeviceRegistrations {
   get(): Promise<DeviceRegistration | null>;
   set(registration: DeviceRegistration): Promise<void>;
   clear(): Promise<void>;
+  /** Whether notifications were on when the sign-in ended and the same person is back: they are registered again. */
+  wanted(): Promise<boolean>;
   /** What stands for the stored record: whoever works with it waits in one line, also when the source's client was replaced. */
   readonly queue: object;
 }
@@ -95,8 +100,9 @@ async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<Devi
 }
 
 /**
- * Renews a saved registration without prompting when the relay handle is due, the server reported it gone, or the
- * server began or stopped to offer keys for agents since; a phone the owner removed elsewhere is forgotten, not re-added.
+ * Renews a saved registration without prompting when the relay handle is due, the phone's push token changed, the server
+ * reported it gone, the same person signed in again, or the server began or stopped to offer keys for agents since; a
+ * phone the owner removed elsewhere is forgotten, not re-added.
  */
 export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   return serialize(d.devices.queue, () => ensurePushRegistrationNow(d));
@@ -104,7 +110,8 @@ export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceR
 
 async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   const saved = await d.devices.get();
-  if (!saved || !(await d.hasPermission())) return null;
+  if (!(saved || (await d.devices.wanted())) || !(await d.hasPermission())) return null;
+  if (!saved) return registerAgain(d);
   const status = await serverStatus(d.client, saved.deviceId);
   if (!status.active && !status.gone) {
     // The owner removed this phone elsewhere; respect that instead of re-adding it.
@@ -114,7 +121,7 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
   const route = saved.route ?? routeFromProvider(status.provider);
   if (!route) return null;
   const current = route === saved.route ? saved : { ...saved, route };
-  const renewal = needsRenewal(current, d.now(), status.gone);
+  const renewal = needsRenewal(current, d.now(), status.gone) || (await tokenChanged(d, current, route));
   const backfill = route === "relay" && !current.relayServer;
   await askKeysAgain(d.client);
   /** Whether the source knows from this phone what holds now. */
@@ -134,6 +141,21 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
     return updated;
   }
   return registerRoute(d, cfg, route, current);
+}
+
+/** Registers a phone whose person is back. While the server offers no way to reach it, it stays wanted. */
+async function registerAgain(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
+  const cfg = await d.client.call("push-config");
+  const { route } = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
+  return route === null ? null : registerRoute(d, cfg, route, null);
+}
+
+/** Google and Apple replace a phone's token now and then: pushes to the old one are lost. */
+async function tokenChanged(d: PushRegistrationDeps, saved: DeviceRegistration, route: PushRoute): Promise<boolean> {
+  if (!saved.tokenHash) return false;
+  // A phone that can't say its token now keeps what it has; the next start asks again.
+  const token = await d.nativeToken(route).catch(() => null);
+  return token !== null && shortHash(token) !== saved.tokenHash;
 }
 
 /**
@@ -211,7 +233,11 @@ async function registerRoute(
     body: { provider: route, token: minted.token, name: d.deviceName },
     last: () => (told = known() ? { keys: true } : {}),
   });
-  const registered = { ...registrationOf(out.device_id, route, minted.mintedAt, cfg.relay_server), ...told };
+  const registered = {
+    ...registrationOf(out.device_id, route, minted.mintedAt, cfg.relay_server),
+    tokenHash: shortHash(native),
+    ...told,
+  };
   await d.devices.set(registered);
   if (old && old.deviceId !== registered.deviceId) await removeDevice(d.client, old.deviceId);
   return registered;

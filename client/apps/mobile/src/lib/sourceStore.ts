@@ -75,12 +75,16 @@ function parseDevice(text: string | null): DeviceRegistration | null {
     if (typeof saved.relayServer === "string" && saved.relayServer) registration.relayServer = saved.relayServer;
     if (typeof saved.registeredAt === "number" && Number.isFinite(saved.registeredAt)) registration.registeredAt = saved.registeredAt;
     if (typeof saved.expiresAt === "number" && Number.isFinite(saved.expiresAt)) registration.expiresAt = saved.expiresAt;
+    if (typeof saved.tokenHash === "string" && saved.tokenHash) registration.tokenHash = saved.tokenHash;
     if (saved.keys === true) registration.keys = true;
     return registration;
   } catch {
     return null;
   }
 }
+
+/** Kept in place of a registration whose sign-in ended: notifications were on. Older apps read it as no registration. */
+const WANTED = JSON.stringify({ deviceId: "", wanted: true });
 
 /** The sign-outs no server has heard of yet, kept beside the sources. */
 function owedList(store: SecureStoreLike) {
@@ -211,8 +215,11 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     setToken,
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */
     async signOut(id: string, ended = false): Promise<void> {
-      const keys = [deviceKey(id), ...(ended ? [] : [signInKey(id)])];
-      await allDone([left(id, ended), dropToken(id), ...keys.map((k) => store.deleteItemAsync(k))]);
+      // The server stops the pushes with the sign-in. That they were on is kept for the same person's return.
+      const device = store
+        .getItemAsync(deviceKey(id))
+        .then((d) => (parseDevice(d) ? store.setItemAsync(deviceKey(id), WANTED) : undefined));
+      await allDone([left(id, ended), dropToken(id), device, ...(ended ? [] : [store.deleteItemAsync(signInKey(id))])]);
     },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
@@ -232,7 +239,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       // Otherwise the last person's name would stay on what this one writes.
       else await store.deleteItemAsync(accountKey(id));
       if (!someoneElse) return false;
-      await Promise.all([shareDestKey(id), syncNewCopiesKey(id)].map((k) => store.deleteItemAsync(k)));
+      await Promise.all([shareDestKey(id), syncNewCopiesKey(id), deviceKey(id)].map((k) => store.deleteItemAsync(k)));
       // The last person sent new things here: the next one is asked.
       if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);
       return true;
@@ -247,6 +254,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     },
     ...owedList(store),
     getDevice: (id: string) => store.getItemAsync(deviceKey(id)).then(parseDevice),
+    /** Whether notifications were on here when this person's sign-in ended. */
+    wantsDevice: (id: string) => store.getItemAsync(deviceKey(id)).then((d) => d === WANTED),
     setDevice: (id: string, registration: DeviceRegistration) => store.setItemAsync(deviceKey(id), JSON.stringify(registration)),
     clearDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),
   };
@@ -256,8 +265,10 @@ export type SourceStore = ReturnType<typeof createSourceStore>;
 /** What stands for each source's push registration in a store. */
 const registrations = new WeakMap<object, Map<string, object>>();
 
+type DeviceStore = Pick<SourceStore, "getDevice" | "setDevice" | "clearDevice" | "wantsDevice">;
+
 /** A source's push registration. Everyone who asks for the same source shares its queue, whatever client they have. */
-export function devicesOf(store: Pick<SourceStore, "getDevice" | "setDevice" | "clearDevice">, id: string): DeviceRegistrations {
+export function devicesOf(store: DeviceStore, id: string): DeviceRegistrations {
   const all = registrations.get(store) ?? new Map<string, object>();
   registrations.set(store, all);
   const queue = all.get(id) ?? {};
@@ -266,6 +277,7 @@ export function devicesOf(store: Pick<SourceStore, "getDevice" | "setDevice" | "
     get: () => store.getDevice(id),
     set: (registration) => store.setDevice(id, registration),
     clear: () => store.clearDevice(id),
+    wanted: () => store.wantsDevice(id),
     queue,
   };
 }

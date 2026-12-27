@@ -10,6 +10,7 @@ import {
   getDevicePushTokenAsync,
   getExpoPushTokenAsync,
   getLastNotificationResponse,
+  getNotificationChannelAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -47,14 +48,37 @@ function nativeDeviceName(): string {
   return Device.modelName ?? (OS === "ios" ? "iPhone" : "Android phone");
 }
 
+/** The one Android channel: people can turn it off or make it silent, and no app can undo that. */
+const CHANNEL = "default";
+
+/** What the phone's own settings do to notifications that arrive: hold them all back, or show them without a sound. */
+export interface SystemLimit {
+  blocked: boolean;
+  why: string;
+}
+
+/** What the phone's own settings do to notifications, or null when they arrive and ring. */
+export async function systemLimit(): Promise<SystemLimit | null> {
+  return (await hasPermission()) ? channelLimit() : { blocked: true, why: S.notifications.phoneBlocks };
+}
+
+async function channelLimit(): Promise<SystemLimit | null> {
+  const channel = Platform.OS === "android" ? await getNotificationChannelAsync(CHANNEL) : null;
+  if (channel?.importance === AndroidImportance.NONE) return { blocked: true, why: S.notifications.phoneBlocks };
+  const silent = channel?.importance === AndroidImportance.MIN || channel?.importance === AndroidImportance.LOW;
+  return silent ? { blocked: false, why: S.notifications.phoneSilences } : null;
+}
+
 async function askPermission(): Promise<void> {
   if (OS === "android") {
-    await setNotificationChannelAsync("default", { name: "Cadenza", importance: AndroidImportance.HIGH });
+    await setNotificationChannelAsync(CHANNEL, { name: "Cadenza", importance: AndroidImportance.HIGH });
   }
   let perm = await getPermissionsAsync();
   if (!perm.granted) perm = await requestPermissionsAsync();
   if (!perm.granted)
     throw new PlainError(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
+  const limit = await channelLimit();
+  if (limit?.blocked) throw new PlainError(limit.why);
 }
 
 async function hasPermission(): Promise<boolean> {
@@ -93,7 +117,7 @@ export function pushProblem(client: Client): Promise<string | null> {
   return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
 }
 
-/** Renews this source's saved registration without prompting when its relay handle is due or the server lost it. */
+/** Keeps this source's registration good without prompting (ensurePushRegistration). */
 export async function ensureNotifications(client: Client, devices: DeviceRegistrations): Promise<void> {
   await ensurePushRegistration(deps(client, devices));
 }
