@@ -78,6 +78,11 @@
 .draw-board .library-menu-browse-button {
   display: none !important;
 }
+/* Their shapes can't be saved: a web page, and pictures of diagrams. The heading over the second one goes too. */
+.draw-board [data-testid="toolbar-embeddable"],
+.draw-board [data-testid="toolbar-embeddable"] ~ div {
+  display: none !important;
+}
 .draw-wait {
   margin: auto;
   display: grid;

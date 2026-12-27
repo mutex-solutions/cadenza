@@ -163,7 +163,7 @@ func TestPageDrawing(t *testing.T) {
 	if string(page) != referencePage(t, m, Content{Body: "Checkout"}) {
 		t.Error("drawing without pictures differs from the template")
 	}
-	if strings.Contains(string(page), `<img`) || !strings.Contains(string(page), "Open it on the web") || !strings.Contains(string(page), "Checkout") {
+	if strings.Contains(string(page), `<img`) || !strings.Contains(string(page), "This file has no picture of the drawing. Open it in Cadenza to see it.") || !strings.Contains(string(page), "Checkout") {
 		t.Fatal("missing drawing notice or words")
 	}
 }

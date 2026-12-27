@@ -19,7 +19,7 @@ interface Props {
 export function DrawingTools({ actions, start, kind, file, owner, close }: Props) {
   const resolve = useFileLinks();
   const base = useContext(PathBase);
-  const { id, title, open, edit } = actions;
+  const { id, copyTitle, open, edit } = actions;
   function finish(saved?: string, share?: boolean) {
     if (saved && saved !== id) navigate(base + artifactPath(saved) + (share ? "?do=share" : ""));
     else close(share);
@@ -28,7 +28,7 @@ export function DrawingTools({ actions, start, kind, file, owner, close }: Props
     <>
       {start && <EditorWindow start={start} denied={!!start.id && !edit} owner={owner} close={finish} />}
       {file && kind === "upload" && actions.convert && (
-        <button type="button" className="cz-btn draw-convert" onClick={() => open({ title: title + " (drawing)", file, resolve })}>
+        <button type="button" className="cz-btn draw-convert" onClick={() => open({ title: copyTitle(), file, resolve })}>
           {S.drawing.convert}
         </button>
       )}

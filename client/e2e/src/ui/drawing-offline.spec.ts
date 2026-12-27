@@ -109,17 +109,94 @@ test("a save that was not answered is no conflict with yourself, also after a re
   await expect(status(page)).toHaveText(/Offline/);
   await box(page, 650);
   const [drawing] = (await api(empty).call("library", {})).items.filter((i) => i.kind === "drawing");
-  // Leaving would send it: this browser goes without a word.
-  await page.context().setOffline(true);
-  page.on("dialog", (d) => void d.accept());
-  await page.goto("about:blank");
-  await page.context().setOffline(false);
+  await goAway(page);
   await page.goto(`${empty.url}/a/${drawing!.id}`);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await press(page, "Save them");
   await expect(status(page)).toHaveText("Saved · version 3");
   await expect(editor(page).getByRole("alert")).toHaveCount(0);
   expect(await stored(empty)).toEqual([{ title: "Train map", shapes: [1, 2, 3] }]);
+});
+
+/** This browser goes without a word: leaving would send what waits. */
+async function goAway(page: Page) {
+  await page.context().setOffline(true);
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("about:blank");
+  await page.context().setOffline(false);
+}
+
+test("a newer version after a save that was not answered is a question, and no stroke is lost", async ({ page, empty, browser }) => {
+  await signIn(page, empty);
+  await newDrawing(page);
+  await editor(page).getByLabel("Title").fill("Train map");
+  await box(page, 250);
+  await press(page, "Save");
+  await expect(status(page)).toHaveText("Saved · version 1");
+  await box(page, 450);
+  await loseAnswer(page);
+  await press(page, "Save");
+  await expect(status(page)).toHaveText(/Offline/);
+  await box(page, 650);
+  const [drawing] = (await api(empty).call("library", {})).items.filter((i) => i.kind === "drawing");
+  await goAway(page);
+
+  const address = `${empty.url}/a/${drawing!.id}`;
+  const other = await browser.newContext({ serviceWorkers: "block", viewport: page.viewportSize() });
+  try {
+    await other.addCookies([{ name: sessionCookie, value: empty.token, url: empty.url }]);
+    const tab = await other.newPage();
+    await tab.goto(address);
+    await tab.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(status(tab)).toHaveText("Saved · version 2");
+    for (const x of [350, 550]) await box(tab, x);
+    await press(tab, "Save");
+    await expect(status(tab)).toHaveText("Saved · version 3");
+  } finally {
+    await other.close();
+  }
+
+  await page.goto(address);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await press(page, "Save them");
+  await press(page, "Keep mine as version 4");
+  await expect(status(page)).toHaveText("Saved · version 4");
+  expect(await stored(empty)).toEqual([{ title: "Train map", shapes: [1, 2, 4, 3] }]);
+});
+
+test("a new drawing whose first save was not answered is saved from its row, once", async ({ page, empty }, info) => {
+  await signIn(page, empty);
+  await newDrawing(page);
+  await editor(page).getByLabel("Title").fill("Train map");
+  await box(page, 250);
+  await loseAnswer(page);
+  await press(page, "Save");
+  await expect(status(page)).toHaveText(/Offline/);
+  await editor(page).getByLabel("Title").fill("Tram map");
+  await box(page, 450);
+  await goAway(page);
+
+  await page.goto(`${empty.url}/settings/server`);
+  const signOut = page.getByRole("button", { name: "Sign out", exact: true }).first();
+  await signOut.click();
+  const question = page.getByRole("dialog", { name: "Sign out?" });
+  await expect(question).toContainText("Not sent yet: 1 drawing.");
+  await question.getByRole("button", { name: "Stay signed in" }).click();
+  await page.goto(empty.url);
+  const row = page.getByRole("button", { name: "Tram map, not saved" });
+  await expect(row).toBeVisible();
+  await page.screenshot({ path: info.outputPath("row.png") });
+  await row.click();
+  await press(page, "Save them");
+  await expect(status(page)).toHaveText("Saved · version 2");
+  expect(await stored(empty)).toEqual([{ title: "Tram map", shapes: [1, 2] }]);
+  await page.goto(empty.url);
+  await expect(page.getByRole("link", { name: /^Tram map/ })).toHaveCount(1);
+  await expect(row).toHaveCount(0);
+  await page.goto(`${empty.url}/settings/server`);
+  await signOut.click();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(question).toHaveCount(0);
 });
 
 /** From now on the server has another build, and the file is gone, as after an update. */

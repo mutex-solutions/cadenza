@@ -57,13 +57,8 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   await expect(image).toHaveAttribute("src", /^blob:/);
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   expect(await (await svg).text()).toContain(label);
-  expect
-    .soft(
-      await image.evaluate(
-        (img) => img.getBoundingClientRect().width / (img.closest(".cz-attachment")?.getBoundingClientRect().width ?? 1),
-      ),
-    )
-    .toBeGreaterThan(0.95);
+  // A few words stay the size they were written.
+  expect.soft(await image.evaluate((img: HTMLImageElement) => Math.round(img.getBoundingClientRect().width - img.naturalWidth))).toBe(0);
   await image.click();
   await expect(page.locator(".cz-over-plate img")).toHaveAttribute("src", /^blob:/);
   expect.soft(await page.locator(".cz-over-head").textContent()).toContain("Hà Nội · version 1");

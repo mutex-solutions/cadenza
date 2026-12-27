@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,6 +30,8 @@ type view struct {
 	// opens over the page.
 	Placed []library.AttachmentView
 	Base   string
+	// Drawn is a drawing whose picture turns dark with the page.
+	Drawn bool
 	// Live is the copy's id on a page sent to a person (/s/): the page
 	// script follows the reader's changes and drops the copy when it is
 	// taken back. Empty on public pages, which have no reader to follow.
@@ -119,6 +122,7 @@ type part struct {
 // summary already shows is in neither; Placed names it for the viewer.
 func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) view {
 	attachments := content.Post.Attachments
+	drawn := content.Kind == "drawing" && !holdsPhotos(attachments)
 	if content.Kind == "drawing" {
 		// A copy names no maker and needs no editor or drawing source to show the picture.
 		if len(attachments) > 0 && attachments[0].File != nil && isImage(*attachments[0].File) {
@@ -133,11 +137,11 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 			content.Post.SummaryHTML = ""
 		} else {
 			attachments = nil
-			content.Post.SummaryHTML = `<p lang="en">Drawing changed. Open it on the web to see it.</p>` + content.Post.SummaryHTML
+			content.Post.SummaryHTML = `<p lang="en">The picture of this drawing isn't here yet. Try again later.</p>` + content.Post.SummaryHTML
 		}
 	}
 	summary, placed := placeFiles(content.Post.SummaryHTML, attachments, base)
-	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base}
+	v := view{Copy: c, Note: note, Summary: markup(nameChecks(scrollTables(summary))), Base: base, Drawn: drawn}
 	for _, a := range attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			if isImage(*a.File) || media.KindOf(a.File.Type) == media.KindVideo {
@@ -155,6 +159,14 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 		}
 	}
 	return v
+}
+
+// holdsPhotos reports whether a drawing has photos inside, which turned dark
+// with the rest of its picture would be negatives.
+func holdsPhotos(attachments []library.AttachmentView) bool {
+	return slices.ContainsFunc(attachments, func(a library.AttachmentView) bool {
+		return a.File != nil && a.File.Drawing != nil && len(a.File.Drawing.Inside) > 0
+	})
 }
 
 // nameChecks gives a task list's boxes a name for screen readers. The renderer
@@ -191,6 +203,7 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 			return alt
 		}
 		placed[sha] = true
+		drawn := false
 		if strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
 			image, found := pictures["drawing-"+sha+".png"]
 			if !found {
@@ -199,11 +212,16 @@ func placeFiles(summary string, attachments []library.AttachmentView, base strin
 			if found {
 				f, sha = image, image.SHA256
 				placed[sha] = true
+				drawn = true // a drawing in a note never holds photos
 			}
 		}
 		href := base + "/files/" + url.PathEscape(sha)
 		if isImage(f) {
-			return picture(esc(href), alt, f.Width, f.Height)
+			img := picture(esc(href), alt, f.Width, f.Height)
+			if drawn {
+				img = strings.Replace(img, "<img ", `<img class="drawn" `, 1)
+			}
+			return img
 		}
 		link := fmt.Sprintf(`<a href="%s" rel="noopener">%s</a>`, esc(href), esc(f.Name))
 		if media.KindOf(f.Type) == media.KindVideo { // the link saves it
