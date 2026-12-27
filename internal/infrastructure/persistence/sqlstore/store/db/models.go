@@ -926,6 +926,7 @@ type Template struct {
 	Source     string
 	Definition string
 	CreatedAt  int64
+	Blocks     string
 }
 
 type TermsAcceptance struct {

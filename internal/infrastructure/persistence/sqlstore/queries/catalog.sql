@@ -26,6 +26,14 @@ AND version = (SELECT use_version FROM catalog_heads h WHERE h.owner_id = sqlc.a
 -- name: TemplateVersions :many
 SELECT * FROM templates WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) ORDER BY version DESC;
 
+-- name: TemplatesWithoutBlock :many
+SELECT name, version FROM templates
+WHERE owner_id = sqlc.arg(owner_id) AND definition LIKE sqlc.arg(uses) AND blocks NOT LIKE sqlc.arg(says) ORDER BY name, version;
+
+-- name: SetTemplateBlocks :exec
+UPDATE templates SET blocks = sqlc.arg(blocks)
+WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) AND version = sqlc.arg(version);
+
 -- name: CatalogThreads :many
 SELECT DISTINCT t.id, t.title FROM threads t JOIN posts p ON p.thread_id=t.id JOIN attachments a ON a.post_id=p.id
 WHERE t.owner_id=sqlc.arg(owner_id) AND (a.template=sqlc.arg(name) OR a.view LIKE sqlc.arg(pattern) OR a.file LIKE sqlc.arg(pattern)) ORDER BY t.title,t.id;

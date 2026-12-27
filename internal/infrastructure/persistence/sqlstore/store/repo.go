@@ -308,12 +308,12 @@ func raw(s string) json.RawMessage {
 
 func toStored(t db.Template) catalogdomain.Stored {
 	return catalogdomain.Stored{Owner: kernel.OwnerID(t.OwnerID), Name: t.Name, Version: int(t.Version), Source: t.Source,
-		Definition: raw(t.Definition), CreatedAt: tm(t.CreatedAt)}
+		Definition: raw(t.Definition), CreatedAt: tm(t.CreatedAt), Blocks: readTemplateBlocks(t.Blocks)}
 }
 
 func (r *repo) CreateTemplate(ctx context.Context, t *catalogdomain.Stored) error {
 	return wrap(r.q.CreateTemplate(ctx, db.CreateTemplateParams{OwnerID: string(t.Owner), Name: t.Name, Version: int64(t.Version),
-		Source: t.Source, Definition: string(t.Definition), CreatedAt: ms(t.CreatedAt)}), "create template")
+		Source: t.Source, Definition: string(t.Definition), CreatedAt: ms(t.CreatedAt), Blocks: templateBlocks(t)}), "create template")
 }
 
 func (r *repo) GetTemplate(ctx context.Context, owner kernel.OwnerID, name string, version int) (*catalogdomain.Stored, error) {
