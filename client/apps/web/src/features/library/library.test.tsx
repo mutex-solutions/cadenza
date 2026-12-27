@@ -55,9 +55,8 @@ describe("full-page library", () => {
       JSON.stringify({ title, version: 0, retry: "r", changed: Date.now(), scene: { elements: [], files: {} } });
     words.keep("home", "drawing", "new", kept("Harbour"));
     words.keep("home", "drawing", "copy/p_1", kept(""));
-    // Not rows of their own: a drawing the library lists already, and one that belongs to a note.
+    // Not a row of its own: a drawing the library lists already.
     words.keep("home", "drawing", "t2", kept("Listed"));
-    words.keep("home", "drawing", "insert/d_1", kept("In a note"));
     onTestFinished(() => forgetWords());
     const asked: string[] = [];
     onTestFinished(onKeptDrawing(({ name }) => asked.push(name)));
@@ -66,7 +65,7 @@ describe("full-page library", () => {
     const row = await screen.findByRole("button", { name: "Harbour, not saved" });
     expect(row.textContent).toContain("Drawing · not saved");
     expect(screen.getByRole("button", { name: "Untitled drawing, not saved" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Listed|In a note/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Listed/ })).toBeNull();
     expect(screen.queryByText("Nothing here yet.")).toBeNull();
     fireEvent.click(row);
     expect(asked).toEqual(["new"]);

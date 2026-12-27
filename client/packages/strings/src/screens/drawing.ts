@@ -9,10 +9,16 @@ export const drawing = {
   save: "Save",
   done: "Done",
   saving: "Saving…",
+  slow: "Still saving. Kept on this device",
   saved: "Saved · version",
   dirty: "Not saved yet",
   /** A new drawing in the library that only this browser has. */
   kept: "Drawing · not saved",
+  /** The same for one that was drawn in a note. */
+  keptInNote: "Drawing in a note · not saved",
+  notInNote: "A drawing isn't in this note yet. Kept on this device.",
+  notInNoteLabel: "Drawing not saved",
+  putIn: "Put it in",
   offline: "Offline · kept on this device",
   lost: "Not saved",
   download: "Download your drawing",

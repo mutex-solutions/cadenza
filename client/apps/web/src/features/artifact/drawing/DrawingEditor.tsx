@@ -15,6 +15,7 @@ import { Session, type Start } from "./session.ts";
 import { useRetryWhenBack } from "../useRetryWhenBack.ts";
 import { lock } from "./unsavedDrawings.ts";
 import { usePaper } from "./paper.ts";
+import { useBoardFocus } from "./useBoardFocus.ts";
 import { DrawingChoices } from "./DrawingChoices.tsx";
 
 const text = S.drawing;
@@ -22,7 +23,7 @@ const text = S.drawing;
 function saveStatus(s: Session) {
   if (s.lost) return text.lost;
   if (s.conflict) return text.dirty;
-  if (s.busy) return text.saving;
+  if (s.busy) return s.slow ? text.slow : text.saving;
   if (s.offline) return text.offline;
   if (s.dirty || !s.draft.version) return text.dirty;
   return `${text.saved} ${s.draft.version}`;
@@ -57,7 +58,8 @@ export default function DrawingEditor({
     }
   }, [denied, s]);
   const sendAgain = useCallback(() => {
-    if (!s.resume) void s.save();
+    // One for a note goes in on Done: the person may be drawing on.
+    if (!s.resume && !s.start.insert) void s.save();
   }, [s]);
   useRetryWhenBack(s.offline, sendAgain);
   const [held, setHeld] = useState(false);
@@ -89,6 +91,7 @@ export default function DrawingEditor({
       live = false;
     };
   }, [s, held, attempt, engine]);
+  const gone = useRef(false);
   useEffect(() => {
     const leave = () => {
       s.stop();
@@ -112,6 +115,7 @@ export default function DrawingEditor({
         askBeforeLeaving(e);
       }
     };
+    gone.current = s.left = false;
     window.addEventListener("keydown", key, true);
     const keep = () => s.keep();
     window.addEventListener("blur", keep);
@@ -123,6 +127,8 @@ export default function DrawingEditor({
     return () => {
       off();
       s.stop();
+      // Only once the last stroke is kept.
+      gone.current = s.left = true;
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", keep);
       window.removeEventListener("popstate", leave, true);
@@ -131,8 +137,15 @@ export default function DrawingEditor({
       window.removeEventListener("beforeunload", warn);
       window.removeEventListener("pagehide", leave);
     };
-  }, [s]);
+  }, [s, app.client.baseUrl]);
+  // Done pressed again while a save hangs closes the editor: the first press must not close, and go somewhere, once more.
+  const leave: typeof close = (...to) => {
+    if (gone.current) return;
+    gone.current = true;
+    close(...to);
+  };
   const { draft: d, conflict: c } = s;
+  const { board, toBoard } = useBoardFocus(s.resume);
   const save = useRef<HTMLButtonElement>(null);
   const deciding = useRef(false);
   useLayoutEffect(() => {
@@ -142,16 +155,21 @@ export default function DrawingEditor({
   }, [c]);
   const done = async (share = false) => {
     if (s.lost || s.blocked || s.resume) {
-      close(d.id);
+      leave(d.id);
       return;
     }
-    if ((await s.save(true)) && !s.dirty) close(s.draft.id, share);
-    else if (!share && s.offline && !s.error && s.store.read()?.retry === s.draft.retry) close(s.draft.id);
+    if (s.slow) {
+      s.keep();
+      if (s.safe) leave(d.id);
+      return;
+    }
+    if ((await s.save(true)) && !s.dirty) leave(s.draft.id, share);
+    else if (!share && s.offline && !s.error && s.safe) leave(s.draft.id);
   };
   const discard = () => {
     s.dirty = false;
     s.store.clear();
-    close(d.id);
+    leave(d.id);
   };
   const rejectPhoto = () => {
     s.error = text.inlinePhoto;
@@ -182,8 +200,10 @@ export default function DrawingEditor({
               ref={save}
               className="cz-btn primary"
               aria-disabled={s.busy || !s.dirty}
-              onClick={() => {
+              onClick={(e) => {
                 if (!s.busy && s.dirty) void s.save(true);
+                // Pressed with a key, the button keeps the focus.
+                if (e.detail) toBoard();
               }}
             >
               {text.save}
@@ -198,7 +218,7 @@ export default function DrawingEditor({
             {text.discard}
           </button>
         )}
-        <button className="cz-btn" disabled={s.busy || !!c} onClick={() => void done()}>
+        <button className="cz-btn" disabled={(s.busy && !s.slow) || !!c} onClick={() => void done()}>
           {text.done}
         </button>
       </div>
@@ -233,6 +253,7 @@ export default function DrawingEditor({
           {engine && (
             <div
               className="draw-board"
+              ref={board}
               inert={s.resume || !!url || (!!start.insert && s.busy)}
               onDropCapture={(e) => {
                 if (!start.inline || !e.dataTransfer.files.length) return;
