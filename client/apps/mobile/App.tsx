@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { BackHandler, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as WebBrowser from "expo-web-browser";
-import { forgetSource, newestOnly } from "@cadenza/app-state";
+import { heldBack, forgetSource, newestOnly } from "@cadenza/app-state";
 import { askKeys } from "@cadenza/app-state/keys/switch";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
@@ -37,7 +37,7 @@ import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { somethingWaits } from "./src/features/sources/waitingHere";
 import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
-import { findNotificationSource, isOf, navReducer, type Screen } from "./src/lib/nav";
+import { findNotificationSource, isOf, navReducer, type NavAction, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
 import { relayServerOf } from "./src/lib/pushRegistration";
 import { devicesOf } from "./src/lib/sourceStore";
@@ -88,7 +88,11 @@ function Checked() {
 
 function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look" | "setLook">) {
   const { colors, scheme } = useTheme();
-  const [stack, nav] = useReducer(navReducer, [{ name: "library" }]);
+  const [stack, go] = useReducer(navReducer, [{ name: "library" }]);
+  // A note with words that are nowhere else is asked first. A source that is gone takes its screens along, and an offer waits for nobody.
+  const nav = useCallback((a: NavAction) => {
+    if (a.type === "gone" || a.type === "offer" || !heldBack(() => go(a))) go(a);
+  }, []);
   // Incoming links, pasted links and sign-in returns compete for the same screen.
   const [beginLink] = useState(newestOnly);
   useLayoutEffect(() => () => void beginLink(), [beginLink, stack]);
@@ -143,6 +147,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
     [
       sources,
       beginLink,
+      nav,
       props.appearance,
       props.setAppearance,
       props.look,
@@ -162,7 +167,7 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       return true;
     });
     return () => sub.remove();
-  }, [stack.length]);
+  }, [nav, stack.length]);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>

@@ -63,6 +63,8 @@ export interface CardContext {
   together: boolean;
   /** Answers can wait here: true too while the server can't be reached. */
   canQueue: boolean;
+  /** Say above the buttons what Add to queue and Skip do. */
+  explain?: boolean;
   busy: boolean;
   error?: string;
   /** Files attached to the answer still go up. */
@@ -138,6 +140,8 @@ function formOf(q: QuestionView, words: Words, c: CardContext): Partial<HostQues
       ...(c.attachTo ? { artifact: attachArtifactWords.action, full: keptArtifacts(words).length >= MAX_ARTIFACTS } : {}),
     },
     words: { text: [note || label, whyOf(words)].filter(Boolean).join("\n"), empty: !note, label },
+    // An artifact can't wait: then the line above says so instead.
+    ...(c.explain && c.together && c.canQueue && !keptArtifacts(words).length ? { hint: questionWords.queueHint } : {}),
     buttons: [
       ...(c.together ? [{ act: "skip" as const, label: questionWords.skip, off: c.busy || nobody }] : []),
       ...(c.canQueue ? [{ act: "queue" as const, label: questionWords.addToQueue, off: off || !!words.artifacts }] : []),

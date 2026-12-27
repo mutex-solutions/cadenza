@@ -22,13 +22,24 @@ async function storeSource(scene: Scene, source: File, upload: Services["upload"
 }
 
 async function storePreview(scene: Scene, file: FileRef, upload: Services["upload"]) {
-  // Tie the preview to these exact scene bytes.
   const picture = await (await loadDrawing()).pictures(scene);
-  const [preview] = await upload([new File([await picture.png()], `drawing-${file.sha256}.png`, { type: "image/png" })]);
+  const png = await picture.png();
+  // Tie the preview to these exact scene bytes.
+  const [preview] = await upload([new File([png], `drawing-${file.sha256}.png`, { type: "image/png" })]);
   if (!preview) throw Error();
-  return preview;
+  return { preview, png };
 }
 
+/** A picture that takes its room the moment it is put on the page: the browser has read it already. */
+async function readyPicture(png: Blob): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = await data(png);
+  // One that can't be read shows its line, as any other.
+  await image.decode().catch(() => undefined);
+  return image;
+}
+
+/** shown: the drawing as this browser has it, for before the server gives it. */
 export async function importInline(source: File, upload: Services["upload"]) {
   if (source.size > 2 * 1024 * 1024) throw Error("Choose a drawing up to 2 MB.");
   const scene = await readScene(source, async () => "").catch((e: unknown) => {
@@ -37,7 +48,8 @@ export async function importInline(source: File, upload: Services["upload"]) {
   if (Object.keys(scene.files).length) throw Error(S.drawing.inlinePhoto);
   // Not the file itself: a shape the board can't read is repaired in the scene only.
   const file = await storeSource(scene, sceneFile(scene, source.name), upload);
-  return { file, preview: await storePreview(scene, file, upload) };
+  const { preview, png } = await storePreview(scene, file, upload);
+  return { file, preview, shown: await readyPicture(png) };
 }
 
 // Replace one named attachment, checking the newer note again after a conflict. Newer words stay: only a drawing that
@@ -52,7 +64,7 @@ export async function saveInline({ client, upload }: Services, d: Sent, name: st
   const file = await storeSource(d.scene, sceneFile({ ...d.scene, files: {} }, name), upload);
   // An earlier save arrived, and only its answer didn't.
   if (file.sha256 === old.sha256) return { artifact_id: d.id, version: note.version, from: file.sha256 };
-  const preview = await storePreview(d.scene, file, upload);
+  const { preview } = await storePreview(d.scene, file, upload);
   const files = note.files.slice();
   files[index] = { ...file, name };
   const previous = drawingPicture(files, old);

@@ -1,5 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { vi } from "vitest";
 import type { ImageConverter } from "@cadenza/app-state";
 import { memoryStorage } from "@cadenza/app-transport";
 import type { LibraryCounts, LibraryItem, ThreadSummary, ThreadView } from "@cadenza/app-transport/api";
@@ -72,6 +73,24 @@ export function makeServices(routes: Routes, extra: Partial<Parameters<typeof cr
     ...extra,
   });
   return { services, f };
+}
+
+/** A browser without room: what is there stays, and nothing new goes in. Returns what makes room again. */
+export function fullStorage(): () => void {
+  const real = localStorage;
+  const full = new Proxy(real, {
+    ownKeys: (t) => Reflect.ownKeys(t),
+    get: (_, k) => {
+      if (k === "setItem")
+        return () => {
+          throw new DOMException("full", "QuotaExceededError");
+        };
+      const v: unknown = Reflect.get(real, k);
+      return typeof v === "function" ? (v.bind(real) as unknown) : v;
+    },
+  });
+  vi.stubGlobal("localStorage", full);
+  return () => vi.stubGlobal("localStorage", real);
 }
 
 export function renderWith(ui: ReactNode, services: Services) {

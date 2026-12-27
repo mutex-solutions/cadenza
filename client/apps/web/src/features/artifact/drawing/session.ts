@@ -136,6 +136,12 @@ export class Session {
   get safe(): boolean {
     return this.store.read()?.retry === this.draft.retry;
   }
+  /** Whether closing the editor now would lose strokes: not saved, and this device can't keep them. Tries to first. */
+  loses(): boolean {
+    if (!this.dirty || this.blocked || !this.store.current() || this.takenOver) return false;
+    this.keep();
+    return !this.safe;
+  }
   /** Somebody went on from the kept drawing after this editor closed: what is kept is theirs. */
   private get takenOver(): boolean {
     const kept = this.left && this.store.read();

@@ -88,6 +88,21 @@ it("finds a drawing kept under the note's draft once the note has its own id, an
   expect(JSON.stringify(words.all("home", "note"))).toContain(".excalidraw");
 });
 
+it("shows the drawing itself from the moment it is in the text, not its Markdown", async () => {
+  keep(await leftNote());
+  // The server gives no picture yet.
+  const { editor } = await open({ id: "t_1" }, { resolveFile: () => new Promise(() => {}) });
+  const insert = editor.insertPicture;
+  const seen: unknown[] = [];
+  editor.insertPicture = (name, description) => {
+    seen.push(editor.options.pictureUrl?.(name));
+    insert(name, description);
+  };
+  fireEvent.click(await screen.findByRole("button", { name: "Put it in" }));
+  await waitFor(() => expect(strip()).toBeNull());
+  expect(seen).toEqual([expect.stringMatching(/^data:/)]);
+});
+
 /** A changed drawing of t_1 that waits here. The save before the last strokes had no answer. */
 const keepChanged = () => {
   const scene = (id: string) => ({ elements: [{ id, type: "rectangle" }], files: {} });

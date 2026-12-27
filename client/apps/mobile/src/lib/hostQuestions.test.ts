@@ -101,6 +101,12 @@ describe("a question at its part", () => {
     expect(messages("places")).toEqual([{ type: "places", list: [{ id: "q1", top: 100, bottom: 300 }], k: "k" }]);
   });
 
+  it("says what the buttons do right above them", () => {
+    cz.questions("p1", [ask({ hint: "Skip tells the agent." })]);
+    expect(card()?.lastElementChild?.previousElementSibling?.textContent).toBe("Skip tells the agent.");
+    expect(card()?.lastElementChild?.textContent).toBe("Add to queueSend");
+  });
+
   it("tells the app each tap, and nothing a script clicks", () => {
     cz.questions("p1", [ask({ words: { text: "Your own words", empty: true, label: "Your own words" } })]);
     tap(card()?.querySelectorAll('[role="radio"]')[1]);

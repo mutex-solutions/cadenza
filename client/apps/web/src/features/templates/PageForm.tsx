@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
+import { useAskLeaving } from "../../app/useAskLeaving.tsx";
 import { Link, artifactPath, navigate } from "../../app/router.tsx";
 import { entryName, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
@@ -88,6 +89,12 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
   useEffect(() => {
     if (item && !untouched) kept?.keep(form);
   }, [item, kept, form, untouched]);
+  const { question } = useAskLeaving({
+    loses: () => kept?.loses() ?? false,
+    again: () => undefined,
+    why: S.leaving.form,
+    text: () => kept?.text(fields) ?? "",
+  });
   const ownTitle = fields.some((f) => f.name === "title" && ["text", "long"].includes(f.type));
   const heading = (ownTitle ? String(values.title ?? "") : title).trim();
   const typed =
@@ -161,6 +168,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
         void create();
       }}
     >
+      {question}
       <div className="head">
         <Link className="back" aria-label={words.back} to={backTo("/templates/pick")} back>
           ←

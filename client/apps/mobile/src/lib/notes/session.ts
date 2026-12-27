@@ -7,7 +7,7 @@ import { keepVersion } from "./localVersions";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
 import type { Claim, NoteRecord } from "./store";
-import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SHOW_AGAIN_MS } from "./timing";
+import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SAFE_WAIT_MS, SHOW_AGAIN_MS } from "./timing";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -39,6 +39,8 @@ export class NoteSession {
   /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
   private again: unknown;
   private tries = 0;
+  /** The phone refused the file: what is on the screen is only there. */
+  private unwritten = false;
 
   constructor(private readonly d: SessionDeps) {
     this.claim = d.store.claim(d.key);
@@ -227,6 +229,26 @@ export class NoteSession {
     else this.later(() => this.keepOnSource());
   }
 
+  /**
+   * Before the person leaves: nothing when everything typed is on the phone, else whether it is safe there or on the
+   * source, once that is known. A phone or a source that doesn't answer is not waited for.
+   */
+  safe(): Promise<boolean> | undefined {
+    if (this.closed || (this.pause === undefined && this.filing === undefined && !this.unwritten)) return undefined;
+    const kept = this.flush().then(
+      () => true,
+      // It is on its way to the source all the same.
+      () => this.request(() => Promise.resolve()).then(() => !this.local && !this.dirty),
+    );
+    return new Promise((done) => {
+      const late = this.d.setTimer(() => done(false), SAFE_WAIT_MS);
+      void kept.then((safe) => {
+        this.d.clearTimer(late);
+        done(safe);
+      });
+    });
+  }
+
   /** The note's file went elsewhere (it was moved): nothing more is written here, also not on leaving. */
   gone(): void {
     this.stopPause();
@@ -318,9 +340,11 @@ export class NoteSession {
         return this.fileFrom(kept, text);
       });
     } catch (e) {
+      this.unwritten = true;
       this.set({ status: "failed", error: this.d.errorText(e) });
       throw e;
     }
+    this.unwritten = false;
     if (!held) return this.set({ status: "failed", error: CLOSED });
     this.hasFile = true;
     const waits = !!this.d.link?.owner && this.pause !== undefined;

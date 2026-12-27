@@ -1,0 +1,4 @@
+/* Also over a drawing, which fills the window. */
+.dlg-scrim:has(> .leave-dlg) {
+  z-index: 1001;
+}

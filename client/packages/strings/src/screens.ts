@@ -25,3 +25,4 @@ export { member } from "./screens/member.ts";
 export { names } from "./screens/names.ts";
 export { drawing } from "./screens/drawing.ts";
 export { templates } from "./screens/templates.ts";
+export { leaving } from "./screens/leaving.ts";

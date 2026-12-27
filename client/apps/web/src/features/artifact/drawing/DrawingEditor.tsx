@@ -6,6 +6,7 @@ import { composing, Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useServices } from "../../../app/services.tsx";
+import { useAskLeaving } from "../../../app/useAskLeaving.tsx";
 import { loadDrawing } from "./loadDrawing.ts";
 import { download, DrawingError } from "./scene.ts";
 import { Session, type Start } from "./session.ts";
@@ -98,6 +99,12 @@ export default function DrawingEditor({
     close(...to);
   };
   const { draft: d, conflict: c } = s;
+  const leaving = useAskLeaving({
+    loses: () => s.loses(),
+    again: () => (s.start.insert || s.resume ? undefined : s.save(true)),
+    why: S.leaving.drawing,
+    download: () => download(s.draft.scene),
+  });
   const { board, toBoard } = useBoardFocus(s.resume);
   const save = useRef<HTMLButtonElement>(null);
   const deciding = useRef(false);
@@ -106,6 +113,9 @@ export default function DrawingEditor({
     if (deciding.current && !c) save.current?.focus();
     deciding.current = !!c;
   }, [c]);
+  const orAsk = async () => {
+    if (await leaving.ask()) leave(s.draft.id);
+  };
   const done = async (share = false) => {
     if (s.lost || s.blocked || s.resume) {
       leave(d.id);
@@ -114,10 +124,12 @@ export default function DrawingEditor({
     if (s.slow) {
       s.keep();
       if (s.safe) leave(d.id);
+      else await orAsk();
       return;
     }
     if ((await s.save(true)) && !s.dirty) leave(s.draft.id, share);
     else if (!share && (s.offline || s.draft.waits) && !s.error && s.safe) leave(s.draft.id);
+    else await orAsk();
   };
   // The board has Escape for itself. Only while the note can't take the drawing does it leave, like Done.
   useEffect(() => {
@@ -144,6 +156,7 @@ export default function DrawingEditor({
   const status = saveStatus(s);
   return (
     <>
+      {leaving.question}
       <div className={c ? "draw-bar draw-deciding" : "draw-bar"}>
         <button className="cz-link draw-back" aria-label="Back" disabled={!!c} onClick={() => void done()}>
           <Icon name="back" size={24} />

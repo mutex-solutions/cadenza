@@ -41,6 +41,8 @@ export const STORE_KEYS = {
   /** Notes: Vim keys on ("1"), and that a keyboard with real keys was used on this phone ("1"). */
   notesVim: "cadenza.notes.vim",
   hardwareKeyboard: "cadenza.notes.hardware-keyboard",
+  /** "1" once a question was answered or skipped here: its card no longer says what Add to queue and Skip do. */
+  answeredBefore: "cadenza.answered-before",
   /** This install's own random id: a server it asks to connect again knows the request it made before. */
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
