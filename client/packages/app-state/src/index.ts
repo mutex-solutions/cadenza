@@ -181,27 +181,7 @@ export {
 } from "./questions/wording.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
-export { MARKS, cellsData, cellsOf, cellsProblem, cellText, emptyCells, noCells, pasteCells, readCells } from "./templates/cells.ts";
-export type { Cells } from "./templates/cells.ts";
-export { keepsPaper } from "./templates/blockLook.ts";
-export {
-  blockOf,
-  cardsOf,
-  changeOf,
-  diffLines,
-  fileName,
-  isBuiltinBlock,
-  isRow,
-  linesOf,
-  ownValues,
-  partsOfEntry,
-  rowsOf,
-  said,
-  SAMPLES,
-} from "./templates/sketch.ts";
-export type { Part, Row } from "./templates/sketch.ts";
-export { chartShape, inline, nodesOf, textLines } from "./templates/sketchText.ts";
-export { entryName, groupName, partName, plainName, typeName } from "./templates/words.ts";
+export * from "./templates/index.ts";
 export { artifactCrumbs, artifactMeta, isOwnArtifact, isYours, olderPlace } from "./artifact/heading.ts";
 export { copyLine, haveLine, isSavedCopy, watchOriginal, type Original } from "./artifact/origin.ts";
 export { exportTitle, newerLine, versionOnScreen, versionTabs, workVersion } from "./artifact/versions.ts";
