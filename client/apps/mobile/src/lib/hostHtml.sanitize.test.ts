@@ -35,6 +35,14 @@ describe("the host page's HTML", () => {
     expect(out).toContain("Hi ");
   });
 
+  it("adds no empty line under a picture on a line of its own", () => {
+    const { cz } = boot();
+    const summary_html = '<p>a<br>\n<img src="x" alt=""><br>\nb<br>\n<img src="y" alt=""> c<br>\nd</p>';
+    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
+    const lines = document.querySelector(".cz-host-summary p")!.innerHTML.replace(/<img[^>]*>/g, "IMG");
+    expect(lines).toBe("a<br>\nIMG\nb<br>\nIMG c<br>\nd");
+  });
+
   it("keeps the side a table's author put a column on", () => {
     const { cz } = boot();
     const summary_html =

@@ -49,6 +49,8 @@ type Repo interface {
 
 	AddDrawingPictures(ctx context.Context, p *Post) error
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
+	// SetPostHTML stores a post's SummaryHTML, made again from its text.
+	SetPostHTML(ctx context.Context, p *Post) error
 	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
 	GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*Post, error)
 	ListPosts(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Post, error)

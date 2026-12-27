@@ -120,8 +120,8 @@ func checkRenderedVersions(t *testing.T, store library.Store, person kernel.Owne
 		t.Fatalf("got %d versions, want %d", len(posts), len(want))
 	}
 	for i, p := range posts {
-		if p.Summary != want[i] || p.SummaryHTML != "<p>"+want[i]+"</p>" {
-			t.Errorf("version %d: %q rendered as %q, want %q", i+1, p.Summary, p.SummaryHTML, want[i])
+		if html, note := library.ShownHTML(p.SummaryHTML); p.Summary != want[i] || html != "<p>"+want[i]+"</p>" || !note {
+			t.Errorf("version %d: %q rendered as %q, want %q as a note's", i+1, p.Summary, p.SummaryHTML, want[i])
 		}
 	}
 }

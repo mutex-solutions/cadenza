@@ -219,7 +219,7 @@ func (s *Service) renderCanvas(ctx context.Context, t *Thread, pl *postPlan) err
 			WithFix("post the text without new pictures")
 	}
 	p := pl.post
-	p.Summary, p.SummaryHTML = body, RenderWithFiles(s.render, body, files)
+	p.Summary, p.SummaryHTML = body, NoteHTML(s.render, body, files)
 	p.Attachments = version{files: files}.attachments()
 	pl.files = withPreviews(files)
 	p.Files = hashes(pl.files)

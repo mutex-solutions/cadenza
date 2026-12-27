@@ -87,7 +87,7 @@ func (s *Service) sendNew(ctx context.Context, m sending, to string) (SentCopy, 
 	sent := m.toPerson(to, now)
 	var d delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap)), s.incoming("", "", m.artifactID, m.snap).Origin, now)
+		c, err := NewCopy(m.owner, sharingdomain.AudiencePerson, s.safe(contentOf(m.snap), m.snap.Lines), s.incoming("", "", m.artifactID, m.snap).Origin, now)
 		if err != nil {
 			return err
 		}

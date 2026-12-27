@@ -113,6 +113,7 @@ func (s *Service) readOriginal(ctx context.Context, a Actor, id string) (Artifac
 	if err != nil {
 		return ArtifactContent{}, err
 	}
+	s.renewNotes(ctx, &o.Thread, posts)
 	// Never keep a draft or send decisions when reading another person's work.
 	views, err := s.publishedViews(ctx, a.Owner, &o.Thread, posts)
 	if err != nil {

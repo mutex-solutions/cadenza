@@ -257,6 +257,8 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
           var s = document.createElement("div");
           s.className = "cz-host-summary cz-md";
           s.innerHTML = safeHtml(post.summary_html);
+          // A picture is a block here: the end of its own line would add an empty one.
+          s.querySelectorAll("img + br").forEach(function (br) { if (br.previousSibling.nodeName === "IMG") br.remove(); });
           // A kept viewer from an older server may not have this method yet.
           var pictures = [];
           var cleanup = V.prepareMarkdownTables && V.prepareMarkdownTables(s, post.title);

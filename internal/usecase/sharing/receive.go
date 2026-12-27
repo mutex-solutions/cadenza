@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -167,7 +168,7 @@ func (s *Service) holds(audience string) error {
 // copyFrom is what k sent as a copy of its owner's.
 func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, error) {
 	now := s.d.Clock.Now()
-	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content), in.Origin, now)
+	c, err := NewCopy(k.Owner, in.Audience, s.safe(in.Content, false), in.Origin, now)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +318,7 @@ func (s *Service) ReceiveUpdate(ctx context.Context, k *sharingdomain.HostKey, i
 		if c, err = s.keyCopy(ctx, r, k, id); err != nil {
 			return err
 		}
-		if err := c.Replace(s.safe(in.Content), in.Origin, s.d.Clock.Now()); err != nil {
+		if err := c.Replace(s.safe(in.Content, false), in.Origin, s.d.Clock.Now()); err != nil {
 			return err
 		}
 		if err := keepFiles(ctx, r, c); err != nil {
@@ -417,8 +418,9 @@ func keepFiles(ctx context.Context, r Repo, c *Copy) error {
 }
 
 // safe renders the summary here, from Markdown and the copy's own files:
-// HTML from the server that sent the copy is never kept.
-func (s *Service) safe(c CopyContent) CopyContent {
+// HTML from the server that sent the copy is never kept. A note is rendered
+// line by line, and so is another artifact whose text was one (lines).
+func (s *Service) safe(c CopyContent, lines bool) CopyContent {
 	c.Post.Attachments = slices.Clone(c.Post.Attachments)
 	for i := range c.Post.Attachments {
 		a := &c.Post.Attachments[i]
@@ -430,24 +432,42 @@ func (s *Service) safe(c CopyContent) CopyContent {
 			_, a.Data = library.StoredBlockNames(nil, a.Data)
 		}
 	}
-	c.Post.SummaryHTML = ""
-	if c.Summary != "" {
-		var attached []media.FileRef
-		for _, a := range c.Post.Attachments {
-			if a.File != nil {
-				attached = append(attached, *a.File)
-			}
-		}
-		c.Post.SummaryHTML = library.RenderWithFiles(s.d.Renderer, c.Summary, attached)
-	}
+	c.Post.SummaryHTML = s.summaryHTML(c, lines)
 	return c
+}
+
+func (s *Service) summaryHTML(c CopyContent, lines bool) string {
+	if c.Summary == "" {
+		return ""
+	}
+	var attached []media.FileRef
+	for _, a := range c.Post.Attachments {
+		if a.File != nil {
+			attached = append(attached, *a.File)
+		}
+	}
+	if lines || c.Kind == librarydomain.KindCanvas {
+		return library.NoteHTML(s.d.Renderer, c.Summary, attached)
+	}
+	return library.RenderWithFiles(s.d.Renderer, c.Summary, attached)
+}
+
+// shownHTML is the summary of a stored copy as its readers get it. A note's
+// copy from before notes kept their lines is rendered again.
+func (s *Service) shownHTML(c CopyContent) string {
+	html, note := library.ShownHTML(c.Post.SummaryHTML)
+	if !note && c.Kind == librarydomain.KindCanvas {
+		html, _ = library.ShownHTML(s.summaryHTML(c, true))
+	}
+	return html
 }
 
 // viewable is a copy's content for the app's viewer: what it shows, without
 // the Markdown it was made from. Template data from another server was
 // rendered there, so it is left out; the copy's page shows it as plain text.
-func viewable(c *Copy) CopyContent {
+func (s *Service) viewable(c *Copy) CopyContent {
 	out := c.Content
+	out.Post.SummaryHTML = s.shownHTML(c.Content)
 	out.Summary, out.Post.Summary = "", ""
 	out.Post.Attachments = make([]library.AttachmentView, 0, len(c.Content.Post.Attachments))
 	for _, a := range c.Content.Post.Attachments {

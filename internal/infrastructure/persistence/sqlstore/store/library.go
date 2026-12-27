@@ -209,6 +209,11 @@ func (r *repo) CreatePost(ctx context.Context, p *library.Post) error {
 	return wrap(sqlstore.IndexPost(ctx, r.write, r.dialect, p), "index the post")
 }
 
+func (r *repo) SetPostHTML(ctx context.Context, p *library.Post) error {
+	err := r.q.SetPostHTML(ctx, db.SetPostHTMLParams{OwnerID: string(p.Owner), ID: p.ID, SummaryHtml: p.SummaryHTML})
+	return wrap(err, "store a post's HTML")
+}
+
 func (r *repo) withAttachments(ctx context.Context, p db.Post) (*library.Post, error) {
 	post := toPost(p)
 	atts, err := r.q.ListAttachments(ctx, db.ListAttachmentsParams{OwnerID: p.OwnerID, PostID: p.ID})
