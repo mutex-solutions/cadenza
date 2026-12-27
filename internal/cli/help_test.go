@@ -89,7 +89,7 @@ func TestPostHelpSaysWhereAQuestionShows(t *testing.T) {
 		t.Fatalf("post --help: exit %d", code)
 	}
 	out := strings.Join(strings.Fields(stdout.String()), " ")
-	for _, want := range []string{`its place with "at"`, "2:part", "file:2", "shows at the top"} {
+	for _, want := range []string{"Ask at the page or block", `Set "at" to`, "2:part", "file:2", `"page"`, "shows at the top"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("post help lacks %q:\n%s", want, out)
 		}
