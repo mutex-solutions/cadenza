@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -19,7 +21,8 @@ func (s *Service) blocks(ctx context.Context, owner kernel.OwnerID) template.Blo
 	return s.pinnedBlocks(ctx, owner, nil)
 }
 
-func (s *Service) pinnedBlocks(ctx context.Context, owner kernel.OwnerID, pins map[string]int) template.BlockLookup {
+// cachedBlocks asks find once for each name that isn't built in.
+func cachedBlocks(find template.BlockLookup) template.BlockLookup {
 	type match struct {
 		b *template.CustomBlock
 		v int
@@ -32,7 +35,17 @@ func (s *Service) pinnedBlocks(ctx context.Context, owner kernel.OwnerID, pins m
 		if _, builtIn := template.Builtin(name); builtIn {
 			return nil, 0, false
 		}
-		cache[name] = match{}
+		b, v, ok := find(name)
+		if !ok {
+			b = nil
+		}
+		cache[name] = match{b, v}
+		return b, v, ok
+	}
+}
+
+func (s *Service) pinnedBlocks(ctx context.Context, owner kernel.OwnerID, pins map[string]int) template.BlockLookup {
+	return cachedBlocks(func(name string) (*template.CustomBlock, int, bool) {
 		h, err := s.repo.Head(ctx, owner, "block", name)
 		if err != nil || h.Deleted != 0 && pins[name] == 0 {
 			return nil, 0, false
@@ -44,9 +57,8 @@ func (s *Service) pinnedBlocks(ctx context.Context, owner kernel.OwnerID, pins m
 		if err != nil {
 			return nil, 0, false
 		}
-		cache[name] = match{b, h.Use}
 		return b, h.Use, true
-	}
+	})
 }
 
 // Definition limits apply on save, not when reading a version already in use.
@@ -134,7 +146,9 @@ func (s *Service) CheckPaste(ctx context.Context, owner kernel.OwnerID, text, na
 		if err == nil {
 			h, out.Entry.Version, _, err = planSave(ctx, s.repo, owner, out, h)
 		}
-		if err == nil && h.Use != 0 && out.Entry.Version != h.Use && out.Entry.Version != h.Waiting {
+		if err == nil && h.Deleted != 0 {
+			out.Warnings = append([]string{fmt.Sprintf("You deleted the %s %s. This waits as version %d until you choose it", out.Entry.Kind, out.Entry.Name, out.Entry.Version)}, out.Warnings...)
+		} else if err == nil && h.Use != 0 && out.Entry.Version != h.Use && out.Entry.Version != h.Waiting {
 			out.Warnings = append([]string{fmt.Sprintf("Replaces your %s %s with version %d", out.Entry.Kind, out.Entry.Name, out.Entry.Version)}, out.Warnings...)
 		}
 	}
@@ -149,7 +163,8 @@ func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string,
 	return s.Save(ctx, owner, source, raw, "")
 }
 
-// Save selects a first version immediately but holds later agent proposals.
+// Save selects a first version immediately but holds later agent proposals,
+// and whatever is added under a name the owner deleted.
 func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage, name string) (MakeTemplateOutput, error) {
 	var out MakeTemplateOutput
 	check, err := s.parse(ctx, owner, raw, name)
@@ -183,6 +198,7 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 			return nil
 		}
 		row.Version = version
+		row.CreatedAt = notBefore(now, h.Deleted)
 		create := w.CreateTemplate
 		if e.Kind == "block" {
 			create = w.CreateBlock
@@ -190,7 +206,7 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 		if err = create(ctx, row); err != nil {
 			return err
 		}
-		wait := version > 1 && source == catalogdomain.SourceAgent
+		wait := version > 1 && source == catalogdomain.SourceAgent || h.Deleted != 0
 		if wait {
 			h.Waiting = version
 		} else {
@@ -218,28 +234,25 @@ func (s *Service) Change(ctx context.Context, owner kernel.OwnerID, kind, name, 
 			return err
 		}
 		if h.Deleted != 0 && action != "restore" {
-			return kernel.NotFound("item removed")
-		}
-		switch action {
-		case "use":
-			rows, err := w.Versions(ctx, owner, kind, name)
+			again, err := proposedAgain(ctx, w, owner, h)
 			if err != nil {
 				return err
 			}
-			found := false
-			for _, r := range rows {
-				if version == r.Version {
-					found = true
-				}
+			if !again || action == "delete" {
+				return kernel.NotFound("item removed")
 			}
-			if !found {
-				return kernel.NotFound("no such version")
+		}
+		switch action {
+		case "use":
+			if h, err = choose(ctx, w, owner, h, version); err != nil {
+				return err
 			}
-			h.Use, h.Waiting = version, 0
 		case "discard":
 			h.Waiting = 0
 		case "delete":
-			h.Deleted = s.clock.Now().UnixMilli()
+			if h, err = remove(ctx, w, owner, h, s.clock.Now()); err != nil {
+				return err
+			}
 		case "restore":
 			h.Deleted = 0
 		default:
@@ -247,6 +260,42 @@ func (s *Service) Change(ctx context.Context, owner kernel.OwnerID, kind, name, 
 		}
 		return w.PutHead(ctx, owner, h)
 	})
+}
+
+// choose puts a version in use, also of a deleted entry that was added again.
+// Going back to an earlier version leaves the proposal waiting.
+func choose(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID, h catalogdomain.Head, version int) (catalogdomain.Head, error) {
+	rows, err := w.Versions(ctx, owner, h.Kind, h.Name)
+	if err != nil {
+		return h, err
+	}
+	if !slices.ContainsFunc(rows, func(r catalogdomain.Stored) bool { return r.Version == version }) {
+		return h, kernel.NotFound("no such version")
+	}
+	if version == h.Waiting {
+		h.Waiting = 0
+	}
+	h.Use, h.Deleted = version, 0
+	return h, nil
+}
+
+// remove marks an entry as deleted after the proposal that waits, so that one
+// doesn't read as added again.
+func remove(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID, h catalogdomain.Head, now time.Time) (catalogdomain.Head, error) {
+	h.Deleted = now.UnixMilli()
+	again, err := proposedAgain(ctx, w, owner, h)
+	if again {
+		h.Deleted++
+	}
+	return h, err
+}
+
+// notBefore is now, or the time in milliseconds when that is later.
+func notBefore(now time.Time, ms int64) time.Time {
+	if now.UnixMilli() < ms {
+		return time.UnixMilli(ms)
+	}
+	return now
 }
 
 // Used records which templates and blocks a saved page used.
@@ -337,11 +386,28 @@ func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 	if h.Use == 0 {
 		h.Use = rows[0].Version
 	}
-	for _, v := range []int{h.Use, h.Waiting} {
+	current := []int{h.Use, h.Waiting}
+	if h.Deleted != 0 {
+		again, err := proposedAgain(ctx, r, owner, h)
+		if err != nil {
+			return h, 0, false, err
+		}
+		if current = nil; again {
+			current = []int{h.Waiting}
+		}
+	}
+	for _, v := range current {
 		for _, row := range rows {
-			if row.Version == v && sameDefinition(row.Definition, c.Definition) {
-				return h, v, true, nil
+			if row.Version != v || !sameDefinition(row.Definition, c.Definition) {
+				continue
 			}
+			// The same template again takes the blocks now in use.
+			if h.Kind == "template" {
+				if kept, _ := keptBlocks(ctx, r, owner, &row); len(kept) > 0 {
+					continue
+				}
+			}
+			return h, v, true, nil
 		}
 	}
 	next := rows[0].Version + 1
@@ -363,8 +429,11 @@ func headForSave(ctx context.Context, w catalogdomain.CatalogReader, owner kerne
 			n++
 		}
 		if v.Name == e.Name {
-			if v.Kind != e.Kind || v.Deleted != 0 {
-				return catalogdomain.Head{}, kernel.Conflict("choose another name")
+			if v.Kind != e.Kind {
+				if v.Deleted != 0 {
+					return catalogdomain.Head{}, kernel.Conflict("choose another name: %s is a %s you deleted", v.Name, v.Kind)
+				}
+				return catalogdomain.Head{}, kernel.Conflict("choose another name: %s is a %s", v.Name, v.Kind)
 			}
 			h = v
 		}

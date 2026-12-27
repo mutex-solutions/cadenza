@@ -29,6 +29,16 @@ export const templates = {
   discard: "Discard",
   deleted: "Deleted. Pages that use it keep it.",
   removeItem: "Delete",
+  earlier: "Other versions",
+  useVersion: (version: number) => `Use version ${version}`,
+  keep: (kind: string, version: number) =>
+    kind === "block"
+      ? `Pages you made keep version ${version}, and so do templates made with it.`
+      : `Pages you made keep version ${version}.`,
+  comesBack: (kind: string, version: number) => `You deleted this ${kind}. It was added again: use version ${version} to have it back.`,
+  addedAgain: "Deleted, and added again",
+  keepsBlock: (block: string, version: number, inUse: number) => `Uses ${block} version ${version}. Version ${inUse} is in use now.`,
+  update: "Use the newer blocks",
   copy: "Copy",
   sample: "Sample",
   changes: "What should change?",

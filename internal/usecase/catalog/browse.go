@@ -74,11 +74,33 @@ func (s *Service) Get(ctx context.Context, owner kernel.OwnerID, name string) (T
 	if source == "builtin" {
 		g = group(name)
 	}
-	return TemplateInfo{Name: name, Version: d.Version, Kind: "template", Group: g, Source: source, Definition: raw, Guide: d.Guide, Example: d.Example}, nil
+	info := TemplateInfo{Name: name, Version: d.Version, Kind: "template", Group: g, Source: source, Definition: raw, Guide: d.Guide, Example: d.Example}
+	if len(customBlocks(d)) > 0 {
+		row, err := s.repo.GetTemplate(ctx, owner, name, d.Version)
+		if err != nil {
+			return TemplateInfo{}, err
+		}
+		kept, definitions := keptBlocks(ctx, s.repo, owner, row)
+		for i, b := range kept {
+			info.Blocks = append(info.Blocks, TemplateBlock{Name: b.Name, Version: b.Version, Definition: blockFields(definitions[i])})
+		}
+	}
+	return info, nil
 }
 
+// entry describes one of the owner's items. A deleted one is not found, unless
+// it was added again and waits for the owner's choice.
 func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdomain.Head, sample bool) (Entry, error) {
 	e := Entry{Name: h.Name, Kind: h.Kind, Version: h.Use, WaitingVersion: h.Waiting, Group: "yours"}
+	if h.Deleted != 0 {
+		again, err := proposedAgain(ctx, s.repo, owner, h)
+		if err != nil {
+			return e, err
+		}
+		if !again {
+			return e, kernel.NotFound("item not found")
+		}
+	}
 	get := s.repo.GetTemplate
 	if h.Kind == "block" {
 		get = s.repo.GetBlock
@@ -100,7 +122,7 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 	} else {
 		// Check the stored definition without loading each block. A removed
 		// block is still named below so the owner can repair the template.
-		d, err := template.ParseDefinitionWith(r.Definition, func(name string) (*template.CustomBlock, int, bool) { return nil, 0, template.CustomName(name) })
+		d, err := template.ParseDefinitionWith(r.Definition, anyBlock)
 		if err != nil {
 			return e, kernel.Invalid("invalid stored template")
 		}
@@ -117,6 +139,10 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 				}
 			}
 		}
+	}
+	if h.Deleted != 0 {
+		// Missing keeps it out of every picker, also in older apps.
+		e.Missing = h.Name
 	}
 	return e, nil
 }
@@ -139,7 +165,7 @@ func (s *Service) Browse(ctx context.Context, owner kernel.OwnerID, q Query) (Li
 		out.Items = append(out.Items, e)
 	}
 	for _, h := range heads {
-		if h.Deleted != 0 || builtin(h.Kind, h.Name) {
+		if builtin(h.Kind, h.Name) {
 			continue
 		}
 		e, err := s.entry(ctx, owner, h, left > 0)
@@ -197,7 +223,7 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 		}
 	} else {
 		h, err := s.repo.Head(ctx, owner, kind, name)
-		if err != nil || h.Deleted != 0 {
+		if err != nil {
 			return out, kernel.NotFound("item not found")
 		}
 		out.Entry, err = s.entry(ctx, owner, h, true)
@@ -212,6 +238,9 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 			out.Versions = append(out.Versions, Version{Version: v.Version, CreatedAt: v.CreatedAt.UTC().Format(time.RFC3339), Source: v.Source, Definition: v.Definition})
 			if v.Version == h.Use {
 				out.Definition = v.Definition
+				if kind == "template" {
+					out.Blocks, _ = keptBlocks(ctx, s.repo, owner, &v)
+				}
 				// A missing preview must not prevent opening an older version.
 				if kind == "block" {
 					var b template.CustomBlock

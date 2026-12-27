@@ -57,7 +57,7 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 	if err != nil {
 		return template.Definition{}, "", err
 	}
-	d, err := template.ParseDefinitionWith(st.Definition, s.blocks(ctx, owner))
+	d, err := template.ParseDefinitionWith(st.Definition, madeWith(ctx, s.repo, owner, st))
 	if err != nil {
 		return template.Definition{}, "", err
 	}
@@ -109,7 +109,19 @@ func (s *Service) check(ctx context.Context, owner kernel.OwnerID, name string, 
 	if err != nil {
 		return library.Checked{}, err
 	}
-	return s.renderPage(d, data)
+	return s.renderKept(ctx, owner, d, data)
+}
+
+// renderKept fills a template with the block versions it keeps, or with those
+// in use when the data only fits them: an older app or CLI shows their fields.
+func (s *Service) renderKept(ctx context.Context, owner kernel.OwnerID, d template.Definition, data json.RawMessage) (library.Checked, error) {
+	out, err := s.renderPage(d, data)
+	if kernel.Is(err, kernel.KindInvalid) {
+		if now, e := s.renderPage(d.WithBlocks(s.blocks(ctx, owner)), data); e == nil {
+			return now, nil
+		}
+	}
+	return out, err
 }
 
 func (s *Service) renderPage(d template.Definition, data json.RawMessage) (library.Checked, error) {
@@ -170,12 +182,19 @@ func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.
 	if err != nil {
 		return library.Checked{}, err
 	}
-	d, err := template.ParseDefinitionWith(row.Definition, blocks)
+	// The page may hold other versions than the example was made for.
+	d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
 	if err != nil {
 		return library.Checked{}, err
 	}
 	d.Version = row.Version
-	return s.renderPage(d, data)
+	made := madeWith(ctx, s.repo, owner, row)
+	return s.renderPage(d.WithBlocks(func(name string) (*template.CustomBlock, int, bool) {
+		if pins[name] > 0 {
+			return blocks(name)
+		}
+		return made(name)
+	}), data)
 }
 
 // CheckBlockFile checks a new note attachment, not an agent's choice of
@@ -194,7 +213,7 @@ func (s *Service) CheckBlockFile(ctx context.Context, r catalogdomain.BlockReade
 	}
 	// The first version and owner pastes go straight into use. A later
 	// agent proposal must have been selected, not merely superseded.
-	if row.Source == catalogdomain.SourceAgent && b.Version > 1 && h.Use != b.Version && !row.Selected {
+	if h.Use != b.Version && !chosen(*row) {
 		return library.Checked{}, kernel.NotFound("choose a saved block version")
 	}
 	block, err := template.StoredBlock(b.Name, row.Definition)

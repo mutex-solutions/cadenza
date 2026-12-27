@@ -65,10 +65,15 @@ export async function fieldsFor(client: Client, item: CatalogItem): Promise<Fiel
     (def.slots ?? []).map(async (slot) => {
       const shape = builtin(slot.block);
       if (shape) return { ...slot, ...shape };
-      const next = requests.get(slot.block) ?? client.call("catalog-item", { params: { kind: "block", name: slot.block } });
+      // A template can keep an earlier version of its block than the one in use.
+      const version = item.blocks?.find((b) => b.name === slot.block)?.version;
+      const next =
+        requests.get(slot.block) ??
+        client.call("catalog-item", { params: { kind: "block", name: slot.block }, query: version ? { version } : undefined });
       requests.set(slot.block, next);
       const block = await next;
-      return { ...slot, type: "record", fields: (block.definition as Definition).fields };
+      const kept = version && block.versions.find((v) => v.version === version)?.definition;
+      return { ...slot, type: "record", fields: ((kept || block.definition) as Definition).fields };
     }),
   );
 }

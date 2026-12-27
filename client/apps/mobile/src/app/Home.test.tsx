@@ -439,6 +439,13 @@ describe("New from a template", () => {
     expect(screen.getByText("New from Weekly")).toBeTruthy();
     expect(screen.getByLabelText("Week").props.value).toBe("");
   });
+  it("says of a deleted block that it was added again, and doesn't open it", async () => {
+    await add(["templates"], [{ ...entry, missing: entry.name }]);
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Weekly"));
+    expect(screen.getByText("Deleted, and added again")).toBeTruthy();
+    expect(screen.queryByText("New from Weekly")).toBeNull();
+  });
   it("finds a block in Browse however its accents are typed", async () => {
     await add(["templates"], [], undefined, { ...entry, use_for: "Báo cáo tuần, hòa nhập" });
     await act(() => last("Create").onTemplate?.());

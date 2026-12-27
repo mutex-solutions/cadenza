@@ -53,9 +53,15 @@ const shapes: Record<string, string> = {
   table: "json",
 };
 export async function pageFields(client: Client, { kind, name }: CatalogEntry): Promise<PageField[]> {
-  const get = async (kind: string, name: string) =>
-    (await client.call("catalog-item", { params: { kind, name } })).definition as Definition;
-  const def = await get(kind, name);
+  const item = await client.call("catalog-item", { params: { kind, name } });
+  const def = item.definition as Definition;
+  // A template can keep an earlier version of its block than the one in use.
+  const get = async (name: string) => {
+    const version = item.blocks?.find((b) => b.name === name)?.version;
+    const block = await client.call("catalog-item", { params: { kind: "block", name }, query: version ? { version } : undefined });
+    const kept = version && block.versions.find((v) => v.version === version)?.definition;
+    return (kept || block.definition) as Definition;
+  };
   if (def.fields) return def.fields;
   const blocks = new Map<string, Promise<Definition>>();
   return Promise.all(
@@ -64,7 +70,7 @@ export async function pageFields(client: Client, { kind, name }: CatalogEntry): 
       const type = Object.hasOwn(shapes, slot.block) ? shapes[slot.block] : undefined;
       if (type === "compare") return { ...slot, type, fields: [picture("before"), picture("after")] };
       if (type) return { ...slot, type };
-      if (!blocks.has(slot.block)) blocks.set(slot.block, get("block", slot.block));
+      if (!blocks.has(slot.block)) blocks.set(slot.block, get(slot.block));
       return { ...slot, type: "group", fields: (await blocks.get(slot.block))?.fields };
     }),
   );
