@@ -9,6 +9,7 @@ import { sourceAuth } from "../sourceAuth";
 import type { SourceToken } from "../sourceStore";
 import { moveToSource, type MoveLink } from "./move";
 import { sendWaiting } from "./outbox";
+import { phoneNoteRows } from "./rows";
 import { NoteSession } from "./session";
 import type { SessionDeps } from "./sessionState";
 import { NoteStore, type NoteRecord } from "./store";
@@ -539,4 +540,76 @@ it("a note left by another sign-in is not sent when a later launch can't read wh
   const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
   expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(0);
   expect([...server.drafts.values()].map((d) => d.body)).toEqual([]);
+});
+
+for (const from of ["the open note", "the outbox"])
+  for (const arrived of [true, false])
+    it(`the app closed while ${from} saves somebody else's note (arrived: ${arrived}) calls nothing refused, and the words are there once`, async () => {
+      const server = noteServer();
+      const client = createClient({ fetch: server.fetch });
+      server.note("t_1", "base");
+      let asked = () => {};
+      const asking = new Promise<void>((r) => (asked = r));
+      const cut = createClient({
+        fetch: async (input, init) => {
+          if (!init?.method || init.method === "GET") return server.fetch(input, init);
+          if (arrived) await server.fetch(input, init);
+          asked();
+          return new Promise<Response>(() => undefined);
+        },
+      });
+      const member = { handle: "long", name: "Long" };
+      const disk = memoryDisk();
+      const hold = new NoteHold(cut, { artifactId: "t_1", member });
+      if (from === "the open note") {
+        const n = phone(cut, disk, hold);
+        await n.session.start();
+        n.type("base\nmine");
+        void n.session.flush();
+      } else {
+        await hold.open();
+        const store = new NoteStore(disk);
+        const text = T("base\nmine");
+        await store.put({ key: "n1", text, updatedAt: 1, unsent: true, state: hold.snapshot(text), artifactId: "t_1" });
+        void sendWaiting(store, { open: () => false, link: () => hold, away: () => false });
+      }
+      await asking;
+
+      // Closed here. The app opens again from its files.
+      const again = new NoteStore(memoryDisk(new Map(disk.files)));
+      expect(phoneNoteRows({ home: await again.list() }, () => "Home")).toEqual([]);
+      const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
+      expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(1);
+      expect(server.versions("t_1")).toEqual(["base", "base\nmine"]);
+      expect(await again.get("n1")).toMatchObject({ unsent: false, text: { body: "base\nmine" } });
+    });
+
+it("words typed while a save of somebody else's note was on its way are there once after the app was closed", async () => {
+  const server = noteServer();
+  const client = createClient({ fetch: server.fetch });
+  server.note("t_1", "base");
+  let asked = () => {};
+  const asking = new Promise<void>((r) => (asked = r));
+  const cut = createClient({
+    fetch: async (input, init) => {
+      const answer = await server.fetch(input, init);
+      if (!init?.method || init.method === "GET") return answer;
+      asked();
+      return new Promise<Response>(() => undefined);
+    },
+  });
+  const disk = memoryDisk();
+  const n = phone(cut, disk, new NoteHold(cut, { artifactId: "t_1", member: { handle: "long", name: "Long" } }));
+  await n.session.start();
+  n.type("base\nmine");
+  void n.session.flush();
+  await asking;
+  n.type("base\nmine and more");
+  await n.session.flush();
+
+  const again = new NoteStore(memoryDisk(new Map(disk.files)));
+  expect(phoneNoteRows({ home: await again.list() }, () => "Home")).toEqual([]);
+  const link = (r: NoteRecord) => NoteHold.from(client, r.state as NoteHoldState);
+  expect(await sendWaiting(again, { open: () => false, link, away: () => false })).toBe(1);
+  expect(server.versions("t_1")).toEqual(["base", "base\nmine", "base\nmine and more"]);
 });

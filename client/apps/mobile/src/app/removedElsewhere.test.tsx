@@ -51,6 +51,7 @@ async function phone() {
     const path = new URL(String(input)).pathname.replace("/api/v1", "");
     await server.hold?.(path, new URL(String(input)).host);
     if (path === "/me") return Response.json({ owner_id: account });
+    if (path === "/version") return Response.json({ mode: "public" });
     if (path === "/auth/logout") {
       server.onLogout?.();
       return new Response(null, { status: 204 });

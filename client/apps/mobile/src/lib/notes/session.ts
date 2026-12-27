@@ -36,8 +36,6 @@ export class NoteSession {
   private news = false;
   /** A save failed because the source was away: the next sign of it sends again. */
   private waiting = false;
-  /** The disk must require review until we know how a shared save ended. */
-  private checking = false;
   /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
   private again: unknown;
   private tries = 0;
@@ -186,7 +184,6 @@ export class NoteSession {
    */
   private async look(explicit = false): Promise<void> {
     if (this.d.link?.owner && this.d.link.checkAccess) {
-      if (this.dirty && !this.state.closed && !(await this.protect())) return;
       try {
         await this.d.link.checkAccess();
         if (this.state.closed) {
@@ -197,10 +194,6 @@ export class NoteSession {
         if (this.d.closed?.(e)) return this.shut(e);
         if (this.state.closed) return this.set({ error: this.d.errorText(e) });
         // A transient lookup failure is not a revocation. The server also checks every read and save.
-      }
-      if (this.checking) {
-        this.checking = false;
-        if (this.pause !== undefined) await this.write().catch(() => undefined);
       }
     }
     if (this.pause === undefined || !this.dirty) await this.send();
@@ -340,7 +333,7 @@ export class NoteSession {
   private fileFrom(kept: NoteRecord | undefined, text: DraftText): NoteRecord {
     const link = this.d.link;
     const unsent = this.dirty;
-    const closed = this.state.closed || (this.checking ? true : undefined);
+    const { closed } = this.state;
     const state = link?.snapshot(unsent ? text : undefined);
     const sameText = !!kept && sameNote(kept.text, text);
     const sameState = () =>
@@ -367,14 +360,12 @@ export class NoteSession {
     return Promise.resolve();
   }
 
-  /** A closed flag saved before asking survives even if the disk fills while we wait. */
-  private async protect(): Promise<boolean> {
-    this.checking = true;
+  /** Written before it goes out as a version others see: after a close in the middle the source knows it again by this. */
+  private async noted(): Promise<boolean> {
     try {
       await this.write();
       return this.d.store.holds(this.claim);
     } catch {
-      this.checking = false;
       return false;
     }
   }
@@ -388,16 +379,12 @@ export class NoteSession {
     if (how === "save") this.confirmed = undefined;
     let out: NoteSaved;
     const mine = this.state.text;
-    if (how === "save" && link.owner && !(await this.protect())) return;
+    if (how === "save" && link.owner && !(await this.noted())) return;
     try {
       out = await link[how](mine);
     } catch (e) {
-      const restore = this.checking && !this.d.closed?.(e);
-      this.checking = false;
-      if (restore) await this.write().catch(() => undefined);
       return this.refused(link, how, e);
     }
-    this.checking = false;
     this.waiting = false;
     this.reached();
     this.deleted = false;
@@ -438,7 +425,6 @@ export class NoteSession {
 
   /** Its owner no longer shares the note. What was not sent stays here, to copy; the rest is not kept. */
   private async shut(e: unknown): Promise<void> {
-    this.checking = false;
     this.waiting = false;
     this.deleted = true;
     this.stopPause();

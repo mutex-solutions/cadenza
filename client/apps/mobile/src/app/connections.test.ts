@@ -290,3 +290,64 @@ describe("the viewer's script", () => {
     }
   });
 });
+
+describe("a change made while the source is known to be away", () => {
+  const source = { id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 };
+  const star = (conn: ReturnType<typeof connect>) => conn.client.call("star", { params: { id: "t1" } });
+
+  /** The app has seen that the source is away. */
+  const noticed = async (conn: ReturnType<typeof connect>) => {
+    void conn.sync.start();
+    await vi.waitFor(() => expect(conn.sync.getState().connection).toBe("offline"));
+  };
+
+  /** A phone whose connection is gone, or back. */
+  function network() {
+    const net = { down: false, sent: [] as string[] };
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (net.down) throw new TypeError("fetch failed");
+      net.sent.push(`${init?.method ?? "GET"} ${new URL(String(input)).pathname}`);
+      return Response.json({ events: [], last: 1, threads: [] });
+    });
+    return net;
+  }
+
+  it("is not sent, and doesn't say that it may have gone through", async () => {
+    const net = network();
+    net.down = true;
+    const conn = connect(source, deps());
+    try {
+      await noticed(conn);
+      await expect(star(conn)).rejects.toMatchObject({ offline: true, message: "Can't reach the Cadenza server. Check your connection." });
+    } finally {
+      conn.sync.stop();
+    }
+  });
+
+  it("goes out once when the source is back before the app noticed", async () => {
+    const net = network();
+    net.down = true;
+    const conn = connect(source, deps());
+    try {
+      await noticed(conn);
+      net.down = false;
+      net.sent = [];
+      await star(conn);
+      expect(net.sent.filter((s) => !s.startsWith("GET"))).toHaveLength(1);
+    } finally {
+      conn.sync.stop();
+    }
+  });
+
+  it("still says that it may have gone through when the connection goes as it is sent", async () => {
+    const net = network();
+    const conn = connect(source, deps());
+    try {
+      await conn.sync.start();
+      net.down = true;
+      await expect(star(conn)).rejects.toMatchObject({ message: expect.stringContaining("may have gone through") });
+    } finally {
+      conn.sync.stop();
+    }
+  });
+});
