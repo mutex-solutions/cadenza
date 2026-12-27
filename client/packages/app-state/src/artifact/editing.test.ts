@@ -216,7 +216,7 @@ describe("who gets what you write", () => {
     ];
     const a = can(maker, near, { ...codex, session_id: "s_over", ended: true });
     expect(recipient({ ...codex, ended: true }, a)).toEqual({
-      line: "Codex on vm-03 is gone. Send to:",
+      line: "Codex on vm-03's session has ended. Send to:",
       blocked: true,
       choices,
     });
@@ -236,12 +236,16 @@ describe("who gets what you write", () => {
   it("is nobody, and says so, when no agent can edit: never another one silently", () => {
     for (const a of [can({ ...maker, ended: true }), can()])
       expect(recipient({ ...codex, ended: true }, a)).toEqual({
-        line: "Codex on vm-03 is gone. No other agent can edit this, so there is nobody to send it to.",
+        line: "Codex on vm-03's session has ended. No other agent can edit this, so there's no one to send it to.",
         blocked: true,
         choices: [],
       });
     // Who else can is not known yet.
-    expect(recipient({ ...codex, ended: true }, undefined)).toEqual({ line: "Codex on vm-03 is gone.", blocked: true, choices: [] });
+    expect(recipient({ ...codex, ended: true }, undefined)).toEqual({
+      line: "Codex on vm-03's session has ended.",
+      blocked: true,
+      choices: [],
+    });
   });
 
   it("says nothing on an older server", () => {
@@ -251,7 +255,7 @@ describe("who gets what you write", () => {
 
   it("is still known to be gone without its name", () => {
     expect(recipient({ session_id: "s_old", ended: true }, can(maker))).toMatchObject({
-      line: "That agent is gone. Send to:",
+      line: "That agent's session has ended. Send to:",
       blocked: true,
     });
     expect(recipient({ session_id: "s_old" }, can(maker))).toMatchObject({
@@ -277,12 +281,12 @@ describe("who gets what you write", () => {
     expect(line({ kind: "owner" })).toBe("Goes to Claude Code on vm-01");
     expect(line({ kind: "agent" })).toBe("Goes to Claude Code on vm-01");
     expect(commentRecipient({ made_by: { kind: "owner" } }, { ...can(codex), maker: { ...maker, ended: true } })).toMatchObject({
-      line: "Claude Code on vm-01 is gone. Send to:",
+      line: "Claude Code on vm-01's session has ended. Send to:",
       blocked: true,
     });
     // On your canvas no agent stands in for one that was not kept.
     expect(commentRecipient({ made_by: { kind: "agent" } }, can(codex))).toMatchObject({
-      line: "It isn't known which agent made this version. Send to:",
+      line: "Can't tell which agent made this version. Send to:",
       blocked: true,
     });
     expect(commentRecipient({ made_by: { kind: "agent" } }, undefined)?.blocked).toBe(true); // not loaded yet
@@ -329,7 +333,7 @@ describe("editing by the setting", () => {
         { session_id: "s_new1", agent: "claude-code", machine: "laptop", by: "setting" },
       ],
     };
-    expect(commentRecipient({ made_by: { kind: "agent", ...old } }, access)?.line).toContain("Claude Code on laptop is gone.");
+    expect(commentRecipient({ made_by: { kind: "agent", ...old } }, access)?.line).toContain("Claude Code on laptop's session has ended.");
   });
 });
 

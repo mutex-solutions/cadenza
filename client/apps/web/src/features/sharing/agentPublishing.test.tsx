@@ -26,7 +26,7 @@ describe("the notice after the update", () => {
     );
     renderWith(<AgentPublishNotice />, services);
     expect(await screen.findByRole("heading", { name: "Agents can now publish" })).toBeTruthy();
-    const sw = screen.getByRole("switch", { name: "Agents may publish to Mutex" });
+    const sw = screen.getByRole("switch", { name: "Agents can publish to Mutex" });
     expect(sw.getAttribute("aria-checked")).toBe("true");
     fireEvent.click(sw);
     await waitFor(() => expect(sw.getAttribute("aria-checked")).toBe("false"));
@@ -184,7 +184,7 @@ describe("Settings → Sharing", () => {
       services,
     );
     await screen.findByText(LINE);
-    fireEvent.click(await screen.findByRole("switch", { name: "Agents may publish to Mutex" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Agents can publish to Mutex" }));
     await waitFor(() => expect(screen.queryByText(LINE)).toBeNull());
   });
 

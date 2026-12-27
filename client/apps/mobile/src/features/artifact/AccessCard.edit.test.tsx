@@ -66,11 +66,11 @@ describe("AccessCard for editing", () => {
     let known = (_: unknown) => {};
     const s = setup({ wait: new Promise((r) => (known = r)), copies: [copy({ audience: "public" })] });
     await renderInApp(s.ui, s);
-    expect(screen.getByText("Checking whether a copy of this updates by itself…")).toBeTruthy();
+    expect(screen.getByText("Checking whether a copy of this updates automatically…")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Allow editing" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Don't allow" })).toBeEnabled();
     await act(async () => known(undefined));
-    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates automatically.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Allow editing" })).toBeEnabled();
   });
   it("notices a copy that starts to update by itself while the card is open", async () => {
@@ -80,7 +80,7 @@ describe("AccessCard for editing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Allow editing" })).toBeEnabled());
     copies.push(copy({ audience: "public" }));
     await act(async () => s.sync.onChange.mock.calls.forEach(([f]) => f({ seq: 1, at: 1, kind: "copy.changed", thread: "t1" })));
-    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates automatically.")).toBeTruthy();
   });
   it("Undo after Allow editing takes it back", async () => {
     const s = setup();
@@ -102,8 +102,8 @@ describe("AccessCard for editing", () => {
     });
   });
   it.each([
-    ["This has a public page that updates by itself.", { audience: "public" }],
-    ["A copy you sent updates by itself.", { audience: "person", to: "@mai" }],
+    ["This has a public page that updates automatically.", { audience: "public" }],
+    ["A copy you sent updates automatically.", { audience: "person", to: "@mai" }],
   ])("warns: %s", async (line, over) => {
     const s = setup({ copies: [copy(over)] });
     await renderInApp(s.ui, s);
@@ -117,7 +117,7 @@ describe("AccessCard for editing", () => {
     await first.unmount();
     const failing = setup({ failCopies: true });
     await renderInApp(failing.ui, failing);
-    expect(await screen.findByText("Couldn't check whether a copy of this updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't check whether a copy of this updates automatically.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Allow editing" })).toBeTruthy();
   });
   it("asks nothing about copies for a request to read", async () => {

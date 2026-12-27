@@ -45,7 +45,7 @@ const press = async (name: string | RegExp) => {
   fireEvent.click(await button(name));
 };
 const inDialog = (name: string) => within(screen.getByRole("dialog", { name }));
-const CHANGE = "Change what they may do and more";
+const CHANGE = "Change what they can do and more";
 const toLinks = async () => {
   await press(/^Who can see it/);
   await press(/^Links/);

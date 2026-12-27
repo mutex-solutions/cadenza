@@ -74,17 +74,14 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	var state string
 	var sent delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if in.ID != "" {
-			held, again, err := s.receiveAgain(ctx, r, k, c, in.As)
-			if err != nil {
-				return err
-			}
-			if held != nil {
-				c, state = held, again
-				return nil
-			}
+		held, again, err := s.receiveHeld(ctx, r, k, c, in)
+		if err != nil {
+			return err
 		}
-		var err error
+		if held != nil {
+			c, state = held, again
+			return nil
+		}
 		state, sent, err = s.receiveNew(ctx, r, rec, c, to, in.As)
 		return err
 	})
@@ -95,6 +92,21 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	out, err := s.receivedAs(ctx, c, state)
 	out.NoMail = c.Audience == sharingdomain.AudiencePerson && s.noMail()
 	return out, err
+}
+
+// receiveHeld takes the sender's lock, so retries and deliveries wait for each
+// other until commit, and answers a retry with the copy already held. A copy
+// that is new here is nil.
+func (s *Service) receiveHeld(ctx context.Context, r Repo, k *sharingdomain.HostKey, c *Copy, in IncomingCopy) (*Copy, string, error) {
+	if in.ID != "" || c.Audience == sharingdomain.AudiencePerson {
+		if err := r.LockOwner(ctx, k.Owner); err != nil {
+			return nil, "", err
+		}
+	}
+	if in.ID == "" {
+		return nil, "", nil
+	}
+	return s.receiveAgain(ctx, r, k, c, in.As)
 }
 
 // receiver is who a copy k sends is for. One asked for again is for whoever
@@ -129,14 +141,7 @@ func (s *Service) receivedAs(ctx context.Context, c *Copy, state string) (Incomi
 // that was sent to a handle they had before: the sender's server can't know.
 // Somebody who blocked the sender and then changed their handle is not given
 // away.
-func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target) error {
-	if !c.Origin.ByHandle || to.person.Owner == "" {
-		return nil
-	}
-	rows, err := r.ListReceived(ctx, to.person.Owner, c.Owner)
-	if err != nil {
-		return err
-	}
+func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target, rows []Received) error {
 	at := slices.IndexFunc(rows, func(o Received) bool { return o.Origin.ByHandle && c.sameOriginal(&o) })
 	if at < 0 {
 		return nil
@@ -219,12 +224,6 @@ func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy
 		_, err := s.goLive(ctx, r, c.Owner, as)
 		return sharingdomain.CopySent, d, err
 	}
-	if err := r.LockOwner(ctx, c.Owner); err != nil {
-		return "", d, err
-	}
-	if err := s.handleOnce(ctx, r, c, to); err != nil {
-		return "", d, err
-	}
 	d, err = s.deliver(ctx, r, rec, c, to, as)
 	return personState(c), d, err
 }
@@ -244,10 +243,6 @@ func personState(sent *Copy) string {
 // showed, which has to be theirs still, as for a first send.
 // held is nil when sent's id is new here.
 func (s *Service) receiveAgain(ctx context.Context, r Repo, k *sharingdomain.HostKey, sent *Copy, as string) (held *Copy, state string, err error) {
-	// One at a time for a sender, so a repeat finds the first.
-	if err := r.LockOwner(ctx, k.Owner); err != nil {
-		return nil, "", err
-	}
 	held, err = r.GetCopy(ctx, sent.ID)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, "", nil

@@ -29,7 +29,8 @@ import {
 } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
-import { errorText, useApp } from "../../context";
+import { useSendError } from "../../app/useWhenBack";
+import { useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
@@ -100,7 +101,7 @@ export function CommentSheet(props: {
   const [text, setText] = useSpotDraft(draft);
   const store = useWordsStore();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useSendError();
   const spots = useMemo(() => onSpots(store), [store]);
   const at = draft && wordsKey.spot(draft.postId, draft.spot);
   const artifacts = useSyncExternalStore(unsent.subscribe, () => (at ? spots.read(at).artifacts : undefined));
@@ -115,7 +116,7 @@ export function CommentSheet(props: {
   // The words went because they arrived after all, or you took them out: what went wrong with them is over.
   useEffect(() => {
     if (empty) setError("");
-  }, [empty]);
+  }, [empty, setError]);
 
   async function send() {
     if (!draft || !place) return;
@@ -139,7 +140,7 @@ export function CommentSheet(props: {
     } catch (e) {
       if (body && e instanceof TakenBackError) endSpotTry(store, postId, spot, body.send_id);
       // Unless the artifact showed meanwhile that it arrived.
-      if (spotDraft(store.read, postId, spot)) setError(errorText(e));
+      if (spotDraft(store.read, postId, spot)) setError(e);
     } finally {
       setBusy(false);
     }
@@ -154,7 +155,7 @@ export function CommentSheet(props: {
         await attached.settle();
         await filesMayWait(client, { files: filesAt?.read() });
       } catch (e) {
-        return setError(errorText(e));
+        return setError(e);
       } finally {
         setBusy(false);
       }

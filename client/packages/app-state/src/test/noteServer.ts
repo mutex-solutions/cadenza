@@ -183,7 +183,7 @@ class NoteServer {
     if (!same && b.base_version !== note.versions.length)
       return refuse(409, "conflict", id, { reason: "stale", message: "The note was changed meanwhile" });
     if (!same && this.state.ownerWrites)
-      return refuse(409, "conflict", id, { reason: "writing", message: "Long is writing in this canvas now" });
+      return refuse(409, "conflict", id, { reason: "writing", message: "Long is writing in this note now" });
     if (!same) {
       note.versions.push({ title: last?.title ?? "", body: b.body, files, save_id: b.save_id, by: { kind: "person" }, author: YOU });
     }

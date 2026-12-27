@@ -29,7 +29,7 @@ export function SessionRow({ session: s, store, say }: { session: Session; store
       {confirming && (
         <Dialog title={`Revoke ${name}?`} onClose={() => setConfirming(false)}>
           <p>
-            Its key stops working at once and any access you gave it is removed. Its artifacts stay in your library, and copies on share
+            Its key stops working right away and any access you gave it is removed. Its artifacts stay in your library, and copies on share
             hosts stay public.
           </p>
           <ErrorText error={revoke.error} />

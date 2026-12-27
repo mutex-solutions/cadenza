@@ -92,7 +92,7 @@ export const agentPublishWords = {
   linkRemoveAsk: "Unpublish this page?",
 };
 
-/** The notice's switch for one place: "Agents may publish to Mutex". */
+/** The notice's switch for one place: "Agents can publish to Mutex". */
 export function agentSwitchLabel(host: { name: string; url: string }): string {
-  return `Agents may publish to ${host.name || host.url}`;
+  return `Agents can publish to ${host.name || host.url}`;
 }

@@ -90,12 +90,12 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
         />
         <TextField
           id="sso-dom"
-          label="Who may join (email domains)"
+          label="Who can join (email domains)"
           autoComplete="off"
           value={f.domains}
           onChange={(e) => set("domains")(e.target.value)}
           placeholder="acme.dev"
-          hint="Separate with commas. Empty: anyone your provider signs in."
+          hint="Separate with commas. Leave empty to allow anyone your provider signs in."
         />
         <TextField
           id="sso-adm"
@@ -109,7 +109,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
         <div className="cell-g">
           <SwitchRow
             label="SSO only"
-            hint="Turns off passkeys without SSO, email links and passwords for everyone but you."
+            hint="Everyone but the owner signs in through SSO. Their passkeys, email codes and passwords stop working."
             on={f.only}
             onToggle={() => setF({ ...f, only: !f.only })}
           />

@@ -26,7 +26,7 @@ export interface ArtifactSeed {
   title: string;
   template: string;
   data?: Record<string, unknown>;
-  /** Posted with --review: waits for Approve or Ask for changes */
+  /** Posted with --review: waits for Approve or Request changes */
   review?: boolean;
   /** A question with choices asked about the post. */
   ask?: { text: string; choices: string[] };

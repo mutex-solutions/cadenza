@@ -52,17 +52,25 @@ func (d *Draft) versionTitle() string {
 	if t := strings.TrimSpace(textform.Title(d.Title)); t != "" {
 		return t
 	}
-	for _, line := range strings.Split(d.Body, "\n") {
-		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "#"))
-		if line != "" {
-			return cutTitle(line)
-		}
+	if line := titleLine(d.Body); line != "" {
+		return line
 	}
 	switch {
 	case len(d.Files) > 0:
 		return cutTitle(d.Files[0].Name)
 	case strings.TrimSpace(d.Body) != "":
 		return untitled // only signs, such as ###
+	}
+	return ""
+}
+
+// titleLine is the first line of a text with words, as a title.
+func titleLine(body string) string {
+	for line := range strings.SplitSeq(body, "\n") {
+		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "#"))
+		if line != "" {
+			return cutTitle(line)
+		}
 	}
 	return ""
 }

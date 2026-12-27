@@ -15,10 +15,10 @@ const file = (state: AttachedFile["state"], more: Partial<AttachedFile> = {}): A
 it.each([
   ["ready", {}, "241 KB · ready"],
   ["up", {}, "241 KB · 62%"],
-  ["waits", {}, "241 KB · waits"],
-  ["gone", {}, "Not sent up"],
-  ["failed", {}, "Not sent up"],
-  ["failed", { why: "The file store is full." }, "Not sent up"],
+  ["waits", {}, "241 KB · waiting"],
+  ["gone", {}, "Not uploaded"],
+  ["failed", {}, "Not uploaded"],
+  ["failed", { why: "The file store is full." }, "Not uploaded"],
 ] as const)("says how far a file is that is %s", (state, more, line) => {
   expect(fileState(file(state, more))).toBe(line);
 });
@@ -26,12 +26,12 @@ it.each([
 it("says beside Attach what Send waits for", () => {
   expect(attachNote([], true)).toBeUndefined();
   expect(attachNote([file("ready"), file("failed")], false)).toBeUndefined();
-  expect(attachNote([file("up"), file("ready")], true)).toBe("1 file still going up");
-  expect(attachNote([file("up"), file("up")], false)).toBe("2 files still going up");
+  expect(attachNote([file("up"), file("ready")], true)).toBe("1 file still uploading");
+  expect(attachNote([file("up"), file("up")], false)).toBe("2 files still uploading");
   expect(attachNote([file("ready")], true)).toBe(attachWords.needsWords);
   const away = file("waits", { why: "Can't reach the server." });
-  expect(attachNote([away], false)).toBe("1 file waits for a connection");
-  expect(attachNote([away, away], false)).toBe("2 files wait for a connection");
+  expect(attachNote([away], false)).toBe("1 file waiting for a connection");
+  expect(attachNote([away, away], false)).toBe("2 files waiting for a connection");
   // After a restart nothing was tried yet: there may be a connection.
   expect(attachNote([file("waits")], false)).toBeUndefined();
 });
@@ -50,16 +50,16 @@ it("tells a screen reader the outcome once, and nothing while files go up", () =
   expect(spokenFiles([])).toBe("");
   expect(spokenFiles([file("ready"), file("up")])).toBe("");
   expect(spokenFiles([file("ready")])).toBe("1 file ready");
-  expect(spokenFiles([file("ready"), file("failed"), file("waits")])).toBe("failed.png, waits.png not sent up");
+  expect(spokenFiles([file("ready"), file("failed"), file("waits")])).toBe("failed.png, waits.png not uploaded");
 });
 
 it("names what has to be added again", () => {
-  expect(attachWords.lost(["a.png"])).toBe("Add a.png again, or remove it: not all of it was up.");
-  expect(attachWords.lost(["a.png", "b.pdf"])).toBe("Add a.png, b.pdf again, or remove them: not all of it was up.");
+  expect(attachWords.lost(["a.png"])).toBe("a.png didn't finish uploading. Add it again, or remove it.");
+  expect(attachWords.lost(["a.png", "b.pdf"])).toBe("a.png, b.pdf didn't finish uploading. Add them again, or remove them.");
 });
 
 it("mentions the file limit only when full", () => {
   const files = Array.from({ length: 20 }, () => file("ready"));
   expect(attachNote(files.slice(1), false)).toBeUndefined();
-  expect(attachNote(files, false)).toBe("20 files is the most.");
+  expect(attachNote(files, false)).toBe("You can attach up to 20 files.");
 });

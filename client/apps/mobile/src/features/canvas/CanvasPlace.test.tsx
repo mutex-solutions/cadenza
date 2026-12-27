@@ -57,7 +57,7 @@ const saves = (c: ReturnType<typeof fakeClient>) =>
   c.call.mock.calls.filter(([n]) => n === "draft-save").map(([, o]) => o as { body: object });
 
 async function chooseWork() {
-  await fireEvent.press(screen.getByRole("button", { name: "Keep this canvas in, Home" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Keep this note in, Home" }));
   await fireEvent.press(screen.getByTestId(`canvas-place-${WORK.id}`));
 }
 
@@ -79,7 +79,7 @@ describe("where a canvas lives", () => {
     await render(<CanvasPage source={HOME.id} />, { wrapper: s.Wrapper });
     expect(screen.getByTestId("canvas-body")).toBeTruthy();
     expect(screen.getByText("In Home")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Keep this canvas in/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Keep this note in/ })).toBeNull();
   });
 
   it("is shown, with the signed-in sources to choose from", async () => {
@@ -177,7 +177,7 @@ describe("where a canvas lives", () => {
     await chooseWork();
     await waitFor(() =>
       expect(s.shell.toast).toHaveBeenCalledWith(
-        "Moved to Work. A draft may still be in Home, maybe with other text: look at it before you discard it.",
+        "Moved to Work. A draft may still be in Home, maybe with other text: check it before you discard it.",
       ),
     );
     expect(s.home.call).not.toHaveBeenCalledWith("draft-discard", expect.anything());
@@ -226,6 +226,6 @@ describe("where a canvas lives", () => {
     await render(<CanvasPage source={HOME.id} artifactId="t1" />, { wrapper: s.Wrapper });
     await screen.findByDisplayValue("v1");
     expect(screen.getByText("In Home")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Keep this canvas in/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Keep this note in/ })).toBeNull();
   });
 });

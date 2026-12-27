@@ -68,7 +68,17 @@ export function agoText(ms: number, now: number = Date.now()): string {
   return t === "now" ? "just now" : /^\d{4}-/.test(t) ? t : `${t} ago`;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = "January February March April May June July August September October November December".split(" ");
+const MONTHS = MONTH_NAMES.map((m) => m.slice(0, 3));
+
+/**
+ * A day on this device's clock, "Dec 9" or "December 9". By hand: toLocaleDateString makes a new formatter each time, and
+ * a long list asks for the day of every row at each key press.
+ */
+export function monthDay(ms: number, month: "short" | "long"): string {
+  const d = new Date(ms);
+  return `${(month === "short" ? MONTHS : MONTH_NAMES)[d.getMonth()]} ${d.getDate()}`;
+}
 
 /** A day nobody can take for another, e.g. "5 Jan 2027": the server's own day (UTC), as its emails and messages write it. */
 /** A date or time that never breaks at the end of a line. */

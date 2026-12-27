@@ -5,7 +5,7 @@ import { focus, load, open, select, surface, text } from "./pages.ts";
 
 test("the page says what it is to a screen reader", async ({ page }) => {
   await open(page);
-  const box = page.getByRole("textbox", { name: "Canvas text" });
+  const box = page.getByRole("textbox", { name: "Note text" });
   await expect(box).toBeVisible();
   await expect(box).toHaveAttribute("aria-multiline", "true");
   await expect(box).toHaveAttribute("spellcheck", "true");

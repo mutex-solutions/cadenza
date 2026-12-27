@@ -255,8 +255,22 @@ describe("Discard canvas draft", () => {
     expect(screen.getByTestId("canvas-body").props.editable).toBe(true);
     expect(signal?.aborted).toBe(true);
     expect(screen.getByDisplayValue("saved draft")).toBeTruthy();
-    expect(screen.getByText("The server didn't answer, so the draft may have been discarded. Your text is still here.")).toBeTruthy();
+    expect(screen.getByText("The server didn't respond, so the draft may have been discarded. Your text is still here.")).toBeTruthy();
     expect(shell.nav).not.toHaveBeenCalled();
+  });
+
+  it("says that a file wasn't added when there was no connection", async () => {
+    jest.mocked(pickFiles).mockResolvedValueOnce([]);
+    jest.mocked(readFiles).mockResolvedValueOnce([{ data: new Blob(["note"]), name: "note.pdf", type: "application/pdf" }]);
+    const client = fakeClient({
+      draft: () => ({ id: "d1", title: "Plan", body: "saved draft", files: [], revision: 1 }),
+      upload: () => Promise.reject(new ApiError("offline", "The server didn't answer, so this may have gone through.", 0)),
+    });
+    await renderInApp(<CanvasScreen draftId="d1" />, { client });
+    await screen.findByDisplayValue("saved draft");
+    await fireEvent.press(screen.getByTestId("canvas-attach"));
+    expect(await screen.findByText(/^The file wasn't added: there was no connection to the server/)).toBeTruthy();
+    expect(screen.queryByText(/may have gone through/)).toBeNull();
   });
 
   it("disables Discard during a file upload", async () => {

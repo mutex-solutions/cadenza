@@ -36,8 +36,9 @@ test.afterAll(async () => server?.stop());
 const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
 const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
 const away = (page: Page) => page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
-const elsewhere = (page: Page) => page.getByRole("status").filter({ hasText: "Another page answers in Cadenza's place." });
-const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy words you haven't saved" });
+const elsewhere = (page: Page) =>
+  page.getByRole("status").filter({ hasText: "Something other than Cadenza is answering at this address." });
+const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy any unsaved text" });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });
 
 /** Opens the library signed in, once the service worker runs the page, as on any later visit. */
@@ -297,7 +298,7 @@ test.describe("when something else answers", () => {
 
   test("an upgrade doesn't take a file picked while the server was down", async ({ page }) => {
     const loads = pageLoads(page);
-    await page.getByRole("button", { name: "Add a canvas or files" }).click();
+    await page.getByRole("button", { name: "Add a note or files" }).click();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: /Upload files/ }).click();
     await server.outage(async () => {

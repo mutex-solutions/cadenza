@@ -166,7 +166,7 @@ describe("an agent's version arriving while I write", () => {
     await settle();
     expect(p.value).toBe("T\na\nb mine");
     expect(view().strip).toEqual({
-      text: "Codex on vm-03 changed lines you were writing. Yours stayed.",
+      text: "Codex on vm-03 changed lines you were writing. Yours were kept.",
       action: "Show version 2",
       version: 2,
     });
@@ -264,7 +264,7 @@ describe("leaving never loses text", () => {
     off();
   });
 
-  it("names a new note the server refuses, once, and New canvas opens it again to be changed", async () => {
+  it("names a new note the server refuses, once, and New note opens it again to be changed", async () => {
     let refuses = true;
     const { client, page } = world(() => refuses);
     const first = await page();
@@ -276,7 +276,7 @@ describe("leaving never loses text", () => {
     const said: string[] = [];
     expect(await sendUnsentNotes(client, "home", undefined, (m) => said.push(m))).toBe(1);
     await sendUnsentNotes(client, "home", undefined, (m) => said.push(m));
-    expect(said).toEqual(["“A title that is too long” is not saved: the server refused it. Open New canvas to change it."]);
+    expect(said).toEqual(["“A title that is too long” is not saved: the server refused it. Open New note to change it."]);
     const again = await page();
     expect(again.paper.value).toBe("A title that is too long\nshort text");
     refuses = false;
@@ -286,7 +286,7 @@ describe("leaving never loses text", () => {
     expect(hasUnsentNotes()).toBe(false);
   });
 
-  it("opens the refused note also when New canvas is the first page, while the app is still sending what was kept", async () => {
+  it("opens the refused note also when New note is the first page, while the app is still sending what was kept", async () => {
     // Tabs hold a text's place with a lock; a second asker gets none while it is held.
     const held = new Set<string>();
     const request = async (name: string, _: unknown, run: (lock: object | null) => Promise<void> | void) => {

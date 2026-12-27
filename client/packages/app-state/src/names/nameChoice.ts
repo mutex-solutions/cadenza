@@ -83,20 +83,22 @@ export class NameChoice {
     this.people = now;
     // The screen after sign-up has nothing left to ask, whichever name it is. In Settings, changing it is another question.
     const other = this.settings && now.handle !== name;
-    this.set({ busy: false, done: !other, error: other ? `You are @${now.handle} here now. You chose it in another tab or app.` : "" });
+    this.set({ busy: false, done: !other, error: other ? `You're @${now.handle} here now. You chose it in another tab or app.` : "" });
     return now;
   }
 
   private failed(e: unknown, name: string): Partial<NameChoiceState> {
     const refused = nameRefusal(e, name);
     if (refused) return refused;
-    if (this.settings) return { unsaved: e instanceof ApiError && e.offline ? "The server didn't answer. Try again." : errorLine(e) };
+    if (this.settings) return { unsaved: e instanceof ApiError && e.offline ? "The server didn't respond. Try again." : errorLine(e) };
     const kept = keptName(this.people);
-    return { unsaved: `You can go on. ${kept && `@${kept} stays kept for you, and you can change it in Settings → People.`}`.trim() };
+    return {
+      unsaved: `You can continue. ${kept && `@${kept} stays reserved for you, and you can change it in Settings → People.`}`.trim(),
+    };
   }
 
   private lost(e: unknown): string {
     if (this.settings) return errorLine(e);
-    return "The server didn't answer, so your @name may be saved or not. You can go on, and see it in Settings → People.";
+    return "The server didn't respond, so your @name may not be saved. You can continue and check it in Settings → People.";
   }
 }

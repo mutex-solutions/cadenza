@@ -150,7 +150,7 @@ describe("/admin", () => {
     screenWidth(true);
     open("log");
     expect(await screen.findByText("Changed a role")).toBeTruthy();
-    expect(screen.getByText("Made an invite link")).toBeTruthy();
+    expect(screen.getByText("Created an invite link")).toBeTruthy();
     expect(screen.getByText("Ended an invite link")).toBeTruthy();
     expect(screen.queryAllByText("Alex → Link abcdefgh")).toHaveLength(2);
     expect(await screen.findByText("Signed in with a passkey")).toBeTruthy();

@@ -89,7 +89,7 @@ button.cz-note-access {
   scroll-margin-top: 4rem;
 }
 /* On a phone the tools stay under the bar while one writes, in the two or three rows they need. With the browser's text much
-   larger (rem here is its size) they need more, and scroll away as before: the words would have no room. */
+   larger (rem here is its size) they are one row that scrolls sideways, and leave with the page: the words need the room. */
 @media (min-width: 22rem) and (max-width: 40rem) {
   .cz-editor .cz-art-nav {
     box-sizing: border-box;
@@ -105,6 +105,20 @@ button.cz-note-access {
   }
   .cz-note-text .cm-editor {
     scroll-margin-top: 13rem;
+  }
+}
+@media not all and (min-width: 22rem) {
+  .cz-editor .cz-ed-tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+    margin-inline: calc(-1 * min(1.25rem, 5vw));
+    padding: 0.25rem min(1.25rem, 5vw);
+  }
+  .cz-editor .cz-ed-tools > button {
+    flex: none;
+    white-space: nowrap;
   }
 }
 .cz-note-vim {

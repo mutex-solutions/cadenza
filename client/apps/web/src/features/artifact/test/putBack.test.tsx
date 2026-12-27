@@ -16,9 +16,9 @@ function versions(view: ThreadView, n: number): ThreadView {
   return { ...view, posts, thread: { ...view.thread, posts: n } };
 }
 const tab = (name: string) => screen.getByRole("tab", { name });
-const button = () => screen.queryByRole("button", { name: "Put this version back" });
+const button = () => screen.queryByRole("button", { name: "Restore this version" });
 
-describe("Put this version back", () => {
+describe("Restore this version", () => {
   it.each([
     ["your canvas", ownView("canvas")],
     ["an agent's artifact", threadView("t1")],
@@ -35,11 +35,11 @@ describe("Put this version back", () => {
     await screen.findByRole("tablist", { name: "Versions" });
     expect(screen.queryByText("This is an older version.")).toBeNull();
     fireEvent.click(tab("Version 1"));
-    fireEvent.click(await screen.findByRole("button", { name: "Put this version back" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
     const back = await screen.findByRole("tab", { name: "Version 3 · restored from version 1" });
     expect(back.getAttribute("aria-selected")).toBe("true");
     expect(f.of("POST", PATH).map((c) => c.body)).toEqual([{ version: 1, base_version: 2 }]);
-    expect(await screen.findByText("Version 1 is back as version 3")).toBeTruthy();
+    expect(await screen.findByText("Restored version 1 as version 3")).toBeTruthy();
     expect(button()).toBeNull();
     expect(screen.getAllByRole("tab")).toHaveLength(3);
   });
@@ -55,8 +55,8 @@ describe("Put this version back", () => {
     });
     await screen.findByRole("tablist", { name: "Versions" });
     fireEvent.click(tab("Version 1"));
-    fireEvent.click(await screen.findByRole("button", { name: "Put this version back" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Something newer was added meanwhile");
+    fireEvent.click(await screen.findByRole("button", { name: "Restore this version" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("A newer version was added");
     await waitFor(() => expect(tab("Version 3")).toBeTruthy());
     expect(tab("Version 1").getAttribute("aria-selected")).toBe("true");
     fireEvent.click(tab("Version 2"));

@@ -42,7 +42,7 @@ export function UpdateCheckSection() {
           <a className="set-cell" href={check.new_version_url} target="_blank" rel="noopener noreferrer">
             <span className="set-tx">
               <span className="set-ink">{news}</span>
-              <small>What changed, and how to update. Nothing is installed by itself.</small>
+              <small>What changed, and how to update. Nothing installs automatically.</small>
             </span>
             <span className="set-chev set-out" aria-hidden="true">
               ↗
@@ -51,7 +51,7 @@ export function UpdateCheckSection() {
         )}
         <div className={`set-cell${ask ? " set-request" : ""}`}>
           <span className="set-tx">
-            {ask ? "Check for new versions?" : "Ask for the newest version once a day"}
+            {ask ? "Check for updates?" : "Check for updates once a day"}
             <small>{updateCheckText(check)}</small>
             <ErrorText error={toggle.error} />
           </span>
@@ -66,7 +66,7 @@ export function UpdateCheckSection() {
             </span>
           )}
           {!fixed && !ask && (
-            <Switch on={on} label="Ask for the newest version once a day" disabled={toggle.busy} onToggle={() => void toggle.run(!on)} />
+            <Switch on={on} label="Check for updates once a day" disabled={toggle.busy} onToggle={() => void toggle.run(!on)} />
           )}
         </div>
       </div>

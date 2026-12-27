@@ -10,7 +10,7 @@ export const KIND_SWITCHES = [
   {
     key: "review",
     label: "When an agent wants your OK",
-    note: "Also when an agent posts work for you to look at, or changes your canvas.",
+    note: "Also when an agent posts work for you to look at, or changes your note.",
   },
   {
     key: "request",

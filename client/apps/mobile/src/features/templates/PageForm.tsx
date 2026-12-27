@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { entryName, sharpChoice } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { CatalogEntry, PagePreview } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
@@ -14,9 +15,10 @@ import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { Sheet } from "../../ui/Sheet";
 import { PostWebView } from "../artifact/PostWebView";
+import { useWordsStore } from "../artifact/useWords";
 import { uploadRetryId } from "../upload/uploads";
 import { PageInputs } from "./PageInputs";
-import { pageFields, pageData, type Answers, type PageField } from "./pageFields";
+import { fitting, pageFields, pageData, type Answers, type PageField } from "./pageFields";
 
 export function PageForm(props: { entry: CatalogEntry; source?: string; onClose: () => void; onBack: () => void }) {
   const { client, sourceId, serverUrl } = useApp();
@@ -31,6 +33,10 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
   const [problem, setProblem] = useState("");
   const [retry, setRetry] = useState(uploadRetryId);
   const template = props.entry.name;
+  const key = `page/${props.entry.kind}/${template}.form`;
+  const kept = useWordsStore();
+  // Whether this form began with what was filled in before it was left.
+  const [before, setBefore] = useState(false);
   const input = useMemo(() => {
     if (!fields) return {};
     try {
@@ -45,7 +51,14 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
     let live = true;
     void pageFields(client, props.entry).then(
       (f) => {
-        if (live) setFields(f);
+        if (!live) return;
+        const { body: old, text: named } = kept.read(key);
+        if (old) {
+          setAnswers(fitting(f, JSON.parse(old) as Answers));
+          setTitle(named ?? "");
+          setBefore(true);
+        }
+        setFields(f);
       },
       (e: unknown) => {
         if (live) setError(errorText(e));
@@ -54,7 +67,11 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
     return () => {
       live = false;
     };
-  }, [client, props.entry]);
+  }, [client, props.entry, kept, key]);
+  // Android's Back, a press beside the sheet and closing the app leave the words here.
+  useEffect(() => {
+    if (fields) kept.keep(key, heading || Object.values(answers).some(Boolean) ? { body: JSON.stringify(answers), text: heading } : {});
+  }, [kept, key, fields, answers, heading]);
   useEffect(() => {
     setPreview(undefined);
     setProblem("");
@@ -90,6 +107,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
     const { artifact_id: id } = await client.call("page-new", {
       body: { template, data: input.data, title: title.trim(), retry_id: retry, rule: "owner" },
     });
+    kept.keep(key, {});
     props.onClose();
     sources.library.returned(sourceId, id);
     nav({ type: "open", source: sourceId, id });
@@ -127,7 +145,20 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
       />
       {tab === "form" ? (
         <View pointerEvents={busy ? "none" : "auto"} style={{ gap: 10 }}>
-          <Note>Starts empty. Only you can see it in {props.source}.</Note>
+          <Note>
+            {before ? S.templates.kept : S.templates.start} Only you can see it in {props.source}.
+          </Note>
+          {before ? (
+            <Button
+              size="small"
+              title={S.templates.startEmpty}
+              onPress={() => {
+                setAnswers({});
+                setTitle("");
+                setBefore(false);
+              }}
+            />
+          ) : null}
           {fields && !ownTitle ? (
             <Field
               label="Title"

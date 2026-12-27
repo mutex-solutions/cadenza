@@ -28,6 +28,15 @@ describe("RequestRow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Block and report" }));
     expect(screen.getByRole("dialog").textContent).toContain("You'll lose access to everything they shared");
   });
+  it("says when each came, so two with the same words can be told apart", () => {
+    const at = (min: number) => shared({ what: "original", kind: "canvas", role: "view", created_at: Date.now() - min * 60_000 });
+    const { services } = makeServices({});
+    renderWith(
+      [5, 50].map((min) => <RequestRow key={min} item={at(min)} onAnswered={() => {}} />),
+      services,
+    );
+    expect(screen.getAllByText(/min ago$/).map((when) => when.textContent)).toEqual(["5 min ago", "50 min ago"]);
+  });
   it("fills the answer that promises nothing for later", () => {
     renderWith(<RequestRow item={shared()} onAnswered={() => {}} />, makeServices({}).services);
     const filled = screen.getAllByRole("button").filter((b) => b.classList.contains("pri"));
@@ -44,7 +53,7 @@ describe("RequestRow", () => {
     const until = Date.now() + 40 * 86_400_000;
     const show = (from: object) => renderWith(<RequestRow item={shared({ from: { ...mai, ...from } })} onAnswered={() => {}} />, services);
     const first = show({ used_before: "Long Dinh", used_before_until: until });
-    expect(screen.getByRole("note").textContent).toMatch(/^Long Dinh used this name until \w+( \d+)?\. This is somebody else\.$/);
+    expect(screen.getByRole("note").textContent).toMatch(/^Long Dinh used this name until \w+( \d+)?\. This is someone else\.$/);
     first.unmount();
     const second = show({ was: "maip", was_until: until });
     expect(screen.getByText(/^@mai on c\.test · was @maip until/)).toBeTruthy();

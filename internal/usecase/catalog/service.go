@@ -57,7 +57,7 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 	if err != nil {
 		return template.Definition{}, "", err
 	}
-	d, err := template.ParseDefinitionWith(st.Definition, s.blocks(ctx, owner))
+	d, err := template.ParseDefinitionWith(st.Definition, madeWith(ctx, s.repo, owner, st))
 	if err != nil {
 		return template.Definition{}, "", err
 	}
@@ -74,13 +74,19 @@ func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, 
 			return library.Checked{}, err
 		}
 	}
-	return s.check(ctx, owner, name, version, data)
+	return s.check(ctx, owner, name, version, data, s.render)
 }
 
-func (s *Service) check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage) (library.Checked, error) {
+// Fill is Check for a page a person fills in, with the version in use: each
+// line typed is a line read.
+func (s *Service) Fill(ctx context.Context, owner kernel.OwnerID, name string, data json.RawMessage) (library.Checked, error) {
+	return s.check(ctx, owner, name, 0, data, template.Typed(s.render, nil))
+}
+
+func (s *Service) check(ctx context.Context, owner kernel.OwnerID, name string, version int, data json.RawMessage, r template.Renderer) (library.Checked, error) {
 	data = media.RedactJSON(data)
 	if name == template.LayoutName {
-		return s.checkLayout(ctx, owner, version, data)
+		return s.checkLayout(ctx, owner, version, data, r)
 	}
 	d, _, err := s.Lookup(ctx, owner, name, version)
 	// The web form sends the value directly. The phone names the slot.
@@ -109,11 +115,23 @@ func (s *Service) check(ctx context.Context, owner kernel.OwnerID, name string, 
 	if err != nil {
 		return library.Checked{}, err
 	}
-	return s.renderPage(d, data)
+	return s.renderKept(ctx, owner, d, data, r)
 }
 
-func (s *Service) renderPage(d template.Definition, data json.RawMessage) (library.Checked, error) {
-	post, err := d.RenderPost(data, s.render)
+// renderKept fills a template with the block versions it keeps, or with those
+// in use when the data only fits them: an older app or CLI shows their fields.
+func (s *Service) renderKept(ctx context.Context, owner kernel.OwnerID, d template.Definition, data json.RawMessage, r template.Renderer) (library.Checked, error) {
+	out, err := s.renderPage(d, data, r)
+	if kernel.Is(err, kernel.KindInvalid) {
+		if now, e := s.renderPage(d.WithBlocks(s.blocks(ctx, owner)), data, r); e == nil {
+			return now, nil
+		}
+	}
+	return out, err
+}
+
+func (s *Service) renderPage(d template.Definition, data json.RawMessage, r template.Renderer) (library.Checked, error) {
+	post, err := d.RenderPost(data, r)
 	if err != nil {
 		return library.Checked{}, err
 	}
@@ -125,19 +143,19 @@ func (s *Service) renderPage(d template.Definition, data json.RawMessage) (libra
 }
 
 // checkLayout validates and renders pages an agent laid out with no template.
-func (s *Service) checkLayout(ctx context.Context, owner kernel.OwnerID, version int, data json.RawMessage) (library.Checked, error) {
+func (s *Service) checkLayout(ctx context.Context, owner kernel.OwnerID, version int, data json.RawMessage, r template.Renderer) (library.Checked, error) {
 	if version != 0 && version != template.LayoutVersion {
 		return library.Checked{}, kernel.Invalid("pages have no version %d", version).WithFix("leave the version out")
 	}
-	return s.layoutWith(data, s.blocks(ctx, owner))
+	return s.layoutWith(data, s.blocks(ctx, owner), r)
 }
 
-func (s *Service) layoutWith(data json.RawMessage, blocks template.BlockLookup) (library.Checked, error) {
+func (s *Service) layoutWith(data json.RawMessage, blocks template.BlockLookup, r template.Renderer) (library.Checked, error) {
 	l, err := template.ParseLayoutWith(data, blocks)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	post, err := l.RenderPost(s.render)
+	post, err := l.RenderPost(r)
 	if err != nil {
 		return library.Checked{}, err
 	}
@@ -145,8 +163,10 @@ func (s *Service) layoutWith(data json.RawMessage, blocks template.BlockLookup) 
 }
 
 // Refill uses only the versions recorded in a page the owner already has.
-// A newly filled slot still needs an active block.
+// A newly filled slot still needs an active block. A person fills it in: what
+// they type keeps its lines, and what they leave stays as it was drawn.
 func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.Attachment, data json.RawMessage) (library.Checked, error) {
+	r := template.Typed(s.render, old.View)
 	pins := map[string]int{}
 	for _, f := range template.ViewFiles(old.View) {
 		if f.Block != nil {
@@ -154,28 +174,35 @@ func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.
 		}
 	}
 	if len(pins) == 0 || template.Block(old.Template).Valid() {
-		return s.check(ctx, owner, old.Template, 0, data)
+		return s.check(ctx, owner, old.Template, 0, data, r)
 	}
 	blocks := s.pinnedBlocks(ctx, owner, pins)
 	if old.Template == template.LayoutName {
-		return s.layoutWith(data, blocks)
+		return s.layoutWith(data, blocks, r)
 	}
 	if v, ok := pins[old.Template]; ok {
-		return s.renderPage(template.SingleBlock(old.Template, v, blocks), data)
+		return s.renderPage(template.SingleBlock(old.Template, v, blocks), data, r)
 	}
 	if d, ok := template.Builtin(old.Template); ok {
-		return s.renderPage(d, data)
+		return s.renderPage(d, data, r)
 	}
 	row, err := s.repo.GetTemplate(ctx, owner, old.Template, old.Version)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	d, err := template.ParseDefinitionWith(row.Definition, blocks)
+	// The page may hold other versions than the example was made for.
+	d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
 	if err != nil {
 		return library.Checked{}, err
 	}
 	d.Version = row.Version
-	return s.renderPage(d, data)
+	made := madeWith(ctx, s.repo, owner, row)
+	return s.renderPage(d.WithBlocks(func(name string) (*template.CustomBlock, int, bool) {
+		if pins[name] > 0 {
+			return blocks(name)
+		}
+		return made(name)
+	}), data, r)
 }
 
 // CheckBlockFile checks a new note attachment, not an agent's choice of
@@ -194,7 +221,7 @@ func (s *Service) CheckBlockFile(ctx context.Context, r catalogdomain.BlockReade
 	}
 	// The first version and owner pastes go straight into use. A later
 	// agent proposal must have been selected, not merely superseded.
-	if row.Source == catalogdomain.SourceAgent && b.Version > 1 && h.Use != b.Version && !row.Selected {
+	if h.Use != b.Version && !chosen(*row) {
 		return library.Checked{}, kernel.NotFound("choose a saved block version")
 	}
 	block, err := template.StoredBlock(b.Name, row.Definition)
@@ -202,5 +229,5 @@ func (s *Service) CheckBlockFile(ctx context.Context, r catalogdomain.BlockReade
 		return library.Checked{}, err
 	}
 	blocks := func(name string) (*template.CustomBlock, int, bool) { return &block, b.Version, name == b.Name }
-	return s.renderPage(template.SingleBlock(b.Name, b.Version, blocks), media.RedactJSON(b.Data))
+	return s.renderPage(template.SingleBlock(b.Name, b.Version, blocks), media.RedactJSON(b.Data), s.render)
 }

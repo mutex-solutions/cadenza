@@ -185,7 +185,7 @@ describe("createClient", () => {
     const c = createClient({ fetch: (async () => new Response(page, { status })) as typeof fetch });
     const e = (await c.call("threads").catch((x: unknown) => x)) as ApiError;
     expect(e).toBeInstanceOf(ApiError);
-    expect([e.offline, e.message]).toEqual([true, "The Cadenza server isn't answering right now"]);
+    expect([e.offline, e.message]).toEqual([true, "The Cadenza server isn't responding right now"]);
   });
 
   it.each([404, 503])("keeps the server's own error with status %i", async (status) => {
@@ -226,6 +226,56 @@ describe("createClient", () => {
       offline: true,
       message: expect.stringContaining("may have gone through"),
     });
+  });
+
+  describe("a change without a connection", () => {
+    const failing = (noWay: () => boolean, f: typeof fetch = () => Promise.reject(new TypeError("Failed to fetch"))) =>
+      createClient({ fetch: f, noWay });
+
+    it("says that nothing was sent, and that the words are kept when it carries some", async () => {
+      const c = failing(() => true);
+      const star = { offline: true, neverSent: true, message: "No connection to the server. Nothing was sent.", fix: undefined };
+      await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject(star);
+      await expect(c.call("answer", { params: { id: "q1" }, body: { choice: "yes" } })).rejects.toMatchObject({
+        ...star,
+        fix: "Your words are kept here.",
+      });
+      await expect(c.call("threads")).rejects.toMatchObject({ neverSent: false, message: expect.stringContaining("Can't reach") });
+    });
+
+    it("may have gone through when the connection went after it left, or came back meanwhile", async () => {
+      for (const says of [
+        [false, true],
+        [true, false],
+      ]) {
+        const c = failing(() => says.shift()!);
+        await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+          neverSent: false,
+          message: expect.stringContaining("may have gone through"),
+        });
+      }
+    });
+
+    it("may have gone through when something answered it all the same", async () => {
+      const c = failing(
+        () => true,
+        async () => new Response("<h1>Bad gateway</h1>", { status: 502 }),
+      );
+      await expect(c.call("star", { params: { id: "t1" } })).rejects.toMatchObject({
+        message: expect.stringContaining("may have gone through"),
+      });
+    });
+  });
+
+  it("doesn't say so of a page preview or a paste check, which change nothing", async () => {
+    const preview = (c: ReturnType<typeof createClient>) => c.call("page-preview", { body: { template: "brief", data: {} } });
+    const check = (c: ReturnType<typeof createClient>) => c.call("catalog-check", { body: { text: "{}" } });
+    const lost = createClient({ fetch: () => Promise.reject(new TypeError("Failed to fetch")) });
+    const proxied = createClient({ fetch: async () => new Response("<h1>Bad gateway</h1>", { status: 502 }) });
+    for (const call of [preview, check]) {
+      await expect(call(lost)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("Can't reach") });
+      await expect(call(proxied)).rejects.toMatchObject({ offline: true, message: expect.stringContaining("isn't responding") });
+    }
   });
 
   describe("an app that shows who wrote what", () => {
@@ -426,7 +476,7 @@ describe("a browser whose session changes", () => {
     const b = browser();
     await b.client.call("me");
     b.at.cookie = "ben-1";
-    for (let i = 0; i < 2; i++) await expect(b.answer()).rejects.toThrow("Somebody else signed in");
+    for (let i = 0; i < 2; i++) await expect(b.answer()).rejects.toThrow("Someone else signed in");
     expect(b.answers()).toBe(0);
     // Sign out still signs this browser out.
     await b.client.call("logout");

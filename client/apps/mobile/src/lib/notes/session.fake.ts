@@ -23,7 +23,7 @@ export function fakeLink(start: { text?: DraftText; old?: { text: DraftText; upd
   let ahead: Parameters<typeof showAhead>[1] | undefined;
   const give = <T extends NoteSaved>(from: DraftText, out: T): T => {
     if (JSON.stringify(from) !== JSON.stringify(out.text))
-      ahead = { other: { text: "Also changed elsewhere. Yours stayed.", version: link.version }, ...out, from };
+      ahead = { other: { text: "Also changed elsewhere. Your text was kept.", version: link.version }, ...out, from };
     return out;
   };
   const link = {

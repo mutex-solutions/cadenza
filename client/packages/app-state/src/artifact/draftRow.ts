@@ -15,9 +15,9 @@ export interface DraftRow {
 
 export const draftRowText = {
   deleteTitle: (title: string) => `Delete “${title}”?`,
-  deleteMessage: "It goes from all your devices, with its text and files. Only you have it.",
-  written: "This canvas was written in just now, so it stays as it is. Look at it, then try again.",
-  published: "This canvas is in your library by now. Use the menu of its row there.",
+  deleteMessage: "This deletes it from all your devices, with its text and files. No one else has it.",
+  written: "This note was just edited, so it wasn't deleted. Check it, then try again.",
+  published: "This note is already in your library. Use its menu there.",
 } as const;
 
 async function asListed(client: Client, row: DraftRow): Promise<Draft> {

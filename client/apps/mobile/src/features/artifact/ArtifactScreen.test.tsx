@@ -353,7 +353,7 @@ describe("ArtifactScreen", () => {
   it("says an unpublished artifact is unpublished, and nothing on a published one", async () => {
     const taken = setup(aView({ thread: aThread({ kind: "canvas", unpublished: true }) }), []);
     const first = await show(<ArtifactScreen id="t1" bar={bar} />, taken);
-    expect(screen.getByText(/^Hidden from agents\. Check public pages/)).toBeTruthy();
+    expect(screen.getByText(/^Hidden from agents\. Check public pages and links/)).toBeTruthy();
     await first.unmount();
     await show(<ArtifactScreen id="t1" bar={bar} />, setup(aView(), []));
     expect(screen.queryByTestId("artifact-unpublished")).toBeNull();

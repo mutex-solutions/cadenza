@@ -6,8 +6,8 @@ import { writingTest as test, type World } from "./world.ts";
 async function board(page: Page, { token, url }: World) {
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.goto(url);
-  await page.getByRole("button", { name: "Do it later" }).click();
-  await page.getByRole("button", { name: "Add a canvas or files" }).first().click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Add a note or files" }).first().click();
   await page.getByRole("menuitem", { name: "New drawing" }).click();
   await page.locator(".draw-board canvas").last().waitFor();
   await page.locator(".draw-bar").getByText("Done").press("Tab");

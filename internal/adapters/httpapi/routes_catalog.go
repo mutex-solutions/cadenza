@@ -127,7 +127,7 @@ func (a *API) previewPage(w http.ResponseWriter, r *http.Request, p *accessdomai
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	out, err := a.d.Catalog.Check(r.Context(), p.Owner, in.Template, 0, in.Data)
+	out, err := a.d.Catalog.Fill(r.Context(), p.Owner, in.Template, in.Data)
 	if err != nil {
 		return err
 	}

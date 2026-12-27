@@ -81,7 +81,7 @@ export function pageStateLine(c: SentCopy, now: number = Date.now()): string {
     case "taken_down":
       return "An admin took it down after a report. Open the link to see why and to send a counter-notice.";
     case "unconfirmed":
-      return "The server didn't answer. The page may be public.";
+      return "The server didn't respond. The page may be public.";
   }
 }
 

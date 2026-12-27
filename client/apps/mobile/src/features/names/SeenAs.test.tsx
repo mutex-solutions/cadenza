@@ -117,7 +117,7 @@ describe("SeenAs", () => {
     await says("not sent");
     expect(s.send).not.toHaveBeenCalled();
     expect(screen.getByText("They will see you as @long.dinh")).toBeTruthy();
-    expect(screen.getByText("Look at the name others will see, then press again.")).toBeTruthy();
+    expect(screen.getByText("Check the name others will see, then press again.")).toBeTruthy();
     await press("Send");
     await says("sent");
   });
@@ -151,7 +151,7 @@ describe("SeenAs", () => {
     await waitFor(() => expect(s.client.call).toHaveBeenCalled());
     await press("Send");
     await says("not sent");
-    expect(screen.getByText("You are @mai.tran here now. Press again.")).toBeTruthy();
+    expect(screen.getByText("You're @mai.tran here now. Press again.")).toBeTruthy();
     await press("Send");
     await says("sent");
     expect(send.mock.calls).toEqual([["mai"], ["mai.tran"]]);

@@ -61,7 +61,7 @@ export function DataSection({
           >
             <span className="set-tx">
               <span className="set-ink">Export everything</span>
-              <small id="data-export-h">Artifacts, files, versions, permissions and settings in one file.</small>
+              <small id="data-export-h">Artifacts, files, versions, access you gave and settings in one file.</small>
             </span>
             <span className="set-chev" aria-hidden="true">
               <Icon name="chev" size={18} />
@@ -112,8 +112,8 @@ export function DataSection({
           onClose={() => setPicked(null)}
         >
           <p>
-            This sets this account's agent access level, what agents may edit and its retention settings to the export's, or to the defaults
-            if the export has none.
+            Importing replaces this account's access level, what agents can edit and the archive settings with the export's, or with the
+            defaults if it has none.
           </p>
           <p>To keep this account's settings, import into a new, empty account instead. Artifacts and files are added.</p>
         </Confirm>

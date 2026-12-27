@@ -24,6 +24,7 @@ import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
 import { Attachments } from "../attach/Attachments.tsx";
 import { useAttached } from "../attach/useAttached.ts";
 import type { Notify } from "../notify.ts";
+import { useNotSentGone } from "../useWhenBack.ts";
 import { WritersContext } from "../writers.ts";
 import { subscribeAnswers, useAnswers } from "./answers.ts";
 import { ChoiceList, type Choice } from "./ChoiceList.tsx";
@@ -157,6 +158,9 @@ export function AnswerForm({
     queueAnswer(answers, q, now);
     attached.queued();
   });
+  useNotSentGone(send.setError);
+  useNotSentGone(skip.setError);
+  useNotSentGone(queue.setError);
   const failed = send.error ?? skip.error ?? queue.error;
   const busy = send.busy || skip.busy || queue.busy;
   useHoldPage(busy);

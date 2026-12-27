@@ -65,7 +65,7 @@ export function DeleteAccount({
       {open && (
         <Dialog title="Delete your account?" onClose={close}>
           <p className="dlg-hint">
-            Everything in your account is removed: artifacts, files, devices, permissions and contacts. Agents lose access at once.
+            This deletes everything in your account: artifacts, files, devices, access you gave and contacts. Agents lose access right away.
           </p>
           {waiting.lost && <p className="dlg-hint">{waiting.lost}</p>}
           <a className="btn block" href={download.href} onClick={download.onClick} download>

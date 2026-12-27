@@ -80,7 +80,7 @@ var EnvVars = []EnvVar{
 		About: "Postgres only. How long a starting server waits while another session holds the database's writer lock, " +
 			"such as the session of a server that just died and that Postgres has not ended yet. `0` refuses at once."},
 	{Name: "CADENZA_S3_BUCKET", Shown: "empty: files on local disk", Mode: InAnyMode, Group: GroupStorage,
-		About: "The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys."},
+		About: "Turns on S3 for uploaded files. Requires the access and secret keys. Use a separate bucket for each server, even for a test restore. Each server checks only its own database and can delete files another server still uses."},
 	{Name: "CADENZA_S3_ENDPOINT", Shown: "AWS", Mode: InAnyMode, Group: GroupStorage,
 		About: "The store's address as the server reaches it, for any S3-compatible store."},
 	{Name: "CADENZA_S3_PUBLIC_ENDPOINT", Shown: "`CADENZA_S3_ENDPOINT`", Mode: InAnyMode, Group: GroupStorage,

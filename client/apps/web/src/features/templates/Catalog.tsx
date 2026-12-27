@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Link } from "../../app/router.tsx";
+import { putSearch, searchHere } from "../../app/searchAddress.ts";
 import { useServices } from "../../app/services.tsx";
-import { entryName, groupName } from "@cadenza/app-state";
+import { entryName, groupName, textHas } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { builtIn, itemPath } from "./catalog.ts";
 import { CardSample } from "./Sample.tsx";
@@ -30,8 +31,13 @@ export function Catalog({
   const [list, setList] = useState<CatalogList>();
   const [error, fail] = useState<unknown>();
   const [tries, again] = useState(0);
-  const [query, search] = useState("");
-  const [filter, show] = useState(0);
+  // The page's search and filter stay in its address, so Back finds them again. A dialog has none of its own.
+  const kept = browse && !onPick;
+  const [query, search] = useState(() => (kept && searchHere()) || "");
+  const [filter, show] = useState(() => (kept && (history.state as { filter?: number } | null)?.filter) || 0);
+  useEffect(() => {
+    if (kept) putSearch(query, { filter });
+  }, [kept, query, filter]);
   useEffect(() => {
     let live = true;
     fail(undefined);
@@ -59,8 +65,8 @@ export function Catalog({
               <div className="m">
                 {e.kind === "block" ? "Block" : "Template"} · {builtIn(e) ? "Built in" : "Yours"}
               </div>
-              {e.waiting_version && <span className="tag wait">Version {e.waiting_version} waits</span>}
-              {e.missing && <span>{e.missing} is missing</span>}
+              {e.waiting_version && <span className="tag wait">Version {e.waiting_version} is ready</span>}
+              {e.missing && <div>{e.missing === e.name ? words.addedAgain : `${e.missing} is missing`}</div>}
             </div>
           </>
         );
@@ -82,8 +88,9 @@ export function Catalog({
       (!customOnly || !builtIn(e)) &&
       (!onPick || e.kind === "block") &&
       [true, !builtIn(e), builtIn(e), e.kind === "template", e.kind === "block"][filter] &&
-      `${entryName(e)} ${e.name} ${e.use_for} ${e.group}`.toLowerCase().includes(query.trim().toLowerCase()),
+      textHas(`${entryName(e)} ${e.name} ${e.use_for} ${e.group}`, query),
   );
+  const own = rows.filter((e) => !builtIn(e)).length;
   const paste = (
     <Link className="btn sec" to="/templates/paste">
       {words.paste}
@@ -149,7 +156,7 @@ export function Catalog({
           {list.recent?.length ? cards(list.recent.slice(0, 6)) : <p>{words.empty}</p>}
           <p>
             <Link className="link" to={home + "/browse"}>
-              Browse all {rows.filter(builtIn).length} built in and {rows.filter((e) => !builtIn(e)).length} of yours →
+              Browse all {rows.length - own} built in{own > 0 && ` and ${own} of yours`} →
             </Link>
           </p>
           {!pick && (

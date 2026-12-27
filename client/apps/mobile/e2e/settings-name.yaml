@@ -33,7 +33,7 @@ env:
     direction: DOWN
     timeout: 60000
     centerElement: true
-- assertVisible: ".*@settings.${TAG} is kept for you.*"
+- assertVisible: ".*@settings.${TAG} is reserved for you.*"
 - takeScreenshot: settings-name-1-kept
 - tapOn:
     id: "your-name-change"
@@ -69,7 +69,7 @@ env:
     element: "You can change your @name again on .*"
     direction: DOWN
 - scrollUntilVisible:
-    element: "Kept for you until .*"
+    element: "Reserved for you until .*"
     direction: DOWN
 - assertNotVisible:
     id: "your-name-change"

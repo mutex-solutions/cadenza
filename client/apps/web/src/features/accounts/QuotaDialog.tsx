@@ -13,14 +13,14 @@ export function QuotaDialog({ user, onClose, onChanged }: { user: AdminUser; onC
     const body = accountQuota(artifacts, mb);
     if (!body) throw new Error("Enter a whole number of artifacts and a storage limit of 0 MB or more.");
     await client.call("account-quota", { params: { id: user.id }, body });
-    onChanged(`Updated quota for ${name}`);
+    onChanged(`Updated limits for ${name}`);
   };
   return (
-    <Confirm title={`Quota for ${name}`} confirmLabel="Save quota" onConfirm={save} onClose={onClose}>
+    <Confirm title={`Limits for ${name}`} confirmLabel="Save limits" onConfirm={save} onClose={onClose}>
       <div className="stack">
         <TextField type="number" label="Artifact limit" min={0} step={1} value={artifacts} onChange={(e) => setArtifacts(e.target.value)} />
         <TextField type="number" label="Storage limit (MB)" min={0} step="any" value={mb} onChange={(e) => setMB(e.target.value)} />
-        <p>Set both to 0 for the server defaults. A single 0 means no limit for that resource.</p>
+        <p>0 in both fields uses the server's defaults. 0 in only one means no limit for that one.</p>
       </div>
     </Confirm>
   );

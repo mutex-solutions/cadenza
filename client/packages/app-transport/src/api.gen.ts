@@ -210,6 +210,7 @@ export interface ArtifactAccess {
   grants: Grant[];
   readers: number;
   all_agents?: boolean;
+  unpublished?: boolean;
   maker?: AgentRef;
   editors: Editor[];
 }
@@ -359,6 +360,12 @@ export interface BlockUse {
   pictures?: DrawingImage[];
 }
 
+export interface CatalogBlock {
+  name: string;
+  version: number;
+  in_use: number;
+}
+
 export interface CatalogCheck {
   entry: CatalogEntry;
   problems?: string[];
@@ -383,6 +390,7 @@ export interface CatalogItem {
   definition: unknown;
   versions: CatalogVersion[];
   used_in: CatalogThread[];
+  blocks?: CatalogBlock[];
 }
 
 export interface CatalogItemQuery {
@@ -722,6 +730,7 @@ export interface DraftInput {
 export interface DraftList {
   drafts: DraftSummary[];
   revisions: boolean;
+  searched?: boolean;
 }
 
 export interface DraftOutput {
@@ -738,11 +747,16 @@ export interface DraftSummary {
   id: string;
   artifact_id?: string;
   title: string;
+  first_line?: string;
   updated_at: number;
   client_id?: string;
   client_name?: string;
   live?: boolean;
   dirty?: boolean;
+}
+
+export interface DraftsQuery {
+  q?: string;
 }
 
 export interface DrawInput {
@@ -1204,6 +1218,7 @@ export interface LibraryRowExtras {
   canvas_version?: number;
   access?: LibraryRowAccess;
   public?: boolean;
+  public_until?: number;
   published_by?: LibraryRowPublished;
   thumb_url?: string;
   wants_read?: string;
@@ -1721,6 +1736,7 @@ export interface PublishAgainInput {
 
 export interface PublishAgainOutput {
   pages_off?: number;
+  links_off?: number;
 }
 
 export interface PublishDecisionInput {
@@ -2523,6 +2539,12 @@ export interface SyncedSettings {
   settings: Record<string, SyncedSetting>;
 }
 
+export interface TemplateBlock {
+  name: string;
+  version: number;
+  definition: unknown;
+}
+
 export interface TemplateInfo {
   kind?: string;
   group?: string;
@@ -2532,6 +2554,7 @@ export interface TemplateInfo {
   definition: unknown;
   guide: string;
   example: unknown;
+  blocks?: TemplateBlock[];
 }
 
 export interface TemplateList {
@@ -2637,6 +2660,7 @@ export interface UnpublishInput {
 
 export interface UnpublishOutput {
   closed: ClosedPage[];
+  closed_links?: string[];
   people?: number;
   copies?: number;
   links?: number;
@@ -2950,9 +2974,9 @@ export const endpoints = {
   "artifact-put-back": { method: "POST", path: "/api/v1/artifacts/{id}/put-back", auth: "owner" },
   /** Rename one of your uploads or canvases. A waiting draft takes the new name if its title matches the canvas title just before the rename. Otherwise it keeps its own title. */
   "artifact-rename": { method: "POST", path: "/api/v1/artifacts/{id}/rename", auth: "owner" },
-  /** Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages are switched off. Copies you sent and people you share it with stay. */
+  /** Take back one of your artifacts: agents see nothing of it until you publish it again, and its public pages and open share links are switched off. People who already have it keep it. */
   "artifact-unpublish": { method: "POST", path: "/api/v1/artifacts/{id}/unpublish", auth: "owner" },
-  /** Let agents read an unpublished artifact again. Its public pages stay off, except those named in open. */
+  /** Let agents read an unpublished artifact again. Its public pages and share links stay off, except those named in open. */
   "artifact-publish": { method: "POST", path: "/api/v1/artifacts/{id}/publish", auth: "owner" },
   /** Save one version of an artifact (the latest unless one is named) as one signed .cadenza file with every file it shows; returns a download link. */
   "artifact-export": { method: "POST", path: "/api/v1/artifacts/{id}/export", auth: "owner" },
@@ -3614,6 +3638,7 @@ export interface EndpointQueries {
   "thread-view": ThreadViewQuery;
   "library": LibraryQuery;
   "events": EventQuery;
+  "drafts": DraftsQuery;
   "draft-discard": DiscardDraftQuery;
   "draft-publish": PublishDraftQuery;
   "account-export": ExportQuery;

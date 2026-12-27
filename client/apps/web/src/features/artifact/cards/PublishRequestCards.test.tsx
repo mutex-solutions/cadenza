@@ -69,7 +69,9 @@ describe("publish and send request cards", () => {
       }),
     });
     renderWith(<PublishRequestCards artifactId="t_1" notify={{ done: vi.fn(), changed: vi.fn() }} />, services);
-    expect((await screen.findByText("All 5 pages are shared, also folded parts.")).closest("section")?.textContent).toContain("Mutex");
+    expect((await screen.findByText("All 5 pages are shared, including collapsed parts.")).closest("section")?.textContent).toContain(
+      "Mutex",
+    );
     expect(screen.getAllByText(/pages are shared/)).toHaveLength(1);
   });
 

@@ -1,6 +1,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import type { AttachedFile, AttachPlace } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
+import { useWhenBack } from "../../../app/useWhenBack";
 import { errorText, useApp } from "../../../context";
 import { unsent } from "../../../lib/unsent";
 import { pickFiles } from "../../../native/files";
@@ -45,6 +46,7 @@ export function useAttached(place: AttachPlace = NOWHERE, onRemove?: () => void)
   useSyncExternalStore(subscribe, () => `${all.version} ${place.read() ?? ""}`);
   const [said, setSaid] = useState<{ place: AttachPlace; refused: string[] }>();
   const files = all.list(place);
+  useWhenBack(all.back);
   const say = (refused: string[]) => setSaid({ place, refused });
   return {
     files,

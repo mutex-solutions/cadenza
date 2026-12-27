@@ -46,7 +46,7 @@ describe("forgetEarlierInstall", () => {
     expect(await forgetEarlierInstall(store, marker)).toBe(true);
     expect([...data.keys()]).toEqual(["someone.else"]);
     expect(m.present).toBe(true);
-    // What decides the first screen: no sources, and Do it later not chosen.
+    // What decides the first screen: no sources, and Not now not chosen.
     expect((await createSourceStore(store).load()).sources).toEqual([]);
     expect(await loadChoice(store, STORE_KEYS.welcome, "show", ["show", "later"])).toBe("show");
   });

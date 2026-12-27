@@ -193,6 +193,7 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM notifications WHERE owner_id = sqlc.arg(own
 -- Check the fixed batch after claiming, so nothing new can join unchecked.
 -- Keep non-artifact messages and the recipient's own work (even if deleted).
 -- For other people's work require current access, exactly as in ReachShared.
+-- A question of archived work waits for nobody, as Needs you has it.
 DELETE FROM notifications
 WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'summarizing' AND notifications.thread_id <> ''
   AND (
@@ -203,6 +204,8 @@ WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'su
       AND (q.status = 'open' OR (q.ordinal > 0 AND EXISTS (
         SELECT 1 FROM questions sibling WHERE sibling.post_id = q.post_id AND sibling.session_id = q.session_id
           AND sibling.ordinal > 0 AND sibling.status = 'open')))))
+  OR (notifications.device_id <> '' AND EXISTS (
+    SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.status = 'archived'))
   OR (NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = notifications.thread_id AND t.owner_id = notifications.owner_id)
   AND NOT EXISTS (SELECT 1 FROM deleted_artifacts d WHERE d.artifact_id = notifications.thread_id AND d.owner_id = notifications.owner_id)
   AND NOT EXISTS (

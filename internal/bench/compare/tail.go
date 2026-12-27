@@ -107,7 +107,11 @@ func runnerSpeed(runs []result.Run, engine string) []float64 {
 			for _, a := range e.Actions {
 				m, ok := medians[a.Name]
 				if !ok {
-					m = stats.Median(values(runs, engine, a.Name, func(s stats.Summary) float64 { return s.P50 }))
+					// A single night compared with itself always gives 1.
+					p50s := values(runs, engine, a.Name, func(s stats.Summary) float64 { return s.P50 })
+					if len(p50s) > 1 {
+						m = stats.Median(p50s)
+					}
 					medians[a.Name] = m
 				}
 				if a.Skipped == "" && a.Latency.N > 0 && m > 0 {

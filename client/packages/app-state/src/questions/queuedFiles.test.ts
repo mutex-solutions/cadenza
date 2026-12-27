@@ -348,7 +348,7 @@ describe("that waited longer than the server keeps them", () => {
     expect(p.sent[0]!.answers![0]!.files).toEqual([ref("a.png")]);
   });
 
-  it("stay on the device while the send can't get through, and are not sent up twice within the day", async () => {
+  it("stay on the device while the send can't get through, and are not uploaded twice within the day", async () => {
     const p = phone();
     await p.queue();
     const call = p.client.call;

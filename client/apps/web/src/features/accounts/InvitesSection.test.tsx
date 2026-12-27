@@ -45,7 +45,7 @@ describe("Admin → Invites", () => {
     expect(lines.textContent).toContain("CADENZA_SMTP_FROM='Cadenza <cadenza@example.com>'");
     expect(screen.getByText("~/.config/cadenza-server/env")).toBeTruthy();
     expect(screen.getByText("compose.override.yml")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Make invite link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create invite link" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 
@@ -189,7 +189,7 @@ it("makes a member link without email and ends it", async () => {
     },
   });
   renderWith(<InvitesSection />, services);
-  fireEvent.click(await screen.findByRole("button", { name: "Make invite link" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
   expect(await screen.findByText("https://example.org/#once")).toBeTruthy();
   expect(screen.getByText(/Joined: Bo/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "End link l1" }));
@@ -209,7 +209,7 @@ it("makes a member link for several people for thirty days", async () => {
   renderWith(<InvitesSection owner />, services);
   fireEvent.change(await screen.findByLabelText("People"), { target: { value: "4" } });
   fireEvent.change(screen.getByLabelText("Expires in"), { target: { value: "30" } });
-  fireEvent.click(screen.getByRole("button", { name: "Make invite link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create invite link" }));
   expect(await screen.findByText("https://example.org/#group")).toBeTruthy();
 });
 
@@ -224,7 +224,7 @@ it("distinguishes two unused links made minutes apart on the receipt and in the 
     [`DELETE /api/v1/invite-links/${second.id}`]: () => ({ body: {} }),
   });
   renderWith(<InvitesSection />, services);
-  fireEvent.click(await screen.findByRole("button", { name: "Make invite link" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
   const receipt = await screen.findByRole("status");
   expect(receipt.textContent).toContain("Link jklmnopq");
   expect(receipt.textContent).toContain("shown only now. Anyone with it can join as a member.");
@@ -247,7 +247,7 @@ it("keeps the link section first while loading and retries there without offerin
   });
   renderWith(<InvitesSection />, services);
   expect.soft(screen.getAllByRole("heading")[0]?.textContent).toBe("Invite by link");
-  expect.soft(screen.queryByRole("button", { name: "Make invite link" })?.hasAttribute("disabled")).toBe(true);
+  expect.soft(screen.queryByRole("button", { name: "Create invite link" })?.hasAttribute("disabled")).toBe(true);
   const retry = await screen.findByRole("button", { name: "Try again" });
   expect.soft(retry.closest("section")?.textContent).toContain("Invite by link");
   expect(screen.queryByRole("heading", { name: "Pending" })).toBeNull();
@@ -266,7 +266,7 @@ it("rejects an oversized count before sending it and lets the admin correct it",
   renderWith(<InvitesSection />, services);
   await screen.findByText(/No pending invites/);
   const people = screen.getByLabelText("People");
-  const make = screen.getByRole("button", { name: "Make invite link" });
+  const make = screen.getByRole("button", { name: "Create invite link" });
   fireEvent.change(people, { target: { value: "99999999999999999999999999" } });
   fireEvent.click(make);
   await waitFor(() => expect(screen.queryByRole("alert") ?? screen.queryByRole("status")).toBeTruthy());
@@ -320,7 +320,7 @@ it("says that the link is copied, and not the whole link again", async () => {
     "POST /api/v1/invite-links": () => ({ body: { id: "l1", link: "https://example.org/#once" } }),
   });
   renderWith(<InvitesSection />, services);
-  fireEvent.click(await screen.findByRole("button", { name: "Make invite link" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Create invite link" }));
   fireEvent.click(await screen.findByRole("button", { name: "Copy" }));
   const button = await screen.findByRole("button", { name: "Copied" });
   expect(button.closest("[role=status], [aria-live]")).toBeNull();

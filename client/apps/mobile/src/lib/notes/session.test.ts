@@ -77,7 +77,19 @@ describe("somebody else's note", () => {
     expect(await n.file()).toMatchObject({ text: T("Plan", "my words"), unsent: true, closed: true });
   });
 
-  it("keeps a refusal in an open editor across a restart when the disk fills during the save", async () => {
+  /** The app starts again with room on its disk, and the source refuses still. */
+  const refusedAgain = async (record: NoteRecord | undefined) => {
+    const link = theirs();
+    link.answer = async () => {
+      throw new Closed("closed");
+    };
+    const n = open({ link, record, resumed: true });
+    await n.session.start();
+    expect(link.saved).toEqual([]);
+    expect(await n.file()).toMatchObject({ closed: true, unsent: true, text: T("Plan", "mine") });
+  };
+
+  it("keeps the words when the disk fills as a save is refused, and the next start hears of it again", async () => {
     const link = theirs();
     const n = open({ link });
     await n.session.start();
@@ -89,10 +101,12 @@ describe("somebody else's note", () => {
     };
     n.type(T("Plan", "mine"));
     await n.pause(MEMBER_SAVE_AFTER_MS);
-    expect(await n.file()).toMatchObject({ closed: true, unsent: true, text: T("Plan", "mine") });
+    expect(n.session.state.closed).toBe(true);
+    expect(await n.file()).toMatchObject({ unsent: true, text: T("Plan", "mine") });
+    await refusedAgain(await n.file());
   });
 
-  it("protects unsent words if a permission check refuses them as the disk fills", async () => {
+  it("keeps the words when the disk fills as a permission check refuses them, and the next start hears of it again", async () => {
     const link = theirs();
     const record = { key: "n1", text: T("Plan", "mine"), updatedAt: 5, unsent: true, state: {}, artifactId: "art1" };
     const n = open({ link, record, resumed: true });
@@ -105,7 +119,9 @@ describe("somebody else's note", () => {
       },
     });
     await n.session.start();
-    expect(await n.file()).toMatchObject({ closed: true, unsent: true });
+    expect(link.saved).toEqual([]);
+    expect(n.session.state.closed).toBe(true);
+    await refusedAgain(await n.file());
   });
 
   it("respects an outbox refusal received while the editor was opening", async () => {
@@ -220,7 +236,7 @@ describe("a note on a source", () => {
     const n = open({ link });
     await n.session.start();
     n.editor.text = T("Plan", "one\ntwo");
-    const strip = { text: "Codex changed lines you were writing. Yours stayed.", action: "Show version 8", version: 8 };
+    const strip = { text: "Codex changed lines you were writing. Yours were kept.", action: "Show version 8", version: 8 };
     link.answer = async () => ({ text: T("Plan", "one\ntwo\nthree"), strip });
     n.session.changed();
     await settle();

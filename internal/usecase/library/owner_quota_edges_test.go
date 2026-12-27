@@ -175,11 +175,11 @@ func (r *lateRepo) LockOwner(ctx context.Context, o kernel.OwnerID) error {
 	return r.Repo.LockOwner(ctx, o)
 }
 
-func (r *lateRepo) GetPostByRetry(ctx context.Context, o kernel.OwnerID, session, key string) (*library.Post, error) {
+func (r *lateRepo) GetPostByRetry(ctx context.Context, o kernel.OwnerID, session, key string, prior ...string) (*library.Post, error) {
 	if !r.locked {
 		return nil, kernel.NotFound("not committed yet")
 	}
-	return r.Repo.GetPostByRetry(ctx, o, session, key)
+	return r.Repo.GetPostByRetry(ctx, o, session, key, prior...)
 }
 
 type lateUploads struct{ library.Store }

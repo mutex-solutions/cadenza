@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -45,14 +46,19 @@ func TestAnOlderAppsUnpublishClosesThePublicPage(t *testing.T) {
 	if res.StatusCode != http.StatusBadRequest || copies().Off {
 		t.Fatalf("a body that is not JSON answers %d", res.StatusCode)
 	}
+	var link spec.ShareLink
+	w.mustCall(t, "POST", artifact+"/links", w.anaToken, spec.ShareLinkInput{Role: spec.RoleView, SendID: "press-open"}, &link)
 	var closed spec.UnpublishOutput
 	w.mustCall(t, "POST", artifact+"/unpublish", w.anaToken, nil, &closed)
 	if !copies().Off || len(closed.Closed) != 1 || closed.Closed[0].ID != page.ID || closed.Closed[0].Host == "" {
 		t.Fatalf("the page is off: %v; the answer: %+v", copies().Off, closed)
 	}
+	if !slices.Equal(closed.ClosedLinks, []string{link.ID}) {
+		t.Errorf("closed links: %v, want the open link", closed.ClosedLinks)
+	}
 	var again spec.PublishAgainOutput
 	w.mustCall(t, "POST", artifact+"/publish", w.anaToken, nil, &again)
-	if !copies().Off || again.PagesOff != 1 {
+	if !copies().Off || again != (spec.PublishAgainOutput{PagesOff: 1, LinksOff: 1}) {
 		t.Fatalf("published again, the page is off: %v; the answer: %+v", copies().Off, again)
 	}
 	w.mustCall(t, "POST", artifact+"/publish", w.anaToken, spec.PublishAgainInput{Open: []string{page.ID}}, &again)

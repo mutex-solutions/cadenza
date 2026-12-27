@@ -23,16 +23,21 @@ describe("accessLine", () => {
     expect(accessLine(access("owner", 0, { editors: [{ agent: "codex", ended: true }] }))).toBe("Agents see the title");
     expect(accessLine(access("owner", 0, { hidden: true }), { publicLink: true })).toBe("Published");
   });
+
+  it("says no agent sees an unpublished note", () => {
+    expect(accessLine(access("agents", 2, { unpublished: true, all_agents: true }))).toBe("Hidden from agents");
+    expect(accessLine(access("owner", 0, { unpublished: true }))).toBe("Hidden from agents");
+  });
 });
 
 it("names who made the other text in the strip", () => {
   expect(mergeStrip({ kind: "agent", agent: "codex" }, 8)).toEqual({
-    text: "Codex changed lines you were writing. Yours stayed.",
+    text: "Codex changed lines you were writing. Yours were kept.",
     action: "Show version 8",
     version: 8,
   });
-  expect(mergeStrip({ kind: "agent" }, 8).text).toBe("An agent changed lines you were writing. Yours stayed.");
-  expect(mergeStrip({ kind: "person" }, 9, "Mai").text).toBe("Mai changed lines you were writing. Yours stayed.");
+  expect(mergeStrip({ kind: "agent" }, 8).text).toBe("An agent changed lines you were writing. Yours were kept.");
+  expect(mergeStrip({ kind: "person" }, 9, "Mai").text).toBe("Mai changed lines you were writing. Yours were kept.");
   expect(mergeStrip({ kind: "human" }, 9)).toEqual({ text: "Also changed on another device.", action: "Show version 9", version: 9 });
 });
 

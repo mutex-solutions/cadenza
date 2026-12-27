@@ -82,15 +82,15 @@ func (s *Service) attachable(ctx context.Context, r Repo, owner kernel.OwnerID, 
 			return nil, err
 		}
 		if gone {
-			return nil, kernel.Conflict("%s was deleted, so it can't be attached", id).WithFix("attach another of your uploads or canvases")
+			return nil, kernel.Conflict("%s was deleted, so it can't be attached", id).WithFix("attach another of your uploads or notes")
 		}
-		return nil, kernel.NotFound("artifact %s not found", id).WithFix("attach one of your uploads or canvases")
+		return nil, kernel.NotFound("artifact %s not found", id).WithFix("attach one of your uploads or notes")
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !a.OwnerMade() {
-		return nil, kernel.Invalid("%s is an agent's work; only your uploads and canvases can be attached", id)
+		return nil, kernel.Invalid("%s is an agent's work; only your uploads and notes can be attached", id)
 	}
 	if a.Unpublished {
 		return nil, kernel.Conflict("%s is unpublished, so no agent could read it", id).WithFix("publish it again, then attach it")

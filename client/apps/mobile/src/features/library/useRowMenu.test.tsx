@@ -34,7 +34,7 @@ describe("Star in a row's menu", () => {
   it("says that it may have worked when no answer came, not to try again", async () => {
     const { toast, server } = await calmLibrary(session("s1", 2));
     const call = server.client.call.bind(server.client) as (name: string, o?: object) => Promise<unknown>;
-    const lost = "The server didn't answer, so this may have gone through. Check before you try again.";
+    const lost = "The server didn't respond, so this may have gone through. Check before you try again.";
     (server.client as { call: unknown }).call = async (name: string, o?: object) => {
       if (name === "star") throw new ApiError("offline", lost, 0);
       return call(name, o);

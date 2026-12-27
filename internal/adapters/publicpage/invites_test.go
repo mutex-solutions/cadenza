@@ -283,6 +283,24 @@ func TestAnExpiredInviteSaysSo(t *testing.T) {
 	}
 }
 
+// The page says who sent the invitation and until when it opens, as the email
+// does, signed in or not. It names neither the artifact nor whom it is for.
+func TestAnInvitationSaysWhoAndUntilWhen(t *testing.T) {
+	c := newInviteClaim(t)
+	until := c.Clock.Now().Add(sharingdomain.InviteTTL).UTC().Format("2 January 2006 UTC")
+	for who, session := range map[string]string{"signed out": "", "signed in": c.danToken} {
+		body := c.open(session).Body.String()
+		for _, want := range []string{"<h1>ana shared something with you</h1>", "@ana on cadenza.test", "The invitation expires on " + until + "."} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: without %q: %s", who, want, body)
+			}
+		}
+		if strings.Contains(body, "Plan") || strings.Contains(body, "new@acme.dev") {
+			t.Errorf("%s: it tells the title or whom it is for: %s", who, body)
+		}
+	}
+}
+
 // Somebody signed in to another account hears why the invite doesn't open and
 // what to do, not that something broke here.
 func TestAnInviteToAnotherAddressSaysSo(t *testing.T) {

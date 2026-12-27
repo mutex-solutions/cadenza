@@ -31,7 +31,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **post** | What an agent publishes with `cadenza post`; one post is one version of its artifact. | — |
 | **upload** | One or more files you add in one go; one upload is one artifact. | — |
 | **note** | What you write yourself: the word for the thing, and **Notes** in Settings for how new ones start. **This phone only** marks a note no source and no agent gets, and no export holds. | — |
-| **canvas** | The page a note is written on: a Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. | — |
+| **canvas** | What code, the API and agents call a note: a Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. Screens always say **note**. | — |
 | **draft** | A canvas you are writing, saved as you type. Private to you: never read by an agent, never copied. Publishing it makes the canvas's next version. | — |
 | **version** | One published state of an artifact. Agents only ever see published versions. | — |
 | **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again, and switches off its public pages; publishing it again leaves them off. | — |
@@ -79,6 +79,10 @@ The web app, the phone app and the server's own pages and emails use the same wo
 |---|---|---|
 | **Pair a CLI** | Connect a computer, so that its agents can post and ask. | "connect a machine" |
 | **Sign out** | End a sign-in, here or on another device. | "disconnect" |
+| **Request changes** | Send a review back to the agent. What came of it: **Changes requested**. | "Ask for changes" |
+| **Restore this version** | Add an earlier version again as the newest. | "Put back" |
+| **Suspend / Unsuspend** | Stop somebody's sign-in on this server, and allow it again. | "Disable", "Enable" |
+| **Limits** | How much one account may store. | "quota" |
 | **Send a test** | Send a notification to every device that has notifications on. That it was sent says nothing about one device: tell people where to look for the alert. | "check the connection" |
 | **Delivery log** | Every notification the server tried to send, with what failed. Count **entries**, never "sent". Only the phone app shows it. | "notification log" |
 | **Open export in browser** | What a phone offers: it opens a page and downloads nothing itself. **Export everything** is the web app's button that starts the download. | "Export everything" on a phone |

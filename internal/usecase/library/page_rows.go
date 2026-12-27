@@ -50,6 +50,9 @@ func rowExtras(r PageRow, f RowFacts) RowExtras {
 			x.Files = rowFiles(f.Files)
 		}
 	}
+	if !f.PublicUntil.IsZero() {
+		x.PublicUntil = kernel.Millis(f.PublicUntil)
+	}
 	if f.PublishedBy != "" {
 		x.PublishedBy = &RowPublished{Agent: f.PublishedBy, At: kernel.Millis(f.PublishedAt)}
 	}
@@ -92,8 +95,12 @@ func fileExt(f media.FileRef) string {
 
 // rowAccess says who can read one of your artifacts: an explicit choice
 // first, else what the level gives agents (the owner's own work is read
-// only at Everything).
+// only at Everything). Unpublished, no agent reads it or sees its title,
+// whatever was chosen: that counts again once it is published.
 func rowAccess(r PageRow, f RowFacts) *RowAccess {
+	if r.Unpublished {
+		f.Rule, f.Grants, f.Hidden = permissiondomain.RuleOwnerOnly, nil, true
+	}
 	a := &RowAccess{Mode: AccessOnlyYou, Grants: len(f.Grants)}
 	if len(f.Grants) > 0 {
 		a.FirstGrant = granteeName(f.Grants[0])

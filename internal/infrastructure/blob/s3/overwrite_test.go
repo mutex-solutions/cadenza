@@ -24,6 +24,17 @@ type memRecords struct {
 
 func ownerKey(owner kernel.OwnerID, sha string) string { return string(owner) + sha }
 
+func (m *memRecords) CopyRecords(ctx context.Context, owner kernel.OwnerID, hashes []string) (map[string]files.CopyRecord, error) {
+	out := map[string]files.CopyRecord{}
+	for _, h := range hashes {
+		if r, err := m.GetFile(ctx, owner, h); err == nil {
+			pending, _ := m.DeletionPending(ctx, h)
+			out[h] = files.CopyRecord{Record: *r, Pending: pending}
+		}
+	}
+	return out, nil
+}
+
 func (m *memRecords) GetFile(_ context.Context, owner kernel.OwnerID, sha string) (*files.Record, error) {
 	r, ok := m.recs[ownerKey(owner, sha)]
 	if !ok {

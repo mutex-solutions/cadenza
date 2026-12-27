@@ -31,7 +31,7 @@ describe("UpdateCheckSection", () => {
     expect(screen.getByText("Last try: now · answered")).toBeTruthy();
     expect(screen.getByText("Show an example with this server's id")).toBeTruthy();
     expect(screen.getByText(/X-Client-Version: 0\.4\.0/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("switch", { name: "Ask for the newest version once a day" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Check for updates once a day" }));
     expect(await screen.findByText("Nothing has been sent.")).toBeTruthy();
     expect(f.of("POST", PATH)[0]?.body).toEqual({ on: false });
     expect(screen.queryByText(/is out/)).toBeNull();
@@ -45,7 +45,7 @@ describe("UpdateCheckSection", () => {
     renderWith(<UpdateCheckSection />, services);
     const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
     await later(0);
-    expect(screen.getByText(/^Begins on 5 Jan 2027, 10:05 at the earliest.* Nothing has been sent yet\.$/)).toBeTruthy();
+    expect(screen.getByText(/^Starts on 5 Jan 2027, 10:05 at the earliest.* Nothing has been sent yet\.$/)).toBeTruthy();
     state = { state: "on", last_at: Date.now() + 3600_000 };
     await later(3600_000);
     expect(screen.getByText("Last try: now · waiting for the answer")).toBeTruthy();
@@ -151,19 +151,19 @@ describe("UpdateCheckSection", () => {
       [`POST ${PATH}`]: () => ({ body: { state } }),
     });
     renderWith(<UpdateCheckSection />, services);
-    expect(await screen.findByText("Check for new versions?")).toBeTruthy();
+    expect(await screen.findByText("Check for updates?")).toBeTruthy();
     expect(screen.getByText(/^Once a day this server asks .* random id, its own version, how it was installed and its mode/)).toBeTruthy();
     expect(screen.queryByRole("switch")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: answer }));
     expect((await screen.findByRole("switch")).getAttribute("aria-checked")).toBe(String(on));
     expect(f.of("POST", PATH)[0]?.body).toEqual({ on });
-    expect(screen.queryByText("Check for new versions?")).toBeNull();
+    expect(screen.queryByText("Check for updates?")).toBeNull();
   });
 
   it.each([
     ["env_off", /CADENZA_UPDATE_CHECK or DO_NOT_TRACK/],
     ["log", /CADENZA_UPDATE_CHECK=log/],
-    ["no_key", /This build never asks/],
+    ["no_key", /This build can't check for updates/],
   ])("has no switch in the state %s and says why", async (state, why) => {
     const { services } = makeServices({ [`GET ${PATH}`]: () => ({ body: { state } }) });
     renderWith(<UpdateCheckSection />, services);

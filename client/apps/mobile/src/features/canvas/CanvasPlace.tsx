@@ -15,12 +15,12 @@ import { LiveText } from "../../ui/spoken";
 import type { MoveCanvas } from "./useMoving";
 
 const words = {
-  choose: "Keep this canvas in",
+  choose: "Keep this note in",
   inPlace: (name: string) => `In ${name}`,
   moving: "Moving…",
   moved: (to: string) => `Moved to ${to}. Still private.`,
   movedLeft: (to: string, from: string) =>
-    `Moved to ${to}. A draft may still be in ${from}, maybe with other text: look at it before you discard it.`,
+    `Moved to ${to}. A draft may still be in ${from}, maybe with other text: check it before you discard it.`,
   notMoved: (to: string, why: string) => `Not moved to ${to}. ${why}`,
 } as const;
 

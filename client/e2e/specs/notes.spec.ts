@@ -12,7 +12,7 @@ test("text typed with no connection is sent after the tab was closed", async ({ 
   await canvasText(page).click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\n\nTyped in a tunnel.");
-  await expect(page.getByRole("button", { name: "Not saved — retry" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Not saved. Try again" })).toBeVisible();
   await page.close();
   await context.setOffline(false);
   const again = await context.newPage();
@@ -31,7 +31,7 @@ test("the connection comes back while the page is open: it saves by itself, with
   await canvasText(page).click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("\n\nKept until the network returned.");
-  await expect(page.getByRole("button", { name: "Not saved — retry" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Not saved. Try again" })).toBeVisible();
   await context.setOffline(false);
   await expectSaved(page);
   expect(await canvasBody(client, id)).toContain("Kept until the network returned.");
@@ -99,8 +99,8 @@ test("leaving keeps the text as a version; versions can be shown and put back", 
   await page.getByRole("button", { name: /^Versions, now v2/ }).click();
   await page.getByRole("button", { name: /^v1 · / }).click();
   await expect(page.getByLabel("Versions").getByText("The first text.")).toBeVisible();
-  await page.getByRole("button", { name: "Put this version back" }).click();
-  await expect(page.getByText("Version 1 is back as version 3")).toBeVisible();
+  await page.getByRole("button", { name: "Restore this version" }).click();
+  await expect(page.getByText("Restored version 1 as version 3")).toBeVisible();
   await expect(canvasText(page)).not.toContainText("The second text.");
   await expect.poll(() => canvasBody(client, id)).not.toContain("The second text.");
 });

@@ -34,8 +34,34 @@ function useNoteSources(ids: string): ReadonlySet<string> {
   return has;
 }
 
+/** The drafts whose text has the words of the query, as "source/draft": a source before 0.3.15 names none. */
+function useFoundDrafts(q: string): ReadonlySet<string> {
+  const { sources } = useShell();
+  const [found, setFound] = useState<{ q: string; ids: ReadonlySet<string> }>({ q: "", ids: new Set() });
+  useEffect(() => {
+    if (!q) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      const signedIn = Object.entries(sources.conns ?? {}).filter(([, c]) => c.signedIn);
+      void Promise.all(
+        signedIn.map(([id, { client }]) =>
+          client.call("drafts", { query: { q } }).then(
+            (d) => (d.searched ? d.drafts.map((x) => `${id}/${x.id}`) : []),
+            () => [],
+          ),
+        ),
+      ).then((ids) => live && setFound({ q, ids: new Set(ids.flat()) }));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [q, sources.conns]);
+  return found.q === q ? found.ids : new Set();
+}
+
 /**
- * The rows at the top of the library for writing that is no canvas yet and whose name has the query: the notes only
+ * The rows at the top of the library for writing that is no canvas yet and whose name or text has the query: the notes only
  * this phone has, and each source's drafts of new canvases. Tap goes on writing, holding a row opens its menu.
  */
 export function DraftRows(props: {
@@ -50,6 +76,7 @@ export function DraftRows(props: {
   const phone = usePhoneNotes();
   // A note the phone's row stands for, or that has become a canvas, needs no row as a draft.
   const drafts = shownDrafts(useNewDrafts(props.again ?? 0), phone.withRow);
+  const found = useFoundDrafts(query);
   const notes = useNoteSources([...new Set(drafts.map((d) => d.sourceId))].sort().join(" "));
   const list = sources.list ?? [];
   /** With several sources, two drafts of the same name are told apart by where they are. */
@@ -64,6 +91,7 @@ export function DraftRows(props: {
     ...phone.rows.map((r) => ({
       id: `note-${r.key}`,
       title: r.title,
+      has: r.text.toLowerCase().includes(query),
       kind: undefined as string | undefined,
       label: `${r.title}, ${r.line}`,
       line: r.line,
@@ -72,11 +100,12 @@ export function DraftRows(props: {
       name: r.name,
       of: { kind: "note", key: r.key, closed: r.closed } as Written,
     })),
-    ...drafts.map(({ sourceId, id, title, updatedAt, unsaved }) => {
-      const words = draftRowWords({ title }, notes.has(sourceId), place(sourceId));
+    ...drafts.map(({ sourceId, id, title, firstLine, updatedAt, unsaved }) => {
+      const words = draftRowWords({ title, first_line: firstLine }, notes.has(sourceId), place(sourceId));
       return {
         id: `draft-${id ?? "unsaved"}`,
         ...words,
+        has: found.has(`${sourceId}/${id}`),
         label: `${words.label}${unsaved ? ", only on this phone, not saved yet" : ""}`,
         line: unsaved ? "Only on this phone · not saved yet" : `Only you · saved ${shortAgo(updatedAt, props.now)}`,
         lock: true,
@@ -85,7 +114,7 @@ export function DraftRows(props: {
         of: (id && !unsaved ? { kind: "draft", id, updatedAt } : { kind: "unsaved", id }) as Written,
       };
     }),
-  ].filter((row) => row.title.toLowerCase().includes(query));
+  ].filter((row) => row.has || row.title.toLowerCase().includes(query));
   const { onShown } = props;
   const any = rows.length > 0;
   useLayoutEffect(() => {

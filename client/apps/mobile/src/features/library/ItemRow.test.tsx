@@ -122,6 +122,13 @@ describe("ItemRow", () => {
     expect(screen.getByText(/Published by Claude Code/)).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Plan, .*, published by Claude Code$/ })).toBeTruthy();
   });
+  it("says an unpublished artifact is hidden from agents, and shows no globe once its page ended", async () => {
+    const own = libItem("u2", { title: "Offer", kind: "canvas", canvas_version: 1, unpublished: true, updated_at: now });
+    await render(setup({ ...own, access: { mode: "only_you", grants: 0, title_only: false }, public: true, public_until: now }).ui);
+    expect(screen.getByText("Hidden from agents")).toBeTruthy();
+    expect(screen.queryByTestId("row-public")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Offer, .*, Hidden from agents$/ })).toBeTruthy();
+  });
   it("never cuts what waits for you, who can read it or who published it: large text wraps", async () => {
     await render(setup(libItem("a8", { needs_you: true, wants_read: "codex", updated_at: now })).ui);
     expect(screen.getByText("Codex asks for access").props.numberOfLines).toBeUndefined();

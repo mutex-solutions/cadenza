@@ -63,7 +63,7 @@ describe("choosing a @name after sign-up", () => {
       error: "",
       busy: false,
       unsure: false,
-      unsaved: "You can go on. @mai.tran stays kept for you, and you can change it in Settings → People.",
+      unsaved: "You can continue. @mai.tran stays reserved for you, and you can change it in Settings → People.",
     });
   });
 
@@ -85,7 +85,7 @@ describe("choosing a @name after sign-up", () => {
     expect(choice.getState()).toMatchObject({
       done: false,
       unsure: true,
-      unsaved: "The server didn't answer, so your @name may be saved or not. You can go on, and see it in Settings → People.",
+      unsaved: "The server didn't respond, so your @name may not be saved. You can continue and check it in Settings → People.",
     });
     choice.type("mai");
     expect(choice.getState()).toMatchObject({ unsure: false, unsaved: "" });
@@ -121,7 +121,7 @@ describe("changing a @name in Settings", () => {
     expect(choice.getState()).toMatchObject({
       done: false,
       busy: false,
-      error: "You are @long.dinh here now. You chose it in another tab or app.",
+      error: "You're @long.dinh here now. You chose it in another tab or app.",
     });
     await choice.save();
     expect(calls.map((c) => c.body)).toEqual([{ handle: "long", handle_first: true }, { handle: "long" }]);
@@ -132,7 +132,7 @@ describe("changing a @name in Settings", () => {
     const { client } = fakeClient({ people: () => now, "people-set": () => Promise.reject(offline()) });
     const choice = new NameChoice(client, live, "long");
     await choice.save();
-    expect(choice.getState()).toMatchObject({ done: false, unsure: false, unsaved: "The server didn't answer. Try again." });
+    expect(choice.getState()).toMatchObject({ done: false, unsure: false, unsaved: "The server didn't respond. Try again." });
     now = own({ handle: "long" });
     expect(await choice.save()).toBe(now);
     expect(choice.getState().done).toBe(true);

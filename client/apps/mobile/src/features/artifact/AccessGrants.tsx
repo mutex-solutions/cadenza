@@ -138,7 +138,7 @@ export function AccessGrants(props: {
             ) : null,
           ];
         })}
-        {a.grants.length || maker || bySetting.length ? null : <Cell title="Nobody yet" />}
+        {a.grants.length || maker || bySetting.length ? null : <Cell title="No one yet" />}
         <Cell icon="plus" tone="add" title="Give access" onPress={() => setGiving((v) => !v)} testID="give-access" />
       </CellGroup>
       {removed ? (
@@ -186,7 +186,7 @@ export function AccessGrants(props: {
       ) : null}
       <Text style={note}>
         Access covers future versions too. Removing it stops new reads through it right away; copies an agent already downloaded stay on its
-        machine.
+        computer.
       </Text>
       {/* Last: there can be many, and none of them is changed here. */}
       {bySetting.length ? (

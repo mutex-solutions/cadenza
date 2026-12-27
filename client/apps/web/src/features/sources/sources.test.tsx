@@ -138,7 +138,7 @@ describe("several sources in the library", () => {
           .catch(() => undefined)),
     );
     expect(within(work).queryByText("Online")).toBeNull();
-    expect(within(work).getByText(/can't reach it · showing/)).toBeTruthy();
+    expect(within(work).getByText(/can't reach it · last updated/)).toBeTruthy();
     expect(within(home).getByText("Online")).toBeTruthy();
     expect(within(work).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
     expect(lists()).toBe(asked);
@@ -154,6 +154,28 @@ describe("several sources in the library", () => {
     });
     await waitFor(() => expect(screen.queryByText("Online")).toBeNull());
     services.sources.stop();
+    services.sync.stop();
+  });
+
+  it("says in Settings too that this server is gone", async () => {
+    let gone = false;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/events": () => {
+        if (gone) throw new TypeError("Failed to fetch");
+        return { body: { events: [], last: 1 } };
+      },
+    });
+    act(() => services.sources.setEnabled(true, "local"));
+    await act(() => services.library.reload());
+    renderWith(<SourcesSettings />, services);
+    const home = await screen.findByRole("button", { name: /this computer/ });
+    expect(home.textContent).not.toContain("Can't reach it");
+    gone = true;
+    await act(() => services.sync.start());
+    act(() => services.sync.reconnect());
+    await waitFor(() => expect(services.sync.getState().connection).toBe("offline"));
+    expect(home.textContent).toContain("Can't reach it");
     services.sync.stop();
   });
 

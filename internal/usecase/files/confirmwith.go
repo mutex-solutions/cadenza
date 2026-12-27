@@ -111,11 +111,24 @@ func hashesOf(refs []media.FileRef) []string {
 	return out
 }
 
+// A pending delete still requires a check of the bytes, in input order.
+func (s *Service) recorded(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, records map[string]CopyRecord) (found, ok bool, err error) {
+	rec, found := records[ref.SHA256]
+	if rec.Pending {
+		return s.storedRecord(ctx, owner, ref)
+	}
+	return found, found && sizeMatches(ref.Size, rec.Size), nil
+}
+
 // unrecorded are the hashes of the files the owner has no record of.
 func (s *Service) unrecorded(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) ([]string, error) {
+	records, err := s.copyRecords(ctx, owner, refs)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
 	for _, ref := range refs {
-		found, _, err := s.storedRecord(ctx, owner, ref)
+		found, _, err := s.recorded(ctx, owner, ref, records)
 		if err != nil {
 			return nil, err
 		}
@@ -130,6 +143,11 @@ func (s *Service) unrecorded(ctx context.Context, owner kernel.OwnerID, refs []m
 // that the new ones fit in the account. The caller holds the locks of those
 // in locked: one whose record went only now counts as gone.
 func (s *Service) checkNew(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, locked []string) ([]newFile, error) {
+	// Read again after taking the locks: a record may have appeared or gone.
+	records, err := s.copyRecords(ctx, owner, refs)
+	if err != nil {
+		return nil, err
+	}
 	var added []newFile
 	sizes := map[string]int64{} // of the new files
 	var room int64
@@ -140,7 +158,7 @@ func (s *Service) checkNew(ctx context.Context, owner kernel.OwnerID, refs []med
 			}
 			continue
 		}
-		found, ok, err := s.storedRecord(ctx, owner, ref)
+		found, ok, err := s.recorded(ctx, owner, ref, records)
 		if err != nil {
 			return nil, err
 		}

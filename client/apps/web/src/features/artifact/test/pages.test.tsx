@@ -184,7 +184,7 @@ describe("a version with pages", () => {
     key("N");
     key("S");
     const dialog = await screen.findByRole("dialog", { name: /^Share/ });
-    expect(dialog.textContent).toContain("All 3 pages are shared, also folded parts.");
+    expect(dialog.textContent).toContain("All 3 pages are shared, including collapsed parts.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${location.origin}/a/t1?post=p_2&page=plan`));
   });

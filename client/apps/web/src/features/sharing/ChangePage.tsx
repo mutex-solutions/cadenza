@@ -75,7 +75,7 @@ function ChangeDialog({
           />
           <p className="fld-h">
             {f.days === undefined
-              ? `${endNow}. After its end nobody can open it.`
+              ? `${endNow}. After that, no one can open it.`
               : f.days
                 ? "Counted from now."
                 : "Open until you turn it off."}

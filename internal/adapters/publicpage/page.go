@@ -44,7 +44,7 @@ func pageHTML(v view) string {
 			b.WriteString(` <a href="` + escLink(v.Leave) + `" rel="nofollow">Remove from my library</a>`)
 		}
 		if v.Remove != "" {
-			b.WriteString(` <a href="` + escLink(v.Remove) + `" rel="nofollow">Unpublish</a>`)
+			b.WriteString(` <a href="` + escLink(v.Remove) + `" rel="nofollow">` + escText(v.RemoveAs) + `</a>`)
 		}
 		b.WriteString("\n</footer>")
 	}

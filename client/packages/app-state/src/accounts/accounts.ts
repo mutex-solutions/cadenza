@@ -60,8 +60,8 @@ export function exportSummary(s: Pick<ExportStatus, "state" | "files" | "missing
   if (s.state !== "done") return "The export stopped before it was complete. Download it again.";
   const missing = s.missing_files
     ? `${n(s.missing_files, "file is", "files are")} missing or damaged: the index.html in it lists them.`
-    : "It found no file missing.";
-  return `The server put your artifacts and ${n(s.files, "file", "files")} in the export. ${missing} Before you delete this account, import the export or open it, and check that what you need is there.`;
+    : "No files are missing.";
+  return `The export has your artifacts and ${n(s.files, "file", "files")}. ${missing} Before you delete this account, import the export or open it, and check that what you need is there.`;
 }
 
 /** What an import added, in words. */
@@ -69,7 +69,7 @@ export function importSummary(out: ImportOutput): string {
   const added = `Added ${n(out.artifacts, "artifact", "artifacts")} and ${n(out.files, "file", "files")}`;
   const missing = out.missing_files ?? 0;
   if (!missing) return added;
-  return `${added}. ${n(missing, "file was", "files were")} missing or damaged in the export, so what used ${missing === 1 ? "it" : "them"} is here without. Keep the original account.`;
+  return `${added}. ${n(missing, "file was", "files were")} missing or damaged in the export, so the artifacts that used ${missing === 1 ? "it" : "them"} were imported without ${missing === 1 ? "it" : "them"}. Keep the original account.`;
 }
 
 /**

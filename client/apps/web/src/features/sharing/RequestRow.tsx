@@ -1,6 +1,7 @@
 /** One share request: who sent it and what kind of thing, never the title until you choose Show title. */
 import { useState } from "react";
 import {
+  agoText,
   invitationWords,
   looksLikeWarning,
   NameLine,
@@ -55,6 +56,7 @@ export function RequestRow({
           {from.handle ? S.names.on(from.handle, from.server) : from.server}
           {was && ` · ${was}`}
         </span>
+        <span className="mono">{agoText(item.created_at)}</span>
       </div>
       <p className="share-what">
         <span id={`req-${item.id}`}>{invited?.title ?? sharedLine(item, title)}</span>

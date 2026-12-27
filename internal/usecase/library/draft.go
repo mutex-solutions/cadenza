@@ -96,10 +96,10 @@ func (d *Draft) holds(c DraftContent) bool {
 // body or files.
 func (d *Draft) publishable() error {
 	if strings.TrimSpace(d.Title) == "" {
-		return kernel.Invalid("the canvas needs a title before it is published").WithFix("give the draft a title")
+		return kernel.Invalid("the note needs a title before it is published").WithFix("give the draft a title")
 	}
 	if strings.TrimSpace(d.Body) == "" && len(d.Files) == 0 {
-		return kernel.Invalid("the canvas is empty").WithFix("write something or attach a file, then publish")
+		return kernel.Invalid("the note is empty").WithFix("write something or attach a file, then publish")
 	}
 	return nil
 }

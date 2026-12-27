@@ -1,6 +1,7 @@
 # Put work away or take it down
 
-**Archive** moves work out of your main library. To close a public page, use **Unpublish** instead.
+**Archive** moves work out of your main library. To close public pages and share links, use **Unpublish**
+instead.
 
 ## Archive and restore on your phone
 
@@ -15,17 +16,20 @@ mark. If you read it while it was archived, it stays read.
 You can also hold a draft, a shared page, a request for access or a row in **Recently viewed**. The menu depends
 on the row. For example, you can rename a draft, but you can't archive it.
 
-## Turn off public pages
+## Turn off public pages and share links
 
 In the **⋯** menu of your artifact, choose **Unpublish**. This hides the artifact from agents and turns off its
-public pages. Read the message: it says who still has access. If a page on another server couldn't be closed,
-it tells you which server to check.
+public pages and share links, including links to copies. Read the message: it says who still has access. If a page
+or link on another server couldn't be closed, it tells you which server to check. The library then says **Hidden
+from agents**.
 
-- **Undo** reopens the pages that **Unpublish** just turned off.
-- **Publish again** lets agents you allowed read the artifact again. The public pages stay off. To turn one back
-  on, open **Share** → **Publish** and use its switch.
+- **Undo** reopens exactly the pages and links that **Unpublish** just turned off. In an app older than v0.3.15,
+  it reopens only the pages.
+- **Publish again** lets agents you allowed read the artifact again. The public pages and share links
+  stay off. Turn them back on under **Share**.
 - To take down just one public page, use **Unpublish** on that page under **Share** → **Publish**. On servers
-  older than v0.3.14, use this for each page: the artifact menu only hides the artifact from agents.
+  older than v0.3.14, use this for each page: the artifact menu only hides the artifact from agents. On v0.3.14 it
+  also turns off public pages, but not share links.
 
-People you shared with still have the artifact. Share links still work and sent copies stay with their readers.
-Use **Share** to change those separately.
+People you shared with still have the artifact, also those who joined by a link. Sent copies stay with their
+readers. Use **Share** to change those separately.

@@ -86,7 +86,7 @@ describe("writersOf", () => {
 
   it("puts the handle beside a name two people have, or that could be taken for you", () => {
     const v = view([reply("a"), reply("b", person("fake", "long")), reply("c", person("sly", "You")), reply("d", person("", ""))]);
-    expect(v.replies.map(writersOf(v, long))).toEqual(["Long (@long)", "long (@fake)", "You (@sly)", "Somebody"]);
+    expect(v.replies.map(writersOf(v, long))).toEqual(["Long (@long)", "long (@fake)", "You (@sly)", "Someone"]);
     expect(isAnothers(writersOf(v, long)(v.replies[2]))).toBe(true);
     expect(isAnothers("You")).toBe(false);
   });
@@ -104,7 +104,7 @@ describe("answers with names", () => {
     expect(answerSummary(reply("a", mai, { verdict: "approve" }), [], "Mai")).toBe("Mai approved");
     expect(answerSummary(reply("a", mai, { skipped: true }), [], "Mai")).toBe("Mai skipped this");
     expect(answerSummary(reply("a", mai, { verdict: "request_changes", text: "fix A" }), [], "Mai")).toBe(
-      "Mai asked for changes · “fix A”",
+      "Mai requested changes · “fix A”",
     );
     expect(answerSummary(reply("a", mai, { decision: "reject" }), [], "Mai")).toBe("Mai rejected this");
     expect(answerSummary(reply("a", mai, { choice: "MoMo" }), [], "Mai")).toBe("Mai answered MoMo");

@@ -44,7 +44,7 @@ const (
 	WhoYours     = "yours"
 	WhoAgents    = "agents"
 	WhoShared    = "shared"
-	AlsoPublic   = "public"   // has a copy on a share host
+	AlsoPublic   = "public"   // has a public page anybody can open
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it
 	AlsoArchived = "archived" // you or an agent archived it; only archived artifacts
@@ -154,9 +154,11 @@ type LibraryRowExtras struct {
 	CanvasVersion *int `json:"canvas_version,omitempty"`
 	// Access is who can read one of your own artifacts.
 	Access *LibraryRowAccess `json:"access,omitempty"`
-	// Public is set while a public copy or a copy on a share host is live.
+	// Public is set while anybody can open a public page of it: not one that is switched off, has ended or was taken down.
 	Public bool `json:"public,omitempty"`
-	// PublishedBy is the agent that sent a live copy, and when.
+	// PublicUntil is when the last open page ends (Unix ms); absent while one has no end.
+	PublicUntil int64 `json:"public_until,omitempty"`
+	// PublishedBy is the agent that made the latest open page, and when.
 	PublishedBy *LibraryRowPublished `json:"published_by,omitempty"`
 	// ThumbURL is a signed link to the first image of an upload or of a post of plain files.
 	ThumbURL string `json:"thumb_url,omitempty"`
@@ -187,7 +189,8 @@ type LibraryRowFiles struct {
 	Meta  string `json:"meta,omitempty"`
 }
 
-// LibraryRowAccess is who can read one of your artifacts. Mode is only_you
+// LibraryRowAccess is who can read one of your artifacts: only_you without
+// grants while it is unpublished. Mode is only_you
 // (hidden, Only you, or your own work below Everything), all (All agents,
 // or the level reaches it), machine (agents on Machine: a machine rule, or
 // the Same computer level), creator (the Own work level: only the agent that
@@ -202,7 +205,7 @@ type LibraryRowAccess struct {
 	TitleOnly *bool `json:"title_only,omitempty"`
 }
 
-// LibraryRowPublished is the agent (its id) that sent a live copy, and
+// LibraryRowPublished is the agent (its id) that made an open public page, and
 // when (Unix ms).
 type LibraryRowPublished struct {
 	Agent string `json:"agent"`

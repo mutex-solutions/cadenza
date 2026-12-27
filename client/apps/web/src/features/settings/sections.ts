@@ -52,13 +52,13 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
   const browser: SettingsSection[] = [
     { key: "appearance", label: "Appearance", hint: "Style, text size, light or dark" },
     { key: "keyboard", label: "Keyboard", hint: "Single-key shortcuts, Vim keys" },
-    { key: "notes", label: "Notes", hint: "How new canvases start" },
+    { key: "notes", label: "Notes", hint: "How new notes start" },
     { key: "sync", label: "Settings sync", hint: "Share these with your other devices" },
   ];
   if (ctx.sources) browser.push({ key: "web-sources", label: "Sources", hint: "The servers this browser shows" });
   const source: SettingsSection[] = [
     { key: "clients", label: "Clients", hint: "Phones, browsers and CLIs" },
-    { key: "access", label: "Agents' access", hint: "What agents read without asking" },
+    { key: "access", label: "Agent access", hint: "What agents read without asking" },
     { key: "sharing", label: "Sharing", hint: "Where public pages go" },
   ];
   if (ctx.pictures) source.push({ key: "pictures", label: pictureWords.title, hint: pictureWords.hint });

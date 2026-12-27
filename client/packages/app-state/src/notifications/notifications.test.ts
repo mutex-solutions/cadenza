@@ -18,7 +18,7 @@ import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl 
 describe("notification settings", () => {
   it("says that the OK switch also covers work an agent posts", () => {
     const review = KIND_SWITCHES.find((k) => k.key === "review");
-    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at, or changes your canvas.");
+    expect(review && "note" in review && review.note).toBe("Also when an agent posts work for you to look at, or changes your note.");
   });
 
   it("says that the request switch also covers an agent that wants to edit", () => {

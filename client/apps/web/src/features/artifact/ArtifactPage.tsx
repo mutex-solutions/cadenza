@@ -37,6 +37,7 @@ import { MemberLine } from "./member/MemberLine.tsx";
 import Mentions from "./mentions/Mentions.tsx";
 import { AccessLines } from "./member/AccessLines.tsx";
 import { ClosedNoteLine } from "./note/ClosedNoteLine.tsx";
+import { KeptInNoteLine } from "./drawing/KeptInNoteLine.tsx";
 import { FilesOf, useMembership } from "./member/useMembership.ts";
 import { placeQuery } from "./post/pagesHost.ts";
 import { artifactPath, editPath } from "./paths.ts";
@@ -130,7 +131,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const drawing = useDrawingActions(view, round, !pending && (!member || edits), filesOf);
   const writable = !!t && !pending && (!member || edits) && isOwnArtifact(t) && t.kind === "canvas";
   const own = !!t && !member && !pending && isOwnArtifact(t);
-  const accessText = access.access && ruleLabel(access.access, access.level, access.names, own);
+  const accessText = access.access && ruleLabel({ ...access.access, unpublished: t?.unpublished }, access.level, access.names, own);
   const nothingToShare = !member && holdsOnlyQuestions(view?.posts ?? []);
   const menu = useArtifactCommands(
     {
@@ -225,6 +226,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         {view.origin && <OriginLine origin={view.origin} />}
         {member && <MemberLine member={member} onOpen={() => setDialog("members")} />}
         <ClosedNoteLine id={id} />
+        <KeptInNoteLine ids={[id, view.draft?.id]} />
         {!member && (
           <AccessLines
             readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}
@@ -238,7 +240,8 @@ export default function ArtifactPage({ id }: { id: string }) {
         {access.error ? <ErrorText error={member ? S.member.requestsFailed : access.error} onRetry={retry} /> : null}
         {t.status === "archived" && (
           <div className="cz-archived" role="note">
-            {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's out of the library; Library ⋯ → Archived lists it.
+            {view.archived_by ? archivedLine(view.archived_by) : "Archived"}. It's hidden from the library. Find it under Library ⋯ →
+            Archived.
             {restore && (
               <button type="button" className="cz-link" onClick={restore}>
                 {S.menu.restore}

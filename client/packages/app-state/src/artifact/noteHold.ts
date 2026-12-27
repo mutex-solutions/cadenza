@@ -26,7 +26,7 @@ const EMPTY: DraftText = { title: "", body: "", files: [] };
 /** How often one save merges and tries again before it gives up for now. */
 const TRIES = 6;
 
-const CHOOSE_AGAIN = "This canvas changed while you chose. Look at it, then choose again.";
+const CHOOSE_AGAIN = "This note changed while you chose. Check it, then choose again.";
 
 export class NoteHold {
   private id: string | undefined;

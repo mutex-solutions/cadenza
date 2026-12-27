@@ -40,7 +40,7 @@ describe("ChangeEmailSheet", () => {
     expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("New email"), "new@acme.dev");
     await fireEvent.press(screen.getByRole("button", { name: "Send verification email" }));
-    expect(await screen.findByText("Changing your email needs a sign-in from the last 10 minutes.")).toBeTruthy();
+    expect(await screen.findByText("To change your email, sign in again first.")).toBeTruthy();
     expect(onSent).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
     await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));

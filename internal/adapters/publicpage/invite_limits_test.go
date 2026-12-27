@@ -17,7 +17,7 @@ func (*downHuman) SiteKey() string { return "site-key" }
 
 func (d *downHuman) Check(context.Context, string, string, string) error {
 	d.calls++
-	return kernel.Unavailable("the check that you're a person can't be reached right now")
+	return kernel.Unavailable("can't verify you're human right now")
 }
 
 // When Cloudflare is down the invite page says to try again (503), never

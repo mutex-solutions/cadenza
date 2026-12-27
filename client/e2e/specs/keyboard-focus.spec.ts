@@ -28,7 +28,7 @@ test("the arrows choose what agents may read, and focus stays while it saves", a
 
 test("a Settings dialog gives focus back, and a switch keeps it while it saves", async ({ app, page }) => {
   await app.settings("access");
-  const review = page.getByRole("button", { name: "Review all permissions" });
+  const review = page.getByRole("button", { name: "Review all access you gave" });
   await review.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();

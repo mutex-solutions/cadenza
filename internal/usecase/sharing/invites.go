@@ -72,29 +72,37 @@ func errInviteClosed() error {
 	return kernel.NotFound("this invite is no longer open").WithFix("ask the sender to send it again")
 }
 
-// LookInvite is nil while the invite with this token can be collected by the
-// one it is for. The error of one that ran out has ReasonExpired, unless its
+// InviteLook is what an invitation says to whoever has its link: who sent it
+// and until when it opens, as its email does. It never tells the title or whom
+// it is for.
+type InviteLook struct {
+	From    Person
+	Expires time.Time
+}
+
+// LookInvite is an invite that can be collected by the one it is for. The error of one that ran out has ReasonExpired, unless its
 // address stopped all invites: then nobody can send it again.
-func (s *Service) LookInvite(ctx context.Context, token string) error {
+func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, error) {
 	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return err
+		return InviteLook{}, err
 	}
 	now := s.d.Clock.Now()
 	if err != nil || !inv.Open(now) && !inv.Expired(now) {
-		return errInviteClosed()
+		return InviteLook{}, errInviteClosed()
 	}
 	if inv.Open(now) {
-		return nil
+		from, err := s.person(ctx, inv.Sender, &viewer{server: s.server()})
+		return InviteLook{From: from, Expires: inv.ExpiresAt}, err
 	}
 	stopped, err := s.d.Accounts.InvitesStopped(ctx, inv.Email)
 	if err != nil {
-		return err
+		return InviteLook{}, err
 	}
 	if stopped {
-		return errInviteClosed()
+		return InviteLook{}, errInviteClosed()
 	}
-	return errInviteExpired()
+	return InviteLook{}, errInviteExpired()
 }
 
 func errInviteExpired() error {
@@ -153,7 +161,7 @@ func (s *Service) arrives(ctx context.Context, r Repo, rec *recorder, copyID str
 	if _, err := r.GetRecipient(ctx, c.ID, owner); !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
-	_, err = s.reach(ctx, r, rec, c, p, now)
+	_, err = c.reach(ctx, r, rec, p, now, nil)
 	return err
 }
 

@@ -131,6 +131,7 @@ func DraftListToSpec(v library.DraftList) spec.DraftList {
 	return spec.DraftList{
 		Drafts:    mapSlice(v.Drafts, DraftSummaryToSpec),
 		Revisions: v.Revisions,
+		Searched:  v.Searched,
 	}
 }
 
@@ -190,7 +191,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		Groups:         LibraryGroupsToSpec(v.Groups),
 		Found:          (*spec.LibraryFound)(v.Found),
 		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, QuestionPosts: v.QuestionPosts, Template: v.Template,
-			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public,
+			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public, PublicUntil: v.PublicUntil,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
 			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy,
 			SharedWith: v.SharedWith, Invited: v.Invited},

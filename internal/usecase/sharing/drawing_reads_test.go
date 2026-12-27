@@ -4,8 +4,10 @@ import (
 	"context"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -14,9 +16,14 @@ type drawingFiles struct {
 	reads map[string]int
 }
 
-func (f drawingFiles) Confirm(context.Context, kernel.OwnerID, []media.FileRef) error { return nil }
-func (f drawingFiles) Read(_ context.Context, _ kernel.OwnerID, h string, _ int64) ([]byte, error) {
+func (f drawingFiles) ConfirmCopy(context.Context, kernel.OwnerID, []media.FileRef) (files.CopyReader, error) {
+	return f.read, nil
+}
+func (f drawingFiles) read(_ context.Context, h string, _ int64) ([]byte, error) {
 	f.reads[h]++
+	if h == "unopened" {
+		return []byte(`{"type":"excalidraw","elements":[{"id":"a","type":"line"}]}`), nil
+	}
 	if h == "scene" {
 		return []byte(`{"type":"excalidraw","elements":[]}`), nil
 	}
@@ -33,5 +40,16 @@ func TestDrawingCopyReadsEachFileOnce(t *testing.T) {
 	}
 	if f.reads["scene"] != 1 || f.reads["picture"] != 1 {
 		t.Errorf("reads: %v", f.reads)
+	}
+}
+
+func TestUnopenedDrawingChecksShapesWithConfirmedReader(t *testing.T) {
+	f := drawingFiles{reads: map[string]int{}}
+	s := &Service{d: Deps{Files: f}}
+	a := library.AttachmentView{File: &media.FileRef{Name: "plan.excalidraw", Type: media.TypeOctetStream, SHA256: "unopened"}}
+	c := CopyContent{Kind: librarydomain.KindDrawing, Post: library.PostView{Attachments: []library.AttachmentView{a}}}
+	err := s.confirmCopy(t.Context(), "owner", c)
+	if !kernel.Is(err, kernel.KindInvalid) || f.reads["unopened"] != 1 {
+		t.Fatalf("line without points: %v, reads: %v", err, f.reads)
 	}
 }

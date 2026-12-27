@@ -18,17 +18,17 @@ export function TakeNameDialog({
   const name = accountName(u);
   return (
     <Confirm
-      title={`Take @${handle} away?`}
-      confirmLabel="Take it away"
+      title={`Remove the name @${handle}?`}
+      confirmLabel="Remove @name"
       danger
       onClose={onClose}
       onConfirm={async () => {
         await client.call("account-handle-remove", { params: { id: u.id }, body: { handle } });
-        onChanged(`@${handle} is taken away from ${name}`);
+        onChanged(`Removed @${handle} from ${name}`);
       }}
     >
       <p>
-        Nobody can have @{handle} on this server again. {firstName(name)} gets another @name, is told, and can choose a new one. What they
+        No one can have @{handle} on this server again. {firstName(name)} gets another @name, is told, and can choose a new one. What they
         shared stays. This is in the security log.
       </p>
     </Confirm>

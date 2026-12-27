@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { filesMayWait, keepComment, keptOf, questionWords, queuedOf, type QueuedComment, type WordsStore } from "@cadenza/app-state";
-import { errorText, useApp } from "../../../context";
+import { useSendError } from "../../../app/useWhenBack";
+import { useApp } from "../../../context";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Note } from "../../../ui/Note";
@@ -14,7 +15,7 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
   const { comment, onClose } = props;
   const [text, setText] = useState(comment.text);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useSendError();
   const [files, setFiles] = useState(() => keptOf(comment.files));
   // Read at once by what goes up, so it isn't the state of the last render.
   const [now] = useState(() => ({ files, closed: false, kept: false }));
@@ -53,7 +54,7 @@ export function ChangeComment(props: { comment: QueuedComment; postId: string; s
       now.kept = true;
       onClose();
     } catch (e) {
-      setError(errorText(e));
+      setError(e);
     } finally {
       setBusy(false);
     }

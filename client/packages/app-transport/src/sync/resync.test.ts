@@ -236,7 +236,7 @@ describe("SyncEngine catching up", () => {
     sync.stop();
   });
 
-  it("hands each change, and each catching up without them, to who asked for changes, until they stop", async () => {
+  it("hands each change, and each catching up without them, to who requested changes, until they stop", async () => {
     const f = fakeFetch(threads);
     const sync = new SyncEngine({
       client: createClient({ fetch: f.fetch }),

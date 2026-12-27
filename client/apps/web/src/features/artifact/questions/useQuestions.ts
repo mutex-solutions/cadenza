@@ -22,11 +22,12 @@ import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import type { PostViewer } from "@cadenza/viewer";
 import { useAction } from "@cadenza/ui-web";
-import { useServices, useSync } from "../../../app/services.tsx";
+import { useServices } from "../../../app/services.tsx";
 import { attachingOf } from "../attach/useAttached.ts";
 import { aloneInBrowser, subscribeAnswers, useAnswers } from "../cards/answers.ts";
 import { keepHere, readHere } from "../here.ts";
 import type { Notify } from "../notify.ts";
+import { useWhenBack } from "../useWhenBack.ts";
 import { WritersContext } from "../writers.ts";
 import { useCanQueue } from "./useCanQueue.ts";
 import { useInView } from "./useInView.ts";
@@ -112,11 +113,8 @@ function useSending(
   );
   const sending = useAction(useCallback(() => send(), [send]));
   const { setError } = sending;
-  const connection = useSync((s) => s.connection);
-  useEffect(() => {
-    // "Can't reach the server" is over once it answers again.
-    if (connection === "live" || connection === "polling") setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e));
-  }, [connection, setError]);
+  // "Can't reach the server" is over once it answers again.
+  useWhenBack(useCallback(() => setError((e: unknown) => (e instanceof ApiError && e.offline ? null : e)), [setError]));
   return { pressed, send, sending };
 }
 

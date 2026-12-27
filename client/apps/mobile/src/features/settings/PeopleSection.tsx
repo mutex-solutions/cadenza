@@ -21,7 +21,7 @@ import { useLoadError } from "./settingsErrors";
 const WHO = [
   { value: "approve", title: "Anyone, after you accept", help: "First shares from someone new wait for your OK." },
   { value: "contacts", title: "Only people you always accept", help: "Everyone else is turned away." },
-  { value: "nobody", title: "Nobody", help: "No one can send to you." },
+  { value: "nobody", title: "No one", help: "No one can send to you." },
 ] as const;
 
 /** Under a person: their @name, and the one they had until lately. */
@@ -70,9 +70,9 @@ export function PeopleSection(props: { title: string }) {
         people={people}
         onSaved={(p) => {
           setPeople(p);
-          toast(knowsNames(p) ? `You are @${p.handle} now` : "Handle saved");
+          toast(knowsNames(p) ? `You're @${p.handle} now` : "@name saved");
         }}
-        onTakeBack={(handle) => void act(() => client.call("people-set", { body: { handle } }), `You are @${handle} again`)}
+        onTakeBack={(handle) => void act(() => client.call("people-set", { body: { handle } }), `You're @${handle} again`)}
       />
       <CellGroup style={{ marginTop: 12 }} testID="who-can-send">
         {WHO.map((w) => (

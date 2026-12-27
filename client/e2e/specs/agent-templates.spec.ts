@@ -81,7 +81,8 @@ test("agent blocks and owner pages survive deletion", async ({ page, cadenza }) 
   await button("Delete").click();
   await page.waitForURL("**/templates");
   await page.goto(mine);
-  await expect(page.frameLocator(".cz-webpage iframe").first().locator("strong")).toHaveText("Wednesday");
+  // The template keeps the version of the block it was made with.
+  await expect(page.frameLocator(".cz-webpage iframe").first().locator("b")).toHaveText("Wednesday");
   await expect(page.frameLocator(".cz-webpage iframe").last().locator("strong")).toHaveText("Thursday");
   await page.goto(`/a/${thread}`);
   await expect(page.frameLocator(".cz-webpage iframe").first().locator("b")).toHaveText("Tuesday");

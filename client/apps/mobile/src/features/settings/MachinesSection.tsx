@@ -93,7 +93,7 @@ export function MachinesSection(props: { source: string }) {
     try {
       await client.call("machine-remove", { params: { id: m.id } });
       setRemoving(null);
-      toast(`Removed ${m.name}. Its agents lost access to everything you shared`);
+      toast(`Removed ${m.name}. Its agents lost all access`);
       load();
     } catch (e) {
       setRemoveError(errorText(e));
@@ -158,7 +158,7 @@ export function MachinesSection(props: { source: string }) {
             icon="x"
             danger
             label="Remove"
-            hint="Its keys stop working at once"
+            hint="Its keys stop working right away"
             testID="machine-remove"
             onPress={() => {
               setRemoveError("");
@@ -171,7 +171,7 @@ export function MachinesSection(props: { source: string }) {
       <ConfirmSheet
         visible={removing !== null}
         title={`Remove ${removing?.name ?? ""}?`}
-        message="Its keys stop working at once, its agents lose access to everything you shared and its open requests close. What it showed stays."
+        message="Its keys stop working right away, its agents lose all access and its open requests close. What its agents posted stays in your library."
         confirmLabel="Remove"
         cancelLabel="Keep it"
         danger

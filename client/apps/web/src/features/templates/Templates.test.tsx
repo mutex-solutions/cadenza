@@ -1,6 +1,6 @@
 // Drive the real lazy route, including its old-server gate.
 import { Suspense } from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { heardFeatures } from "@cadenza/app-state";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
@@ -53,13 +53,26 @@ it("shows only recent samples, without scripts", async () => {
   show();
   expect(await screen.findByText("Weekly numbers")).toBeTruthy();
   expect(screen.queryByText("Plan")).toBeNull();
-  expect(screen.getByText("Version 2 waits")).toBeTruthy();
+  expect(screen.getByText("Version 2 is ready")).toBeTruthy();
   await waitFor(() => expect(document.querySelector("iframe")?.getAttribute("sandbox")).toBe(""));
 });
 it("offers Browse even without history", async () => {
   show("", []);
   expect(await screen.findByText("Nothing used yet")).toBeTruthy();
   expect(screen.getByText("Browse all")).toBeTruthy();
+});
+it("says of a deleted block that it was added again", async () => {
+  show("", [{ ...week, missing: week.name } as typeof week]);
+  expect(await screen.findByText("Deleted, and added again")).toBeTruthy();
+  expect(screen.queryByText("weekly-numbers is missing")).toBeNull();
+});
+it("counts yours only when there are some", async () => {
+  show();
+  expect((await screen.findByText(/^Browse all \d/)).textContent).toBe("Browse all 1 built in and 1 of yours →");
+});
+it("says nothing of yours in a new account", async () => {
+  show("", [], true, { "GET /api/v1/catalog": () => ({ body: { recent: [], items: [plan] } }) });
+  expect((await screen.findByText(/^Browse all \d/)).textContent).toBe("Browse all 1 built in →");
 });
 it("filters groups and searches descriptions locally", async () => {
   const f = show("/browse");
@@ -77,6 +90,53 @@ it("does not ask older servers for a catalog", async () => {
   expect(await screen.findByText("Templates need a newer server.")).toBeTruthy();
   expect(f.calls).toHaveLength(0);
 });
+const noConnection = () => {
+  throw new TypeError("Failed to fetch");
+};
+const cantReach = "Can't reach the Cadenza server. Check your connection.";
+/** The screen on a server that hasn't said yet what it can do. */
+function showUnheard(version: () => { body: unknown } | Promise<{ body: unknown }>) {
+  const { services } = makeServices({
+    "GET /api/v1/catalog": () => ({ body: { recent: [week], items: [week] } }),
+    "GET /api/v1/version": version,
+  });
+  const match = matchRoute(ROUTES, "/templates")!;
+  const Screen = match.route.component;
+  renderWith(
+    <Suspense>
+      <Screen params={match.params} />
+    </Suspense>,
+    services,
+  );
+}
+it("says without a connection that the server can't be reached, not that it is old, and opens once it is back", async () => {
+  let down = true;
+  showUnheard(() => (down ? noConnection() : { body: { server: "0.3.15", features: ["templates"] } }));
+  expect((await screen.findByText(/Can't reach|newer server/)).textContent).toContain(cantReach);
+  down = false;
+  fireEvent(window, new Event("online"));
+  expect(await screen.findByText("Weekly numbers")).toBeTruthy();
+});
+it("says that the server is old only once it has said what it can do", async () => {
+  let answer = () => {};
+  const wait = new Promise<void>((r) => (answer = r));
+  showUnheard(() => wait.then(() => ({ body: { server: "0.3.1" } })));
+  expect((await screen.findByText(/Loading|newer server/)).textContent).toBe("Loading…");
+  answer();
+  expect(await screen.findByText("Templates need a newer server.")).toBeTruthy();
+});
+it.each(["hoà nhập", "hòa nhập", "hoa nhap", "HOÀ", "báo cáo", "cáo tuần"])(
+  "finds %s in Browse however its accents are typed",
+  async (q) => {
+    const report = { ...week, name: "bao-cao", use_for: "Báo cáo tuần, hòa nhập" };
+    show("/browse", [], true, { "GET /api/v1/catalog": () => ({ body: { recent: [], items: [report, plan] } }) });
+    for (const form of ["NFC", "NFD"]) {
+      fireEvent.change(await screen.findByRole("searchbox"), { target: { value: q.normalize(form) } });
+      expect(screen.queryByText("No matches"), form).toBeNull();
+      expect(screen.queryByText("Plan"), form).toBeNull();
+    }
+  },
+);
 
 const definition = {
   fields: [
@@ -117,6 +177,20 @@ it("switches to the Page tab and previews without creating", async () => {
   expect(await screen.findByText("Preview result")).toBeTruthy();
   expect(f.calls.at(-1)?.body).toEqual({ template: week.name, data: { title: "Report" } });
 });
+it("says without a connection that the page can't be drawn, not that it may have been made, and draws it once back", async () => {
+  let down = true;
+  show("/new/block/weekly-numbers", [], true, {
+    ...details,
+    "POST /api/v1/pages/preview": () =>
+      down ? noConnection() : { body: { view: { slots: [{ name: "preview", block: "text", value: "Preview result" }] } } },
+  });
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
+  expect((await screen.findByRole("alert")).textContent).toBe(cantReach);
+  down = false;
+  fireEvent(window, new Event("online"));
+  expect(await screen.findByText("Preview result")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
 const waiting = {
   ...item,
@@ -138,12 +212,77 @@ it("shows both samples and accepts exactly the waiting version", async () => {
   fireEvent.click(use);
   await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 2 }));
 });
+it("goes back to an earlier version and says what keeps this one", async () => {
+  const f = show("/item/block/weekly-numbers", [], true, {
+    ...versions,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: {
+        ...waiting,
+        entry: { ...week, version: 3, waiting_version: 4 },
+        versions: [4, 3, 2, 1].map((version) => ({ version, definition })),
+      },
+    }),
+    "POST /api/v1/catalog/block/weekly-numbers/use": () => ({ body: {} }),
+  });
+  expect(await screen.findByText("Pages you made keep version 3, and so do templates made with it.", {}, { timeout: 1700 })).toBeTruthy();
+  expect(screen.queryByText("Use version 3")).toBeNull();
+  fireEvent.click(screen.getByText("Use version 1"));
+  await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 1 }));
+});
+it("offers a deleted block that was added again, and nothing else to do with it", async () => {
+  const f = show("/item/block/weekly-numbers", [], true, {
+    ...versions,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({ body: { ...waiting, entry: { ...week, missing: week.name } } }),
+    "POST /api/v1/catalog/block/weekly-numbers/use": () => ({ body: {} }),
+  });
+  expect(await screen.findByText(/You deleted this block. It was added again/, {}, { timeout: 1700 })).toBeTruthy();
+  expect(screen.queryByText("Delete")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Use" })).toBeNull();
+  fireEvent.click(screen.getByText("Use version 2"));
+  await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 2 }));
+});
+const dayReport = { kind: "template", name: "day-report", source: "agent", group: "yours", version: 1, use_for: "Reports" };
+const keeps = {
+  "GET /api/v1/catalog/template/day-report": () => ({
+    body: {
+      entry: dayReport,
+      definition: { name: "day-report", slots: [{ name: "card", block: "weekly-numbers", required: true }] },
+      versions: [{ version: 1 }],
+      used_in: [],
+      blocks: [{ name: "weekly-numbers", version: 1, in_use: 2 }],
+    },
+  }),
+};
+it("says which block version a template keeps, and saves it again for the newer one", async () => {
+  const f = show("/item/template/day-report", [], true, {
+    ...keeps,
+    "POST /api/v1/catalog": () => ({ body: { name: "day-report", kind: "template" } }),
+  });
+  expect(await screen.findByText("Uses Weekly numbers version 1. Version 2 is in use now.", {}, { timeout: 1700 })).toBeTruthy();
+  fireEvent.click(screen.getByText("Use the newer blocks"));
+  await waitFor(() => expect(f.of("POST", "/api/v1/catalog")).toHaveLength(1));
+});
+it("asks for the fields of the block version the template keeps", async () => {
+  const f = show("/new/template/day-report", [], true, {
+    ...keeps,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({
+      body: {
+        ...item,
+        definition: { fields: [{ name: "who", type: "text" }] },
+        versions: [{ version: 1, definition: { fields: [{ name: "day", type: "text" }] } }],
+      },
+    }),
+  });
+  expect(await screen.findByLabelText(/^Day/, {}, { timeout: 1800 })).toBeTruthy();
+  expect(screen.queryByLabelText(/^Who/)).toBeNull();
+  expect(f.calls.some((c) => c.url.endsWith("/block/weekly-numbers?version=1"))).toBe(true);
+});
 it("offers a copyable request and can discard a proposal", async () => {
   const f = show("/item/block/weekly-numbers", [], true, {
     ...versions,
     "POST /api/v1/catalog/block/weekly-numbers/discard": () => ({ body: {} }),
   });
-  fireEvent.click(await screen.findByText("Change it with an agent", {}, { timeout: 1700 }));
+  fireEvent.click(await screen.findByText("Ask an agent to change it", {}, { timeout: 1700 }));
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Add a total" } });
   expect(screen.getByText(/Change the block weekly-numbers: Add a total/)).toBeTruthy();
   fireEvent.click(screen.getByText("Discard"));
@@ -394,9 +533,7 @@ it("says an error as a sentence and can try again", async () => {
 it("tells somebody who pasted a sentence what to do", async () => {
   show("/paste", [], true, { "POST /api/v1/catalog/check": () => ({ body: { problems: ["paste one JSON object up to 256 KB"] } }) });
   fireEvent.change(await screen.findByLabelText("Template"), { target: { value: "Here is your template" } });
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    "This is not a template. Paste all of the text you were given (up to 256 KB).",
-  );
+  expect((await screen.findByRole("alert")).textContent).toBe("This isn't a template. Paste all of its text (up to 256 KB).");
 });
 it("proposes a readable name and saves one the server takes", async () => {
   const f = show("/paste", [], true, {
@@ -468,4 +605,40 @@ it("says how to get a block when a note has none to add", async () => {
   expect(await screen.findByText(/No custom blocks yet\. Ask an agent/)).toBeTruthy();
   expect(screen.queryByRole("searchbox")).toBeNull();
   expect(screen.queryByText("No matches")).toBeNull();
+});
+
+it.each([
+  ["a block", "", "/item/block/weekly-numbers"],
+  ["a form", "/pick", "/new/block/weekly-numbers"],
+])("goes back from %s to the search it was found in", async (_what, pick, opened) => {
+  history.replaceState(null, "", `/templates${pick}/browse`);
+  show(`${pick}/browse`);
+  fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "last" } });
+  fireEvent.click(screen.getByRole("button", { name: "Blocks" }));
+  fireEvent.click(screen.getByRole("link", { name: /Weekly numbers/ }));
+  expect(location.pathname).toBe("/templates" + opened);
+  cleanup();
+  show(opened, [week], true, details);
+  fireEvent.click(await screen.findByRole("link", { name: "Back" }));
+  await waitFor(() => expect(location.pathname + location.search).toBe(`/templates${pick}/browse?q=last`));
+  cleanup();
+  show(`${pick}/browse`);
+  expect((await screen.findByRole<HTMLInputElement>("searchbox")).value).toBe("last");
+  expect(screen.getByRole("button", { name: "Blocks" }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText("Plan")).toBeNull();
+});
+it("goes back to Templates from a block that was just pasted", async () => {
+  history.replaceState({ depth: 1, from: "/templates/paste" }, "", "/templates/item/block/weekly-numbers");
+  show("/item/block/weekly-numbers", [week], true, details);
+  fireEvent.click(await screen.findByRole("link", { name: "Back" }));
+  expect(location.pathname).toBe("/templates");
+});
+it("keeps a search in a note's block picker out of the address", async () => {
+  history.replaceState(null, "", "/new");
+  const { services } = makeServices({ "GET /api/v1/catalog": () => ({ body: { recent: [], items: [week] } }) });
+  heardFeatures(services.client, ["templates"]);
+  renderWith(<BlockButton insert={() => {}} />, services);
+  fireEvent.click(await screen.findByText("Add a block"));
+  fireEvent.change(await screen.findByRole("searchbox"), { target: { value: "last" } });
+  expect(location.search).toBe("");
 });

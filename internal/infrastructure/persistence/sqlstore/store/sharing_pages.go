@@ -46,15 +46,6 @@ func (r *repo) TellByHandle(ctx context.Context, copyID string, person kernel.Ow
 	return wrap(r.q.TellByHandle(ctx, db.TellByHandleParams{ToldAt: ms(at), CopyID: copyID, PersonID: string(person)}), "record who was told about a page")
 }
 
-func (r *repo) CountToldSince(ctx context.Context, from kernel.OwnerID, since time.Time) (int, error) {
-	people, err := r.q.CountToldSince(ctx, db.CountToldSinceParams{FromID: string(from), Since: ms(since)})
-	if err != nil {
-		return 0, wrap(err, "count who was told about pages")
-	}
-	invites, err := r.q.CountPageInvitesSince(ctx, db.CountPageInvitesSinceParams{SenderID: string(from), Since: ms(since)})
-	return int(people + invites), wrap(err, "count invites to pages")
-}
-
 func (r *repo) pagesFrom(ctx context.Context, person, sender kernel.OwnerID) ([]sharing.Received, error) {
 	rows, err := r.q.ListPagesFrom(ctx, db.ListPagesFromParams{PersonID: string(person), FromID: string(sender)})
 	out := make([]sharing.Received, 0, len(rows))

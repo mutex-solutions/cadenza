@@ -142,7 +142,10 @@ test("a filled note block is a live, closed frame rather than an image", async (
   await page.getByText("Week card", { exact: true }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("In a note");
   await page.getByText("Insert block").click();
-  await expect(page.frameLocator(".cm-content iframe").locator("b")).toHaveText("In a note");
+  const words = page.frameLocator(".cm-content iframe").locator("b");
+  await expect(words).toHaveText("In a note");
+  // It starts where the note's own text does.
+  expect(await words.evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
 });
 
 const sheet = (n: number) => `<div style="height:${n}px">tall</div>`;
@@ -172,11 +175,25 @@ test("a sample is as high as what it shows, one under the other beside the sideb
   });
   const frames = page.locator(".tpl iframe");
   await expect(frames).toHaveCount(2);
-  await expect.poll(async () => (await frames.first().boundingBox())?.height).toBe(316);
+  await expect.poll(async () => (await frames.first().boundingBox())?.height).toBe(300);
   await expect.poll(async () => (await frames.last().boundingBox())?.height).toBe(448);
   const [first, last] = [await frames.first().boundingBox(), await frames.last().boundingBox()];
   expect(last?.x).toBe(first?.x);
   expect(await frames.first().getAttribute("sandbox")).not.toContain("allow-same-origin");
+});
+
+test("what opens on a template's page has the app's chevron, not the browser's triangle", async ({ page }) => {
+  await open(page, "/templates/item/block/week-card", {});
+  const parts = page.locator(".tpl summary");
+  await expect(parts).toHaveText(["For agents", "Ask an agent to change it"]);
+  for (const part of await parts.all()) {
+    // Only a list item has the browser's marker.
+    await expect(part).toHaveCSS("display", "flex");
+    const chevron = part.locator("svg");
+    await expect(chevron).toHaveCSS("transform", "none");
+    await part.click();
+    await expect(chevron).toHaveCSS("transform", "matrix(0, 1, -1, 0, 0, 0)");
+  }
 });
 
 test("a small sample keeps clear of the card's edges", async ({ page }) => {

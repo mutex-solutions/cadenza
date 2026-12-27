@@ -1,5 +1,5 @@
 import { endpoints, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
-import { ApiError, unanswered, unreachable } from "./apiError.ts";
+import { ApiError, notSent, unanswered, unreachable } from "./apiError.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
 export { ApiError };
@@ -69,6 +69,11 @@ export interface ClientOptions {
   showsAuthors?: "always" | "asked";
   /** Other origins may not accept the header until their server supports drawings. */
   showsDrawings?: boolean;
+  /**
+   * Whether the device is sure that it has no way to the server. A change that fails while it is, from before it was
+   * asked for until after it failed, never left. In doubt it says no: then the change may have gone through.
+   */
+  noWay?: () => boolean;
 }
 
 /** Browsers refuse a keepalive request over 64 KB; a UTF-16 unit is at most 3 bytes. */
@@ -100,10 +105,23 @@ function limitFor(name: EndpointName): number {
   return endpoints[name].method === "GET" ? READ_LIMIT_MS : CHANGE_LIMIT_MS;
 }
 
-/** What to say when a call was sent and no answer came: a change may have been made, a read or a sign-in is just tried again. */
+/** The calls that send something and change nothing anybody sees: a file that went up belongs to nothing yet. */
+const ONLY_LOOKS: ReadonlySet<EndpointName> = new Set<EndpointName>(["catalog-check", "page-preview", "upload"]);
+const onlyReads = (name: EndpointName) => endpoints[name].method === "GET" || ONLY_LOOKS.has(name);
+/** Whether a call that got lost may have changed something: a read or a sign-in is just tried again. */
+const changes = (name: EndpointName) => !onlyReads(name) && endpoints[name].auth !== "none";
+
+/** What to say when a call was sent and no answer came. */
 function noAnswer(name: EndpointName): ApiError {
-  const { method, auth } = endpoints[name];
-  return method === "GET" || auth === "none" ? unreachable() : unanswered();
+  return changes(name) ? unanswered() : unreachable();
+}
+
+/** The calls that carry what you wrote, from a form that keeps it. */
+const WITH_WORDS: ReadonlySet<EndpointName> = new Set<EndpointName>(["answer", "send-answers", "add-reply"]);
+
+/** What to say of a call that never left the device. */
+export function neverLeft(name: EndpointName): ApiError {
+  return changes(name) ? notSent(WITH_WORDS.has(name)) : unreachable();
 }
 
 const isAbort = (err: unknown) => err instanceof DOMException && err.name === "AbortError";
@@ -183,7 +201,7 @@ export async function errorFromResponse(res: globalThis.Response): Promise<ApiEr
     const v = /^\d/.test(version) ? ` (v${version})` : "";
     return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
   }
-  return new ApiError(res.status === 401 ? "unauthorized" : "http", `The server answered ${res.status}`, res.status);
+  return new ApiError(res.status === 401 ? "unauthorized" : "http", `Server error (${res.status})`, res.status);
 }
 
 /** What a proxy says while the server behind it is away; Traefik answers 404, Cloudflare 520 to 530. */
@@ -192,9 +210,7 @@ const isAway = (status: number) => status === 404 || (status >= 502 && status <=
 /** Something in between answered, not Cadenza: like no answer at all, so the apps show what they kept and try again. */
 const answeredByAnother = (name: EndpointName) =>
   // The proxy may have passed a change on before it gave up.
-  endpoints[name].method === "GET"
-    ? new ApiError("offline", "The Cadenza server isn't answering right now", 0, "try again in a moment")
-    : noAnswer(name);
+  onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't responding right now", 0, "try again in a moment") : noAnswer(name);
 
 /** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */
 function retryAfterHeader(h: string | null): number | undefined {
@@ -253,7 +269,7 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     if (owner_id === was.owner && opts.csrf?.() === session) return;
     // This page is still the other person's.
     known = was;
-    throw new Error("Somebody else signed in, so nothing more is sent.");
+    throw new Error("Someone else signed in, so nothing else will be sent.");
   };
   const valueFor = async (name: EndpointName): Promise<string | undefined> => {
     if (opts.token || endpoints[name].method === "GET") return undefined;
@@ -391,6 +407,7 @@ export function createClient(opts: ClientOptions = {}): Client {
   /** Sends one request and reads its answer. */
   async function exchange<N extends EndpointName>(name: N, o: SentParts, headers: Record<string, string>): Promise<Output<N>> {
     const body = o.body;
+    const cut = !!opts.noWay?.();
     let res: globalThis.Response;
     try {
       res = await o.fetch(url(name, o.params, o.query), {
@@ -402,7 +419,8 @@ export function createClient(opts: ClientOptions = {}): Client {
         credentials: credentialsFor(baseUrl, opts.token),
       });
     } catch (err) {
-      throw isAbort(err) ? err : noAnswer(name);
+      if (isAbort(err)) throw err;
+      throw cut && opts.noWay?.() ? neverLeft(name) : noAnswer(name);
     }
     if (startsOrEndsSession(name)) csrf.changed(res.ok);
     if (!res.ok) {

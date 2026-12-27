@@ -39,6 +39,10 @@ func (r *repo) CreateQuestion(ctx context.Context, q *library.Question) error {
 	return wrap(sqlstore.AddSearchParts(ctx, r.write, r.dialect, q.Owner, q.ThreadID, sqlstore.QuestionParts(q)), "index the question")
 }
 
+func (r *repo) QuestionSessions(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]string, error) {
+	return sqlstore.QuestionSessions(ctx, r.read, r.dialect, owner, ids)
+}
+
 func (r *repo) GetQuestion(ctx context.Context, owner kernel.OwnerID, id string) (*library.Question, error) {
 	q, err := r.q.GetQuestion(ctx, db.GetQuestionParams{OwnerID: string(owner), ID: id})
 	if err := notFound(err, "question"); err != nil {

@@ -64,7 +64,7 @@ export function NotePlace(props: { place: string; name: string | undefined; empt
           <SheetItem
             kind="radio"
             label={PHONE_ONLY}
-            hint="No source and no agent gets it until you move it."
+            hint="It stays off every server, and no agent sees it, until you move it."
             checked={props.place === PHONE}
             onPress={() => choose(PHONE)}
             testID="note-place-phone"

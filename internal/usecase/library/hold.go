@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -27,6 +28,7 @@ import (
 type holding struct {
 	id                 string
 	sessions, attached []string
+	maker              *Thread // only the immutable machine and session, if already read
 }
 
 // held is an artifact locked for a change by its owner.
@@ -37,9 +39,10 @@ type held struct {
 	machines map[string]string
 	live     map[string]bool
 	// by is who makes the change, and ownerRead when the owner had looked.
-	by          Reach
-	ownerRead   time.Time
-	authorAgent string
+	by            Reach
+	ownerRead     time.Time
+	authorAgent   string
+	replyVersions map[string]int // post id to version for a batch of answers
 }
 
 // makerLive is whether the machine of the agent that made the artifact is
@@ -60,9 +63,13 @@ func (w held) machineOf(sessionID string) (string, bool) {
 func hold(ctx context.Context, r Repo, owner kernel.OwnerID, in holding) (held, error) {
 	id := in.id
 	// Artifacts and sessions never change machines, so this needs no lock.
-	t, err := r.GetThread(ctx, owner, id)
-	if err != nil {
-		return held{}, err
+	var err error
+	t := in.maker
+	if t == nil {
+		t, err = r.GetThread(ctx, owner, id)
+		if err != nil {
+			return held{}, err
+		}
 	}
 	w := held{machines: map[string]string{}}
 	machines := []string{t.MachineID}
@@ -97,6 +104,54 @@ func hold(ctx context.Context, r Repo, owner kernel.OwnerID, in holding) (held, 
 		}
 	}
 	return w, nil
+}
+
+// sendSessions are the sessions the items of a send may go to, read before
+// the locks: for each the one the owner names, else the one that asked or
+// made the version. An item that names nothing known is refused later, by
+// its name.
+func sendSessions(ctx context.Context, r Repo, owner kernel.OwnerID, in SendAnswersInput) ([]string, error) {
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	for _, c := range in.Comments {
+		p, err := r.GetPost(ctx, owner, c.PostID)
+		if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+			return nil, err
+		}
+		if err == nil {
+			add(cmp.Or(c.SessionID, p.SessionID))
+		}
+	}
+	questions := make([]string, 0, len(in.Answers)+1)
+	for _, a := range in.Answers {
+		questions = append(questions, a.QuestionID)
+	}
+	if v := in.Review; v != nil {
+		questions = append(questions, v.QuestionID)
+	}
+	sessions, err := r.QuestionSessions(ctx, owner, questions)
+	if err != nil {
+		return nil, err
+	}
+	// Keep input order, including an explicit target only for a known question.
+	target := func(id, to string) {
+		if session, ok := sessions[id]; ok {
+			add(cmp.Or(to, session))
+		}
+	}
+	for _, a := range in.Answers {
+		target(a.QuestionID, a.SessionID)
+	}
+	if v := in.Review; v != nil {
+		target(v.QuestionID, v.SessionID)
+	}
+	return ids, nil
 }
 
 // sessionMachine is the machine an agent session is on, "" when it is gone.

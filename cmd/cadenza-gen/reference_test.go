@@ -98,6 +98,16 @@ func TestReferenceDescribesCLIOutput(t *testing.T) {
 	}
 }
 
+func TestBucketSettingWarnsAgainstSharing(t *testing.T) {
+	for line := range strings.SplitSeq(ConfigurationReference(), "\n") {
+		if strings.HasPrefix(line, "| `CADENZA_S3_BUCKET` |") &&
+			strings.Contains(line, "separate bucket") && strings.Contains(line, "delete") {
+			return
+		}
+	}
+	t.Error("CADENZA_S3_BUCKET must warn that sharing a bucket can delete another server's files")
+}
+
 func TestConfigurationHeadingsAreUnique(t *testing.T) {
 	seen := map[string]bool{}
 	for line := range strings.SplitSeq(ConfigurationReference(), "\n") {

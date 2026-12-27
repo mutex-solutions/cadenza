@@ -159,7 +159,7 @@ forRow("2.18", "Mai puts a version back on her screen, and it carries her name o
   const { codex, thread, mais, longs } = await plan(town, browser);
   await codex.post("Checkout plan", "The second dates.", "--artifact", thread);
   await mais.page.getByRole("tab", { name: /Version 1/ }).click();
-  await mais.page.getByRole("button", { name: "Put this version back" }).click();
+  await mais.page.getByRole("button", { name: "Restore this version" }).click();
   await expect(longs.artifact.getByText("The first dates.")).toBeVisible();
   await expect(longs.artifact.getByText(/Mai/).first()).toBeVisible();
 });

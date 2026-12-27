@@ -205,7 +205,7 @@ describe("an answer half written", () => {
     const form = within(await card());
     type(form.getByRole("textbox"), "  **Monday**  ");
     fireEvent.click(form.getByRole("button", { name: /^Send/ }));
-    await form.findByText("The server didn't answer, so this may have gone through. Check before you try again.");
+    await form.findByText("The server didn't respond, so this may have gone through. Check before you try again.");
 
     const answered = asks({ choices: undefined, status: "answered" });
     await arrives({ ...answered, replies: [reply({ question: "q_1", text: "**Monday**", delivered: false })] });
@@ -289,7 +289,7 @@ describe("a request for changes", () => {
     const { arrives } = open(answered);
     const card = await screen.findByRole("region", { name: "Your answer Turn it on?" });
     fireEvent.click(within(card).getByRole("button", { name: "Answer again" }));
-    fireEvent.click(within(card).getByRole("button", { name: "Ask for changes" }));
+    fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
     type(within(screen.getByRole("dialog")).getByRole("textbox"), "Not yet");
     await arrives({ ...answered, posts: [p1, p2] });
     const kept = await screen.findByRole("region", { name: "Not sent Turn it on?" });
@@ -451,7 +451,7 @@ describe("words whose send was cut off as the page closed", () => {
     cutOff("q_1", { note: "Monday" });
     open(threadView("t1", { questions: [question("q_1", { choices: undefined })] }));
     const form = within(await screen.findByRole("region", { name: /^Claude Code asks/ }));
-    expect(form.getByRole("status").textContent).toBe("Not sent yet. Your words are still here to send.");
+    expect(form.getByRole("status").textContent).toBe("Not sent yet. Your text is still here to send.");
     type(form.getByRole("textbox"), "Tuesday");
     expect(form.queryByRole("status")).toBeNull();
   });

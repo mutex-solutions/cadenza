@@ -1,6 +1,8 @@
 // The definition describes inputs. The sample is never a starting value.
 import type { Client } from "@cadenza/app-transport";
 import type { CatalogItem } from "@cadenza/app-transport/api";
+import { cellsData, cellsOf, cellsProblem, noCells, type Cells } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 export interface Field {
   name: string;
   label?: string;
@@ -21,6 +23,8 @@ export interface Definition {
   sample?: unknown;
   example?: unknown;
 }
+/** The kinds of field that hold a file. */
+const FILES = ["picture", "video", "webpage", "file"];
 export type Values = Record<string, unknown>;
 const field = (name: string, type = "text"): Field => ({ name, type });
 const picture = field("file", "picture");
@@ -42,19 +46,21 @@ const lists: Record<string, Field[]> = {
   links: [field("title"), field("url", "link")],
   metrics: [
     field("label"),
-    field("value", "number"),
-    field("before", "number"),
+    field("value", "figure"),
+    field("before", "figure"),
+    { ...field("delta", "figure"), label: "Change" },
     field("unit"),
     { name: "good", type: "choice", choices: ["up", "down"] },
   ],
   choices: [field("title"), field("text", "long"), field("pros", "lines"), field("cons", "lines")],
 };
-function builtin(block: string): Partial<Field> | undefined {
+/** What a built-in block takes: also the part of a page that holds one. */
+export function builtin(block: string): Partial<Field> | undefined {
   if (Object.hasOwn(records, block)) return { type: "record", fields: records[block] };
   if (Object.hasOwn(lists, block)) return { type: "list", fields: lists[block] };
   if (block === "text") return { type: "long" };
   if (block === "list") return { type: "lines", hint: "One item per line" };
-  if (block === "chart" || block === "table") return { type: "json", hint: block === "table" ? 'JSON: {"columns":[],"rows":[]}' : "JSON" };
+  if (block === "chart" || block === "table") return { type: block };
 }
 export async function fieldsFor(client: Client, item: CatalogItem): Promise<Field[]> {
   const def = item.definition as Definition;
@@ -65,17 +71,46 @@ export async function fieldsFor(client: Client, item: CatalogItem): Promise<Fiel
     (def.slots ?? []).map(async (slot) => {
       const shape = builtin(slot.block);
       if (shape) return { ...slot, ...shape };
-      const next = requests.get(slot.block) ?? client.call("catalog-item", { params: { kind: "block", name: slot.block } });
+      // A template can keep an earlier version of its block than the one in use.
+      const version = item.blocks?.find((b) => b.name === slot.block)?.version;
+      const next =
+        requests.get(slot.block) ??
+        client.call("catalog-item", { params: { kind: "block", name: slot.block }, query: version ? { version } : undefined });
       requests.set(slot.block, next);
       const block = await next;
-      return { ...slot, type: "record", fields: (block.definition as Definition).fields };
+      const kept = version && block.versions.find((v) => v.version === version)?.definition;
+      return { ...slot, type: "record", fields: ((kept || block.definition) as Definition).fields };
     }),
   );
 }
+/** Of answers kept from another day, those the fields still take: a template's field can have changed its kind since. */
+export function fitting(fields: Field[], values: Values): Values {
+  const fits = (f: Field, v: unknown) => {
+    if (f.type === "list") return Array.isArray(v);
+    return (typeof v === "object" && v !== null && !Array.isArray(v)) === [...GRIDS, ...FILES, "record"].includes(f.type);
+  };
+  return Object.fromEntries(
+    fields.flatMap((f): [string, unknown][] => {
+      const v = values[f.name];
+      if (v === undefined || v === null || !fits(f, v)) return [];
+      if (f.type === "record") return [[f.name, fitting(f.fields ?? [], v as Values)]];
+      if (f.type === "list") return [[f.name, (v as Values[]).map((row) => fitting(f.fields ?? [], row))]];
+      return [[f.name, v]];
+    }),
+  );
+}
+const GRIDS = ["table", "chart"];
+/** Nothing was filled in. */
+const empty = (f: Field, v: unknown) =>
+  v === undefined || v === "" || (Array.isArray(v) && !v.length) || (GRIDS.includes(f.type) && noCells(v as Cells));
+/** Something was filled in, but not what the field takes. */
+export const wrong = (f: Field, values: Values): boolean =>
+  !empty(f, values[f.name]) && [...GRIDS, "json"].includes(f.type) && !complete([f], values);
 export function complete(fields: Field[], values: Values): boolean {
   return fields.every((f) => {
     const v = values[f.name];
-    if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) return !f.required;
+    if (empty(f, v)) return !f.required;
+    if (GRIDS.includes(f.type)) return !cellsProblem(v as Cells, f.max);
     if (f.type === "record") return complete(f.fields ?? [], v as Values);
     if (f.type === "list") return (v as Values[]).every((row) => complete(f.fields ?? [], row));
     if (f.type === "json") {
@@ -88,14 +123,55 @@ export function complete(fields: Field[], values: Values): boolean {
     return true;
   });
 }
+/** A chart that is on a page and was not made of cells is changed as the text it is. */
+export const asText = (f: Field, data: unknown): Field =>
+  f.type === "chart" && !cellsOf("chart", data) ? { ...f, type: "json", hint: S.templates.agentChart } : f;
+/** The answers a form starts with for data that is already on a page: the way back from dataFor. */
+export function valuesFor(fields: Field[], data: Values): Values {
+  const values: Values = {};
+  for (const f of fields) {
+    const v = data[f.name];
+    if (v === undefined || v === null) continue;
+    switch (f.type) {
+      case "table":
+      case "chart":
+        values[f.name] = cellsOf(f.type, v);
+        break;
+      case "json":
+        values[f.name] = JSON.stringify(v);
+        break;
+      case "lines":
+        // One line each, as they are typed: a line break inside an item would make two of it.
+        values[f.name] = (v as unknown[]).map((line) => String(line).replace(/\s*\n\s*/g, " ")).join("\n");
+        break;
+      case "record":
+        values[f.name] = valuesFor(f.fields ?? [], v as Values);
+        break;
+      case "list":
+        values[f.name] = (v as Values[]).map((row) => valuesFor(f.fields ?? [], row));
+        break;
+      default:
+        values[f.name] = v;
+    }
+  }
+  return values;
+}
 export function dataFor(fields: Field[], values: Values): Values {
   const data: Values = {};
   for (const f of fields) {
     const v = values[f.name];
-    if (v === undefined || v === "" || (Array.isArray(v) && !v.length)) continue;
+    if (empty(f, v)) continue;
     switch (f.type) {
+      case "table":
+      case "chart":
+        data[f.name] = cellsData(v as Cells);
+        break;
       case "json":
         data[f.name] = JSON.parse(String(v));
+        break;
+      case "figure":
+        // "120" is a number and "₫412M" is words; both are drawn as they stand.
+        data[f.name] = String(Number(v)) === v ? Number(v) : v;
         break;
       case "lines":
         data[f.name] = String(v).split("\n").filter(Boolean);

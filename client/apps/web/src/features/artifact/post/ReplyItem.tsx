@@ -22,7 +22,7 @@ const KIND: Record<string, string> = {
 };
 
 function verdictText(v?: string): string {
-  return v === "approve" ? "Approved" : v === "request_changes" ? "Requested changes" : "Verdict";
+  return v === "approve" ? "Approved" : v === "request_changes" ? "Changes requested" : "Verdict";
 }
 
 /** A reply, by name when somebody else sent it, the agent's answer to it, and whether the agent has picked it up. */

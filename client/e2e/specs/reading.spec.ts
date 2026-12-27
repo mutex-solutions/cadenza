@@ -1,4 +1,16 @@
-import { expect, guideCase } from "../src/fixtures.ts";
+import { expect, guideCase, test } from "../src/fixtures.ts";
+
+test("menu item strings are literal prefixes, but patterns can match a hint", async ({ app, page }) => {
+  await page.setContent(`<div role="menu">
+    <button role="menuitem">Export .zip file</button>
+    <button role="menuitem">Export gzip file</button>
+    <button role="menuitem">Help: export .zip file</button>
+  </div>`);
+  await app.menuItem("Export .zip");
+  await expect(app.menu.getByText("Export .zip file", { exact: true })).toBeFocused();
+  await app.menuItem(/export \.zip/);
+  await expect(app.menu.getByText(/^Help:/)).toBeFocused();
+});
 
 // Test guide group "Reading on the web".
 

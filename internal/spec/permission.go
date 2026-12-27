@@ -123,6 +123,8 @@ type ArtifactAccess struct {
 	Readers int `json:"readers"`
 	// AllAgents includes agents that have not started a session yet.
 	AllAgents bool `json:"all_agents,omitempty"`
+	// Unpublished: no agent reads it or sees its title now. The rest is what counts once it is published again.
+	Unpublished bool `json:"unpublished,omitempty"`
 	// Maker is the agent session that made an agent's artifact: it can edit
 	// without asking. No other session takes its place. Absent on your own
 	// work.

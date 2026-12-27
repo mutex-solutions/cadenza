@@ -201,7 +201,7 @@ func testDraftOldAppMoved(t *testing.T, s Store) {
 	canvas := w.canvas()
 	w.save("a", "", canvas, "from a")
 	apart := w.save("b", "", canvas, "from b")
-	w.refused("b", apart.ID, "saved as a new canvas", "from b")
+	w.refused("b", apart.ID, "saved as a new note", "from b")
 	w.save("b", apart.ID, canvas, "from b")
 	out, err := w.publish("b", apart.ID)
 	must(t, err)
@@ -214,7 +214,7 @@ func testDraftOldAppMoved(t *testing.T, s Store) {
 	w.restart()
 	w.refused("b", apart.ID, "the server restarted", "from b again")
 	w.save("b", apart.ID, canvas, "from b again")
-	w.refused("b", apart.ID, "saved as a new canvas", "from b again")
+	w.refused("b", apart.ID, "saved as a new note", "from b again")
 
 	// The canvas goes between the app's save and its forced save.
 	gone := w.canvas()
@@ -222,7 +222,7 @@ func testDraftOldAppMoved(t *testing.T, s Store) {
 	must(t, w.lib.Delete(ctx, owner, gone))
 	moved := w.save("a", id, gone, "for the canvas")
 	must(t, w.lib.Restore(ctx, owner, gone))
-	w.refused("a", moved.ID, "saved as a new canvas", "for the canvas")
+	w.refused("a", moved.ID, "saved as a new note", "for the canvas")
 
 	// Another app published the draft; the canvas is still there.
 	here := w.canvas()

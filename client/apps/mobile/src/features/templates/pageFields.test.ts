@@ -35,3 +35,33 @@ it("presents structured slots as rows and fetches a repeated custom block once",
     s4: { date: "2026-01-03" },
   });
 });
+
+it("draws a chart from cells and says what is wrong with them", () => {
+  const field = [{ name: "sales", label: "Sales", type: "chart" }];
+  const cells = (sum: string) => ({
+    sales: {
+      mark: "bar",
+      grid: [
+        ["Month", "Sum"],
+        ["May", sum],
+      ],
+    },
+  });
+  expect(pageData(field, cells("9"))).toMatchObject({ sales: { data: { values: [{ label: "May", value: 9 }] } } });
+  expect(() => pageData(field, cells("many"))).toThrow("Sales: “many” in Sum is not a number.");
+  expect(pageData(field, { sales: { mark: "bar", grid: [["", ""]] } })).toEqual({});
+});
+it("asks for the fields of the block version the template keeps", async () => {
+  const call = vi.fn(async (_name: string, { params }: { params: { name: string }; query?: { version: number } }) =>
+    params.name === "card"
+      ? {
+          definition: { fields: [{ name: "who", type: "text" }] },
+          versions: [{ version: 1, definition: { fields: [{ name: "day", type: "text" }] } }],
+        }
+      : { definition: { slots: [{ name: "one", block: "card" }] }, blocks: [{ name: "card", version: 1, in_use: 2 }] },
+  );
+  const entry = { name: "report", kind: "template", source: "agent", version: 1, group: "yours", use_for: "Today" };
+  const form = await pageFields({ call } as unknown as Client, entry);
+  expect(call.mock.calls[1]?.[1].query).toEqual({ version: 1 });
+  expect(form[0]?.fields?.map((f) => f.name)).toEqual(["day"]);
+});

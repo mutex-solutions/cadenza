@@ -51,7 +51,7 @@ export async function readNote(
       if (draft.live) return { ...now, theirs: text };
       return { ...now, old: { id: d.id, revision: d.revision, updatedAt: d.updated_at, text } };
     }
-    if (tries >= TRIES) throw new Error("This canvas is being changed right now. Try again in a moment.");
+    if (tries >= TRIES) throw new Error("This note is being changed right now. Try again in a moment.");
   }
 }
 
@@ -83,7 +83,7 @@ export function stripOf(view: ThreadView, version: number, before: number, base:
     // Keeping the owner's draft can add a version before the agent writes. It changed no lines from our base.
     const kept = view.posts.find((p) => p.seq === version - 1);
     if (member || version !== before + 2 || !kept || kept.summary !== base.body || kept.title !== base.title) {
-      return mergeStrip(undefined, version, "Somebody");
+      return mergeStrip(undefined, version, "Someone");
     }
   }
   const post = view.posts.find((p) => p.seq === version);

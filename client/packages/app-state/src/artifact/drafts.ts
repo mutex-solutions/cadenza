@@ -31,7 +31,7 @@ export const DRAFT_REQUEST_WAIT_MS = 30_000;
 
 /** The words when that is over: it may have arrived all the same. */
 const NO_ANSWER =
-  "The server didn't answer, so your text may be published or not. Look at the canvas, or press Publish again. Your text is kept.";
+  "The server didn't respond, so your text may or may not be published. Check the note, or press Publish again. Your text is still here.";
 
 /** How many texts whose save got no answer are remembered. */
 const REMEMBERED = 20;

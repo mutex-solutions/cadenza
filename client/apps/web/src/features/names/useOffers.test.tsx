@@ -39,7 +39,7 @@ async function show(
   await rest();
   return { ...s, field, type, rest, close, finds: () => s.f.calls.filter((c) => c.url.includes("/people/find")).map((c) => c.url) };
 }
-const NOTE = "For anybody else, type the whole @name or an email.";
+const NOTE = "For anyone else, type their full @name or email.";
 const COPY = /^They get a read-only copy\./;
 const names = () => {
   const list = screen.queryByRole("listbox", { name: "People" });

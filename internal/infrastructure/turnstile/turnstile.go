@@ -143,12 +143,12 @@ func TestSecret(secret string) bool {
 }
 
 func errNotChecked() error {
-	return kernel.Forbidden("this form needs the check that you're a person").
+	return kernel.Forbidden("this form has to verify you're human").
 		WithFix("reload the page and let the check finish, then send it again")
 }
 
 func errUnavailable(cause error) error {
-	e := kernel.Unavailable("the check that you're a person can't be reached right now")
+	e := kernel.Unavailable("can't verify you're human right now")
 	e.Err = cause
 	return e.WithFix("try again in a minute")
 }

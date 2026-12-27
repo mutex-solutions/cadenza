@@ -81,8 +81,8 @@ export class DraftConflict extends Error {
 export class DraftMoved extends Error {
   constructor(canvas: string | undefined, readers: number | undefined) {
     const now = canvas
-      ? "Your text is saved as a new draft of this canvas. Look at the latest version, then press Publish again to add yours."
-      : "Your text is saved as a new canvas, not published yet. Press Publish again to publish it.";
+      ? "Your text is saved as a new draft of this note. Check the latest version, then press Publish again to add yours."
+      : "Your text is saved as a new note, not published yet. Press Publish again to publish it.";
     const who = readers === undefined ? "" : ` ${readersLine(readers)}`;
     super(`What you were editing was published, discarded or deleted somewhere else. ${now}${who}`);
     this.name = "DraftMoved";

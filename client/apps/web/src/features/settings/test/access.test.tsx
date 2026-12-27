@@ -26,14 +26,14 @@ describe("Settings → Access", () => {
     const same = (await screen.findByRole("radio", { name: /2\. Same computer/ })) as HTMLInputElement;
     await waitFor(() => expect(same.checked).toBe(true));
     fireEvent.click(screen.getByRole("radio", { name: /1\. Own work/ }));
-    expect(await screen.findByText("1 artifact is still readable through permissions you gave.")).toBeTruthy();
+    expect(await screen.findByText("1 artifact is still readable because you gave access.")).toBeTruthy();
     expect(screen.getByText("Agents read without asking: Own work")).toBeTruthy();
     expect(f.of("POST", "/api/v1/access/level")[0]!.body).toEqual({ level: 1 });
 
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/access/level")[1]?.body).toEqual({ level: 2 }));
     await waitFor(() => expect(same.checked).toBe(true));
-    expect(screen.queryByText(/still readable through/)).toBeNull();
+    expect(screen.queryByText(/still readable because/)).toBeNull();
   });
 
   it("saves the last of several quick picks, and Undo goes back to the first", async () => {
@@ -98,7 +98,7 @@ describe("Settings → Access", () => {
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     const own = (await screen.findByRole("radio", { name: /Only their own work/ })) as HTMLInputElement;
     expect(own.checked).toBe(true);
-    expect(screen.getByRole("heading", { name: "Agents may edit" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Agents can edit" })).toBeTruthy();
     fireEvent.click(screen.getByRole("radio", { name: /Each other's work too/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/access/agents-edit")[0]?.body).toEqual({ agents_edit: "each_other" }));
     expect(await screen.findByText("Agents edit each other's work too")).toBeTruthy();
@@ -138,7 +138,7 @@ describe("Settings → Access", () => {
     const { services } = makeServices(settingsRoutes({ "GET /api/v1/access": () => ({ body: { level: 2 } }) }));
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     await screen.findByRole("radio", { name: /2\. Same computer/ });
-    expect(screen.queryByText("Agents may edit")).toBeNull();
+    expect(screen.queryByText("Agents can edit")).toBeNull();
     expect(screen.queryByRole("radio", { name: /Each other's work too/ })).toBeNull();
   });
 
@@ -158,15 +158,15 @@ describe("Settings → Access", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
-    const dialog = screen.getByRole("dialog", { name: "All permissions" });
+    fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
+    const dialog = screen.getByRole("dialog", { name: "Access you gave" });
     await within(dialog).findByText("Agents on vm-01");
     expect(within(dialog).getByText("Codex · 1 on vm-01")).toBeTruthy();
     expect(within(dialog).getByText("Allowed once")).toBeTruthy();
     expect(within(dialog).getAllByRole("link", { name: "Checkout plan" })[0]!.getAttribute("href")).toBe("/a/a1");
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove Agents on vm-01 from Checkout plan" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/grants/g1")).toHaveLength(1));
-    expect(await screen.findByText("Removed the permission for “Checkout plan”")).toBeTruthy();
+    expect(await screen.findByText("Removed access to “Checkout plan”")).toBeTruthy();
     await waitFor(() => expect(within(dialog).queryByText("Agents on vm-01")).toBeNull());
     // Outside the open dialog the page is inert: the message sits inside it.
     expect(dialog.contains(screen.getByRole("button", { name: "Undo" }))).toBe(true);
@@ -179,8 +179,8 @@ describe("Settings → Access", () => {
   it("says when nothing is readable beyond the level", async () => {
     const { services } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
-    expect(screen.getByText("Nothing beyond the level.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
+    expect(screen.getByText("Nothing beyond your access level.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -259,7 +259,7 @@ describe("Settings → Requests", () => {
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     expect(await screen.findByText(/wants to edit/)).toBeTruthy();
-    expect(await screen.findByText("This has a public page that updates by itself.")).toBeTruthy();
+    expect(await screen.findByText("This has a public page that updates automatically.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Allow editing" }));
     expect(await screen.findByText("That session can edit it")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "View only" }));
@@ -288,7 +288,7 @@ describe("Settings → Requests", () => {
     await waitFor(() => expect(allow.disabled).toBe(false));
   });
 
-  it("says after Remove in All permissions when that agent can still read it", async () => {
+  it("says after Remove in Access you gave when that agent can still read it", async () => {
     let grants = [grant("g1", "a1", "session", "s_1", "request")];
     const { services } = makeServices(
       settingsRoutes({
@@ -300,10 +300,8 @@ describe("Settings → Requests", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Review all permissions" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
     fireEvent.click(await screen.findByRole("button", { name: /^Remove / }));
-    expect(
-      await screen.findByText(/^Removed the permission for “.+”\. Claude Code can still read this: all your agents can\.$/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/^Removed access to “.+”\. Claude Code can still read this: all your agents can\.$/)).toBeTruthy();
   });
 });

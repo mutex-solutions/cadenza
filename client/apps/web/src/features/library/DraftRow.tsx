@@ -7,7 +7,7 @@ import { DraftMenu } from "./lazy.tsx";
 import { openRowMenu } from "./rowEl.ts";
 
 export function DraftRow({ draft, compact, now }: { draft: DraftSummary; compact: boolean; now: number }) {
-  const title = draft.title.trim() || S.library.untitledCanvas;
+  const title = draft.title.trim() || draft.first_line || S.library.untitledCanvas;
   return (
     <li className="lrow" onContextMenu={openRowMenu}>
       <Link to={draftPath(draft.id)} className="row" tabIndex={-1} aria-label={`${title}, ${S.library.onlyYou}`}>

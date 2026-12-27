@@ -15,7 +15,7 @@ func TestMovedAuthorsForApps(t *testing.T) {
 	v := library.ThreadView{Posts: []library.PostView{{AuthorID: library.AnonymousAuthor}}, Replies: []library.ReplyView{{AuthorID: library.AnonymousAuthor}, {}}}
 	people, err := f.Sharing.Authors(ctx, x, v)
 	must(t, err)
-	if len(people) != 1 || people[library.AnonymousAuthor] != (sharing.Person{Name: "Somebody"}) {
+	if len(people) != 1 || people[library.AnonymousAuthor] != (sharing.Person{Name: "Someone"}) {
 		t.Errorf("moved authors: %+v", people)
 	}
 }

@@ -15,7 +15,7 @@ describe("bandLine", () => {
   it("says when a source is signed out or can't be reached", () => {
     expect(bandLine({ host: "h", status: "signed-out", needs: 3, total: 3 }, now)).toBe("h · Signed out");
     expect(bandLine({ host: "h", status: "offline", needs: 0, total: 3, lastOk: now - 2 * 3600_000 }, now)).toBe(
-      "h · can't reach it · showing 2 h old",
+      "h · can't reach it · last updated 2 h ago",
     );
     expect(bandLine({ host: "h", status: "offline", needs: 0, total: 3 }, now)).toBe("h · can't reach it");
   });

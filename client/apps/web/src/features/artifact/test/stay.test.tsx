@@ -88,7 +88,7 @@ it("says so when a version arrives while you read an older one you went to", asy
 
 it("on a version you went to for its questions, leads back to the new one, also one that comes later", async () => {
   const { arrives } = open({ ...asks(), posts: [p1, p2] });
-  await screen.findByText(/waits on version 1/);
+  await screen.findByText(/is waiting on version 1/);
   fireEvent.click(screen.getByRole("button", { name: "Show" }));
   await screen.findByText("Retry or quarantine?");
   expect(screen.getByText(/Version 2 is here/)).toBeTruthy();

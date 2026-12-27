@@ -65,7 +65,7 @@ export class NoteWaits extends Error {
   /** text is mine with the note's latest version brought in: the editor shows it while the choice is open. */
   constructor(
     readonly text?: DraftText,
-    message = "An earlier draft of this note waits for your choice.",
+    message = "An earlier draft of this note needs your choice.",
   ) {
     super(message);
     this.name = "NoteWaits";

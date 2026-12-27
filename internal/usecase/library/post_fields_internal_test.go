@@ -10,7 +10,7 @@ import (
 
 type firstPostStore struct{ Store }
 
-func (firstPostStore) GetPostByRetry(context.Context, kernel.OwnerID, string, string) (*Post, error) {
+func (firstPostStore) GetPostByRetry(context.Context, kernel.OwnerID, string, string, ...string) (*Post, error) {
 	return nil, kernel.NotFound("first try")
 }
 

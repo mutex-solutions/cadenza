@@ -5,7 +5,7 @@ import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 
-/** The library with no source yet (after Do it later): what's missing, and one way to add it. */
+/** The library with no source yet (after Not now): what's missing, and one way to add it. */
 export function NoSources() {
   const { colors } = useTheme();
   const { nav } = useShell();

@@ -119,6 +119,7 @@ type RowExtras struct {
 	CanvasVersion *int          `json:"canvas_version,omitempty"`
 	Access        *RowAccess    `json:"access,omitempty"`
 	Public        bool          `json:"public,omitempty"`
+	PublicUntil   int64         `json:"public_until,omitempty"`
 	PublishedBy   *RowPublished `json:"published_by,omitempty"`
 	ThumbURL      string        `json:"thumb_url,omitempty"`
 	WantsRead     string        `json:"wants_read,omitempty"`

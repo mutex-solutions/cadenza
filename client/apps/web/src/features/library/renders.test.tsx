@@ -164,3 +164,16 @@ it("hides the pending requests for Recent in the same commit", async () => {
   expect(await measure(() => made.services.recent.show(true))).toEqual({ commits: 1, calls: [] });
   expect(screen.getByText("ask again")).toBeTruthy();
 });
+
+it("takes the globe off a row when its last open page ends, without a word from the server", async () => {
+  vi.useFakeTimers();
+  const items = [libItem("page", { public: true, public_until: Date.now() + 90_000 }), libItem("open", { public: true })];
+  const made = makeServices({ [libraryCall]: () => libPage(items) });
+  await made.services.library.reload();
+  renderCounts(<Sidebar />, made);
+  await act(async () => {});
+  const globes = () => ["page", "open"].map((id) => !!row(id).querySelector(".pub"));
+  expect(globes()).toEqual([true, true]);
+  await act(() => vi.advanceTimersByTimeAsync(180_000));
+  expect(globes()).toEqual([false, true]);
+});

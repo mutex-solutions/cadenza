@@ -111,8 +111,8 @@ peopleTest("without a connection it says so and goes on", async ({ page, cadenza
   await expect(title(page)).toBeVisible();
   await page.route("**/api/v1/people", (r) => (r.request().method() === "POST" ? r.abort() : r.continue()));
   await go(page).click();
-  await expect(page.getByRole("alert")).toContainText("Couldn't save. You can go on.");
-  await page.getByRole("button", { name: "Go on" }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't save. You can continue.");
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(library(page)).toBeVisible();
 });
 
@@ -342,13 +342,13 @@ peopleTest("an admin takes a @name away, and its owner is told which one is kept
     .getByRole("list", { name: "Users" })
     .getByRole("button", { name: /^bad\.word@/ })
     .click();
-  await page.getByRole("button", { name: "Take @bad.word away" }).click();
-  const ask = app.dialog(/Take @bad\.word away/);
-  await ask.getByRole("button", { name: /^Take/ }).click();
+  await page.getByRole("button", { name: "Remove the name @bad.word" }).click();
+  const ask = app.dialog(/Remove the name @bad\.word/);
+  await ask.getByRole("button", { name: "Remove @name" }).click();
   await expect(ask).toBeHidden();
   await app.become(bad.token);
   await app.settings("people");
-  await expect(page.getByText(/An admin took @bad\.word away\. You are @\S+ now\./)).toBeVisible();
+  await expect(page.getByText(/An admin removed @bad\.word\. You're @\S+ now\./)).toBeVisible();
 });
 
 test("the first owner of a server sees the screen as its owner", async ({ browser }) => {

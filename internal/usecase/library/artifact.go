@@ -41,7 +41,7 @@ func (t *Thread) mustBeOwnerMade(action string) error {
 	if t.OwnerMade() {
 		return nil
 	}
-	return kernel.Forbidden("only your uploads and canvases can be %s; %s is an agent's", action, t.ID)
+	return kernel.Forbidden("only your uploads and notes can be %s; %s is an agent's", action, t.ID)
 }
 
 // PublishVersion reserves the next version of the owner's artifact, under

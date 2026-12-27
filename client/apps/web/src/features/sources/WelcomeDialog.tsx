@@ -86,7 +86,7 @@ export default function WelcomeDialog() {
           Add another source
         </button>
         <button type="button" className="linkbtn" onClick={close}>
-          Do it later
+          Not now
         </button>
       </div>
     </Dialog>

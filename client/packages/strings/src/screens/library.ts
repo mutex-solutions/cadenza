@@ -10,7 +10,7 @@ export const library = {
   signedOutOfAll: "You're signed out of all your sources.",
   signedOutHint: "Sign in to see your library.",
   searchTip: "Every word has to match. Try fewer words, or only the start of one.",
-  stillReading: "Still reading older artifacts. Text in them is found soon.",
+  stillReading: "Search is still catching up on older artifacts.",
   needsYou: "Needs you",
   starred: "Starred",
   filter: "Filter",

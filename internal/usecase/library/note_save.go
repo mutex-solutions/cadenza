@@ -73,7 +73,7 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 	var out NoteSaved
 	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files, added) }
 	write := func(r Repo, rec *recorder, record files.RecordFiles) error {
-		w, err := s.holdSave(ctx, r, x)
+		w, err := s.holdSave(ctx, r, x, t)
 		if err != nil {
 			return err
 		}
@@ -193,10 +193,10 @@ func (s *Service) addSaved(ctx context.Context, r Repo, rec *recorder, w held, p
 
 // noteFiles are the files of a save as it stores them, and which of them, with
 // their previews, the note does not have yet. A file one of its versions has
-// stays what it is there, under the name the save gives it: an invited person
-// adds pictures and nothing else, also not by calling a picture a page later.
-// What is new must be the caller's own upload, so nobody gets at a file of the
-// owner's by naming it.
+// stays what it is there, with the pictures inside it, under the name the save
+// gives it: an invited person adds pictures and nothing else, also not by
+// calling a picture a page later. What is new must be the caller's own upload,
+// so nobody gets at a file of the owner's by naming it.
 func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.FileRef, err error) {
 	var known []media.FileRef // newest version first
 	stored := map[string]bool{}
@@ -207,6 +207,7 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 		}
 	}
 	refs = slices.Clone(in)
+	var fresh []media.FileRef
 	for i, f := range refs {
 		if was, ok := sameFile(known, f); ok {
 			was.Name = f.Name
@@ -214,11 +215,12 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 			continue
 		}
 		if !x.Owned() && media.KindOf(f.Type) != media.KindImage && !sceneFile(f) {
-			return nil, nil, kernel.Invalid("only pictures can be added to somebody else's note, and %q is none", f.Name).
+			return nil, nil, kernel.Invalid("only pictures can be added to someone else's note, and %q is none", f.Name).
 				WithFix("attach it to a comment instead")
 		}
+		fresh = append(fresh, f)
 	}
-	added = slices.DeleteFunc(withPreviews(refs), func(f media.FileRef) bool { return stored[f.SHA256] })
+	added = slices.DeleteFunc(withPreviews(fresh), func(f media.FileRef) bool { return stored[f.SHA256] })
 	return refs, added, nil
 }
 
@@ -249,7 +251,7 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 	var name string
 	switch {
 	case w.by.Agent():
-		name = "somebody else"
+		name = "someone else"
 	case latest.AuthorAgent != "":
 		p, err := r.PersonName(ctx, who)
 		if err != nil {
@@ -302,7 +304,7 @@ func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 		return err
 	}
 	if w.by.Owned() {
-		return kernel.Conflict("you are writing in this canvas in another window").WithReason(kernel.ReasonWriting).
+		return kernel.Conflict("you are writing in this note in another window").WithReason(kernel.ReasonWriting).
 			WithFix("go on there, or try again in a few minutes").WithArtifact(w.t.ID)
 	}
 	refuse := func(e *kernel.Error) error {
@@ -319,5 +321,5 @@ func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	return refuse(kernel.Conflict("%s is writing in this canvas now", name.shown()))
+	return refuse(kernel.Conflict("%s is writing in this note now", name.shown()))
 }

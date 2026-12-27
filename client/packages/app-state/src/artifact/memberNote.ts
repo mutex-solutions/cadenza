@@ -14,7 +14,7 @@ export type NoteOwner = Pick<Author, "handle" | "name">;
 export const MEMBER_SAVE_AFTER_MS = 20_000;
 
 /** A temporary wait, not a failure: the apps send the words themselves. */
-export const noteWaiting = (owner: NoteOwner) => `${nameOf(owner)} is writing now. Your words will go out automatically.`;
+export const noteWaiting = (owner: NoteOwner) => `${nameOf(owner)} is editing now. Your changes will be sent automatically.`;
 
 /** The note doesn't open any more. The text is not made into a note of one's own: it stays on the device. */
 export class NoteClosed extends Error {
@@ -25,7 +25,7 @@ export class NoteClosed extends Error {
     super(
       viewOnly
         ? `You can only view this. ${nameOf(owner)} can let you edit it.`
-        : `${nameOf(owner)} no longer shares this with you. Your words are still here to copy.`,
+        : `${nameOf(owner)} no longer shares this with you. Your text is still here to copy.`,
     );
     this.name = "NoteClosed";
   }

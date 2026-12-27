@@ -23,7 +23,7 @@ export function KeyboardSection() {
         <li className="set-cell">
           <span className="set-tx">
             Vim keys in the editor
-            <small>Normal, insert and visual mode in canvases, as in Vim. :w saves, :q goes back. Needs a keyboard.</small>
+            <small>Normal, insert and visual mode in notes, as in Vim. :w saves, :q goes back. Needs a keyboard.</small>
           </span>
           <Switch on={vim} label="Vim keys in the editor" onToggle={() => notesVimPref.set(!vim)} />
         </li>

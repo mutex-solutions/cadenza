@@ -38,7 +38,7 @@ test("an answer carries the name of who gave it, and one that came second stays 
   await mai.page.getByRole("button", { name: /^Send/ }).first().click();
   await expect(mai.page.getByText("You answered Five")).toBeVisible();
   await expect(long.page.getByText("Mai answered Five")).toBeVisible();
-  await expect(long.page.getByText("Mai just answered. Your words are still here to copy.")).toBeVisible();
+  await expect(long.page.getByText("Mai just answered. Your text is still here to copy.")).toBeVisible();
   await expect(long.page.getByRole("textbox", { name: "What you wrote" })).toHaveValue(
     "Three\nAs before, after one minute and then again at five minutes.",
   );
@@ -185,7 +185,7 @@ test("changes with an artifact wait until it is removed, when a comment goes wit
   await page.goto(`/a/${thread}`);
   const review = page.getByRole("region", { name: /wants your OK/ });
   const dialog = page.getByRole("dialog");
-  await review.getByRole("button", { name: "Ask for changes" }).click();
+  await review.getByRole("button", { name: "Request changes" }).click();
   await dialog.getByRole("textbox").fill("Use the price list");
   await dialog.getByRole("button", { name: "Attach an artifact" }).click();
   await page.getByRole("dialog", { name: "Attach an artifact" }).getByRole("button", { name: "Price list" }).click();
@@ -195,12 +195,12 @@ test("changes with an artifact wait until it is removed, when a comment goes wit
   await dialog.getByRole("textbox").fill("Shorter");
   await dialog.getByRole("button", { name: "Add to queue" }).click();
   await expect(review).toContainText("Sends 1 comment");
-  await review.getByRole("button", { name: "Ask for changes" }).click();
-  await expect(dialog.getByText("An artifact can't go with the queue. Remove it to go on.")).toBeVisible();
+  await review.getByRole("button", { name: "Request changes" }).click();
+  await expect(dialog.getByText("Queued answers can't include an artifact. Remove it to continue.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: /^Send/ })).toBeDisabled();
   await dialog.getByRole("button", { name: /Remove .*Price list/ }).click();
   await dialog.getByRole("button", { name: /^Send/ }).click();
-  await expect(page.getByText(/You asked for changes/).first()).toBeVisible();
+  await expect(page.getByText(/You requested changes/).first()).toBeVisible();
 });
 
 test("removing a person locks their open editor even with no changes waiting", async ({ people: { long, mai, give } }) => {
@@ -232,15 +232,15 @@ test("somebody lowered to Can view while writing is told that, and finds the wor
   await long.client.call("share-person-set", { params: { id, person }, body: { role: "view" } });
   await page.getByRole("button", { name: /Back/ }).click();
   await expect(page.getByText("you can view")).toBeVisible();
-  await expect(page.getByText("Not saved · Show my words")).toBeVisible();
+  await expect(page.getByText("Not saved · Show my text")).toBeVisible();
   // The library leads there too.
   await page.goto("/");
   await page.getByRole("link", { name: "Trip, not saved" }).click();
-  await expect(page.getByText("Your words are still here to copy.")).toBeVisible();
+  await expect(page.getByText("Your text is still here to copy.")).toBeVisible();
   await expect(canvasText(page)).toContainText("My words");
   await expect(page.getByText("Long's · you can view")).toBeVisible();
   await expect(page.getByText("Long no longer shares this with you")).toHaveCount(0);
-  const actions = page.locator(".cz-col button").filter({ hasText: /^(Copy|Delete my words|Discard|Save)$/ });
+  const actions = page.locator(".cz-col button").filter({ hasText: /^(Copy|Delete my text|Discard|Save)$/ });
   const boxes = await actions.evaluateAll((els) =>
     els.map((el) => el.getBoundingClientRect().toJSON() as { height: number; left: number; right: number }),
   );
@@ -249,8 +249,8 @@ test("somebody lowered to Can view while writing is told that, and finds the wor
   expect.soft(boxes[1]!.left - boxes[0]!.right).toBeGreaterThanOrEqual(8);
   expect.soft(boxes[2]!.left - boxes[1]!.right).toBeGreaterThan(8);
   await page.getByRole("button", { name: "Discard" }).click();
-  await expect(page.getByText("Your words were deleted")).toBeVisible();
-  await expect(page.getByText("Not saved · Show my words")).toHaveCount(0);
+  await expect(page.getByText("Your text was deleted")).toBeVisible();
+  await expect(page.getByText("Not saved · Show my text")).toHaveCount(0);
 });
 
 test("a long writer name fits, typing keeps the heading still and Versions brings its first row into view", async ({

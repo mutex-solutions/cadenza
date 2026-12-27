@@ -1,108 +1,62 @@
 // Hold the version and insertion point chosen at opening, even if a newer post arrives.
 import { S } from "@cadenza/strings";
 import { useState } from "react";
-import type { CatalogEntry, FileRef, PostView } from "@cadenza/app-transport/api";
 import { Dialog } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { Catalog } from "./Catalog.tsx";
-import { entryName, partName, plainName } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
-import { builtIn } from "./catalog.ts";
-import { filled, refill, type Part } from "./refill.ts";
-import { type Definition, type Field, type Values, fieldsFor, dataFor, complete } from "./fields.ts";
-import { FieldInput } from "./FieldInput.tsx";
+import { BlockForm, type Chosen } from "./BlockForm.tsx";
+import { addition, correction, titleOf } from "./choose.ts";
+import { editable, partsOf, type Target } from "./refill.ts";
 import "./templates.css";
 const words = S.templates;
-const titleOf = (part: Part) => part.label || plainName(partName(part));
-export type Target = { insert: (file: FileRef, label: string) => void } | { id: string; post: PostView; refresh: () => void };
 
 export default function BlockDialog({ target, close }: { target: Target; close: () => void }) {
   const note = "insert" in target;
   const { client } = useServices();
   const [at, place] = useState<number | undefined>(note ? 0 : undefined);
-  const [selected, set] = useState<{ entry: CatalogEntry; fields: Field[]; changing?: Part }>();
-  const [values, edit] = useState<Values>({});
+  const [chosen, set] = useState<Chosen>();
   const [error, fail] = useState("");
-  const [busy, lock] = useState(false);
-  const [pending, upload] = useState(0);
-  const parts = note ? [] : ((target.post.attachments[0]?.data as { slots?: Part[] })?.slots ?? []);
-  async function pick(name: string, changing?: Part) {
+  const [held, count] = useState(0);
+  const busy = held > 0;
+  const hold = (delta: number) => count((n) => n + delta);
+  async function pick(form: Promise<Chosen>) {
     if (busy) return;
-    lock(true);
+    hold(1);
     fail("");
     try {
-      const used = changing && filled(changing);
-      const item = await client.call("catalog-item", {
-        params: { kind: "block", name },
-        query: used ? { version: used.version } : undefined,
-      });
-      if (used) {
-        const def = (
-          item.entry.version === used.version ? item.definition : item.versions.find((v) => v.version === used.version)?.definition
-        ) as Definition | undefined;
-        if (!def?.fields) throw Error("This version isn't available.");
-        set({ entry: item.entry, fields: def.fields, changing });
-        edit(used.data as Values);
-      } else {
-        set({ entry: item.entry, fields: await fieldsFor(client, item) });
-        edit({});
-      }
+      set(await form);
     } catch (e) {
       fail(errorLine(e));
     } finally {
-      lock(false);
-    }
-  }
-  async function submit() {
-    if (!selected || (!selected.changing && at === undefined) || busy || pending) return;
-    lock(true);
-    fail("");
-    try {
-      const { entry, fields } = selected;
-      const result = dataFor(fields, values);
-      const data = builtIn(entry) ? result.value : result;
-      if (note) {
-        const file = await client.call("block-fill", { params: { name: entry.name }, body: { data } });
-        target.insert(file, entryName(entry));
-      } else {
-        await client.call("page-save", {
-          params: { id: target.id },
-          body: {
-            base_version: target.post.seq,
-            ...(selected.changing
-              ? { data: refill(target.post.attachments[0]?.template, parts, selected.changing, data) }
-              : { add: { at: at ?? 0, block: entry.name, data } }),
-          },
-        });
-        target.refresh();
-      }
-      close();
-    } catch (e) {
-      fail(errorLine(e));
-      lock(false);
+      hold(-1);
     }
   }
   const back = () => {
-    if (busy || pending) return;
+    if (busy) return;
     fail("");
-    if (selected) set(undefined);
+    if (chosen) set(undefined);
     else place(undefined);
   };
   return (
     <Dialog
-      title={selected ? entryName(selected.entry) : at === undefined ? "Edit" : words.add}
+      title={chosen ? chosen.title : at === undefined ? "Edit" : words.add}
       onClose={() => {
-        if (!busy && !pending) close();
+        if (!busy) close();
       }}
-      onBack={selected || (!note && at !== undefined) ? back : undefined}
+      onBack={chosen || (!note && at !== undefined) ? back : undefined}
       className="tpl-dialog"
     >
       <div className="tpl">
         {error && <p role="alert">{error}</p>}
-        {!selected && at === undefined ? (
+        {chosen ? (
+          <BlockForm chosen={chosen} target={target} at={at ?? 0} busy={busy} hold={hold} close={close} />
+        ) : at !== undefined || note ? (
+          <Catalog pick browse customOnly={note} onPick={(entry) => void pick(addition(client, entry))} />
+        ) : (
           <>
             <p className="note">{words.newVersion}</p>
-            {[...parts, null].map((part, i) => (
+            {[...partsOf(target.post), null].map((part, i) => (
               <div key={part?.name ?? "end"}>
                 <button className="link here" aria-label={words.here} onClick={() => place(i)}>
                   ＋
@@ -110,13 +64,13 @@ export default function BlockDialog({ target, close }: { target: Target; close: 
                 {part && (
                   <div className="part">
                     {titleOf(part)}
-                    {!part.added && filled(part) && !note && target.post.attachments[0]?.template !== "@pages" && (
+                    {editable(target.post, part) && (
                       <button
                         type="button"
                         className="link"
                         aria-label={`Edit ${titleOf(part)}`}
                         disabled={busy}
-                        onClick={() => void pick(filled(part)?.name ?? "", part)}
+                        onClick={() => void pick(correction(client, target.post, part))}
                       >
                         Edit
                       </button>
@@ -126,32 +80,6 @@ export default function BlockDialog({ target, close }: { target: Target; close: 
               </div>
             ))}
           </>
-        ) : !selected ? (
-          <Catalog pick browse customOnly={note} onPick={(entry) => void pick(entry.name)} />
-        ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-          >
-            <fieldset disabled={busy || !!pending}>
-              {selected.fields.map((field) => (
-                <FieldInput
-                  key={field.name}
-                  field={field}
-                  value={values[field.name]}
-                  change={(v) => edit((prev) => ({ ...prev, [field.name]: v }))}
-                  busy={(delta) => upload((n) => n + delta)}
-                />
-              ))}
-              <div className="foot">
-                <button className="btn pri" disabled={!complete(selected.fields, values)}>
-                  {note ? words.insert : words.saveVersion}
-                </button>
-              </div>
-            </fieldset>
-          </form>
         )}
       </div>
     </Dialog>

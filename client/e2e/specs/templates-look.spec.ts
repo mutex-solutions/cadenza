@@ -22,6 +22,8 @@ interface Look {
   size: string;
   cell: string;
   hot: string[];
+  /** How far in from its frame the block's text starts. */
+  edge: number;
 }
 const lookOf = (frame: FrameLocator): Promise<Look> =>
   frame.locator("h2").evaluate((h2) => {
@@ -35,8 +37,18 @@ const lookOf = (frame: FrameLocator): Promise<Look> =>
       size: root.fontSize,
       cell: `${css(document.querySelector("td")!).color} ${css(document.querySelector("td")!).fontSize}`,
       hot: [hot.color, hot.backgroundColor],
+      edge: h2.getBoundingClientRect().left,
     };
   });
+
+/** How far the block reaches past its frame. A frame of 436.5 px has 437 px inside: a border at the very end would be cut. */
+async function cutOff(page: Page, selector: string, frame: FrameLocator): Promise<number> {
+  const room = await page
+    .locator(selector)
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().width);
+  return (await frame.locator("h2").evaluate((h2) => h2.getBoundingClientRect().right)) - room;
+}
 
 const aroundFrame = (page: Page, selector: string) =>
   page
@@ -65,6 +77,7 @@ for (const colorScheme of ["light", "dark"] as const)
       const sample = page.frameLocator(".tpl .cz-page:not(.cz-measuring) iframe").first();
       await expect(sample.locator("h2")).toHaveText("Monday");
       const inSample = await lookOf(sample);
+      expect(await cutOff(page, ".tpl .cz-page:not(.cz-measuring) iframe", sample), `${name}: cut at its right end`).toBeLessThanOrEqual(0);
       if (name === plain.name) {
         const around = await aroundFrame(page, ".tpl .cz-page");
         expect({ behind: inSample.behind, text: inSample.text, font: inSample.font }).toEqual(around);
@@ -90,6 +103,8 @@ for (const colorScheme of ["light", "dark"] as const)
       // The app's sample and page agree in everything.
       expect(onPage, name).toEqual(inSample);
     }
+    for (const look of [...looks[plain.name]!, ...looks["own-card"]!]) expect(look.edge, "on the edge of the text around it").toBe(0);
+    for (const look of looks["paper-card"]!) expect(look.edge, "clear of its paper's edge").toBe(8);
     for (const look of looks["own-card"]!) expect(look.hot).toEqual(["rgb(120, 60, 0)", "rgb(255, 240, 200)"]);
     for (const look of looks["paper-card"]!) {
       expect(look.hot[0]).toBe("rgb(60, 60, 60)");

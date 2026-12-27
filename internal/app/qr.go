@@ -129,7 +129,7 @@ func PrintAddresses(w io.Writer, c Config, setupToken string, running bool) {
 		fmt.Fprintln(w, "<port> is the port you published for the container, as in -p <port>:"+c.listenPort()+".")
 	}
 	if discovery.On {
-		fmt.Fprintln(w, "\nLAN discovery is on. Phones on the same Wi-Fi (same subnet) can find this server.")
+		fmt.Fprintln(w, "\nLAN discovery is on. Phones on the same Wi-Fi can find this server.")
 	} else {
 		fmt.Fprintln(w, "\nLAN discovery is off.", discovery.Reason)
 	}

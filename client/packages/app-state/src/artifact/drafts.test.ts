@@ -401,7 +401,7 @@ describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (
   it("stops once when the canvas went before the save, and says who can read the new one", async () => {
     deleted();
     await a.save(say("mine"));
-    await expect(a.publish(say("mine"))).rejects.toThrow(/saved as a new canvas, not published yet.*Readable by 5 agent sessions/);
+    await expect(a.publish(say("mine"))).rejects.toThrow(/saved as a new note, not published yet.*Readable by 5 agent sessions/);
     expect(s.state.published).toEqual([]);
     expect(s.bodies()).toEqual(["mine"]);
     expect([a.canvas, a.has(say("mine"))]).toEqual([undefined, true]);
@@ -412,7 +412,7 @@ describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (
 
   it("saves the text and stops when the canvas went before the publish", async () => {
     s.state.before = deleted;
-    await expect(a.publish(say("mine"))).rejects.toThrow(/new canvas/);
+    await expect(a.publish(say("mine"))).rejects.toThrow(/new note/);
     expect(s.bodies()).toEqual(["mine"]);
     expect(s.state.published).toEqual([]);
   });
@@ -428,7 +428,7 @@ describe.each([false, true])("a draft that is gone (server before 0.3.2: %s)", (
 
   it("stops once when only the draft went, and says it is a new draft of the canvas", async () => {
     s.state.before = () => s.state.drafts.clear();
-    await expect(a.publish(say("mine"))).rejects.toThrow(/new draft of this canvas.*Readable by 1 agent session /);
+    await expect(a.publish(say("mine"))).rejects.toThrow(/new draft of this note.*Readable by 1 agent session /);
     a.told();
     await a.publish(say("mine"));
     expect(s.state.published).toEqual([{ canvas: "t_1", body: "mine" }]);
@@ -860,7 +860,7 @@ it.each([true, false])("ends a publish that gets no answer, and asks once more o
     const a = new DraftHold(client, "t_1");
     await a.open();
     await a.save(say("one"));
-    const publish = expect(a.publish(say("one"))).rejects.toThrow(/server didn't answer/);
+    const publish = expect(a.publish(say("one"))).rejects.toThrow(/server didn't respond/);
     await vi.advanceTimersByTimeAsync(30_000);
     await publish;
     silent = false;

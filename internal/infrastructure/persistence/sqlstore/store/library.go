@@ -238,14 +238,6 @@ func (r *repo) GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*l
 	return r.withAttachments(ctx, p)
 }
 
-func (r *repo) GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*library.Post, error) {
-	p, err := r.q.GetPostByRetry(ctx, db.GetPostByRetryParams{OwnerID: string(owner), SessionID: sessionID, RetryID: retryID})
-	if err := notFound(err, "post"); err != nil {
-		return nil, err
-	}
-	return r.withAttachments(ctx, p)
-}
-
 func (r *repo) LatestPost(ctx context.Context, owner kernel.OwnerID, threadID string) (*library.Post, error) {
 	p, err := r.q.LatestPost(ctx, db.LatestPostParams{OwnerID: string(owner), ThreadID: threadID})
 	if err := notFound(err, "post"); err != nil {

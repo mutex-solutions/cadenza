@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import {
   answerBody,
   artifactsBody,
@@ -31,7 +31,8 @@ import {
 import { ApiError } from "@cadenza/app-transport";
 import type { ReplyOutput, ThreadView } from "@cadenza/app-transport/api";
 import { useShell } from "../../../app/shell";
-import { errorText, useApp, useSync } from "../../../context";
+import { useSourceHere, useWhenBack } from "../../../app/useWhenBack";
+import { errorText, useApp } from "../../../context";
 import type { QuestionAct } from "../../../lib/hostQuestions";
 import { choose } from "../../../lib/questionCard";
 import { haptics } from "../../../native/haptics";
@@ -49,6 +50,8 @@ const ASK_AGAIN_MS = 5000;
  */
 function useTogether(ask: boolean): { together: boolean | undefined; unreached: boolean; canQueue: boolean } {
   const { client } = useApp();
+  // Asked again at once when it is back, not after the pause.
+  const here = useSourceHere();
   const [together, setTogether] = useState<boolean>();
   const [unreached, setUnreached] = useState(false);
   useEffect(() => {
@@ -67,7 +70,7 @@ function useTogether(ask: boolean): { together: boolean | undefined; unreached: 
       live = false;
       clearTimeout(later);
     };
-  }, [client, ask]);
+  }, [client, ask, here]);
   return { together, unreached, canQueue: together ?? unreached };
 }
 
@@ -77,12 +80,8 @@ function useOneSend() {
   const under = useRef(false);
   const [busy, setBusy] = useState("");
   const [failed, setFailed] = useState<{ id: string; error: unknown }>();
-  const { connection } = useSync();
-  useEffect(() => {
-    // "Can't reach the server" is over once it answers again.
-    if (connection === "live" || connection === "polling")
-      setFailed((f) => (f?.error instanceof ApiError && f.error.offline ? undefined : f));
-  }, [connection]);
+  // "Can't reach the server" is over once it answers again.
+  useWhenBack(useCallback(() => setFailed((f) => (f?.error instanceof ApiError && f.error.offline ? undefined : f)), []));
   async function run(id: string, work: () => Promise<unknown>): Promise<boolean> {
     if (under.current) return false;
     under.current = true;
@@ -149,6 +148,8 @@ function useTakeBack(threadId: string) {
 function useAnswerFiles(asked: readonly Asked[], store: WordsStore) {
   const { client, sourceId } = useApp();
   const all = attachingOf(client, sourceId);
+  // Also those of an answer whose sheet is closed.
+  useWhenBack(all.back);
   const goesUp = (id: string) => all.list(wordsPlace(store, wordsKey.answer(id))).some((f) => f.state === "up");
   useSyncExternalStore(all.subscribe, () =>
     asked

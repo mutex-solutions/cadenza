@@ -34,7 +34,7 @@ describe("SignInSection", () => {
     });
     expect(await screen.findByText("Personal key")).toBeTruthy();
     expect(screen.getByText("USB key")).toBeTruthy();
-    expect(screen.getByText(/May work without a PIN/)).toBeTruthy();
+    expect(screen.getByText(/May not ask for your PIN/)).toBeTruthy();
     expect(screen.getByText(/Make new recovery codes/)).toBeTruthy();
     expect(screen.queryByText("Signed-in devices")).toBeNull();
     expect(call).not.toHaveBeenCalledWith("signin-devices");
@@ -69,7 +69,7 @@ describe("SignInSection", () => {
 
   it("shows the empty passkeys row", async () => {
     await show({});
-    expect(await screen.findByText(/^None yet\. The safest way in/)).toBeTruthy();
+    expect(await screen.findByText(/^None yet\. The safest way to sign in/)).toBeTruthy();
   });
 
   it("opens the security log with the entries and their device details", async () => {

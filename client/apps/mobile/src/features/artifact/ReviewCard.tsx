@@ -23,6 +23,7 @@ import {
 import { S } from "@cadenza/strings";
 import type { FileRef, PostView, QuestionView } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
+import { useSendError } from "../../app/useWhenBack";
 import { errorText, useApp } from "../../context";
 import { haptics } from "../../native/haptics";
 import { MONO, useTheme } from "../../theme";
@@ -50,7 +51,7 @@ import { WritersContext } from "./writers";
 type Verdict = "approve" | "request_changes";
 
 /**
- * The agent wants your OK: Approve or Ask for changes. What waits in the queue goes with the decision. It can be taken
+ * The agent wants your OK: Approve or Request changes. What waits in the queue goes with the decision. It can be taken
  * back until the agent picks it up. again sends it as a correction of a decision the agent already has.
  */
 export function ReviewCard(props: {
@@ -92,7 +93,7 @@ export function ReviewCard(props: {
   const [asked, setAsked] = useState(false);
   const changesField = useFieldFocus(asked);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState("");
+  const [failed, setFailed] = useSendError();
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
   useEffect(() => {
     if (!openedRound && props.latestPostId) setOpenedRound(props.latestPostId);
@@ -115,7 +116,7 @@ export function ReviewCard(props: {
       await work();
       props.onDone();
     } catch (err) {
-      setFailed(errorText(err));
+      setFailed(err);
     } finally {
       setSending(false);
     }
@@ -147,7 +148,7 @@ export function ReviewCard(props: {
         .then(sendAll)
         .then(
           (ok) => ok && attached.sent(),
-          (err: unknown) => setFailed(errorText(err)),
+          (err: unknown) => setFailed(err),
         )
         .finally(() => setSending(false));
     }

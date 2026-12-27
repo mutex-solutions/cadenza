@@ -33,8 +33,8 @@ func (s *Service) RemoveHandle(ctx context.Context, actor, id kernel.OwnerID, ha
 }
 
 func handleMail(to, handle, url string) Mail {
-	return Mail{To: to, Subject: "Your @name on Cadenza was taken away", Text: fmt.Sprintf(
-		"An admin took @%s away from you on %s. Nobody can have it there again.\n\n"+
+	return Mail{To: to, Subject: "Your @name on Cadenza was removed", Text: fmt.Sprintf(
+		"An admin removed your @name @%s on %s. No one can have it there again.\n\n"+
 			"You have another @name now. See it, or choose one yourself, in Settings, People.\n", handle, url)}
 }
 

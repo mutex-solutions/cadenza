@@ -358,6 +358,6 @@ describe("SettingsSyncSection: how notes start", () => {
     const { services } = server();
     renderWith(<SettingsSyncSection say={() => {}} />, services);
     turnOn();
-    expect(await screen.findByText(/Syncs through servers from 0\.3\.7\./)).toBeTruthy();
+    expect(await screen.findByText(/Needs a server on 0\.3\.7 or newer\./)).toBeTruthy();
   });
 });

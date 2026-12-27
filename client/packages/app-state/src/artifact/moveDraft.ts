@@ -71,7 +71,7 @@ async function saveThere(m: MoveDraft, there: DraftHold, carried: Map<string, Fi
   }
 }
 
-const NO_ANSWER = "It didn't answer. Your text is still here.";
+const NO_ANSWER = "The server didn't respond. Your text is still here.";
 
 /** Waits for an answer no longer than the editor waits for Publish (or ms), nor after the editor has closed. */
 async function answered<T>(work: Promise<T>, signal?: AbortSignal, ms = DRAFT_REQUEST_WAIT_MS, late = NO_ANSWER): Promise<T> {

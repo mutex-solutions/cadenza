@@ -9,7 +9,7 @@ export interface SwitchRowProps {
   on: boolean;
   onToggle: () => void;
   disabled?: boolean;
-  /** The switch's name when the row's label alone is ambiguous ("Agents may publish to Acme share"). */
+  /** The switch's name when the row's label alone is ambiguous ("Agents can publish to Acme share"). */
   switchLabel?: string;
 }
 

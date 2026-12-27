@@ -17,7 +17,7 @@ export async function newVersion(client: Client, id: string): Promise<void> {
 }
 
 /** The page a canvas is written on. */
-export const canvasText = (page: Page): Locator => page.getByRole("textbox", { name: "Canvas text" });
+export const canvasText = (page: Page): Locator => page.getByRole("textbox", { name: "Note text" });
 
 /** The page says the server has what was typed. Saving waits for a pause in typing first. */
 export async function expectSaved(page: Page): Promise<void> {
@@ -56,7 +56,7 @@ export async function canvasVersions(client: Client): Promise<string[]> {
 }
 
 /** The page says the server does not have what was typed. */
-export const notSaved = (page: Page): Locator => page.getByRole("button", { name: "Not saved — retry" });
+export const notSaved = (page: Page): Locator => page.getByRole("button", { name: "Not saved. Try again" });
 
 /** Replaces the whole text, as a paste over everything does. The first line is the title. */
 export async function replaceCanvas(page: Page, text: string): Promise<void> {

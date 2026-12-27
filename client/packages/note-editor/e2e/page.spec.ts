@@ -8,7 +8,7 @@ test("the first line is the title: big, never Markdown, with words while it is e
   await load(page, "\n");
   const title = page.locator(".cm-line").first();
   await expect(title).toHaveClass(/md-title/);
-  await expect(title).toHaveAttribute("data-hint", "Untitled canvas");
+  await expect(title).toHaveAttribute("data-hint", "Untitled note");
   await expect(page.locator(".cm-line").nth(1)).toHaveAttribute("data-hint", "Start writing");
   await focus(page);
   await select(page, 0);

@@ -15,10 +15,10 @@ import { SourcePicker } from "../sources/SourcePicker";
 
 const words = {
   move: "Move to a source",
-  moveHint: "It leaves this phone only. Earlier texts kept here don't move.",
-  versions: "Earlier texts",
-  versionsHint: "Kept on this phone when you leave the canvas or stop for five minutes. The newest 20 stay.",
-  putBack: "Put this text back",
+  moveHint: "Its history stays on this phone.",
+  versions: "History on this phone",
+  versionsHint: "Saved when you leave the note or stop for five minutes. Keeps the newest 20.",
+  putBack: "Restore this text",
   access: S.menu.whoCanRead,
   find: "Find",
   vim: "Vim keys",
@@ -142,7 +142,7 @@ export function LocalVersionsSheet(props: {
   return (
     <Sheet visible={props.visible} title={words.versions} onClose={props.onClose} testID="note-versions-sheet">
       <Note>{words.versionsHint}</Note>
-      {list.length ? null : <Note>Nothing kept yet.</Note>}
+      {list.length ? null : <Note>No history yet.</Note>}
       <CellGroup>
         {list.map((v) => (
           <SheetItem

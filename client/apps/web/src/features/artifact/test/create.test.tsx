@@ -209,7 +209,7 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(location.pathname).toBe("/a/t_5"));
     expect(f.of("POST", "/api/v1/drafts")[1]?.body).toEqual({
       id: "d_1",
-      title: "Untitled canvas",
+      title: "Untitled note",
       body: "make it **bold**",
       files: [],
       revision: 1,
@@ -274,7 +274,7 @@ describe("the canvas editor", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Plan" } });
     count = 2;
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText(/2 agent sessions can read this now, not 0\. Press Publish again to go on\./)).toBeTruthy();
+    expect(await screen.findByText(/2 agent sessions can read this now, not 0\. Press Publish again to continue\./)).toBeTruthy();
     expect(screen.getByText(/Readable by 2 agent sessions/)).toBeTruthy();
     expect(f.of("POST", "/api/v1/drafts/d_6/publish")).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
@@ -401,8 +401,8 @@ describe("the canvas editor", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value: "keep me" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(await screen.findByText("Disk full.")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("Not saved — retry");
-    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    expect(screen.getByRole("status").textContent).toContain("Not saved. Try again");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2));
     expect(f.of("POST", "/api/v1/drafts")[1]?.body).toMatchObject({ body: "keep me" });
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
@@ -429,7 +429,7 @@ describe("the canvas editor", () => {
     renderWith(<CanvasEditor />, services);
     expect(await screen.findByDisplayValue("Keep")).toBeTruthy();
     down = false;
-    fireEvent.click(screen.getByRole("button", { name: "retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
     services.toaster.dismiss();
   });

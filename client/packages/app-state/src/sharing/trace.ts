@@ -84,7 +84,7 @@ function whatOf(l: TraceLine, n: number | undefined, about: string, copy: SentCo
     answered: join(`answered ${question}`, version),
     skipped: join(`skipped ${question}`, version),
     approved: `approved ${version ?? "it"}`,
-    asked_changes: join("asked for changes", version),
+    asked_changes: join("requested changes", version),
     commented: join("commented", version),
     replied: "replied to a comment",
     took_back: "took an answer or a comment back",
