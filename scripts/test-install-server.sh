@@ -685,6 +685,70 @@ touch "$home/cadenza.db"
 run --uninstall --purge --yes || { cat "$t/out"; fail "--purge with the data in the home folder"; }
 has "$t/out" "The server's files in $home stay"
 [ -e "$home/cadenza.db" ] || fail "--purge deleted from the home folder"
+# Nor is it under another spelling of its path.
+for spelled in "$home/." "$home//" "$home/../$(basename "$home")" "/$home" "$t/home-link" "$t/home-link/."; do
+  rm -rf "${home:?}" "${t:?}/bin" "${t:?}/home-link"
+  mkdir -p "$home"
+  ln -s "$home" "$t/home-link"
+  run --yes --no-service --data-dir "$spelled" || fail "install with the data in the home folder, written $spelled"
+  touch "$home/cadenza.db"
+  run --uninstall --purge --yes || { cat "$t/out"; fail "--purge with the data in the home folder, written $spelled"; }
+  [ -e "$home/cadenza.db" ] || fail "--purge deleted from the home folder, written $spelled"
+done
+# A link to a folder elsewhere stays with all that is in it, also when the link is the folder of the files.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/elsewhere"
+mkdir -p "$home" "$t/elsewhere/tmp" "$t/elsewhere/sha256"
+echo mine >"$t/elsewhere/tmp/notes.txt"
+echo mine >"$t/elsewhere/sha256/list"
+run --yes --no-service || fail "install before --purge with a link"
+ln -s "$t/elsewhere" "$home/.local/share/cadenza-server/blobs"
+run --uninstall --purge --yes || { cat "$t/out"; fail "--purge with a link to a folder elsewhere"; }
+[ "$(cat "$t/elsewhere/tmp/notes.txt" "$t/elsewhere/sha256/list" 2>/dev/null | grep -c mine)" = 2 ] \
+  || fail "--purge deleted in a folder elsewhere that a link leads to: left $(cd "$t/elsewhere" && find . | sort | tr '\n' ' ')"
+has "$t/out" "The link $home/.local/share/cadenza-server/blobs stays, with all that is in the folder it leads to."
+# So does one further in, beside what is the server's, and the folder of a server without a service manager.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/elsewhere"
+data="$home/.local/share/cadenza-server"
+mkdir -p "$home" "$t/elsewhere"
+run --yes --no-service || fail "install before --purge with links further in"
+mkdir -p "$data/blobs/tmp"
+touch "$data/cadenza.db" "$data/blobs/tmp/part"
+echo mine >"$t/elsewhere/log"
+grep -m1 '^BACKGROUND_MARK=' "$root/install-server.sh" | cut -d'"' -f2 >"$t/elsewhere/server.sh"
+for link in "$data/blobs/sha256" "$data/.cadenza-backup-7" "$home/.config/cadenza-server/background"; do ln -s "$t/elsewhere" "$link"; done
+run --uninstall --purge --yes || { cat "$t/out"; fail "--purge with links further in"; }
+{ [ -f "$t/elsewhere/log" ] && [ -f "$t/elsewhere/server.sh" ]; } || fail "--purge deleted behind a link further in: left $(ls "$t/elsewhere")"
+{ [ ! -e "$data/cadenza.db" ] && [ ! -e "$data/blobs/tmp" ]; } || fail "--purge beside links kept the server's files"
+for link in "$data/blobs/sha256" "$data/.cadenza-backup-7" "$home/.config/cadenza-server/background"; do
+  [ -L "$link" ] || fail "--purge removed the link $link"
+  has "$t/out" "The link $link stays"
+done
+# A data folder that is itself a link loses the server's files, and the link stays.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/elsewhere" "${t:?}/data-link"
+mkdir -p "$home" "$t/elsewhere"
+ln -s "$t/elsewhere" "$t/data-link"
+run --yes --no-service --data-dir "$t/data-link/" || fail "install with a link as the data folder"
+touch "$t/elsewhere/cadenza.db"
+run --uninstall --purge --yes || { cat "$t/out"; fail "--purge with a link as the data folder"; }
+{ [ ! -e "$t/elsewhere/cadenza.db" ] && [ -d "$t/elsewhere" ] && [ -L "$t/data-link" ]; } || fail "--purge of a data folder that is a link"
+has "$t/out" "Kept the link $t/data-link."
+# A data folder that can't be found, as on a disk that is not there now, stops it before anything goes.
+rm -rf "${home:?}" "${t:?}/bin" "${t:?}/data-link"
+mkdir -p "$home"
+run --yes --no-service --data-dir "$t/elsewhere" || fail "install before the data folder is gone"
+sed "s|^CADENZA_DATA_DIR=.*|CADENZA_DATA_DIR='$t/data-link'|" "$envf" >"$t/env" && cp "$t/env" "$envf"
+ln -s "$t/no-disk" "$t/data-link"
+if run --uninstall --purge --yes; then fail "--purge went on without knowing the data folder"; fi
+has "$t/out" "can't tell which folder $t/data-link is, so nothing was deleted"
+{ [ -e "$envf" ] && [ -x "$t/bin/cadenza-server" ]; } || fail "--purge without knowing the data folder removed something"
+# / is never the server's own either. The two scripts ask the same way.
+for script in install-server.sh install.sh; do
+  { echo 'err() { exit 3; }'; sed -n '/^real_path() {/p; /^is_absent() {/,/^}/p; /^never_ours() {/,/^}/p' "$root/$script"; } >"$t/ours.sh"
+  # shellcheck source=/dev/null
+  ours() { (set -eu; HOME=$home; . "$t/ours.sh"; if never_ours "$1"; then echo no; else echo yes; fi); }
+  for shared in / // /. /usr/.. "$home" "$home/./"; do [ "$(ours "$shared")" = no ] || fail "$script takes $shared for its own"; done
+  for own in "$t/bin" "$home/not/there" "$t"; do [ "$(ours "$own")" = yes ] || fail "$script does not take $own for its own"; done
+done
 
 # 23b. The installer names the file of the server key and why to keep it.
 rm -rf "${home:?}" "${t:?}/bin"
