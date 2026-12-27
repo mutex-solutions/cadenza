@@ -63,7 +63,7 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		if err := s.countVersion(ctx, r, x, old.Summary, now); err != nil {
 			return err
 		}
-		title := w.titleBack(old)
+		before, title := t.Title, w.titleBack(old)
 		seq, err := t.PutBack(title, now)
 		if err != nil {
 			return err
@@ -77,7 +77,7 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		if err := rec.addOwnerPost(ctx, t, post, refs, w.by.actor()); err != nil {
 			return err
 		}
-		if err := s.followVersion(ctx, r, rec, t, post, now); err != nil {
+		if err := s.followVersion(ctx, r, rec, t, post, title != before); err != nil {
 			return err
 		}
 		return w.wrote(ctx, r, now)

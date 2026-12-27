@@ -290,56 +290,6 @@ describe("a save that is refused", () => {
   });
 });
 
-describe("a note without a title", () => {
-  it("opens without one: the name the server took from its first line is not shown as a title", async () => {
-    const { server, hold } = world();
-    const h = hold();
-    await h.save(note("## Aaa first line\nmore", ""));
-    await h.keep();
-    expect(server.notes.get("t_1")?.versions[0]?.title).toBe("Aaa first line");
-    const elsewhere = hold({ artifactId: "t_1" });
-    expect((await elsewhere.open()).text).toEqual(note("## Aaa first line\nmore", ""));
-  });
-
-  it("gets none from an agent's version that kept the borrowed name", async () => {
-    const { server, hold } = world();
-    const h = hold();
-    await h.save(note("milk\neggs", ""));
-    await h.keep();
-    server.agentPost("t_1", "bread\nmilk\neggs");
-    expect((await h.refresh(note("milk\neggs", ""))).text).toEqual(note("bread\nmilk\neggs", ""));
-  });
-
-  it("keeps a title that is really its own, also one that says the same as the first line", async () => {
-    const { server, hold } = world();
-    const h = hold();
-    await h.save(note("Plan\nmore", "Plan"));
-    await h.keep();
-    server.agentPost("t_1", "Plan\nmore\nagent");
-    expect((await h.refresh(note("Plan\nmore", "Plan"))).text.title).toBe("Plan");
-    server.note("t_2", "text");
-    expect((await hold({ artifactId: "t_2" }).open()).text.title).toBe("T");
-  });
-});
-
-describe("a title that is also the first line", () => {
-  it("stays when the owner deletes that line on another device", async () => {
-    const { server, hold } = world();
-    const elsewhere = hold();
-    await elsewhere.save(note("Plan\nmilk", "Plan"));
-    await elsewhere.keep();
-    const here = hold({ artifactId: "t_1" });
-    const { text } = await here.open();
-    expect(text).toEqual(note("Plan\nmilk", ""));
-    await elsewhere.save(note("milk", "Plan"));
-    await elsewhere.keep();
-    const out = await here.refresh(text);
-    expect(out.text).toEqual(note("milk", "Plan"));
-    await here.save({ ...out.text, body: "milk\neggs" });
-    expect([...server.drafts.values()][0]).toMatchObject({ title: "Plan", body: "milk\neggs" });
-  });
-});
-
 describe("a save without an answer", () => {
   it("is no longer looked for once the editor went on from a newer text", async () => {
     const { server, client, open } = world();

@@ -14,7 +14,7 @@ import (
 // person gets it. A new field belongs here with a decision: what is about the
 // owner's account and not the artifact stays theirs.
 var memberSees = map[string]bool{
-	"Thread": true, "Posts": true, "Questions": true, "Replies": true, "Origin": false, "ArchivedBy": false, "Draft": false,
+	"Thread": true, "Posts": true, "Questions": true, "Replies": true, "Origin": false, "ArchivedBy": false, "Draft": false, "Titled": false,
 
 	"Thread.ID": true, "Thread.Title": true, "Thread.Status": true, "Thread.Machine": false, "Thread.Agent": true, "Thread.Posts": true,
 	"Thread.Open": true, "Thread.Unread": true, "Thread.UpdatedAt": true, "Thread.Kind": true, "Thread.Unpublished": false, "Thread.Summary": true,

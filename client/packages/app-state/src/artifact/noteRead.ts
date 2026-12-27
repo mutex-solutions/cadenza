@@ -39,7 +39,7 @@ export async function readNote(
     // An invited person sees only versions and cannot rename the note.
     if (member) return { theirs: latest.text, version: latest.version, view };
     const { draft } = view;
-    const theirs = withoutBorrowedTitle(latest.text, base, latest.by?.kind === "owner");
+    const theirs = withoutBorrowedTitle(latest.text, base, latest.by?.kind === "owner", view.titled);
     const now: NoteNow = { theirs, draft, version: latest.version, view };
     if (!draft || (draft.live && !draft.dirty) || isHere(now)) return now;
     const d = await client.call("draft", { params: { id: draft.id } }).catch((e: unknown) => {

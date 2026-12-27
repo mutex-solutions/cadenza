@@ -148,7 +148,7 @@ func (s *Service) storePost(ctx context.Context, r Repo, rec *recorder, to place
 	if err := pl.savePost(ctx, r); err != nil || to.created || !to.t.OwnerMade() {
 		return err
 	}
-	return s.followVersion(ctx, r, rec, to.t, pl.post, pl.post.CreatedAt)
+	return s.followVersion(ctx, r, rec, to.t, pl.post, false)
 }
 
 // placed is the thread a post or question goes to.

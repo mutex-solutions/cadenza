@@ -3,6 +3,8 @@
 // there twice only seldom.
 import { vi } from "vitest";
 import { Browser, profile } from "./browser.ts";
+import { CODEX } from "@cadenza/app-state/test/notes";
+import type { Author, MadeBy } from "@cadenza/app-transport/api";
 import { Phone } from "./phone.ts";
 import { wordsOf, wordsStored, World, type Device, type News } from "./world.ts";
 
@@ -12,6 +14,7 @@ const STEPS = 45;
 const STEP = {
   type: 32,
   undo: 3,
+  repeat: 2,
   wait: 17,
   answer: 10,
   hear: 10,
@@ -27,16 +30,22 @@ const STEP = {
   delete: 1,
   account: 1,
 };
-class Agent {
+
+/** Somebody beside the owner who adds versions: an agent, or an invited person. */
+class Writer {
   private read: { version: number; body: string } | undefined;
 
-  constructor(private readonly world: World) {}
+  constructor(
+    private readonly world: World,
+    private readonly letter: "a" | "g",
+    private readonly by: [MadeBy, Author?],
+  ) {}
 
   private get note() {
     return [...this.world.server.notes][0];
   }
 
-  /** What an agent reads is a version: the server keeps the text first. */
+  /** What they read is a version: the server keeps the text first. */
   open(): void {
     this.world.server.idle();
     const versions = this.note?.[1].versions;
@@ -48,17 +57,30 @@ class Agent {
     const { note, read, world } = this;
     if (!note || !read || note[1].versions.length !== read.version) return;
     const lines = read.body.split("\n");
-    const word = world.word("a");
+    const post = () => world.server.agentPost(note[0], lines.join("\n"), ...this.by);
+    if (!world.server.state.untold && lines.length > 1 && lines[0] === note[1].versions.at(-1)?.title && world.random(2)) {
+      // The first line only repeats the note's name, so it goes.
+      lines.shift();
+      this.read = undefined;
+      return void post();
+    }
+    const word = world.word(this.letter);
     const at = world.random(lines.length);
     if (world.random(2)) lines[at] = `${lines[at] ?? ""} ${word}`.trim();
     else lines.splice(at, 0, word);
     this.read = undefined;
-    if (!world.server.agentPost(note[0], lines.join("\n"))) world.written.delete(word);
+    if (!post()) world.written.delete(word);
   }
 }
 
-/** A title that says the same as the first line may be the server's name for a text without one: some pages leave it out. */
-const asShown = ({ title, body }: { title: string; body: string }) => (title === body.split("\n")[0] ? body : `${title}\n${body}`).trim();
+const GUEST: [MadeBy, Author] = [{ kind: "person" }, { id: "o_eve", handle: "eve", name: "Eve", server: "" }];
+
+const whole = ({ title, body }: { title: string; body: string }) => `${title}\n${body}`.trim();
+/**
+ * With a server that doesn't say who wrote the title, one that says the same as the first line may be the server's name
+ * for a text without one: some pages leave it out.
+ */
+const guessed = (t: { title: string; body: string }) => (t.title === t.body.split("\n")[0] ? t.body.trim() : whole(t));
 
 /** The news of the server for one app, which hears it late or not at all. */
 class Ear {
@@ -103,7 +125,7 @@ class Storm {
   readonly world: World;
   readonly devices: Device[];
   readonly ears: Ear[];
-  private readonly agent: Agent;
+  private readonly writers: Writer[];
 
   constructor(private readonly seed: number) {
     this.world = new World(seed);
@@ -114,7 +136,12 @@ class Storm {
     this.devices = [tabs[0]!, new Phone(this.world)];
     if (this.world.random(2)) this.devices.push((tabs[1] = new Browser(this.world, web, "tab")));
     if (!withLocks) this.writeBetween(web, tabs);
-    this.agent = new Agent(this.world);
+    this.writers = [new Writer(this.world, "a", [CODEX]), new Writer(this.world, "g", GUEST)];
+    // One seed in seven has an older server, where the app has to guess who wrote a title and can be wrong: there no
+    // title is also the first line, and every note has one.
+    const untold = seed % 7 === 0;
+    this.world.server.state.untold = untold;
+    this.world.untitled = !untold && seed % 3 !== 0 && this.world.random(4) === 0;
     this.ears = this.devices.map((d) => new Ear(this.world, d));
   }
 
@@ -138,7 +165,7 @@ class Storm {
   }
 
   async step(what: keyof typeof STEP, ear: Ear): Promise<void> {
-    const { world, agent } = this;
+    const { world, writers } = this;
     const { d } = ear;
     if (what === "type") this.type(d);
     else if (what === "undo") {
@@ -152,9 +179,11 @@ class Storm {
     else if (what === "leave") d.leave();
     else if (what === "kill") this.kill(d);
     else if (what === "sendLeft") void d.sendLeft();
-    else if (what === "agentReads") agent.open();
-    else if (what === "agentPosts") agent.post();
-    else if (what === "delete") world.deleteOrRestore();
+    else if (what === "agentReads") writers[world.random(2)]!.open();
+    else if (what === "agentPosts") writers[world.random(2)]!.post();
+    else if (what === "repeat") {
+      if (!world.server.state.untold && d.page?.repeatTitle()) d.typed();
+    } else if (what === "delete") world.deleteOrRestore();
     else if (what === "account") this.changeAccount(d);
     else ear.turn();
     world.tell();
@@ -256,6 +285,11 @@ class Storm {
     if (lost.length) bad.push(`lost ${lost.join(" ")}`);
     // After a deletion each goes on in a canvas of its own.
     if (world.deleted) return bad;
+    const { untold } = world.server.state;
+    const asShown = untold ? guessed : whole;
+    const title = [...drafts.values()].at(-1)?.title;
+    if (!untold && world.titled && !title) bad.push("the title is gone");
+    if (!untold && world.untitled && title) bad.push(`the title ${JSON.stringify(title)}, which nobody wrote`);
     const shown = devices.map((d) => d.page && asShown(d.page.text));
     const [now] = [...drafts.values()].slice(-1).map(asShown);
     if (now !== undefined && shown.some((s) => s !== now))

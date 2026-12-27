@@ -99,7 +99,8 @@ class Run {
       await this.both(
         "view",
         ({ client, canvas }) => client.call("thread-view", { params: { id: canvas } }),
-        ({ posts, draft: d }) => ({
+        ({ posts, draft: d, titled }) => ({
+          titled,
           versions: posts.map((p) => [p.seq, p.title, p.summary]),
           ...(d && { revision: [d.id, d.revision], draft: [d.base_version ?? 0, !!d.live, !!d.dirty] }),
         }),
@@ -151,7 +152,7 @@ class Run {
 
   private async save(step: number, id: string, first: boolean, there: boolean): Promise<void> {
     const text = {
-      title: this.random(4) ? "Plan" : `Plan ${step}`,
+      title: ["", "Plan", "Plan", `Plan ${step}`][this.random(4)]!,
       body: this.random(5) ? `line ${step}\nline` : "line",
       files: [],
       base_version: this.random(4) ? this.base : Math.max(0, this.base - 1),
