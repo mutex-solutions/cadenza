@@ -560,7 +560,7 @@ describe("New from a template", () => {
     await fireEvent.press(screen.getByText("Paste cells"));
     expect(screen.getByLabelText("Row 1, Sum").props.value).toBe("5");
     await fireEvent.changeText(screen.getByLabelText("Column 2"), "");
-    expect(screen.getByText("Name column 2.")).toBeTruthy();
+    expect(screen.getAllByText(/Name column 2\./)).toHaveLength(1);
     await fireEvent.changeText(screen.getByLabelText("Column 2"), "Total");
     await fireEvent.press(screen.getByText("Add row"));
     await fireEvent.changeText(screen.getByLabelText("Row 2, Name"), "Bob");
