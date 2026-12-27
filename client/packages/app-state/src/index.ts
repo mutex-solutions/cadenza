@@ -98,7 +98,7 @@ export {
   samePart,
 } from "./artifact/commenting.ts";
 export type { CommentPlace } from "./artifact/commenting.ts";
-export { searchName } from "./library/searchWords.ts";
+export { searchName, textHas } from "./library/searchWords.ts";
 export {
   pageOfPart,
   pagesOf,

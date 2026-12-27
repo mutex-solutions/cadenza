@@ -409,10 +409,15 @@ describe("New from a template", () => {
     { name: "week", type: "text", label: "Week" },
     { name: "sales", label: "Sales", type: "list", max: 1, fields: [{ name: "total", type: "number", label: "Total" }] },
   ];
-  async function add(features: string[], recent: unknown[] = [], definition: unknown = { fields, sample: { week: "Never copy this" } }) {
+  async function add(
+    features: string[],
+    recent: unknown[] = [],
+    definition: unknown = { fields, sample: { week: "Never copy this" } },
+    listed: unknown = entry,
+  ) {
     const { client, call } = fakeClient({
       version: { features },
-      catalog: { recent, items: [entry] },
+      catalog: { recent, items: [listed] },
       "catalog-item": { entry, definition },
       "page-preview": { view: { slots: [] }, html: { abc: "<b>Monday</b>" } },
       "page-new": { artifact_id: "t_new" },
@@ -433,6 +438,18 @@ describe("New from a template", () => {
     await fireEvent.press(screen.getByText("Weekly"));
     expect(screen.getByText("New from Weekly")).toBeTruthy();
     expect(screen.getByLabelText("Week").props.value).toBe("");
+  });
+  it("finds a block in Browse however its accents are typed", async () => {
+    await add(["templates"], [], undefined, { ...entry, use_for: "Báo cáo tuần, hòa nhập" });
+    await act(() => last("Create").onTemplate?.());
+    await fireEvent.press(screen.getByText("Browse all"));
+    const search = screen.getByLabelText("Search templates and blocks");
+    for (const q of ["hoà", "hòa", "báo cáo".normalize("NFD"), "bao cao"]) {
+      await fireEvent.changeText(search, q);
+      expect([q, screen.queryAllByText("Weekly").length]).toEqual([q, 1]);
+    }
+    await fireEvent.changeText(search, "hoá");
+    expect(screen.getByText("No matches")).toBeTruthy();
   });
   it("uses a title field once and fills a built-in list of links without JSON", async () => {
     const item = { ...entry, kind: "template", name: "brief" };
