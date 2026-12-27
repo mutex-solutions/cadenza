@@ -1445,10 +1445,30 @@ video.cz-inline-img {
   min-height: max(44px, 2.75rem);
   margin-block: 0.5rem 1rem;
 }
-.draw-unsaved {
-  margin-inline-start: 0.75rem;
+/* A change that waits on this device: the words, the way to save it, and why that failed. */
+.draw-waits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-block: 0 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
   color: var(--muted);
   font-size: 0.875rem;
+  line-height: 1.4;
+}
+.draw-waits[hidden],
+.draw-waits > [role="alert"]:empty {
+  display: none;
+}
+.draw-waits > .draw-unsaved {
+  flex: 1 1 14rem;
+}
+.draw-waits > [role="alert"] {
+  flex: 1 1 100%;
+  color: var(--ink);
 }
 .cz-btn.draw-convert[hidden] {
   display: none;

@@ -40,7 +40,8 @@ export async function importInline(source: File, upload: Services["upload"]) {
   return { file, preview: await storePreview(scene, file, upload) };
 }
 
-// Replace one named attachment, checking the newer note again after a conflict. sending: just before the note is saved.
+// Replace one named attachment, checking the newer note again after a conflict. Newer words stay: only a drawing that
+// is another one by now needs a decision. sending: just before the note is saved.
 export async function saveInline({ client, upload }: Services, d: Sent, name: string, sending: () => void) {
   if (!d.id) throw Error();
   const params = { id: d.id };
@@ -50,7 +51,7 @@ export async function saveInline({ client, upload }: Services, d: Sent, name: st
   if (!old) throw Error("This note no longer has the drawing.");
   const file = await storeSource(d.scene, sceneFile({ ...d.scene, files: {} }, name), upload);
   // An earlier save arrived, and only its answer didn't.
-  if (file.sha256 === old.sha256) return { artifact_id: d.id, version: note.version };
+  if (file.sha256 === old.sha256) return { artifact_id: d.id, version: note.version, from: file.sha256 };
   const preview = await storePreview(d.scene, file, upload);
   const files = note.files.slice();
   files[index] = { ...file, name };
@@ -59,5 +60,7 @@ export async function saveInline({ client, upload }: Services, d: Sent, name: st
   else files.push(preview);
   const body = note.body.replaceAll(`cadenza-file:${old.sha256}`, `cadenza-file:${file.sha256}`);
   sending();
-  return client.call("note-save", { params, body: { body, files, base_version: d.version, save_id: d.retry } });
+  const base_version = old.sha256 === d.from ? note.version : d.version;
+  const saved = await client.call("note-save", { params, body: { body, files, base_version, save_id: d.retry } });
+  return { ...saved, from: file.sha256 };
 }

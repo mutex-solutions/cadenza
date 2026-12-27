@@ -592,7 +592,7 @@ it("goes on in a note after a save that was stored but not answered", async () =
 
 it("says at a note's drawing that changes wait on this device", async () => {
   const { services } = await editInNote(() => ({ body: {} }));
-  const mark = () => screen.getByText("Not saved yet", { selector: ".draw-unsaved" });
+  const mark = () => screen.getByText("Not saved yet", { selector: ".draw-unsaved" }).parentElement!;
   expect(mark().hidden).toBe(true);
   const call = services.client.call;
   services.client.call = ((name: "note-text", ...args: never[]) => {

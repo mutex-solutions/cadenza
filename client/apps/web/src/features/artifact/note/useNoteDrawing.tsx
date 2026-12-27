@@ -7,16 +7,7 @@ import { words } from "../../../app/unsentStore.ts";
 import { HOME } from "../../../app/unsentWords.ts";
 import { EditorWindow } from "../drawing/EditorWindow.tsx";
 import { inNote, onKeptDrawings } from "../drawing/keptInNote.ts";
-import { lock } from "../drawing/unsavedDrawings.ts";
 import type { Note } from "./useNote.ts";
-
-/** Holds a kept drawing's place among the tabs: the way to give it back, or nothing while another tab has it. */
-function claim(name: string): Promise<(() => void) | undefined> {
-  if (!navigator.locks) return Promise.resolve(() => undefined);
-  return new Promise((got) => {
-    const free = lock(name, false, (held) => got(held ? free : undefined));
-  });
-}
 
 export function useNoteDrawing(note: Note, artifactId: string | undefined, writable: boolean) {
   const app = useServices();
@@ -54,17 +45,9 @@ export function useNoteDrawing(note: Note, artifactId: string | undefined, writa
 
   const start = { title: S.library.newDrawing, resolve: app.resolveFile };
   const putIn = useAction(async (key: string) => {
-    const { Session } = await import("../drawing/session.ts");
-    const s = new Session(app, { ...start, inline: key, insert: begin(() => isKept(key)) }, () => undefined);
-    const free = await claim(s.store.name);
-    if (!free) throw new Error(S.drawing.busy);
-    try {
-      await s.open();
-      if (!(await s.save(true))) throw new Error(s.error || (s.offline ? S.drawing.offline : S.drawing.lost));
-      note.editor?.focus();
-    } finally {
-      free();
-    }
+    const { putKept } = await import("../drawing/putKept.ts");
+    await putKept(app, { ...start, inline: key, insert: begin(() => isKept(key)) });
+    note.editor?.focus();
   });
 
   const window: ReactNode = shown && (

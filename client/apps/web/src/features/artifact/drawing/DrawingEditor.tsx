@@ -24,6 +24,7 @@ function saveStatus(s: Session) {
   if (s.lost) return text.lost;
   if (s.conflict) return text.dirty;
   if (s.busy) return s.slow ? text.slow : text.saving;
+  if (s.draft.waits) return text.waits;
   if (s.offline) return text.offline;
   if (s.dirty || !s.draft.version) return text.dirty;
   return `${text.saved} ${s.draft.version}`;
@@ -164,8 +165,21 @@ export default function DrawingEditor({
       return;
     }
     if ((await s.save(true)) && !s.dirty) leave(s.draft.id, share);
-    else if (!share && s.offline && !s.error && s.safe) leave(s.draft.id);
+    else if (!share && (s.offline || s.draft.waits) && !s.error && s.safe) leave(s.draft.id);
   };
+  // The board has Escape for itself. Only while the note can't take the drawing does it leave, like Done.
+  useEffect(() => {
+    if (!s.draft.waits || url) return;
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || composing(e) || (e.target as Element).closest?.("input, textarea, [role=menu]")) return;
+      if (document.querySelector(".draw-page :is(.dropdown-menu, .popover, .Modal)")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      void done();
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  });
   const discard = () => {
     s.dirty = false;
     s.store.clear();
