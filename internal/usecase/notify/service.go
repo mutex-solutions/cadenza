@@ -249,9 +249,18 @@ type sendOutcome struct {
 // logging each send and disabling devices their provider says are gone.
 func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message) (sendOutcome, error) {
 	devices, err := s.repo.ListActiveDevices(ctx, owner)
-	if err != nil || len(devices) == 0 {
+	if err != nil {
 		return sendOutcome{}, err
 	}
+	return s.sendTo(ctx, owner, devices, msg)
+}
+
+// sendTo is sendAll for some of the owner's active devices.
+func (s *Service) sendTo(ctx context.Context, owner kernel.OwnerID, devices []notifydomain.Device, msg Message) (sendOutcome, error) {
+	if len(devices) == 0 {
+		return sendOutcome{}, nil
+	}
+	var err error
 	if msg.Badge, err = s.counter.NeedsYou(ctx, owner); err != nil {
 		return sendOutcome{}, err
 	}
@@ -287,7 +296,7 @@ func (s *Service) sendAll(ctx context.Context, owner kernel.OwnerID, msg Message
 // sendDevice sends msg to a device as it is registered now.
 func (s *Service) sendDevice(ctx context.Context, owner kernel.OwnerID, id string, msg Message) (oneSend, error) {
 	d, err := s.currentDevice(ctx, owner, id)
-	if err != nil || d == nil {
+	if err != nil || d == nil || msg.Kind == notifydomain.KindKey && !showsKeysFor(d, msg.allowed) {
 		return oneSend{}, err
 	}
 	if msg.shared {

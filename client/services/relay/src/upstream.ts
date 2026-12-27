@@ -20,6 +20,7 @@ const WORDING: Record<string, { title: string; body: string }> = {
   device: { title: "New sign-in to your Cadenza account", body: "If this wasn't you, sign that device out in Settings." },
   summary: { title: "Notifications arrived during quiet hours", body: "Open Cadenza to see them." },
   test: { title: "Test notification from Cadenza", body: "Notifications are working." },
+  key: { title: "An agent asks for a key", body: "Open the request to answer." },
 };
 
 function wording(d: Delivery): { title: string; body: string } {

@@ -123,6 +123,13 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/kernel
             - github.com/mutex-solutions/cadenza/internal/pkg
             - github.com/mutex-solutions/cadenza/internal/keyhelper$
+        keyhelper-apart:
+          # The other way round: no other program links the helper. They talk
+          # to it through its socket and the server, in keywire's messages.
+          files: ["!**/internal/keyhelper/**", "!**/cmd/cadenza-keyhelper/**", "!$test"]
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/keyhelper
+              desc: only cmd/cadenza-keyhelper links the key helper; the messages both sides share are in internal/pkg/keywire
         domain:
           # Entities and their rules: no I/O, no other layer, no SDK.
           list-mode: strict

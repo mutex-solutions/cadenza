@@ -73,6 +73,14 @@ const config: KnipConfig = {
       entry: ["src/**/*.test.{ts,tsx}"],
       project: ["src/**/*.{ts,tsx,css}!", "!src/**/*.gen.ts", ...notTestSupport],
     },
+    // The libraries that check and seal a request for a key. No file imports them
+    // until those parts are written; remove the line then.
+    "packages/key-card": {
+      includeEntryExports: true,
+      entry: ["src/**/*.test.{ts,tsx}"],
+      project: ["src/**/*.{ts,tsx,css}!", ...notTestSupport],
+      ignoreDependencies: ["@hpke/*", "@noble/*"],
+    },
     "packages/viewer": {
       includeEntryExports: true,
       entry: ["src/iife.ts!", "src/page-iife.ts!", "src/lazy/*-iife.ts!", "scripts/*.mjs", "src/**/*.test.ts"],

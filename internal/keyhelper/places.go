@@ -1,6 +1,10 @@
 package keyhelper
 
-import "path"
+import (
+	"path"
+
+	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
+)
 
 // The program's subcommands.
 const (
@@ -37,20 +41,21 @@ type Places struct {
 // PlacesOn are the places on a system, by its runtime.GOOS name; false for a
 // system the helper doesn't run on.
 func PlacesOn(system string) (Places, bool) {
-	run := func(dir string, p Places) (Places, bool) {
-		p.Socket = path.Join(dir, "control.sock")
+	run := func(p Places) (Places, bool) {
+		p.Socket = keywire.SocketPath(system) // the CLI needs it too
+		dir := path.Dir(p.Socket)
 		p.Asked = path.Join(dir, "recheck.d")
 		p.Answered = path.Join(dir, "checked.d")
 		return p, true
 	}
 	switch system {
 	case "linux":
-		return run("/run/cadenza-keyhelper", Places{
+		return run(Places{
 			State: "/var/lib/cadenza-keyhelper", Allowed: "/etc/cadenza-keyhelper/allowed-user",
 			Service: "cadenza-keyhelper.service", SocketUnit: "cadenza-keyhelper.socket", RecheckUnit: "cadenza-keyhelper-recheck.service",
 		})
 	case "darwin":
-		return run("/var/run/cadenza-keyhelper", Places{
+		return run(Places{
 			State: "/var/db/cadenza-keyhelper", Allowed: "/etc/cadenza-keyhelper/allowed-user",
 			Service: "solutions.mutex.cadenza-keyhelper", RecheckUnit: "solutions.mutex.cadenza-keyhelper-recheck",
 		})

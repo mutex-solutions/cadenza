@@ -117,6 +117,24 @@ export default tseslint.config(
     },
   },
   {
+    // They load with the screens about keys and nowhere else.
+    files: ["apps/**/*.{ts,tsx}", "packages/**/*.{ts,tsx}", "services/**/*.ts", "tools/**/*.ts"],
+    ignores: ["packages/key-card/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^(@hpke/|@noble/|mlkem($|/))",
+              message: "Only @cadenza/key-card checks and seals requests for a key.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["packages/app-state/src/keys/switch.ts"],
     rules: { "no-restricted-syntax": ["error", askedInOnePlace] },
   },

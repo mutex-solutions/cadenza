@@ -1,0 +1,275 @@
+{
+  "about": "Test values only. Each case is the request of vectors.json with Old replaced by New once. The Go and the TypeScript side read the same file.",
+  "cases": [
+    {
+      "Case": "200 bytes of the agent's words",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "201 bytes of the agent's words",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "200 bytes in 100 letters",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "202 bytes in 101 letters",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "200 bytes, 400 with their escapes",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "no words",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "a quote, escaped",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"\\\"\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "a letter escaped by its number",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"\\u0041\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "half a letter by its number",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"\\ud800\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a letter outside the first plane",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"🔑\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "a refused letter outside the first plane",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"󠁁\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a letter for private use outside the first plane",
+      "Old": "\"says_agent\":\"Claude Code\"",
+      "New": "\"says_agent\":\"󰀀\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "60 bytes of label",
+      "Old": "\"label\":\"npm key\"",
+      "New": "\"label\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "61 bytes of label",
+      "Old": "\"label\":\"npm key\"",
+      "New": "\"label\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a label that is not ASCII",
+      "Old": "\"label\":\"npm key\"",
+      "New": "\"label\":\"clé npm\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "a field's name that is not ASCII",
+      "Old": "\"name\":\"token\"",
+      "New": "\"name\":\"clé\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "no field",
+      "Old": "\"fields\":[{\"name\":\"token\",\"label\":\"npm key\"}]",
+      "New": "\"fields\":[]",
+      "Want": "malformed"
+    },
+    {
+      "Case": "null for the fields",
+      "Old": "\"fields\":[{\"name\":\"token\",\"label\":\"npm key\"}]",
+      "New": "\"fields\":null",
+      "Want": "malformed"
+    },
+    {
+      "Case": "two fields",
+      "Old": "\"fields\":[{\"name\":\"token\",\"label\":\"npm key\"}]",
+      "New": "\"fields\":[{\"name\":\"token\",\"label\":\"npm key\"},{\"name\":\"token\",\"label\":\"npm key\"}]",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a field with a key too many",
+      "Old": "\"fields\":[{\"name\":\"token\",\"label\":\"npm key\"}]",
+      "New": "\"fields\":[{\"name\":\"token\",\"label\":\"npm key\",\"x\":1}]",
+      "Want": "malformed"
+    },
+    {
+      "Case": "ten minutes and a second",
+      "Old": "\"deadline\":1798387800",
+      "New": "\"deadline\":1798387801",
+      "Want": "malformed"
+    },
+    {
+      "Case": "over as it is asked",
+      "Old": "\"deadline\":1798387800",
+      "New": "\"deadline\":1798387200",
+      "Want": "malformed"
+    },
+    {
+      "Case": "one second",
+      "Old": "\"deadline\":1798387800",
+      "New": "\"deadline\":1798387201",
+      "Want": "ok"
+    },
+    {
+      "Case": "a time below zero",
+      "Old": "\"asked\":1798387200,\"deadline\":1798387800",
+      "New": "\"asked\":-5,\"deadline\":5",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a time beyond exact numbers",
+      "Old": "\"asked\":1798387200,\"deadline\":1798387800",
+      "New": "\"asked\":9007199254740991,\"deadline\":9007199254740992",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a time with an exponent",
+      "Old": "\"deadline\":1798387800",
+      "New": "\"deadline\":17983878e2",
+      "Want": "malformed"
+    },
+    {
+      "Case": "the unknown warning",
+      "Old": "\"admin\":\"no\"",
+      "New": "\"admin\":\"unknown\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "the strong warning",
+      "Old": "\"admin\":\"no\"",
+      "New": "\"admin\":\"yes\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "a warning nobody knows",
+      "Old": "\"admin\":\"no\"",
+      "New": "\"admin\":\"maybe\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "no warning",
+      "Old": "\"admin\":\"no\"",
+      "New": "\"admin\":\"\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a helper in capitals",
+      "Old": "\"helper\":\"65b60673d6ed884b\"",
+      "New": "\"helper\":\"65B60673D6ED884B\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a short helper",
+      "Old": "\"helper\":\"65b60673d6ed884b\"",
+      "New": "\"helper\":\"65b60673\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a public key without its first bytes",
+      "Old": "\"key\":\"iue2pmpceQUq",
+      "New": "\"key\":\"pmpceQUq",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a public key with padding",
+      "Old": "uIxE5w56cnEQ\",\"says_agent\"",
+      "New": "uIxE5w56cnEQ==\",\"says_agent\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a body over 4,096 bytes",
+      "Old": "\"profile\":\"npm\"",
+      "New": "\"profile\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "null for the methods",
+      "Old": "\"methods\":[\"GET\",\"HEAD\"]",
+      "New": "\"methods\":null",
+      "Want": "malformed"
+    },
+    {
+      "Case": "an id that is not ASCII",
+      "Old": "\"id\":\"kr_abcdefghijklmnopqrstuvwxyz\"",
+      "New": "\"id\":\"kr_abcdefghijklmnopqrstuvwxyé\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a server that is not ASCII",
+      "Old": "\"server\":\"https://cadenza.example\"",
+      "New": "\"server\":\"https://cadénza.example\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "an account that is not ASCII",
+      "Old": "\"account\":\"o_abcdefghijklmnopqrstuvwx23\"",
+      "New": "\"account\":\"o_abcdefghijklmnopqrstuvwx2é\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a computer that is not ASCII",
+      "Old": "\"machine\":\"m_abcdefghijklmnopqrstuvwx45\"",
+      "New": "\"machine\":\"m_abcdefghijklmnopqrstuvwx4é\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a profile that is not ASCII",
+      "Old": "\"profile\":\"npm\"",
+      "New": "\"profile\":\"npmé\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "an address with a letter that only looks the same",
+      "Old": "\"address\":\"https://registry.npmjs.org:443\"",
+      "New": "\"address\":\"https://registry.npmjs.оrg:443\"",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a method that is not ASCII",
+      "Old": "\"methods\":[\"GET\",\"HEAD\"]",
+      "New": "\"methods\":[\"GET\",\"HÉAD\"]",
+      "Want": "malformed"
+    },
+    {
+      "Case": "a body of 4,096 bytes",
+      "Old": "\"profile\":\"npm\"",
+      "New": "\"profile\":\"npmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"",
+      "Want": "ok"
+    },
+    {
+      "Case": "a body of 4,097 bytes",
+      "Old": "\"profile\":\"npm\"",
+      "New": "\"profile\":\"npmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"",
+      "Want": "malformed"
+    }
+  ]
+}

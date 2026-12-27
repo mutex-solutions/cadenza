@@ -51,3 +51,15 @@ func EndPath(id string) string { return requestPath(id, "end") }
 func requestPath(id, call string) string {
 	return "/api/v1/key-requests/" + url.PathEscape(id) + "/" + call
 }
+
+// SocketPath is the helper's control socket on a system, by its runtime.GOOS
+// name; empty for a system the helper doesn't run on.
+func SocketPath(system string) string {
+	switch system {
+	case "linux":
+		return "/run/cadenza-keyhelper/control.sock"
+	case "darwin":
+		return "/var/run/cadenza-keyhelper/control.sock"
+	}
+	return ""
+}

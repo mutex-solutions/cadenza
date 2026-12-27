@@ -9,6 +9,7 @@ import { ScreenBar } from "../settings/ScreenBar";
 import { KeyComputers } from "./KeyComputers";
 import { KeyHistory } from "./KeyHistory";
 import { KeyRequest } from "./KeyRequest";
+import { phoneWithoutParts } from "./phone";
 
 export const title: string = agentKeys.title;
 export const hint: string = agentKeys.hint;
@@ -30,7 +31,7 @@ export function KeySettings({ machine, request, onBack }: { machine?: string; re
       <ScrollView contentContainerStyle={{ padding: 16 }}>
         <Segmented label={agentKeys.show} options={VIEWS} value={at.view} onChange={(view) => setAt({ view })} />
         {at.request ? (
-          <KeyRequest {...tools} id={at.request} onOpenComputer={toComputer} />
+          <KeyRequest {...tools} phone={phoneWithoutParts} id={at.request} onOpenComputer={toComputer} />
         ) : at.view === "computers" ? (
           <KeyComputers {...tools} machine={at.machine} />
         ) : (
