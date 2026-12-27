@@ -5,6 +5,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // HostKeys lists the keys other servers publish with. The key this server
@@ -38,7 +39,7 @@ func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label st
 	if err := s.requirePublic(); err != nil {
 		return HostKeyOutput{}, err
 	}
-	k, secret, err := sharingdomain.NewHostKey(owner, label, s.d.Clock.Now())
+	k, secret, err := sharingdomain.NewHostKey(owner, textform.Compose(label), s.d.Clock.Now())
 	if err != nil {
 		return HostKeyOutput{}, err
 	}
@@ -51,7 +52,7 @@ func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label st
 // RenameHostKey changes the name a connected server is listed under. Its key
 // keeps working.
 func (s *Service) RenameHostKey(ctx context.Context, owner kernel.OwnerID, id, label string) (HostKeyView, error) {
-	label, err := sharingdomain.HostKeyLabel(label)
+	label, err := sharingdomain.HostKeyLabel(textform.Compose(label))
 	if err != nil {
 		return HostKeyView{}, err
 	}

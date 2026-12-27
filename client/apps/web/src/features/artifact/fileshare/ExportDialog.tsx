@@ -29,7 +29,10 @@ export function ExportDialog({
   const { client } = useServices();
   const [name, setName] = useState("");
   const save = useAction(async () => {
-    const out = await client.call("artifact-export", { params: { id }, body: { sender_name: name.trim() || undefined, version } });
+    const out = await client.call("artifact-export", {
+      params: { id },
+      body: { sender_name: name.trim().normalize() || undefined, version },
+    });
     download(out.url, out.file.name);
     onSaved(out.file.name);
   });
@@ -51,7 +54,6 @@ export function ExportDialog({
           aria-label="Your name, as the file shows it"
           placeholder="Your name (kept from last time if empty)"
           value={name}
-          maxLength={80}
           onChange={(e) => setName(e.target.value)}
         />
         <p className="cz-hint">

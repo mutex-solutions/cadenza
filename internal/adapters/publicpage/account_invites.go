@@ -31,7 +31,7 @@ func (p *Pages) accountInviteForm(w http.ResponseWriter, r *http.Request) {
 	if role == "" {
 		role = "member"
 	}
-	expires := time.UnixMilli(inv.ExpiresAt).UTC().Format("2 January 2006")
+	expires := time.UnixMilli(inv.ExpiresAt).UTC().Format("2 January 2006 UTC")
 	f := &form{Action: "/invite/accept", Token: token, CSRF: p.formToken(w, r), Button: "Email me a sign-in link"}
 	if key := p.humanSiteKey(); key != "" {
 		f.TurnstileKey, f.TurnstileAction = key, inviteAction

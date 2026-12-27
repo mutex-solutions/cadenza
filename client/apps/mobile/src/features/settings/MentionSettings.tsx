@@ -1,5 +1,6 @@
 /** People → what an agent may give by writing a name. No row on an older source. */
 import { S } from "@cadenza/strings";
+import { MentionsFailed } from "../sharing/MentionsFailed";
 import { useMentionLevel } from "../sharing/useMentionLevel";
 import { useApp } from "../../context";
 import { Cell } from "../../ui/Cell";
@@ -17,8 +18,9 @@ const levels = [
 
 export function MentionSettings() {
   const { client, sync } = useApp();
-  const { level, setLevel, allowed, forget } = useMentionLevel(client, sync);
+  const { level, setLevel, allowed, forget, failed, retry } = useMentionLevel(client, sync);
   const act = useAct(() => {});
+  if (failed) return <MentionsFailed onRetry={retry} />;
   if (!levels.some(([v]) => v === level)) return null;
   return (
     <>
@@ -47,10 +49,11 @@ export function MentionSettings() {
         <>
           <SectionLabel>{S.sharing.mentionAllowed}</SectionLabel>
           <CellGroup>
-            {allowed.map(({ id, handle }) => (
+            {allowed.map(({ id, handle, name }) => (
               <Cell
                 key={id}
-                title={`@${handle}`}
+                title={name || `@${handle}`}
+                sub={name ? `@${handle}` : undefined}
                 right={
                   <LinkButton
                     label={S.sharing.mentionForget}

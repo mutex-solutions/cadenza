@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Draft is a canvas the owner is writing: saved as they type,
@@ -53,7 +54,7 @@ func NewDraft(owner kernel.OwnerID, artifactID string, c DraftContent, now time.
 	if err := c.check(); err != nil {
 		return nil, err
 	}
-	return &Draft{ID: kernel.NewID("d"), Owner: owner, ArtifactID: artifactID, Title: kernel.CleanTitle(c.Title), Body: c.Body, Files: c.Files,
+	return &Draft{ID: kernel.NewID("d"), Owner: owner, ArtifactID: artifactID, Title: textform.Title(c.Title), Body: c.Body, Files: c.Files,
 		CreatedAt: now, UpdatedAt: now, Revision: 1}, nil
 }
 
@@ -67,7 +68,7 @@ type DraftContent struct {
 // check validates what a draft may hold. A draft may be empty: it saves
 // while the owner types; publishing asks for more (publishable).
 func (c DraftContent) check() error {
-	if err := checkText("title", c.Title, false, MaxTitle); err != nil {
+	if err := checkText("title", textform.Compose(c.Title), false, MaxTitle); err != nil {
 		return err
 	}
 	if err := checkText("body", c.Body, false, MaxCanvasBody); err != nil {
@@ -81,14 +82,14 @@ func (d *Draft) Update(c DraftContent, now time.Time) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	d.Title, d.Body, d.Files, d.UpdatedAt = kernel.CleanTitle(c.Title), c.Body, c.Files, now
+	d.Title, d.Body, d.Files, d.UpdatedAt = textform.Title(c.Title), c.Body, c.Files, now
 	d.Revision++
 	return nil
 }
 
 // holds reports whether the draft already has this content.
 func (d *Draft) holds(c DraftContent) bool {
-	return d.Title == kernel.CleanTitle(c.Title) && d.Body == c.Body && slices.Equal(d.Files, c.Files)
+	return d.Title == textform.Title(c.Title) && d.Body == c.Body && slices.Equal(d.Files, c.Files)
 }
 
 // publishable checks that the draft can become a version: a title, and a

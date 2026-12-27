@@ -2,7 +2,7 @@
 import { useRef, useLayoutEffect, useEffect, useReducer, useState, useCallback } from "react";
 import { Dialog } from "../ui/Dialog.tsx";
 import { ToolsStatus } from "./ToolsStatus.tsx";
-import { Icon } from "@cadenza/ui-web";
+import { composing, Icon } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useServices } from "../../../app/services.tsx";
@@ -85,7 +85,7 @@ export default function DrawingEditor({
     };
     const off = beforeLeaving(leave);
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (!composing(e) && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         e.stopImmediatePropagation();
         void s.save();

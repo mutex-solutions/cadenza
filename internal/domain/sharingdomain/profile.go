@@ -102,6 +102,9 @@ func (p Profile) Label() string {
 
 // NormalEmail checks an address and lowercases it.
 func NormalEmail(s string) (string, error) {
+	if err := kernel.CheckMailAddress(s); err != nil {
+		return "", err
+	}
 	a, err := mail.ParseAddress(strings.TrimSpace(s))
 	if err != nil || a.Name != "" || !strings.Contains(a.Address, ".") {
 		return "", kernel.Invalid("%q is not an email address", s).WithFix("send to an email like mai@example.com, or a @handle")

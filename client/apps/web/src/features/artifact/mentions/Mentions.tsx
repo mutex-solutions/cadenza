@@ -1,12 +1,14 @@
 /** Ask only for the owner's outstanding decisions. The roster is already watched by the artifact page. */
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { heardHas, mentionsChanged, mentionPeople, type Names } from "@cadenza/app-state";
 import type { ArtifactSharing, MentionQuestion, SharedWith } from "@cadenza/app-transport/api";
 import { navigate, useSearch } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
-import { MentionPerson } from "../../sharing/index.ts";
+import { ApiError } from "@cadenza/app-transport";
+import { MentionPerson, MentionsFailed } from "../../sharing/index.ts";
 import type { Member } from "../member/useMembership.ts";
 import { MentionAsk } from "./MentionAsk.tsx";
+import { useMissedNotice } from "./useMissedNotice.ts";
 import { useMentionRoster } from "./useMentionRoster.ts";
 import { lightNames } from "./lightNames.ts";
 import "./mentions.css";
@@ -33,6 +35,8 @@ export default function Mentions({
 }) {
   const { client, onChange } = useServices();
   const [questions, setQuestions] = useState<MentionQuestion[]>();
+  const [failed, setFailed] = useState(false);
+  const again = useRef<() => void>(undefined);
   const [open, setOpen] = useState<SharedWith>();
   const search = useSearch();
   const extra = useMentionRoster(id, !hasRoster && !heardHas(client, "share"));
@@ -54,12 +58,18 @@ export default function Mentions({
           onAgent?.(items.some((item) => item.by_kind === "agent"));
           waiting = items;
           setQuestions(items);
+          setFailed(false);
         }
-      } catch {
-        if (mine === latest) setQuestions(undefined);
+      } catch (e) {
+        if (mine !== latest) return;
+        const missing = e instanceof ApiError && e.status === 404;
+        // Through an outage the questions stay; only an older server has none.
+        if (missing) setQuestions(undefined);
+        setFailed(!missing);
       }
     };
     void load();
+    again.current = () => void load();
     const stop = onChange((e) => {
       if (!e || (owner && mentionsChanged(e, id, waiting))) void load();
     });
@@ -76,6 +86,8 @@ export default function Mentions({
   useEffect(() => {
     if (enabled && column?.current && people.size) return lightNames(column.current, people, setOpen);
   }, [column, enabled, people]);
+  useMissedNotice(questions);
+  if (ready && owner && failed && !questions) return <MentionsFailed onRetry={() => again.current?.()} />;
   if (!ready || !questions) return null;
   const requested = owner && new URLSearchParams(search).get("person");
   const current = open

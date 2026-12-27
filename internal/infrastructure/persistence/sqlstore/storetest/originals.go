@@ -26,6 +26,7 @@ func originalTests() map[string]func(*testing.T, Store) {
 		"MentionMailedCopy":      testMentionMailedCopy,
 		"MentionCleanup":         testMentionCleanup,
 		"MentionPermission":      testMentionPermission,
+		"MentionQuote":           testMentionQuote,
 		"LibraryMentions":        testLibraryMentions,
 		"Mentions":               testMentions,
 		"OriginalReach":          testOriginalReach,

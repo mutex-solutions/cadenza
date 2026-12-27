@@ -55,7 +55,7 @@ function tokens(run: string, index: boolean): string[] {
   return out;
 }
 
-/** The words of a search. One with accents finds only itself; one without finds both. Signs alone (%) are kept as they are. */
+/** The words of a search. One with accents keeps its tone; one without finds both. Signs alone (%) are kept as they are. */
 export function queryWords(q: string): string[] {
   const words = split(q);
   const all = words.length ? words : lower(q).split(/\s+/).filter(Boolean);
@@ -67,15 +67,26 @@ export function indexWords(title: string): string[] {
   return [...new Set(split(title).flatMap((run) => tokens(run, true).flatMap((w) => [cut(w), cut(plain(w))])))];
 }
 
+// The other Vietnamese tone position, as on the server. Only an open syllable has this choice.
+const TONE_PAIR =
+  /^((?:ch|kh|ng|nh|ph|th|tr|[bcdđghklmnrstvx])?)([ou])([\u0300\u0301\u0303\u0309\u0323]?)([aey])([\u0300\u0301\u0303\u0309\u0323]?)$/u;
+function spellings(piece: string): string[] {
+  const m = TONE_PAIR.exec(piece.normalize("NFD"));
+  if (!m || (m[2] === "u") !== (m[4] === "y") || (m[3] === "") === (m[5] === "")) return [piece];
+  return [piece, `${m[1]}${m[2]}${m[5]}${m[4]}${m[3]}`.normalize()];
+}
+
 /** Whether a title, as indexWords gives it, has the word of a search. */
 export function hasWord(title: readonly string[], word: string): boolean {
   const pieces = [...new Set(split(word).flatMap((run) => tokens(run, false).map(cut)))].slice(0, MAX_PIECES);
-  return pieces.length > 0 && pieces.every((p) => title.some((t) => t.startsWith(p)));
+  return pieces.length > 0 && pieces.every((p) => spellings(p).some((s) => title.some((t) => t.startsWith(s))));
 }
 
 /** The text a word may be any part of: a name as written, then without accents. */
 export function searchName(name: string): string {
   const text = lower(name);
   const bare = plain(text);
-  return bare === text ? text : `${text}\n${bare}`;
+  if (bare === text) return text;
+  const others = split(text).flatMap((w) => spellings(w).slice(1));
+  return [text, bare, ...others].join("\n");
 }

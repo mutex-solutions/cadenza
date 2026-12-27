@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -134,23 +133,11 @@ func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before [
 			}
 			seen[word.Handle] = true
 			m.Handle = word.Handle
-			m.Excerpt = excerpt(text, word)
+			m.Excerpt = mention.Excerpt(text, word)
 			if err := r.QueueMention(ctx, m); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
-}
-
-func excerpt(text string, word mention.Mention) string {
-	const sideBytes = 120
-	left, right := max(0, word.Start-sideBytes), min(len(text), word.End+sideBytes)
-	for !utf8.RuneStart(text[left]) {
-		left++
-	}
-	for right < len(text) && !utf8.RuneStart(text[right]) {
-		right--
-	}
-	return strings.Clone(text[left:right])
 }

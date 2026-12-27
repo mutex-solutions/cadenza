@@ -286,7 +286,18 @@ func allStart(d Dialect, pieces []string) string {
 	if d == Postgres {
 		quote, start, and = "'", "':*", " & "
 	}
-	return quote + strings.Join(pieces, start+and+quote) + start
+	or := " OR "
+	if d == Postgres {
+		or = " | "
+	}
+	terms := make([]string, len(pieces))
+	for i, p := range pieces {
+		terms[i] = quote + p + start
+		if other := searchtext.OtherTonePosition(p); other != "" {
+			terms[i] = "(" + terms[i] + or + quote + other + start + ")"
+		}
+	}
+	return strings.Join(terms, and)
 }
 
 // SearchVector is the Postgres search document. It must stay exactly the

@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Several agents add versions to one artifact, and to the owner's canvas.
@@ -229,7 +230,7 @@ func (s *Service) renderCanvas(ctx context.Context, t *Thread, pl *postPlan) err
 // keptName tells the agent that its title did not become the canvas's name:
 // p, the version it made, has another one than it sent.
 func keptName(p *Post, sent string) []string {
-	if p.Title == kernel.CleanTitle(sent) {
+	if p.Title == textform.Title(sent) {
 		return nil
 	}
 	return []string{fmt.Sprintf("the canvas keeps its name %q; only your human renames it, so your title was not used", p.Title)}

@@ -832,3 +832,6 @@
 .share-dlg .cell-g:has(.chev) .cell > .share-may {
   margin-right: 1.875rem;
 }
+.set-mention-error {
+  margin: 0.5rem 0.25rem 0;
+}

@@ -138,3 +138,39 @@ it("asks again for an allowed mention", async () => {
   await waitFor(() => expect(screen.queryByRole("button", { name: "Ask again for @mai" })).toBeNull());
   expect(f.of("POST", "/api/v1/settings/mentions")[0]?.body).toEqual({ forget: "p1" });
 });
+
+it("names the people you allowed, and says an error apart from the list", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/people": () => ({ body: { handle: "long", contacts: [], blocked: [], who_can_send: "approve" } }),
+    "GET /api/v1/settings/mentions": () => ({
+      body: {
+        level: "view",
+        allowed: [
+          { id: "p1", handle: "mai", name: "Mai Tran" },
+          { id: "p2", handle: "bao" },
+        ],
+      },
+    }),
+    "POST /api/v1/settings/mentions": () => ({ status: 503, body: { error: { kind: "unavailable", message: "Not now" } } }),
+  });
+  renderWith(<PeopleSection />, services);
+  const row = (await screen.findByRole("button", { name: "Ask again for @mai" })).closest("li")!;
+  expect(row.querySelector(".set-tx")?.textContent).toBe("Mai Tran@mai");
+  expect(row.nextElementSibling?.querySelector(".set-tx")?.textContent).toBe("@bao");
+  fireEvent.click(screen.getByRole("button", { name: "Ask again for @mai" }));
+  expect((await screen.findByRole("alert")).parentElement?.className).toBe("set-mention-error");
+});
+
+it("says when the mention setting could not be read, and reads it again", async () => {
+  let status = 503;
+  const { services } = makeServices({
+    "GET /api/v1/people": () => ({ body: { handle: "long", contacts: [], blocked: [], who_can_send: "approve" } }),
+    "GET /api/v1/settings/mentions": () => (status === 200 ? { body: { level: "view" } } : { status }),
+  });
+  renderWith(<PeopleSection />, services);
+  expect(await screen.findByText(/Couldn't load mentions/)).toBeTruthy();
+  status = 200;
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("combobox", { name: "Mentions by agents" })).toBeTruthy();
+  expect(screen.queryByText(/Couldn't load mentions/)).toBeNull();
+});

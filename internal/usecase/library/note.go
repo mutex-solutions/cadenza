@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
@@ -48,7 +49,7 @@ const untitled = "Untitled canvas"
 // one the first line of its text, or the first file's name; "" when the
 // draft holds nothing.
 func (d *Draft) versionTitle() string {
-	if t := strings.TrimSpace(kernel.CleanTitle(d.Title)); t != "" {
+	if t := strings.TrimSpace(textform.Title(d.Title)); t != "" {
 		return t
 	}
 	for _, line := range strings.Split(d.Body, "\n") {
@@ -68,7 +69,7 @@ func (d *Draft) versionTitle() string {
 
 // cutTitle is s, at most as long as a title may be.
 func cutTitle(s string) string {
-	return kernel.CleanTitle(kernel.ClipChars(s, MaxTitle))
+	return kernel.CleanTitle(kernel.ClipChars(textform.Compose(s), MaxTitle))
 }
 
 // kept is what keeping a draft gave: the canvas, and its latest version.

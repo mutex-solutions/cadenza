@@ -1,4 +1,5 @@
 /** Only a server with mentions returns a level. A failed save keeps the last confirmed choice. */
+import { MentionsFailed } from "./MentionsFailed.tsx";
 import { useMentionLevel } from "./useMentionLevel.ts";
 import { S } from "@cadenza/strings";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -6,7 +7,7 @@ import { useServices } from "../../app/services.tsx";
 
 export function MentionSetting() {
   const { client } = useServices();
-  const [level, setLevel, allowed, setAllowed] = useMentionLevel();
+  const [level, setLevel, allowed, setAllowed, failed, retry] = useMentionLevel();
   const save = useAction(async (body: { level: string } | { forget: string }) => {
     await client.call("settings-mentions-set", { body });
     if ("level" in body) {
@@ -14,7 +15,7 @@ export function MentionSetting() {
       if (body.level === "off") setAllowed([]);
     } else setAllowed(allowed.filter((p) => p.id !== body.forget));
   });
-  if (!level) return null;
+  if (!level) return failed ? <MentionsFailed look={["set-note", "set-link"]} onRetry={retry} /> : null;
   return (
     <>
       <h2 className="set-lbl">
@@ -53,9 +54,12 @@ export function MentionSetting() {
         <>
           <h3 className="set-lbl">{S.sharing.mentionAllowed}</h3>
           <ul className="set-cells">
-            {allowed.map(({ id, handle }) => (
+            {allowed.map(({ id, handle, name }) => (
               <li key={id} className="set-cell">
-                <span className="set-tx">@{handle}</span>
+                <span className="set-tx">
+                  {name || `@${handle}`}
+                  {name && <small>@{handle}</small>}
+                </span>
                 <button
                   type="button"
                   className="set-link"
@@ -70,7 +74,11 @@ export function MentionSetting() {
           </ul>
         </>
       )}
-      <ErrorText error={save.error} />
+      {!!save.error && (
+        <div className="set-mention-error">
+          <ErrorText error={save.error} />
+        </div>
+      )}
     </>
   );
 }

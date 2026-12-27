@@ -378,7 +378,9 @@ func testMentionPermission(t *testing.T, s Store) {
 	withAccounts(t, s)
 	r := s.Sharing()
 	must(t, r.SaveProfile(ctx, handled(owner, "ana")))
-	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
+	eve := handled(guest, "eve")
+	eve.Name = "Eve Tran"
+	must(t, r.SaveProfile(ctx, eve))
 	word := library.Mention{Owner: owner, ArtifactID: "one", By: library.TraceActor{Kind: "agent", ID: "writer", ForPerson: owner}, Handle: "eve", At: t0}
 	must(t, s.Library().QueueMention(ctx, word))
 	row := sharing.Mention{Mention: word, Person: guest, State: "asked"}
@@ -406,7 +408,7 @@ func testMentionPermission(t *testing.T, s Store) {
 
 	settings, err := r.MentionSettings(ctx, owner)
 	must(t, err)
-	if len(settings.Allowed) != 1 || settings.Allowed[0].Handle != "eve" {
+	if len(settings.Allowed) != 1 || settings.Allowed[0].Handle != "eve" || settings.Allowed[0].Name != "Eve Tran" {
 		t.Fatalf("allowed: %+v", settings)
 	}
 	writer := library.Actor{Owner: owner, SessionID: word.By.ID}

@@ -6,11 +6,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // AddHost adds a share host. Its key was made on the host.
 func (s *Service) AddHost(ctx context.Context, owner kernel.OwnerID, in ShareHostInput) (ShareHost, error) {
-	h, err := sharingdomain.NewHost(owner, in.Name, in.URL, in.Key, s.d.Clock.Now(), s.d.AllowLoopback)
+	h, err := sharingdomain.NewHost(owner, textform.Compose(in.Name), in.URL, in.Key, s.d.Clock.Now(), s.d.AllowLoopback)
 	if err != nil {
 		return ShareHost{}, err
 	}
@@ -36,6 +37,7 @@ func (s *Service) SetHost(ctx context.Context, owner kernel.OwnerID, id string, 
 			return err
 		}
 		key := h.Key
+		in.Name = textform.Name(in.Name)
 		if err := h.Apply(sharingdomain.HostChange(in)); err != nil {
 			return err
 		}
@@ -122,7 +124,7 @@ func (s *Service) hostNamed(ctx context.Context, owner kernel.OwnerID, name stri
 		return nil, err
 	}
 	for i := range hosts {
-		if !hosts[i].Named(name) {
+		if !hosts[i].Named(name) && !hosts[i].Named(textform.Compose(name)) {
 			continue
 		}
 		if s.refused.has(hosts[i].Key) {

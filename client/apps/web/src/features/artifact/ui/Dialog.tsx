@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
+import { composing, focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
 import "./iconButton.css";
 import "./ui.css";
 
@@ -52,7 +52,7 @@ export function Dialog({
     first?.focus();
     if (el) opened.push(el);
     const onKey = (e: KeyboardEvent) => {
-      if (el !== opened.at(-1)) return;
+      if (composing(e) || el !== opened.at(-1)) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         close.current();

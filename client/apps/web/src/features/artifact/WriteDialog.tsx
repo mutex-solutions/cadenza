@@ -13,7 +13,7 @@ import {
 } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { Attachments } from "./attach/Attachments.tsx";
 import { useAttached } from "./attach/useAttached.ts";
 import { subscribeAnswers, useAnswers } from "./cards/answers.ts";
@@ -160,7 +160,7 @@ export function WriteDialog({
           data-autofocus
           onChange={(e) => change(e.target.value, part)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && ok) void send.run();
+            if (e.key === "Enter" && !composing(e.nativeEvent) && (e.ctrlKey || e.metaKey) && ok) void send.run();
           }}
         />
         <Attachments

@@ -1,7 +1,7 @@
 /** What is chosen before giving the artifact itself, or changed on a link that is there: a link keeps its role and how many it is for. */
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { MAX_PAGE_NAME, PAGE_ENDS, type PageDays, type ShareChoices, type ShareRole } from "@cadenza/app-state";
+import { PAGE_ENDS, type PageDays, type ShareChoices, type ShareRole } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { CellGroup } from "../../ui/CellGroup";
@@ -68,13 +68,7 @@ export function LinkFields<T extends LinkForm>({
       {children}
       {/* A field brings room under it; the sheet spaces its parts itself. */}
       <View style={styles.name}>
-        <Field
-          label={words.linkName}
-          value={value.name}
-          onChangeText={(name) => onChange({ ...value, name })}
-          maxLength={MAX_PAGE_NAME}
-          testID="share-link-name"
-        />
+        <Field label={words.linkName} value={value.name} onChangeText={(name) => onChange({ ...value, name })} testID="share-link-name" />
       </View>
     </>
   );

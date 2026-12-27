@@ -82,6 +82,7 @@ func createTitled(t *testing.T, s Store, titles ...string) (threads []*library.T
 	mID, sID := seed(t, s)
 	for _, title := range titles {
 		th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, title, t0)
+		th.Title = title // Include titles stored before composition on write.
 		must(t, s.Library().CreateThread(ctx, th))
 		threads = append(threads, th)
 	}

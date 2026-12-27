@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { addressOf, knowsNames, NAME_RULE, personLabel, validEmail, validHandle, wasLine } from "@cadenza/app-state";
 import type { PeopleSettings, Person } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
-import { ErrorText, useAction } from "@cadenza/ui-web";
+import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { OwnName } from "../names/OwnName.tsx";
 import { MentionSetting } from "./MentionSetting.tsx";
@@ -81,7 +81,7 @@ export function PeopleSection() {
                 setSaved(false);
               }}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
+                if (e.key === "Enter" && !composing(e.nativeEvent)) e.currentTarget.blur();
               }}
               onBlur={() => {
                 if (handle === people.handle) return;

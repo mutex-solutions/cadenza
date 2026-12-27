@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // NewAccount is what sign-in knows about a person it makes an account for.
@@ -60,7 +61,7 @@ func (s *Service) create(ctx context.Context, r accountCreator, in NewAccount, f
 	} else if validRole(in.Role) {
 		role = in.Role
 	}
-	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: kernel.ClipChars(strings.TrimSpace(in.Name), maxName), Role: role,
+	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Name)), maxName), Role: role,
 		CreatedAt: s.d.Clock.Now()}
 	return a, r.CreateAccount(ctx, a)
 }

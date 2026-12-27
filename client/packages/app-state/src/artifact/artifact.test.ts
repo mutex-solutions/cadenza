@@ -254,6 +254,7 @@ describe("uploads", () => {
     expect(uploadProblem({ name: "a.txt", size: 0, type: "text/plain" })).toMatch(/empty/);
   });
   it("names an upload of several files", () => {
+    expect(uploadTitle(["Ke\u0302\u0301.pdf"])).toBe("Kế.pdf");
     expect(uploadTitle(["a.pdf"])).toBe("a.pdf");
     expect(uploadTitle(["a.pdf", "b.png", "c.png"])).toBe("a.pdf and 2 more");
     expect(uploadTitle([])).toBe("Upload");

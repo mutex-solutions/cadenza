@@ -152,7 +152,7 @@ func TestTakenDownEmailsTheAccount(t *testing.T) {
 	}
 	got := m.sent[0]
 	for _, want := range []string{"Taken down: https://api.acme.dev/p/abc%20def", "Reason: Phishing",
-		"Date: 26 December 2026", "Report: rp_1", "https://app.acme.dev/report/counter?id=rp_1"} {
+		"Date: 26 December 2026 UTC", "Report: rp_1", "https://app.acme.dev/report/counter?id=rp_1"} {
 		if !strings.Contains(got.Text, want) {
 			t.Errorf("text lacks %q:\n%s", want, got.Text)
 		}
@@ -185,7 +185,7 @@ func TestTakenDownEmailCarriesNoReporterAddress(t *testing.T) {
 			t.Errorf("the email carries the reporter's %q:\n%s", never, got.Subject+got.Text+got.HTML)
 		}
 	}
-	for _, want := range []string{"Reason: Phishing", "Date: 26 December 2026"} {
+	for _, want := range []string{"Reason: Phishing", "Date: 26 December 2026 UTC"} {
 		if !strings.Contains(got.Text, want) {
 			t.Errorf("text lacks %q:\n%s", want, got.Text)
 		}
@@ -227,14 +227,14 @@ func TestCounterReceivedEmailsTheReporterAndAdmins(t *testing.T) {
 	if len(m.sent) != 3 || m.sent[0].To != "m@evil.test" || m.sent[1].To != "ana@acme.dev" || m.sent[2].To != "owner@acme.dev" {
 		t.Fatalf("sent = %+v", m.sent)
 	}
-	for _, want := range []string{"Report: rp_1", "on or after 5 January 2027", "Name: Bo", "Email: bo@example.com",
+	for _, want := range []string{"Report: rp_1", "on or after 5 January 2027 UTC", "Name: Bo", "Email: bo@example.com",
 		"Postal address: 1 Road, Town", "Signature: Bo Example", "I wrote it myself"} {
 		if !strings.Contains(m.sent[0].Text, want) {
 			t.Errorf("the reporter's email lacks %q:\n%s", want, m.sent[0].Text)
 		}
 	}
 	admin := m.sent[1]
-	for _, want := range []string{"Report: rp_1", "on or after 5 January 2027", "Admin, Content reports: https://app.acme.dev/admin/reports"} {
+	for _, want := range []string{"Report: rp_1", "on or after 5 January 2027 UTC", "Admin, Content reports: https://app.acme.dev/admin/reports"} {
 		if !strings.Contains(admin.Text, want) {
 			t.Errorf("the admin's email lacks %q:\n%s", want, admin.Text)
 		}

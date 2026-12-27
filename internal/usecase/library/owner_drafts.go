@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Drafts are private to the owner: only these owner calls read them,
@@ -292,7 +293,7 @@ func canvasDraft(ctx context.Context, r Repo, owner kernel.OwnerID, in *DraftInp
 	if !t.isNote() {
 		return nil, "", kernel.Invalid("%s is not one of your canvases; only canvases have drafts", in.ArtifactID)
 	}
-	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(in.Title, *in.BaseTitle) {
+	if in.BaseTitle != nil && librarydomain.DraftFollowsRename(textform.Compose(in.Title), textform.Compose(*in.BaseTitle)) {
 		in.Title = t.Title
 	}
 	d, err := r.ArtifactDraft(ctx, owner, in.ArtifactID)

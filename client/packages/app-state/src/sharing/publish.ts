@@ -15,9 +15,6 @@ export const PAGE_ENDS: readonly { days: PageDays; label: string }[] = [
   { days: 0, label: "Never" },
 ];
 
-/** The longest name of a page the server takes. */
-export const MAX_PAGE_NAME = 80;
-
 const DAY = 86_400_000;
 
 /** The moment a page ends, as the server takes it: 0 is never. */

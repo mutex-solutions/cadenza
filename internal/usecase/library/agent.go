@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Show saves a post. Files must already be uploaded. Repeating a call with
@@ -74,7 +75,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 			return nil, err
 		}
 	}
-	in.Title = kernel.CleanTitle(in.Title)
+	in.Title = textform.Title(in.Title)
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, Title: in.Title, Lang: in.Lang, Summary: in.Summary, SessionID: a.SessionID,
 		RetryID: in.RetryID, CreatedAt: s.clock.Now(), Attachments: c.atts, Files: hashes(c.refs),
 		BaseSeq: in.BaseVersion, ByAgent: a.Agent, ByMachine: a.MachineName}
@@ -269,7 +270,7 @@ func checkShow(in ShowInput) error {
 	if err := artifactlang.Check(in.Lang); err != nil {
 		return err
 	}
-	if err := checkText("title", in.Title, true, MaxTitle); err != nil {
+	if err := checkText("title", textform.Compose(in.Title), true, MaxTitle); err != nil {
 		return err
 	}
 	if err := checkText("summary", in.Summary, false, MaxSummary); err != nil {
@@ -378,5 +379,5 @@ func firstLine(s string, limit int) string {
 			break
 		}
 	}
-	return kernel.ClipChars(s, limit)
+	return kernel.ClipChars(textform.Compose(s), limit)
 }

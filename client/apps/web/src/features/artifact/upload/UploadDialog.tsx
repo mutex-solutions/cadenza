@@ -62,7 +62,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
       const { importDrawing } = await import("../drawing/importDrawing.ts");
       const result = await importDrawing(ok[0], upload);
       const out = await client.call("drawing-new", {
-        body: { ...result, title: title.trim() || undefined, retry_id: retryId, ...audience },
+        body: { ...result, title: title.trim().normalize() || undefined, retry_id: retryId, ...audience },
       });
       library.returned(out.artifact_id);
       onClose();
@@ -82,7 +82,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
     // The audience goes with the upload, so the artifact is never readable by more than this from the moment it exists.
     try {
       const out = await client.call("artifact-upload", {
-        body: { title: title.trim() || undefined, files: sent, retry_id: retryId, ...audience },
+        body: { title: title.trim().normalize() || undefined, files: sent, retry_id: retryId, ...audience },
       });
       library.returned(out.artifact_id);
       onClose();

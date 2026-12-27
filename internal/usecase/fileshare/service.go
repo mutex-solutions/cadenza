@@ -10,6 +10,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -58,7 +59,7 @@ func (s *Service) tempFile(pattern string) (*os.File, error) {
 
 func (s *Service) senderName(ctx context.Context, owner kernel.OwnerID, given string) (string, error) {
 	key := "file_sender_name:" + string(owner)
-	if given = strings.TrimSpace(given); given != "" {
+	if given = textform.Compose(strings.TrimSpace(given)); given != "" {
 		if err := checkName(given); err != nil {
 			return "", err
 		}
@@ -68,7 +69,7 @@ func (s *Service) senderName(ctx context.Context, owner kernel.OwnerID, given st
 	if kernel.Is(err, kernel.KindNotFound) {
 		return defaultSender, nil
 	}
-	return cmp.Or(kernel.CleanName(v), defaultSender), err
+	return cmp.Or(kernel.CleanName(textform.Compose(v)), defaultSender), err
 }
 
 // checkName refuses sender names that are too long or hold characters

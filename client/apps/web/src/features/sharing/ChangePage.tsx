@@ -3,7 +3,6 @@ import { useRef, useState, type ReactNode } from "react";
 import {
   endLine,
   endsAfter,
-  MAX_PAGE_NAME,
   OLD_HOST,
   PAGE_ENDS,
   setPage,
@@ -93,13 +92,7 @@ function ChangeDialog({
           onToggle={() => setF({ ...f, sync: !f.sync })}
         />
       </div>
-      <TextField
-        label="Name, only you see it"
-        value={f.name}
-        maxLength={MAX_PAGE_NAME}
-        autoComplete="off"
-        onChange={(e) => setF({ ...f, name: e.target.value })}
-      />
+      <TextField label="Name, only you see it" value={f.name} autoComplete="off" onChange={(e) => setF({ ...f, name: e.target.value })} />
       <ErrorText error={done.error} />
       <div className="dlg-actions">
         <Button variant="pri" busy={done.busy} onClick={() => void done.run()}>

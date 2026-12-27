@@ -28,7 +28,7 @@ func TestInviteAndClaim(t *testing.T) {
 		t.Fatalf("sent %+v", sent)
 	}
 	mail := f.Mail.Last()
-	if !strings.Contains(mail.Text, "Sign up with this email to see it:") || !strings.Contains(mail.Text, "The invitation expires on "+f.Clock.Now().UTC().AddDate(0, 0, 14).Format("2 January 2006")+".") {
+	if !strings.Contains(mail.Text, "Sign up with this email to see it:") || !strings.Contains(mail.Text, "The invitation expires on "+f.Clock.Now().UTC().AddDate(0, 0, 14).Format("2 January 2006 UTC")+".") {
 		t.Error("the copy invitation must name the sign-up email and expiry")
 	}
 	if mail.To != "new@acme.dev" || strings.Contains(mail.Text, "Plan") || !strings.Contains(mail.Text, "/invites/stop?token=") {

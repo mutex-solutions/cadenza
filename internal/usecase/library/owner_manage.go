@@ -8,6 +8,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
 // Renaming, unpublishing and deleting the owner's own artifacts. Each
@@ -87,7 +88,7 @@ func renameDraft(ctx context.Context, r Repo, rec *recorder, t *Thread, oldTitle
 	if err != nil || d.ArtifactID != t.ID {
 		return err
 	}
-	if named := strings.TrimSpace(d.Title) != ""; !librarydomain.DraftFollowsRename(d.Title, oldTitle) && (named || !d.Live) {
+	if named := strings.TrimSpace(d.Title) != ""; !librarydomain.DraftFollowsRename(textform.Compose(d.Title), textform.Compose(oldTitle)) && (named || !d.Live) {
 		return nil
 	}
 	atRest := d.Live && !d.Dirty()
