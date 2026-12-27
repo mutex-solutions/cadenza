@@ -34,6 +34,7 @@ func Run(t *testing.T, open func(*testing.T) storetest.Store) {
 		"RedirectedAnswer":    redirectedAnswer,
 		"ReviewReplaced":      reviewReplaced,
 		"CanvasAutosave":      canvasAutosave,
+		"CanvasRender":        canvasRender,
 		"InvitedAfterClear":   invitedAfterClear,
 		"HiddenAndArchived":   hiddenAndArchived,
 		"RemoveEditor":        removeEditor,
@@ -52,6 +53,8 @@ type client struct {
 }
 
 type desk struct {
+	deps                 library.Deps
+	person               kernel.OwnerID
 	owner, maker, editor client
 	env                  *testkit.Env
 	machine, laptop      string
@@ -66,15 +69,16 @@ func newDesk(t *testing.T, s storetest.Store) *desk {
 	cat := catalog.NewService(s.Catalog(), testkit.Markdown{}, clock)
 	perm := permission.NewService(permission.Deps{Store: s.Permission(), Artifacts: library.Artifacts{Store: s.Library()},
 		Sessions: env.Access, Clock: clock, Publisher: bus})
-	lib := library.NewService(library.Deps{Store: s.Library(), Files: fs, Templates: cat, Renderer: testkit.Markdown{},
-		Clock: clock, Publisher: bus, Permissions: perm, Sessions: env.Access})
+	deps := library.Deps{Store: s.Library(), Files: fs, Templates: cat, Renderer: testkit.Markdown{},
+		Clock: clock, Publisher: bus, Permissions: perm, Sessions: env.Access}
+	lib := library.NewService(deps)
 	api := httpapi.New(httpapi.Deps{Access: env.Access, Signin: env.Signin, Files: fs, Catalog: cat, Library: lib,
 		Sharing:   sharing.NewService(sharing.Deps{Store: s.Sharing(), Artifacts: lib, Clock: clock, Publisher: bus}),
 		FileShare: fileshare.NewService(fileshare.Deps{Settings: s.Settings()}), Permission: perm,
 		Events: s.Events(), Bus: bus, Clock: clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(api.StopStreams)
-	_, token := env.Owner(t)
-	d := &desk{owner: client{handler: api, token: token}, env: env, machine: env.Machine(t, "desk")}
+	person, token := env.Owner(t)
+	d := &desk{deps: deps, person: person, owner: client{handler: api, token: token}, env: env, machine: env.Machine(t, "desk")}
 	d.maker = d.agent(t, d.machine, "author")
 	d.laptop = env.Machine(t, "laptop")
 	d.editor = d.agent(t, d.laptop, "editor")

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 )
 
 // Texts made to cost a renderer much, each as long as the longest canvas, are
@@ -73,5 +75,23 @@ func TestRenderTimeGrowsWithTheText(t *testing.T) {
 		if long > 8*short {
 			t.Errorf("%s: %v for a quarter of the longest text, %v for all of it", name, short.Round(time.Millisecond), long.Round(time.Millisecond))
 		}
+	}
+}
+
+func TestRepeatedLinkDefinitionsStayBounded(t *testing.T) {
+	r := New()
+	text := "[a]: https://example.org/first\n" + strings.Repeat("[a]: b\n", 14000) + "[last]: https://example.org/last\n\n[a] and [last]"
+	best := time.Hour
+	for range 3 {
+		start := time.Now()
+		got := r.Render(text)
+		best = min(best, time.Since(start))
+		if !strings.Contains(got, `href="https://example.org/first"`) || !strings.Contains(got, `href="https://example.org/last"`) || len(got) > 300 {
+			t.Fatalf("lost the first definition or the last link: %.300s", got)
+		}
+	}
+	t.Logf("14000 repeated definitions: %v", best.Round(time.Millisecond))
+	if limit := pace.Within(100 * time.Millisecond); best > limit {
+		t.Errorf("14000 repeated definitions took %v, want at most %v", best.Round(time.Millisecond), limit)
 	}
 }

@@ -65,7 +65,7 @@ func newMarkdown(d drawn) goldmark.Markdown {
 		goldmark.WithParser(parser.NewParser(
 			parser.WithBlockParsers(blocks...),
 			parser.WithInlineParsers(inline...),
-			parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+			parser.WithParagraphTransformers(util.Prioritized(boundedReferences{}, 100)),
 		)),
 		goldmark.WithExtensions(ext...),
 		goldmark.WithParserOptions(

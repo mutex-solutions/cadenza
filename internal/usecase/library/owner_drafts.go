@@ -33,6 +33,16 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		return DraftOutput{}, err
 	}
 	now := s.clock.Now()
+	var view noteRender
+	if in.Revision != nil {
+		read, err := draftBefore(ctx, s.store, owner, in)
+		if err != nil {
+			return DraftOutput{}, err
+		}
+		if read != nil && in.late(read) {
+			view = s.renderNote(read, now)
+		}
+	}
 	var to draftSave
 	var late *Draft
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -42,7 +52,7 @@ func (s *Service) SaveDraft(ctx context.Context, owner kernel.OwnerID, in DraftI
 		var err error
 		// Committed with the refusal: the text a late save would have
 		// covered is a version before its editor hears of it.
-		if late, err = s.keepBeforeLateSave(ctx, r, rec, owner, in, now); late != nil || err != nil {
+		if late, err = s.keepBeforeLateSave(ctx, r, rec, in, view); late != nil || err != nil {
 			return err
 		}
 		to, err = s.saveDraftIn(ctx, r, rec, owner, in, now)
@@ -89,23 +99,22 @@ func (s *Service) saveDraftIn(ctx context.Context, r Repo, rec *recorder, owner 
 // keepBeforeLateSave keeps a live draft's text as a version when the save
 // was made from an older revision, or without knowing that the canvas has a
 // draft by now, and returns that draft: the save is refused.
-func (s *Service) keepBeforeLateSave(ctx context.Context, r Repo, rec *recorder, owner kernel.OwnerID, in DraftInput, now time.Time) (*Draft, error) {
-	if in.Revision == nil {
+func (s *Service) keepBeforeLateSave(ctx context.Context, r Repo, rec *recorder, in DraftInput, view noteRender) (*Draft, error) {
+	if view.read == nil {
 		return nil, nil
 	}
-	read, err := draftBefore(ctx, r, owner, in)
-	late := func(d *Draft) bool { return d.Dirty() && (in.ID == "" || d.Revision != *in.Revision) }
-	if read == nil || err != nil || !late(read) {
+	t, d, err := lockNote(ctx, r, view.read.Owner, view.read.ID)
+	if err != nil || !in.late(d) {
 		return nil, err
 	}
-	t, d, err := lockNote(ctx, r, owner, read.ID)
-	if err != nil || !late(d) {
-		return nil, err
-	}
-	if _, err := s.keepIn(ctx, r, rec, t, d, now); err != nil {
+	if _, err := s.keepIn(ctx, r, rec, t, d, view); err != nil {
 		return nil, err
 	}
 	return d, nil
+}
+
+func (in DraftInput) late(d *Draft) bool {
+	return d.Dirty() && (in.ID == "" || d.Revision != *in.Revision)
 }
 
 // draftBefore is the draft a save may cover: the one it names, or for a first
