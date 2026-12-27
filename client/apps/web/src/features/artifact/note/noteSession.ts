@@ -121,8 +121,7 @@ export class NoteSession {
     if (this.closed) return;
     this.dirty = true;
     this.render();
-    clearTimeout(this.storeTimer);
-    this.storeTimer = setTimeout(() => this.store(), STORE_AFTER_MS);
+    this.storeTimer ??= setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS);
   }
@@ -295,6 +294,7 @@ export class NoteSession {
   /** Writes the unsaved text to this browser now. */
   store(): void {
     clearTimeout(this.storeTimer);
+    this.storeTimer = undefined;
     if (this.over || this.handedOver || !(this.dirty || this.sending)) return;
     // Without locks the outbox of another tab can close the very text this page is about to replace.
     if (this.hold.owner && !this.needsSave && this.stored && !tabLocks()) {
@@ -432,6 +432,7 @@ export class NoteSession {
     if (this.dirty) this.store();
     else {
       clearTimeout(this.storeTimer);
+      this.storeTimer = undefined;
       dropUnsentNote(this.o.scope, this.editor, this.stored);
     }
     this.render();

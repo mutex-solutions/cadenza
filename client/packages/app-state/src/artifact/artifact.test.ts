@@ -102,6 +102,12 @@ const names: Names = {
 };
 
 describe("access words", () => {
+  it("distinguishes a listed title from a hidden note", () => {
+    const listed = { rule: "follow", hidden: false };
+    expect(ruleLabel(listed, 2, names, true)).toBe("Agents see the title");
+    expect(ruleLabel({ ...listed, hidden: true }, 4, names, true)).toBe("Only you");
+    expect(ruleLabel({ ...listed, rule: "owner" }, 4, names, true)).toBe("Agents see the title");
+  });
   it("names the rule", () => {
     expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same computer (your default)");
     expect(ruleLabel({ rule: "owner" }, 2, names)).toBe("Only you");

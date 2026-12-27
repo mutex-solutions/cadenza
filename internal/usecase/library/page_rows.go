@@ -99,11 +99,12 @@ func rowAccess(r PageRow, f RowFacts) *RowAccess {
 		a.FirstGrant = granteeName(f.Grants[0])
 	}
 	switch {
-	case f.Hidden || f.Rule == permissiondomain.RuleOwnerOnly:
+	case f.Rule == permissiondomain.RuleOwnerOnly:
 	case f.Rule == permissiondomain.RuleMachine:
 		a.Mode, a.Machine = AccessMachine, f.RuleMachine
 	case f.Rule == permissiondomain.RuleAllAgents:
 		a.Mode = AccessAll
+	case f.Hidden:
 	case r.Author != permissiondomain.AuthorAgent:
 		if f.Level >= permissiondomain.LevelEverything {
 			a.Mode = AccessAll
@@ -114,6 +115,10 @@ func rowAccess(r PageRow, f RowFacts) *RowAccess {
 		a.Mode, a.Machine = AccessMachine, r.MachineName
 	default:
 		a.Mode = AccessAll
+	}
+	if r.Kind == librarydomain.KindCanvas && a.Mode == AccessOnlyYou && a.Grants == 0 {
+		listed := !f.Hidden && r.Posts > r.QuestionPosts
+		a.TitleOnly = &listed
 	}
 	return a
 }

@@ -36,19 +36,21 @@ export function sessionName(names: Names, id: string): string {
  * without asking only at Everything. Permissions you gave count too: "Agents on vm0 + 1 more".
  */
 export function ruleLabel(
-  access: Pick<ArtifactAccess, "rule" | "machine_id"> & { grants?: ArtifactAccess["grants"] },
+  access: Pick<ArtifactAccess, "rule" | "machine_id"> & { grants?: ArtifactAccess["grants"]; hidden?: boolean },
   level: number,
   names: Names,
   own = false,
 ): string {
-  const rule = ruleOnly(access, level, names, own);
+  const rule = access.hidden && access.rule === "follow" ? ONLY_YOU : ruleOnly(access, level, names, own);
   const [first, ...rest] = access.grants ?? [];
+  if (!first && own && rule === ONLY_YOU && access.hidden === false) return TITLE_ONLY;
   if (!first || rule === ALL_AGENTS) return rule;
   // "Only you" plus somebody is no longer only you: the first one allowed stands in for it.
   if (rule === ONLY_YOU) return grantLabel(first, names) + (rest.length ? ` + ${rest.length} more` : "");
   return `${rule} + ${rest.length + 1} more`;
 }
 
+export const TITLE_ONLY = "Agents see the title";
 const ONLY_YOU = "Only you";
 const ALL_AGENTS = "All my agents";
 

@@ -62,6 +62,9 @@ export function source(level = 2, features = ["editing", "notes"]) {
       connection = up ? "live" : "offline";
       await act(async () => heard.state.forEach((f) => f()));
     },
+    async levelChanged() {
+      await act(async () => heard.events.forEach((f) => f({ kind: "access.level" })));
+    },
     async resync() {
       await act(async () => heard.events.forEach((f) => f()));
     },

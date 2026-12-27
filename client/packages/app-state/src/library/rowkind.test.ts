@@ -157,3 +157,12 @@ it("explains a drawing with no picture in the library", () => {
   });
   expect(rowLine(row)).toBe("Drawing · version 2 · Changed by Codex. Open it on the web to see it.");
 });
+
+it("gives the same title visibility in the library and its agent menu", () => {
+  const row = (title_only?: boolean) => item({ kind: "canvas", canvas_version: 1, access: { mode: "only_you", grants: 0, title_only } });
+  for (const where of ["row", "agents"] as const) {
+    expect(accessLabel(row(true), where)).toBe("Agents see the title");
+    expect(accessLabel(row(false), where)).toBe("Only you");
+    expect(accessLabel(row(), where)).toBe("No agent can read the text");
+  }
+});

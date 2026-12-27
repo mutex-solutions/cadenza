@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import { S } from "@cadenza/strings";
-import { settingsEvent } from "@cadenza/app-state";
+import { accessLine, settingsEvent } from "@cadenza/app-state";
 import type { ArtifactAccess, Machine, Session } from "@cadenza/app-transport/api";
 import { useLibrary, useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
@@ -120,7 +120,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
               key={r.rule}
               kind="radio"
               label={r.label}
-              hint={r.hint}
+              hint={a.rule === r.rule && (props.artifact ?? row)?.kind === "canvas" ? accessLine(a) : r.hint}
               checked={a.rule === r.rule}
               onPress={() => void set(r.rule)}
             />

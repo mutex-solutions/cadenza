@@ -417,6 +417,19 @@ describe("ArtifactScreen", () => {
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
     expect(screen.getByRole("header", { name: "Untitled" })).toBeTruthy();
   });
+  it("replaces a lost viewer under the open answer without losing the words", async () => {
+    const s = setup(aView({ questions: [aQuestion()] }), []);
+    await show(<ArtifactScreen id="t1" bar={bar} />, s);
+    const old = screen.getByTestId("webview");
+    await fireEvent.press(screen.getByTestId("ask-note"));
+    await fireEvent.changeText(screen.getByTestId("answer-text"), "Still writing");
+    await fireEvent(old, "renderProcessGone", { nativeEvent: {} });
+    const page = screen.getByTestId("webview", hidden);
+    expect(page === old).toBe(false);
+    await fireEvent(page, "message", { nativeEvent: { data: JSON.stringify({ type: "ready", k: "test-key" }) } });
+    expect(screen.getByTestId("answer-text").props.value).toBe("Still writing");
+    expect(s.client.call.mock.calls.some(([name]) => name === "answer")).toBe(false);
+  });
   it("sends an answer on the first tap of Send while a keyboard is up", async () => {
     const s = setup(aView({ questions: [aQuestion()] }), []);
     await show(<ArtifactScreen id="t1" bar={bar} />, s);
