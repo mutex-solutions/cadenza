@@ -1,13 +1,20 @@
-// Package keytest has a small stand-in for every interface of keyhelper, for
-// the tests of its parts. None does any I/O.
+// Package keytest has what the tests of the key helper's parts stand on: a
+// small stand-in for every interface of keyhelper (this file), and the talks
+// and calls between the parts, to play either side of them (transcripts.go,
+// play.go). None does any I/O, none is safe, and no real key may ever be given
+// to one: they keep it where anybody can read it.
 package keytest
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/sha256"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
-	"encoding/hex"
+	"crypto/x509"
+	"encoding/pem"
+	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -45,38 +52,59 @@ func (s *Secret) Wipe() {
 }
 
 // Relay is a server with one request. Like the real one it hands the sealed
-// bytes over once.
+// bytes over once, and what closed the request first stays.
 type Relay struct {
 	mu     sync.Mutex
 	ID     string
 	Reply  keyhelper.CheckReply
 	Err    error    // what both calls fail with
-	Ended  []string // the reasons End was told
+	Ended  []string // every reason End was told, also after the first
 	Checks int
+	Told   []Count // what each call said, in order
+	// Uses and Last are what the server keeps of it: the most uses, and how the
+	// last one ended.
+	Uses, Last int
 }
 
+// Count is what the helper says of its use in one call.
+type Count struct{ Uses, Last int }
+
+const closed = "closed"
+
 // Check answers Reply, with its sealed bytes the first time only.
-func (r *Relay) Check(ctx context.Context, id string, _, _ int) (keyhelper.CheckReply, error) {
+func (r *Relay) Check(ctx context.Context, id string, uses, status int) (keyhelper.CheckReply, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.refuses(ctx, id); err != nil {
 		return keyhelper.CheckReply{}, err
 	}
 	r.Checks++
+	r.Told = append(r.Told, Count{uses, status})
+	if r.Reply.State != closed && (uses > r.Uses || uses == r.Uses && r.Last == 0) {
+		r.Uses, r.Last = uses, status
+	}
 	out := r.Reply
 	r.Reply.Sealed = nil
 	return out, nil
 }
 
-// End closes the request.
-func (r *Relay) End(ctx context.Context, id, reason string, _, _ int) error {
+// End closes the request with the final count. Once it is closed, another end
+// is heard and changes nothing.
+func (r *Relay) End(ctx context.Context, id, reason string, uses, status int) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.refuses(ctx, id); err != nil {
 		return err
 	}
-	r.Ended = append(r.Ended, reason)
-	r.Reply = keyhelper.CheckReply{State: "closed", Result: reason}
+	r.Ended, r.Told = append(r.Ended, reason), append(r.Told, Count{uses, status})
+	if r.Reply.State == closed {
+		return nil
+	}
+	if uses < r.Uses {
+		return fmt.Errorf("the end says %d uses after %d", uses, r.Uses)
+	}
+	r.Uses, r.Last = uses, status
+	r.Reply = keyhelper.CheckReply{State: closed, Result: reason}
 	return nil
 }
 
@@ -168,18 +196,39 @@ func (p *Permit) Sealed() <-chan []byte { return p.sealed }
 // Ended gives what Finish said, once.
 func (p *Permit) Ended() <-chan keyhelper.Ending { return p.ended }
 
-// Use counts up to Limit requests. It never makes anybody wait.
+// Use counts up to Limit requests. It makes nobody wait unless it is Busy.
 type Use struct {
 	mu         sync.Mutex
-	Limit      int // 0 for no limit
+	Limit      int  // 0 for no limit
+	Places     int  // for connections that haven't shown the pass; 0 for no limit
+	Busy       bool // every running place is taken, for good
+	entered    int
 	uses, last int
 }
 
-// Enter always has a place.
-func (*Use) Enter() (func(), bool) { return func() {}, true }
+// Enter takes one of Places.
+func (u *Use) Enter() (func(), bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.Places > 0 && u.entered >= u.Places {
+		return nil, false
+	}
+	u.entered++
+	return sync.OnceFunc(func() {
+		u.mu.Lock()
+		defer u.mu.Unlock()
+		u.entered--
+	}), true
+}
 
-// Start counts a request.
+// Start counts a request. While Busy it waits until one of the two is over.
 func (u *Use) Start(ctx, lease context.Context) (func(int), error) {
+	if u.Busy {
+		select {
+		case <-ctx.Done():
+		case <-lease.Done():
+		}
+	}
 	for _, c := range []context.Context{ctx, lease} {
 		if c.Err() != nil {
 			return nil, c.Err()
@@ -213,6 +262,7 @@ func (u *Use) Total() (uses, last int) {
 // memory what a real one keeps on disk.
 type Identity struct {
 	mu      sync.Mutex
+	Now     func() time.Time // when it signs a pairing; nil for the start of 2027
 	key     ed25519.PrivateKey
 	context keywire.Context
 	paired  bool
@@ -227,11 +277,8 @@ func NewIdentity(seed byte) *Identity {
 	return &Identity{key: ed25519.NewKeyFromSeed(b), admin: keywire.AdminNo}
 }
 
-// ID is unique for each key pair, but not in the real form.
-func (i *Identity) ID() string {
-	sum := sha256.Sum256(i.Public())
-	return hex.EncodeToString(sum[:])
-}
+// ID is the name of its key.
+func (i *Identity) ID() string { return keywire.HelperID(i.Public()) }
 
 // Public is the key its signatures are checked with.
 func (i *Identity) Public() ed25519.PublicKey { return i.key.Public().(ed25519.PublicKey) }
@@ -250,8 +297,8 @@ func (i *Identity) Context() keywire.Context {
 	return i.context
 }
 
-// Pair signs a body that only names the server: not the real statement. The
-// same server, account and computer get one again.
+// Pair gives the statement of a helper of the user dana. The same server,
+// account and computer get one again.
 func (i *Identity) Pair(c keywire.Context) (keywire.Signed, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -264,8 +311,16 @@ func (i *Identity) Pair(c keywire.Context) (keywire.Signed, error) {
 		return keywire.Signed{}, i.SaveErr
 	}
 	i.context, i.paired = c, true
-	body := []byte(c.Server)
-	return keywire.Signed{Body: body, Sig: i.Sign("", body)}, nil
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	if i.Now != nil {
+		at = i.Now()
+	}
+	body := i.statement(c, at)
+	return keywire.Signed{Body: body, Sig: i.Sign(keywire.PrefixPair, body)}, nil
+}
+
+func (i *Identity) statement(c keywire.Context, at time.Time) []byte {
+	return keywire.EncodePair(keywire.Pair{Context: c, User: "dana", Helper: i.ID(), OS: "linux", Public: i.Public(), At: at.Unix()})
 }
 
 // RememberAdmin keeps the stronger warning, or fails with SaveErr.
@@ -284,9 +339,20 @@ func (i *Identity) Sign(prefix string, body []byte) []byte {
 	return ed25519.Sign(i.key, append([]byte(prefix), body...))
 }
 
-// Issue makes a certificate with nothing but its name: no TLS works with it.
-func Issue(name string, _, _ time.Time) (tls.Certificate, []byte, error) {
-	return tls.Certificate{Certificate: [][]byte{[]byte(name)}}, []byte(name), nil
+// Issue makes a certificate for name that is its own issuer, with a number of
+// its own. TLS works with it.
+func Issue(name string, from, to time.Time) (tls.Certificate, []byte, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	about := &x509.Certificate{DNSNames: []string{name}, NotBefore: from, NotAfter: to, IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, about, about, key.Public(), key)
+	if err != nil {
+		return tls.Certificate{}, nil, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), nil
 }
 
 // Clock stands still until it is moved.
@@ -339,13 +405,14 @@ type Handler struct {
 	mu    sync.Mutex
 	Reply keywire.Reply
 	Asked []keywire.Control
+	On    []context.Context // the connection each was asked on
 }
 
 // Do keeps the message and answers Reply.
-func (h *Handler) Do(_ context.Context, m keywire.Control) keywire.Reply {
+func (h *Handler) Do(ctx context.Context, m keywire.Control) keywire.Reply {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.Asked = append(h.Asked, m)
+	h.Asked, h.On = append(h.Asked, m), append(h.On, ctx)
 	return h.Reply
 }
 

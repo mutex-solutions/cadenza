@@ -58,6 +58,7 @@ module.exports = {
           "^packages/app-state/src/library/drawingNotice\\.ts$",
           "^packages/app-state/src/keys/(calls|card|receipt|switch)\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
+          "^packages/key-card/src/test/(stories|trusting)\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
           "^packages/app-state/src/test/nameServer\\.ts$",
@@ -137,6 +138,14 @@ module.exports = {
       to: {
         path: "^packages/(key-card/|strings/src/screens/agentKeys\\.ts$|app-state/src/keys/(calls|card|receipt)\\.ts$|app-transport/src/api\\.keys\\.gen\\.ts$)",
       },
+    },
+    {
+      name: "key-test-tools-only-in-tests",
+      comment:
+        "The stand-ins under key-card/src/test check no signature and seal nothing, and an app's own under src/test may unlock without asking. No app may reach them.",
+      severity: "error",
+      from: { path: "^(apps|packages)/", pathNot: "(\\.(test|fake)\\.tsx?$|/test/)" },
+      to: { path: "^(packages/key-card|apps/[^/]+)/src/test/" },
     },
     {
       name: "service-imports-workspace",

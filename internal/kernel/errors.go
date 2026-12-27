@@ -92,7 +92,8 @@ const ReasonWriting = "writing"
 const ReasonOwnerOnly = "owner_only"
 
 // ReasonNeedsUpdate means the app is too old to show whose
-// words an artifact holds.
+// words an artifact holds. It is also a conflict because a message about a key
+// is of a later version than the server reads: there the server is the old one.
 const ReasonNeedsUpdate = "needs_update"
 
 // Reasons about letting an agent's program use a key.

@@ -25,10 +25,10 @@
 # until then nothing reaches them. Remove these lines when they are connected.
 ^internal/keyhelper/
 ^internal/pkg/keywire/
-^internal/pkg/safedial/dial\.go:
 ^internal/domain/keydomain/
 ^internal/usecase/keyuse/
 ^internal/adapters/httpapi/handlers_keys\.go:
 ^internal/adapters/specmap/keys\.go:
 ^internal/cli/(keysocket|keyadapter|cmd_key)\.go:
 ^internal/infrastructure/persistence/sqlstore/(keys_sql|keyhelpers_sql|keys_purge)\.go:
+^internal/usecase/notify/keys\.go:

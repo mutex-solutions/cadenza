@@ -8,14 +8,22 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./test/stories": "./src/test/stories.ts",
+    "./test/trusting": "./src/test/trusting.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },
   "dependencies": {
-    "@cadenza/app-transport": "workspace:*"
+    "@cadenza/app-transport": "workspace:*",
+    "@hpke/chacha20poly1305": "1.8.1",
+    "@hpke/core": "1.10.1",
+    "@hpke/dhkem-x25519": "1.8.1",
+    "@hpke/hybridkem-x-wing": "0.7.1",
+    "@noble/ed25519": "3.3.0",
+    "@noble/hashes": "2.5.0"
   },
   "devDependencies": {
     "typescript": "7.0.2",

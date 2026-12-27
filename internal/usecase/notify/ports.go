@@ -16,9 +16,9 @@ type Message struct {
 	Kind     string            `json:"kind"` // notifydomain.Kind*: all a push relay carries, with ThreadID and Badge
 	Title    string            `json:"title"`
 	Body     string            `json:"body"`
-	ThreadID string            `json:"thread_id,omitempty"`
-	URL      string            `json:"url,omitempty"` // path in the app, e.g. /a/t_81
-	Badge    int               `json:"badge"`         // how many things need the owner, for the app icon
+	ThreadID string            `json:"thread_id,omitempty"` // or the request for a key
+	URL      string            `json:"url,omitempty"`       // path in the app, e.g. /a/t_81
+	Badge    int               `json:"badge"`               // how many things need the owner, for the app icon
 	Data     map[string]string `json:"data,omitempty"`
 	// Titled says Title and Body may show on a lock screen: private titles
 	// are off. Senders that must carry no text unless asked check it.
@@ -26,6 +26,7 @@ type Message struct {
 	// shared: the artifact is somebody else's, so each send first asks again
 	// whether it still opens.
 	shared   bool
+	allowed  []string // for a request for a key: the sign-ins it may reach
 	attempt  int
 	question string // never part of the push payload
 	activity string // storage-only kind for comment and note cooldowns

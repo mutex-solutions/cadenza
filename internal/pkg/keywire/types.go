@@ -78,10 +78,12 @@ type Pair struct {
 type Signed struct{ Body, Sig []byte }
 
 // ErrUpdate is a message from a newer version than this one; ErrMalformed is
-// one no version writes.
+// one no version writes; ErrSignature is one the key it is checked with did
+// not sign.
 var (
 	ErrUpdate    = errors.New("update")
 	ErrMalformed = errors.New("malformed")
+	ErrSignature = errors.New("signature")
 )
 
 // Profile is a service a key can be used with, and how a program is told.
@@ -90,8 +92,8 @@ type Profile struct {
 	Label   string
 	Address string
 	Methods []string
-	PassEnv []string
-	SetEnv  map[string]string
+	PassEnv []string          // gets the pass that stands in for the key
+	SetEnv  map[string]string // set as they are; EnvAdapter stands for the adapter's address
 }
 
 // Control is the line a program sends on the helper's socket.
