@@ -3,15 +3,12 @@ import { DELETE_TEXT, deleteArtifact, deleteMessage, isOriginal, sharedOut, show
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
-import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
 import { ConfirmSheet } from "../../ui/ConfirmSheet";
-import { Field } from "../../ui/Field";
-import { Note } from "../../ui/Note";
-import { Sheet } from "../../ui/Sheet";
 import { LeaveSheet } from "../shared/LeaveSheet";
 import { ReportSheet } from "../shared/ReportSheet";
 import { SheetItem } from "../../ui/SheetItem";
+import { RenameSheet } from "./RenameSheet";
 
 /** What a row's Rename, Delete, Report or Leave is about: the item and its source. */
 export interface Managed {
@@ -25,14 +22,12 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   const { sources, toast } = useShell();
   const t = props.target;
   const client = t ? sources.conns[t.source]?.client : undefined;
-  const [title, setTitle] = useState("");
   const [withCopies, setWithCopies] = useState(false);
   const [canCopies, setCanCopies] = useState<boolean>();
   const [shares, setShares] = useState<{ people: number; links: number }>({ people: 0, links: 0 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    setTitle(t?.item.title ?? "");
     setWithCopies(false);
     setError("");
   }, [t]);
@@ -67,7 +62,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
     }
   }
 
-  function rename() {
+  function rename(title: string) {
     if (!t || !client) return;
     const { source, item } = t;
     const put = (name: string) => client.call("artifact-rename", { params: { id: item.id }, body: { title: name } });
@@ -80,7 +75,7 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
           )
       : undefined;
     void run(
-      () => put(title.trim()),
+      () => put(title),
       () => {
         void sources.library.reload(source);
         toast("Renamed", undo);
@@ -100,18 +95,15 @@ export function ManageSheets(props: { target: Managed | null; onClose: () => voi
   }
   return (
     <>
-      <Sheet visible={t?.action === "rename"} title="Rename" onClose={props.onClose} testID="rename-sheet">
-        <Field label="Name" value={title} onChangeText={setTitle} autoCorrect={false} testID="rename-title" />
-        {error ? <Note tone="error">{error}</Note> : null}
-        <Button
-          title="Save"
-          kind="primary"
-          busy={busy}
-          disabled={!title.trim() || title.trim() === t?.item.title || !client}
-          onPress={rename}
-          testID="rename-save"
-        />
-      </Sheet>
+      <RenameSheet
+        visible={t?.action === "rename"}
+        name={t?.item.title ?? ""}
+        busy={busy}
+        error={error}
+        disabled={!client}
+        onSave={rename}
+        onClose={props.onClose}
+      />
       <ReportSheet client={client} copy={t?.action === "report" ? { id: t.item.id, title: t.item.title } : null} onClose={props.onClose} />
       <LeaveSheet
         source={t?.source ?? ""}

@@ -20,7 +20,7 @@ import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { ArchivedLine } from "../../ui/ArchivedLine";
 import { FermataIcon, Icon } from "../../ui/Icon";
-import { haptics } from "../../native/haptics";
+import { onHold } from "../../ui/hold";
 import { useShape } from "../../ui/shape";
 import { useLargeText } from "../../ui/useLargeText";
 import { Thumb, type ThumbKeeper } from "./Thumb";
@@ -108,16 +108,9 @@ export const ItemRow = memo(function ItemRow(props: {
         testID={`row-${item.id}`}
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityHint="Long-press for more"
         accessibilityState={{ selected: !!props.selected }}
-        accessibilityActions={[{ name: "longpress", label: "More" }]}
-        onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && props.onMenu(item)}
         onPress={() => props.onOpen(item)}
-        onLongPress={() => {
-          haptics.press();
-          props.onMenu(item);
-        }}
-        delayLongPress={380}
+        {...onHold(() => props.onMenu(item))}
         style={({ pressed }) => [styles.row, { backgroundColor: props.selected || pressed ? colors.sheet2 : "transparent" }]}
       >
         {props.selected ? <View style={[styles.selBar, { backgroundColor: colors.ink }]} /> : null}
