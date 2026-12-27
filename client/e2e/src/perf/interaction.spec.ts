@@ -42,7 +42,8 @@ async function visit(page: Page, url: string, id: string) {
   const version = await duration(page, "version");
 
   await page.getByRole("main").getByRole("button", { name: "More", exact: true }).click();
-  await page.evaluate(measureRender, { name: "share", selector: ".share-sheet .people-box" });
+  // This server is for one person: Share says so, where it would ask for people on another one.
+  await page.evaluate(measureRender, { name: "share", selector: ".share-sheet .dlg-hint" });
   await page.getByRole("menuitem", { name: /^Share/ }).click();
   const share = await duration(page, "share");
 
