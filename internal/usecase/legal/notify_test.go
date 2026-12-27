@@ -201,10 +201,10 @@ func TestWaitingPeriodNamesItsLastDayPlainly(t *testing.T) {
 	_, _ = s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable})
 	_, _ = s.Counter(ctx, out.ID, counter())
 	_, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionRestore})
-	if err == nil || !strings.Contains(err.Error(), "runs until 28 Dec 2026") {
+	if err == nil || !strings.Contains(err.Error(), "runs until 28 December 2026") {
 		t.Fatalf("err = %v", err)
 	}
-	if got := DateText(monday.AddDate(0, 0, 22)); got != "5 Jan 2027" {
+	if got := DateText(monday.AddDate(0, 0, 22)); got != "5 January 2027" {
 		t.Fatalf("date = %q", got)
 	}
 }

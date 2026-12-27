@@ -164,7 +164,7 @@ func (n *Notifier) counterForAdmin(to string, r legal.Report) account.Mail {
 			"Report: " + r.ID + "\n\n" +
 			"The content can be restored on or after " + legal.DateText(r.Counter.RestoreAfter) +
 			", unless the reporter went to court.\n\n" +
-			"Read it and decide in Settings, Reports: " + n.web + "/settings/reports\n"}
+			"Read it and decide in Admin, Content reports: " + n.web + "/admin/reports\n"}
 }
 
 // page is the reported address as people open it.
@@ -180,7 +180,7 @@ func (n *Notifier) message(r legal.Report) account.Mail {
 			"Reason: " + reason + "\n" +
 			"Reported: " + page + "\n" +
 			"Report: " + r.ID + "\n\n" +
-			"Read it and decide in Settings, Reports: " + n.web + "/settings/reports\n\n" +
+			"Read it and decide in Admin, Content reports: " + n.web + "/admin/reports\n\n" +
 			"Nothing is taken down until you decide.\n"}
 }
 

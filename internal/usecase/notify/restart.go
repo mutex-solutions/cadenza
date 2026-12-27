@@ -37,11 +37,23 @@ func (d *dispatcher) resume(ctx context.Context, from int64) (int64, bool) {
 	return after, ok
 }
 
+// rememberPost keeps the restart cursor before any unclaimed delayed post.
+func (d *dispatcher) rememberPost(seq int64) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.rewind == 0 || seq < d.rewind {
+		d.rewind = seq
+	}
+}
+
 // savePosition runs after all workers have stopped. Never pass the first
 // event waiting in any queue, including work that didn't fit in memory.
 func (d *dispatcher) savePosition(ctx context.Context, after int64) {
 	if d.settings == nil {
 		return
+	}
+	if d.rewind > 0 {
+		after = min(after, d.rewind-1)
 	}
 	for _, q := range d.queues {
 		if len(q) > 0 {

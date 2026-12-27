@@ -329,6 +329,7 @@ func testQuestions(t *testing.T, s Store) {
 	if got.Status != librarydomain.QuestionReplaced || got.ReplacedBy != "q_2" || got.ClosedAt == nil {
 		t.Fatalf("update lost: %+v", got)
 	}
+	notifyOpenQuestion(t, s, th.ID, q.ID, q2.ID)
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")
 	if g2.Choices != nil {
 		t.Fatal("no choices should read back as nil")
@@ -389,6 +390,7 @@ func testReplies(t *testing.T, s Store) {
 	for _, x := range []*library.Reply{a, c, n} {
 		must(t, r.CreateReply(ctx, x))
 	}
+	notifyAfterAnswer(t, s, th.ID)
 	got, err := r.AnswerFor(ctx, owner, "q_1")
 	must(t, err)
 	if got.ID != "r_1" || len(got.Files) != 1 || got.Files[0] != files[0] {

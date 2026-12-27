@@ -11,8 +11,7 @@ import (
 // invite records that c goes to an email address, and returns the token its
 // email carries. An address with an account, or that stopped all invites, gets
 // no invite and "". Every address counts and is limited the same.
-func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target) (token string, err error) {
-	now := s.d.Clock.Now()
+func (s *Service) invite(ctx context.Context, r Repo, c *Copy, to target, now time.Time) (token string, err error) {
 	n, err := r.CountShareInvitesSince(ctx, c.Owner, now.Add(-24*time.Hour))
 	if err != nil {
 		return "", err

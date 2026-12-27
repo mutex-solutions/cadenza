@@ -29,17 +29,19 @@ type Device struct {
 // Entry is one logged send (every send is logged), or one
 // notification quiet hours held back (no device).
 type Entry struct {
-	ID        string
-	Owner     kernel.OwnerID
-	DeviceID  string
-	Provider  string
-	Kind      string // Kind*
-	Title     string
-	Body      string
-	ThreadID  string
-	Status    string // sent, failed, held, summarizing, summarized
-	Error     string
-	CreatedAt time.Time
+	ID         string
+	Owner      kernel.OwnerID
+	DeviceID   string
+	QuestionID string // the question behind a held notification or retry
+	Attempt    int    // next retry number for a failed question
+	Provider   string
+	Kind       string // Kind*
+	Title      string
+	Body       string
+	ThreadID   string
+	Status     string // sent, failed, held, summarizing, summarized
+	Error      string
+	CreatedAt  time.Time
 }
 
 // Entry statuses.
@@ -78,11 +80,19 @@ type Repo interface {
 	ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]Device, error)
 	CreateNotification(ctx context.Context, e *Entry) error
 	ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]Entry, error)
+	// AnsweredSincePost is whether this recipient answered before the given
+	// post event, with no intervening version on the same artifact.
+	AnsweredSincePost(ctx context.Context, owner kernel.OwnerID, threadID string, postSeq int64) (bool, error)
 	// LastSentForThread is the last send of kind on the thread, or any kind when empty.
 	LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error)
 	// LastFailedForDevice is when a device last had a failed notification of
 	// one kind, or the zero time if none.
 	LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, deviceID, kind string) (time.Time, error)
+
+	// PendingQuestionRetries returns a bounded batch of failed sends before
+	// the cutoff. TakeQuestionRetry claims one before sending again.
+	PendingQuestionRetries(ctx context.Context, before time.Time) ([]Entry, error)
+	TakeQuestionRetry(ctx context.Context, id string) (bool, error)
 
 	// GetNotifySettings returns the stored settings JSON, or a NotFound error.
 	GetNotifySettings(ctx context.Context, owner kernel.OwnerID) (json.RawMessage, error)
@@ -97,7 +107,7 @@ type Repo interface {
 	// CountHeld is how many notifications quiet hours hold back for owner.
 	CountHeld(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// DropClosedClaimed deletes and counts claimed notifications about
-	// other people's artifacts that owner can no longer open.
+	// settled questions or other people's artifacts that owner can no longer open.
 	DropClosedClaimed(ctx context.Context, owner kernel.OwnerID) (int, error)
 	// ClaimHeld moves the owner's held notifications to summarizing and
 	// returns how many it claimed, so only one summary can go out.

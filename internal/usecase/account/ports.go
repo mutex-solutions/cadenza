@@ -21,6 +21,7 @@ type Repo interface {
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
 	CreateAccount(ctx context.Context, a *Account) error
 	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
+	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
 	// GetAccountByEmail finds an account by its verified address; pending
 	// addresses never match.
 	GetAccountByEmail(ctx context.Context, email string) (*Account, error)
