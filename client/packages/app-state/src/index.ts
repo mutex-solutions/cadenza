@@ -130,58 +130,7 @@ export {
 export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
 export { askLeaving, heldBack, type MayLeave } from "./mayLeave.ts";
-export { askedOn, askedText, barOf, commentsElsewhere, placeOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
-export type { Asked, AskedSpot, Place } from "./questions/order.ts";
-export { titleAsks, withoutAskedPart } from "./questions/once.ts";
-export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
-export {
-  answerBody,
-  arrivedSpots,
-  canSend,
-  changeWaiting,
-  commentPart,
-  commentWords,
-  commentsOf,
-  dropComment,
-  endSpotTry,
-  keepComment,
-  keepSpotDraft,
-  leftWords,
-  moveSpotDraft,
-  onSpots,
-  openProposals,
-  queueAnswer,
-  queueApprovals,
-  queueRecommended,
-  recommendedRest,
-  settleSpots,
-  spotDraft,
-  spotOnce,
-  takeOut,
-  undoableApprovals,
-  undoApprovals,
-  waitingAnswer,
-} from "./questions/queue.ts";
-export { begunComments, begunSpot, type BegunComment } from "./questions/queue.ts";
-export type { ProposalDecision, QueuedComment, WordsStore } from "./questions/queue.ts";
-export { filesMayWait, onDevice, sendQueue, settleSend, waitingNow, type Pressed, type ReviewDecision } from "./questions/send.ts";
-export {
-  approvedLine,
-  askedLine,
-  commentsElsewhereLine,
-  doneLine,
-  elsewhereLine,
-  namesOf,
-  notSentLine,
-  questionWords,
-  recommendedNote,
-  sendsLine,
-  sentLine,
-  togetherLine,
-  tooMuchLine,
-  waitingLine,
-  withdrawnLine,
-} from "./questions/wording.ts";
+export * from "./questions/index.ts";
 export { UnsentMarks } from "./artifact/unsentMarks.ts";
 export { answerWords, notPickedUp, readersLine } from "./artifact/wording.ts";
 export * from "./templates/index.ts";
