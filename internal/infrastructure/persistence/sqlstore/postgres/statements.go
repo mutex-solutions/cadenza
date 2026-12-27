@@ -1358,6 +1358,11 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 		return `-- name: GetPostByRetry :one
 SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = $1 AND session_id = $2 AND retry_id = $3
 `
+	case "GetPostByRetryIDs":
+		return `-- name: GetPostByRetryIDs :many
+SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = $1 AND session_id = $2
+  AND retry_id IN (CAST($3 AS TEXT), CAST($4 AS TEXT), CAST($5 AS TEXT))
+`
 	case "GetProfile":
 		return `-- name: GetProfile :one
 SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE owner_id = $1

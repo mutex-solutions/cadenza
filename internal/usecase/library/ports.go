@@ -54,7 +54,8 @@ type Repo interface {
 	CreatePost(ctx context.Context, p *Post) error // with its attachments
 	// SetPostHTML stores a post's SummaryHTML, made again from its text.
 	SetPostHTML(ctx context.Context, p *Post) error
-	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string) (*Post, error)
+	// GetPostByRetry prefers retryID, then earlier IDs in the order given.
+	GetPostByRetry(ctx context.Context, owner kernel.OwnerID, sessionID, retryID string, prior ...string) (*Post, error)
 	GetPost(ctx context.Context, owner kernel.OwnerID, id string) (*Post, error)
 	ListPosts(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Post, error)
 	// LatestPost is the last of ListPosts.

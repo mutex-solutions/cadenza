@@ -17,12 +17,10 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	if err := checkShow(in); err != nil {
 		return ShowOutput{}, err
 	}
-	for _, id := range append([]string{in.RetryID}, in.PriorRetryIDs...) {
-		if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, id); err == nil {
-			return s.showOutput(ctx, a, prev, in.Title)
-		} else if !kernel.Is(err, kernel.KindNotFound) {
-			return ShowOutput{}, err
-		}
+	if prev, err := s.store.GetPostByRetry(ctx, a.Owner, a.SessionID, in.RetryID, in.PriorRetryIDs...); err == nil {
+		return s.showOutput(ctx, a, prev, in.Title)
+	} else if !kernel.Is(err, kernel.KindNotFound) {
+		return ShowOutput{}, err
 	}
 	plan, err := s.planPost(ctx, a, in)
 	if err != nil {

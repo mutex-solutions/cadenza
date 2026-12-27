@@ -271,6 +271,17 @@ func testPosts(t *testing.T, s Store) {
 	p2 := &library.Post{ID: "p_2", Owner: owner, ThreadID: th.ID, Seq: 2, Title: "t2", SessionID: sID, RetryID: "r2", CreatedAt: t0,
 		Attachments: []library.Attachment{{Index: 0, File: ref}}}
 	must(t, r.CreatePost(ctx, p2))
+	for _, ids := range [][]string{{"r2", "r1"}, {"missing", "r2", "r1"}, {"missing", "other", "r2"}, {"a", "b", "c", "r2"}} {
+		got, err := r.GetPostByRetry(ctx, owner, sID, ids[0], ids[1:]...)
+		must(t, err)
+		if got.ID != p2.ID || len(got.Attachments) != 1 {
+			t.Errorf("retry %v: got %s with %d attachments, want second post with one", ids, got.ID, len(got.Attachments))
+		}
+	}
+	_, err = r.GetPostByRetry(ctx, owner, "another-session", "r1", "r2")
+	wantNotFound(t, err)
+	_, err = r.GetPostByRetry(ctx, "another-owner", sID, "r1", "r2")
+	wantNotFound(t, err)
 	dup := *p2
 	dup.ID, dup.Seq = "p_3", 3
 	if err := r.CreatePost(ctx, &dup); err == nil {

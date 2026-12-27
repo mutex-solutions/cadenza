@@ -168,8 +168,8 @@ func (s *lateStore) GetQuestionByRetry(ctx context.Context, owner kernel.OwnerID
 	return q, err
 }
 
-func (s *lateStore) GetPostByRetry(ctx context.Context, owner kernel.OwnerID, session, retryID string) (*library.Post, error) {
-	p, err := s.Store.GetPostByRetry(ctx, owner, session, retryID)
+func (s *lateStore) GetPostByRetry(ctx context.Context, owner kernel.OwnerID, session, retryID string, prior ...string) (*library.Post, error) {
+	p, err := s.Store.GetPostByRetry(ctx, owner, session, retryID, prior...)
 	runOnce(&s.afterPost)
 	return p, err
 }
