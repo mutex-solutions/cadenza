@@ -74,23 +74,14 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	var state string
 	var sent delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		// Serialize both retries and delivery for this sender until commit.
-		if in.ID != "" || c.Audience == sharingdomain.AudiencePerson {
-			if err := r.LockOwner(ctx, k.Owner); err != nil {
-				return err
-			}
+		held, again, err := s.receiveHeld(ctx, r, k, c, in)
+		if err != nil {
+			return err
 		}
-		if in.ID != "" {
-			held, again, err := s.receiveAgain(ctx, r, k, c, in.As)
-			if err != nil {
-				return err
-			}
-			if held != nil {
-				c, state = held, again
-				return nil
-			}
+		if held != nil {
+			c, state = held, again
+			return nil
 		}
-		var err error
 		state, sent, err = s.receiveNew(ctx, r, rec, c, to, in.As)
 		return err
 	})
@@ -101,6 +92,21 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 	out, err := s.receivedAs(ctx, c, state)
 	out.NoMail = c.Audience == sharingdomain.AudiencePerson && s.noMail()
 	return out, err
+}
+
+// receiveHeld takes the sender's lock, so retries and deliveries wait for each
+// other until commit, and answers a retry with the copy already held. A copy
+// that is new here is nil.
+func (s *Service) receiveHeld(ctx context.Context, r Repo, k *sharingdomain.HostKey, c *Copy, in IncomingCopy) (*Copy, string, error) {
+	if in.ID != "" || c.Audience == sharingdomain.AudiencePerson {
+		if err := r.LockOwner(ctx, k.Owner); err != nil {
+			return nil, "", err
+		}
+	}
+	if in.ID == "" {
+		return nil, "", nil
+	}
+	return s.receiveAgain(ctx, r, k, c, in.As)
 }
 
 // receiver is who a copy k sends is for. One asked for again is for whoever

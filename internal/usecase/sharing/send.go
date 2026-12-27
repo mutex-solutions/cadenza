@@ -314,20 +314,27 @@ func (s *Service) deliveredTo(ctx context.Context, r Repo, from sharingdomain.Pr
 	return d, err
 }
 
+// priorByHandle are the copies the person already has from this sender, read
+// for a copy sent to a handle, which may not come a second time (handleOnce).
+// nil when nobody had to look.
+func (s *Service) priorByHandle(ctx context.Context, r Repo, c *Copy, to target) ([]Received, error) {
+	if !c.Origin.ByHandle || to.person.Owner == "" {
+		return nil, nil
+	}
+	rows, err := r.ReceivedCopies(ctx, to.person.Owner, c.Owner)
+	if err != nil {
+		return nil, err
+	}
+	return rows, s.handleOnce(ctx, r, c, to, rows)
+}
+
 // deliver runs under the sender lock. It stores a copy for a person and
 // applies their consent. A sender with no live handle gets one: as (goLive).
 // A blocked sender's copy is stored but never shown, so the sender can't tell.
 func (s *Service) deliver(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (delivered, error) {
-	var prior []Received
-	if c.Origin.ByHandle && to.person.Owner != "" {
-		rows, err := r.ReceivedCopies(ctx, to.person.Owner, c.Owner)
-		if err != nil {
-			return delivered{}, err
-		}
-		if err := s.handleOnce(ctx, r, c, to, rows); err != nil {
-			return delivered{}, err
-		}
-		prior = rows
+	prior, err := s.priorByHandle(ctx, r, c, to)
+	if err != nil {
+		return delivered{}, err
 	}
 	now := s.d.Clock.Now()
 	n, err := sentThisHour(ctx, r, c.Owner, now)
