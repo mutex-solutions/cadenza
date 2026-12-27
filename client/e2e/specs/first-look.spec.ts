@@ -71,7 +71,7 @@ test("who can read it is said to the end on a phone with twice the text size", a
   await page.goto(`/a/${id}`);
   await page.addStyleTag({ content: "html { font-size: 200% !important }" });
   const words = page.locator(".cz-access-line span").first();
-  await expect(words).toContainText("Only you");
+  await expect(words).toHaveText("Agents see the title");
   expect(await words.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 

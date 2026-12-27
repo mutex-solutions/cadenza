@@ -53,9 +53,7 @@ function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean)
     }
   // An opened drawing is its picture; Edit as drawing reaches the rest.
   const files = opened && isExported(post.attachments) ? post.attachments.slice(0, 1) : post.attachments;
-  const shown = files.filter(
-    (a) => !(a.file && !a.file.block && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))),
-  );
+  const shown = files.filter((a) => !(a.file && !a.file.block && (inline.has(a.file.name) || inline.has(`cadenza-file:${a.file.sha256}`))));
   return { inline, shown };
 }
 

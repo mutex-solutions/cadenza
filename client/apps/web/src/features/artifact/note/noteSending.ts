@@ -21,6 +21,11 @@ export interface KeptNote {
   closed?: boolean;
 }
 
+/** Why a save fails once the note is gone from the server. */
+export class DeletedElsewhere extends Error {
+  override message = "This canvas was deleted somewhere else. What you write here now becomes a new one.";
+}
+
 /** Refused only because the owner writes in the note now. */
 export const isWriting = (e: unknown): boolean => e instanceof ApiError && e.reason === "writing";
 

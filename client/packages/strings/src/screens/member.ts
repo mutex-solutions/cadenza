@@ -18,10 +18,11 @@ export const member = {
   said: "Comments and answers",
   answered: "The answer",
   open: "Not answered yet",
-  /** Who can read an opened artifact, while only agents can beside its owner. */
-  readBy: "Readable by",
-  /** The same once people are in it, who are counted beside it. */
-  agents: "Agents:",
+  /**
+   * The words before who can read an opened artifact: while only agents can beside its owner, and once people are in it,
+   * who are counted beside it. "Agents see the title" is a sentence of its own.
+   */
+  readBy: (readers: string, people: boolean) => (readers === "Agents see the title" ? "" : people ? "Agents: " : "Readable by "),
   /** The server count includes the owner; the label counts only others. */
   count,
   invited,
