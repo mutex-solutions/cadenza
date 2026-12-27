@@ -9,9 +9,13 @@ export interface Sent {
   version: number;
   retry: string;
   id?: string;
+  /** The drawing in the note this one began from, by its hash. */
+  from?: string;
 }
 export interface Draft extends Sent {
   changed?: number;
+  /** The last save was refused only because somebody writes in the note. */
+  waits?: boolean;
   /** The last save, for as long as nobody knows whether it arrived. Without a scene it is the draft's own. */
   sent?: Omit<Sent, "scene"> & { scene?: Scene };
 }
