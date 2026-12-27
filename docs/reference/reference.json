@@ -4149,7 +4149,7 @@
         "shown_default": "empty: files on local disk",
         "mode": "Both",
         "group": "Database and files",
-        "description": "The bucket for uploaded files. Setting it turns on S3; it then needs the access and secret keys."
+        "description": "Turns on S3 for uploaded files. Requires the access and secret keys. Use a separate bucket for each server, even for a test restore. Each server checks only its own database and can delete files another server still uses."
       },
       {
         "name": "CADENZA_S3_ENDPOINT",
