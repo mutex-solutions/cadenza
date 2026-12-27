@@ -82,7 +82,7 @@ export function sourceDisk(sourceId: string): Disk {
   const stillOpen = (part?: File) => {
     if ((clears.get(folder) ?? 0) === opened) return;
     if (part?.exists) part.delete();
-    throw new Error("These files were cleared");
+    throw new Error("these files were cleared");
   };
   const { fresh, settle, kept, drop } = safeReplace(dir);
   const put = <T>(name: string, job: () => Promise<T>) => inTurn(`${folder}/${name}`, job);

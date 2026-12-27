@@ -1,5 +1,5 @@
 /** Reporting a copy someone sent you, the same on the web and the phone. */
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 
 const TOO_OLD = "Reporting requires a server update. Ask your admin.";
 
@@ -33,7 +33,7 @@ export async function reportCopy(client: Client, copy: CopyToReport, why: string
     await client.call("shared-report", { params: { id: copy.id }, body });
   } catch (e) {
     // A server from before reports has no such route; a copy taken back is a 404 with another text.
-    if (e instanceof ApiError && e.message.toLowerCase().startsWith("no such api call")) throw new Error(TOO_OLD, { cause: e });
+    if (e instanceof ApiError && e.message.toLowerCase().startsWith("no such api call")) throw new PlainError(TOO_OLD, { cause: e });
     throw e;
   }
 }

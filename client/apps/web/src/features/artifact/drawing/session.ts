@@ -2,7 +2,7 @@
 // again as it was, before anything newer: the server then knows it, and it is neither a second drawing nor a conflict.
 import { editorId as retry } from "../note/noteStart.ts";
 import { saveInline } from "./inline.ts";
-import { ApiError } from "@cadenza/app-transport";
+import { errorLine, ApiError } from "@cadenza/app-transport";
 import { agentLabel, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
@@ -218,7 +218,7 @@ export class Session {
       await this.app.client.call("artifact-rename", { params: { id }, body: { title } });
     } catch (e) {
       this.draft = { ...this.draft, title: sent };
-      this.app.toaster.show((e instanceof Error && e.message) || S.drawing.lost);
+      this.app.toaster.show(errorLine(e, S.drawing.lost));
     }
   }
   private async send(d: Sent): Promise<boolean> {
@@ -284,7 +284,7 @@ export class Session {
         this.draft = { ...this.draft, waits: true };
         this.keep();
       } else if (e instanceof ApiError && e.offline) this.offline = true;
-      else this.error = (e instanceof Error && e.message) || S.drawing.lost;
+      else this.error = errorLine(e, S.drawing.lost);
       return false;
     }
   }

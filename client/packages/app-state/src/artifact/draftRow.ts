@@ -1,6 +1,6 @@
 // What the menu of a draft's row does on the web and the phone: rename and delete a new canvas that has no version yet.
 // Both go by the draft as the person saw it in the list: one written in since, on any device, is left alone.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import type { Draft } from "@cadenza/app-transport/api";
 import { discardDraft } from "./discardDraft.ts";
 import { hasKind, madeUpId } from "./draftTexts.ts";
@@ -22,8 +22,8 @@ export const draftRowText = {
 
 async function asListed(client: Client, row: DraftRow): Promise<Draft> {
   const draft = await client.call("draft", { params: { id: row.id } });
-  if (draft.artifact_id) throw new Error(draftRowText.published);
-  if (draft.updated_at !== row.updated_at) throw new Error(draftRowText.written);
+  if (draft.artifact_id) throw new PlainError(draftRowText.published);
+  if (draft.updated_at !== row.updated_at) throw new PlainError(draftRowText.written);
   return draft;
 }
 
@@ -38,7 +38,7 @@ export async function renameDraft(client: Client, row: DraftRow, title: string):
     const out = await client.call("draft-save", { body: { id, title, body, files, revision, ...asLive(d) } });
     return { id, title, updated_at: out.updated_at };
   } catch (e) {
-    throw hasKind(e, "conflict") ? new Error(draftRowText.written) : e;
+    throw hasKind(e, "conflict") ? new PlainError(draftRowText.written) : e;
   }
 }
 
@@ -49,7 +49,7 @@ export async function renameDraft(client: Client, row: DraftRow, title: string):
 export async function deleteDraft(client: Client, row: DraftRow, random?: (bytes: number) => Uint8Array): Promise<Deleted> {
   const d = await asListed(client, row);
   const { left, canvas } = await discardDraft(client, d.id, d.revision);
-  if (left === "something") throw new Error(canvas ? draftRowText.published : draftRowText.written);
+  if (left === "something") throw new PlainError(canvas ? draftRowText.published : draftRowText.written);
   const name = `“${row.title}”`;
   // One name for every try, so a second one after a lost answer can't make two.
   const new_id = madeUpId(random ?? ((n) => globalThis.crypto.getRandomValues(new Uint8Array(n))));

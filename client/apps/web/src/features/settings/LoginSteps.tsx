@@ -1,4 +1,5 @@
 /** Pair a CLI by hand: the installer and the `cadenza login` line for this source, each with a Copy button. */
+import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { CLI_INSTALL, loginCommands } from "@cadenza/app-state";
 import type { ServerAddress } from "@cadenza/app-transport/api";
@@ -23,7 +24,7 @@ function CopyLine({ text, label }: { text: string; label: string }) {
       <p className="sr-only" role="status">
         <span key={presses}>{copied && "Copied"}</span>
       </p>
-      <ErrorText key={presses} error={copied === false && new Error(`The line is selected. ${copyKeysHint()}`)} />
+      <ErrorText key={presses} error={copied === false && new PlainError(`The line is selected. ${copyKeysHint()}`)} />
     </>
   );
 }

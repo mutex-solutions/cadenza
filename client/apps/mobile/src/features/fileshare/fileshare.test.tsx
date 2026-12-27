@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
-import { uploadFiles } from "@cadenza/app-transport";
+import { uploadFiles, PlainError } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
 import { downloadToShare, shareFile } from "../../native/shareFile";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
@@ -77,7 +77,7 @@ describe("ExportSheet", () => {
   });
 
   it("says why when the file can't be downloaded", async () => {
-    jest.mocked(downloadToShare).mockRejectedValueOnce(new Error("Download failed"));
+    jest.mocked(downloadToShare).mockRejectedValueOnce(new PlainError("Download failed"));
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText("Download failed.")).toBeTruthy();
@@ -85,7 +85,7 @@ describe("ExportSheet", () => {
   });
 
   it("says why when the file can't be shared", async () => {
-    jest.mocked(shareFile).mockRejectedValueOnce(new Error("Sharing is not available"));
+    jest.mocked(shareFile).mockRejectedValueOnce(new PlainError("Sharing is not available"));
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText("Sharing is not available.")).toBeTruthy();

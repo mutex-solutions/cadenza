@@ -1,5 +1,5 @@
 // Descriptions from the source, never sample values. A slot can itself be a block with named fields.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { cellsData, cellsProblem, noCells, type Cells } from "@cadenza/app-state";
 import type { CatalogEntry, FileRef } from "@cadenza/app-transport/api";
 
@@ -99,7 +99,7 @@ export function pageData(fields: PageField[], answers: Answers): Record<string, 
     const { name, type } = field;
     const value = Object.hasOwn(answers, name) ? answers[name] : undefined;
     if (!value || (Array.isArray(value) && !value.length) || (isCells(value) && noCells(value))) {
-      if (field.required) throw new Error(`Fill in ${field.label || name}.`);
+      if (field.required) throw new PlainError(`Fill in ${field.label || name}.`);
       continue;
     }
     if (Array.isArray(value)) {
@@ -110,17 +110,17 @@ export function pageData(fields: PageField[], answers: Answers): Record<string, 
       } else data[name] = rows;
     } else if (isCells(value)) {
       const problem = cellsProblem(value, field.max);
-      if (problem) throw new Error(`${field.label || name}: ${problem}`);
+      if (problem) throw new PlainError(`${field.label || name}: ${problem}`);
       data[name] = cellsData(value);
     } else if (typeof value !== "string") data[name] = type === "picture" ? value : { file: value };
     else if (type === "number") {
-      if (!value.trim() || !Number.isFinite(Number(value))) throw new Error(`Enter a number for ${field.label || name}.`);
+      if (!value.trim() || !Number.isFinite(Number(value))) throw new PlainError(`Enter a number for ${field.label || name}.`);
       data[name] = Number(value);
     } else if (type === "json") {
       try {
         data[name] = JSON.parse(value);
       } catch {
-        throw new Error(`Check the JSON for ${field.label || name}.`);
+        throw new PlainError(`Check the JSON for ${field.label || name}.`);
       }
     } else if (type === "lines") data[name] = value.split("\n").filter(Boolean);
     else if (type === "check") data[name] = value === "yes";

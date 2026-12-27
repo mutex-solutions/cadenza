@@ -1,4 +1,5 @@
 /** The ⋯ menu of a draft's row: what a canvas without a version can do. Share, Archive and the rest come with its first version. */
+import { errorLine, PlainError } from "@cadenza/app-transport";
 import { useState, type FormEvent } from "react";
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { deleteDraft, draftRowText, renameDraft, showDeleted } from "@cadenza/app-state";
@@ -16,7 +17,7 @@ export function DraftMenu({ draft, title }: { draft: DraftSummary; title: string
   const done = () => setDoing(undefined);
   /** Not while this browser still has words for it: sent later, they would bring it back, or its old name. */
   const run = async <T,>(f: () => Promise<T>): Promise<T> => {
-    if (unsentNotes(source?.id ?? HOME).some(({ entry }) => entry.note === `d:${draft.id}`)) throw new Error(draftRowText.written);
+    if (unsentNotes(source?.id ?? HOME).some(({ entry }) => entry.note === `d:${draft.id}`)) throw new PlainError(draftRowText.written);
     // Also after a refusal: the row may be out of date.
     return f().finally(draftsChanged);
   };
@@ -24,7 +25,7 @@ export function DraftMenu({ draft, title }: { draft: DraftSummary; title: string
   const rename = async (name: string) => {
     const named = await run(() => renameDraft(client, draft, name));
     done();
-    const failed = (e: unknown) => say(e instanceof Error ? e.message : String(e));
+    const failed = (e: unknown) => say(errorLine(e));
     say("Renamed", () => void run(() => renameDraft(client, named, draft.title)).catch(failed));
   };
   const remove = async () => showDeleted(await run(() => deleteDraft(client, { ...draft, title })), say, draftsChanged);

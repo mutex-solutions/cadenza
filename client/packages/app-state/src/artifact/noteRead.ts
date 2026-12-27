@@ -1,5 +1,5 @@
 // Reading the text a note has now, for the hold: its draft when that holds more than the latest version, else that.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import type { NoteDraft, ThreadView } from "@cadenza/app-transport/api";
 import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
 import { NoteClosed, type NoteOwner } from "./memberNote.ts";
@@ -51,7 +51,7 @@ export async function readNote(
       if (draft.live) return { ...now, theirs: text };
       return { ...now, old: { id: d.id, revision: d.revision, updatedAt: d.updated_at, text } };
     }
-    if (tries >= TRIES) throw new Error("This note is being changed right now. Try again in a moment.");
+    if (tries >= TRIES) throw new PlainError("This note is being changed right now. Try again in a moment.");
   }
 }
 

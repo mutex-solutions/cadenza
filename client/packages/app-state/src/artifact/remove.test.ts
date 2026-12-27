@@ -1,4 +1,4 @@
-import { createClient } from "@cadenza/app-transport";
+import { createClient, PlainError } from "@cadenza/app-transport";
 import { fakeFetch } from "@cadenza/app-transport/test/fakes";
 import { describe, expect, it, vi } from "vitest";
 import { deleteArtifact, deleteMessage, showDeleted } from "./remove.ts";
@@ -71,7 +71,7 @@ describe("the message after a delete", () => {
   it("lets an Undo that failed be tried again", async () => {
     const toast = vi.fn<(text: string, undo?: () => void) => void>();
     const changed = vi.fn();
-    const undo = vi.fn(async () => "Back").mockRejectedValueOnce(new Error("offline"));
+    const undo = vi.fn(async () => "Back").mockRejectedValueOnce(new PlainError("offline"));
     showDeleted({ message: "Deleted", undo }, toast, changed);
     toast.mock.lastCall?.[1]?.();
     await vi.waitFor(() => expect(toast).toHaveBeenLastCalledWith("Offline.", expect.any(Function)));

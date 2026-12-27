@@ -66,6 +66,30 @@ export default tseslint.config(
     },
   },
   {
+    // People read only our own words: errorLine shows a PlainError or the server's error as it is, and of any other a
+    // plain sentence. An error only for us starts in lower case.
+    files: ["apps/{web,mobile}/src/**/*.{ts,tsx}", "packages/{app-state,app-transport,ui-web}/src/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/test/**", "**/*.fake.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "NewExpression[callee.name='Error']:not([arguments.0.value=/^[a-z]/], [arguments.0.quasis.0.value.raw=/^[a-z]/])",
+          message: "Throw a PlainError with a sentence people can read, or start the text in lower case when it is only for us.",
+        },
+        {
+          selector:
+            "ConditionalExpression[test.operator='instanceof'][test.right.name='Error'] > MemberExpression[property.name='message']",
+          message: "Show an error with errorLine: the raw text of the phone or the browser is not for people.",
+        },
+        {
+          selector: "LogicalExpression[left.operator='instanceof'][left.right.name='Error'] > MemberExpression[property.name='message']",
+          message: "Show an error with errorLine: the raw text of the phone or the browser is not for people.",
+        },
+      ],
+    },
+  },
+  {
     // Tests may assert that a query found something with `!`: a wrong guess
     // fails the test, which is the point.
     files: ["**/*.test.{ts,tsx}", "**/test/**", "**/e2e/**"],

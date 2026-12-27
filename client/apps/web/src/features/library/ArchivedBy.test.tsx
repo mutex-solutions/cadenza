@@ -55,6 +55,17 @@ describe("a row an agent archived", () => {
     expect(await screen.findByText("Restored")).toBeTruthy();
   });
 
+  it("says a failure of the browser in plain words", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { services } = show(by);
+    const raw = new TypeError("undefined is not an object (evaluating 'e.id')");
+    vi.spyOn(services.client, "call").mockRejectedValue(raw);
+    fireEvent.click(await screen.findByRole("button", { name: "Restore Checkout" }));
+    expect(await screen.findByText("Something went wrong. Try again.")).toBeTruthy();
+    expect(log).toHaveBeenCalledWith(expect.any(String), raw);
+    log.mockRestore();
+  });
+
   it("counts as seen only once it is on screen", async () => {
     const appear = observer();
     const { f } = show(by);

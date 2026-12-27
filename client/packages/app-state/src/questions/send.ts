@@ -1,6 +1,6 @@
 // Sends the queue in one call, all of it or none. The connection can drop after the server stored it: the id of the
 // send is kept until its outcome is known, so pressing Send all again never sends anything twice.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import type {
   AgentRef,
   FileRef,
@@ -113,7 +113,7 @@ function collect(o: SendQueue, view: ThreadView, pressed: Pressed): { batch: Bat
   const post = view.posts.find((p) => p.id === o.postId);
   const written = post ? commentsOf(read, o.postId).filter((c) => pressed.comments.has(pressedAs(c))) : [];
   const tooMuch = o.review && tooMuchLine(waiting.length, written.length);
-  if (tooMuch) throw new Error(tooMuch);
+  if (tooMuch) throw new PlainError(tooMuch);
   // Without a decision the first ones go, and the rest keeps waiting.
   const comments = written.slice(0, MAX_COMMENTS);
   const answers = waiting.slice(0, MAX_ANSWERS).map(({ q }) => ({
@@ -231,7 +231,7 @@ function forgetSend(store: WordsStore, key: string, sendId: string): void {
  */
 export async function onDevice(store: WordsStore): Promise<void> {
   await store.saved?.().catch(() => {
-    throw new Error(questionWords.noRoom);
+    throw new PlainError(questionWords.noRoom);
   });
 }
 
@@ -240,12 +240,12 @@ async function mayCarry(client: SendQueue["client"], { answers = [], comments = 
   const files = [...answers, ...comments, ...(review ? [review] : [])].some((x) => "files" in x);
   // Asked each time: the server may have gone back to an older version since it said yes.
   if (files && !(await askServerHas(client, "queued-files", true)))
-    throw new Error(review && "files" in review ? attachWords.notTogetherReview : attachWords.notTogether);
+    throw new PlainError(review && "files" in review ? attachWords.notTogetherReview : attachWords.notTogether);
 }
 
 /** Before something with files is put in the queue: says so at once where the server is known not to take it. */
 export async function filesMayWait(client: SendQueue["client"], words: Pick<Words, "files">): Promise<void> {
-  if (words.files && (await askServer(client, "queued-files")) === false) throw new Error(attachWords.notTogether);
+  if (words.files && (await askServer(client, "queued-files")) === false) throw new PlainError(attachWords.notTogether);
 }
 
 /** The files of answers and comments that are on the device. */
@@ -301,7 +301,7 @@ async function deliver({ client, store, view, refresh, files }: SendQueue, d: De
   };
   if (!(await kept().catch(() => false))) {
     forgetSend(store, key, send_id);
-    throw new Error(questionWords.noRoom);
+    throw new PlainError(questionWords.noRoom);
   }
   mark(store, batch, "1");
   try {
@@ -329,7 +329,7 @@ async function deliver({ client, store, view, refresh, files }: SendQueue, d: De
     );
     files?.free(went.filter((f) => !left.has(f.id)));
     forgetSend(store, key, send_id);
-    if (current !== d) throw new Error("A reply was taken back. Its text is still here. Check it before sending again.");
+    if (current !== d) throw new PlainError("A reply was taken back. Its text is still here. Check it before sending again.");
     return out;
   } catch (e) {
     mark(store, batch, undefined);

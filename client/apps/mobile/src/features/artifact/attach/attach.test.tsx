@@ -1,7 +1,7 @@
 // Files attached on the phone: every state of the row, in each place words are written, and what is sent.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { ApiError, uploadFiles } from "@cadenza/app-transport";
+import { ApiError, uploadFiles, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { commentsOf, keepComment, wordsKey } from "@cadenza/app-state";
 import { unsent } from "../../../lib/unsent";
@@ -152,7 +152,7 @@ describe("files with an answer", () => {
   });
 
   it("that failed say why, and go up again when asked", async () => {
-    upload.mockRejectedValueOnce(new Error("The disk is full"));
+    upload.mockRejectedValueOnce(new PlainError("The disk is full"));
     await answering();
     await attach("Files", a("plan.pdf"));
     expect(await screen.findByText("The disk is full.")).toBeTruthy();
@@ -254,7 +254,7 @@ describe("files with an answer", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(".env looks like a secret. Not added.");
     await attach("Files");
     expect(screen.queryByRole("alert")).toBeNull();
-    jest.mocked(pickToAttach).mockRejectedValueOnce(new Error("Camera access is off"));
+    jest.mocked(pickToAttach).mockRejectedValueOnce(new PlainError("Camera access is off"));
     await fireEvent.press(button("Photos and videos"));
     await fireEvent.press(screen.getByRole("menuitem", { name: "Take a photo or video" }));
     expect(await screen.findByText("Camera access is off.")).toBeTruthy();

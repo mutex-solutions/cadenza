@@ -189,7 +189,7 @@ export function useOptionalServices() {
 }
 export function useServices(): Services {
   const s = useContext(Ctx);
-  if (!s) throw new Error("ServicesProvider is missing");
+  if (!s) throw new Error("no ServicesProvider");
   return s;
 }
 

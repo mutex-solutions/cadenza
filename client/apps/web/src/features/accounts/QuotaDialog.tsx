@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useState } from "react";
 import { accountName, accountQuota, type AdminUser } from "@cadenza/app-state/web";
 import { Confirm, TextField } from "@cadenza/ui-web";
@@ -11,7 +12,7 @@ export function QuotaDialog({ user, onClose, onChanged }: { user: AdminUser; onC
   const [mb, setMB] = useState(String((user.usage.max_bytes ?? 0) / (1024 * 1024)));
   const save = async () => {
     const body = accountQuota(artifacts, mb);
-    if (!body) throw new Error("Enter a whole number of artifacts and a storage limit of 0 MB or more.");
+    if (!body) throw new PlainError("Enter a whole number of artifacts and a storage limit of 0 MB or more.");
     await client.call("account-quota", { params: { id: user.id }, body });
     onChanged(`Updated limits for ${name}`);
   };

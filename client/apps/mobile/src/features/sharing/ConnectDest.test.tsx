@@ -1,7 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { Linking } from "react-native";
 import { connectionLine } from "@cadenza/app-state";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, renderInApp } from "../../test/artifact";
 import { ConnectDest } from "./ConnectDest";
@@ -88,7 +88,7 @@ describe("ConnectDest", () => {
       "connection-start": () => PENDING,
       "connection-status": () => {
         calls++;
-        if (calls === 1) throw new Error("Cadenza is unreachable");
+        if (calls === 1) throw new PlainError("Cadenza is unreachable");
         return { ...PENDING, status: "connected" };
       },
     });
@@ -116,7 +116,7 @@ describe("ConnectDest", () => {
   });
 
   it("says why when it can't start", async () => {
-    const s = setup(HOSTED, new Error("Cadenza Hosted is unreachable"));
+    const s = setup(HOSTED, new PlainError("Cadenza Hosted is unreachable"));
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByRole("button", { name: NAME }));
     expect(await screen.findByText(/Cadenza Hosted is unreachable/)).toBeTruthy();

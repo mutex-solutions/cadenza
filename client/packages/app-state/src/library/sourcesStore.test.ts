@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LibraryItem, LibraryPage, Machine } from "@cadenza/app-transport/api";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, PlainError, type Client } from "@cadenza/app-transport";
 import type { Source } from "../sources/sources.ts";
 import { heardFeatures } from "../serverFeatures.ts";
 import { libItem } from "../test/library.ts";
@@ -118,7 +118,12 @@ describe("SourcesLibraryStore", () => {
       new ApiError("unauthorized", "Log in", 401),
       { signedIn: false, reachable: true, items: 0, error: null },
     ],
-    ["other errors are reported", new ApiError("http", "Boom", 500), { signedIn: true, reachable: true, items: 1, error: "Boom" }],
+    ["other errors are reported", new ApiError("http", "Boom", 500), { signedIn: true, reachable: true, items: 1, error: "Boom." }],
+    [
+      "a failure of the system is worded",
+      new TypeError("undefined is not an object"),
+      { signedIn: true, reachable: true, items: 1, error: "Something went wrong. Try again." },
+    ],
   ])("%s", async (_name, fail, want) => {
     const a = fakeClient([page([libItem("a1")])]);
     const s = store([{ source: src("a"), client: a.client }]);
@@ -276,7 +281,7 @@ describe("SourcesLibraryStore", () => {
     a.fail = new ApiError("http", "No", 500);
     expect(await s.star("a", "a1", false)).toEqual({ failed: a.fail });
     expect(s.getState().libs[0]?.items[0]?.starred).toBe(true);
-    expect(s.getState().error).toBe("No");
+    expect(s.getState().error).toBe("No.");
   });
 
   it("ignores a slower, older load", async () => {
@@ -344,7 +349,7 @@ describe("SourcesLibraryStore", () => {
     it.each([
       ["offline", new ApiError("offline", "Can't reach it.", 0)],
       ["signed out", new ApiError("unauthorized", "Sign in.", 401)],
-      ["an error", new Error("boom")],
+      ["an error", new PlainError("boom")],
     ])("ends loading when the newest load fails: %s", async (_name, error) => {
       const { s, waiting, shown } = slow();
       const first = s.setFilter(EMPTY_FILTER);

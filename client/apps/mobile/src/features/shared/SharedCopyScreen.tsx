@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { newestOnly, parseAppLink, postPages, receivedLine, type PagePlace } from "@cadenza/app-state";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
@@ -31,7 +31,7 @@ async function readCopy(client: Client, slug: string): Promise<SharedCopy> {
     const t = i.link ? parseAppLink(i.link) : null;
     return t?.kind === "shared" && t.id === slug;
   });
-  if (!item) throw new Error(NOT_YOURS);
+  if (!item) throw new PlainError(NOT_YOURS);
   return client.call("shared-copy", { params: { id: item.id } });
 }
 

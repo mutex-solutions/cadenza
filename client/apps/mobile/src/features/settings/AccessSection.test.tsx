@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
@@ -68,7 +69,7 @@ describe("AccessSection", () => {
   });
 
   it("shows the load error instead of offering a guessed level", async () => {
-    await show(new Error("access unavailable"));
+    await show(new PlainError("access unavailable"));
     expect(await screen.findByText("Access unavailable.")).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });

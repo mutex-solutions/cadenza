@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { countWaiting, RecentStore } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
 import { unsent } from "../lib/unsent";
 import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
@@ -269,9 +269,16 @@ describe("Home", () => {
     jest.mocked(pickFiles).mockResolvedValueOnce([]);
     await act(() => last("Create").onFiles());
     expect(setUpload).toHaveBeenCalledTimes(3);
-    jest.mocked(pickMedia).mockRejectedValueOnce(new Error("Camera is off for Cadenza"));
+    jest.mocked(pickMedia).mockRejectedValueOnce(new PlainError("Camera is off for Cadenza"));
     await act(() => last("Create").onCamera());
-    expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza");
+    expect(shell.toast).toHaveBeenCalledWith("Camera is off for Cadenza.");
+    const log = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const raw = new Error("Calling the 'launchCameraAsync' function has failed\n→ Caused by: Missing camera permission");
+    jest.mocked(pickMedia).mockRejectedValueOnce(raw);
+    await act(() => last("Create").onCamera());
+    expect(shell.toast).toHaveBeenLastCalledWith("Couldn't add photos or videos. Try again.");
+    expect(log).toHaveBeenCalledWith(expect.any(String), raw);
+    log.mockRestore();
   });
 
   it("opens what you uploaded, which shows in the library at once", async () => {
@@ -530,7 +537,7 @@ describe("New from a template", () => {
     const { call } = await add(["templates"], [entry]);
     const answer = call.getMockImplementation()!;
     call.mockImplementation((name, ...rest) =>
-      name === "page-new" ? Promise.reject(new Error("The answer was lost.")) : answer(name, ...rest),
+      name === "page-new" ? Promise.reject(new PlainError("The answer was lost.")) : answer(name, ...rest),
     );
     const ids = () =>
       call.mock.calls.flatMap(([name, input]) => (name === "page-new" ? [(input as { body: { retry_id: string } }).body.retry_id] : []));

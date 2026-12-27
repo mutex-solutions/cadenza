@@ -1,3 +1,4 @@
+import { errorLine, PlainError } from "@cadenza/app-transport";
 import { useAppTheme } from "./useAppTheme.ts";
 /** Cloudflare Turnstile on the public forms, only when the server asks for it (version.turnstile_site_key). */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -45,6 +46,8 @@ function siteKeyOf(client: Client): Promise<string> {
   return p;
 }
 
+const NOT_LOADED = "The human check didn't load.";
+
 let loading: Promise<TurnstileApi> | undefined;
 
 /** Turnstile's script, loaded once; a failed load is tried again next time. */
@@ -54,11 +57,11 @@ function loadTurnstile(): Promise<TurnstileApi> {
     const s = document.createElement("script");
     s.src = SCRIPT;
     s.async = true;
-    s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new Error("Turnstile didn't load")));
+    s.onload = () => (window.turnstile ? resolve(window.turnstile) : reject(new PlainError(NOT_LOADED)));
     s.onerror = () => {
       loading = undefined;
       s.remove();
-      reject(new Error("The human check didn't load."));
+      reject(new PlainError(NOT_LOADED));
     };
     document.head.appendChild(s);
   });
@@ -188,7 +191,7 @@ export function useHumanCheck(action: string): {
           fail("The human check didn't start.");
         }
       },
-      (e: Error) => on && fail(e.message),
+      (e: unknown) => on && fail(errorLine(e, NOT_LOADED)),
     );
     return () => {
       on = false;

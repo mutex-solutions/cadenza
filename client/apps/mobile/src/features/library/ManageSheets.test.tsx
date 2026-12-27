@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import type { Shell } from "../../app/shell";
 import { aSource, shellOf } from "../../test/shellSources";
@@ -52,7 +52,7 @@ describe("ManageSheets", () => {
   });
 
   it("says why Undo failed", async () => {
-    const answers = [() => undefined, () => Promise.reject(new Error("Offline"))];
+    const answers = [() => undefined, () => Promise.reject(new PlainError("Offline"))];
     const s = await show("rename", { "artifact-rename": () => answers.shift()?.() });
     await fireEvent.changeText(screen.getByTestId("rename-title"), "Receipts 2026");
     await fireEvent.press(screen.getByTestId("rename-save"));
@@ -72,7 +72,7 @@ describe("ManageSheets", () => {
   });
 
   it("asks before deleting, and keeps the sheet with the error when it fails", async () => {
-    const s = await show("delete", { "artifact-delete": new Error("nope") });
+    const s = await show("delete", { "artifact-delete": new PlainError("nope") });
     expect(screen.getByRole("header", { name: "Delete “Receipts”?" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(s.call).toHaveBeenCalledWith("artifact-delete", { params: { id: "u1" } }));

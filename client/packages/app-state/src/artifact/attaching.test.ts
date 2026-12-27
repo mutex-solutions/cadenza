@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { Attaching, type AttachHow, type AttachPlace, type PickedFile } from "./attaching.ts";
 import { filesText, keptFiles } from "./keptFiles.ts";
@@ -71,7 +71,7 @@ describe("attached files", () => {
     all.add(place, [picked("a.pdf"), picked("b.pdf"), picked("c.pdf")]);
     await settled();
     expect([...going.keys()]).toEqual(["a.pdf", "b.pdf"]);
-    going.get("b.pdf")!.fail(new Error("no"));
+    going.get("b.pdf")!.fail(new PlainError("no"));
     await settled();
     expect([...going.keys()]).toEqual(["a.pdf", "b.pdf", "c.pdf"]);
   });
@@ -94,7 +94,7 @@ describe("attached files", () => {
     const { all, place, going, states } = setup();
     all.add(place, [picked("a.pdf")]);
     await settled();
-    going.get("a.pdf")!.fail(new Error("The file store is full"));
+    going.get("a.pdf")!.fail(new PlainError("The file store is full"));
     await settled();
     expect(all.list(place)[0]).toMatchObject({ state: "failed", why: "The file store is full." });
     all.retry(place, all.list(place)[0]!.id);
@@ -121,7 +121,7 @@ describe("attached files", () => {
     all.add(place, [picked("a.pdf"), picked("b.pdf")]);
     await settled();
     going.get("a.pdf")!.fail(offline());
-    going.get("b.pdf")!.fail(new Error("The file store is full"));
+    going.get("b.pdf")!.fail(new PlainError("The file store is full"));
     await settled();
     expect(states()).toEqual(["a.pdf waits", "b.pdf failed"]);
     going.clear();
@@ -228,7 +228,7 @@ describe("attached files", () => {
 
   it("go from where they were picked when the device has no room for a copy", async () => {
     const send = vi.fn<AttachHow<string>["send"]>().mockResolvedValue(refOf("a.pdf"));
-    const { all, place } = setup({ send, hold: () => Promise.reject(new Error("No space left")) });
+    const { all, place } = setup({ send, hold: () => Promise.reject(new PlainError("No space left")) });
     all.add(place, [picked("a.pdf")]);
     await all.settle(place);
     expect(send.mock.calls[0]![0]).toBe("bytes of a.pdf");

@@ -1,4 +1,5 @@
 import { describe, expect, it, jest } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
 import { Text } from "react-native";
@@ -14,12 +15,12 @@ const MACHINES = [
 function setup(access: Partial<ArtifactAccess> = {}, opts: { failSet?: boolean; failLoad?: boolean } = {}) {
   const client = fakeClient({
     "artifact-access": () => {
-      if (opts.failLoad) throw new Error("Not found");
+      if (opts.failLoad) throw new PlainError("Not found");
       return { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0, ...access };
     },
     machines: () => ({ machines: MACHINES }),
     "artifact-access-set": (o) => {
-      if (opts.failSet) throw new Error("Forbidden");
+      if (opts.failSet) throw new PlainError("Forbidden");
       access = { ...access, ...(o as { body: object }).body };
       return {};
     },
@@ -35,7 +36,7 @@ describe("AccessSheet", () => {
     let save!: () => void;
     let rule = "follow";
     const first = new Promise((_, reject) => {
-      fail = () => reject(new Error("Server down"));
+      fail = () => reject(new PlainError("Server down"));
     });
     const second = new Promise<void>((resolve) => {
       save = () => {
@@ -71,7 +72,7 @@ describe("AccessSheet", () => {
       },
       machines: () => ({ machines: [] }),
       "artifact-access-set": () =>
-        new Promise<void>((resolve, reject) => (end = how === "saved" ? resolve : () => reject(new Error("Server down")))),
+        new Promise<void>((resolve, reject) => (end = how === "saved" ? resolve : () => reject(new PlainError("Server down")))),
     });
     function Two() {
       const [id, setId] = useState("t1");

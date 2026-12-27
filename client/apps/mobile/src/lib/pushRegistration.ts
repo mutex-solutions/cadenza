@@ -8,7 +8,7 @@ import {
   type PhoneOS,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { goneIsDone, withTimeLimit, type Client } from "@cadenza/app-transport";
+import { goneIsDone, withTimeLimit, type Client, PlainError } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
 
@@ -84,7 +84,7 @@ export function enablePushNotifications(d: PushRegistrationDeps): Promise<Device
 async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<DeviceRegistration> {
   const cfg = await d.client.call("push-config");
   const pick = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
-  if (pick.route === null) throw new Error(pick.reason);
+  if (pick.route === null) throw new PlainError(pick.reason);
   await d.askPermission();
   return registerRoute(d, cfg, pick.route, await d.devices.get());
 }
@@ -214,7 +214,7 @@ async function mintRelayHandle(
   native: string,
 ): Promise<{ token: { handle: string }; mintedAt: number }> {
   const req = relayHandleRequest(cfg, d.os, native);
-  if (!req) throw new Error("This server's push relay is not set up.");
+  if (!req) throw new PlainError("This server's push relay is not set up.");
   let res: Response;
   let answer: unknown;
   try {
@@ -229,9 +229,9 @@ async function mintRelayHandle(
     });
   } catch {
     // Say so in plain words, not the raw fetch error.
-    throw new Error(S.notifications.relayUnreachable);
+    throw new PlainError(S.notifications.relayUnreachable);
   }
-  if (!res.ok) throw new Error(`The push relay refused this phone (${res.status}). Try again later.`);
+  if (!res.ok) throw new PlainError(`The push relay refused this phone (${res.status}). Try again later.`);
   return { token: relayDeviceToken(answer), mintedAt: d.now() };
 }
 

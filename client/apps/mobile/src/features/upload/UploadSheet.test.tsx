@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
-import { ApiError, uploadFiles } from "@cadenza/app-transport";
+import { ApiError, uploadFiles, PlainError } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { screenReaderProblems } from "../../test/a11y";
@@ -410,7 +410,7 @@ describe("UploadSheet", () => {
     upload.mockImplementation(async (_c, items) => [
       { sha256: items[0]?.name ?? "", size: 1, type: "text/plain", name: items[0]?.name ?? "" },
     ]);
-    publish.mockRejectedValueOnce(new Error("Too many files")).mockResolvedValue({ artifact_id: "n8", rule: "owner", hidden: false });
+    publish.mockRejectedValueOnce(new PlainError("Too many files")).mockResolvedValue({ artifact_id: "n8", rule: "owner", hidden: false });
     const p = props();
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
@@ -538,7 +538,7 @@ describe("UploadSheet", () => {
 
   it("shows a failed upload and lets you try again with Done", async () => {
     const { shell } = shellWith(ONE);
-    read.mockRejectedValueOnce(new Error("File gone")).mockResolvedValue([]);
+    read.mockRejectedValueOnce(new PlainError("File gone")).mockResolvedValue([]);
     upload.mockResolvedValue([]);
     publish.mockResolvedValue({ artifact_id: "new4", rule: "owner", hidden: false });
     const p = props();
@@ -572,7 +572,7 @@ describe("UploadSheet", () => {
     const seen: string[] = [];
     publish.mockImplementation(async (_c, _f, _t, _a, retryId) => {
       seen.push(retryId);
-      if (seen.length === 1) throw new Error("connection lost");
+      if (seen.length === 1) throw new PlainError("connection lost");
       return { artifact_id: "new3", rule: "owner", hidden: false };
     });
     const p = props();
@@ -605,7 +605,7 @@ describe("UploadSheet", () => {
   it("says the upload exists when applying the audience fails", async () => {
     const { shell } = shellWith(ONE, {
       "artifact-access-set": () => {
-        throw new Error("Forbidden");
+        throw new PlainError("Forbidden");
       },
     });
     read.mockResolvedValue([]);

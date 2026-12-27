@@ -102,11 +102,11 @@ describe("saving a file in a folder of the phone", () => {
     expect(mockCopied).toEqual(["file:///cache/a.png > content://pictures/a.png"]);
   });
 
-  it("takes going back for no folder, and passes on every other failure", async () => {
+  it("takes going back for no folder, and says every other failure in plain words", async () => {
     pick().mockRejectedValueOnce(new Error("File picking was cancelled by the user"));
     expect(await pickFolder()).toBeUndefined();
     pick().mockRejectedValueOnce(new Error("No activity"));
-    await expect(pickFolder()).rejects.toThrow("No activity");
+    await expect(pickFolder()).rejects.toThrow("Couldn't open your folders. Try again.");
   });
 });
 

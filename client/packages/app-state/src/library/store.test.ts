@@ -50,6 +50,17 @@ describe("LibraryStore", () => {
     expect(updates).toHaveBeenCalledTimes(2);
   });
 
+  it("never keeps a system's own text as its error", async () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { f } = setup(() => ({ items: [], as_of: 1 }));
+    const client = createClient({ fetch: f.fetch });
+    vi.spyOn(client, "call").mockRejectedValue(new TypeError("undefined is not an object"));
+    const store = new LibraryStore({ client });
+    await store.reload();
+    expect(store.getState().error?.message).toBe("Something went wrong. Try again.");
+    log.mockRestore();
+  });
+
   it("loads the first page with counts, then the next page by cursor", async () => {
     const { store, queries } = setup((q) =>
       q.get("cursor") === "c2" ? { items: [item("c")], as_of: 1 } : { items: [item("a"), item("b")], next: "c2", counts, as_of: 1 },

@@ -41,7 +41,7 @@ export function indexedDBStorage(dbName = "cadenza", factory: IDBFactory | null 
       r.onupgradeneeded = () => r.result.createObjectStore(STORE);
       r.onsuccess = () => resolve(r.result);
       r.onerror = () => reject(r.error);
-      r.onblocked = () => reject(new Error("IndexedDB blocked"));
+      r.onblocked = () => reject(new Error("blocked IndexedDB"));
     });
     return dbp;
   };

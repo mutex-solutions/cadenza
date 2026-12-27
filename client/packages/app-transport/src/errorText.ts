@@ -1,4 +1,6 @@
-// How both apps word an error: the server's lower-case phrases ("that code isn't right: 4 tries left") as sentences.
+// How both apps word an error: the server's lower-case phrases ("that code isn't right: 4 tries left") as sentences,
+// and never the raw text of the phone, the browser or a library.
+import { PlainError } from "./apiError.ts";
 
 /**
  * A phrase as a sentence; one that starts with an id, a name, a code or an address ("t_123 not found",
@@ -12,19 +14,36 @@ export function sentence(phrase: string): string {
   return /[.!?…]$/.test(s) ? s : `${s}.`;
 }
 
-/** The message and fix of any error, each a sentence, as the apps show them. */
-export function errorParts(err: unknown): { message: string; fix?: string } {
-  if (err && typeof err === "object" && "message" in err) {
-    const e = err as { message: unknown; fix?: unknown };
-    const message = sentence(String(e.message));
-    const fix = typeof e.fix === "string" && e.fix.trim() ? sentence(e.fix) : undefined;
-    return fix ? { message, fix } : { message };
+/** What went to the log: a screen words the same error each time it is drawn. */
+const logged = new WeakSet<object>();
+
+/** The raw text is for support: in the phone's log or the browser's console. */
+function log(raw: unknown): void {
+  if (typeof raw === "object" && raw) {
+    if (logged.has(raw)) return;
+    logged.add(raw);
   }
-  return { message: sentence(String(err)) };
+  console.warn("Shown in plain words:", raw);
+}
+
+/**
+ * The message and fix of any error, each a sentence, as the apps show them. A string is ours. Of an error that is not a
+ * PlainError or the server's, people read `couldnt`: what could not be done, and what to do.
+ */
+export function errorParts(err: unknown, couldnt = "Something went wrong. Try again."): { message: string; fix?: string } {
+  if (typeof err === "string") return { message: sentence(err) };
+  if (!(err instanceof PlainError)) {
+    log(err);
+    return { message: couldnt };
+  }
+  if (err.cause && !(err.cause instanceof PlainError)) log(err.cause);
+  const message = sentence(err.message);
+  const { fix } = err as { fix?: unknown };
+  return typeof fix === "string" && fix.trim() ? { message, fix: sentence(fix) } : { message };
 }
 
 /** An error as one line: its message, then its fix. */
-export function errorLine(err: unknown): string {
-  const { message, fix } = errorParts(err);
+export function errorLine(err: unknown, couldnt?: string): string {
+  const { message, fix } = errorParts(err, couldnt);
   return fix ? `${message} ${fix}` : message;
 }

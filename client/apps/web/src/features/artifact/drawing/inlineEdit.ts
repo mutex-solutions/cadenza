@@ -1,4 +1,5 @@
 // The button beside a drawing inside a note's text, and what says that a change of it waits on this device.
+import { errorLine } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { ContextType } from "react";
@@ -59,7 +60,7 @@ export function inlineEdit(
       await putKept(app, start);
       edit.focus();
     } catch (e) {
-      problem.textContent = (e instanceof Error && e.message) || S.drawing.lost;
+      problem.textContent = errorLine(e, S.drawing.lost);
     } finally {
       put.disabled = false;
     }

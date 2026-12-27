@@ -77,7 +77,7 @@ export function NotificationsSection(props: { title: string }) {
       await load();
     } catch (err) {
       if (missingPushSetup(err)) setUnsupported(true);
-      else setError(errorText(err));
+      else setError(errorText(err, "Couldn't change notifications on this phone. Try again."));
     } finally {
       setBusy(false);
     }

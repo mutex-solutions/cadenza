@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { useState } from "react";
 import { needsFreshSignIn, signInAgain } from "@cadenza/app-state";
 import {
@@ -53,7 +54,7 @@ export function UserSheet({
     onChanged(disabled ? `${name} can sign in again` : `${name} is suspended and signed out everywhere`);
   });
   const remove = async () => {
-    if (typed.trim() !== confirmWord) throw new Error(`Type ${confirmWord} to delete this account.`);
+    if (typed.trim() !== confirmWord) throw new PlainError(`Type ${confirmWord} to delete this account.`);
     try {
       await client.call("account-remove", { params: { id: u.id }, body: { confirm: typed.trim() } });
     } catch (e) {

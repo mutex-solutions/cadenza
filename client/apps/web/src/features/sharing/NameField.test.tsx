@@ -1,3 +1,4 @@
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { NameField } from "./NameField.tsx";
@@ -63,7 +64,7 @@ describe("NameField", () => {
   });
 
   it("shows why a save failed and keeps what was typed", async () => {
-    const { field } = setup(vi.fn(async () => Promise.reject(new Error("That name is taken"))));
+    const { field } = setup(vi.fn(async () => Promise.reject(new PlainError("That name is taken"))));
     type(field, "Team");
     expect((await screen.findByRole("alert")).textContent).toContain("That name is taken");
     expect(field.value).toBe("Team");

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { PlainError } from "./apiError.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client.ts";
 import { errorLine, errorParts, sentence } from "./errorText.ts";
 
@@ -52,7 +53,24 @@ describe("errorLine", () => {
     expect(errorLine(new ApiError("conflict", message, 409))).toBe(want);
   });
   it("words any other error too", () => {
-    expect(errorLine(new Error("down"))).toBe("Down.");
+    expect(errorLine(new PlainError("down"))).toBe("Down.");
     expect(errorLine("offline")).toBe("Offline.");
+  });
+});
+
+describe("an error that is not in our words", () => {
+  const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  afterEach(() => log.mockClear());
+  const KEYCHAIN = "Calling the 'getValueWithKeyAsync' function has failed\n→ Caused by: A required entitlement is not present.";
+  it.each([
+    ["the phone's", Object.assign(new Error(KEYCHAIN), { code: "ERR_KEY_CHAIN" })],
+    ["the network's", new TypeError("Failed to fetch")],
+    ["the browser's", new DOMException("The quota has been exceeded.", "QuotaExceededError")],
+    ["a mistake of ours", new TypeError("undefined is not an object (evaluating 'e.id')")],
+    ["a bare object", { code: "E_FAIL", message: "NSCocoaErrorDomain 257" }],
+  ])("%s says something went wrong, and its text goes to the log once", (_, raw) => {
+    expect(errorLine(raw)).toBe("Something went wrong. Try again.");
+    expect(errorParts(raw)).toEqual({ message: "Something went wrong. Try again." });
+    expect(log.mock.calls).toEqual([[expect.any(String), raw]]);
   });
 });

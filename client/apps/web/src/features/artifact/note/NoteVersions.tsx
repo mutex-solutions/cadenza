@@ -1,5 +1,6 @@
 // A note's versions: the line that names the one the text was made from, and the list behind it, where an earlier
 // version can be read and put back.
+import { PlainError } from "@cadenza/app-transport";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   agoText,
@@ -97,7 +98,7 @@ export function NoteVersions({ artifactId, owner, show, onClose, before, after }
     const isMine = (p: PostView) => p.seq === mine?.version && p.made_by?.kind !== "agent" && (p.summary ?? "") === mine.text.body;
     if (now.posts.some((p) => p.seq > seen && !isMine(p))) {
       again();
-      throw new Error(putBackWords.newer);
+      throw new PlainError(putBackWords.newer);
     }
     const older = olderVersion(now, postId);
     if (!older) {

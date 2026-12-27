@@ -1,5 +1,5 @@
 // Who can read a canvas once it is published: counted by the server, followed while the editor is open.
-import type { Client } from "@cadenza/app-transport";
+import { PlainError, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 
 /**
@@ -44,7 +44,9 @@ export function watchReaders(
       const before = shown;
       const n = await load();
       if (before === undefined || n === undefined || n <= before) return;
-      throw new Error(`${n} agent ${n === 1 ? "session" : "sessions"} can read this now, not ${before}. Press Publish again to continue.`);
+      throw new PlainError(
+        `${n} agent ${n === 1 ? "session" : "sessions"} can read this now, not ${before}. Press Publish again to continue.`,
+      );
     },
     stop: () => {
       live = false;

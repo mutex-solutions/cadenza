@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@jest/globals";
+import { PlainError } from "@cadenza/app-transport";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { MutedRequestsSection } from "./MutedRequestsSection";
@@ -12,7 +13,7 @@ function setup(fail = false) {
     machines: () => ({ machines: [MACHINE] }),
     sessions: () => ({ sessions: [] }),
     "mute-remove": () => {
-      if (fail) throw new Error("Offline");
+      if (fail) throw new PlainError("Offline");
       mutes = [];
       return {};
     },

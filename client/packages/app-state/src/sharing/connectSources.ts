@@ -1,4 +1,4 @@
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 
 /** Whether a failed check ended a connection that waits for its code: it can't finish, so only starting again helps. */
 export function connectionEnded(error: unknown): boolean {
@@ -14,5 +14,5 @@ export async function connectSources(from: Client, to: Client, url: string): Pro
   const start = await from.call("connection-start", { body: { url } });
   await to.call("connection-approve", { body: { code: start.code } });
   const done = await from.call("connection-status", { params: { id: start.id } });
-  if (done.status !== "connected") throw new Error("The two sources didn't finish connecting.");
+  if (done.status !== "connected") throw new PlainError("The two sources didn't finish connecting.");
 }
