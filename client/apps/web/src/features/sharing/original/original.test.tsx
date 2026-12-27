@@ -23,7 +23,11 @@ function open(start: Partial<ArtifactSharing> = {}, { first = CLEAN as FirstShar
 }
 
 const button = (name: string | RegExp) => screen.findByRole("button", { name });
-const press = async (name: string | RegExp) => fireEvent.click(await button(name));
+/** Presses it once it can be pressed: while an answer is on its way, a press does nothing. */
+const press = async (name: string | RegExp) => {
+  await waitFor(async () => expect(((await button(name)) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(await button(name));
+};
 const inDialog = (name: string) => within(screen.getByRole("dialog", { name }));
 const toWho = () => press(/^Who can see it/);
 const toLinks = async () => {

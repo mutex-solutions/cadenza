@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "../../../app/App.tsx";
 import { navigate } from "../../../app/router.tsx";
 import { libPage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
+import "../../../app/test/screens.ts";
 import { SAVE_AFTER_MS } from "./noteSession.ts";
 import { made, type FakeEditor } from "./test/fakeEditor.ts";
 

@@ -515,8 +515,12 @@ describe("CanvasScreen", () => {
 
     it("counts the message as seen only once the person is back in the app", async () => {
       const { versions } = await moved();
-      const listen = jest.spyOn(AppState, "addEventListener");
-      const before = listen.mock.calls.length;
+      // React Native's mock gives every listener one and the same remove, which can't say who still listens.
+      const heard = new Set<(state: "active") => void>();
+      const listen = jest.spyOn(AppState, "addEventListener").mockImplementation((_, f) => {
+        heard.add(f);
+        return { remove: () => heard.delete(f) } as never;
+      });
       AppState.currentState = "background";
       await publish();
       await screen.findByText(message);
@@ -524,11 +528,10 @@ describe("CanvasScreen", () => {
       await screen.findByText(message);
       expect(versions).toEqual(["v1"]);
       AppState.currentState = "active";
-      const removed = (i: number) => jest.mocked(listen.mock.results[i]!.value as { remove: () => void }).remove.mock.calls.length > 0;
-      const heard = listen.mock.calls.flatMap(([, f], i) => (i < before || removed(i) ? [] : [f as (state: string) => void]));
       await act(async () => heard.forEach((f) => f("active")));
       await publish();
       await waitFor(() => expect(versions).toEqual(["v1", "phone"]));
+      listen.mockRestore();
     });
 
     it("keeps the message while what is typed next is saved", async () => {

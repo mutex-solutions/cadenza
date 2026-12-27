@@ -297,7 +297,7 @@ it("says the tools are loading and offers a retry on failure", async () => {
   const request = vi.fn(async (_name: string, _opts: unknown, enter: (held: object) => void) => enter({}));
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
   try {
-    let refuse!: (error: Error) => void;
+    let refuse: ((error: Error) => void) | undefined;
     vi.mocked(loadDrawing).mockImplementationOnce(
       () =>
         new Promise((_, reject) => {
@@ -310,7 +310,9 @@ it("says the tools are loading and offers a retry on failure", async () => {
     await screen.findByRole("dialog", { name: "Drawing" });
     expect(screen.queryByText("Getting the drawing tools…")).toBeTruthy();
     expect(screen.queryByText("Only the first time on this device.")).toBeTruthy();
-    await act(async () => refuse(Error()));
+    // The window shows before it asks for the tools.
+    await waitFor(() => expect(refuse).toBeDefined());
+    await act(async () => refuse?.(Error()));
     fireEvent.click(await screen.findByText("Try again"));
     await screen.findByText("Draw");
     expect(request).toHaveBeenCalledTimes(1);

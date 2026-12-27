@@ -429,7 +429,7 @@ describe("the canvas editor", () => {
     renderWith(<CanvasEditor />, services);
     expect(await screen.findByDisplayValue("Keep")).toBeTruthy();
     down = false;
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
     services.toaster.dismiss();
   });

@@ -3,6 +3,9 @@ import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import EditScreen from "./EditScreen.tsx";
+// Both editors, loaded with the file: their first load is not what a test here waits for.
+import "./NotePage.tsx";
+import "../editor/CanvasEditor.tsx";
 import { made } from "./test/fakeEditor.ts";
 
 vi.mock("./loadEditor.ts", () => ({ loadEditor: () => import("./test/fakeEditor.ts") }));

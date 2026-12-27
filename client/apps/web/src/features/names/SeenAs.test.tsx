@@ -92,7 +92,8 @@ it("sends nothing, and says why, while the name can't be read", async () => {
     "GET /api/v1/people": () => ({ status: 500, body: { error: { kind: "internal", message: "the server is in trouble" } } }),
   });
   press();
-  expect((await screen.findByRole("list", { name: "People added" })).textContent).toMatch(/the server is in trouble/i);
+  const list = await screen.findByRole("list", { name: "People added" });
+  await waitFor(() => expect(list.textContent).toMatch(/the server is in trouble/i));
   expect(bodies()).toEqual([]);
 });
 

@@ -3,7 +3,7 @@ import { CODEX, noteServer, type Call } from "@cadenza/app-state/test/notes";
 import { ApiError } from "@cadenza/app-transport";
 import type { ArtifactAccess, Event as ChangeEvent, SentCopy } from "@cadenza/app-transport/api";
 import { ToastView } from "@cadenza/ui-web";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { everythingSeenPref, notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
 import type { Services } from "../../../app/services.tsx";
@@ -810,10 +810,14 @@ describe("the page over time", () => {
 
   it("offers Try again when the versions can't be read", async () => {
     server.note("t_1", "one", "two");
-    await open({ id: "t_1" });
+    const { news } = await open({ id: "t_1" });
     server.state.down = true;
+    // The page asks for its mentions too, and has another Try again for those.
+    await news("sharing.changed");
+    await screen.findByRole("button", { name: "Try again" });
     fireEvent.click(await screen.findByRole("button", { name: /Versions, now/ }));
-    const again = await screen.findByRole("button", { name: "Try again" });
+    const versions = within(await screen.findByRole("region", { name: "Versions" }));
+    const again = await versions.findByRole("button", { name: "Try again" });
     server.state.down = false;
     fireEvent.click(again);
     expect(await screen.findByRole("button", { name: /^v1 · you / })).toBeTruthy();

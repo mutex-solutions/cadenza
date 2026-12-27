@@ -81,7 +81,7 @@ describe("Admin → Users", () => {
     expect(await screen.findByText("Alex Le is now an admin")).toBeTruthy();
     expect(f.of("POST", "/api/v1/accounts/o_3/role")[0]?.body).toEqual({ role: "admin" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Alex Le, o_3@acme.dev, admin" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alex Le, o_3@acme.dev, admin" }));
     sheet = screen.getByRole("dialog", { name: "Alex Le" });
     fireEvent.click(within(sheet).getByRole("button", { name: "Suspend Alex" }));
     expect(await screen.findByText(/Alex Le is suspended/)).toBeTruthy();

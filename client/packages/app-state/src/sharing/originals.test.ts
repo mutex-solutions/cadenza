@@ -157,8 +157,8 @@ it("retries a missed sharing check, but not a refusal or a check after leaving t
 });
 
 describe("how many can open it", () => {
-  const people = [{ state: "in" }, { state: "in" }, { state: "invited" }, { state: "in", closed: true }];
-  const server = (features: string[]) => {
+  const some = () => [{ state: "in" }, { state: "in" }, { state: "invited" }, { state: "in", closed: true }];
+  const server = (features: string[], people: { state: string; closed?: boolean }[] = some()) => {
     const call = vi.fn(async (name: string) => (name === "version" ? { features } : { role: "owner", owner: long, people }));
     return { client: { call } as unknown as Client, call };
   };
@@ -203,7 +203,8 @@ describe("how many can open it", () => {
       return () => (change = undefined);
     }) as unknown as Parameters<typeof watchCount>[0]["onChange"];
     const tell = vi.fn();
-    const { client } = server(["share"]);
+    const people = some();
+    const { client } = server(["share"], people);
     const stop = watchCount({ client, id: "t1", onChange }, tell);
     await vi.waitFor(() => expect(tell).toHaveBeenLastCalledWith(3, 1));
     people.pop();

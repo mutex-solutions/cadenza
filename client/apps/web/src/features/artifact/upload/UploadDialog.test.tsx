@@ -34,6 +34,7 @@ it("offers an editable drawing for an Excalidraw file", async () => {
   });
   renderWith(<UploadDialog files={[new File(["{}"], "flow.excalidraw")]} onClose={() => {}} />, services);
   await screen.findByText("flow.excalidraw");
-  expect(screen.queryByLabelText("Add as a drawing you can edit")).toBeTruthy();
+  // The choice comes with what the server says it can do.
+  expect(await screen.findByLabelText("Add as a drawing you can edit")).toBeTruthy();
   expect(screen.queryByText("It gets versions, like your notes.")).toBeTruthy();
 });

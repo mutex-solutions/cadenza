@@ -221,6 +221,8 @@ describe("the library from the keyboard", () => {
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         return new DOMRect(0, this.closest("section[aria-label=Starred]") ? -5000 : 100, 300, 60);
       });
+      // Pressed again within a second and a half, s takes its own star back: here no time passes unless a test says so.
+      vi.spyOn(performance, "now").mockReturnValue(1000);
     });
     afterEach(() => vi.restoreAllMocks());
     const stars = () => screen.queryByRole("region", { name: "Starred" })?.querySelectorAll("[data-row]").length ?? 0;
@@ -266,11 +268,10 @@ describe("the library from the keyboard", () => {
 
     it("after a pause s is for the focused row", async () => {
       const { f } = await page();
-      const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
       press("j");
       press("s");
       await waitFor(() => expect(at()).toBe("t2"));
-      clock.mockReturnValue(3000);
+      vi.mocked(performance.now).mockReturnValue(3000);
       press("s");
       await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t2/star")).toHaveLength(1));
     });

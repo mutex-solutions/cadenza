@@ -1,18 +1,23 @@
 // A save that was stored but not answered, and what happened elsewhere before this browser came back.
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { KeyProvider } from "../../../app/keys.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { lostHere } from "../../../app/useAskSignOut.tsx";
+import { loadLate } from "../../library/lazy.tsx";
 import LibraryPage from "../../library/LibraryPage.tsx";
 import ArtifactPage from "../ArtifactPage.tsx";
 import { access, ownView } from "../test/setup.tsx";
 import { UploadHost } from "../upload/UploadHost.tsx";
 import { EditorWindow } from "./EditorWindow.tsx";
+// Loaded with the file: their first load is not what a test here waits for.
+import "./DrawingEditor.tsx";
+import "./KeptDrawing.tsx";
 
 const board = vi.hoisted(() => ({ shapes: [] as string[] }));
+beforeAll(async () => void (await loadLate()));
 beforeEach(() => localStorage.clear());
 vi.mock("./loadDrawing.ts", () => ({
   loadDrawing: async () => ({
