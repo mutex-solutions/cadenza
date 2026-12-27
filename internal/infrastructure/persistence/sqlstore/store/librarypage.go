@@ -246,6 +246,13 @@ func (r sharedRow) pageRow(owner kernel.OwnerID) library.PageRow {
 // newest first, until fn returns false or there are no more. At most limit are
 // read; 0 is all.
 func (a libraryStore) eachShare(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int, fn func(sharedRow) bool) error {
+	if a.s.dialect == sqlstore.SQLite && after == nil && limit > 0 {
+		return a.firstCopies(ctx, owner, limit, fn)
+	}
+	return a.readShares(ctx, owner, after, limit, fn)
+}
+
+func (a libraryStore) readShares(ctx context.Context, owner kernel.OwnerID, after *library.Cursor, limit int, fn func(sharedRow) bool) error {
 	query, args := sqlstore.SharedPageSQL(a.s.dialect, string(owner), after, limit)
 	rows, err := a.s.p.QueryContext(ctx, query, args...)
 	if err != nil {
