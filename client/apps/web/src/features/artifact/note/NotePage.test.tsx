@@ -99,6 +99,49 @@ afterEach(() => {
   everythingSeenPref.set(false);
 });
 
+describe("editing without a keyboard", () => {
+  it("offers Undo and Redo only when the editor has a step", async () => {
+    const { editor } = await open();
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+    expect(button("Undo").disabled).toBe(true);
+    expect(button("Redo").disabled).toBe(true);
+    const undo = vi.spyOn(editor, "undo");
+    const redo = vi.spyOn(editor, "redo");
+    act(() => editor.options.onHistory?.(true, false));
+    fireEvent.click(button("Undo"));
+    expect(undo).toHaveBeenCalledOnce();
+    act(() => editor.options.onHistory?.(false, true));
+    expect(button("Undo").disabled).toBe(true);
+    fireEvent.click(button("Redo"));
+    expect(redo).toHaveBeenCalledOnce();
+  });
+
+  function paste(editor: FakeEditor, html: string, plain?: string) {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/html", html);
+    if (plain !== undefined) clipboardData.setData("text/plain", plain);
+    return fireEvent.paste(editor.box, { clipboardData });
+  }
+
+  it("pastes HTML alone as paragraphs and lines without scripts or styles", async () => {
+    const { editor } = await open();
+    paste(editor, "<style>hidden</style><p>One &amp; <b>two</b></p>\n<p>Three<br>Four<script>bad()</script></p>");
+    expect(editor.text()).toBe("\nOne & two\n\nThree\nFour");
+  });
+
+  it("leaves a plain copy to the editor, even if it is empty", async () => {
+    const { editor } = await open();
+    for (const plain of ["", "  plain\n"]) expect(paste(editor, "<b>other</b>", plain)).toBe(true);
+    expect(editor.text()).toBe("\n");
+  });
+
+  it("explains an HTML paste with no words", async () => {
+    const { editor } = await open();
+    paste(editor, "<img alt='picture'><script>bad()</script>");
+    expect(screen.getByText("No text to paste.")).toBeTruthy();
+  });
+});
+
 describe("a new note", () => {
   it("has no Publish and no Draft: it saves itself and says Saving, then Saved", async () => {
     const { editor } = await open();
