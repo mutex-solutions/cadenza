@@ -111,7 +111,11 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
   return it.template && BAR_TEMPLATES.has(it.template) ? { kind: "bars" } : { kind: "text" };
 }
 
-/** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either, "Agents on vm0 + 2 more". */
+/** Nobody reads your own artifact but you, and somebody was invited to it: its row says both in one line. */
+export const onlyInvited = (it: RowItem): boolean =>
+  !!it.invited && !it.shared_with && it.access?.mode === "only_you" && !(it.access.grants && it.access.first_grant);
+
+/** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either ("Only you · 1 invited"), "Agents on vm0 + 2 more". */
 export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): string {
   const a = it.access;
   if (!a) return "";
@@ -120,6 +124,7 @@ export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): str
   if (a.mode === "level") return `The level${extra}`;
   if (a.mode === "machine") return `Agents on ${a.machine ?? "a CLI"}${extra}`;
   if (a.mode === "creator") return `Only the agent that made it${extra}`;
+  if (context === "row" && onlyInvited(it)) return `Only you · ${it.invited} invited`;
   if (!a.grants || !a.first_grant) return context === "row" && it.shared_with ? "" : "Only you";
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;

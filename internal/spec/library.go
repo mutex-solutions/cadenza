@@ -173,6 +173,8 @@ type LibraryRowExtras struct {
 	AskedBy string `json:"asked_by,omitempty"`
 	// SharedWith is how many people you opened it to: those who can open it now.
 	SharedWith int `json:"shared_with,omitempty"`
+	// Invited is how many more you invited who haven't accepted yet.
+	Invited int `json:"invited,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's

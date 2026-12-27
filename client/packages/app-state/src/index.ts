@@ -250,7 +250,7 @@ export { buildSections, rowOrder } from "./library/sections.ts";
 export type { OlderSessions, Section, SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
 export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
-export { accessLabel, foundVersion, isOwn, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
+export { accessLabel, foundVersion, isOwn, onlyInvited, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
 export type { RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -339,6 +339,7 @@ export {
   closedWords,
   givenLine,
   invitationWords,
+  invitedTo,
   leaveOriginal,
   leaveWords,
   membershipOf,

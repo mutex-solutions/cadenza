@@ -23,7 +23,7 @@ it.each(["copies", "access"])("keeps the latest %s when an earlier answer arrive
   await render(
     <NoteWho
       opening={false}
-      people={1}
+      people={{ count: 1 }}
       place={{ ...s.place, client }}
       artifactId="t1"
       onOpen={() => undefined}

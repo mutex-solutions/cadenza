@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { accessLabel, type AddressPlace, agentLabel, artifactCards, heardHas, keepComment, postPages } from "@cadenza/app-state";
+import { accessLabel, type AddressPlace, agentLabel, artifactCards, heardHas, invitedTo, keepComment, postPages } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MentionCard } from "../sharing/MentionCard";
 import { MentionQuestions } from "../sharing/MentionQuestions";
@@ -285,6 +285,7 @@ export function ArtifactScreen(props: ArtifactScreenProps) {
                 onRestore={() => archive(false)}
                 member={member}
                 count={mentions.count}
+                invited={invitedTo(mentions.roster)}
                 pending={pending}
                 onPeople={openPeople}
                 onChanged={() => void refresh()}

@@ -48,6 +48,20 @@ describe("full-page library", () => {
     expect(screen.queryByText("Only you")).toBeNull();
   });
 
+  it("says beside Only you that somebody was invited, once", async () => {
+    const access = { mode: "only_you" as const, grants: 0 };
+    const rows = [
+      libItem("t1", { title: "Offer", author: "owner", access, invited: 1 }),
+      libItem("t2", { title: "Plan", author: "owner", access, shared_with: 2, invited: 1 }),
+    ];
+    const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage(rows) });
+    renderWith(<LibraryPage />, services);
+    const offer = await screen.findByRole("link", { name: /^Offer.*1 invited/ });
+    expect([...offer.querySelectorAll(".acc")].map((e) => e.textContent)).toEqual(["Only you · 1 invited"]);
+    const plan = screen.getByRole("link", { name: /^Plan.*Shared with 2 · 1 invited/ });
+    expect([...plan.querySelectorAll(".acc")].map((e) => e.textContent)).toEqual(["Shared with 2 · 1 invited"]);
+  });
+
   it.each([false, true])("lists a closed note but not one that only waits (otherwise empty: %s)", async (empty) => {
     const entry = (closed: boolean, title: string, id: string) => {
       const text = { title, body: "mine", files: [] };

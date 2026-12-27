@@ -177,13 +177,22 @@ describe("Home", () => {
       expect(s.shell.nav).toHaveBeenLastCalledWith(canvasOn("phone"));
     });
 
+    it("has the only source chosen already, so Continue works at once", async () => {
+      const { shell } = await renderHome();
+      await newCanvas();
+      expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
+      expect(screen.getByTestId("place-go")).not.toBeDisabled();
+      await fireEvent.press(screen.getByTestId("place-go"));
+      expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
+      expect(placeAnswered).toHaveBeenLastCalledWith(HOME.id, true);
+    });
+
     it("is asked after the default was removed, also with one source left", async () => {
       const { shell } = await renderHome();
       jest.mocked(savedPlace).mockResolvedValueOnce(ASK_AGAIN);
       await newCanvas();
       expect(shell.nav).not.toHaveBeenCalled();
-      expect(screen.getByRole("radio", { name: "Home" })).not.toBeChecked();
-      await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
+      expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
       await fireEvent.press(screen.getByTestId("place-go"));
       expect(shell.nav).toHaveBeenLastCalledWith(canvasOn(HOME.id));
     });

@@ -1135,6 +1135,7 @@ export interface LibraryRowExtras {
   archived_by?: ArchivedBy;
   asked_by?: string;
   shared_with?: number;
+  invited?: number;
 }
 
 export interface LibraryRowFiles {

@@ -213,7 +213,7 @@ describe("somebody else's artifact", () => {
       answers: { sharing: () => mine, "artifact-copies": () => ({ copies: [] }), "share-hosts": () => ({ hosts: [] }) },
       row: own,
     });
-    expect(screen.queryByTestId("artifact-who")).toBeNull();
+    expect(screen.getByTestId("artifact-who")).toHaveAccessibleName("1 invited");
     mine.people = [{ person: thu, role: "view", state: "in" } as never];
     await s.tell({ kind: "sharing.changed", thread: "t1", at: 1, seq: 1 });
     expect(screen.getByTestId("artifact-who")).toHaveAccessibleName(S.member.count(2));

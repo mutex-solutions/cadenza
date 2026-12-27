@@ -47,12 +47,12 @@ export class Toaster {
     this.put({ text, undo, ms });
   }
 
-  /** Says what happened by itself, with Open when there is something to open. */
-  news(text: string, open?: Toast["open"], openLabel?: string): void {
-    const t = { text, open, openLabel, news: true };
+  /** Says what happened by itself, with Open when there is something to open, or Undo. */
+  news(text: string, open?: Toast["open"], openLabel?: string, undo?: Toast["undo"]): void {
+    const t = { text, open, openLabel, undo, news: true };
     if (this.undoing || this.current?.undo || this.current?.openLabel) {
       // Keep each invitation action, but only the latest ordinary news.
-      if (!openLabel) this.waiting = this.waiting.filter((item) => item.openLabel);
+      if (!openLabel && !undo) this.waiting = this.waiting.filter((item) => item.openLabel || item.undo);
       this.waiting.push(t);
     } else this.put(t);
   }

@@ -6,6 +6,7 @@ import {
   foundVersion,
   isOwn,
   linkOpened,
+  onlyInvited,
   peopleLine,
   rowLabel,
   rowNeed,
@@ -118,8 +119,8 @@ function sameRow(a: LibraryRowProps, b: LibraryRowProps): boolean {
 function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
   const need = rowNeed(item);
   const access = accessLabel(item);
-  const from = peopleLine(item);
   const verdict = done ? S.library.done : rowVerdict(item);
+  const from = !need && !verdict && onlyInvited(item) ? "" : peopleLine(item);
   const [name, role] = need || verdict ? [wrapLine(from), ""] : lineParts(from);
   const what = rowLine(item, true);
   // "Agents on macbook" names the computer already.

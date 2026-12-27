@@ -671,7 +671,11 @@ describe("NoteScreen", () => {
     s.server.note("t1", "one");
     s.says.people = [{ state: "in" }, { state: "invited" }];
     await show({ place: HOME.id, artifactId: "t1" }, s.place);
-    await waitFor(() => expect(screen.getByTestId("note-who")).toHaveTextContent(`All your agents can read this · ${S.member.count(2)}`));
+    await waitFor(() =>
+      expect(screen.getByTestId("note-who")).toHaveTextContent(
+        `All your agents can read this · ${S.member.count(2)} · ${S.member.invited(1)}`,
+      ),
+    );
   });
 
   it("says that a public page shows the note, when it takes new text, and updates it now", async () => {

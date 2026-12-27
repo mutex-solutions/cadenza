@@ -5,6 +5,7 @@ import {
   artifactCrumbs,
   artifactMeta,
   holdsOnlyQuestions,
+  invitedTo,
   leaveWords,
   isOwnArtifact,
   commenting,
@@ -211,6 +212,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           <AccessLines
             readers={access.access && (own || access.access.rule !== "follow") ? accessText : undefined}
             count={count}
+            invited={invitedTo(whose.roster)}
             onReaders={() => setDialog("who")}
             onPeople={() => setDialog("people")}
           />

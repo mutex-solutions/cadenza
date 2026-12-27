@@ -58,6 +58,10 @@ export interface WhoIsIn {
   links?: number;
 }
 
+/** How many you invited who haven't accepted yet: they can't open it, so they aren't counted with those who can. */
+export const invitedTo = (roster?: Pick<ArtifactSharing, "people">): number =>
+  roster?.people.filter((p) => p.state === "invited").length ?? 0;
+
 /** The server doesn't say which of the people a member is, so with more than one that can edit they are only counted. */
 function whoAnswers({ role, owner }: ArtifactSharing, editors: ArtifactSharing["people"]): string {
   if (role === "owner")
@@ -109,10 +113,10 @@ export async function sharedOut(client: Pick<Client, "call">, id: string): Promi
   }
 }
 
-/** Keeps the count of who can open your artifact while it is on screen; tells nothing on a server that can't share it. */
+/** Keeps the count of who can open your artifact, and of who was invited, while it is on screen; tells nothing on a server that can't share it. */
 export function watchCount(
   { client, id, onChange }: { client: Pick<Client, "call">; id: string; onChange: SyncEngine["onChange"] },
-  tell: (count: number) => void,
+  tell: (count: number, invited: number) => void,
 ): () => void {
   let latest = 0;
   const ask = async () => {
@@ -120,7 +124,7 @@ export function watchCount(
     const now = await serverHas(client, "share")
       .then((has) => (has ? whoIsIn(client, id) : undefined))
       .catch(() => undefined);
-    if (now && mine === latest) tell(now.count);
+    if (now && mine === latest) tell(now.count, invitedTo(now.roster));
   };
   void ask();
   const stop = onChange((e) => {
