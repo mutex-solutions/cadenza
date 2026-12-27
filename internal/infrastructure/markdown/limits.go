@@ -10,8 +10,25 @@ import (
 
 const (
 	maxQuoteDepth      = 32
+	maxListDepth       = 32
 	maxUnfinishedLinks = 256
 )
+
+// boundedLists opens no list inside maxListDepth others; its marks stay text.
+type boundedLists struct{ parser.BlockParser }
+
+func (l boundedLists) Open(parent ast.Node, r text.Reader, pc parser.Context) (ast.Node, parser.State) {
+	depth := 0
+	for n := parent; n != nil; n = n.Parent() {
+		if n.Kind() == ast.KindList {
+			depth++
+			if depth == maxListDepth {
+				return nil, parser.NoChildren
+			}
+		}
+	}
+	return l.BlockParser.Open(parent, r, pc)
+}
 
 type boundedQuotes struct{ parser.BlockParser }
 
