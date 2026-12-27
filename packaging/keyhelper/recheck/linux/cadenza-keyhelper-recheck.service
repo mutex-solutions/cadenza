@@ -1,0 +1,20 @@
+[Unit]
+Description=Cadenza key helper: can agents here become an administrator?
+# It makes the folder the helper asks in, so it runs once before the helper.
+Before=cadenza-keyhelper.service
+# It runs as often as the helper asks.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cadenza-keyhelper recheck
+TimeoutStartSec=10
+# As root it may read everything; it writes only under /run.
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
