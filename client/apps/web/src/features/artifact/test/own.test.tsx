@@ -1,9 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { navigate } from "../../../app/router.tsx";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { KeyProvider } from "../../../app/keys.tsx";
+import { navigate, usePath } from "../../../app/router.tsx";
 import type { Services } from "../../../app/services.tsx";
 import { libItem, libPage, makeServices, renderWith, thread } from "../../../app/test/helpers.tsx";
+import LibraryPage from "../../library/LibraryPage.tsx";
 import { AddMenu } from "../AddMenu.tsx";
+import ArtifactPage from "../ArtifactPage.tsx";
 import { artifactMenu } from "../menuItems.ts";
 import { matchRoute, redirectFor } from "../../../app/registry.ts";
 import { artifactRoutes } from "../routes.tsx";
@@ -181,6 +184,39 @@ describe("your own artifacts", () => {
     expect(await screen.findByText("“Copy rules” is back")).toBeTruthy();
     expect(f.of("POST", "/api/v1/artifacts/t1/restore")).toHaveLength(1);
     await inLibrary(["t1", "t2"]);
+  });
+});
+
+describe("after Delete, from a row's menu", () => {
+  it("is back where you were in the library, on the next row", async () => {
+    history.replaceState(null, "", "/");
+    const { services, f } = makeServices({
+      "GET /api/v1/library": () => libPage([libItem("t0"), libItem("t1"), libItem("t2")]),
+      "GET /api/v1/shared": () => ({ body: { items: [] } }),
+      "GET /api/v1/threads/t1": () => ({ body: ownView("upload") }),
+      "POST /api/v1/threads/t1/read": ok,
+      "DELETE /api/v1/artifacts/t1": () => ({ body: { restore_days: 7 } }),
+    });
+    const Screen = () => (usePath() === "/" ? <LibraryPage /> : <ArtifactPage id="t1" />);
+    renderWith(
+      <KeyProvider>
+        <Screen />
+      </KeyProvider>,
+      services,
+    );
+    await screen.findByRole("link", { name: /^Artifact t1/ });
+    const scrolled = vi.fn();
+    vi.stubGlobal("scrollTo", scrolled);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    act(() => navigate("/a/t1?do=delete"));
+    const dialog = await screen.findByRole("dialog", { name: "Delete “Copy rules”?" });
+    scrolled.mockClear();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(location.pathname).toBe("/"));
+    expect(f.of("DELETE", "/api/v1/artifacts/t1")).toHaveLength(1);
+    // The browser's own Back keeps the place; a new visit would start at the top.
+    expect(scrolled).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("t2"));
   });
 });
 

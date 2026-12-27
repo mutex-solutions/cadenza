@@ -354,13 +354,7 @@ func (s *Service) SetThreadStatus(ctx context.Context, owner kernel.OwnerID, id 
 				return err
 			}
 		}
-		by, err := endAgentArchive(ctx, r, t)
-		if err != nil {
-			return err
-		}
-		if by != nil && t.Archived() && in.Status == librarydomain.ThreadActive {
-			t.BringBack(by.Was, now)
-		} else if err := t.SetStatus(in.Status, now); err != nil {
+		if err := setStatusByOwner(ctx, r, t, in.Status, now); err != nil {
 			return err
 		}
 		if err := r.UpdateThread(ctx, t); err != nil {

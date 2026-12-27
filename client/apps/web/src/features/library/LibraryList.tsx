@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
+import { agoText, endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
+import { rowsShown } from "../../app/rowsShown.ts";
 import { useServices } from "../../app/services.tsx";
 import { DraftRow } from "./DraftRow.tsx";
 import { Block, GroupHead, Older } from "./LibraryGroups.tsx";
@@ -74,7 +75,11 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
   const { folded, toggle: toggleFold } = useFolded(source?.id);
   const tabbable = useListKeys(list, rows, currentId);
   useReveal(state, currentId);
+  useEffect(() => {
+    if (!compact) rowsShown(library, rows);
+  }, [compact, library, rows]);
   const now = Date.now();
+  const loaded = state.counts && state.view.pages.at(-1);
   const fold = (key: string) => {
     library.bring();
     toggleFold(key);
@@ -170,6 +175,12 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
           <button type="button" className="btn" disabled={state.loadingMore} onClick={() => void library.loadMore()}>
             {state.loadingMore ? S.library.loadingMore : S.library.loadMore}
           </button>
+          {/* What a page brings can go into folded lines further up: this says that it came. */}
+          {limited && loaded && (
+            <p className="muted" role="status">
+              {S.library.loadedSoFar(state.view.pages.length, state.counts?.total ?? 0, agoText(loaded.updated_at, now))}
+            </p>
+          )}
         </div>
       )}
     </div>

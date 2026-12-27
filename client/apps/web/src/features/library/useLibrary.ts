@@ -4,6 +4,7 @@ import { type LibraryState } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
+import { focusBack } from "./rowEl.ts";
 import { useSources } from "../sources/useSources.ts";
 
 /** The library's state; re-renders on every change. Fetches the first page once. */
@@ -64,7 +65,10 @@ export function useStar(): (item: LibraryItem) => void {
       const on = !item.starred;
       const run = (v: boolean) => library.setStar(item.id, v).catch((e: unknown) => toaster.show(noAnswerText(e) ?? S.toast.starFailed));
       void run(on);
-      toaster.show(on ? S.toast.starred : S.toast.unstarred, () => void run(!on));
+      toaster.show(on ? S.toast.starred : S.toast.unstarred, () => {
+        void run(!on);
+        focusBack(document.querySelector(".lib-main"), item.id);
+      });
     },
     [library, toaster],
   );

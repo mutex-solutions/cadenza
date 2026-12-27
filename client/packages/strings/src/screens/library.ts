@@ -24,6 +24,7 @@ export const library = {
   emptyHint: "Remove a filter above, or clear them all.",
   loadMore: "Load more",
   loadingMore: "Loading more…",
+  loadedSoFar: (n: number, total: number, oldest: string) => `${n} of ${total} loaded, the oldest from ${oldest}`,
   retry: "Try again",
   more: "More",
   rowMenu: (title: string) => `More for ${title}`,

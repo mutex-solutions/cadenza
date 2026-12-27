@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -14,6 +15,7 @@ func agentArchiveTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"AgentArchives":       testAgentArchives,
 		"AgentArchivesDue":    testAgentArchivesDue,
+		"ArchiveUndone":       testArchiveUndone,
 		"AgentsArchiveOthers": testAgentsArchiveOthers,
 		"UnsentMarks":         testUnsentMarks,
 		"ShareRequestWaits":   testShareRequestWaits,
@@ -68,6 +70,38 @@ func testAgentArchivesDue(t *testing.T, s Store) {
 	must(t, r.SeeAgentArchive(ctx, owner, library.SeenArchive{ID: id, ArchivedAt: t0}, seen))
 	expect("before it was seen", seen.Add(-time.Minute), 0)
 	expect("from when it was seen", seen, 1)
+}
+
+// testArchiveUndone: the owner's archiving is remembered with the artifact's
+// status and times, names no agent, and its days count from when it was done.
+func testArchiveUndone(t *testing.T, s Store) {
+	lib := libraryAt(s.Library(), kernel.NewFakeClock(t0.Add(time.Hour)))
+	mID, sID := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, SessionID: sID, MachineID: mID}, "Approved", t0)
+	th.Status, th.Summary, th.ReadAt = librarydomain.ThreadApproved, "All green.", t0.Add(time.Minute)
+	must(t, s.Library().CreateThread(ctx, th))
+	set := func(status string) {
+		t.Helper()
+		must(t, lib.SetThreadStatus(ctx, owner, th.ID, library.ThreadStatusInput{Status: status}))
+	}
+	set(librarydomain.ThreadArchived)
+	put, err := s.Library().GetThread(ctx, owner, th.ID)
+	must(t, err)
+	if ids, err := s.Library().ArchivedBefore(ctx, owner, put.UpdatedAt, 10); err != nil || len(ids) != 1 {
+		t.Fatalf("due from when the owner archived it: %v %v", ids, err)
+	}
+	page, err := lib.Library(ctx, owner, library.Query{Also: librarydomain.AlsoArchived})
+	must(t, err)
+	if len(page.Items) != 1 || page.Items[0].ArchivedBy != nil {
+		t.Fatalf("in Archived: %+v", page.Items)
+	}
+	set(librarydomain.ThreadActive)
+	got, err := s.Library().GetThread(ctx, owner, th.ID)
+	must(t, err)
+	if got.Status != th.Status || got.Summary != th.Summary || !got.UpdatedAt.Equal(t0) || !got.ReadAt.Equal(th.ReadAt) {
+		t.Fatalf("brought back as %s %q, changed %v, read %v; it was %s %q, %v, %v", got.Status, got.Summary, got.UpdatedAt, got.ReadAt,
+			th.Status, th.Summary, th.UpdatedAt, th.ReadAt)
+	}
 }
 
 // testAgentsArchiveOthers: the setting is off until set, and apart from the days.

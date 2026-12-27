@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 
 /** The element in a list that stands for one row. */
-export function rowEl(list: HTMLElement | null, id: string | undefined): HTMLElement | null {
+export function rowEl(list: ParentNode | null, id: string | undefined): HTMLElement | null {
   return id ? (list?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id)}"]`) ?? null) : null;
 }
 
@@ -11,4 +11,9 @@ export function openRowMenu(e: MouseEvent<HTMLLIElement>) {
   if (!more) return;
   e.preventDefault();
   if (more.getAttribute("aria-expanded") !== "true") more.click();
+}
+
+/** Gives focus to a row that is about to come back to its place in the list. */
+export function focusBack(list: ParentNode | null, id: string): void {
+  setTimeout(() => rowEl(list, id)?.focus(), 0);
 }

@@ -3,8 +3,7 @@ import { useEffect } from "react";
 import { leaveOriginal, leaveWords } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
-import { land, LIBRARY_ROW } from "../../../app/land.ts";
-import { navigate } from "../../../app/router.tsx";
+import { landWithout } from "../../../app/land.ts";
 import { useServices } from "../../../app/services.tsx";
 import { PeopleRows } from "../../sharing/index.ts";
 import type { Member } from "./useMembership.ts";
@@ -71,8 +70,7 @@ export function LeaveDialog({ id, title, member, onClose }: Props) {
   const leave = useAction(async () => {
     const said = await leaveOriginal(client, id, title);
     library.removed(id);
-    navigate("/");
-    land(LIBRARY_ROW);
+    landWithout(id, library);
     toaster.show(said);
     // Its event can come late: reading it again finds it closed, and the copy saved on this device goes.
     void sync.refreshThread(id).catch(() => undefined);
