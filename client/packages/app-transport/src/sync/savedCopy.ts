@@ -40,6 +40,11 @@ function writeSavedCopy(storage: KV, copy: SavedCopy): Promise<void> {
   return storage.set(CACHE_KEY, copy).catch(() => undefined);
 }
 
+/** What is kept of a state. The change number is the last whose refreshes all succeeded. */
+export function savedCopy({ inbox, threads }: SyncState, order: string[], cursor: number): SavedCopy {
+  return { v: 1, inbox, threads, order, cursor };
+}
+
 /** Reads, writes and drops the saved copy of one engine. */
 export class CopyKeeper {
   private timer: ReturnType<typeof setTimeout> | null = null;

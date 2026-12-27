@@ -1,7 +1,10 @@
 // The page beside a form shows a picture that was just chosen: the server gives it out only once the page is made.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as viewer from "@cadenza/viewer";
 import { newPage } from "./test/forms.tsx";
+
+vi.mock("@cadenza/viewer", { spy: true });
 
 beforeEach(() => {
   localStorage.clear();
@@ -35,6 +38,12 @@ const drawn = () => waitFor(() => expect(page().querySelector(".cz-image")).not.
 const asked = (f: ReturnType<typeof newPage>["f"], sha256: string) =>
   waitFor(() => expect(f.calls.filter((c) => c.url.includes(`/files/${sha256}`)).length).toBeGreaterThan(1), { timeout: 2000 });
 
+it("has its charts change with the theme", async () => {
+  open("a1", 404);
+  await choose();
+  await drawn();
+  expect(vi.mocked(viewer.renderPost).mock.lastCall![2].followsLook).toBe(true);
+});
 it("shows a picture that was just chosen", async () => {
   open("a1", 404);
   await choose();

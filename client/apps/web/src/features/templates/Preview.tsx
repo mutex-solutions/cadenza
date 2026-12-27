@@ -13,6 +13,7 @@ export function Preview({ preview }: { preview: PagePreview }) {
       pageFrame: "/page-frame.html",
       resolveFile: unsavedLinks(resolveFile),
       localFile: chosenFile,
+      followsLook: true,
       ...(preview.html ? { inlineHtml: preview.html } : {}),
     });
     return () => viewer.destroy();
