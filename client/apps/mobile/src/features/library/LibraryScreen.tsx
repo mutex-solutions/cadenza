@@ -19,6 +19,7 @@ import { GroupSheet } from "./GroupSheet";
 import { emptyMessage, listedPages, listedRows, nothingNeedsYou, signedOutOfAll } from "./libraryEmpty";
 import { loadAtEnd } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
+import { NotifyCard } from "./NotifyCard";
 import { NoSources } from "./NoSources";
 import { PullStatus } from "./PullStatus";
 import { cantReach, pullResult } from "./pullResult";
@@ -201,6 +202,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 recent ? { count: opened.entries.length, showing: showingRecent, onToggle: () => recent.show(!showingRecent) } : undefined
               }
             />
+            {props.sidebar || covered || view.query.trim() || showingRecent ? null : <NotifyCard />}
             <LibraryUsage refresh={pulls} />
             {showingRecent ? (
               <RecentSection

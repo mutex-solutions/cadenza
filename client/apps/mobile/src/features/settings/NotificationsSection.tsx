@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 import { StyleSheet, View, AppState } from "react-native";
 import { Text } from "../../ui/Text";
 import { timeAgo } from "@cadenza/app-state";
@@ -11,6 +11,7 @@ import {
   disableNotifications,
   enableNotifications,
   ensureNotifications,
+  openPhoneSettings,
   pushProblem,
   systemLimit,
   type SystemLimit,
@@ -26,7 +27,7 @@ import { useLoadError } from "./settingsErrors";
 const counted = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Settings → Notifications for one source: this phone on or off, a test, and the delivery log. */
-export function NotificationsSection(props: { title: string }) {
+export function NotificationsSection(props: { title: string; titleRef?: ComponentProps<typeof SectionLabel>["ref"] }) {
   const { colors } = useTheme();
   const { client, devices: ids } = useApp();
   const [deviceId, setDeviceId] = useState<string | null>(null);
@@ -43,6 +44,8 @@ export function NotificationsSection(props: { title: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   // What the phone's own settings do to them; they may change while the app is away.
   const [limit, setLimit] = useState<SystemLimit | null>(null);
+  // On here as far as the person is concerned, also while the server can't have this phone in its list.
+  const [meant, setMeant] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -73,6 +76,7 @@ export function NotificationsSection(props: { title: string }) {
     } catch (err) {
       setLoadError(errorText(err));
     }
+    setMeant((await ids.get()) !== null || (await ids.wanted()));
     setDeviceId(mine);
   }, [client, ids]);
 
@@ -92,7 +96,7 @@ export function NotificationsSection(props: { title: string }) {
       await load();
     } catch (err) {
       if (missingPushSetup(err)) setUnsupported(true);
-      else setError(errorText(err, "Couldn't change notifications on this phone. Try again."));
+      else setError(errorText(err, S.notifications.failed));
     } finally {
       setBusy(false);
     }
@@ -101,17 +105,18 @@ export function NotificationsSection(props: { title: string }) {
   const on = deviceId !== null && !limit?.blocked;
   // This phone failing to reach the relay stops no push to one already registered: the server sends them.
   const serverCantSend = problem !== null && problem !== S.notifications.relayUnreachable;
+  // Only the phone's settings help, and only somebody who has them on.
+  const held = meant ? limit : null;
   const phoneSub =
-    deviceId === null
-      ? "Notifications are off on this phone."
-      : ((serverCantSend ? problem : limit?.why) ?? "Gets a notification when an agent needs you.");
+    (serverCantSend && meant ? problem : held?.why) ??
+    (deviceId === null ? "Notifications are off on this phone." : "Gets a notification when an agent needs you.");
   return (
     <View>
-      <SectionLabel>{props.title}</SectionLabel>
+      <SectionLabel ref={props.titleRef}>{props.title}</SectionLabel>
       <CellGroup>
         {unsupported ? (
-          <Cell title="This phone" sub="Notifications are unavailable in this build." />
-        ) : problem && !on ? (
+          <Cell title="This phone" sub={S.notifications.noSetup} />
+        ) : problem && !meant ? (
           <Cell testID="notify-problem" title="This phone" sub={problem} />
         ) : (
           <SwitchCell
@@ -128,7 +133,15 @@ export function NotificationsSection(props: { title: string }) {
             }
           />
         )}
-        {unsupported || serverCantSend || (problem && !on) ? null : (
+        {held ? (
+          <Cell
+            testID="notify-allow"
+            title={S.notifications.openSettings}
+            chevron
+            onPress={() => void openPhoneSettings().catch(() => setError(S.notifications.cantOpenSettings))}
+          />
+        ) : null}
+        {unsupported || serverCantSend || (problem && !meant) ? null : (
           <Cell
             testID="notify-test"
             icon="info"

@@ -44,6 +44,7 @@ const store = {
   getDevice: jest.fn(async () => null),
   setDevice: jest.fn(async () => undefined),
   clearDevice: jest.fn(async () => undefined),
+  signInOf: () => 0,
 } as unknown as SourceStore;
 
 describe("useNotificationRenewal", () => {

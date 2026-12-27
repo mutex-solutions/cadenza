@@ -14,8 +14,8 @@ export type Screen =
   | { name: "settings"; at?: number }
   | { name: "licences" }
   | { name: "sources" }
-  /** One source's own settings: its clients, sharing, access, notifications and server. */
-  | { name: "source-settings"; source: string }
+  /** One source's own settings: its clients, sharing, access, notifications and server. at: opens scrolled to that part. */
+  | { name: "source-settings"; source: string; at?: "notifications" }
   /**
    * Keys for agents on one source that offers them. client: that of the sign-in it was opened with; it closes when
    * another takes its place. machine: at this computer. request: the one a notification is about.

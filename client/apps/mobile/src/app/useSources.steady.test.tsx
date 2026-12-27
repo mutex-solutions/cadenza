@@ -28,6 +28,7 @@ async function twoSources() {
       tokens: { [HOME.id]: { kind: "password", token: "home-token" }, [WORK.id]: { kind: "password", token: "work-token" } },
     }),
     getDevice: async () => null,
+    signInOf: () => 0,
     signedInAs: async () => true,
     setToken: async () => undefined,
     saveSources: jest.fn(async () => undefined),

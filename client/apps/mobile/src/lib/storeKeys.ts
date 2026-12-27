@@ -68,6 +68,9 @@ export const signInKey = (sourceId: string) => `cadenza.sign-in.${keyPart(source
 /** One source's push registration (device id and route). */
 export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceId)}`;
 
+/** What the person last answered about notifications from one source on this phone (lib/notifyAsk.ts); none: nothing yet. */
+export const notifyKey = (sourceId: string) => `cadenza.notify.${keyPart(sourceId)}`;
+
 /** One source's Settings → Sharing → Keep new public copies up to date ("1") or not. */
 export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.${keyPart(sourceId)}`;
 
@@ -98,6 +101,7 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   accountKey,
   signInKey,
   deviceKey,
+  notifyKey,
   syncNewCopiesKey,
   shareDestKey,
   ...WORDS_KEYS,

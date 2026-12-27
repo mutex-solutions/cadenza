@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import {
@@ -20,7 +20,9 @@ import {
 } from "expo-notifications";
 import { relayNotification, type PhoneOS } from "@cadenza/app-state";
 import { PlainError, type Client } from "@cadenza/app-transport";
+import { NotAllowed } from "../lib/notifyAsk";
 import {
+  canSendToPhone,
   disablePushRegistration,
   enablePushNotifications,
   ensurePushRegistration,
@@ -31,6 +33,7 @@ import {
 import type { PushRoute } from "../lib/push";
 import { S } from "@cadenza/strings";
 import { DEV_APP } from "./devApp";
+import { PHONE_SYSTEM } from "./phoneSystem";
 
 setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
@@ -57,14 +60,16 @@ export interface SystemLimit {
   why: string;
 }
 
-/** What the phone's own settings do to notifications, or null when they arrive and ring. */
-export async function systemLimit(): Promise<SystemLimit | null> {
-  return (await hasPermission()) ? channelLimit() : { blocked: true, why: S.notifications.phoneBlocks };
-}
+const BLOCKED: SystemLimit = { blocked: true, why: `${S.notifications.blocked(PHONE_SYSTEM)}. ${S.notifications.allowThere}` };
 
-async function channelLimit(): Promise<SystemLimit | null> {
+/**
+ * What the phone's own settings do to notifications, or null when they arrive and ring. The one place that knows whether
+ * they are blocked, by the app's permission or by Android's channel. Never asks the person.
+ */
+export async function systemLimit(): Promise<SystemLimit | null> {
+  if (!(await hasPermission())) return BLOCKED;
   const channel = Platform.OS === "android" ? await getNotificationChannelAsync(CHANNEL) : null;
-  if (channel?.importance === AndroidImportance.NONE) return { blocked: true, why: S.notifications.phoneBlocks };
+  if (channel?.importance === AndroidImportance.NONE) return BLOCKED;
   const silent = channel?.importance === AndroidImportance.MIN || channel?.importance === AndroidImportance.LOW;
   return silent ? { blocked: false, why: S.notifications.phoneSilences } : null;
 }
@@ -73,13 +78,13 @@ async function askPermission(): Promise<void> {
   if (OS === "android") {
     await setNotificationChannelAsync(CHANNEL, { name: "Cadenza", importance: AndroidImportance.HIGH });
   }
-  let perm = await getPermissionsAsync();
-  if (!perm.granted) perm = await requestPermissionsAsync();
-  if (!perm.granted)
-    throw new PlainError(`Notifications are off for Cadenza. Turn them on in ${OS === "ios" ? "iOS" : "Android"} settings.`);
-  const limit = await channelLimit();
-  if (limit?.blocked) throw new PlainError(limit.why);
+  if (!(await hasPermission())) await requestPermissionsAsync();
+  const limit = await systemLimit();
+  if (limit?.blocked) throw new NotAllowed(limit.why);
 }
+
+/** Opens the app's page in the phone's own settings. */
+export const openPhoneSettings = (): Promise<void> => Linking.openSettings();
 
 async function hasPermission(): Promise<boolean> {
   return (await getPermissionsAsync()).granted;
@@ -115,6 +120,12 @@ export async function enableNotifications(client: Client, devices: DeviceRegistr
 export function pushProblem(client: Client): Promise<string | null> {
   if (DEV_APP) return Promise.resolve(S.notifications.devApp);
   return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
+}
+
+/** Whether this phone could get notifications from this source; also false when the source can't be asked now. */
+export function canNotify(client: Client): Promise<boolean> {
+  if (DEV_APP) return Promise.resolve(false);
+  return canSendToPhone({ client, os: OS, hasExpoProject: projectId() !== "" });
 }
 
 /** Keeps this source's registration good without prompting (ensurePushRegistration). */

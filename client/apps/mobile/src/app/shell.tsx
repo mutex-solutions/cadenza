@@ -4,6 +4,7 @@ import { AppContext, type AppContextValue } from "../context";
 import type { NavAction } from "../lib/nav";
 import { devicesOf, type SourceStore } from "../lib/sourceStore";
 import type { Appearance, LookPrefs } from "../theme";
+import type { NotifyAsk } from "./useNotifyAsk";
 import type { SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
 
@@ -27,6 +28,8 @@ export interface Shell {
   dismissUpdate: (() => void) | undefined;
   /** Settings sync for this phone; absent in tests that don't need it. */
   settingsSync?: SettingsSync;
+  /** What the library says about notifications on this phone; absent in tests that don't need it. */
+  notify?: NotifyAsk;
   /** What this phone opened (Recently viewed); absent in tests that don't need it. */
   recent?: RecentStore;
 }

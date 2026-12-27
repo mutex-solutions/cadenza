@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { heardFeatures, readVersion, RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "@cadenza/app-state";
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError } from "@cadenza/app-transport";
 import {
   disablePushRegistration,
   enablePushNotifications,
@@ -9,100 +9,20 @@ import {
   phonePushProblem,
   relayServerOf,
   type DeviceRegistration,
-  type PushRegistrationDeps,
 } from "./pushRegistration";
-import { shortHash } from "./shortHash";
-
-const T0 = Date.UTC(2026, 11, 16);
-const SERVER = "s".repeat(43);
-const CFG = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions", relay_server: SERVER };
-
-/** What a registration keeps of the token the phone says in these tests. */
-const tokenHash = shortHash("native-token");
-
-type Answers = Record<string, unknown | ((opts: unknown) => unknown)>;
-interface CallRecord {
-  name: string;
-  opts?: unknown;
-}
-
-function fakeClient(answers: Answers) {
-  const calls: CallRecord[] = [];
-  const call = async (name: string, given?: { body?: object; last?: () => object | undefined }) => {
-    // As the real client: what is chosen last goes into the body as the request leaves.
-    const { last, ...rest } = given ?? {};
-    const opts = given && (last ? { ...rest, body: { ...rest.body, ...last() } } : rest);
-    calls.push({ name, opts });
-    const answer = answers[name];
-    if (answer instanceof Error) throw answer;
-    return typeof answer === "function" ? (answer as (o: unknown) => unknown)(opts) : answer;
-  };
-  return { client: { call } as unknown as Client, calls };
-}
-
-function memDevices(initial: DeviceRegistration | null, wanted = false) {
-  let saved = initial;
-  const get = vi.fn(async () => saved);
-  const set = vi.fn(async (registration: DeviceRegistration) => {
-    saved = registration;
-  });
-  const clear = vi.fn(async () => {
-    saved = null;
-  });
-  return { devices: { get, set, clear, wanted: async () => wanted, queue: {} }, get, set, clear, current: () => saved };
-}
-
-function mockFetch(handle = "handle-new", status = 200) {
-  return vi.fn(
-    async (_url: RequestInfo | URL, _init?: RequestInit) =>
-      new Response(JSON.stringify(status === 200 ? { handle } : { error: "no" }), { status }),
-  );
-}
-
-function setup(opts: {
-  answers: Answers;
-  saved?: DeviceRegistration | null;
-  now?: number;
-  permission?: boolean;
-  handle?: string;
-  wanted?: boolean;
-}) {
-  const { client, calls } = fakeClient(opts.answers);
-  const mem = memDevices(opts.saved ?? null, opts.wanted);
-  const fetchMock = mockFetch(opts.handle);
-  const nativeToken = vi.fn(async () => "native-token");
-  const d: PushRegistrationDeps = {
-    client,
-    devices: mem.devices,
-    now: () => opts.now ?? T0,
-    os: "android",
-    hasExpoProject: false,
-    deviceName: "Pixel 9",
-    fetch: fetchMock as unknown as typeof fetch,
-    askPermission: vi.fn(async () => undefined),
-    hasPermission: vi.fn(async () => opts.permission ?? true),
-    nativeToken,
-  };
-  return { d, mem, calls, fetchMock, nativeToken };
-}
-
-function bodyOf(calls: CallRecord[], name: string): unknown {
-  return (calls.find((c) => c.name === name)?.opts as { body?: unknown } | undefined)?.body;
-}
-
-function paramsOf(calls: CallRecord[], name: string): unknown {
-  return (calls.find((c) => c.name === name)?.opts as { params?: unknown } | undefined)?.params;
-}
-
-const activeDevice = (id: string, provider = "relay") => ({
-  devices: [{ id, provider, name: "Pixel 9", created_at: T0, last_ok_at: T0 }],
-});
-
-const registrationAnswers = () => ({
-  "push-config": CFG,
-  "device-register": { device_id: "d-new" },
-  "device-remove": {},
-});
+import {
+  T0,
+  SERVER,
+  CFG,
+  tokenHash,
+  type Answers,
+  fakeClient,
+  setup,
+  bodyOf,
+  paramsOf,
+  activeDevice,
+  registrationAnswers,
+} from "../test/pushServer";
 
 describe("needsRenewal", () => {
   const fresh: DeviceRegistration = { deviceId: "d", route: "relay", registeredAt: T0, expiresAt: T0 + RELAY_HANDLE_TTL_MS };
