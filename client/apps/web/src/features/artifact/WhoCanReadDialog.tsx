@@ -45,6 +45,8 @@ export function WhoCanReadDialog({
     onChanged();
   });
   const line = artifact.kind === "canvas" ? accessLine(access) : "";
+  // Hiding is for agents that can't read it, and none is left: it holds again once another rule is chosen.
+  const all = access.rule === "agents";
   const firstMachine = names.machines[0]?.id;
 
   return (
@@ -94,15 +96,21 @@ export function WhoCanReadDialog({
       <div className="cz-switch-row">
         <span>
           Hide from agents
-          <small>{access.hidden ? "Agents that can't read it don't know it exists." : "Agents see its name and ask to open it."}</small>
+          <small>
+            {all
+              ? "All my agents can read it."
+              : access.hidden
+                ? "Agents that can't read it don't know it exists."
+                : "Agents see its name and ask to open it."}
+          </small>
         </span>
         <button
           type="button"
           role="switch"
-          aria-checked={access.hidden}
+          aria-checked={access.hidden && !all}
           aria-label="Hide from agents"
           className="cz-switch"
-          disabled={set.busy}
+          disabled={set.busy || all}
           onClick={() => void set.run({ hidden: !access.hidden })}
         />
       </div>

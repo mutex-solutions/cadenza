@@ -126,7 +126,7 @@ describe("who can edit", () => {
     const s = setup({ access: { rule: "machine", machine_id: "m2" } });
     await s.show({ kind: "agent" });
     await fireEvent.press(await screen.findByRole("button", { name: "Remove Codex · c0de" }));
-    expect(await screen.findByText("Codex can still read this: agents on vm-03 can.")).toBeTruthy();
+    expect(await screen.findByText("Codex can still read this (Agents on vm-03).")).toBeTruthy();
     expect(s.shell.toast).toHaveBeenCalledWith("Codex · c0de removed", expect.any(Function));
   });
   it("lists who edits by the setting, and Remove says when that agent still can", async () => {
@@ -147,7 +147,7 @@ describe("who can edit", () => {
     const s = setup({ access: { rule: "agents" } });
     await s.show({ kind: "agent" });
     await fireEvent.press(await screen.findByRole("button", { name: "Remove Codex · c0de" }));
-    expect(await screen.findByText("Codex can still read this: all your agents can.")).toBeTruthy();
+    expect(await screen.findByText("Codex can still read this (All my agents).")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: /^Only you/ }));
     await waitFor(() => expect(screen.queryByTestId("still-reads")).toBeNull());
   });
@@ -212,7 +212,7 @@ describe("who can edit", () => {
     const s = setup({ access: { rule: "agents" }, noLevel: true });
     await s.show({ kind: "agent" });
     await fireEvent.press(await screen.findByRole("button", { name: "Remove Codex · c0de" }));
-    expect(await screen.findByText("Codex can still read this: all your agents can.")).toBeTruthy();
+    expect(await screen.findByText("Codex can still read this (All my agents).")).toBeTruthy();
     expect(s.shell.toast).toHaveBeenCalledWith("Codex · c0de removed", expect.any(Function));
   });
   it.each([

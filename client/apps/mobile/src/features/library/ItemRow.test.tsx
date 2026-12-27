@@ -56,11 +56,11 @@ describe("ItemRow", () => {
     ]) {
       const { ui } = setup(libItem("a4", { title: "Note", author: "yours", kind: "canvas", canvas_version: 1, access } as never));
       const view = await render(ui);
-      drawn.push(JSON.stringify(view.toJSON()).match(/M4 21a8|M1\.5 20a5/)?.[0] ?? "");
+      drawn.push(JSON.stringify(view.toJSON()).match(/M4 21a8|M1\.25 20/)?.[0] ?? "");
       if (access.mode === "level") expect(screen.getByRole("button", { name: /Access level, Agents allowed/ })).toBeTruthy();
       await view.unmount();
     }
-    expect(drawn).toEqual(["M4 21a8", "M1.5 20a5", "M1.5 20a5"]);
+    expect(drawn).toEqual(["M4 21a8", "M1.25 20", "M1.25 20"]);
   });
   it("says the page where a search found its words", async () => {
     const found = { in: "text", post: "p_2", page: "risks", page_title: "Risks" };

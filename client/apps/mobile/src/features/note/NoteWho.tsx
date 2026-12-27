@@ -2,7 +2,7 @@
 // and for a link that follows the note, when it takes the new text.
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { accessLine, copyWaitLine, invitedTo, newestOnly, noteWords, pageState } from "@cadenza/app-state";
+import { accessLine, copyWaitLine, invitedTo, newestOnly, newNoteLine, noteWords, pageState } from "@cadenza/app-state";
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactAccess, SentCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -71,7 +71,7 @@ interface Readers {
 }
 
 /** A source can fail before an existing note opens. Only a new or local note is private by construction. */
-export function NoteWho(props: Readers & { place?: Place; artifactId?: string; opening: boolean }) {
+export function NoteWho(props: Readers & { place?: Place; artifactId?: string; opening: boolean; startsOnlyYou?: boolean }) {
   const { colors } = useTheme();
   if (props.place && props.artifactId) return <Kept {...props} place={props.place} artifactId={props.artifactId} />;
   if (props.opening) {
@@ -81,14 +81,33 @@ export function NoteWho(props: Readers & { place?: Place; artifactId?: string; o
       </Text>
     );
   }
+  return <New {...props} />;
+}
+
+/** A note without a version: what will be true of it. */
+function New({ place, onFirst, startsOnlyYou = true }: { place?: Place; onFirst?: () => void; startsOnlyYou?: boolean }) {
+  const { colors } = useTheme();
+  const [level, setLevel] = useState<number>();
+  useEffect(() => {
+    if (!place || startsOnlyYou) return undefined;
+    let live = true;
+    void place.client.call("access").then(
+      (a) => live && setLevel(a.level),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [place, startsOnlyYou]);
+  const line = newNoteLine(startsOnlyYou, level);
   return (
     <View style={styles.signed}>
-      <Icon name="me" size={14} color={colors.muted} />
-      {props.place && props.onFirst ? (
-        <LinkButton label={noteWords.onlyYou} onPress={props.onFirst} testID="note-who" />
+      <Icon name={signOf(line)} size={16} color={colors.muted} />
+      {place && onFirst ? (
+        <LinkButton label={line} onPress={onFirst} testID="note-who" />
       ) : (
         <Text testID="note-who" style={[styles.text, { color: colors.muted }]}>
-          {noteWords.onlyYou}
+          {line}
         </Text>
       )}
     </View>
@@ -109,7 +128,7 @@ function Kept({ people, failed, onAgents, place, artifactId, onOpen }: Readers &
   return (
     <View style={styles.kept}>
       <View style={styles.signed}>
-        {accessText && !link && label !== unknownReaders(failed) ? <Icon name={signOf(accessText)} size={14} color={colors.muted} /> : null}
+        {accessText && !link && label !== unknownReaders(failed) ? <Icon name={signOf(accessText)} size={16} color={colors.muted} /> : null}
         <LinkButton label={label} onPress={onOpen} testID="note-who" />
       </View>
       {wait && link ? (

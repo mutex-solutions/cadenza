@@ -145,7 +145,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
         <>
           <div className="cz-lbl">Who can read {ok.length > 1 ? "them" : "it"}</div>
           <div className="cz-radios" role="radiogroup" aria-label={`Who can read ${ok.length > 1 ? "them" : "it"}`}>
-            <Radio checked={who === "owner"} onPick={() => setWho("owner")} label="Only you, for now" />
+            <Radio checked={who === "owner"} onPick={() => setWho("owner")} label="Only you" />
             {machines.map((m) => (
               <Radio
                 key={m.id}

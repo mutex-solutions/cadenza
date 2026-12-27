@@ -19,7 +19,7 @@ import { AccessGrants, type AccessOf } from "./AccessGrants";
 const RULES = [
   { rule: "follow", label: "Follow my access level", hint: "Set in Settings → Agent access" },
   { rule: "owner", label: "Only you", hint: "No agent reads it unless you allow it below" },
-  { rule: "agents", label: "All your agents", hint: "Every agent on every CLI" },
+  { rule: "agents", label: "All my agents", hint: "Every agent on every CLI" },
 ] as const;
 
 /** Who can read or edit this artifact: its rule, and the permissions given beyond it. */
@@ -139,7 +139,14 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
       ) : null}
       {a ? (
         <CellGroup>
-          <SheetItem kind="switch" label="Hide from agents" checked={a.hidden} onPress={() => void set(a.rule, a.machine_id, !a.hidden)} />
+          {/* Hiding is for agents that can't read it: with All my agents none is left. */}
+          <SheetItem
+            kind="switch"
+            label="Hide from agents"
+            checked={a.hidden && a.rule !== "agents"}
+            disabled={a.rule === "agents"}
+            onPress={() => void set(a.rule, a.machine_id, !a.hidden)}
+          />
         </CellGroup>
       ) : null}
       {a ? (

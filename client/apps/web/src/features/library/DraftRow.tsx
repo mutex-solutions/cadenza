@@ -11,7 +11,7 @@ export function DraftRow({ draft, compact, now }: { draft: DraftSummary; compact
   const title = draft.title.trim() || draft.first_line || S.library.untitledCanvas;
   const mine = (
     <>
-      <Icon name="me" size={14} />
+      <Icon name="me" size={16} />
       <span>{S.library.onlyYou}</span>
     </>
   );
@@ -22,7 +22,7 @@ export function DraftRow({ draft, compact, now }: { draft: DraftSummary; compact
           <span className="ttl">{title}</span>
           {!compact && <span className="what acc">{mine}</span>}
           <span className="meta" aria-hidden="true">
-            {compact && <span className="flag">{mine}</span>}
+            {compact && <span className="acc">{mine}</span>}
             <span className="when">{shortAgo(draft.updated_at, now)}</span>
           </span>
         </span>

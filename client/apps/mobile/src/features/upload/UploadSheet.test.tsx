@@ -139,7 +139,7 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     expect(screen.getByLabelText("Name").props.value).toBe("spec.pdf and 1 more");
     await fireEvent.changeText(screen.getByLabelText("Name"), "Launch files");
-    expect(screen.getByRole("radio", { name: "Only you, for now" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Only you" })).toBeChecked();
     await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
     await waitFor(() => expect(screen.getByTestId("upload-done")).not.toBeDisabled());
     await fireEvent.press(screen.getByTestId("upload-done"));
@@ -533,7 +533,7 @@ describe("UploadSheet", () => {
     await fireEvent.press(await screen.findByRole("radio", { name: "Agents on vm0" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
     expect(await screen.findByRole("radio", { name: "Agents on work-pc" })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: "Only you, for now" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Only you" })).toBeChecked();
   });
 
   it("asks to sign in when no source is signed in", async () => {

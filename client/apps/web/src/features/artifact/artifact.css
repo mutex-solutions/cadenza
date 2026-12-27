@@ -704,6 +704,10 @@ video.cz-inline-img {
   background: var(--onPencil);
   transition: transform 0.15s;
 }
+.cz-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .cz-switch[aria-checked="true"] {
   background: var(--pencil);
 }

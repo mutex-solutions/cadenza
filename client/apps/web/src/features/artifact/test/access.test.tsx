@@ -90,6 +90,27 @@ describe("the ⋯ menu and Agent access", () => {
     expect(await screen.findByRole("dialog", { name: "Agent access" })).toBeTruthy();
   });
 
+  it("says All my agents on the page as in the dialog", async () => {
+    openArtifact(ownView("canvas"), {}, { access: access({ rule: "agents" }) });
+    expect(await screen.findByRole("button", { name: "All my agents" })).toBeTruthy();
+  });
+
+  it("doesn't look hidden while All my agents can read it, and is hidden again after", async () => {
+    let now = access({ rule: "agents", hidden: true });
+    openArtifact(ownView("canvas"), {
+      "GET /api/v1/artifacts/t1/access": () => ({ body: now }),
+      "POST /api/v1/artifacts/t1/access": () => ((now = access({ rule: "owner", hidden: true })), ok()),
+    });
+    await screen.findByRole("heading", { level: 1 });
+    key("w");
+    const dialog = await screen.findByRole("dialog", { name: "Agent access" });
+    const hide = () => within(dialog).getByRole<HTMLButtonElement>("switch", { name: "Hide from agents" });
+    expect([hide().getAttribute("aria-checked"), hide().disabled]).toEqual(["false", true]);
+    expect(dialog.textContent).not.toMatch(/don't know it exists|All your agents/);
+    fireEvent.click(within(dialog).getByRole("radio", { name: /^Only you/ }));
+    await waitFor(() => expect([hide().getAttribute("aria-checked"), hide().disabled]).toEqual(["true", false]));
+  });
+
   it("sets the rule, a machine, Hidden, and gives and removes access", async () => {
     const grant = {
       id: "g_1",

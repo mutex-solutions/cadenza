@@ -15,7 +15,7 @@ it("offers every paired CLI, and sends the one picked", async () => {
   await screen.findByRole("radio", { name: /Agents on vm2/ });
   const radios = within(screen.getByRole("radiogroup")).getAllByRole("radio");
   expect(radios.map((r) => r.textContent?.replace("✓", ""))).toEqual([
-    "Only you, for now",
+    "Only you",
     "Agents on studio-mac",
     "Agents on vm2",
     "All my agents",

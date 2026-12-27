@@ -46,6 +46,9 @@ export function sourceLink(
     get owner() {
       return hold.owner;
     },
+    get startsOnlyYou() {
+      return hold.startsOnlyYou;
+    },
     get version() {
       return hold.version;
     },

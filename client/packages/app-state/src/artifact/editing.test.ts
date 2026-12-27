@@ -106,8 +106,8 @@ describe("who can edit", () => {
     expect(rows?.[0]?.how).toBe("Can edit · Allowed once");
   });
 
-  const all = "Codex can still read this: all your agents can.";
-  const near = "Codex can still read this: agents on vm-03 can.";
+  const all = "Codex can still read this (All my agents).";
+  const near = "Codex can still read this (Agents on vm-03).";
   it.each([
     ["the level is this computer's and the artifact is another's", access(), 2, undefined],
     ["the level opens agents' work", access(), 3, all],
@@ -124,7 +124,7 @@ describe("who can edit", () => {
   });
 
   it("counts the maker's computer for the level, also after the maker's session is over", () => {
-    const line = "Gemini can still read this: agents on vm-01 can.";
+    const line = "Gemini can still read this (Agents on vm-01).";
     expect(stillReadsLine("s_near", access(), 2, names)).toBe(line);
     expect(stillReadsLine("s_near", access({ maker: { ...maker, session_id: "s_old" } }), 2, names)).toBe(line);
     expect(stillReadsLine("s_gone", access(), 4, names)).toBeUndefined();

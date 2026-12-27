@@ -44,7 +44,7 @@ describe("strings", () => {
   });
 
   it("puts nothing before a line about agents that is a sentence", () => {
-    for (const line of ["Agents see the title", "Hidden from agents"])
+    for (const line of ["Agents see the title", "All my agents", "Hidden from agents"])
       expect(S.member.readBy(line, true) + S.member.readBy(line, false)).toBe("");
     expect(S.member.readBy("Only you", true)).toBe("Agents: ");
   });

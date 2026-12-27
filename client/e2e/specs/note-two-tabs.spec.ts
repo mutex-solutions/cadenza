@@ -214,7 +214,7 @@ test("a canvas deleted elsewhere no longer names agents that can read it", async
   const id = await makeCanvas(client, "Deleted", "alpha");
   const a = await Device.open(browser, cadenza, "laptop");
   await a.page.goto(`/a/${id}/edit`);
-  const readers = a.page.getByText(/^(All your agents can read this|Agents see the title)$/);
+  const readers = a.page.getByText(/^(All my agents|Agents see the title)$/);
   await expect(readers).toBeVisible();
   await client.call("artifact-delete", { params: { id } });
   await expect(a.page.getByText(/was deleted somewhere else/)).toBeVisible();

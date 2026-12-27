@@ -40,3 +40,32 @@ test("why notifications can't be turned on stands apart from the cards around it
   });
   for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(8);
 });
+
+test("a row's sign of who can read it is 16 px, and its agent has a face at one pixel per pixel", async ({ page, world }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      await open(page, world, "/");
+      const sign = page.locator(".lib-main .acc", { hasText: "Agents on vm0" }).first().locator("svg");
+      expect.soft(await sign.evaluate((el) => el.getBoundingClientRect().width), `size, ${colorScheme}, ${width}px`).toBe(16);
+      // Drawn alone on whole pixels: a line through its eyes meets the head's side, both eyes and the other side.
+      const strokes = await sign.evaluate(async (el) => {
+        const svg = el.cloneNode(true) as SVGElement;
+        svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        svg.setAttribute("width", "16");
+        svg.setAttribute("height", "16");
+        const picture = new Image();
+        picture.src = `data:image/svg+xml,${encodeURIComponent(svg.outerHTML)}`;
+        await picture.decode();
+        const ctx = new OffscreenCanvas(16, 16).getContext("2d")!;
+        ctx.drawImage(picture, 0, 0, 16, 16);
+        const rows = Array.from({ length: 16 }, (_, y) =>
+          Array.from({ length: 10 }, (_, x) => ctx.getImageData(x + 6, y, 1, 1).data[3]! > 128),
+        );
+        return Math.max(...rows.map((row) => row.filter((on, x) => on && !row[x - 1]).length));
+      });
+      expect.soft(strokes, `face, ${colorScheme}, ${width}px`).toBe(4);
+    }
+  }
+});
