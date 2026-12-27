@@ -215,6 +215,7 @@ func wantsJSON(r *http.Request, e spec.Endpoint) bool {
 
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	name := "usecase." + e.Name
+	params := pathParams(e.Path)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := a.checkClient(r, e); err != nil {
@@ -254,7 +255,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 		}
 		a.refreshCSRF(w, r)
 		a.renewCookie(w, r, p)
-		if err := checkParams(e, r); err != nil {
+		if err := checkParams(params, r); err != nil {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
 			return
 		}

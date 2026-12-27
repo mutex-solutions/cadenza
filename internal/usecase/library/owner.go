@@ -395,7 +395,8 @@ func checkReplyFiles(files []media.FileRef) error {
 
 // saveReply numbers a reply with its event and stores it, giving access to
 // the artifacts it attaches.
-func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, rep, previous *Reply) error {
+func (s *Service) saveReply(ctx context.Context, rec *recorder, w held, rep, previous *Reply, questionNo int) error {
+	r := rec.repo
 	now := rep.CreatedAt
 	if replyAction(rep) == librarydomain.TraceCommented {
 		if err := s.countUse(ctx, r, w.by, MemberUse{Comments: 1}, now); err != nil {
@@ -413,7 +414,7 @@ func (s *Service) saveReply(ctx context.Context, r Repo, rec *recorder, w held, 
 	if err := r.CreateReply(ctx, rep); err != nil {
 		return err
 	}
-	if err := traceReply(ctx, r, rec, w, rep); err != nil {
+	if err := traceReply(ctx, r, rec, w, rep, questionNo); err != nil {
 		return err
 	}
 	if err := replyMentions(ctx, r, w.by.actor(), rep, previous); err != nil {

@@ -199,9 +199,13 @@ func assemble(p parts) *Server {
 // Public mode, the only mode that uses it.
 func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		policy := s.contentSecurityPolicy(public(), webapp.AddedServers(r)) //nolint:contextcheck // naming the bucket on AWS calls nothing
-		if strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) {
-			policy = "" // files on disk set their own
+		var policy string
+		if !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
+			var added []string
+			if s.cfg.WebSources {
+				added = webapp.AddedServers(r)
+			}
+			policy = s.contentSecurityPolicy(public(), added) //nolint:contextcheck // naming the bucket on AWS calls nothing
 		}
 		webapp.SetSecurityHeaders(w.Header(), policy, s.cfg.Secure())
 		next.ServeHTTP(w, r)

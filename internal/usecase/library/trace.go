@@ -111,7 +111,7 @@ func (rep *Reply) by() TraceActor {
 }
 
 // traceReply records what somebody answered or wrote.
-func traceReply(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply) error {
+func traceReply(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply, questionNo int) error {
 	l := w.t.did(w.by.actor(), replyAction(rep), rep.CreatedAt).About(librarydomain.SubjectReply, rep.ID)
 	if rep.PostID != "" {
 		p, err := r.GetPost(ctx, rep.Owner, rep.PostID)
@@ -120,13 +120,7 @@ func traceReply(ctx context.Context, r Repo, rec *recorder, w held, rep *Reply) 
 		}
 		l.Version = p.version()
 	}
-	if rep.QuestionID != "" {
-		q, err := r.GetQuestion(ctx, rep.Owner, rep.QuestionID)
-		if err != nil {
-			return err
-		}
-		l.QuestionNo = q.Ordinal
-	}
+	l.QuestionNo = questionNo
 	return rec.trace(ctx, l)
 }
 

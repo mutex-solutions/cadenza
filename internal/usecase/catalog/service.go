@@ -64,17 +64,13 @@ func (s *Service) Check(ctx context.Context, owner kernel.OwnerID, name string, 
 	if err != nil {
 		return library.Checked{}, err
 	}
-	res, err := d.Validate(data, template.Remote)
+	post, err := d.RenderPost(data, s.render)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	view, err := d.Render(data, s.render)
-	if err != nil {
-		return library.Checked{}, err
-	}
-	out := library.Checked{Version: d.Version, Files: res.Refs, View: view, Review: d.Review, Pages: len(d.Pages) > 0}
-	if text, choices, ok := d.Question(data); ok {
-		out.Question = &library.TemplateQuestion{Text: text, Choices: choices}
+	out := library.Checked{Version: d.Version, Files: post.Files, View: post.View, Review: d.Review, Pages: len(d.Pages) > 0}
+	if post.Question != "" {
+		out.Question = &library.TemplateQuestion{Text: post.Question, Choices: post.Choices}
 	}
 	return out, nil
 }
@@ -88,15 +84,11 @@ func (s *Service) checkLayout(version int, data json.RawMessage) (library.Checke
 	if err != nil {
 		return library.Checked{}, err
 	}
-	res, err := l.Validate(template.Remote)
+	post, err := l.RenderPost(s.render)
 	if err != nil {
 		return library.Checked{}, err
 	}
-	view, err := l.Render(s.render)
-	if err != nil {
-		return library.Checked{}, err
-	}
-	return library.Checked{Version: template.LayoutVersion, Files: res.Refs, View: view, Pages: true}, nil
+	return library.Checked{Version: template.LayoutVersion, Files: post.Files, View: post.View, Pages: true}, nil
 }
 
 // List returns built-ins, then custom templates.

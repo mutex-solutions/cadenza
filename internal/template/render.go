@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // Renderer turns short markdown into sanitized HTML. It matches
@@ -112,6 +113,30 @@ type Markdown struct {
 // with markdown turned into HTML by r.
 func (d Definition) Render(data json.RawMessage, r Renderer) (json.RawMessage, error) {
 	c, vals := d.check(data, Remote)
+	return d.renderView(c, vals, r)
+}
+
+// RenderedPost collects everything a post needs from the same checked slots.
+type RenderedPost struct {
+	View     json.RawMessage
+	Files    []media.FileRef
+	Question string
+	Choices  []string
+}
+
+// RenderPost checks stored data once, including the file references used by
+// the view. A template without a question leaves Question empty.
+func (d Definition) RenderPost(data json.RawMessage, r Renderer) (RenderedPost, error) {
+	c, vals := d.check(data, Remote)
+	view, err := d.renderView(c, vals, r)
+	if err != nil {
+		return RenderedPost{}, err
+	}
+	text, choices := d.question(vals)
+	return RenderedPost{View: view, Files: c.res.Refs, Question: text, Choices: choices}, nil
+}
+
+func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (json.RawMessage, error) {
 	if err := c.err(d.subject()); err != nil {
 		return nil, err
 	}
