@@ -1,10 +1,12 @@
 import type { Client } from "@cadenza/app-transport";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** Writes and publishes a canvas as the client's account; returns its id. */
+/** Writes and publishes a canvas agents see the title of, as the client's account; returns its id. A new one is Only you. */
 export async function makeCanvas(client: Client, title: string, body: string): Promise<string> {
   const draft = await client.call("draft-save", { body: { title, body } });
-  return (await client.call("draft-publish", { params: { id: draft.id } })).artifact_id;
+  const { artifact_id: id } = await client.call("draft-publish", { params: { id: draft.id } });
+  await client.call("artifact-access-set", { params: { id }, body: { rule: "follow", hidden: false } });
+  return id;
 }
 
 /** Publishes the next version of a canvas, so copies of the last one are behind. */

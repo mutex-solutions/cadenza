@@ -91,10 +91,9 @@ func (s *seeder) canvas(ctx context.Context, c Canvas) error {
 		id = pub.ArtifactID
 	}
 	s.result.Artifacts[c.Key] = id
-	if c.Readers != nil {
-		if err := s.owner.do(ctx, request{"POST", "/artifacts/" + id + "/access", readersInput(c.Readers, s.machineIDs)}, nil); err != nil {
-			return err
-		}
+	// Always: a canvas that names no readers follows the access level here, where the server would start it as Only you.
+	if err := s.owner.do(ctx, request{"POST", "/artifacts/" + id + "/access", readersInput(c.Readers, s.machineIDs)}, nil); err != nil {
+		return err
 	}
 	if c.Draft != "" {
 		in := spec.DraftInput{ArtifactID: id, Title: c.Title, Body: canvasBody(c.Draft, c.Files), Files: refs}

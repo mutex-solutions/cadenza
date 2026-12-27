@@ -258,6 +258,10 @@ func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 		{difference{where: "settings.value", kind: changed, was: "a", is: "b", row: row{"key": "address_key"}}, rowRules, ""},
 		{difference{where: "settings.value", kind: changed, was: "a", is: "b", row: row{"key": "file_signing_seed"}}, killedRows, ""},
 		{difference{where: "settings", kind: lost, row: row{"key": "address_key"}}, killedRows, ""},
+		{difference{where: "settings.value", kind: changed, was: `{"armed_at":1}`, is: "{}", row: row{"key": "update_check_wait"}}, rowRules, "v9"}, // from any release
+		{difference{where: "settings.value", kind: changed, was: `{"armed_at":1}`, is: `{"armed_at":2}`, row: row{"key": "update_check_wait"}}, rowRules, ""},
+		{difference{where: "mai /templates templates[] use_for", kind: changed, was: "A plan.", is: "A plan. Ask with it."}, answerRules, "v0.3.16"},
+		{difference{where: "mai /templates templates[] use_for", kind: changed, was: "A plan.", is: "A report."}, answerRules, ""},
 		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
 		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
 		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},

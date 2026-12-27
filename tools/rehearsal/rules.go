@@ -75,6 +75,8 @@ var rowRules = append([]rule{
 		why: "search finds emoji, and Chinese, Japanese and Thai words anywhere in a title (migration 66)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copies\.sent_by$`), kind: changed, when: isEmpty, why: noMaker},
 	{by: "v0.3.10", where: regexp.MustCompile(`^settings$`), kind: gained, when: func(d difference) bool { return d.now["key"] == addressKey }, why: madeAddressKey},
+	{where: regexp.MustCompile(`^settings\.value$`), kind: changed, when: func(d difference) bool { return d.row["key"] == "update_check_wait" && d.is == "{}" },
+		why: "a build that is no release asks for no updates, which ends the schedule of the daily question"},
 }, volatileRows...)
 
 // killedRows are for two upgrades of the same data, each with a first start of its own.
@@ -128,6 +130,8 @@ var byLastUse = rule{where: regexp.MustCompile(`^\S+ (/sessions sessions|/auth/d
 var version = rule{where: regexp.MustCompile(` (/version server|/admin/status version)$`), kind: changed, why: "the version itself"}
 
 var answerRules = []rule{
+	{by: "v0.3.16", where: regexp.MustCompile(` /templates templates\[\] use_for$`), kind: changed, when: func(d difference) bool { return strings.HasPrefix(d.is, d.was) },
+		why: "a built-in template says more about when to use it (changelog)"},
 	clocks, version, byLastUse,
 	{where: regexp.MustCompile(`^anyone /version features$`), kind: changed, when: onlyMore, why: "the new server says what else it can do"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^\S+ /shared/\{id\} (content|origin) author$`), kind: lost, why: noMaker},

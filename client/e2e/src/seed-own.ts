@@ -1,5 +1,6 @@
 import { uploadFiles } from "@cadenza/app-transport";
 import { endpoints } from "@cadenza/app-transport/api";
+import { makeCanvas } from "./canvas.ts";
 import type { Owner } from "./owner.ts";
 import { ownArtifacts, type OwnKey } from "./scenario.ts";
 
@@ -15,14 +16,9 @@ export async function seedOwnArtifacts(owner: Owner): Promise<Partial<Record<Own
   if (!needed.every((n) => n in endpoints)) return {};
   const ids: Partial<Record<OwnKey, string>> = {};
   for (const [key, a] of Object.entries(ownArtifacts) as [OwnKey, (typeof ownArtifacts)[OwnKey]][]) {
-    ids[key] = a.kind === "canvas" ? await canvas(owner, a.title, a.body) : await upload(owner, a.title, a.file);
+    ids[key] = a.kind === "canvas" ? await makeCanvas(owner.client, a.title, a.body) : await upload(owner, a.title, a.file);
   }
   return ids;
-}
-
-async function canvas(owner: Owner, title: string, body: string): Promise<string> {
-  const draft = await call<{ id: string }>(owner, "POST", "/api/v1/drafts", { title, body });
-  return (await call<{ artifact_id: string }>(owner, "POST", `/api/v1/drafts/${draft.id}/publish`)).artifact_id;
 }
 
 async function upload(owner: Owner, title: string, content: string): Promise<string> {

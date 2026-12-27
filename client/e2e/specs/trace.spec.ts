@@ -24,11 +24,12 @@ test("the owner reads what was done, page by page; nobody else and no older serv
   await expect(lines).toHaveCount(50);
   await expect(lines.first()).toHaveText(/^\d\d:\d\dYou renamed it$/);
   await dialog.getByRole("button", { name: "Show earlier" }).press("Enter");
-  await expect(lines).toHaveCount(63);
+  await expect(lines).toHaveCount(64);
   await expect(lines.nth(50)).toBeFocused();
   await expect(lines.nth(60)).toHaveText(/You sent a copy of version 2 to @mai$/);
   await expect(lines.nth(61)).toHaveText(/You changed the text\u00a0· version 2$/);
-  await expect(lines.nth(62)).toHaveText(/You added version 1$/);
+  await expect(lines.nth(62)).toHaveText(/You changed which agents can read it$/);
+  await expect(lines.nth(63)).toHaveText(/You added version 1$/);
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     expect(await axeProblems(page)).toEqual([]);
