@@ -5,6 +5,16 @@ const file = (name: string) => ({ sha256: `sha-${name}`, size: 1, type: "image/p
 const names = (files: { name: string }[]) => files.map((f) => f.name);
 
 describe("the files of a note", () => {
+  it("takes the drawing's picture out when its last mention goes", () => {
+    const files = new NoteFiles();
+    const scene = { ...file("map.excalidraw"), type: "application/octet-stream" };
+    const all = [scene, file(`drawing-${scene.sha256}.webp`)];
+    const text = "![Map](map.excalidraw)";
+    expect(files.of(all, text)).toEqual(all);
+    expect(files.of(all, "")).toEqual([]);
+    expect(files.of(all, text)).toEqual(all);
+  });
+
   it("leaves out a picture once it was deleted from the text, and has it again after Undo", () => {
     const files = new NoteFiles();
     const all = [file("secret.png"), file("plan.png")];

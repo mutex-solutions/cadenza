@@ -1,7 +1,8 @@
 // The note page's link between the editor, which loads late, and the saving (NoteSession): starts both, hears the
 // server's changes, and saves on every way out of the page.
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { retryDelay, type NoteOwner } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { drawingPicture, isDrawingFile, retryDelay, type NoteOwner } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { NoteEditor, NoteSelection, VimMode } from "@cadenza/note-editor";
@@ -65,15 +66,21 @@ function usePictures(
   const { resolveFile } = useServices();
   useEffect(() => {
     let live = true;
-    for (const f of files ?? []) {
-      const key = `${f.sha256} ${f.name}`;
+    if (!files) return;
+    for (const f of files) {
+      const drawing = isDrawingFile(f);
+      const target = drawingPicture(files, f) ?? f;
+      const key = `${target.sha256} ${f.name}`;
       if (urls.has(key)) continue;
-      const own = () => resolveFile(f.sha256, f.name);
-      void (of ? resolveFile(f.sha256, f.name, of).catch(own) : own()).then(
+      const own = () => resolveFile(target.sha256, target.name);
+      const resolve = () => (of ? resolveFile(target.sha256, target.name, of).catch(own) : own());
+      const picture = drawing && target === f ? import("../drawing/inline.ts").then((m) => m.renderInline(f, resolve)) : resolve();
+      void picture.then(
         (url) => {
           if (!live) return;
           urls.set(key, url);
           urls.set(f.name, url);
+          if (drawing) urls.set(`cadenza-file:${f.sha256}`, url);
           editor?.refreshPictures();
         },
         () => undefined,
@@ -227,17 +234,34 @@ function useWaysOut(session: NoteSession | undefined): void {
 
 /** Uploads pictures, attaches them under names of their own, and puts them at the caret. */
 async function putPictures({ editor, session }: Live, picked: File[], upload: Services["upload"]): Promise<void> {
-  const refs = await upload(picked);
+  const previews: FileRef[] = [];
+  const refs: FileRef[] = [];
+  if (picked.some(isDrawingFile)) {
+    const { importInline } = await import("../drawing/inline.ts");
+    for (const source of picked) {
+      if (!isDrawingFile(source)) refs.push(...(await upload([source])));
+      else {
+        const { file, preview } = await importInline(source, upload);
+        refs.push(file);
+        previews.push(preview);
+      }
+    }
+  } else refs.push(...(await upload(picked)));
   // Asked for now: another picture may have come in while this one went up.
   const files = [...session.attached()];
   const taken = new Set(files.map((f) => f.name));
-  for (const ref of refs) {
+  const inserts = refs.map((ref) => {
     const name = freeName(ref.name, taken);
     taken.add(name);
-    files.push({ ...ref, name });
+    return { ...ref, name };
+  });
+  files.push(...inserts);
+  for (const preview of previews) {
+    if (!taken.has(preview.name)) files.push(preview);
+    taken.add(preview.name);
   }
   session.setFiles(files);
-  for (const { name } of files.slice(-refs.length)) editor.insertPicture(name);
+  for (const file of inserts) editor.insertPicture(file.name, isDrawingFile(file) ? S.drawing.name : undefined);
 }
 
 /** A server that is away is asked again by itself, after pauses that grow; what it refused waits for Try again. */

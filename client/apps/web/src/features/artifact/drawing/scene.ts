@@ -25,7 +25,7 @@ async function bytes(url: string) {
   if (!r.ok) throw Error();
   return r.blob();
 }
-function data(blob: Blob) {
+export function data(blob: Blob) {
   return new Promise<DataURL>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result as DataURL);

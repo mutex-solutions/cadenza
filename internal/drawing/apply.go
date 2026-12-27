@@ -2,6 +2,7 @@ package drawing
 
 import (
 	"encoding/json"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -79,7 +80,12 @@ func sizeText(e object, s string) {
 		}
 	}
 	size := num(e["fontSize"])
-	e["width"], e["height"] = float64(utf8.RuneCountInString(s))*size*0.55, size*num(e["lineHeight"])
+	longest, lines := 0, 0
+	for line := range strings.SplitSeq(s, "\n") {
+		longest = max(longest, utf8.RuneCountInString(strings.TrimSuffix(line, "\r")))
+		lines++
+	}
+	e["width"], e["height"] = float64(longest)*size*0.55, float64(lines)*size*num(e["lineHeight"])
 }
 
 func bind(e, child object) {
@@ -178,8 +184,13 @@ func updateShapes(set []object, ids map[string]object, changed, moved map[string
 		}
 		changed[id] = true
 		e["version"] = num(e["version"]) + 1
-		if _, ok := a["text"]; ok && e["type"] == "text" {
-			e["originalText"] = a["text"]
+		if text, ok := a["text"].(string); ok && e["type"] == "text" {
+			sizeText(e, text)
+			for _, key := range []string{"width", "height"} {
+				if v, supplied := a[key]; supplied {
+					e[key] = v
+				}
+			}
 		}
 	}
 	return nil

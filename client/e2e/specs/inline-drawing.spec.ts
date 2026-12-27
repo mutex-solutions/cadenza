@@ -1,17 +1,21 @@
 // A reader without the editor gets the same picture in the same paragraph.
 import { createClient, uploadFiles } from "@cadenza/app-transport";
-import { makeCanvas } from "../src/canvas.ts";
+import { canvasText, expectSaved, makeCanvas } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
+
+const scene = { type: "excalidraw", elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 260, height: 130 }] };
 
 test("editing a drawing in a note keeps one picture in the note and its public copy", async ({ page, cadenza }) => {
   const client = createClient({ baseUrl: cadenza.server.url, token: () => cadenza.owner.token, showsAuthors: "always" });
   const id = await makeCanvas(client, "Trip", "Station");
-  const scene = { type: "excalidraw", elements: [{ id: "box", type: "rectangle", x: 0, y: 0, width: 260, height: 130 }] };
   const files = await uploadFiles(client, [
     { name: "map.excalidraw", type: "application/octet-stream", data: new Blob([JSON.stringify(scene)]) },
   ]);
   const body = "The station.\n\n![Map](map.excalidraw)\n\nMeet at the entrance.";
   await client.call("note-save", { params: { id }, body: { base_version: 1, body, files } });
+  await page.goto(`/a/${id}/edit`);
+  const map = canvasText(page).getByRole("img", { name: "Map" });
+  await expect.poll(() => map.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await page.goto(`/a/${id}`);
   const edit = page.getByRole("button", { name: "Edit drawing: Map" });
   await expect(edit).toBeVisible();
@@ -44,3 +48,53 @@ test("editing a drawing in a note keeps one picture in the note and its public c
   await expect(picture).toHaveAttribute("alt", "Map");
   await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
+
+for (const how of ["Picture", "drop", "New drawing"]) {
+  test(`insert a drawing in a note with ${how}`, async ({ page, cadenza }) => {
+    const client = createClient({ baseUrl: cadenza.server.url, token: () => cadenza.owner.token, showsAuthors: "always" });
+    await page.goto("/new");
+    const text = canvasText(page);
+    await text.focus();
+    await page.keyboard.insertText("Trip\nStation");
+    const data = JSON.stringify(scene);
+    if (how === "Picture") {
+      const picker = page.getByLabel("Choose pictures");
+      await expect(picker).toHaveAttribute("accept", /\.excalidraw/);
+      await picker.setInputFiles({ name: "route.excalidraw", mimeType: "application/octet-stream", buffer: Buffer.from(data) });
+    } else if (how === "drop") {
+      await text.evaluate((el, data) => {
+        const files = new DataTransfer();
+        files.items.add(new File([data], "route.excalidraw"));
+        el.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }));
+      }, data);
+    } else {
+      const create = page.getByRole("button", { name: /New drawing/ });
+      await expect(create).toBeVisible();
+      await create.click();
+      const board = page.locator(".draw-page");
+      await board
+        .locator("canvas")
+        .last()
+        .dblclick({ position: { x: 180, y: 240 } });
+      await expect(board.locator("textarea.excalidraw-wysiwyg")).toBeVisible();
+      await page.keyboard.insertText("Station");
+      await page.keyboard.press("Escape");
+      await board.getByText("Done", { exact: true }).click();
+    }
+    const drawing = text.getByRole("img", { name: "Drawing" });
+    await expect(drawing).toBeVisible();
+    await expect.poll(() => drawing.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expectSaved(page);
+    const { files, body } = await client.call("draft", { params: { id: page.url().split("/").pop()! } });
+    expect(files).toHaveLength(2);
+    const [file, preview] = files;
+    expect(file?.name).toMatch(/\.excalidraw$/);
+    expect(preview?.name).toMatch(new RegExp(`^drawing-${file?.sha256}\\.(webp|png)$`));
+    expect(body).toContain(`![Drawing](${file?.name})`);
+    expect(body).not.toContain(preview!.name);
+    await page.reload();
+    await expect(drawing).toBeVisible();
+    await expect.poll(() => drawing.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(text).toContainText("Station");
+  });
+}
