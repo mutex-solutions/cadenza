@@ -130,7 +130,8 @@ const badlySet = (page: Page, selector: string, lines: number) =>
           const height = parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.5;
           return {
             text: el.textContent,
-            wide: el.scrollWidth > el.clientWidth + 1,
+            // Words in a line have no width of their own to be wider than; Firefox reports their text there.
+            wide: getComputedStyle(el).display !== "inline" && el.scrollWidth > el.clientWidth + 1,
             lines: Math.round(el.getBoundingClientRect().height / height),
           };
         })
@@ -234,7 +235,7 @@ test("a server that doesn't name sharing shows none of it", async ({ app, page, 
   await expect(app.row("Plan")).toHaveCount(0);
 });
 
-test("a reader allows their agent, the owner sees the open, and switching off closes it", async ({ app, page, cadenza }) => {
+test("a reader allows their agent, the owner sees the open, and switching off closes it", async ({ app, page, cadenza, browserName }) => {
   const { client: ben } = await cadenza.people!.join("ben", "Ben");
   const id = await give(ben, "Trip", "view");
   const { server, owner } = cadenza;
@@ -269,11 +270,15 @@ test("a reader allows their agent, the owner sees the open, and switching off cl
   await page.context().setOffline(true);
   try {
     await line.press("Enter");
-    const away = app.toast(/Cadenza keeps trying/);
-    await expect(away).toBeVisible();
-    expect
-      .soft(await away.evaluate((el) => el.getBoundingClientRect().bottom))
-      .toBeLessThan(await confirmation.evaluate((el) => el.getBoundingClientRect().top));
+    // Firefox has kept the script, so there the list opens without a connection and nothing has to be said.
+    if (browserName === "firefox") await expect(app.dialog("Who can see it")).toBeVisible();
+    else {
+      const away = app.toast(/Cadenza keeps trying/);
+      await expect(away).toBeVisible();
+      expect
+        .soft(await away.evaluate((el) => el.getBoundingClientRect().bottom))
+        .toBeLessThan(await confirmation.evaluate((el) => el.getBoundingClientRect().top));
+    }
   } finally {
     await page.context().setOffline(false);
   }
@@ -286,6 +291,8 @@ test("a reader allows their agent, the owner sees the open, and switching off cl
   const toggle = page.getByRole("switch", { name: "Your agents can open this" });
   await expect(toggle).toBeChecked({ timeout: 15_000 });
   await app.dialog("Who can see it").getByRole("button", { name: "Close" }).press("Tab");
+  // Firefox stops at a part that scrolls before what is in it.
+  if (browserName === "firefox") await page.keyboard.press("Tab");
   await expect(toggle).toBeFocused();
   expect
     .soft(await toggle.evaluate((el) => parseFloat(getComputedStyle(el).borderRadius)))

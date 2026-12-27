@@ -4,6 +4,7 @@ import { App } from "../src/app.ts";
 import { expect, peopleTest as test } from "../src/fixtures.ts";
 import { greyPng } from "../src/png.ts";
 import { twoPeople } from "../src/two-people.ts";
+import { sessionCookie } from "../src/owner.ts";
 
 test("a picture comment stops offering Send when the editor becomes a viewer", async ({ browser, cadenza, playwright }) => {
   const { long, mai, give } = await twoPeople(browser, cadenza);
@@ -32,7 +33,9 @@ test("a picture comment stops offering Send when the editor becomes a viewer", a
   await give(thread);
   const second = await playwright.chromium.launch();
   try {
-    const owner = await second.newPage({ baseURL: cadenza.server.url, storageState: await long.page.context().storageState() });
+    const context = await second.newContext({ baseURL: cadenza.server.url });
+    await context.addCookies([{ name: sessionCookie, value: long.token, url: cadenza.server.url }]);
+    const owner = await context.newPage();
     const app = new App(owner, cadenza);
     await owner.goto(`/a/${thread}`);
     const page = mai.page;

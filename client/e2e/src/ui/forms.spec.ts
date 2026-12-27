@@ -18,7 +18,7 @@ const DAY = JSON.stringify({
 async function signIn(page: Page, { url, token }: World) {
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
   await page.goto(url);
-  await page.getByRole("button", { name: "Not now" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
 }
 const days = async (world: World, id: string) => {
   const { posts } = await api(world).call("thread-view", { params: { id } });

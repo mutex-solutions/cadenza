@@ -21,7 +21,8 @@ function owner(server: RunningServer, command: string, input = ""): Promise<stri
   });
 }
 
-test("the owner lost every passkey: the server's command lets the password in again", async ({ browser }) => {
+test("the owner lost every passkey: the server's command lets the password in again", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium lends a test a passkey (DevTools' virtual authenticator)");
   test.slow();
   // By name, not number: passkeys need a domain.
   const server = await startServer({ CADENZA_MODE: "public", CADENZA_WEB_SOURCES: "off" }, "localhost");
