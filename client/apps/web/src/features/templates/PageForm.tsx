@@ -13,7 +13,8 @@ import { backTo, builtIn } from "./catalog.ts";
 import { type Field, type Values, fieldsFor, complete, dataFor, shownWhileTyping, wrong } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
 import { HOME } from "../../app/unsentWords.ts";
-import { claimForm, newId, type Kept, type KeptForm } from "./keptForm.ts";
+import { claimForm, type KeptForm } from "./keptForm.ts";
+import { newId, type Kept } from "./keptPlace.ts";
 import { Preview } from "./Preview.tsx";
 const words = S.templates;
 export default function PageForm({ kind, name }: { kind: string; name: string }) {

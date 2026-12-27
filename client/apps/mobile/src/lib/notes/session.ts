@@ -4,9 +4,10 @@
 // typed while a request is on its way is on the phone all the same.
 import { MEMBER_SAVE_AFTER_MS, retryDelay, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
+import { fileFrom } from "./noteFile";
 import { sameFiles, sameNote, sameWords } from "./sameNote";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
-import type { Claim, NoteRecord } from "./store";
+import type { Claim } from "./store";
 import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SAFE_WAIT_MS, SHOW_AGAIN_MS } from "./timing";
 
 const EMPTY: DraftText = { title: "", body: "", files: [] };
@@ -337,7 +338,7 @@ export class NoteSession {
     try {
       held = await this.d.store.write(this.claim, (kept) => {
         text = this.state.text;
-        return this.fileFrom(kept, text);
+        return fileFrom(kept, text, this.d, { unsent: this.dirty, closed: this.state.closed });
       });
     } catch (e) {
       this.unwritten = true;
@@ -351,28 +352,6 @@ export class NoteSession {
     // Lines of somebody else that came in tell of themselves as typing does, and the source has them.
     const rests = waits && !this.dirty ? "saved" : "onPhone";
     if (this.local || waits) this.set({ status: sameNote(this.state.text, text) ? rests : "saving", error: undefined });
-  }
-
-  /** The file for `text`: what is kept, when that says the same. */
-  private fileFrom(kept: NoteRecord | undefined, text: DraftText): NoteRecord {
-    const link = this.d.link;
-    const unsent = this.dirty;
-    const { closed } = this.state;
-    const state = link?.snapshot(unsent ? text : undefined);
-    const sameText = !!kept && sameNote(kept.text, text);
-    const sameState = () =>
-      kept?.unsent === unsent &&
-      kept.closed === closed &&
-      kept.artifactId === link?.artifactId &&
-      JSON.stringify(kept.state) === JSON.stringify(state);
-    if (kept && sameText && (!link || sameState())) return kept;
-    return {
-      ...kept,
-      key: this.d.key,
-      text,
-      updatedAt: sameText ? kept.updatedAt : this.d.now(),
-      ...(link && { unsent, state, closed, artifactId: link.artifactId, draftId: state?.draftId }),
-    };
   }
 
   private send(): Promise<void> {

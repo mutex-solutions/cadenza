@@ -2,81 +2,29 @@
 import { words } from "../../app/unsentStore.ts";
 import { HAD, MARK, markOf, PREFIX, signInAt } from "../../app/unsentWords.ts";
 import { lock } from "../artifact/drawing/unsavedDrawings.ts";
-import { asLines, fitting, type Field, type Values } from "./fields.ts";
+import { asLines, fitting, type Field } from "./fields.ts";
+import { filesUp } from "./filesUp.ts";
+import { keptPlace, newId, PAGE, written, wordsOf, type Alone, type Kept } from "./keptPlace.ts";
 
-export interface Kept {
-  values: Values;
-  title?: string;
-  /** The id a page or a version is asked for under: sent again, it finds what the first try made. */
-  retry?: string;
-  /** A version was asked for and nobody knows whether it was made: on which one, and where a new block was put. */
-  tried?: { base: number; at: number };
-  /** The part as it stood when somebody began to correct it. */
-  was?: string;
-}
-export const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
-
-/** This page, among the tabs of a browser without locks. */
-const PAGE = newId();
 /** A page that ended without a word (a crash, a phone that closed it) has its words for others after this long. */
 const STALE_MS = 24 * 60 * 60_000;
-/** What stands before the words where tabs have no locks: the page that writes them, when, and whether it is gone. */
-interface Writer {
-  page?: string;
-  left?: 0 | 1;
-  at?: number;
-}
-const written = (text: string) => JSON.parse(text) as Kept & Writer;
-const wordsOf = (text: string): Kept => {
-  const { page: _, left: __, at: ___, ...form } = written(text);
-  return form;
-};
 
 const blank = (v: unknown): boolean =>
   v === undefined || v === null || v === "" || v === false || (typeof v === "object" && Object.values(v).every(blank));
 
 export type KeptForm = ReturnType<typeof keptForm>;
 /** @internal Exported for its tests: a form takes its place with claimForm. */
-export function keptForm(
-  source: string,
-  key: string,
-  free = () => {},
-  /** Without locks: another place, for when somebody else writes in this one, and who hears what was kept where. */
-  alone?: { place: () => string; kept: (place: string, text?: string) => void },
-) {
-  const mark = markOf(source);
-  const current = () => markOf(source) === mark;
-  // What this form found or kept last. A tab without locks can have put its own words there since.
-  let own = words.read(source, "form", key);
+export function keptForm(source: string, key: string, free = () => {}, alone?: Alone) {
+  const place = keptPlace(source, key, alone);
   /** What the form begins with when there was no room for it here. */
   let given: string | undefined;
   let last: Kept = { values: {} };
   let over = false;
-  let left = false;
   // This browser has no room for what was typed last.
   let unkept = false;
-  // Files on their way up, and what waits for the last of them.
-  let files = 0;
-  let waiting: (() => void)[] = [];
   const clear = () => {
     given = undefined;
-    if (!current()) return;
-    if (words.read(source, "form", key) === own) words.drop(source, "form", key);
-    alone?.kept(key);
-  };
-  const write = (form: Kept): boolean => {
-    if (!alone) return put(JSON.stringify(form));
-    const there = words.read(source, "form", key);
-    if (there !== null && written(there).page !== PAGE) key = alone.place();
-    // First, so that mark() finds its own "left" and no field's.
-    const text = JSON.stringify({ page: PAGE, left: 0, at: Date.now(), ...form });
-    alone.kept(key, text);
-    return put(text);
-  };
-  const put = (text: string): boolean => {
-    const kept = words.keep(source, "form", key, text, signInAt(mark));
-    if (kept) own = text;
-    return kept;
+    place.clear();
   };
   /** A new form with nothing in it is not kept; one that corrects something is, also when it was emptied. */
   const keep = (form: Kept) => {
@@ -84,7 +32,7 @@ export function keptForm(
     last = form;
     unkept = false;
     if (form.was === undefined && blank([form.values, form.title])) clear();
-    else if (current()) unkept = !write(form);
+    else if (place.current()) unkept = !place.write(form);
   };
   return {
     clear,
@@ -92,51 +40,36 @@ export function keptForm(
     /** Whether what was filled in is only on the screen; tries once more to keep it. */
     loses(): boolean {
       if (unkept) keep(last);
-      return unkept && !over && current();
+      return unkept && !over && place.current();
     },
     /** What was filled in, to copy. */
     text: (fields: Field[]) => [last.title, asLines(fields, last.values)].filter(Boolean).join("\n"),
     /** Whether it still keeps what is typed: not after end(), nor for another sign-in. */
-    keeps: () => !over && current(),
+    keeps: () => !over && place.current(),
     read(fields: Field[]): Kept | undefined {
-      const text = (own = words.read(source, "form", key)) ?? given;
+      const text = place.find() ?? given;
       if (!text) return undefined;
       const form = wordsOf(text);
       return (last = { ...form, values: fitting(fields, form.values) });
     },
     /** Goes on from words that were kept before, here or at a place that is still another's. */
     take(text: string) {
-      const there = words.read(source, "form", key);
-      if (there !== null) put(there.replace(/^\{("page":"\w*",)?/, `{"page":"${PAGE}",`));
+      const there = place.read();
+      if (there !== null) place.put(there.replace(/^\{("page":"\w*",)?/, `{"page":"${PAGE}",`));
       last = wordsOf(text);
       given = text;
-      unkept = !write(last);
+      unkept = !place.write(last);
     },
     /** The page goes (1), so that others may have the words, or is shown again (0). */
     mark(left: 0 | 1) {
-      if (over || !own || !current()) return;
-      if (words.read(source, "form", key) === own) put(own.replace(`"left":${1 - left}`, `"left":${left}`));
+      const own = place.own();
+      if (over || !own || !place.current()) return;
+      if (place.read() === own) place.put(own.replace(`"left":${1 - left}`, `"left":${left}`));
       else if (!left) keep(last);
     },
     /** A file that was up only after its form was left. */
     late: (name: string, value: unknown) => keep({ ...last, values: { ...last.values, [name]: value }, retry: newId() }),
-    busy(delta: number) {
-      files += delta;
-      if (files) return;
-      for (const go of waiting) go();
-      waiting = [];
-      if (left) free();
-    },
-    /** The form is gone from the screen. Its place stays taken until its files are up. */
-    leave() {
-      left = true;
-      if (!files) free();
-    },
-    /** It is open again. Resolves once the files of the time before are up; undefined when none is on its way. */
-    back(): Promise<void> | undefined {
-      left = false;
-      return files ? new Promise((done) => waiting.push(done)) : undefined;
-    },
+    ...filesUp(free),
     /** Saved or thrown away: nothing that comes late brings it back. */
     end() {
       clear();
