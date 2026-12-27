@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/user"
 	"path"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -32,10 +34,15 @@ type computer struct {
 
 func newComputer(t *testing.T) *computer {
 	t.Helper()
-	dir := t.TempDir()
+	// Short, for the name of a socket, and without a link: /var is one on a Mac.
+	dir, err := os.MkdirTemp("", "kh")
+	must(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir, err = filepath.EvalSymlinks(dir)
+	must(t, err)
 	c := &computer{t: t, dir: dir, groups: "dana trusted", sudo: said{out: withAll}}
-	me := uint32(os.Geteuid()) //nolint:gosec // never negative on these systems
-	c.job = job{system: "linux", root: me, program: path.Join(dir, "bin/helper"), sudos: []string{path.Join(dir, "none"), path.Join(dir, "bin/sudo")},
+	me, group := uint32(os.Geteuid()), uint32(os.Getegid()) //nolint:gosec // never negative on these systems
+	c.job = job{system: runtime.GOOS, root: me, rootGroup: group, program: path.Join(dir, "bin/helper"), sudos: []string{path.Join(dir, "none"), path.Join(dir, "bin/sudo")},
 		doasFiles: []string{path.Join(dir, "etc/doas.conf"), path.Join(dir, "etc/doas.d/*.conf")}, sockets: []string{path.Join(dir, "run/docker.sock")},
 		run: c.run, lookup: func(uid string) (*user.User, error) {
 			if uid != "4242" {

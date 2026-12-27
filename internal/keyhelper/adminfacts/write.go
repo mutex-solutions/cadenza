@@ -75,11 +75,11 @@ func (j job) folders() error {
 	if !known || !about.IsDir() || uid == 0 {
 		return fmt.Errorf("%s has to be a folder of the helper's own account", j.places.State)
 	}
-	root := int64(j.root)
+	root, group := int64(j.root), int64(j.rootGroup)
 	return errors.Join(
-		folder(path.Dir(j.places.Asked), root, root, 0o755),
+		folder(path.Dir(j.places.Asked), root, group, 0o755),
 		folder(j.places.Asked, int64(uid), int64(gid), 0o700),
-		folder(j.places.Answered, root, root, 0o755))
+		folder(j.places.Answered, root, group, 0o755))
 }
 
 func folder(at string, uid, gid int64, mode fs.FileMode) error {
