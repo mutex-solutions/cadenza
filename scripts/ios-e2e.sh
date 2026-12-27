@@ -56,6 +56,24 @@ print(max(found)[2])' >"$dir/udid"
   xcrun simctl bootstatus "$(cat "$dir/udid")" -b
 }
 
+# The app was built since the simulator started. Meanwhile it may have shut down, and macOS may have tidied up its copies
+# of iOS, after which the simulator service knows none until it is started again.
+still_running() {
+  for try in 1 2 3; do
+    if [ "$try" = 1 ]; then
+      xcrun simctl bootstatus "$udid" -b && return
+    else
+      start_simulator && return
+    fi
+    xcrun simctl runtime list || true
+    killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
+    sleep 10
+  done >>"$dir/keep/start-simulator.log" 2>&1
+  echo "The simulator does not start:" >&2
+  tail -n 40 "$dir/keep/start-simulator.log" >&2
+  return 1
+}
+
 prepare() {
   build_server >"$dir/keep/build-server.log" 2>&1 & server=$!
   get_maestro >"$dir/keep/get-maestro.log" 2>&1 & maestro=$!
@@ -162,8 +180,8 @@ run() {
   [ -z "${GITHUB_ACTIONS:-}" ] || echo "::add-mask::$password"
 
   say "Install the app"
-  # The app was built since the simulator started, and it may have shut down meanwhile: this starts it again.
-  xcrun simctl bootstatus "$udid" -b >>"$dir/keep/start-simulator.log" 2>&1
+  still_running
+  udid=$(cat "$dir/udid")
   xcrun simctl install "$udid" "$app"
   installed=1
 
