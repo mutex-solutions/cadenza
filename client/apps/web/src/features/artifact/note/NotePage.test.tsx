@@ -476,13 +476,13 @@ describe("the buttons over the text", () => {
 });
 
 describe("the page over time", () => {
-  it("has the caret in a new canvas at once, and leaves it where it is in one with text", async () => {
+  it("has the caret in the text at once, in a new canvas and in one with text", async () => {
     const { editor } = await open();
     await waitFor(() => expect(document.activeElement).toBe(editor.box));
     server.note("t_1", "one");
     const old = await open({ id: "t_1" });
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(document.activeElement).not.toBe(old.editor.box);
+    expect(document.activeElement).toBe(old.editor.box);
   });
 
   it("says who can read a new canvas once the server kept its first version, and offers Delete no more", async () => {

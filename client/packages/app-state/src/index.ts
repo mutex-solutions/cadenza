@@ -128,7 +128,7 @@ export {
 } from "./artifact/unsent.ts";
 export type { Once, Unsent, Words } from "./artifact/unsent.ts";
 export { countWaiting, leavingWords } from "./artifact/leaving.ts";
-export { askedOn, askedText, barOf, commentsElsewhere, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
+export { askedOn, askedText, barOf, commentsElsewhere, placeOf, shownIn, spotsOf, stepOpen, waitingElsewhere } from "./questions/order.ts";
 export type { Asked, AskedSpot, Place } from "./questions/order.ts";
 export { followQuestions, stepFrom, type SeenCard } from "./questions/inView.ts";
 export {

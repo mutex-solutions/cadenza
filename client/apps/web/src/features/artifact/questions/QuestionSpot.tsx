@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { doneLine, questionWords, shownIn, type Asked, type AskedSpot } from "@cadenza/app-state";
+import { doneLine, placeOf, questionWords, shownIn, type Asked, type AskedSpot } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { AnsweredCard } from "../cards/AnsweredCard.tsx";
 import { AskCard } from "../cards/AskCard.tsx";
@@ -33,7 +33,16 @@ function Card({ item, questions, agent, access, posts, notify, viewsOnly }: Omit
   if (state === "open") {
     const first = questions.asked.find((a) => a.state === "open");
     const singleFile = questions.asked.length === 1 && item.at && !item.at.block;
-    return <AskCard q={q} {...asker} notify={notify} canQueue={questions.canQueue} explain={!singleFile && first?.q.id === q.id} />;
+    return (
+      <AskCard
+        q={q}
+        {...asker}
+        notify={notify}
+        canQueue={questions.canQueue}
+        explain={!singleFile && first?.q.id === q.id}
+        place={placeOf(questions.asked, q.id)}
+      />
+    );
   }
   if (state === "waiting") return <WaitingCard q={q} />;
   if (state === "withdrawn") return <WithdrawnCard q={q} agent={asker.agent} />;

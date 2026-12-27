@@ -154,6 +154,13 @@ export interface AskedBar {
   waiting: number;
 }
 
+/** "2 of 3" among the questions of a version, without the withdrawn ones. Empty for one alone. */
+export function placeOf(asked: readonly Asked[], id: string | undefined): string {
+  const counted = asked.filter((a) => a.state !== "withdrawn");
+  const at = counted.findIndex((a) => a.q.id === id);
+  return at < 0 || counted.length < 2 ? "" : `${at + 1} of ${counted.length}`;
+}
+
 export function barOf(asked: readonly Asked[], current: string | undefined, comments = 0, page?: string): AskedBar {
   const counted = asked.filter((a) => a.state !== "withdrawn");
   const open = counted.filter((a) => a.state === "open").length;

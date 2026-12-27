@@ -18,7 +18,7 @@ beforeEach(() => {
   document.body.innerHTML = `<a id="skip" href="#main">Skip</a><div id="root">
     <p id="away"><button id="reload">Reload</button></p>
     <main id="main"><h1 id="title">Library</h1>
-      <div id="line"><input id="q"><button id="a">A</button><button id="b">B</button></div>
+      <div id="line"><input id="q"><button id="a">A</button><a id="b" href="#b">B</a></div>
     </main></div>`;
   stop = keepFocus();
 });
@@ -62,6 +62,28 @@ describe("keepFocus", () => {
     switchOff(el("a"));
     await wait(4000);
     expect(document.activeElement).toBe(el("b"));
+  });
+
+  it.each([
+    ["the next request, not the button that declines it", "#one", "#two"],
+    ["the one before when it was the last", "#two", "#one"],
+  ])("moves to %s", async (_, answered, next) => {
+    const row = (id: string) => `<li id="${id}">Mai shares a note<button>Decline</button><button>Accept</button></li>`;
+    el("line").innerHTML = `<ul>${row("one")}${row("two")}</ul>`;
+    document.querySelector<HTMLElement>(`${answered} button:last-child`)!.focus();
+    key();
+    document.querySelector(answered)!.remove();
+    await wait();
+    expect(document.activeElement).toBe(document.querySelector(next));
+  });
+
+  it("moves to the title rather than to a button that would act at once", async () => {
+    el("line").innerHTML = `<button id="send">Send</button><button id="delete">Delete</button>`;
+    el("send").focus();
+    key();
+    el("send").remove();
+    await wait();
+    expect(document.activeElement).toBe(el("title"));
   });
 
   it("moves to the screen's title when nothing is left there, not to the skip link", async () => {
