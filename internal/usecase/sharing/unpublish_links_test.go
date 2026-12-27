@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,9 @@ func TestUnpublishNamesAnUnreachableCopyLink(t *testing.T) {
 	}
 }
 
-func TestUnpublishOnlySwitchesOpenLinks(t *testing.T) {
+// A used link and one that is down are switched off too, or they would let
+// somebody in later; only the one that is down is not named for Undo.
+func TestUnpublishSwitchesEveryLinkThatHasNotEnded(t *testing.T) {
 	p := hereOnly(t)
 	p.canvas(t)
 	ends := p.Clock.Now().Add(time.Hour).UnixMilli()
@@ -96,11 +99,54 @@ func TestUnpublishOnlySwitchesOpenLinks(t *testing.T) {
 	p.Clock.Advance(time.Hour)
 	l := p.opening(t, sharing.ShareLinkInput{})
 	out := p.unpublish(t)
-	if len(out.ClosedLinks) != 1 || out.ClosedLinks[0] != l.ID {
+	if len(out.ClosedLinks) != 2 || !slices.Contains(out.ClosedLinks, l.ID) || !slices.Contains(out.ClosedLinks, used.ID) {
 		t.Errorf("wrong links to undo: %v", out.ClosedLinks)
 	}
-	if got := strings.Join(p.hows(t, 2), ", "); got != "unpublished, link_changed off" {
-		t.Errorf("want one switch: %s", got)
+	if got := strings.Join(p.hows(t, 4), ", "); got != "unpublished, link_changed off, link_changed off, link_changed off" {
+		t.Errorf("want three switches: %s", got)
 	}
 	p.fixture.refused(t, "open before", p.chi, l.Address, kernel.KindNotFound, kernel.ReasonOff)
+	p.wantRole(t, "used the link, then unpublished", p.bao, librarydomain.RoleView)
+	if off, err := p.svc.Republish(ctx, p.ana, p.artifact, []string{l.ID, used.ID, down.ID}); err != nil || off.Links != 0 {
+		t.Errorf("Undo names a link nobody can switch on: %+v %v", off, err)
+	}
+	p.Sharing.UseTakedowns(func(string) bool { return false })
+	p.fixture.refused(t, "restored after Undo", p.chi, down.Address, kernel.KindNotFound, kernel.ReasonOff)
+	p.fixture.accept(t, p.chi, l.Address)
+	if off, err := p.svc.Republish(ctx, p.ana, p.artifact, nil); err != nil || off.Links != 1 {
+		t.Errorf("a restored link can be switched on again: %+v %v", off, err)
+	}
+}
+
+// The link of a copy that its server took down is switched off as well, whether
+// or not this server knew, and is named for Undo only once it is back.
+func TestUnpublishClosesACopysLinkThatIsDown(t *testing.T) {
+	for name, known := range map[string]bool{"known": true, "not known": false} {
+		t.Run(name, func(t *testing.T) {
+			eachPlace(t, func(t *testing.T, p published) {
+				p.canvas(t)
+				c := p.link(t, sharing.CopyLinkInput{})
+				shown, err := p.Sharing.CheckReportTarget(ctx, "/s/"+slugOf(c.Link))
+				must(t, err)
+				p.Sharing.UseTakedowns(func(link string) bool { return strings.HasSuffix(link, shown.Path) })
+				if known {
+					_, err = p.svc.CopyReaders(ctx, p.ana, c.ID, "")
+					must(t, err)
+				}
+				if out := p.unpublish(t); len(out.ClosedLinks) != 0 || out.Links != 0 {
+					t.Errorf("a link that is down is named: %+v", out)
+				}
+				if off, err := p.svc.Republish(ctx, p.ana, p.artifact, []string{c.ID}); err != nil || off.Links != 0 {
+					t.Errorf("Undo names a link that is down: %+v %v", off, err)
+				}
+				p.Sharing.UseTakedowns(func(string) bool { return false })
+				p.refused(t, p.chi, c.Link, kernel.KindNotFound, kernel.ReasonOff, "restored after Unpublish")
+				_, err = p.svc.CopyReaders(ctx, p.ana, c.ID, "")
+				must(t, err)
+				if off, err := p.svc.Republish(ctx, p.ana, p.artifact, nil); err != nil || off.Links != 1 {
+					t.Errorf("a restored link can be switched on again: %+v %v", off, err)
+				}
+			})
+		})
+	}
 }

@@ -60,14 +60,11 @@ func (s *Service) unpublishCopies(ctx context.Context, owner kernel.OwnerID, id 
 			out.Copies++
 			continue
 		}
-		if c.Audience == sharingdomain.AudienceLink && s.knownState(c) == LinkTakenDown {
-			continue
-		}
 		if c.Page.Shut(s.d.Clock.Now()) {
 			continue
 		}
 		if keepPages {
-			if c.Audience == sharingdomain.AudienceLink && !c.Unfinished() {
+			if c.Audience == sharingdomain.AudienceLink && !c.Unfinished() && s.knownState(c) != LinkTakenDown {
 				out.Links++
 			}
 			continue
@@ -75,7 +72,10 @@ func (s *Service) unpublishCopies(ctx context.Context, owner kernel.OwnerID, id 
 		off, err := s.SetPage(ctx, owner, c.ID, CopySetInput{On: ptr(false)})
 		switch {
 		case err == nil && c.Audience == sharingdomain.AudienceLink:
-			out.ClosedLinks = append(out.ClosedLinks, c.ID)
+			// One that is down can't be switched on now: Undo doesn't name it.
+			if s.pageState(ctx, c) != LinkTakenDown {
+				out.ClosedLinks = append(out.ClosedLinks, c.ID)
+			}
 		case err == nil:
 			out.Closed = append(out.Closed, off)
 		case !s.closedAnyway(ctx, c, err):
@@ -187,6 +187,9 @@ func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string
 	for i := range sent {
 		c := &sent[i]
 		if c.Audience == sharingdomain.AudiencePerson || c.Page.OffAt.IsZero() {
+			continue
+		}
+		if c.Audience == sharingdomain.AudienceLink && s.knownState(c) == LinkTakenDown {
 			continue
 		}
 		if asked[c.ID] {
