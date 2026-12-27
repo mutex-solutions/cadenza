@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { libraryItem } from "@cadenza/app-transport/test/fakes";
 import {
   accessLabel,
+  publicSign,
   foundVersion,
   rowFound,
   rowKind,
@@ -165,4 +166,23 @@ it("gives the same title visibility in the library and its agent menu", () => {
     expect(accessLabel(row(false), where)).toBe("Only you");
     expect(accessLabel(row(), where)).toBe("No agent can read the text");
   }
+});
+
+it("says of an unpublished artifact that no agent sees it, also when an older server says more", () => {
+  const row = (more: object) =>
+    item({ kind: "canvas", canvas_version: 2, unpublished: true, access: { mode: "only_you", grants: 0, title_only: true }, ...more });
+  for (const where of ["row", "agents"] as const) {
+    expect(accessLabel(row({}), where)).toBe("Hidden from agents");
+    expect(accessLabel(row({ access: { mode: "all", grants: 2 }, shared_with: 2 }), where)).toBe("Hidden from agents");
+  }
+  expect(accessLabel(row({ invited: 1 }))).toBe("Hidden from agents · 1 invited");
+  expect(accessLabel(row({ canvas_version: 0, access: { mode: "only_you", grants: 0, title_only: false } }))).toBe("Only you");
+});
+
+it("shows the public sign until the last open page ends", () => {
+  const by = { agent: "codex", at: 1 };
+  expect(publicSign(item({}), 10)).toEqual({ open: false });
+  expect(publicSign(item({ public: true }), 10)).toEqual({ open: true });
+  expect(publicSign(item({ public: true, published_by: by, public_until: 11 }), 10)).toEqual({ open: true, by });
+  expect(publicSign(item({ public: true, published_by: by, public_until: 10 }), 10)).toEqual({ open: false });
 });

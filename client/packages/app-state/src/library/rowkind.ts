@@ -2,7 +2,7 @@
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel, fileSize } from "../format.ts";
-import { TITLE_ONLY } from "../artifact/access.ts";
+import { NO_AGENT, TITLE_ONLY } from "../artifact/access.ts";
 import { drawingNotice } from "./drawingNotice.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
@@ -116,10 +116,25 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
 export const onlyInvited = (it: RowItem): boolean =>
   !!it.invited && !it.shared_with && it.access?.mode === "only_you" && !(it.access.grants && it.access.first_grant);
 
+/**
+ * The public sign of a row now: open while anybody can open a page of it, and the agent that made the page, if one did.
+ * A page ends without a word from the server, so the row looks at the clock.
+ */
+export function publicSign(
+  it: Pick<LibraryItem, "public" | "public_until" | "published_by">,
+  now: number = Date.now(),
+): { open: boolean; by?: LibraryItem["published_by"] } {
+  if (it.public_until && it.public_until <= now) return { open: false };
+  return { open: !!it.public || !!it.published_by, by: it.published_by };
+}
+
 /** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either ("Only you · 1 invited"), "Agents on vm0 + 2 more". */
 export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): string {
   const a = it.access;
   if (!a) return "";
+  // A canvas without a version was never published: it is only yours.
+  if (it.unpublished && it.canvas_version !== 0)
+    return context === "row" && onlyInvited(it) ? `${NO_AGENT} · ${it.invited} invited` : NO_AGENT;
   const extra = a.grants ? ` + ${a.grants} more` : "";
   if (a.mode === "all") return "All my agents";
   if (a.mode === "level") return `The level${extra}`;

@@ -31,7 +31,7 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug, c.Content.Version)
 	v.App = p.appBar(r)
 	if p.mayRemove(r, c) {
-		v.Remove = "/p/" + c.Slug + "/remove"
+		v.Remove, v.RemoveAs = "/p/"+c.Slug+"/remove", "Unpublish"
 	}
 	p.render(w, http.StatusOK, v)
 }
@@ -43,10 +43,20 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 func (p *Pages) switchedOff(w http.ResponseWriter, r *http.Request) {
 	v := view{Title: "This page is closed", Message: "Ask the person who gave you the link.", App: p.appBar(r)}
 	if _, err := p.removable(r); err == nil {
-		v.Remove = "/p/" + r.PathValue("slug") + "/remove"
+		v.Remove, v.RemoveAs = "/p/"+r.PathValue("slug")+"/remove", removeClosed
 	}
 	w.Header().Set("Cadenza-Copy-State", "off")
 	p.render(w, http.StatusForbidden, v)
+}
+
+// removeClosed names the removal of a page that nobody can open already:
+// Unpublish is what closed it.
+const removeClosed = "Remove this page"
+
+// closed reports whether the page at the address is switched off or ended.
+func (p *Pages) closed(r *http.Request) bool {
+	_, err := p.d.Sharing.PublicCopy(r.Context(), r.PathValue("slug"))
+	return kernel.HasReason(err, kernel.ReasonOff)
 }
 
 // removable is the page at the address if the signed-in viewer may take it down.
@@ -81,15 +91,25 @@ func (p *Pages) removeForm(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, view{Title: "Unpublish this page?", Message: "The link to “" + c.Content.Title + "” stops working for everyone. " +
+	v := view{Title: "Unpublish this page?", Message: "The link to “" + c.Content.Title + "” stops working for everyone. " +
 		"The original isn't changed.",
-		Form: &form{Action: "/p/" + c.Slug + "/remove", CSRF: p.formToken(w, r), Button: "Unpublish"}})
+		Form: &form{Action: "/p/" + c.Slug + "/remove", Button: "Unpublish"}}
+	if p.closed(r) {
+		v.Title, v.Form.Button = removeClosed+"?", removeClosed
+		v.Message = "“" + c.Content.Title + "” is closed already. Once removed, it can't be turned on again. The original isn't changed."
+	}
+	v.Form.CSRF = p.formToken(w, r)
+	p.render(w, http.StatusOK, v)
 }
 
 func (p *Pages) remove(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxForm)
+	button, done := "Unpublish", view{Title: "Page unpublished", Message: "Its link no longer works. The original isn't changed."}
+	if p.closed(r) {
+		button, done = removeClosed, view{Title: "Page removed", Message: "The original isn't changed."}
+	}
 	if !p.sameOrigin(r) || r.ParseForm() != nil || !p.validFormToken(r) {
-		p.render(w, http.StatusForbidden, view{Title: "That didn't work", Message: "Open the page again and press Unpublish."})
+		p.render(w, http.StatusForbidden, view{Title: "That didn't work", Message: "Open the page again and press " + button + "."})
 		return
 	}
 	viewer, err := p.viewer(r.Context(), r)
@@ -101,7 +121,7 @@ func (p *Pages) remove(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, view{Title: "Page unpublished", Message: "Its link no longer works. The original isn't changed."})
+	p.render(w, http.StatusOK, done)
 }
 
 func (p *Pages) publicFile(w http.ResponseWriter, r *http.Request) {

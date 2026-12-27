@@ -113,10 +113,9 @@ CAST(g.created_at AS BIGINT), CAST(g.id AS TEXT) FROM grants g
 LEFT JOIN agent_sessions s ON g.scope = '` + permissiondomain.ScopeSession + `' AND s.id = g.subject_id
 LEFT JOIN machines m ON g.scope = '` + permissiondomain.ScopeMachine + `' AND m.id = g.subject_id
 WHERE g.owner_id = ` + owner + ` AND g.artifact_id IN (` + in + `)`,
-			`SELECT 3, artifact_id, CAST(audience AS TEXT), CAST(host_id AS TEXT),
-CAST(CASE WHEN host_id <> '' AND remote_id = '' THEN '' ELSE sent_by END AS TEXT), CAST(created_at AS TEXT),
-CAST(created_at AS BIGINT), CAST(id AS TEXT) FROM sent_copies
-WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND removed_at IS NULL`,
+			`SELECT 3, sc.artifact_id, CAST(sc.ends_at AS TEXT), CAST(CASE WHEN sc.host_id <> '' AND sc.remote_id = '' THEN '' ELSE sc.sent_by END AS TEXT),
+CAST(sc.created_at AS TEXT), ` + empty + `, CAST(sc.created_at AS BIGINT), CAST(sc.id AS TEXT) FROM sent_copies sc
+WHERE sc.owner_id = ` + owner + ` AND sc.artifact_id IN (` + in + `) AND ` + sqlstore.OpenPageSQL(now),
 			`SELECT 4, ar.artifact_id, CAST(COALESCE(s.agent, '') AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(ar.created_at AS BIGINT), CAST(ar.id AS TEXT) FROM access_requests ar LEFT JOIN agent_sessions s ON s.id = ar.session_id
 WHERE ar.owner_id = ` + owner + ` AND ar.artifact_id IN (` + in + `) AND ar.status = '` + permissiondomain.RequestOpen + `'
@@ -215,16 +214,24 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 		f.Grants = append(f.Grants, library.Grantee{Agent: c[0], Machine: c[1]})
 		return nil
 	},
-	func(c [4]string, f *library.RowFacts) error { // copies, oldest first
-		if c[0] == sharingdomain.AudiencePublic || c[1] != "" && c[0] != sharingdomain.AudienceLink {
-			f.Public = true
+	func(c [4]string, f *library.RowFacts) error { // open public pages, oldest first
+		ends, err := strconv.ParseInt(c[0], 10, 64)
+		if err != nil {
+			return kernel.Internal(err, "read page end")
 		}
-		if c[2] != "" {
-			at, err := strconv.ParseInt(c[3], 10, 64)
+		// One page without an end keeps it public for good, else the last to end.
+		if until := tm(ends); ends == 0 {
+			f.PublicUntil = time.Time{}
+		} else if !f.Public || !f.PublicUntil.IsZero() && until.After(f.PublicUntil) {
+			f.PublicUntil = until
+		}
+		f.Public = true
+		if c[1] != "" {
+			at, err := strconv.ParseInt(c[2], 10, 64)
 			if err != nil {
 				return kernel.Internal(err, "read copy time")
 			}
-			f.PublishedBy, f.PublishedAt = c[2], tm(at)
+			f.PublishedBy, f.PublishedAt = c[1], tm(at)
 		}
 		return nil
 	},

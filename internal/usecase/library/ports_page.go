@@ -67,9 +67,11 @@ type RowFacts struct {
 	Level       int
 	// Grants are who was given access, oldest first.
 	Grants []Grantee
-	// Public is set when a public copy or a copy on a share host is live.
-	Public bool
-	// PublishedBy and PublishedAt are the agent that last sent a live copy.
+	// Public is set while anybody can open a public page of it; PublicUntil
+	// is when the last of them ends, zero for never.
+	Public      bool
+	PublicUntil time.Time
+	// PublishedBy and PublishedAt are the agent that last made an open page.
 	PublishedBy string
 	PublishedAt time.Time
 	// WantsRead and WantsPublish are the agents with an open request to read

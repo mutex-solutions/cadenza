@@ -225,3 +225,14 @@ it("explains what following the level means on a listed note", async () => {
   const follow = await screen.findByRole("radio", { name: /^Follow the level/ });
   expect(follow).toHaveTextContent(/Agents see the title/);
 });
+
+it("says an unpublished note is hidden from agents while it is open, once another device unpublished it", async () => {
+  const access: Partial<ArtifactAccess> = {};
+  const heard: ((e: object) => void)[] = [];
+  const sync = { onChange: (f: (e: object) => void) => (heard.push(f), () => undefined) };
+  await renderInApp(<AccessSheet id="t1" artifact={{ kind: "canvas" }} onClose={jest.fn()} />, { ...setup(access), sync: sync as never });
+  const follow = await screen.findByRole("radio", { name: /^Follow the level/ });
+  access.unpublished = true;
+  await act(async () => heard.forEach((f) => f({ kind: "artifact.unpublished", thread: "t1" })));
+  await waitFor(() => expect(follow).toHaveTextContent(/Hidden from agents/));
+});

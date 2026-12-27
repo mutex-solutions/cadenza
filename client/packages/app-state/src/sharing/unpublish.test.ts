@@ -1,10 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { publishedAgainText, publishedHint, setPublished, unpublishedLine, unpublishedText } from "./unpublish.ts";
+import { publishedAgainText, publishedHint, publishedOrNot, setPublished, unpublishedLine, unpublishedText } from "./unpublish.ts";
 
 const caller = (answers: Record<string, unknown>) => {
   const call = vi.fn(async (name: string) => answers[name]);
   return { client: { call } as unknown as Parameters<typeof setPublished>[0], call };
 };
+
+it("hears of its own artifact alone that it was unpublished or published again", () => {
+  const heard = (kind: string, thread: string) => publishedOrNot({ kind, thread }, "t1");
+  expect(heard("artifact.unpublished", "t1") && heard("artifact.published", "t1")).toBe(true);
+  expect(heard("artifact.unpublished", "t2") || heard("post.added", "t1")).toBe(false);
+});
 
 describe("Unpublish", () => {
   it("says which public pages it closed", () => {

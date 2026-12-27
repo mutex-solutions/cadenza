@@ -23,6 +23,11 @@ describe("accessLine", () => {
     expect(accessLine(access("owner", 0, { editors: [{ agent: "codex", ended: true }] }))).toBe("Agents see the title");
     expect(accessLine(access("owner", 0, { hidden: true }), { publicLink: true })).toBe("Published");
   });
+
+  it("says no agent sees an unpublished note", () => {
+    expect(accessLine(access("agents", 2, { unpublished: true, all_agents: true }))).toBe("Hidden from agents");
+    expect(accessLine(access("owner", 0, { unpublished: true }))).toBe("Hidden from agents");
+  });
 });
 
 it("names who made the other text in the strip", () => {

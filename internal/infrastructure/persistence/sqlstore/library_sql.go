@@ -27,12 +27,18 @@ const (
 	factUnread = `(t.updated_at > t.read_at)`
 	// factAsked: a question on it is open.
 	factAsked = `t.open_questions > 0`
-	// factPublic: a public copy on a share host that was not removed.
-	factPublic = `EXISTS (SELECT 1 FROM sent_copies sc WHERE sc.owner_id = t.owner_id AND sc.artifact_id = t.id
-  AND sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL)`
 	// factShared: a copy accepted from someone else, shown as Shared with you.
 	factShared = `(t.author = '` + permissiondomain.AuthorShared + `')`
 )
+
+// OpenPageSQL is whether the row sc of sent_copies is a public page that
+// anybody can open at now: not removed, switched off (Page.Shut), ended or
+// taken down. One whose host never answered may be open, so it counts. The
+// filter Public and the row's sign both ask it.
+func OpenPageSQL(now string) string {
+	return `sc.audience = '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL AND sc.off_at = 0 AND sc.taken_down = 0
+  AND (sc.ends_at = 0 OR sc.ends_at > ` + now + `)`
+}
 
 // LibraryPageSQL is the query for one page of the library and its arguments.
 // It selects the columns LibraryPage scans.

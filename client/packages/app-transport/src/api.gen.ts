@@ -210,6 +210,7 @@ export interface ArtifactAccess {
   grants: Grant[];
   readers: number;
   all_agents?: boolean;
+  unpublished?: boolean;
   maker?: AgentRef;
   editors: Editor[];
 }
@@ -1211,6 +1212,7 @@ export interface LibraryRowExtras {
   canvas_version?: number;
   access?: LibraryRowAccess;
   public?: boolean;
+  public_until?: number;
   published_by?: LibraryRowPublished;
   thumb_url?: string;
   wants_read?: string;

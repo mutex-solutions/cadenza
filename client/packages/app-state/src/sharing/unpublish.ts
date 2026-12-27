@@ -1,6 +1,6 @@
 /** Unpublish and Publish again on an artifact of your own: the calls, what is said after them, and their Undo. */
 import type { Client } from "@cadenza/app-transport";
-import type { PublishAgainOutput, UnpublishOutput } from "@cadenza/app-transport/api";
+import type { Event as ChangeEvent, PublishAgainOutput, UnpublishOutput } from "@cadenza/app-transport/api";
 
 /** Under Unpublish and Publish again in the menus. */
 export const publishedHint = (unpublished?: boolean): string =>
@@ -12,6 +12,10 @@ export const publishedHint = (unpublished?: boolean): string =>
 export const unpublishedLine = "Hidden from agents. Check public pages and links under Share.";
 
 const count = (n: number | undefined, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
+
+/** Whether an event says that the artifact was unpublished or published again. */
+export const publishedOrNot = (e: Pick<ChangeEvent, "kind" | "thread">, id: string): boolean =>
+  e.thread === id && (e.kind === "artifact.unpublished" || e.kind === "artifact.published");
 
 /** @internal What Unpublish did. A server before v0.3.14 answers nothing and leaves public pages open. */
 export function unpublishedText(out: Partial<UnpublishOutput> | undefined): string {

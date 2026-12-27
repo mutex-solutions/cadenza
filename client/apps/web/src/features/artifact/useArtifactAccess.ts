@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { newestOnly, openRequestsFor, type Names } from "@cadenza/app-state";
+import { newestOnly, openRequestsFor, publishedOrNot, type Names } from "@cadenza/app-state";
 import type { AccessRequest, ArtifactAccess } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
 
@@ -52,9 +52,9 @@ export function useArtifactAccess(
     setResolved(EMPTY);
     void reload();
     return onChange((e) => {
-      if (!e || e.kind.startsWith("access.") || e.kind === "machine.changed") void reload();
+      if (!e || e.kind.startsWith("access.") || e.kind === "machine.changed" || publishedOrNot(e, id)) void reload();
     });
-  }, [reload, onChange]);
+  }, [reload, onChange, id]);
 
   // Most readers see only a rule. Resolve ids for requests, grants and mentions, or when the picker opens.
   const needed = showNames || data.requests.length > 0 || data.access?.rule === "machine" || !!data.access?.grants?.length;

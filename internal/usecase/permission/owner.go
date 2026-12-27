@@ -107,7 +107,7 @@ func (s *Service) ArtifactAccess(ctx context.Context, owner kernel.OwnerID, arti
 		return ArtifactAccess{}, err
 	}
 	out := ArtifactAccess{ArtifactID: artifactID, Rule: set.Rule.Kind(), MachineID: set.Rule.MachineID(), Hidden: set.Hidden,
-		Grants: wireGrants(grants), Readers: readers, Editors: editors, Maker: maker,
+		Grants: wireGrants(grants), Readers: readers, Editors: editors, Maker: maker, Unpublished: art.Unpublished,
 		AllAgents: permissiondomain.Readers(art, level, set, nil).All}
 	if art.Author == permissiondomain.AuthorAgent {
 		out.MadeBy = art.SessionID

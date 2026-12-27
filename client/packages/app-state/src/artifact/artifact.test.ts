@@ -108,6 +108,10 @@ describe("access words", () => {
     expect(ruleLabel({ ...listed, hidden: true }, 4, names, true)).toBe("Only you");
     expect(ruleLabel({ ...listed, rule: "owner" }, 4, names, true)).toBe("Agents see the title");
   });
+  it("says no agent sees an unpublished artifact, whatever its rule allows", () => {
+    for (const rule of ["follow", "owner", "agents"])
+      expect(ruleLabel({ rule, hidden: false, unpublished: true }, 4, names, true)).toBe("Hidden from agents");
+  });
   it("names the rule", () => {
     expect(ruleLabel({ rule: "follow" }, 2, names)).toBe("Same computer (your default)");
     expect(ruleLabel({ rule: "owner" }, 2, names)).toBe("Only you");
