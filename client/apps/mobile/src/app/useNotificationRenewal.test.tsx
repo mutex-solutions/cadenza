@@ -64,9 +64,7 @@ describe("useNotificationRenewal", () => {
     await waitFor(() => expect(ensureNotifications).toHaveBeenCalledTimes(2));
 
     const c = conn("c", true);
-    await act(async () => {
-      rerender(<Probe conns={{ a, b, c }} store={store} />);
-    });
+    await rerender(<Probe conns={{ a, b, c }} store={store} />);
     await waitFor(() => expect(ensureNotifications).toHaveBeenCalledTimes(4));
     expect(ensureNotifications).toHaveBeenCalledWith(c.client, expect.anything());
   });

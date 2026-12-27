@@ -116,7 +116,7 @@ describe("UploadSheet", () => {
     const view = await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
     await screen.findByRole("radio", { name: "Agents on vm0" });
-    view.unmount();
+    await view.unmount();
     expect(read).not.toHaveBeenCalled();
     expect(upload).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();

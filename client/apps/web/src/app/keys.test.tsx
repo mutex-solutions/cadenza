@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { Dialog } from "@cadenza/ui-web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forgetKeys, KeyProvider, loadKeys, useKeys, useLateKeys } from "./keys.tsx";
@@ -32,6 +33,20 @@ describe("the app key registry", () => {
     const e = press({});
     expect(approve).toHaveBeenCalledTimes(1);
     expect(e.defaultPrevented).toBe(true);
+  });
+
+  it("takes a key as soon as the screen is on the page, before it is painted", () => {
+    const approve = vi.fn();
+    function Page() {
+      useLayoutEffect(() => void press({}), []);
+      return (
+        <KeyProvider>
+          <Demo onApprove={approve} />
+        </KeyProvider>
+      );
+    }
+    render(<Page />);
+    expect(approve).toHaveBeenCalledTimes(1);
   });
 
   it("leaves the arrows to a group of radio buttons", () => {

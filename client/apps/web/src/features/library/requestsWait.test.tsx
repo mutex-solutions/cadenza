@@ -76,6 +76,38 @@ describe("the rows wait for the share requests above them", () => {
     t.show();
     expect(waits()).toBeNull();
   });
+
+  it("but one that is answered after those seconds shows too", async () => {
+    await import("../sharing/ShareRequests.tsx");
+    vi.useFakeTimers();
+    const t = await open();
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(waits()).toBeNull();
+    for (const n of t.asked.keys()) await t.answer(n, { body: { items: [shared()] } });
+    expect(screen.getByText(request)).toBeTruthy();
+  });
+
+  it("but one that came as their part was drawn, before it listened, shows too", async () => {
+    await import("../sharing/ShareRequests.tsx");
+    const t = await open();
+    // The library stops listening once the part is there: the news comes just before that.
+    const { onChange } = t.services;
+    let late = true;
+    t.services.onChange = (f) => {
+      const stop = onChange(f);
+      return () => {
+        if (late) f();
+        late = false;
+        stop();
+      };
+    };
+    t.resync();
+    await waitFor(() => expect(t.asked).toHaveLength(2));
+    await t.answer(1, { body: { items: [] } });
+    await waitFor(() => expect(t.asked).toHaveLength(3));
+    await t.answer(2, { body: { items: [shared()] } });
+    expect(await screen.findByText(request)).toBeTruthy();
+  });
 });
 
 describe("coming back to the library", () => {

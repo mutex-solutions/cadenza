@@ -3,6 +3,7 @@
 // (*.test.ts), which runs without React Native.
 module.exports = {
   preset: "jest-expo",
+  setupFilesAfterEnv: ["<rootDir>/src/test/nativeMocks.ts"],
   testMatch: ["<rootDir>/src/**/*.test.tsx"],
   transformIgnorePatterns: [
     "node_modules/(?!(\\.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@cadenza/.*|react-native-.*))",

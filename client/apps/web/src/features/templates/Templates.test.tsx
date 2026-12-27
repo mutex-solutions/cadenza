@@ -171,7 +171,8 @@ it("switches to the Page tab and previews without creating", async () => {
     "POST /api/v1/pages/preview": () => ({ body: { view: { slots: [{ name: "preview", block: "text", value: "Preview result" }] } } }),
   });
   const page = await screen.findByRole("tab", { name: "Page" }, { timeout: 1800 });
-  fireEvent.change(screen.getByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
+  // The fields load after the page around them.
+  fireEvent.change(await screen.findByRole("textbox", { name: "Title" }), { target: { value: "Report" } });
   fireEvent.click(page);
   expect(page.getAttribute("aria-selected")).toBe("true");
   expect(await screen.findByText("Preview result")).toBeTruthy();

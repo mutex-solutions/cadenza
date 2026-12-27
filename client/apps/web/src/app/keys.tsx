@@ -1,5 +1,5 @@
 import { composing } from "@cadenza/ui-web";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { KeyId } from "@cadenza/keys";
 import type { KeyHandlers } from "./keyHandlers.ts";
 import { singleKeysPref } from "./prefs.ts";
@@ -101,7 +101,8 @@ function makeRegistry(): Registry & { dispatch(ids: readonly KeyId[], e: Keyboar
 export function KeyProvider({ children }: { children: ReactNode }) {
   const [registry] = useState(makeRegistry);
 
-  useEffect(() => {
+  // Layout effect, as for the handlers: a key pressed the moment the screen is on the page counts.
+  useLayoutEffect(() => {
     let matcher = late?.createMatcher();
     // A key pressed before the key list has loaded runs as soon as it has.
     let early: KeyboardEvent[] = [];

@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, render } from "@testing-library/react-native";
 import { SYNC_OFF, type Source } from "@cadenza/app-state";
 import { useSettingsSync, type SettingsSync } from "./useSettingsSync";
@@ -6,16 +6,16 @@ import type { Sources } from "./useSources";
 import { notePrefs } from "../native/notePrefs";
 import type { LookPrefs } from "../lib/palette";
 
-jest.mock("../native/secureStore", () => {
-  const data = new Map<string, string>();
-  return {
-    secureStore: {
-      getItemAsync: jest.fn(async (k: string) => data.get(k) ?? null),
-      setItemAsync: jest.fn(async (k: string, v: string) => void data.set(k, v)),
-      deleteItemAsync: jest.fn(async (k: string) => void data.delete(k)),
-    },
-  };
-});
+const mockKept = new Map<string, string>();
+jest.mock("../native/secureStore", () => ({
+  secureStore: {
+    getItemAsync: jest.fn(async (k: string) => mockKept.get(k) ?? null),
+    setItemAsync: jest.fn(async (k: string, v: string) => void mockKept.set(k, v)),
+    deleteItemAsync: jest.fn(async (k: string) => void mockKept.delete(k)),
+  },
+}));
+// Each test is a phone that never synced.
+beforeEach(() => mockKept.clear());
 
 type Doc = Record<string, { v: unknown; t: number; by?: string }>;
 const PREFS = {
@@ -121,8 +121,6 @@ describe("useSettingsSync", () => {
     const server = fakeServer({ appearance: { appearance: { v: "light", t: 5, by: "browser" } } });
     const { ref, Probe } = setup(server, [home]);
     const view = await render(<Probe list={[home]} />);
-    // The store is shared by the tests here: start as a phone that never synced.
-    await act(async () => ref.current!.setChoice(SYNC_OFF));
     let asked = false;
     await act(async () => {
       asked = await ref.current!.turnOn(home.url, ["appearance"]);
@@ -141,7 +139,6 @@ describe("useSettingsSync", () => {
     const server = fakeServer();
     const { ref, Probe } = setup(server, [home, acme]);
     const view = await render(<Probe list={[home, acme]} />);
-    await act(async () => ref.current!.setChoice(SYNC_OFF));
     await act(async () => void (await ref.current!.turnOn(home.url, ["appearance", "sources"])));
     await act(() => ref.current!.syncNow());
     expect(JSON.stringify(server.sent.sources)).toContain(acme.url);

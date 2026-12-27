@@ -27,7 +27,10 @@ export interface AboveRows {
   /** What shows each part and follows it from then on, once loaded. */
   Requests?: (typeof requestsFile)["loaded"];
   Devices?: (typeof devicesFile)["loaded"];
-  /** What was just asked for, so that a part doesn't ask again as it comes: the requests are kept, these are the devices. */
+  /**
+   * What was just answered, so that a part doesn't ask again as it comes: the requests are kept, these are the devices.
+   * An answer still on its way when the part comes is lost, so then the part asks.
+   */
   fresh: boolean;
   devices?: PendingDevice[];
 }
@@ -77,6 +80,7 @@ export function useAboveRows(on: boolean): AboveRows {
   // Until its own file is there and asks: also when something changed meanwhile, and then only the newest answer counts.
   const asks = on && !back && !Requests;
   const [turn, again] = useState(0);
+  const [answered, setAnswered] = useState<number>();
   useEffect(() => (asks ? onChange((e) => (!e || shareEvent(e.kind)) && again((n) => n + 1)) : undefined), [asks, onChange]);
   useEffect(() => {
     if (!asks) return;
@@ -85,6 +89,7 @@ export function useAboveRows(on: boolean): AboveRows {
       if (!live) return;
       const now = { items, error };
       keepRequests(client, now);
+      setAnswered(turn);
       setRequests(showsRequests(now) ? "some" : "none");
     };
     receivedItems(client).then(
@@ -118,5 +123,5 @@ export function useAboveRows(on: boolean): AboveRows {
     return () => clearTimeout(timer);
   }, [client, waiting]);
 
-  return { waiting, Requests, Devices, fresh, devices: fresh ? found : undefined };
+  return { waiting, Requests, Devices, fresh: fresh && answered === turn, devices: fresh ? found : undefined };
 }

@@ -6,6 +6,7 @@ import { own } from "@cadenza/app-state/test/names";
 import { notFree, oldOwn } from "../features/names/fixtures.ts";
 import { App } from "./App.tsx";
 import { libPage, makeServices, renderWith, type Routes } from "./test/helpers.tsx";
+import "./test/screens.ts";
 
 const LIBRARY = /Nothing here yet/;
 const asked = own({ ask_handle: true });

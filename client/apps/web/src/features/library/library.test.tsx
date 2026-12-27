@@ -12,6 +12,7 @@ import LibraryPage from "./LibraryPage.tsx";
 import { Sidebar } from "./Sidebar.tsx";
 import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
+import "../../app/test/screens.ts";
 
 const routes = {
   "GET /api/v1/library": () => libPage([libItem("t1", { title: "Checkout redesign", needs_you: true, open_questions: 1 }), libItem("t2")]),
@@ -23,8 +24,8 @@ function queries(f: ReturnType<typeof makeServices>["f"]) {
   return f.of("GET", "/api/v1/library").map((c) => new URL(c.url, "http://x").searchParams);
 }
 
-// A test here presses the menus at once.
-beforeAll(async () => void (await loadLate()));
+const resultLine = () => document.querySelector(".lt-sub[role=status]"); // a menu that loads has a status too
+beforeAll(async () => void (await loadLate())); // a test here presses the menus at once
 beforeEach(() => history.replaceState(null, "", "/"));
 
 describe("full-page library", () => {
@@ -366,8 +367,7 @@ describe("full-page library", () => {
     renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.click(screen.getByRole("button", { name: /^Needs you/ }));
-    const line = await screen.findByRole("status");
-    await waitFor(() => expect(line.textContent).toMatch(/Needs you/));
+    await waitFor(() => expect(resultLine()?.textContent).toMatch(/Needs you/));
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
     expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Find an artifact" }));
   });
@@ -386,9 +386,9 @@ describe("full-page library", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "check" } });
     await waitFor(() => expect(answer).toBeTruthy());
-    expect(screen.getByRole("status").textContent).not.toMatch(/of 2/);
+    expect(resultLine()?.textContent).not.toMatch(/of 2/);
     act(() => answer!());
-    await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/1 of 2 match “check”/));
+    await waitFor(() => expect(resultLine()?.textContent).toMatch(/1 of 2 match “check”/));
   });
 
   it("reads out no count for a search that failed", async () => {
@@ -403,7 +403,7 @@ describe("full-page library", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "missing" } });
     await waitFor(() => expect(services.library.getState().error).toBeTruthy());
-    expect(document.querySelector(".lt-sub[role=status]")!.textContent).not.toMatch(/match “missing”/);
+    expect(resultLine()!.textContent).not.toMatch(/match “missing”/);
   });
 
   it("folds a machine group from its heading, and keeps it folded", async () => {
@@ -455,7 +455,7 @@ describe("full-page library", () => {
     await waitFor(() => expect(f.calls.some((c) => c.url.includes("/api/v1/drafts?q=milk"))).toBe(true));
     if (searched) {
       expect(await screen.findByRole("link", { name: "Zebra1, Only you" })).toBeTruthy();
-      expect(document.querySelector(".lt-sub[role=status]")!.textContent).toMatch(/^1 of \d+ match “milk”/);
+      expect(resultLine()!.textContent).toMatch(/^1 of \d+ match “milk”/);
     } else expect(await screen.findByText("Nothing matches “milk”.")).toBeTruthy();
     expect(screen.queryAllByRole("link", { name: "Zebra1, Only you" })).toHaveLength(searched ? 1 : 0);
   });

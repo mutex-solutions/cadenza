@@ -10,6 +10,7 @@ import { made, type FakeEditor } from "./test/fakeEditor.ts";
 
 vi.mock("./loadEditor.ts", () => ({ loadEditor: () => import("./test/fakeEditor.ts") }));
 beforeEach(() => {
+  made.length = 0;
   vi.useFakeTimers({ shouldAdvanceTime: true });
   history.replaceState(null, "", "/new");
 });
@@ -79,8 +80,8 @@ it("draws the block of somebody else's note through that note", async () => {
     return "data:text/html,<b>Photo</b>";
   };
   renderWith(<NotePage id="t_1" />, services);
-  await waitFor(() => expect(made.length).toBe(2));
-  const editor = made[1] as FakeEditor;
+  await waitFor(() => expect(made.length).toBe(1));
+  const editor = made[0] as FakeEditor;
   const source = () => editor.options.pictureUrl?.(file.name);
   await waitFor(() => expect(typeof source()).toBe("function"));
   const box = document.body.appendChild(document.createElement("div"));

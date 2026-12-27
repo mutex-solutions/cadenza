@@ -5,6 +5,7 @@ import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecen
 import LibraryPage from "../library/LibraryPage.tsx";
 import { Sidebar } from "../library/Sidebar.tsx";
 import { libItem, libPage, makeServices, press, renderWith, thread, threadView } from "../../app/test/helpers.tsx";
+import "../../app/test/screens.ts";
 import { ServicesProvider, useServices } from "../../app/services.tsx";
 import { SourceServices } from "./SourceServices.tsx";
 import { App } from "../../app/App.tsx";
@@ -127,6 +128,8 @@ describe("several sources in the library", () => {
     const home = await screen.findByRole("region", { name: "Home" });
     await within(work).findByText("Online");
     const lists = () => f.calls.filter((c) => c.url.includes("/library")).length;
+    // Once connected, the list there is asked for a last time, a moment later: that one is not what this counts.
+    await waitFor(() => expect(lists()).toBe(4));
     const asked = lists();
     const sync = () => services.sources.scope("work.example")?.sync;
     gone = ["work"];

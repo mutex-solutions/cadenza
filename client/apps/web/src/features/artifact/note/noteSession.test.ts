@@ -8,6 +8,7 @@ import { startNote } from "./noteStart.ts";
 import { sendAllUnsentNotes, sendUnsentNotes, type KeptNote } from "./noteSending.ts";
 import { paper } from "./test/paper.ts";
 
+// Counts on through the file: a page left open by a test holds the place of its editor among the tabs (Web Locks).
 let ids = 0;
 
 /** refuses: whether the server says no to a text, as it does to a title that is too long. */
@@ -37,7 +38,6 @@ const settle = async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   forgetWords();
-  ids = 0;
 });
 afterEach(() => vi.useRealTimers());
 
