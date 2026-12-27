@@ -90,6 +90,7 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
+	view := s.renderNote(read, now)
 	var out kept
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, d, err := lockNote(ctx, r, read.Owner, read.ID)
@@ -113,7 +114,7 @@ func (s *Service) keepNow(ctx context.Context, read *Draft, base int) (PublishOu
 		if t != nil && base != 0 && base != t.Version() {
 			return notFromLatest(t, base)
 		}
-		out, err = s.keepIn(ctx, r, rec, t, d, now)
+		out, err = s.keepIn(ctx, r, rec, t, d, view)
 		return err
 	})
 	return PublishOutput{ArtifactID: out.artifactID, PostID: out.postID, Version: out.version}, err

@@ -79,16 +79,36 @@ type kept struct {
 	added bool
 }
 
+// A render belongs to one draft revision. Its files, like its text, change
+// only with the revision. Never pair the HTML with a later save.
+type noteRender struct {
+	read        *Draft
+	title, html string
+	at          time.Time
+}
+
+func (s *Service) renderNote(d *Draft, now time.Time) noteRender {
+	view := noteRender{read: d, at: now}
+	if d.Dirty() {
+		view.title = d.versionTitle()
+		view.html = RenderWithFiles(s.render, d.Body, d.Files)
+	}
+	return view
+}
+
 // keepIn keeps a live draft's text as the next version of its canvas t, nil
 // for a draft of none, which then gets its canvas. Text the latest version
 // already holds adds nothing, nor does a new canvas without any. A canvas the
 // owner cleared gets an empty version: agents must not go on reading the old
 // text, nor its first line as the title. The draft stays and goes on being
 // saved to. The caller holds the locks of t and d.
-func (s *Service) keepIn(ctx context.Context, r Repo, rec *recorder, t *Thread, d *Draft, now time.Time) (kept, error) {
+func (s *Service) keepIn(ctx context.Context, r Repo, rec *recorder, t *Thread, d *Draft, view noteRender) (kept, error) {
+	if d.ID != view.read.ID || d.Revision != view.read.Revision || !view.read.Dirty() {
+		return kept{}, movedOn(d)
+	}
 	var out kept
 	var err error
-	v := version{draftSeq: d.MentionSeq, title: d.versionTitle(), body: d.Body, files: d.Files, at: now}
+	v := version{draftSeq: d.MentionSeq, title: view.title, body: d.Body, html: view.html, files: d.Files, at: view.at, kept: true}
 	if t != nil {
 		v.title = cmp.Or(v.title, untitled)
 	}
@@ -109,7 +129,7 @@ func (s *Service) keepIn(ctx context.Context, r Repo, rec *recorder, t *Thread, 
 	if err := r.MarkDraftKept(ctx, d); err != nil {
 		return kept{}, err
 	}
-	_, err = rec.add(ctx, draftEvent(d, d.ArtifactID, now))
+	_, err = rec.add(ctx, draftEvent(d, d.ArtifactID, view.at))
 	return out, err
 }
 
@@ -155,7 +175,6 @@ func (s *Service) keepNext(ctx context.Context, r Repo, rec *recorder, t *Thread
 
 // keepVersion adds v to t as a version by the owner.
 func (s *Service) keepVersion(ctx context.Context, r Repo, rec *recorder, t *Thread, created bool, v version) (kept, error) {
-	v.html, v.kept = RenderWithFiles(s.render, v.body, v.files), true
 	out, err := s.publishIn(ctx, r, rec, t, created, v)
 	return kept{artifactID: out.ArtifactID, postID: out.PostID, version: out.Version, added: true}, err
 }
@@ -176,6 +195,12 @@ func lockNote(ctx context.Context, r Repo, owner kernel.OwnerID, draftID string)
 	if err != nil {
 		return nil, nil, err
 	}
+	return lockReadNote(ctx, r, read)
+}
+
+func lockReadNote(ctx context.Context, r Repo, read *Draft) (*Thread, *Draft, error) {
+	owner, draftID := read.Owner, read.ID
+	var err error
 	var t *Thread
 	if read.ArtifactID != "" {
 		if t, err = r.GetThreadForUpdate(ctx, owner, read.ArtifactID); err != nil {
@@ -194,7 +219,7 @@ func lockNote(ctx context.Context, r Repo, owner kernel.OwnerID, draftID string)
 
 // keepDirty keeps the canvas's live draft inside the transaction, if it holds
 // text that is no version yet. The caller holds t's lock.
-func (s *Service) keepDirty(ctx context.Context, r Repo, rec *recorder, t *Thread, now time.Time) (kept, error) {
+func (s *Service) keepDirty(ctx context.Context, r Repo, rec *recorder, t *Thread, view noteRender) (kept, error) {
 	d, err := dirtyDraft(ctx, r, t.Owner, t.ID)
 	if d == nil || err != nil {
 		return kept{}, err
@@ -205,7 +230,7 @@ func (s *Service) keepDirty(ctx context.Context, r Repo, rec *recorder, t *Threa
 	if !d.Dirty() {
 		return kept{}, nil
 	}
-	return s.keepIn(ctx, r, rec, t, d, now)
+	return s.keepIn(ctx, r, rec, t, d, view)
 }
 
 // dirtyDraft is the canvas's live draft with text that is no version yet,
@@ -226,38 +251,23 @@ func dirtyDraft(ctx context.Context, r Drafts, owner kernel.OwnerID, artifactID 
 // own transaction: the version stays when what follows is refused. An
 // artifact that is no canvas, or has nothing new, is left alone.
 func (s *Service) KeepNote(ctx context.Context, owner kernel.OwnerID, id string) error {
-	if d, err := dirtyDraft(ctx, s.store, owner, id); d == nil || err != nil {
+	d, err := dirtyDraft(ctx, s.store, owner, id)
+	if d == nil || err != nil {
 		return err
 	}
-	now := s.clock.Now()
-	err := s.tx(ctx, func(r Repo, rec *recorder) error {
+	view := s.renderNote(d, s.clock.Now())
+	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}
-		_, err = s.keepDirty(ctx, r, rec, t, now)
+		_, err = s.keepDirty(ctx, r, rec, t, view)
 		return err
 	})
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
 	}
 	return err
-}
-
-// keepBeforeEdit keeps the owner's text in canvas id before a session that
-// may edit it adds a version, so that the version is checked against it.
-func (s *Service) keepBeforeEdit(ctx context.Context, a Actor, g *gate, id string) error {
-	if id == "" || id == LatestThread || !g.loaded() {
-		return nil
-	}
-	t, err := s.store.GetThread(ctx, a.Owner, id)
-	if kernel.Is(err, kernel.KindNotFound) {
-		return nil
-	}
-	if err != nil || !t.OwnerMade() || !g.policy.MayEdit(t.Artifact()) {
-		return err
-	}
-	return s.KeepNote(ctx, a.Owner, id)
 }
 
 // KeepResting keeps every live draft that had no save for KeepAfter, and
@@ -290,15 +300,20 @@ func (s *Service) KeepResting(ctx context.Context) (int, error) {
 
 // keepResting keeps one draft, unless it was saved or kept meanwhile.
 func (s *Service) keepResting(ctx context.Context, ref DraftRef, now time.Time) error {
+	read, err := s.store.GetDraft(ctx, ref.Owner, ref.ID)
+	if err != nil || !read.Dirty() || read.UpdatedAt.After(now.Add(-KeepAfter)) {
+		return err
+	}
+	view := s.renderNote(read, now)
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
-		t, d, err := lockNote(ctx, r, ref.Owner, ref.ID)
+		t, d, err := lockReadNote(ctx, r, read)
 		if err != nil {
 			return err
 		}
-		if !d.Dirty() || d.UpdatedAt.After(now.Add(-KeepAfter)) {
+		if !d.Dirty() || d.Revision != read.Revision || d.UpdatedAt.After(now.Add(-KeepAfter)) {
 			return nil
 		}
-		_, err = s.keepIn(ctx, r, rec, t, d, now)
+		_, err = s.keepIn(ctx, r, rec, t, d, view)
 		return err
 	})
 }

@@ -29,7 +29,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
 		pl := *plan
 		pl.target.gate = g
-		if err := s.keepBeforeEdit(ctx, a, g, in.ThreadID); err != nil {
+		if err := s.prepareEdit(ctx, a, &pl); err != nil {
 			return err
 		}
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -102,6 +102,8 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 
 // postPlan is a checked post, ready to store.
 type postPlan struct {
+	canvasSeq      int
+	canvasErr      error
 	noteDrawingErr error
 	in             ShowInput
 	post           *Post

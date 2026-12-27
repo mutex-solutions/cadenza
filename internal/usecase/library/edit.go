@@ -161,6 +161,41 @@ func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *post
 	if err := ownerIsWriting(ctx, r, t); err != nil {
 		return err
 	}
+	if pl.canvasErr != nil {
+		return pl.canvasErr
+	}
+	// Even another post by this session may have changed the inherited files.
+	if pl.canvasSeq != t.Version() {
+		return notFromLatest(t, pl.canvasSeq)
+	}
+	pl.post.Title = t.Title
+	return nil
+}
+
+// prepareEdit keeps the owner's latest text before rendering the agent's
+// version. Report canvas errors only after the locked access and base checks.
+func (s *Service) prepareEdit(ctx context.Context, a Actor, pl *postPlan) error {
+	g, id := pl.target.gate, pl.target.id
+	if id == "" || id == LatestThread || !g.loaded() {
+		return nil
+	}
+	t, err := s.store.GetThread(ctx, a.Owner, id)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return nil
+	}
+	if err != nil || !t.OwnerMade() || !g.policy.MayEdit(t.Artifact()) {
+		return err
+	}
+	if err := s.KeepNote(ctx, a.Owner, id); err != nil {
+		return err
+	}
+	if t.isNote() && pl.question == nil && len(pl.in.Questions) == 0 {
+		pl.canvasErr = s.renderCanvas(ctx, t, pl)
+	}
+	return nil
+}
+
+func (s *Service) renderCanvas(ctx context.Context, t *Thread, pl *postPlan) error {
 	body, files, err := canvasContent(pl.post)
 	if err != nil {
 		return err
@@ -171,19 +206,19 @@ func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *post
 	if err := checkText("the text", body, true, MaxCanvasBody); err != nil {
 		return err
 	}
-	posts, err := r.ListPosts(ctx, t.Owner, t.ID)
+	latest, err := latestPost(ctx, s.store, t)
 	if err != nil {
 		return err
 	}
-	if len(posts) > 0 {
-		files = canvasFiles(attachedFiles(posts[len(posts)-1]), files, body)
+	if latest != nil {
+		pl.canvasSeq = latest.Seq
+		files = canvasFiles(attachedFiles(*latest), files, body)
 	}
 	if len(files) > MaxAttachments {
 		return kernel.Invalid("the canvas would have %d files; the limit is %d", len(files), MaxAttachments).
 			WithFix("post the text without new pictures")
 	}
 	p := pl.post
-	p.Title = t.Title
 	p.Summary, p.SummaryHTML = body, RenderWithFiles(s.render, body, files)
 	p.Attachments = version{files: files}.attachments()
 	pl.files = withPreviews(files)
