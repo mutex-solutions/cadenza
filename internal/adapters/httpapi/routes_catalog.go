@@ -102,7 +102,7 @@ func (a *API) savePage(w http.ResponseWriter, r *http.Request, p *accessdomain.P
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	change := library.PageChange{BaseVersion: in.BaseVersion, Data: in.Data}
+	change := library.PageChange{SaveID: in.SaveID, BaseVersion: in.BaseVersion, Data: in.Data}
 	if in.Add != nil {
 		if len(in.Data) > 0 {
 			return kernel.Invalid("send data or add, not both")

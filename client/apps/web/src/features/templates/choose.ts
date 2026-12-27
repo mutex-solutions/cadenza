@@ -2,14 +2,14 @@
 import type { Client } from "@cadenza/app-transport";
 import type { CatalogEntry, PostView } from "@cadenza/app-transport/api";
 import { entryName, partName, plainName } from "@cadenza/app-state";
-import type { Chosen } from "./BlockForm.tsx";
+import type { Choice } from "./BlockForm.tsx";
 import { builtIn } from "./catalog.ts";
 import { asText, builtin, fieldsFor, valuesFor, type Definition, type Field, type Values } from "./fields.ts";
 import { dataOf, filled, single, templateOf, type Part } from "./refill.ts";
 
 export const titleOf = (part: Part) => part.label || plainName(partName(part));
 
-export async function addition(client: Client, { name }: CatalogEntry): Promise<Chosen> {
+export async function addition(client: Client, { name }: CatalogEntry): Promise<Choice> {
   const item = await client.call("catalog-item", { params: { kind: "block", name } });
   return { block: name, title: entryName(item.entry), fields: await fieldsFor(client, item), bare: builtIn(item.entry), first: {} };
 }
@@ -27,7 +27,7 @@ async function slotOf(client: Client, post: PostView, part: Part): Promise<Parti
   }
 }
 
-export async function correction(client: Client, post: PostView, part: Part): Promise<Chosen> {
+export async function correction(client: Client, post: PostView, part: Part): Promise<Choice> {
   const title = titleOf(part);
   const used = filled(part);
   if (!used) {

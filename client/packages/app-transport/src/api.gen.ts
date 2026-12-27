@@ -1515,6 +1515,7 @@ export interface PagePreviewInput {
 }
 
 export interface PageSaveInput {
+  save_id?: string;
   base_version: number;
   data?: unknown;
   add?: PageAdd;

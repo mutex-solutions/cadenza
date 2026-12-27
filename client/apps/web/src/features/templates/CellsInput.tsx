@@ -101,7 +101,8 @@ export function CellsInput({ field: f, value, change }: { field: Field; value: C
           {words.moreRows(rows - shown)}
         </button>
       )}
-      {problem && unnamed < 0 && <p role="status">{problem}</p>}
+      {/* A chart is wrong and right again as somebody types: the line stays, so the buttons below don't move. */}
+      {(mark || (problem && unnamed < 0)) && <p role="status">{unnamed < 0 && problem}</p>}
       <div className="more">
         <button
           type="button"

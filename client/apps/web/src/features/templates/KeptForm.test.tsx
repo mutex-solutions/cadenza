@@ -1,6 +1,7 @@
 // What somebody filled in outlives Back, a reload and a click beside the dialog, until it is saved or thrown away.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FileRef } from "@cadenza/app-transport/api";
 import { lostHere } from "../../app/useAskSignOut.tsx";
 import { forgetWords, HOME } from "../../app/unsentWords.ts";
 import { keptForm } from "./keptForm.ts";
@@ -71,6 +72,96 @@ it("stays where you are when the page is made after you left, and offers to open
   expect(services.toaster.getState()?.text).toBe("Saved “My week”");
   services.toaster.getState()?.open?.();
   expect(location.pathname).toBe("/a/t_new");
+});
+describe("in two tabs", () => {
+  const held = new Set<string>();
+  beforeEach(() => {
+    held.clear();
+    sessionStorage.clear();
+    const request = async (name: string, _: unknown, f: (lock: object | null) => unknown) => {
+      if (held.has(name)) return f(null);
+      held.add(name);
+      try {
+        return await f({ name });
+      } finally {
+        held.delete(name);
+      }
+    };
+    vi.spyOn(navigator, "locks", "get").mockReturnValue({ request } as unknown as LockManager);
+  });
+  afterEach(() => vi.restoreAllMocks());
+  /** What another tab does with the form: its lock and its words are all this tab sees of it. */
+  const otherTab = (place: string, words: string) => {
+    const lock = `cadenza.unsent/${HOME}/form/${place}`;
+    held.add(lock);
+    keptForm(HOME, place).keep({ values: { day: words }, title: "Theirs" });
+    return () => void held.delete(lock);
+  };
+  const KEY = "page/block/week-card";
+  it("gives each its own words, and finds those of a tab that was closed", async () => {
+    const close = otherTab(KEY, "Friday");
+    const first = open();
+    expect((await day()).value).toBe("");
+    type(await day(), "Monday");
+    first.unmount();
+    // Loaded again, also after the other tab is gone: its own words, not the other's.
+    close();
+    const second = open();
+    expect((await day()).value).toBe("Monday");
+    type(screen.getByLabelText(/^Title/), "My week");
+    fireEvent.click(screen.getByText("Create"));
+    await waitFor(() => expect(second.f.of("POST", PAGES)).toHaveLength(1));
+    second.unmount();
+    open();
+    expect((await day()).value).toBe("Friday");
+  });
+});
+it("keeps a picture that is up only after you went back", async () => {
+  const fields = [...definition.fields, { name: "photo", type: "picture" }];
+  let up = new Promise<FileRef[]>(() => {});
+  const show = () => {
+    const form = newPage("block", "trip", { fields }, {}, "agent");
+    form.services.upload = () => up;
+    return form;
+  };
+  const choose = async (sent: typeof up) => {
+    up = sent;
+    const file = new File(["x"], "harbour.png", { type: "image/png" });
+    fireEvent.change(await screen.findByLabelText("Photo", {}, { timeout: 3000 }), { target: { files: [file] } });
+  };
+  const ref = { name: "harbour.webp", sha256: "h1", size: 3, type: "image/webp" };
+  let arrive = (_: FileRef[]) => {};
+  const first = show();
+  type(await day(), "Monday");
+  await choose(new Promise((r) => (arrive = r)));
+  first.unmount();
+  // Back again while it is still on its way: the form waits for it, as the one before did.
+  const second = show();
+  expect((await day()).value).toBe("Monday");
+  expect(second.container.querySelector("fieldset")!.disabled).toBe(true);
+  await act(async () => arrive([ref]));
+  expect(await screen.findByText("harbour.webp")).toBeTruthy();
+  expect(second.container.querySelector("fieldset")!.disabled).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Remove harbour.webp" }));
+
+  // One that did not arrive is said wherever you are; one of a form that was thrown away stays away.
+  let refuse = (_: Error) => {};
+  await choose(new Promise((_, no) => (refuse = no)));
+  second.unmount();
+  await act(async () => refuse(new Error("no room")));
+  expect(second.services.toaster.getState()?.text).toBe("“harbour.png” wasn't uploaded. Open the form and choose it again.");
+  const third = show();
+  await day();
+  await choose(new Promise((r) => (arrive = r)));
+  fireEvent.click(screen.getByText("Cancel"));
+  third.unmount();
+  const fourth = show();
+  type(await day(), "Friday");
+  await act(async () => arrive([ref]));
+  fourth.unmount();
+  show();
+  expect((await day()).value).toBe("Friday");
+  expect(screen.queryByText("harbour.webp")).toBeNull();
 });
 it("leaves the words of another tab with the same template", async () => {
   const first = open();
@@ -165,6 +256,15 @@ it("asks which one to go on with when the part changed since the form was kept",
   const { f } = editPage(pageWith("Two", 2), { ...saves, ...threadOf(pageWith("One", 1), pageWith("Two", 2)) });
   await edit();
   expect((await words()).value).toBe("Mine");
-  fireEvent.click(await screen.findByText("Keep mine as version 3"));
-  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({ base_version: 2, data: { summary: "Mine" } }));
+  const keep = await screen.findByText("Keep mine as version 3");
+  // One question, asked once.
+  expect(screen.queryByText("Start from the saved one")).toBeNull();
+  fireEvent.click(keep);
+  await waitFor(() =>
+    expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String),
+      base_version: 2,
+      data: { summary: "Mine" },
+    }),
+  );
 });

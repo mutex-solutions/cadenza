@@ -447,6 +447,7 @@ describe("shell", () => {
     expect(await screen.findByText("A newer version is ready.")).toBeTruthy();
     expect(input.value).toBe("Keep me");
     expect(f.of("POST", "/api/v1/artifacts/t1/page")[0]?.body).toEqual({
+      save_id: expect.any(String) as string,
       base_version: 1,
       add: { at: 1, block: "week-card", data: { label: "Keep me" } },
     });
