@@ -208,6 +208,22 @@ func TestWireTypesRoundTrip(t *testing.T) {
 	}
 }
 
+// Leaving an artifact does not close an open link: the same link lets the
+// person back in, as the open-links docs say. The API reference must not
+// promise a fresh invitation.
+func TestLeaveDoesNotCloseAnOpenLink(t *testing.T) {
+	e, ok := Lookup("shared-leave")
+	if !ok {
+		t.Fatal("shared-leave is not in the spec")
+	}
+	if strings.Contains(e.Summary, "Only a new invitation") {
+		t.Errorf("shared-leave promises a fresh invitation: %q", e.Summary)
+	}
+	if !strings.Contains(e.Summary, "accept an open link") {
+		t.Errorf("shared-leave does not say an open link lets you in again: %q", e.Summary)
+	}
+}
+
 func TestLookup(t *testing.T) {
 	if e, ok := Lookup("post"); !ok || e.Path != "/api/v1/posts" {
 		t.Fatal("Lookup(post) failed")

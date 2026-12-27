@@ -83,12 +83,19 @@ func runOpenLinks(cfg app.Config, args []string) error {
 			"note": "Keep this file private like a backup. It identifies accounts, including people who left or were removed from shared artifacts."})
 	case "check":
 		out, err := backup.CheckOpen(ctx, t, file)
-		return printReopened(out, err, "nothing was changed; close these with cadenza-server open-links close "+file)
+		return printReopened(out, err, checkNote(out, file))
 	case "close":
 		out, err := backup.CloseAgain(ctx, t, file, older, now)
 		return printReopened(out, err, closeNote(out, older))
 	}
 	return errors.New(openLinksUsage)
+}
+
+func checkNote(out backup.Reopened, file string) string {
+	if len(out.Access)+len(out.Links)+len(out.Accounts)+len(out.Older)+len(out.Shares)+len(out.MissingShares) > 0 || out.Warning != "" {
+		return "nothing was changed; close these with cadenza-server open-links close " + file
+	}
+	return "nothing was changed; nothing left to close"
 }
 
 func closeNote(out backup.Reopened, older bool) string {

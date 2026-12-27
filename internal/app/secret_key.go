@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,6 +15,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/sealed"
 )
 
+// errKeyFile marks a key file that could not be read; the caller names the file.
+var errKeyFile = errors.New("cannot read the key file")
+
 func readKey(value, path string) ([]byte, error) {
 	if path != "" {
 		if value != "" {
@@ -21,7 +25,7 @@ func readKey(value, path string) ([]byte, error) {
 		}
 		b, err := os.ReadFile(path)
 		if err != nil {
-			return nil, errors.New("cannot read CADENZA_SECRET_KEY_FILE; check its path and permissions")
+			return nil, fmt.Errorf("%w %s; check its path and permissions", errKeyFile, path)
 		}
 		value = string(b)
 		if len(value) != sealed.KeySize {
@@ -56,7 +60,8 @@ func (c Config) newDatabaseInDataDir() bool {
 
 func (c *Config) loadKey(get func(string) string) error {
 	value, path := get("CADENZA_SECRET_KEY"), get("CADENZA_SECRET_KEY_FILE")
-	if value == "" && path == "" && get("CADENZA_AUTO_SECRET_KEY") == "1" {
+	auto := value == "" && path == "" && get("CADENZA_AUTO_SECRET_KEY") == "1"
+	if auto {
 		path = filepath.Join(c.DataDir, "secret.key")
 		if _, err := os.Stat(path); os.IsNotExist(err) {
 			if c.newDatabaseInDataDir() {
@@ -65,8 +70,14 @@ func (c *Config) loadKey(get func(string) string) error {
 			return nil
 		}
 	}
-	var err error
-	c.secretKey, err = readKey(value, path)
+	key, err := readKey(value, path)
+	if errors.Is(err, errKeyFile) {
+		if auto {
+			return fmt.Errorf("cannot read the automatic key %s; check its path and permissions", path)
+		}
+		return fmt.Errorf("cannot read CADENZA_SECRET_KEY_FILE %s; check its path and permissions", path)
+	}
+	c.secretKey = key
 	return err
 }
 

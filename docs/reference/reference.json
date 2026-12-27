@@ -3615,7 +3615,7 @@
       "guard": "shared",
       "role": "view",
       "agent": false,
-      "summary": "Leave an artifact somebody shared with you. Only a new invitation lets you in again."
+      "summary": "Leave an artifact somebody shared with you. You can accept an open link to it again."
     },
     {
       "name": "share-link-create",
