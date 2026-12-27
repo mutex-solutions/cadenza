@@ -333,6 +333,12 @@ describe("one page", () => {
     expect(blockCss(true, true)).toContain("var(--cz-font)");
   });
 
+  it("puts a block's edge on the text's edge, and keeps its words off the edge of its own paper", () => {
+    expect(blockCss(false, false)).toContain(":where(body){margin:0 1px 0 0}");
+    expect(blockCss(false, true)).not.toContain("margin");
+    expect(page(undefined, false).first).not.toContain("margin");
+  });
+
   it("offers nothing to choose: the line under a page holds Full screen only", () => {
     const { p, line, post } = page();
     p.say({ want: 600, at: 600, wide: true });

@@ -6,6 +6,7 @@ import { Link, artifactPath, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Sample } from "./Sample.tsx";
 import { ChangeRequest } from "./ChangeRequest.tsx";
+import { Fold } from "./Fold.tsx";
 import type { Definition } from "./fields.ts";
 import { entryName, plainName, typeName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
@@ -140,11 +141,10 @@ export function Item({ kind, name }: { kind: string; name: string }) {
               ) : (
                 <p className="note">{words.unused}</p>
               )}
-              <details>
-                <summary>{words.agents}</summary>
+              <Fold title={words.agents}>
                 <p>{def.guide}</p>
                 <pre>{JSON.stringify(def, null, 2)}</pre>
-              </details>
+              </Fold>
               {!builtIn(item.entry) && (
                 <>
                   <ChangeRequest kind={kind} name={name} />

@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { openPost, postAsking } from "../src/ask.ts";
 import { canvasText, makeCanvas, writeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
+import { sessionCookie } from "../src/owner.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 import { signUp } from "../src/signup.ts";
 import { axeProblems } from "../src/ui/axe.ts";
@@ -571,4 +572,33 @@ test("the question bar keeps its arrows beside the count at 200 % text, and scro
   expect.soft(await cut(page)).toEqual([]);
   await toEnd();
   expect(await bottom()).toBeLessThan(0);
+});
+
+test("a note's tools are one row that scrolls sideways when the browser's text is 32 px", async ({ playwright, cadenza }) => {
+  const { client, token } = cadenza.owner;
+  const url = cadenza.server.url;
+  const id = await makeCanvas(client, "Shop before the holidays", "Count the stock.");
+  // The browser's own setting: unlike a size set in the page, it also moves the widths the styles ask for.
+  const browser = await playwright.chromium.launch({ args: ["--blink-settings=defaultFontSize=32"] });
+  try {
+    const context = await browser.newContext({ ...phone, hasTouch: true, isMobile: true });
+    await context.addCookies([{ name: sessionCookie, value: token, url }]);
+    const page = await context.newPage();
+    await page.goto(`${url}/a/${id}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+    const tools = page.getByRole("toolbar", { name: "Insert" });
+    await expect(tools).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
+    const rows = await tools
+      .getByRole("button")
+      .evaluateAll((all) => new Set(all.map((b) => Math.round(b.getBoundingClientRect().top))).size);
+    expect(rows).toBe(1);
+    // The last one is reached, and only the row moves for it.
+    const find = tools.getByRole("button", { name: "Find" });
+    await find.focus();
+    await expect(find).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(WIDTH);
+  } finally {
+    await browser.close();
+  }
 });

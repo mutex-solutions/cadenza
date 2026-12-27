@@ -84,6 +84,7 @@ export function Catalog({
       [true, !builtIn(e), builtIn(e), e.kind === "template", e.kind === "block"][filter] &&
       textHas(`${entryName(e)} ${e.name} ${e.use_for} ${e.group}`, query),
   );
+  const own = rows.filter((e) => !builtIn(e)).length;
   const paste = (
     <Link className="btn sec" to="/templates/paste">
       {words.paste}
@@ -149,7 +150,7 @@ export function Catalog({
           {list.recent?.length ? cards(list.recent.slice(0, 6)) : <p>{words.empty}</p>}
           <p>
             <Link className="link" to={home + "/browse"}>
-              Browse all {rows.filter(builtIn).length} built in and {rows.filter((e) => !builtIn(e)).length} of yours →
+              Browse all {rows.length - own} built in{own > 0 && ` and ${own} of yours`} →
             </Link>
           </p>
           {!pick && (
