@@ -7,24 +7,40 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### What you notice
 
+- **A new note is only yours.** Web, Phone: a note, a drawing or a page you make from a template starts as **Only you** and stays so after you leave it. Your agents don't see that it exists. To allow them, press **Only you** under the title. Notes you already have don't change.
+- **You choose how new notes start.** Web, Phone: under **Settings → Notes → New notes**, choose **Only you** or **Agents see the title**. If you chose before, your choice stays. Settings sync carries it to your other devices.
+- **A sign shows who is let in.** Web, Phone: a person means only you, a person with an agent means agents are allowed. You see it in the library, on the note and in the menus.
+- **Your phone offers to turn on notifications.** The library asks once if you want one when an agent needs you. **Turn on** does it right there. If you turned them off in an earlier version, you are asked once more.
+- **Your phone says when notifications are blocked.** If Android or iOS doesn't let Cadenza notify you, the library says so once, and **Open settings** leads to the phone's settings. **Notifications** at the top of Settings always shows whether they are on.
+- **Notifications come back after you sign in again.** Phone: if they were on when your sign-in ended, they are on again when you are back. Before, they stayed off without a word.
+- **Leaving doesn't throw your words away.** Web, Phone: if your last changes to a note couldn't be saved anywhere, Cadenza asks before you leave. Copy them or try again. On the web this also holds for forms and drawings, and you can download a drawing.
 - **A drawing in a note no longer holds you up.** Web: if the note is being written on another device or by somebody else, **Done** closes the board and the drawing waits on this device. Press **Put it in** once the note is free. Words written meanwhile stay.
-- **A note keeps its title.** Web, Phone: if the title is also the first line and you delete that line on one device, the title no longer disappears on your other devices.
-- **Each tab keeps its own form.** Web: open the same template in two tabs and each keeps what you typed there. A picture still uploading when you go back is in the form when you open it again. If it didn't upload, a message says so.
+- **A note keeps its title.** Web, Phone: if the title is also the first line and somebody deletes that line, the title no longer disappears. That holds for you on another device, an agent or a person you invited. The server and the app both need this version for the last two.
+- **Each tab keeps its own form.** Web: open the same template in two tabs and each keeps what you typed there, also on a home server without https. A picture still uploading when you go back is in the form when you open it again. If it didn't upload, a message says so.
 - **A template keeps its look.** It stays with the blocks that were in use when you added it, also when you later choose another version of a block. Templates you already have stay as they look today.
 - **Errors in plain words.** Web, Phone: when the browser or phone itself fails, the app says what didn't work and what to do, without technical text.
 - **Choose your own @name.** Web, Phone: if Cadenza made up your name, like @reader.8339, you choose a real one before you first share.
-- **Pairing shows by itself.** Web: the welcome box and the empty library change as soon as your computer is paired. You don't need to reload.
+- **Pairing shows by itself.** Web: the welcome box and the empty library change as soon as your computer is paired. You don't need to reload. On a home server, the box says what to do while the installer still pairs.
 
 ### What got better
 
 - Web, Phone: a question an agent asks on its own stands on the page once. The line under it says what **Add to queue** and **Skip** do.
 - Web, Phone: on a home server for one person, **Share** says so before you type an address, and what to do to share with others.
 - Web, Phone: a template form says what is wrong with a chart in one place, and the fields stay where they are.
+- Web, Phone: an upload that is **Only you** is hidden from agents too, unless you let them see the titles of new notes. If agents see the title of an upload or drawing, the library says so.
+- Phone: the first question says what **Skip** and **Add to queue** do, until you have answered one.
+- Phone: under Settings sync, "Notifications" is now called **Notification choices**. It copies your choices to your other devices and doesn't turn notifications on.
 - Phone: the page beside a form shows the picture you just chose.
 - Phone: all text is in the app's own font.
 
 ### Repairs
 
+- Web: in Firefox, the library and open artifacts show changes at once. On a quiet server they came late before.
+- Phone: the app notices when Google or Apple gives your phone a new address for notifications, or when the server lost your phone. It registers again the next time you open it.
+- Phone: the switch for notifications no longer says on while the phone's own settings block them. It also says when they arrive without a sound.
+- A notification goes by how your phone is signed in when it is sent: one that has just signed out gets none.
+- Web: a drawing you put into a note shows at once, without its text flashing up first.
+- Web: without a connection, a change on a home server says that nothing was sent.
 - Web: if the answer to **Save version** gets lost, press it again. The page has your change once, and nobody asks you about your own version.
 - Web: when somebody else saved a newer version, you are asked only once which one to go on with.
 - Web: if a drawing you changed was taken out of its note meanwhile, the note says so. **Put it in** adds yours at the cursor.
@@ -33,7 +49,8 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: share requests show at the top of the library even when the server is slow to answer.
 - Web: a shortcut works the moment a screen appears.
 - After you go back to an earlier version of a block, the button on a template's page says **Use the blocks in use now**, no longer "Use the newer blocks".
-- **Unpublish** also closes the link in an emailed invitation for somebody who came by it and left. **Undo** opens it again.
+- **Unpublish** also closes the link in an emailed invitation for somebody who came by it and left.
+- Web: **Settings** no longer jumps back to the top when you scroll while the page is still loading.
 
 ### For agents
 
@@ -43,19 +60,21 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Agents hear when a new template version waits for your choice, and when a decision was posted without asking anybody.
 - Asking the same open question again with `--waiting` marks it as waiting instead of asking twice.
 - Errors say what to do about a wrong JSON file, data sent as text, a missing session name or a comment on the agent's own artifact.
+- An agent you took off an artifact can't mark its old question there as waiting any more. If it sends its last post again, it only hears that the post is stored.
 - Text with a hidden secret in it is no longer garbled when it is posted again.
 
 ### If you run your own server
 
-- **Back up before updating.** This version changes the database (0077 and 0078), and v0.3.15 doesn't start on it afterwards.
+- **Back up before updating.** This version changes the database, and v0.3.15 doesn't start on it afterwards.
 - **Files in S3 aren't in the backup.** Back up the bucket too.
 - **To go back to v0.3.15**, restore that backup. What was done since is undone, and phone apps used since then must sign in again. Follow [Go back to an earlier version](docs/reference/server-commands.md#go-back-to-an-earlier-version): the steps also close links that were closed since the backup.
 - **Without a service manager**, as in a container or WSL, a server that `install-server.sh` started needs one restart by hand after `cadenza-server upgrade` to this version: `sh ~/.config/cadenza-server/background/server.sh restart`. From the next update on, `upgrade` does it. If you started the server yourself, it will print the line that starts the new version.
 - A server on v0.3.15 or older can't import an account export from this version if it holds templates of your own. Update that server first.
 - From the next update on, `upgrade` also says when a version makes no database changes.
 - `cadenza-server backup` refuses a database that a later version already updated, and says what to do. Before, it made a backup that this version couldn't restore.
-- `install-server.sh --uninstall --purge` now deletes everything the server wrote, including the server key. It lists what goes, asks first in a terminal and names what stays.
-- `install.sh --uninstall` removes the CLI and takes the guide out of your agents. Add `--purge` to delete the pairings too.
+- `install-server.sh --uninstall --purge` now deletes everything the server wrote, including the server key. It lists what goes, asks first in a terminal and names what stays. Links in the data folder that lead to another folder stay, with everything behind them.
+- `install.sh --uninstall` removes the CLI and takes the guide out of your agents. Add `--purge` to delete the pairings too. Neither `--purge` ever empties your home folder.
+- Once the server is updated, new notes also start as **Only you** in apps from v0.3.7 on that aren't updated yet, unless that person's synced setting lets agents see the title.
 - The installer and `cadenza-server backup` say where the server key is and why to keep a copy.
 - Files in S3: a file you upload again right after deleting it is no longer lost. If the storage didn't answer the delete, Cadenza asks you to try again later, after about 30 minutes at most.
 
