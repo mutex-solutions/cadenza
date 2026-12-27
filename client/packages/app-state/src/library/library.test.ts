@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { LibraryCounts } from "@cadenza/app-transport/api";
 import { libraryItem as item } from "@cadenza/app-transport/test/fakes";
 import { NO_FILTERS, isFiltered, menuFilterCount, toQuery, toggleAlso } from "./filters.ts";
@@ -161,6 +161,18 @@ describe("wording", () => {
   ])("times %i as %s", (at, short, spoken) => {
     expect(shortAgo(at, now)).toBe(short);
     expect(spokenAgo(at, now)).toBe(spoken);
+  });
+
+  it("says the day of an old row without a new formatter for each: a long list compares them all at every key", () => {
+    const now = new Date(2027, 0, 20, 12).getTime();
+    const days = Array.from({ length: 366 }, (_, i) => new Date(2026, 0, 1 + i, 12).getTime()).filter((at) => now - at >= 7 * 86_400_000);
+    const said = (month: "short" | "long") => days.map((at) => new Date(at).toLocaleDateString("en", { month, day: "numeric" }));
+    const [short, long] = [said("short"), said("long")];
+    const formatter = vi.spyOn(Date.prototype, "toLocaleDateString");
+    expect(days.map((at) => shortAgo(at, now))).toEqual(short);
+    expect(days.map((at) => spokenAgo(at, now))).toEqual(long);
+    expect(formatter).not.toHaveBeenCalled();
+    formatter.mockRestore();
   });
 
   it("names the source you are signed out of", () => {
