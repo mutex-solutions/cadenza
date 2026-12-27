@@ -1,0 +1,12 @@
+[Unit]
+Description=Cadenza key helper: a question for root's check
+StartLimitIntervalSec=0
+
+[Path]
+DirectoryNotEmpty=/run/cadenza-keyhelper/recheck.d
+Unit=cadenza-keyhelper-recheck.service
+# However often the helper asks, it gets a fresh answer.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target
