@@ -46,7 +46,7 @@ type Store interface {
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	groups := []func() map[string]func(*testing.T, Store){
 		storeTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
-		fileLossTests, exportFileTests, askEndTests, agentArchiveTests,
+		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
 		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests,

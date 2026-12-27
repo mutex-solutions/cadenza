@@ -200,6 +200,8 @@ type Blobs interface {
 // no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
+	// Settled refuses files that a delete sent earlier may still take away.
+	Settled(ctx context.Context, sha256s ...string) error
 	// DropUnused deletes the bytes of each file nothing uses any more.
 	DropUnused(ctx context.Context, sha256s []string) error
 }
