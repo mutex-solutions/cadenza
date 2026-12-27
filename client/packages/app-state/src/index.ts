@@ -352,7 +352,7 @@ export {
 } from "./sharing/originals.ts";
 export { traceDays, traceWords } from "./sharing/trace.ts";
 export { fromLabel, isOriginal, lineParts, nameOf, peopleLine, wrapLine } from "./sharing/theirRow.ts";
-export { comingIn } from "./sharing/cameIn.ts";
+export { comingIn, mentionsChanged } from "./sharing/cameIn.ts";
 export { arrivals, letYourselfIn, removeReceived, type Arrival } from "./sharing/received.ts";
 export {
   agentLinkLine,

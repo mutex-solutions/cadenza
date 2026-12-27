@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedWith } from "@cadenza/app-transport/api";
-import { comingIn } from "./cameIn.ts";
+import { comingIn, mentionsChanged } from "./cameIn.ts";
 import { GATHER_MS, type Arrival } from "./received.ts";
 
 const NOW = 1_000_000_000;
@@ -67,4 +67,18 @@ it("keeps the removal action when an automatic acceptance arrives with the menti
   expect(said).toEqual([
     { text: "Your agent shared “Offer” with Khoa on Home", artifact: "t1", title: "Offer", mention: { id: "khoa", action: "Remove" } },
   ]);
+});
+
+it("only rechecks another artifact for the person an agent asked about", () => {
+  const q = {
+    person: { id: "mai", handle: "mai", name: "Mai", server: "test" },
+    by_kind: "agent",
+    by_id: "s",
+    place: "p",
+    excerpt: "@mai",
+  };
+  const shared = event("mention-shared:mai");
+  expect(mentionsChanged(shared, "t2", [q])).toBe(true);
+  expect(mentionsChanged(shared, "t2", [{ ...q, by_kind: "person" }])).toBe(false);
+  expect(mentionsChanged(event("mention-shared:lan"), "t2", [q])).toBe(false);
 });

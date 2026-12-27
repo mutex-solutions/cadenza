@@ -1,6 +1,6 @@
 /** Ask only for the owner's outstanding decisions. The roster is already watched by the artifact page. */
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { heardHas, mentionPeople, type Names } from "@cadenza/app-state";
+import { heardHas, mentionsChanged, mentionPeople, type Names } from "@cadenza/app-state";
 import type { ArtifactSharing, MentionQuestion, SharedWith } from "@cadenza/app-transport/api";
 import { navigate, useSearch } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
@@ -42,6 +42,7 @@ export default function Mentions({
   useEffect(() => {
     if (!ready) return;
     let latest = 0;
+    let waiting: MentionQuestion[] = [];
     const load = async () => {
       const mine = ++latest;
       try {
@@ -50,6 +51,7 @@ export default function Mentions({
         const items = owner ? (await client.call("mention-questions", { params: { id } })).items : [];
         if (mine === latest) {
           onAgent?.(items.some((item) => item.by_kind === "agent"));
+          waiting = items;
           setQuestions(items);
         }
       } catch {
@@ -58,7 +60,7 @@ export default function Mentions({
     };
     void load();
     const stop = onChange((e) => {
-      if (!e || (owner && e.kind === "sharing.changed" && e.thread === id)) void load();
+      if (!e || (owner && mentionsChanged(e, id, waiting))) void load();
     });
     return () => {
       latest++;

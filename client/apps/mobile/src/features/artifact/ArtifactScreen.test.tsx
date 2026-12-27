@@ -673,6 +673,7 @@ function mentioned(role = "owner", older = false, features = ["share"]) {
   const item = {
     person: { ...person, id: "p3", handle: "lan", name: "Lan" },
     by_kind: "agent",
+    remember: true,
     by_id: "s1",
     place: "p1",
     excerpt: "Ask @lan to check.",
@@ -706,8 +707,21 @@ it.each([true, false])("answers one mention by account: allow %s", async (allow)
   const s = mentioned();
   await show(<ArtifactScreen id="t1" bar={bar} />, s);
   expect(await screen.findByText(/Ask @lan to check/)).toBeTruthy();
+  expect(screen.getByText(/future mentions/)).toBeTruthy();
   await fireEvent.press(screen.getByText(allow ? "Allow" : "Don't allow"));
   expect(s.client.call).toHaveBeenCalledWith("mention-decide", { params: { id: "t1", person: "p3" }, body: { allow } });
+  expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
+});
+it("dismisses a mention allowed on another artifact", async () => {
+  const s = mentioned();
+  await show(<ArtifactScreen id="t1" bar={bar} />, s);
+  await screen.findByText(/Ask @lan to check/);
+  await s.client.call("mention-decide", { params: { id: "t2", person: "p3" }, body: { allow: true } });
+  await act(async () =>
+    s.sync.onChange.mock.calls.forEach(([hear]) =>
+      hear({ seq: 1, kind: "sharing.changed", thread: "t2", ref: "mention-shared:p3", at: 1 }),
+    ),
+  );
   expect(screen.queryByText(/Ask @lan to check/)).toBeNull();
 });
 it("opens the person of a mention and confirms removal", async () => {

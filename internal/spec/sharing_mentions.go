@@ -1,18 +1,31 @@
 package spec
 
-// MentionSettings controls invitations an agent can make to people who
-// accepted something from the owner before. Level is off, view (default) or edit.
+// MentionSettings shows the owner's level and explicit permissions.
 type MentionSettings struct {
-	Level string `json:"level"`
+	Level   string              `json:"level"`
+	Allowed []MentionPermission `json:"allowed,omitempty"`
+}
+
+// MentionPermission follows an account, not a spelling of its name.
+type MentionPermission struct {
+	ID     string `json:"id"`
+	Handle string `json:"handle"`
+}
+
+// MentionSettingsInput changes the level or asks again for one person.
+type MentionSettingsInput struct {
+	Level  string `json:"level,omitempty"`
+	Forget string `json:"forget,omitempty"`
 }
 
 // MentionQuestion names one person and where the owner was asked to invite them.
 type MentionQuestion struct {
-	Person  Person `json:"person"`
-	ByKind  string `json:"by_kind"`
-	ByID    string `json:"by_id"`
-	Place   string `json:"place"`
-	Excerpt string `json:"excerpt"`
+	Person   Person `json:"person"`
+	ByKind   string `json:"by_kind"`
+	ByID     string `json:"by_id"`
+	Place    string `json:"place"`
+	Excerpt  string `json:"excerpt"`
+	Remember bool   `json:"remember,omitempty"`
 }
 
 // MentionQuestions is for the owner alone.
@@ -30,10 +43,10 @@ func init() {
 		Endpoint{Name: "settings-mentions", Method: "GET", Path: "/api/v1/settings/mentions", Auth: AuthOwner, Guard: GuardOwnerOnly,
 			Summary: "Read what your agents may share by mentioning somebody you know.", Output: MentionSettings{}},
 		Endpoint{Name: "settings-mentions-set", Method: "POST", Path: "/api/v1/settings/mentions", Auth: AuthOwner, Guard: GuardOwnerOnly,
-			Summary: "Set what your agents may share by mention: off, view or edit.", Input: MentionSettings{}},
+			Summary: "Set mentions to off, view or edit, or ask again for a person.", Input: MentionSettingsInput{}},
 		Endpoint{Name: "mention-questions", Method: "GET", Path: "/api/v1/artifacts/{id}/mentions", Auth: AuthOwner, Guard: GuardOwnerOnly,
 			Summary: "List mentions waiting for your decision on this artifact.", Output: MentionQuestions{}},
 		Endpoint{Name: "mention-decide", Method: "POST", Path: "/api/v1/artifacts/{id}/mentions/{person}/decide", Auth: AuthOwner, Guard: GuardOwnerOnly,
-			Summary: "Allow or refuse one invitation to view this artifact by mention.", Input: MentionDecision{}},
+			Summary: "Allow an invitation to view and remember the person for enabled agent mentions, or refuse here.", Input: MentionDecision{}},
 	)
 }

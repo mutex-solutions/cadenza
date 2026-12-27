@@ -197,9 +197,9 @@ func testMentionCopy(t *testing.T, s Store) {
 		t.Fatalf("queued %d names", len(jobs))
 	}
 	for i, job := range jobs {
-		known, err := r.AcceptedFromOwner(ctx, owner, guest, job.NameSeq)
+		known, err := r.MentionStanding(ctx, owner, guest, job.NameSeq)
 		must(t, err)
-		if known != (i == 1) {
+		if known.Known != (i == 1) {
 			t.Errorf("known at save %d: %v", i, known)
 		}
 	}
@@ -208,7 +208,7 @@ func testMentionCopy(t *testing.T, s Store) {
 func checkMentionOriginal(t *testing.T, s Store, word library.Mention, before int64) {
 	r := s.Sharing()
 	must(t, r.SaveSharePerson(ctx, opened(owner, word.ArtifactID, guest)))
-	if yes, err := r.AcceptedFromOwner(ctx, owner, guest, before); err != nil || yes {
+	if yes, err := r.MentionStanding(ctx, owner, guest, before); err != nil || yes.Known {
 		t.Fatalf("accepted after save: %v %v", yes, err)
 	}
 	must(t, s.Library().QueueMention(ctx, word))
@@ -221,10 +221,10 @@ func checkMentionOriginal(t *testing.T, s Store, word library.Mention, before in
 	must(t, s.Library().QueueMention(ctx, word))
 	checkMemberReceipt(t, s, word, pending[0].Seq)
 	after := pending[0].NameSeq
-	if yes, err := r.AcceptedFromOwner(ctx, guest, owner, after); err != nil || yes {
+	if yes, err := r.MentionStanding(ctx, guest, owner, after); err != nil || yes.Known {
 		t.Fatalf("received: %v %v", yes, err)
 	}
-	if yes, err := r.AcceptedFromOwner(ctx, owner, guest, after); err != nil || !yes {
+	if yes, err := r.MentionStanding(ctx, owner, guest, after); err != nil || !yes.Known {
 		t.Fatalf("given: %v %v", yes, err)
 	}
 }
@@ -256,5 +256,48 @@ func checkMemberReceipt(t *testing.T, s Store, word library.Mention, earlier int
 	must(t, err)
 	if len(jobs) != 1 || !jobs[0].AlreadyIn || jobs[0].Pending || jobs[0].Excerpt != "" {
 		t.Fatalf("member receipt: %+v", jobs)
+	}
+}
+
+func testMentionPermission(t *testing.T, s Store) {
+	withAccounts(t, s)
+	r := s.Sharing()
+	must(t, r.SaveProfile(ctx, handled(owner, "ana")))
+	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
+	word := library.Mention{Owner: owner, ArtifactID: "one", By: library.TraceActor{Kind: "agent", ID: "writer", ForPerson: owner}, Handle: "eve", At: t0}
+	must(t, s.Library().QueueMention(ctx, word))
+	row := sharing.Mention{Mention: word, Person: guest, State: "asked"}
+	must(t, r.StoreMention(ctx, row))
+	row.State = "shared"
+	must(t, r.StoreMention(ctx, row))
+	word.ArtifactID = "two"
+	must(t, s.Library().QueueMention(ctx, word))
+	jobs, err := r.PendingMentions(ctx)
+	must(t, err)
+	if len(jobs) != 2 {
+		t.Fatal(len(jobs))
+	}
+	for i, j := range jobs {
+		known, err := r.MentionStanding(ctx, owner, guest, j.NameSeq)
+		must(t, err)
+		if known.Known != (i == 1) || known.Settled != (i == 0) {
+			t.Fatalf("known at save %d: %v", i, known)
+		}
+	}
+
+	settings, err := r.MentionSettings(ctx, owner)
+	must(t, err)
+	if len(settings.Allowed) != 1 || settings.Allowed[0].Handle != "eve" {
+		t.Fatalf("allowed: %+v", settings)
+	}
+	writer := library.Actor{Owner: owner, SessionID: word.By.ID}
+	post := library.ShowOutput{ThreadID: word.ArtifactID, PostID: word.Place}
+	for _, remembered := range []bool{true, false} {
+		receipts, err := r.AgentPostMentions(ctx, writer, post)
+		must(t, err)
+		if len(receipts) != 1 || (receipts[0].Recipient == guest) != remembered {
+			t.Fatalf("remembered %v: %+v", remembered, receipts)
+		}
+		must(t, r.ForgetMentionPermission(ctx, owner, guest))
 	}
 }

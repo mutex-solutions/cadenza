@@ -71,9 +71,9 @@ func (r *repo) MentionNameChanged(ctx context.Context, person kernel.OwnerID, se
 	return n != 0, wrap(err, "check when the name was taken")
 }
 
-func (r *repo) AcceptedFromOwner(ctx context.Context, owner, person kernel.OwnerID, seq int64) (bool, error) {
-	n, err := r.q.AcceptedFromOwner(ctx, db.AcceptedFromOwnerParams{SeqAtSave: seq, OwnerID: string(owner), PersonID: string(person)})
-	return n != 0, wrap(err, "check who accepted from the owner")
+func (r *repo) MentionStanding(ctx context.Context, owner, person kernel.OwnerID, seq int64) (sharing.MentionStanding, error) {
+	state, err := r.q.MentionStanding(ctx, db.MentionStandingParams{SeqAtSave: seq, OwnerID: string(owner), PersonID: string(person)})
+	return sharing.MentionStanding{Known: state == "known", Settled: state == "settled"}, wrap(err, "check who is known to the owner")
 }
 
 func (r *repo) ListMentions(ctx context.Context, owner kernel.OwnerID, id string) ([]sharing.Mention, error) {
@@ -83,7 +83,7 @@ func (r *repo) ListMentions(ctx context.Context, owner kernel.OwnerID, id string
 	}
 	out := make([]sharing.Mention, 0, len(rows))
 	for _, m := range rows {
-		out = append(out, sharing.Mention{Person: kernel.OwnerID(m.PersonID), State: m.State, InvitedAt: tmOrZero(m.InvitedAt),
+		out = append(out, sharing.Mention{Remember: m.ByKind == librarydomain.ActorAgent && m.AgentLevel != "off", Person: kernel.OwnerID(m.PersonID), State: m.State, InvitedAt: tmOrZero(m.InvitedAt),
 			Mention: library.Mention{Owner: owner, ArtifactID: id, Place: m.FirstPlace,
 				By: mentionAuthor(m.ByKind, m.ByID, m.OwnerID), Handle: m.HandleText, Excerpt: m.Excerpt, At: tm(m.CreatedAt)}})
 	}
@@ -94,6 +94,22 @@ func (r *repo) StoreMention(ctx context.Context, m sharing.Mention) error {
 	return wrap(r.q.StoreMention(ctx, db.StoreMentionParams{OwnerID: string(m.Owner), ArtifactID: m.ArtifactID, FirstPlace: m.Place, PersonID: string(m.Person),
 		ByKind: m.By.Kind, ByID: m.By.ID, HandleText: m.Handle, Excerpt: m.Excerpt,
 		State: m.State, CreatedAt: ms(m.At), InvitedAt: msOrZero(m.InvitedAt)}), "remember a mention")
+}
+
+func (r *repo) MentionSettings(ctx context.Context, owner kernel.OwnerID) (sharing.MentionSettings, error) {
+	rows, err := r.q.MentionSettings(ctx, string(owner))
+	out := sharing.MentionSettings{Level: librarydomain.RoleView}
+	for _, row := range rows {
+		out.Level = row.Level
+		if row.PersonID != "" {
+			out.Allowed = append(out.Allowed, sharing.MentionPermission{ID: row.PersonID, Handle: row.Handle})
+		}
+	}
+	return out, wrap(err, "read mention permissions")
+}
+
+func (r *repo) ForgetMentionPermission(ctx context.Context, owner, person kernel.OwnerID) error {
+	return wrap(r.q.ForgetMentionPermission(ctx, db.ForgetMentionPermissionParams{OwnerID: string(owner), PersonID: string(person)}), "forget mention permission")
 }
 
 func (r *repo) MentionLevel(ctx context.Context, owner kernel.OwnerID) (string, error) {

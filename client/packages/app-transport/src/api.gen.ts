@@ -1233,12 +1233,18 @@ export interface MentionDecision {
   allow: boolean;
 }
 
+export interface MentionPermission {
+  id: string;
+  handle: string;
+}
+
 export interface MentionQuestion {
   person: Person;
   by_kind: string;
   by_id: string;
   place: string;
   excerpt: string;
+  remember?: boolean;
 }
 
 export interface MentionQuestions {
@@ -1252,6 +1258,12 @@ export interface MentionResult {
 
 export interface MentionSettings {
   level: string;
+  allowed?: MentionPermission[];
+}
+
+export interface MentionSettingsInput {
+  level?: string;
+  forget?: string;
 }
 
 export interface Mute {
@@ -3092,11 +3104,11 @@ export const endpoints = {
   "share-link-accept": { method: "POST", path: "/api/v1/share-links/accept", auth: "owner" },
   /** Read what your agents may share by mentioning somebody you know. */
   "settings-mentions": { method: "GET", path: "/api/v1/settings/mentions", auth: "owner" },
-  /** Set what your agents may share by mention: off, view or edit. */
+  /** Set mentions to off, view or edit, or ask again for a person. */
   "settings-mentions-set": { method: "POST", path: "/api/v1/settings/mentions", auth: "owner" },
   /** List mentions waiting for your decision on this artifact. */
   "mention-questions": { method: "GET", path: "/api/v1/artifacts/{id}/mentions", auth: "owner" },
-  /** Allow or refuse one invitation to view this artifact by mention. */
+  /** Allow an invitation to view and remember the person for enabled agent mentions, or refuse here. */
   "mention-decide": { method: "POST", path: "/api/v1/artifacts/{id}/mentions/{person}/decide", auth: "owner" },
   /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
   "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },
@@ -3382,7 +3394,7 @@ export interface EndpointTypes {
   "share-link-look": { input: ShareLinkTokenInput; output: SharedItem };
   "share-link-accept": { input: ShareLinkTokenInput; output: SharedItem };
   "settings-mentions": { input: void; output: MentionSettings };
-  "settings-mentions-set": { input: MentionSettings; output: void };
+  "settings-mentions-set": { input: MentionSettingsInput; output: void };
   "mention-questions": { input: void; output: MentionQuestions };
   "mention-decide": { input: MentionDecision; output: void };
   "sharing": { input: void; output: ArtifactSharing };

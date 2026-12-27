@@ -7,6 +7,7 @@ import {
   type SharingWatch,
   watchMembership,
   mentionPeople,
+  mentionsChanged,
   type WhoIsIn,
   type Membership,
 } from "@cadenza/app-state";
@@ -112,6 +113,7 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
   useEffect(() => {
     if (!id || !client || !sync || !known) return;
     let request = 0;
+    let waiting: MentionQuestion[] = [];
     const ask = async () => {
       if (request < 0) return;
       const mine = ++request;
@@ -121,14 +123,17 @@ export function useMentions(source: Source | undefined, id: string | undefined, 
           : supported || (await client.call("settings-mentions")).level
             ? []
             : undefined;
-        if (request === mine) set(questions ? { client, id, owner, questions, ask } : undefined);
+        if (request === mine) {
+          waiting = questions ?? [];
+          set(questions ? { client, id, owner, questions, ask } : undefined);
+        }
       } catch {
         if (request === mine) set(undefined);
       }
     };
     void ask();
     const stop = sync.onChange((e) => {
-      if (!e || (owner && e.kind === "sharing.changed" && e.thread === id)) void ask();
+      if (!e || (owner && mentionsChanged(e, id, waiting))) void ask();
     });
     return () => {
       request = -1;

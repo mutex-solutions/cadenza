@@ -1,4 +1,5 @@
 /** A pending mention gives no access until the owner explicitly allows the invitation. */
+import { S } from "@cadenza/strings";
 import { agentLabel, personLabel, type Names } from "@cadenza/app-state";
 import type { MentionQuestion, SharedWith } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
@@ -43,6 +44,7 @@ export function MentionAsk({
         After accepting, they can read everything here, including all versions.{" "}
         {by_kind === "agent" && "The name may have come from something your agent read."}
       </p>
+      {question.remember && <p className="cz-hint">{S.sharing.mentionRemember}</p>}
       <ErrorText error={decide.error} />
       <div className="cz-send two">
         <button type="button" className="cz-btn" disabled={decide.busy} onClick={() => void decide.run(false)}>

@@ -32,17 +32,6 @@ INSERT INTO terms_acceptances (subject, version, accepted_at)
 VALUES ($1, $2, $3)
 ON CONFLICT (subject, version) DO NOTHING
 `
-	case "AcceptedFromOwner":
-		return `-- name: AcceptedFromOwner :one
-SELECT CAST(CASE WHEN EXISTS (
-  SELECT 1 FROM share_people p WHERE p.owner_id = $1 AND p.person_id = $2 AND p.state = 'in'
-    AND p.mention_seq <= $3
-) OR EXISTS (
-  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
-  WHERE c.owner_id = $1 AND r.person_id = $2 AND r.state = 'accepted'
-    AND r.mention_seq <= $3
-) THEN 1 ELSE 0 END AS BIGINT) AS known
-`
 	case "AcceptedTerms":
 		return `-- name: AcceptedTerms :one
 SELECT version, accepted_at FROM terms_acceptances WHERE subject = $1
@@ -114,9 +103,15 @@ WITH accepted AS (
   UNION ALL
   SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
     WHERE c.owner_id = $1 AND r.state = 'accepted'
+), eligible AS (
+  SELECT a.person_id, a.mention_seq FROM accepted a WHERE NOT EXISTS (
+    SELECT 1 FROM mention_permissions x WHERE x.owner_id = $1 AND x.person_id = a.person_id
+  )
+  UNION ALL
+  SELECT person_id, mention_seq FROM mention_permissions WHERE owner_id = $1 AND allowed
 ), known AS (
   SELECT p.handle, p.owner_id, MIN(a.mention_seq) AS first_seq
-  FROM accepted a JOIN share_profiles p ON p.owner_id = a.person_id
+  FROM eligible a JOIN share_profiles p ON p.owner_id = a.person_id
   GROUP BY p.handle, p.owner_id
 )
 SELECT m.seq, m.owner_id, m.artifact_id, m.first_place, m.by_kind, m.by_id, m.handle_text, m.excerpt, m.name_seq, m.level_at_save, m.created_at, m.pending, m.already_in, CAST(COALESCE(k.owner_id, '') AS TEXT) AS recipient,
@@ -1134,6 +1129,10 @@ DELETE FROM member_usage WHERE owner_id = $1 AND person_id = $2
 		return `-- name: ForgetMention :exec
 DELETE FROM mention_asks WHERE seq = $1
 `
+	case "ForgetMentionPermission":
+		return `-- name: ForgetMentionPermission :exec
+UPDATE mention_permissions SET allowed = FALSE WHERE owner_id = $1 AND person_id = $2
+`
 	case "GetAccessChoices":
 		return `-- name: GetAccessChoices :one
 SELECT level, agents_edit FROM access_levels WHERE owner_id = $1
@@ -1705,7 +1704,8 @@ ORDER BY created_at, id
 `
 	case "ListMentions":
 		return `-- name: ListMentions :many
-SELECT owner_id, artifact_id, person_id, first_place, by_kind, by_id, handle_text, excerpt, state, created_at, invited_at FROM mentions WHERE owner_id = $1 AND artifact_id = $2 ORDER BY created_at, person_id
+SELECT m.owner_id, m.artifact_id, m.person_id, m.first_place, m.by_kind, m.by_id, m.handle_text, m.excerpt, m.state, m.created_at, m.invited_at, CAST(COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = m.owner_id), 'view') AS TEXT) AS agent_level
+FROM mentions m WHERE m.owner_id = $1 AND artifact_id = $2 ORDER BY created_at, person_id
 `
 	case "ListMutes":
 		return `-- name: ListMutes :many
@@ -2104,6 +2104,35 @@ SELECT COUNT(*) FROM mention_names WHERE owner_id = $1 AND seq > $2
 		return `-- name: MentionPreviousPost :one
 SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, retry_id, created_at, question, restored_from, base_seq, by_grant, by_agent, by_machine, author_id, author_agent, lang FROM posts WHERE owner_id = $1 AND thread_id = $2
   AND seq < $3 AND NOT question ORDER BY seq DESC LIMIT 1
+`
+	case "MentionSettings":
+		return `-- name: MentionSettings :many
+SELECT CAST(COALESCE(s.level, 'view') AS TEXT) AS level, CAST(COALESCE(a.person_id, '') AS TEXT) AS person_id,
+  -- As in MovedAway, keep the name the viewer knew before a block.
+  CAST(CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
+      SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
+    THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle
+FROM mention_clock c LEFT JOIN mention_settings s ON s.owner_id = $1
+LEFT JOIN mention_permissions a ON a.owner_id = $1 AND a.allowed
+LEFT JOIN share_profiles p ON p.owner_id = a.person_id
+LEFT JOIN share_blocks b ON b.owner_id = a.person_id AND b.person_id = a.owner_id
+WHERE c.id = 1 ORDER BY handle, a.person_id
+`
+	case "MentionStanding":
+		return `-- name: MentionStanding :one
+SELECT CAST(COALESCE((
+  SELECT CASE WHEN NOT a.allowed THEN 'ask' WHEN a.mention_seq > $1 THEN 'settled' ELSE 'known' END
+  FROM mention_permissions a
+  WHERE a.owner_id = $2 AND a.person_id = $3
+), CASE WHEN EXISTS (
+  SELECT 1 FROM share_people p WHERE p.owner_id = $2 AND p.person_id = $3 AND p.state = 'in'
+    AND p.mention_seq <= $1
+) OR EXISTS (
+  SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
+  WHERE c.owner_id = $2 AND r.person_id = $3 AND r.state = 'accepted'
+    AND r.mention_seq <= $1
+) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
 `
 	case "MovedAway":
 		return `-- name: MovedAway :many

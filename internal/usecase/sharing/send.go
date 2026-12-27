@@ -434,10 +434,17 @@ func (s *Service) TakeBackFrom(ctx context.Context, owner kernel.OwnerID, person
 	if err != nil {
 		return err
 	}
+	// Removing a local copy also withdraws mention permission. The owner
+	// may have allowed this person without ever sending them a copy.
+	removed := false
 	for i := range sent {
+		removed = removed || !sent[i].Removed()
 		if err := s.remove(ctx, &sent[i], library.ByPerson(owner)); err != nil {
 			return err
 		}
+	}
+	if !removed {
+		return s.ForgetMentionPermission(ctx, owner, person)
 	}
 	return nil
 }

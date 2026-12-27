@@ -1,4 +1,5 @@
 /** Only the owner sees an excerpt or can invite the person it names. */
+import { S } from "@cadenza/strings";
 import { useState } from "react";
 import { Sheet } from "../../ui/Sheet";
 import { LinkButton } from "../../ui/LinkButton";
@@ -30,7 +31,7 @@ export function MentionQuestions({
     });
   const questions = (
     <View style={{ paddingHorizontal: 16, gap: 8 }}>
-      {data.questions.map(({ person, by_kind, by_id, excerpt }) => {
+      {data.questions.map(({ person, by_kind, by_id, excerpt, remember }) => {
         const session = sessionOf?.(by_id);
         const editor = mentions.roster?.people.find((p) => p.person?.id === by_id)?.person;
         const who = by_kind === "agent" ? (session ? agentLabel(session.agent) : "Your agent") : editor ? personLabel(editor) : "An editor";
@@ -44,6 +45,7 @@ export function MentionQuestions({
               After accepting, they can view everything here, including older versions.
               {by_kind === "agent" ? " The name may have come from something your agent read." : ""}
             </Note>
+            {remember ? <Note>{S.sharing.mentionRemember}</Note> : null}
             <Button kind="primary" title="Allow" disabled={act.busy} onPress={() => decide(person.id, true)} />
             <Button title="Don't allow" disabled={act.busy} onPress={() => decide(person.id, false)} />
           </View>

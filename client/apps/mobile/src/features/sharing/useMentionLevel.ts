@@ -1,10 +1,12 @@
 /** Retry a missed setting on resync, but stop on a confirmed level or an older server. Never replay a change. */
 import { useEffect, useState } from "react";
 import { ApiError, type Client, type SyncEngine } from "@cadenza/app-transport";
+import type { MentionPermission } from "@cadenza/app-transport/api";
 
 interface Answer {
   client: Client;
   level?: string;
+  allowed?: MentionPermission[];
   failed?: boolean;
 }
 
@@ -19,7 +21,7 @@ export function useMentionLevel(client?: Client, sync?: SyncEngine) {
       try {
         const settings = await client.call("settings-mentions");
         if (mine !== request) return;
-        set({ client, level: settings?.level });
+        set({ client, level: settings?.level, allowed: settings?.allowed });
       } catch (error) {
         if (mine !== request) return;
         const missing = error instanceof ApiError && error.status === 404;
@@ -43,6 +45,8 @@ export function useMentionLevel(client?: Client, sync?: SyncEngine) {
     level: current?.level,
     failed: current?.failed,
     unsupported: !!current && !current.level && !current.failed,
-    setLevel: (level: string) => client && set({ client, level }),
+    allowed: current?.allowed ?? [],
+    setLevel: (level: string) => client && set({ client, level, allowed: level === "off" ? [] : current?.allowed }),
+    forget: (id: string) => current && set({ ...current, allowed: current.allowed?.filter((p) => p.id !== id) }),
   };
 }

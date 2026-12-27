@@ -22,6 +22,7 @@ var otherParty = []string{
 	"shared_pages.from_id",
 	"share_people.person_id",
 	"mentions.person_id",
+	"mention_permissions.person_id",
 	"mention_asks.by_id",
 	"mentions.by_id",
 	"member_marks.person_id",
