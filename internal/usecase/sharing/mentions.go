@@ -73,13 +73,13 @@ func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *me
 	if err != nil {
 		return err
 	}
-	if !allowed {
+	if !allowed || w.deciding && w.blocked {
 		if w.deciding {
 			return w.record(ctx, r, rec, mentionRefused, now)
 		}
 		return nil
 	}
-	had, err := personOn(ctx, r, m.ArtifactID, m.Person, now)
+	had, err := w.stands(ctx, r, now)
 	if err != nil {
 		return err
 	}
@@ -101,9 +101,21 @@ func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *me
 	return s.newMention(ctx, r, rec, w, counts, now)
 }
 
+// stands is where the person stands as the owner knows it by @name. w.previous
+// has the whole of it: an invitation still respects an earlier decline.
+func (w *mentionWork) stands(ctx context.Context, r Repo, now time.Time) (had SharePerson, err error) {
+	if w.previous, err = personOn(ctx, r, w.m.ArtifactID, w.m.Person, now); err != nil {
+		return had, err
+	}
+	return byName(ctx, r, w.m.ArtifactID, w.m.Person)
+}
+
 // A fresh message to a member never replaces the first decision.
 func (w *mentionWork) notifyMember(ctx context.Context, r Repo, rec *recorder, previous bool, now time.Time) error {
 	m := w.m
+	if w.blocked {
+		return nil
+	}
 	if err := rec.add(ctx, m.Person, sharingdomain.EventSharedChanged, m.ArtifactID, library.MentionRef, now); err != nil {
 		return err
 	}
@@ -124,6 +136,9 @@ func (s *Service) newMention(ctx context.Context, r Repo, rec *recorder, w *ment
 	}
 	switch role {
 	case mentionAsked:
+		if w.blocked {
+			return nil
+		}
 		if counts.asked >= maxAsks {
 			available, err := s.makeQuestionRoom(ctx, r, m)
 			if err != nil {
@@ -147,6 +162,9 @@ func (s *Service) newMention(ctx context.Context, r Repo, rec *recorder, w *ment
 	}
 }
 
+// mentionAllowed is whether nothing the owner may know of stands against the
+// mention. That the person blocked them is in w.blocked: an invitation is then
+// stored as Give stores one, declined without a word to either.
 func (s *Service) mentionAllowed(ctx context.Context, r Repo, w *mentionWork) (bool, error) {
 	m := w.m
 	if !s.publicMode() || s.suspended(m.Owner) || s.suspended(m.Person) {
@@ -158,7 +176,8 @@ func (s *Service) mentionAllowed(ctx context.Context, r Repo, w *mentionWork) (b
 	if blocked, err := r.IsBlocked(ctx, m.Owner, m.Person); err != nil || blocked {
 		return false, err
 	}
-	if blocked, err := r.IsBlocked(ctx, m.Person, m.Owner); err != nil || blocked {
+	var err error
+	if w.blocked, err = r.IsBlocked(ctx, m.Person, m.Owner); err != nil {
 		return false, err
 	}
 	p, err := r.GetProfile(ctx, m.Person)
@@ -254,7 +273,7 @@ func (s *Service) inviteMention(ctx context.Context, r Repo, rec *recorder, w *m
 	if err := s.gave(ctx, r, rec, g, line); err != nil {
 		return err
 	}
-	row := g.row(CameByHandle)
+	row := w.asGiven(g)
 	shown, err := s.ask(ctx, r, rec, &row, w.previous, g)
 	if err != nil {
 		return err
@@ -269,5 +288,24 @@ func (s *Service) inviteMention(ctx context.Context, r Repo, rec *recorder, w *m
 		return nil
 	}
 	w.m.InvitedAt = now
-	return w.record(ctx, r, rec, mentionShared, now)
+	return w.shared(ctx, r, rec, now)
+}
+
+// shared records the invitation, and the person for later mentions when the
+// owner was asked about that too.
+func (w *mentionWork) shared(ctx context.Context, r Repo, rec *recorder, now time.Time) error {
+	if err := w.record(ctx, r, rec, mentionShared, now); err != nil || !w.remember || !w.m.Remember {
+		return err
+	}
+	return r.AllowMentions(ctx, w.m.Owner, w.m.Person)
+}
+
+// asGiven is the row of an invitation by @name. Of somebody with one by email
+// too, one answer is for both, as in giveHandle.
+func (w *mentionWork) asGiven(g giving) SharePerson {
+	row := g.row(CameByHandle)
+	if w.previous.open(g.now) {
+		row.LinkID, row.SentToSealed = w.previous.LinkID, w.previous.SentToSealed
+	}
+	return row
 }

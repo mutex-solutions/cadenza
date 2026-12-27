@@ -73,6 +73,8 @@ type mentionWork struct {
 	m               Mention
 	job             PendingMention
 	deciding, allow bool
+	remember        bool // the owner was told that Allow is for later mentions too
+	blocked         bool // the person blocked the owner, which only the person knows
 	previous        SharePerson
 	to              target
 	sent            delivered

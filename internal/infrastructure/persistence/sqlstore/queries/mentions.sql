@@ -83,6 +83,20 @@ WHERE c.id = 1 ORDER BY handle, a.person_id;
 -- name: ForgetMentionPermission :exec
 UPDATE mention_permissions SET allowed = FALSE WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
 
+-- name: WithdrawMention :exec
+-- Unlike ForgetMentionPermission this also overrides an earlier acceptance.
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), FALSE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = FALSE;
+
+-- name: AllowMentions :exec
+-- The trigger stamps when: words saved before it are settled.
+INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), TRUE)
+ON CONFLICT (owner_id, person_id) DO UPDATE SET allowed = TRUE;
+
+-- name: CloseAgentQuestionsAbout :exec
+UPDATE mentions SET state = 'refused', excerpt = ''
+WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id) AND by_kind = 'agent' AND state = 'asked';
+
 -- name: MentionLevel :one
 SELECT level FROM mention_settings WHERE owner_id = sqlc.arg(owner_id);
 
@@ -92,7 +106,9 @@ ON CONFLICT (owner_id) DO UPDATE SET level = excluded.level, updated_at = exclud
 
 -- name: MentionStanding :one
 -- A word still waiting for the worker when the owner allowed the person
--- is settled like an earlier question, not a new invitation.
+-- is settled like an earlier question, not a new invitation. A copy sent to an
+-- address makes nobody known: its sender never learns who has the address. (A
+-- stop link in an email to a @name is a row in share_invites that is no invite.)
 SELECT CAST(COALESCE((
   SELECT CASE WHEN NOT a.allowed THEN 'ask' WHEN a.mention_seq > sqlc.arg(seq_at_save) THEN 'settled' ELSE 'known' END
   FROM mention_permissions a
@@ -104,6 +120,7 @@ SELECT CAST(COALESCE((
   SELECT 1 FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
   WHERE c.owner_id = sqlc.arg(owner_id) AND r.person_id = sqlc.arg(person_id) AND r.state = 'accepted'
     AND r.mention_seq <= sqlc.arg(seq_at_save)
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing;
 
 -- name: CloseMentionQuestions :exec
@@ -118,12 +135,14 @@ DELETE FROM mention_asks WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = s
 
 -- name: AgentPostMentions :many
 -- An explicit choice takes precedence over prior acceptances.
--- No lookup of a stranger's account on the post path.
+-- No lookup of a stranger's account on the post path. As in MentionStanding,
+-- a copy sent to an address makes nobody known.
 WITH accepted AS (
   SELECT person_id, mention_seq FROM share_people WHERE owner_id = sqlc.arg(owner_id) AND state = 'in'
   UNION ALL
   SELECT r.person_id, r.mention_seq FROM copies c JOIN copy_recipients r ON r.copy_id = c.id
     WHERE c.owner_id = sqlc.arg(owner_id) AND r.state = 'accepted'
+    AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ), eligible AS (
   SELECT a.person_id, a.mention_seq FROM accepted a WHERE NOT EXISTS (
     SELECT 1 FROM mention_permissions x WHERE x.owner_id = sqlc.arg(owner_id) AND x.person_id = a.person_id

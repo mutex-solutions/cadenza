@@ -55,13 +55,12 @@ func (s *Service) currentMention(ctx context.Context, r Repo, w *mentionWork) (b
 	}
 	m := w.m
 	now := s.d.Clock.Now()
-	had, err := personOn(ctx, r, m.ArtifactID, m.Person, now)
+	had, err := w.stands(ctx, r, now)
 	if err != nil {
 		return false, err
 	}
 	if m.State == mentionAsked {
-		w.previous = had // an explicit re-invite still respects an earlier decline
-		return had.State == "" || m.PromptSeq != 0 && had.State == librarydomain.ShareRemoved, nil
+		return !w.blocked && (had.State == "" || m.PromptSeq != 0 && had.State == librarydomain.ShareRemoved), nil
 	}
 	return had.open(now) || had.State == librarydomain.ShareIn, nil
 }

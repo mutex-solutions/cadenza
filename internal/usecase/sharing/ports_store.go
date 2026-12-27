@@ -88,6 +88,10 @@ type CopyRepo interface {
 	// HoldArtifact keeps the original from being deleted until the
 	// transaction ends; a NotFound error if it is gone.
 	HoldArtifact(ctx context.Context, owner kernel.OwnerID, id string) error
+	// HoldPublished is HoldArtifact, and whether agents may still see the
+	// original: Unpublish takes the same lock, so whatever opens a page for them
+	// comes before it, and is found, or after it, and is refused.
+	HoldPublished(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
 	CreateSent(ctx context.Context, s *sharingdomain.Sent) error
 	GetSent(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Sent, error)
 	// SendTookUp records that the send whose copy would have got the id sendID

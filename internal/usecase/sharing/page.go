@@ -73,6 +73,11 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 	if err != nil {
 		return SentCopy{}, err
 	}
+	return s.applyPage(ctx, sent, set, name)
+}
+
+// applyPage is changePage once sent has the change; name is what it was called.
+func (s *Service) applyPage(ctx context.Context, sent *sharingdomain.Sent, set *IncomingCopySet, name string) (SentCopy, error) {
 	if set != nil {
 		out, err := s.setOnHost(ctx, sent, *set)
 		if err != nil {
@@ -82,16 +87,16 @@ func (s *Service) changePage(ctx context.Context, owner kernel.OwnerID, id strin
 		ctx = context.WithoutCancel(ctx) // the host did it, whoever asked is still there or not
 	}
 	sent.UpdatedAt = s.d.Clock.Now()
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	err := s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.SetSentPage(ctx, sent); err != nil {
 			return err
 		}
 		if set != nil || sent.Name != name {
-			if err := traceSent(ctx, r, sent, sentAct{changedOf(sent), library.ByPerson(owner)}, sent.UpdatedAt); err != nil {
+			if err := traceSent(ctx, r, sent, sentAct{changedOf(sent), library.ByPerson(sent.Owner)}, sent.UpdatedAt); err != nil {
 				return err
 			}
 		}
-		return rec.add(ctx, owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
+		return rec.add(ctx, sent.Owner, sharingdomain.EventCopyChanged, sent.ArtifactID, sent.ID, sent.UpdatedAt)
 	})
 	if kernel.Is(err, kernel.KindNotFound) {
 		return SentCopy{}, errCopyRemoved()

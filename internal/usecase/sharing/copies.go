@@ -236,6 +236,9 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent, by libra
 	now := s.d.Clock.Now()
 	sent.Remove(now)
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if err := withdrawSentTo(ctx, r, sent); err != nil {
+			return err
+		}
 		if sent.CopyID != "" {
 			c, err := r.GetCopy(ctx, sent.CopyID)
 			if err != nil {
@@ -247,6 +250,19 @@ func (s *Service) remove(ctx context.Context, sent *sharingdomain.Sent, by libra
 		}
 		return removeSent(ctx, r, rec, sent, by, now)
 	})
+}
+
+// withdrawSentTo has agents ask again before they invite the person here whose
+// copy was taken back. Of a copy to an address nothing changes: it would tell
+// the owner whose address that is.
+func withdrawSentTo(ctx context.Context, r Repo, sent *sharingdomain.Sent) error {
+	if sent.HostID != "" || sent.Recipient == "" || sharingdomain.ByEmail(sent.To) {
+		return nil
+	}
+	if err := r.LockOwner(ctx, sent.Owner); err != nil {
+		return err
+	}
+	return r.WithdrawMention(ctx, sent.Owner, sent.Recipient)
 }
 
 func removeSent(ctx context.Context, r Repo, rec *recorder, sent *sharingdomain.Sent, by library.TraceActor, now time.Time) error {

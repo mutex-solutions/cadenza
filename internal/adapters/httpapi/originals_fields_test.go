@@ -87,8 +87,10 @@ var memberNever = map[string]string{
 	"thread-view posts.made_by":      "session_id machine from",
 	"thread-view posts.author":       "id",
 	"thread-view replies.author":     "id",
+	"answer":                         "mentions", // of the owner's own words; an editor's are for the owner to decide
 	"answer to":                      "session_id machine",
 	"send-answers replies.to":        "session_id machine",
+	"add-reply":                      "mentions",
 	"add-reply to":                   "session_id machine",
 	"artifact-put-back":              "rule machine_id hidden",
 	"thread-view questions.asked_by": "session_id machine",

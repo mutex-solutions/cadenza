@@ -15,11 +15,18 @@ const person = { id: "o_mai", handle: "mai", name: "Mai Tran", server: "example.
 const path = "/api/v1/artifacts/t1";
 const decide = `${path}/mentions/o_mai/decide`;
 const change = `${path}/people/o_mai`;
-function read(state: string, role = "owner", supported = true, handle = "mai", own = false) {
+function read(state: string, role = "owner", supported = true, handle = "mai", own = false, remember = false) {
   const view = threadView("t1");
   view.posts[0]!.summary_html =
     '<p>Ask <strong>@mai</strong>. @media screen. Not me@mai or @mai/other, @mai@host, @nobody, <a href="/">@mai</a> or <code>@mai</code>.</p>';
-  const question = { person, by_kind: own ? "owner" : "agent", by_id: own ? "o_me" : "s_3f2abc", excerpt: "Ask @mai.", place: "p_1" };
+  const question = {
+    person,
+    by_kind: own ? "owner" : "agent",
+    by_id: own ? "o_me" : "s_3f2abc",
+    excerpt: "Ask @mai.",
+    place: "p_1",
+    remember,
+  };
   return openArtifact(view, {
     "GET /api/v1/version": () => ({ body: { features: ["share"] } }),
     "GET /api/v1/settings/mentions": () => (supported ? { body: { level: "view" } } : { status: 404 }),
@@ -47,6 +54,14 @@ it.each([true, false])("asks before inviting and sends allow=%s once", async (al
   fireEvent.click(within(card).getByRole("button", { name: allow ? "Allow" : "Don't allow" }));
   await waitFor(() => expect(card.isConnected).toBe(false));
   expect(f.of("POST", decide).map((x) => x.body)).toEqual([{ allow }]);
+});
+it("says that an Allow is remembered only where the card told so", async () => {
+  const { f } = read("ask", "owner", true, "mai", false, true);
+  const card = await screen.findByRole("region", { name: /wants to share this with @mai/ });
+  expect(card.textContent).toContain("future mentions");
+  fireEvent.click(within(card).getByRole("button", { name: "Allow" }));
+  await waitFor(() => expect(card.isConnected).toBe(false));
+  expect(f.of("POST", decide).map((x) => x.body)).toEqual([{ allow: true, remember: true }]);
 });
 it.each(["post", "drawing"])("lights names on another %s version without rendering the roster again", async (kind) => {
   const view = kind === "drawing" ? ownView("upload", { kind }) : threadView("t1");

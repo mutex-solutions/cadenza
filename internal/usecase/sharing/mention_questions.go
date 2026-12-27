@@ -107,15 +107,27 @@ func (s *Service) MentionQuestions(ctx context.Context, c library.Caller, id str
 }
 
 // DecideMention binds a decision to the account the owner was shown, not
-// whoever may now have the name. No decision creates a question.
+// whoever may now have the name. No decision creates a question. Allow is
+// remembered for later agent mentions where the question said so (Remember).
 func (s *Service) DecideMention(ctx context.Context, c library.Caller, id, person string, allow bool) error {
+	return s.decideMention(ctx, c, id, person, mentionWork{deciding: true, allow: allow, remember: allow})
+}
+
+// AllowMentionHere allows this one invitation and remembers nobody: what
+// Allow means in apps that don't say more.
+func (s *Service) AllowMentionHere(ctx context.Context, c library.Caller, id, person string) error {
+	return s.decideMention(ctx, c, id, person, mentionWork{deciding: true, allow: true})
+}
+
+func (s *Service) decideMention(ctx context.Context, c library.Caller, id, person string, w mentionWork) error {
 	rows, err := s.ownerMentions(ctx, c, id)
 	if err != nil {
 		return err
 	}
 	for _, m := range rows {
 		if string(m.Person) == person && m.State == mentionAsked {
-			return s.matchMention(ctx, &mentionWork{m: m, deciding: true, allow: allow})
+			w.m = m
+			return s.matchMention(ctx, &w)
 		}
 	}
 	return missingShare()

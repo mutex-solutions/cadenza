@@ -21,7 +21,7 @@ type Unpublished struct {
 	// Closed are the public pages it switched off.
 	Closed []SentCopy
 	// People are in on the artifact, Copies were sent to people, and Links still
-	// let people in.
+	// let people in, to the artifact or to a copy.
 	People, Copies, Links int
 }
 
@@ -45,6 +45,10 @@ func (s *Service) Unpublish(ctx context.Context, owner kernel.OwnerID, id string
 	var cause error
 	for i := range sent {
 		c := &sent[i]
+		if c.Audience == sharingdomain.AudienceLink && !c.Unfinished() && !c.TakenDown && !c.Page.Shut(s.d.Clock.Now()) {
+			out.Links++ // whoever has it can still take the copy
+			continue
+		}
 		if c.Audience != sharingdomain.AudiencePublic {
 			out.Copies++
 			continue
@@ -137,7 +141,8 @@ func (s *Service) stillReads(ctx context.Context, owner kernel.OwnerID, id strin
 
 // Republish lets agents read an unpublished artifact again. Of its public pages
 // it switches on only open, those an Undo names, and returns how many are still
-// switched off: a page never opens again unasked.
+// switched off: a page never opens again unasked. When the owner unpublishes it
+// once more meanwhile, that counts: the pages stay closed and it is a conflict.
 func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string, open []string) (int, error) {
 	if err := s.d.Artifacts.SetPublished(ctx, owner, id, true); err != nil {
 		return 0, err
@@ -159,14 +164,86 @@ func (s *Service) Republish(ctx context.Context, owner kernel.OwnerID, id string
 			continue
 		}
 		if asked[c.ID] {
-			if _, err = s.SetPage(ctx, owner, c.ID, CopySetInput{On: ptr(true)}); err == nil {
+			if err = s.reopen(ctx, owner, c.ID); err == nil {
 				continue
+			}
+			if errors.Is(err, errHidden) {
+				return 0, err
 			}
 			failed = errors.Join(failed, err)
 		}
 		off++
 	}
 	return off, notOnAgain(failed)
+}
+
+// errHidden marks that the artifact was unpublished while its page was opened.
+var errHidden = errors.New("unpublished meanwhile")
+
+// reopen switches a public page on for Undo. The page counts as on, under the
+// artifact's lock, before its source is asked: an Unpublish after that finds it
+// and one before it is seen here. Is the source not done yet when Unpublish
+// asks for the page, then Unpublish says that it may still be open, and it is
+// switched off here.
+func (s *Service) reopen(ctx context.Context, owner kernel.OwnerID, id string) error {
+	if err := s.openAgain(ctx, owner, id); err != nil {
+		return err
+	}
+	err := s.tx(ctx, func(r Repo, _ *recorder) error { return stillPublished(ctx, r, owner, id) })
+	if errors.Is(err, errHidden) {
+		if _, off := s.SetPage(ctx, owner, id, CopySetInput{On: ptr(false)}); off != nil {
+			return errors.Join(err, off)
+		}
+	}
+	return err
+}
+
+func (s *Service) openAgain(ctx context.Context, owner kernel.OwnerID, id string) error {
+	claim := "page " + id
+	if !s.claim(claim) {
+		return kernel.Conflict("this page is being changed right now").WithFix("wait a moment, then try again")
+	}
+	defer s.unclaim(claim)
+	sent, err := s.page(ctx, owner, id)
+	if err != nil {
+		return err
+	}
+	was, on := *sent, true
+	if err := sent.Page.Set(sharingdomain.PageChange{On: &on}, s.d.Clock.Now()); err != nil {
+		return err
+	}
+	err = s.tx(ctx, func(r Repo, _ *recorder) error {
+		if err := stillPublished(ctx, r, owner, id); err != nil {
+			return err
+		}
+		return r.SetSentPage(ctx, sent)
+	})
+	if err != nil {
+		return err
+	}
+	if _, err = s.applyPage(ctx, sent, &IncomingCopySet{On: &on}, sent.Name); err == nil {
+		return nil
+	}
+	if undo := s.d.Store.SetSentPage(ctx, &was); undo != nil && !kernel.Is(undo, kernel.KindNotFound) {
+		err = errors.Join(err, undo)
+	}
+	return err
+}
+
+// stillPublished holds the artifact of the sent copy id; an error marked
+// errHidden once it is unpublished.
+func stillPublished(ctx context.Context, r Repo, owner kernel.OwnerID, id string) error {
+	sent, err := r.GetSent(ctx, owner, id)
+	if err != nil {
+		return err
+	}
+	published, err := r.HoldPublished(ctx, owner, sent.ArtifactID)
+	if err != nil || published {
+		return err
+	}
+	again := kernel.Conflict("this was unpublished again meanwhile").WithFix("publish it again if you want it back")
+	again.Err = errHidden
+	return again
 }
 
 func notOnAgain(cause error) error {

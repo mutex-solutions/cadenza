@@ -34,7 +34,9 @@ export function MentionAsk({
         : "An editor";
   const title = own ? S.sharing.mentionNotInvited(person.handle) : `${who} wants to share this with @${person.handle}`;
   const decide = useAction(async (allow: boolean) => {
-    await client.call("mention-decide", { params: { id, person: person.id }, body: { allow } });
+    // Said on this card, so Allow means it too.
+    const remember = allow && question.remember;
+    await client.call("mention-decide", { params: { id, person: person.id }, body: { allow, ...(remember && { remember }) } });
     done();
   });
   return (

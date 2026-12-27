@@ -1239,6 +1239,7 @@ export interface MemberAgentsInput {
 
 export interface MentionDecision {
   allow: boolean;
+  remember?: boolean;
 }
 
 export interface MentionPermission {
@@ -3137,7 +3138,7 @@ export const endpoints = {
   "settings-mentions-set": { method: "POST", path: "/api/v1/settings/mentions", auth: "owner" },
   /** List mentions waiting for your decision on this artifact. */
   "mention-questions": { method: "GET", path: "/api/v1/artifacts/{id}/mentions", auth: "owner" },
-  /** Allow an invitation to view and remember the person for enabled agent mentions, or refuse here. */
+  /** Allow an invitation to view here, with remember also later agent mentions of the person, or refuse here. */
   "mention-decide": { method: "POST", path: "/api/v1/artifacts/{id}/mentions/{person}/decide", auth: "owner" },
   /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
   "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },

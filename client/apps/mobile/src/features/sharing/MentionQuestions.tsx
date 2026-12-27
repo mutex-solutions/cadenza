@@ -24,9 +24,10 @@ export function MentionQuestions({
   const [open, toggle] = useState(false);
   const act = useAct(() => {});
   if (!data?.questions.length) return null;
-  const decide = (person: string, allow: boolean) =>
+  // remember: the card said that Allow is for later mentions too.
+  const decide = (person: string, allow: boolean, remember?: boolean) =>
     void act.run(async () => {
-      await data.client.call("mention-decide", { params: { id: data.id, person }, body: { allow } });
+      await data.client.call("mention-decide", { params: { id: data.id, person }, body: { allow, ...(remember && { remember }) } });
       answered(person);
     });
   const questions = (
@@ -61,7 +62,7 @@ export function MentionQuestions({
               kind="primary"
               title={own ? S.shareOriginal.invite : "Allow"}
               disabled={act.busy}
-              onPress={() => decide(person.id, true)}
+              onPress={() => decide(person.id, true, remember)}
             />
             <Button title={own ? "Not now" : "Don't allow"} disabled={act.busy} onPress={() => decide(person.id, false)} />
           </View>

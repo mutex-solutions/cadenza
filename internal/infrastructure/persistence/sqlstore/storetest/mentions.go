@@ -53,6 +53,18 @@ func testLibraryMentions(t *testing.T, s Store) {
 	m.State = "refused"
 	must(t, r.StoreMention(ctx, m))
 	check(1)
+	// An invited address beside the question changes nothing, also once it is
+	// taken back; who came in by one is there by name.
+	byMail := opened(owner, th.ID, other.Person)
+	byMail.CameBy, byMail.LinkID = sharing.CameByEmail, "sl_mail"
+	must(t, r.CreateMailedLink(ctx, sharing.MailedLink{ID: byMail.LinkID, Owner: owner, ArtifactID: th.ID, Role: "view", TokenHash: "h", AddressSealed: "a", SentToSealed: "s", CreatedAt: t0}))
+	for _, state := range []string{librarydomain.ShareInvited, librarydomain.ShareDeclined, librarydomain.ShareRemoved} {
+		byMail.State = state
+		must(t, r.PutSharePerson(ctx, byMail))
+		check(1)
+	}
+	must(t, r.UseMailedLink(ctx, byMail.LinkID, other.Person, t0))
+	check(0)
 	must(t, r.SaveSharePerson(ctx, opened(owner, th.ID, other.Person)))
 	check(0)
 }
@@ -250,6 +262,53 @@ func testMentionCopy(t *testing.T, s Store) {
 	}
 }
 
+// A copy sent to an address makes nobody known by name; the stop link in the
+// email about a copy sent by @name changes nothing.
+func testMentionMailedCopy(t *testing.T, s Store) {
+	withAccounts(t, s)
+	r := s.Sharing()
+	must(t, r.SaveProfile(ctx, handled(owner, "ana")))
+	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
+	for _, tc := range []struct {
+		name  string
+		known bool
+		mail  func(copyID string) *sharingdomain.Invite
+	}{
+		{"address with an account", false, func(id string) *sharingdomain.Invite { return sharingdomain.NewAsked(owner, "eve@example.com", id, t0) }},
+		{"address without one then", false, func(id string) *sharingdomain.Invite {
+			i, _ := sharingdomain.NewInvite(owner, "eve@example.com", id, t0)
+			return i
+		}},
+		{"name", true, func(id string) *sharingdomain.Invite {
+			i, _ := sharingdomain.NewStopLink(owner, "eve@example.com", id, t0)
+			return i
+		}},
+	} {
+		c, err := sharing.NewCopy(owner, sharingdomain.AudiencePerson, sharing.CopyContent{Title: "Note", Kind: "post", Version: 1}, sharing.CopyOrigin{ArtifactID: "note", Version: 1}, t0)
+		must(t, err)
+		must(t, r.CreateCopy(ctx, c))
+		must(t, r.CreateShareInvite(ctx, tc.mail(c.ID)))
+		rc := sharingdomain.NewRecipient(c.ID, guest, sharingdomain.AsRequest, false, t0)
+		must(t, r.CreateRecipient(ctx, rc))
+		must(t, rc.Decide(sharingdomain.ShareAcceptOnce, t0))
+		must(t, r.UpdateRecipient(ctx, rc))
+		word := library.Mention{Owner: owner, ArtifactID: tc.name, Place: "post", By: librarydomain.ByAgent("writer", owner), Handle: "eve", At: t0}
+		must(t, s.Library().QueueMention(ctx, word))
+		got, err := r.AgentPostMentions(ctx, library.Actor{Owner: owner, SessionID: "writer"}, library.ShowOutput{ThreadID: tc.name, PostID: "post"})
+		must(t, err)
+		standing, err := r.MentionStanding(ctx, owner, guest, got[0].NameSeq)
+		must(t, err)
+		if (got[0].Recipient == guest) != tc.known || standing.Known != tc.known {
+			t.Errorf("%s: recipient %q, standing %+v, want known %v", tc.name, got[0].Recipient, standing, tc.known)
+		}
+	}
+	// Withdrawn by name counts more than what they accepted.
+	must(t, r.WithdrawMention(ctx, owner, guest))
+	if standing, err := r.MentionStanding(ctx, owner, guest, math.MaxInt64); err != nil || standing.Known {
+		t.Errorf("withdrawn: %+v %v", standing, err)
+	}
+}
+
 func checkMentionOriginal(t *testing.T, s Store, word library.Mention, before int64) {
 	r := s.Sharing()
 	must(t, r.SaveSharePerson(ctx, opened(owner, word.ArtifactID, guest)))
@@ -326,6 +385,10 @@ func testMentionPermission(t *testing.T, s Store) {
 	must(t, r.StoreMention(ctx, row))
 	row.State = "shared"
 	must(t, r.StoreMention(ctx, row))
+	if set, err := r.MentionSettings(ctx, owner); err != nil || len(set.Allowed) != 0 {
+		t.Fatalf("one invitation is remembered: %+v %v", set, err)
+	}
+	must(t, r.AllowMentions(ctx, owner, guest))
 	word.ArtifactID = "two"
 	must(t, s.Library().QueueMention(ctx, word))
 	jobs, err := r.PendingMentions(ctx)
