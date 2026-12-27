@@ -69,12 +69,20 @@ export async function compressDir(dir: string): Promise<string[]> {
 }
 
 /**
+ * The one file embedded as gzip only: its Brotli copy is about 1.1 MB, and the server sends the gzip copy
+ * to clients that take Brotli too. The file itself is pruned as usual and still kept whole by phones.
+ */
+const GZIP_ONLY = "viewer/viewer-diagram.js";
+
+/**
  * Deletes every file that has a gzip copy, in the server's embedded copy (it inflates the .gz for clients
- * that accept no encoding). Never run it on the measured build.
+ * that accept no encoding), and the Brotli copy of viewer-diagram.js. Never run it on the measured build.
  */
 export function pruneDir(dir: string): string[] {
   const all = new Set(listFiles(dir));
   const pruned = [...all].filter((f) => !f.endsWith(".gz") && !f.endsWith(".br") && all.has(`${f}.gz`));
+  if (all.has(`${GZIP_ONLY}.gz`) && all.has(`${GZIP_ONLY}.br`)) pruned.push(`${GZIP_ONLY}.br`);
+  pruned.sort();
   for (const f of pruned) rmSync(join(dir, f));
   return pruned;
 }
