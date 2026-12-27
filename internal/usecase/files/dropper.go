@@ -92,7 +92,9 @@ func (d *Dropper) DropEach(ctx context.Context, sha256s []string, tried func(sha
 	}
 	for _, sha := range pending {
 		var dropErr error
-		if !named[sha] {
+		if named[sha] {
+			dropErr = d.keepNamed(ctx, sha)
+		} else {
 			dropErr = d.dropIfUnused(ctx, sha, imports)
 		}
 		if !next(sha, dropErr) {
@@ -124,6 +126,22 @@ func (d *Dropper) markUnused(ctx context.Context, sha string) (bool, error) {
 	}
 	err = d.mark(ctx, sha)
 	return err == nil, err
+}
+
+// keepNamed takes back the mark of a file that something stored names, so
+// that after a restart nobody waits for a delete that was never sent. The mark
+// stays while a delete sent earlier may still be carried out, and for a file
+// in use again (see dropIfUnused). Once nothing names the file any more, it is
+// a leftover like any other (Leftovers).
+func (d *Dropper) keepNamed(ctx context.Context, sha string) error {
+	defer d.locks.lock(sha)()
+	if until, err := d.lateUntil(ctx, sha); err != nil || d.clock.Now().Before(until) {
+		return err
+	}
+	if n, err := d.repo.FileHolders(ctx, sha); err != nil || n > 0 {
+		return err
+	}
+	return d.unmark(ctx, sha)
 }
 
 // dropIfUnused holds sha's lock so no upload or import records the bytes
@@ -162,6 +180,10 @@ func (d *Dropper) delete(ctx context.Context, sha string) error {
 	if until, err := d.lateUntil(ctx, sha); err != nil || d.clock.Now().Before(until) {
 		return err // the next sweep deletes it again and clears the mark
 	}
+	return d.unmark(ctx, sha)
+}
+
+func (d *Dropper) unmark(ctx context.Context, sha string) error {
 	if err := d.repo.ClearDeletion(ctx, sha); err != nil {
 		return err
 	}

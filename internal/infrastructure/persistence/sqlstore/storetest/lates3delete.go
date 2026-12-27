@@ -197,6 +197,8 @@ func lateS3Tests() map[string]func(*testing.T, Store) {
 		"LateS3DeleteAnsweredAtStart": testLateS3AnsweredAtStart,
 		"LateS3DeleteSpareKey":        testLateS3SpareKey,
 		"LateS3DeleteFileInUse":       testLateS3FileInUse,
+		"LateS3DeleteNeverSent":       testLateS3NeverSent,
+		"LateS3DeleteSentThenNamed":   testLateS3SentThenNamed,
 	}
 }
 
@@ -355,4 +357,45 @@ func testLateS3FileInUse(t *testing.T, s Store) {
 	must(t, s.Files().MarkDeletion(ctx, w.ref.SHA256))
 	w.restart()
 	must(t, w.files.Adopt(ctx, peer, []media.FileRef{w.ref}))
+}
+
+// A file that a text still names is kept, so no delete of it was ever sent:
+// after a restart it holds up nobody who adds that file.
+func testLateS3NeverSent(t *testing.T, s Store) {
+	w := newLateWorld(t, s)
+	_, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Notes", Body: "see " + w.ref.SHA256})
+	must(t, err)
+	must(t, w.drop())
+	if w.s3.deletes != 0 {
+		t.Fatalf("%d deletes were sent for a file a text names", w.s3.deletes)
+	}
+	w.restart()
+	if err := w.upload(t); err != nil {
+		t.Errorf("an upload after a restart, of a file no delete was sent for: %v", err)
+	}
+}
+
+// A delete was sent, and then a text names the file: it waits as before, also
+// after a restart, until that delete can't land any more. Then the note goes.
+func testLateS3SentThenNamed(t *testing.T, s Store) {
+	w := newLateWorld(t, s)
+	w.s3.hold = 1
+	if err := w.drop(); err == nil {
+		t.Fatal("the held delete was answered")
+	}
+	_, err := w.lib.SaveDraft(ctx, owner, library.DraftInput{Title: "Notes", Body: "see " + w.ref.SHA256})
+	must(t, err)
+	must(t, w.drop())
+	w.wantWait(t, "an upload", w.upload(t))
+	w.restart()
+	must(t, w.drop())
+	uploadErr := w.upload(t)
+	w.wantSafe(t)
+	w.wantWait(t, "an upload after a restart", uploadErr)
+	w.clock.Advance(time.Hour)
+	must(t, w.drop())
+	if w.pending(t) || w.s3.deletes != 1 {
+		t.Errorf("a file a text names, an hour later: noted %v, %d deletes sent; want no note and one delete", w.pending(t), w.s3.deletes)
+	}
+	must(t, w.upload(t))
 }

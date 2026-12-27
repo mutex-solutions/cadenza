@@ -337,9 +337,15 @@ func (c *checked) withReview(asked bool) error {
 	return nil
 }
 
-// showOutput is what the call that made p with the title sent returned, for a retry.
+// showOutput is what the call that made p with the title sent returned, for a
+// retry. A session that may no longer read the artifact gets the bare receipt:
+// that p is stored, where, and as which version.
 func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string) (ShowOutput, error) {
-	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version(), Warnings: append(keptName(p, sent), undrawn(p)...)}
+	out := ShowOutput{ThreadID: p.ThreadID, PostID: p.ID, URL: s.threadURL(p.ThreadID), Version: p.version()}
+	if reads, err := s.stillReads(ctx, a, p.ThreadID); err != nil || !reads {
+		return out, err
+	}
+	out.Warnings = append(keptName(p, sent), undrawn(p)...)
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()
