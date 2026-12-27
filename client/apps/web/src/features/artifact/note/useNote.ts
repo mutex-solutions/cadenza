@@ -204,11 +204,11 @@ function listen(onChange: Services["onChange"]): { to: (session: NoteSession) =>
     // No event: the app was away and caught up, so anything may have changed.
     if (e && !NEWS.has(e.kind)) return;
     if (!session) missed = true;
-    else if (!e || session.hold.isAbout(e)) session.heard();
+    else if (!e || session.hold.isAbout(e)) session.heard(!e || e.kind === "shared.changed");
   });
   const to = (s: NoteSession) => {
     session = s;
-    if (missed) s.heard();
+    if (missed) s.heard(true);
   };
   return { to, stop };
 }

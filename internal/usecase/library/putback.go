@@ -50,13 +50,13 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 		}
 	}
 	var out PublishOutput
-	err = s.tx(ctx, func(r Repo, rec *recorder) error {
+	write := func(r Repo, rec *recorder) error {
 		w, err := holdToPutBack(ctx, r, x)
 		if err != nil {
 			return err
 		}
 		t, now := w.t, s.clock.Now()
-		if err := s.mayPutBackNow(ctx, r, w, in); err != nil {
+		if err := mayPutBackNow(ctx, r, w, in, now); err != nil {
 			return err
 		}
 		if err := s.countVersion(ctx, r, x, old.Summary, now); err != nil {
@@ -80,7 +80,8 @@ func (s *Service) PutBackAs(ctx context.Context, x Reach, in PutBackInput) (Publ
 			return err
 		}
 		return w.wrote(ctx, r, now)
-	})
+	}
+	err = s.onceOwnerRests(ctx, x, func() error { return s.tx(ctx, write) })
 	return out, err
 }
 
@@ -95,11 +96,11 @@ func (w held) titleBack(old *Post) string {
 
 // mayPutBackNow is mayPutBack, and refuses while the owner's draft holds text
 // that is no version yet.
-func (s *Service) mayPutBackNow(ctx context.Context, r Repo, w held, in PutBackInput) error {
+func mayPutBackNow(ctx context.Context, r Repo, w held, in PutBackInput, now time.Time) error {
 	if err := w.t.mayPutBack(in); err != nil {
 		return err
 	}
-	return ownerAtRest(ctx, r, w)
+	return ownerAtRest(ctx, r, w, now)
 }
 
 // holdToPutBack locks the artifact a person adds a version to. No agent's reply

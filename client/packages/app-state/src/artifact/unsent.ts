@@ -172,12 +172,14 @@ export function writingOn(view: ThreadView, postId: string, read: (key: string) 
 /** Words that can't be sent any more. */
 export interface Unsent {
   key: string;
-  question: QuestionView;
+  /** None for a comment. */
+  question?: QuestionView;
   text: string;
   why: string;
 }
 
-function textOf(w: Words, post?: PostView): string {
+/** Words as text to copy, with the name of the part they are about. */
+export function textOf(w: Words, post?: PostView): string {
   const part = postParts(post).find((p) => p.key === w.part)?.label;
   const decision = w.decision && decisionNames[w.decision as keyof typeof decisionNames];
   const files = keptFiles(w.files).map((f) => f.name);

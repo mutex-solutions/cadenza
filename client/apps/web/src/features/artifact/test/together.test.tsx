@@ -6,7 +6,7 @@ import type { Author, LibraryItem, ReplyView, ThreadView } from "@cadenza/app-tr
 import type { Routes } from "../../../app/test/helpers.tsx";
 import { words } from "../../../app/unsentStore.ts";
 import { forgetWords, HOME } from "../../../app/unsentWords.ts";
-import { openArtifact, ownView, question, threadView } from "./setup.tsx";
+import { key, openArtifact, ownView, question, threadView } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", async () => ({ ...(await import("./idleViewer.ts")), downloadFile: () => undefined }));
 
@@ -188,6 +188,52 @@ describe("a question several can answer", () => {
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(screen.queryByText("Not sent")).toBeNull();
+  });
+
+  describe("a comment that is being written when the access changes", () => {
+    const open = threadView("t1", { questions: [question("q_1", { choices: [] })] });
+    const writing = async () => {
+      const now = { role: "edit", out: false };
+      const gone = { status: 404, body: { error: { kind: "not_found", message: "no such artifact" } } };
+      const sharing = (role: string) => shared(role)["GET /api/v1/artifacts/t1/sharing"]!;
+      const made = openArtifact(open, {
+        ...shared("edit"),
+        "GET /api/v1/threads/t1": () => (now.out ? gone : { body: open }),
+        "GET /api/v1/artifacts/t1/sharing": (c) => (now.out ? gone : sharing(now.role)(c)),
+      });
+      fireEvent.change(await screen.findByRole("textbox", { name: "Your answer" }), { target: { value: "After lunch" } });
+      key("c");
+      fireEvent.change(within(await screen.findByRole("dialog", { name: "Comment" })).getByRole("textbox"), {
+        target: { value: "Too long" },
+      });
+      const change = async (to: Partial<typeof now>) => {
+        Object.assign(now, to);
+        act(() => void window.dispatchEvent(new Event("online")));
+        await act(() => made.services.sync.refreshThread("t1").catch(() => undefined));
+      };
+      return { ...made, change };
+    };
+    const copies = () => screen.findAllByRole("textbox", { name: "What you wrote" });
+    const texts = async () => (await copies()).map((el) => (el as HTMLTextAreaElement).value);
+
+    it("is offered to copy with the answer once it may only be viewed", async () => {
+      const { change } = await writing();
+      await change({ role: "view" });
+      await waitFor(async () => expect(await texts()).toEqual(["After lunch", "Too long"]));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(screen.getAllByText("You can only view this now. Your words are still here to copy.")).toHaveLength(2);
+      fireEvent.click(screen.getAllByRole("button", { name: "Discard" })[1]!);
+      expect(await texts()).toEqual(["After lunch"]);
+      expect(words.read(HOME, "answer", "p_1.comment")).toBeNull();
+    });
+
+    it("is offered to copy with the answer once the artifact is closed", async () => {
+      const { change } = await writing();
+      await change({ out: true });
+      expect(await screen.findByText("No longer available")).toBeTruthy();
+      expect(await texts()).toEqual(["After lunch", "Too long"]);
+      expect(screen.getAllByText("This is no longer available. Your words are still here to copy.")).toHaveLength(2);
+    });
   });
 
   it("says that the first answer counts", async () => {

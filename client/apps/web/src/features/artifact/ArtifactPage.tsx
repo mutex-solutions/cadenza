@@ -25,7 +25,7 @@ import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
 import { DrawingTools } from "./drawing/DrawingTools.tsx";
 import { DrawingActions, useDrawingActions } from "./drawing/actions.ts";
 import { ArtifactHeader } from "./ArtifactHeader.tsx";
-import type { OpenPlace } from "./comments/useBlockComments.tsx";
+import { useOpenPlace } from "./comments/useOpenPlace.ts";
 import { useArtifactCommands } from "./useArtifactCommands.ts";
 import { useArtifactFeedback } from "./useArtifactFeedback.ts";
 import { ArtifactLoading } from "./ArtifactLoading.tsx";
@@ -73,7 +73,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const { library, source } = useServices();
   const sourceHere = useSourceHere();
   const base = useContext(PathBase);
-  const { view, error, refresh, saved } = useArtifactView(id);
+  const { view, last, error, refresh, saved } = useArtifactView(id);
   const listed = useSyncExternalStore(library.subscribe, () => {
     const { items, starred } = library.getState();
     return items.find((it) => it.id === id) ?? starred.find((it) => it.id === id);
@@ -92,8 +92,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   const access = useArtifactAccess(id, member?.agents ? "requests" : member || pending ? "off" : "owner", agentAsked || dialog === "who");
   // A comment nobody would take: what was typed is kept, as when it is closed.
   if (dialog === "comment" && viewsOnly) setDialog(null);
-  // The part whose comments are open.
-  const [place, setPlace] = useState<OpenPlace | null>(null);
+  const [place, setPlace] = useOpenPlace(viewsOnly);
   useUnsentMark(id, view);
   const pictures = usePictures(viewsOnly);
   const shown = useShownPost(view, dialog !== null || place !== null || pictures.busy, saved, member?.owner);
@@ -155,7 +154,7 @@ export default function ArtifactPage({ id }: { id: string }) {
   );
   const restore = t?.status === "archived" ? menu.find((m) => m.label === S.menu.restore)?.onSelect : undefined;
 
-  if (!view || !t || !loaded) return <ArtifactLoading id={id} member={member} error={error} retry={retry} />;
+  if (!view || !t || !loaded) return <ArtifactLoading id={id} member={member} error={error} retry={retry} last={last} />;
 
   const agent = agentLabel(t.agent);
   const by = versionBy(view.posts, view.posts[round]?.id, t, writers.who);

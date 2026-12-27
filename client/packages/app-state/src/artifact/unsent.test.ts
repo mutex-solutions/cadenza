@@ -14,6 +14,7 @@ import {
   type Words,
 } from "./unsent.ts";
 import { answerWords } from "./wording.ts";
+import { leftWords } from "../questions/queue.ts";
 
 const file = { sha256: "a", size: 1, type: "image/webp", name: "shot.webp" };
 const post = (id: string, seq: number) =>
@@ -70,6 +71,30 @@ describe("words that can't be sent any more", () => {
       unsent: [{ key: "q", text: "Yes\nAfter lunch", why: expect.stringContaining("only view") }],
     });
     expect(unsentWords(v, kept, "p1", owner)).toEqual({ unsent: [], arrived: [] });
+  });
+
+  it("are every comment too, of any version, for who may only view", () => {
+    const v = view(["p1", "p2"], [question()]);
+    const kept = reader({
+      q: { note: "After lunch" },
+      "p1.comment": { text: "Too long" },
+      "p1.comments": {
+        list: JSON.stringify([
+          { id: "c_1", text: "Shorter" },
+          { id: "c_2", text: "This one", part: "0", files: [file] },
+        ]),
+      },
+      "p2.spots": { list: JSON.stringify([{ id: "1", text: "Crop it" }]) },
+      "p2.comment": { text: "On its way", sending: "1" },
+    });
+    const owner = { name: "Lea", handle: "lea" };
+    const left = leftWords(v, kept, "p2", owner, true);
+    expect(left.unsent.map((u) => [u.key, u.text])).toEqual([
+      ["p1.comment", "Too long"],
+      ["p1.comments", "Shorter\n\nshot.webp: This one\nFiles: shot.webp"],
+      ["p2.spots/1", "other.webp: Crop it"],
+    ]);
+    expect(leftWords(v, kept, "p2", owner, false)).toEqual({ unsent: [], arrived: [] });
   });
 
   it("are none while the question is open or its answer can be corrected", () => {
