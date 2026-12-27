@@ -42,6 +42,8 @@ export const look: Extension = EditorView.theme({
   // A table keeps its columns: its lines don't wrap, and a wide one scrolls sideways by itself (tables.ts).
   ".md-table": { ...MONO, whiteSpace: "pre", overflowWrap: "normal", overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none" },
   ".md-quote": { borderLeft: "3px solid var(--line)", paddingLeft: "0.75rem", color: "var(--text2)" },
+  // Wrapped lines start under the words, not under the box (its width and its margin).
+  ".md-task": { paddingInlineStart: "1.55em", textIndent: "-1.55em" },
   ".md-done": { color: "var(--muted)", textDecoration: "line-through" },
   // The box a reader sees (the viewer's styles), in light and dark. With the text's size it grows as the text does.
   ".md-box": {
@@ -52,7 +54,8 @@ export const look: Extension = EditorView.theme({
     fontSize: "inherit",
     width: "1.1em",
     height: "1.1em",
-    margin: "0 0.45em 0 0",
+    margin: "0",
+    marginInlineEnd: "0.45em",
     verticalAlign: "-0.15em",
   },
   // Forced colours would take the fill away, and with it the tick.

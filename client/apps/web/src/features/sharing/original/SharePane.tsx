@@ -8,7 +8,8 @@ import {
   oneGiven,
   onePersonRoom,
   outCount,
-  sendLine,
+  accountFirstLine,
+  limitLine,
   SHARE_START,
   shareChoicesLine,
   shareLinkState,
@@ -71,7 +72,7 @@ export function SharePane({
   draft: ReturnType<typeof useShareDraft>;
   what: Shared;
   /** The copies and pages that are out, and what may still be sent. */
-  given: Pick<ShareCopies, "copies" | "left" | "accountFirst">;
+  given: Pick<ShareCopies, "copies" | "left" | "accountFirst" | "admin">;
   data: ArtifactSharing;
   sharing: Sharing;
   /** What went wrong with reading who can see it. */
@@ -138,7 +139,8 @@ export function SharePane({
         sending={sending}
         here=""
         lately
-        limit={one?.line || sendLine(sending.people, "", given)}
+        limit={one?.line || limitLine(sending.people, "", given.left)}
+        hint={one?.line ? "" : accountFirstLine(sending.people, "", given)}
         wrong={one?.send === false && !sending.nobody}
         disabled={looking || copy.busy || one?.send === false}
         beside={

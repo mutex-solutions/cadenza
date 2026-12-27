@@ -256,7 +256,7 @@ func TestNoPagePromisesASignUpWhereItIsClosed(t *testing.T) {
 	_, link := d.open("")
 	for what, body := range map[string]string{"an invitation": c.open("").Body.String(), "Get it": pressed.Body.String(), "a share link": link} {
 		if strings.Contains(body, "create an account") || !strings.Contains(body, `">Sign in</a>`) ||
-			!strings.Contains(body, "New here? You need an account on this server first. Ask its admin to invite you.") {
+			!strings.Contains(body, "</a></p>\n<p class=\"meta\">New here? Ask this server&#39;s admin to invite you.</p>") {
 			t.Errorf("%s: %s", what, body)
 		}
 	}

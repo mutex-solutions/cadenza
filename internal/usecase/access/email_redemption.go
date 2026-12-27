@@ -41,8 +41,12 @@ func (s *Signin) redeemEmail(ctx context.Context, finish emailFinish, check func
 		}
 	}
 	res.spent = err == nil && res.right
-	if !res.spent || res.row.Account != "" || finish == nil {
+	if !res.spent || finish == nil {
 		return res, err
+	}
+	if res.row.Account != "" {
+		s.proved(ctx, res.row.Account)
+		return res, nil
 	}
 	// Account creation owns its own transaction. Only the winner of the
 	// proof above can accept an invite, sign up or claim the server.
@@ -51,10 +55,21 @@ func (s *Signin) redeemEmail(ctx context.Context, finish emailFinish, check func
 		return res, err
 	}
 	res.row.Account = acct.ID
+	s.proved(ctx, acct.ID)
 	err = s.inTx(ctx, func(r Repo, b *eventlog.Batch) error {
 		return s.finishEmail(ctx, r, b, res.row, made, finish)
 	})
 	return res, err
+}
+
+// OnEmailProved sets what runs once somebody proved that their account's
+// address is theirs, with a code or a link sent to it.
+func (s *Signin) OnEmailProved(f func(ctx context.Context, id kernel.OwnerID)) { s.onEmailProved = f }
+
+func (s *Signin) proved(ctx context.Context, id kernel.OwnerID) {
+	if s.onEmailProved != nil {
+		s.onEmailProved(ctx, id)
+	}
 }
 
 // Setup proves only the address and has no device events to publish.

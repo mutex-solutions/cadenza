@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { archivedLine, statusLabel } from "@cadenza/app-state";
+import { archivedLine, statusLabel, unpublishedLine } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
@@ -29,7 +29,7 @@ export function StateLines(props: { view: ThreadView; onRestore?: () => void }) 
       ) : null}
       {t.unpublished && onRestore ? (
         <Text testID="artifact-unpublished" style={[styles.state, { color: colors.text2 }]}>
-          Unpublished. Agents you allowed see nothing until you publish again.
+          {unpublishedLine}
         </Text>
       ) : null}
       {t.summary ? (

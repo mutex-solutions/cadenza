@@ -44,6 +44,8 @@ type view struct {
 	Message string
 	Form    *form
 	Link    *link
+	// Newcomer is a quieter line under Link, for somebody without an account.
+	Newcomer string
 	// Or is another way on, drawn as the lesser button under Link.
 	Or *link
 	// Stop is the address of the question before all invites to the reader's

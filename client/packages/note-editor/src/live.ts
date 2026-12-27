@@ -67,7 +67,8 @@ function decorateLine(out: Range<Decoration>[], state: EditorState, from: number
   const cls = lineClass(info);
   const words = hint(state, state.doc.lineAt(from).number);
   if (words) out.push(hinted(words, cls).range(from));
-  else if (cls) out.push(Decoration.line({ class: cls }).range(from));
+  // A checklist item hangs from the side its words start on (look.ts), which only a direction of its own tells CSS.
+  else if (cls) out.push(Decoration.line({ class: cls, attributes: info.task ? { dir: "auto" } : undefined }).range(from));
   // A picture that is drawn stands for its line, until the caret comes to change it.
   if (info.image && !active && drawnPicture(state, info)) {
     const line = state.doc.lineAt(from);

@@ -129,7 +129,12 @@ func (s *Service) collectCopy(ctx context.Context, r Repo, rec *recorder, inv *s
 	if err := r.UpdateShareInvite(ctx, inv); err != nil {
 		return err
 	}
-	c, err := r.GetCopy(ctx, inv.CopyID)
+	return s.arrives(ctx, r, rec, inv.CopyID, owner, now)
+}
+
+// arrives puts a copy or a page among what waits for owner, once.
+func (s *Service) arrives(ctx context.Context, r Repo, rec *recorder, copyID string, owner kernel.OwnerID, now time.Time) error {
+	c, err := r.GetCopy(ctx, copyID)
 	if err != nil {
 		return err
 	}
@@ -142,6 +147,10 @@ func (s *Service) collectCopy(ctx context.Context, r Repo, rec *recorder, inv *s
 	}
 	if c.Audience == sharingdomain.AudiencePublic {
 		_, err = s.showPage(ctx, r, rec, c, p, now)
+		return err
+	}
+	// It may wait for them already (waiting.go).
+	if _, err := r.GetRecipient(ctx, c.ID, owner); !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
 	_, err = s.reach(ctx, r, rec, c, p, now)

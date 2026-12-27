@@ -84,6 +84,29 @@ button.cz-note-access {
 .cz-note-text .cm-editor .cm-content {
   padding-inline: 0;
 }
+/* How far down the sticky bars reach: the caret stops below them (the editor's scroll margins). */
+.cz-note-text .cm-editor {
+  scroll-margin-top: 4rem;
+}
+/* On a phone the tools stay under the bar while one writes, in the two or three rows they need. With the browser's text much
+   larger (rem here is its size) they need more, and scroll away as before: the words would have no room. */
+@media (min-width: 22rem) and (max-width: 40rem) {
+  .cz-editor .cz-art-nav {
+    box-sizing: border-box;
+    min-height: 3.75rem;
+  }
+  .cz-editor .cz-ed-tools {
+    position: sticky;
+    top: 3.75rem;
+    z-index: 19;
+    margin-inline: calc(-1 * min(1.25rem, 5vw));
+    padding: 0.25rem min(1.25rem, 5vw);
+    background: var(--bg);
+  }
+  .cz-note-text .cm-editor {
+    scroll-margin-top: 13rem;
+  }
+}
 .cz-note-vim {
   position: sticky;
   bottom: 0.5rem;

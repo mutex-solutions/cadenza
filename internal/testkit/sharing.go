@@ -27,6 +27,7 @@ func (e *Env) wireSharing() {
 	e.Accounts.OnCopyRemoved(e.Sharing.TellRemoved)
 	e.Accounts.OnHandleImported(e.Sharing.KeepImported)
 	e.Signin.OnSSOJoin(e.Sharing.KeepCompanyName)
+	e.Signin.OnEmailProved(e.Sharing.OfferWaiting)
 }
 
 // Person makes another account (Public mode) with a handle and the email

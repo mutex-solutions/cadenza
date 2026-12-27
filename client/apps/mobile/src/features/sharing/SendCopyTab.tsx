@@ -8,7 +8,8 @@ import {
   personCopies,
   sendCopies,
   sendLabel,
-  sendLine,
+  accountFirstLine,
+  limitLine,
   type PeopleList,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -46,7 +47,8 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
     async () => (waits() || !line ? undefined : sendCopies(client, people, { id, hostId, chosen: via.chosen, version, line })),
     props.onChanged,
   );
-  const limits = [sendLine(people, hostId, data), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
+  const limits = [limitLine(people, hostId, data.left), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
+  const hint = accountFirstLine(people, hostId, data);
   const limit = limits.filter(Boolean).join(" ");
   const sent = personCopies(data.copies);
   return (
@@ -66,6 +68,7 @@ export function SendCopyTab(props: GiveProps & { people: PeopleList; via: Via; o
         {!hostId && here.mode === "public" ? <Lately people={people} /> : null}
       </PeopleToReach>
       {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
+      {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
       <Text style={[styles.small, { color: colors.muted }]}>
         {/* One place is nothing to choose, but whoever sends should know where the copy goes. */}
         {via.pick && via.options.length === 1 && !via.gone ? `Via ${via.name}. ` : ""}

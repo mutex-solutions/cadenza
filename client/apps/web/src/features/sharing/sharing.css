@@ -524,6 +524,10 @@
   opacity: 0.5;
   cursor: default;
 }
+/* An address somebody was invited by is read to its last letter. */
+.share-give .note {
+  overflow-wrap: anywhere;
+}
 .share-line:empty {
   display: none;
 }

@@ -70,7 +70,7 @@ describe("your own artifacts", () => {
     key(".");
     fireEvent.keyDown(screen.getByRole("menu", { name: "More" }), { key: "u" });
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/unpublish")).toHaveLength(1));
-    expect(await screen.findByText("Unpublished. Its public page on Team is off. Not changed: 1 sent copy.")).toBeTruthy();
+    expect(await screen.findByText("Unpublished. Its public page on Team is off. 1 sent copy stays.")).toBeTruthy();
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")[0]?.body).toEqual({ open: ["p1"] }));
   });
@@ -88,7 +88,7 @@ describe("your own artifacts", () => {
     const { f } = openArtifact(ownView("canvas", { unpublished: true }), {
       "POST /api/v1/artifacts/t1/publish": () => ({ body: { pages_off: 1 } }),
     });
-    expect(await screen.findByText(/Unpublished. Agents you allowed see nothing/)).toBeTruthy();
+    expect(await screen.findByText(/^Unpublished\. Agents can't read it\./)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Publish again" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/publish")).toHaveLength(1));
     expect(await screen.findByText(/public page is still off: turn it on under Share → Publish/)).toBeTruthy();

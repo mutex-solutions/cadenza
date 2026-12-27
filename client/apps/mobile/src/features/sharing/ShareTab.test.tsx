@@ -34,12 +34,12 @@ describe("the tab Share", () => {
     await open({ ...world, over: { version: () => ({ mode: "public", signup: "invite", features: ["several-links", "give", "share"] }) } });
     await screen.findByTestId("share-give");
     await type("@mai");
-    expect(screen.queryByText(/New people can't sign up here/)).toBeNull();
+    expect(screen.queryByText(/^New people need an account here first/)).toBeNull();
     await type("lan@acme.dev");
-    expect(await screen.findByText(/New people can't sign up here/)).toBeTruthy();
+    expect(await screen.findByText(/^New people need an account here first/)).toBeTruthy();
     await tab("Send a copy");
     await type("lan@acme.dev");
-    expect(await screen.findByText(/New people can't sign up here/)).toBeTruthy();
+    expect(await screen.findByText(/^New people need an account here first/)).toBeTruthy();
   });
 
   it("says before the first share how much people will see, and which version seems to contain a key", async () => {

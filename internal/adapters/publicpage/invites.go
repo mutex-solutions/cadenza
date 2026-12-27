@@ -91,7 +91,7 @@ func (p *Pages) signInTo(r *http.Request, v *view, path string) {
 	}
 	if !join {
 		v.Link.Text = "Sign in"
-		v.Message += " New here? You need an account on this server first. Ask its admin to invite you."
+		v.Newcomer = "New here? Ask this server's admin to invite you."
 	}
 }
 

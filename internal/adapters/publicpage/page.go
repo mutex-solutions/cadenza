@@ -130,6 +130,9 @@ func writeMessage(b *strings.Builder, v view) {
 		}
 		b.WriteString(" href=\"" + escLink(v.Link.Href) + `">` + escText(v.Link.Text) + "</a></p>")
 	}
+	if v.Newcomer != "" {
+		b.WriteString("\n<p class=\"meta\">" + escText(v.Newcomer) + "</p>")
+	}
 	if v.Or != nil {
 		b.WriteString("\n<p><a class=\"go no\" rel=\"noreferrer\" href=\"" + escLink(v.Or.Href) + `">` + escText(v.Or.Text) + "</a></p>")
 	}

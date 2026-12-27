@@ -2,6 +2,7 @@
 import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactSharing, SentCopyList, SendsLeft, SentCopy, ShareHost, Version } from "@cadenza/app-transport/api";
 import { askVersion } from "../serverFeatures.ts";
+import { isAdmin } from "../accounts/accounts.ts";
 import { retryDelay } from "../retry.ts";
 
 export interface ShareCopies {
@@ -12,6 +13,8 @@ export interface ShareCopies {
   mode?: string;
   /** Nobody new gets an account here by signing in: they need one before they can open what is shared. */
   accountFirst?: boolean;
+  /** You can invite them yourself, under Admin → Users. Asked only where it matters. */
+  admin?: boolean;
   hostedOff?: boolean;
   /** Public pages have a name, an end and a switch, and there can be several. Without: today's Share. */
   pages?: boolean;
@@ -56,6 +59,15 @@ interface Source {
   firstSharing?: Promise<ArtifactSharing | undefined>;
 }
 
+/** Whether you are an admin, asked once and only of a server where new people need an account first. */
+function askAdmin(client: Source["client"]) {
+  let admin: boolean | undefined;
+  return async (about: Version | undefined) => {
+    if (needsAccountFirst(about)) admin ??= await client.call("me").then(isAdmin, () => undefined);
+    return admin;
+  };
+}
+
 /** Loads the Share window's data and follows changes from its own source while open. */
 export function watchShareCopies(
   { client, id, onChange, firstSharing }: Source,
@@ -68,6 +80,7 @@ export function watchShareCopies(
   let data: ShareCopies | undefined;
   // What the server can do, from its last answer: a read of it that fails later takes nothing away.
   let known: Version | undefined;
+  const asAdmin = askAdmin(client);
   let later: ReturnType<typeof setTimeout> | undefined;
   let tries = 0;
   let failure: { request: number; error: unknown } | undefined;
@@ -78,10 +91,11 @@ export function watchShareCopies(
         if (known) return known;
         throw error;
       });
-      const [hosts, copies, version] = await Promise.all([
+      const [hosts, copies, version, isOne] = await Promise.all([
         client.call("share-hosts"),
         readCopies(client, id, about, request === 1 ? firstSharing : undefined),
         about,
+        about.then(asAdmin),
       ]);
       answered = Math.max(answered, request);
       if (live && request > shown) {
@@ -93,6 +107,7 @@ export function watchShareCopies(
           left: copies.left,
           mode: version?.mode,
           accountFirst: needsAccountFirst(version),
+          admin: isOne,
           hostedOff: version?.hosted_off,
           pages: !!version?.features?.includes("several-links"),
           give: !!version?.features?.includes("give"),

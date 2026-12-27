@@ -11,6 +11,7 @@ import {
   commenting,
   hasReader,
   ruleLabel,
+  unpublishedLine,
   versionBy,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -230,7 +231,7 @@ export default function ArtifactPage({ id }: { id: string }) {
         )}
         {t.unpublished && (
           <div className="cz-unpub">
-            Unpublished. Agents you allowed see nothing until you publish again.
+            {unpublishedLine}
             <button type="button" className="cz-link" onClick={menu.find((m) => m.hint === "u")?.onSelect}>
               Publish again
             </button>

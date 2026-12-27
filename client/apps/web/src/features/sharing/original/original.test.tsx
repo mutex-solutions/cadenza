@@ -56,9 +56,11 @@ describe("the tab Share", () => {
     open({}, { routes: { "GET /api/v1/version": () => ({ body: version }) } });
     const field = await screen.findByRole("combobox");
     fireEvent.change(field, { target: { value: "@mai" } });
-    expect(screen.queryByText(/New people can't sign up here/)).toBeNull();
+    expect(screen.queryByText(/^New people need an account here first/)).toBeNull();
     fireEvent.change(field, { target: { value: "lan@acme.dev" } });
-    expect(await screen.findByText(/New people can't sign up here/)).toBeTruthy();
+    const said = await screen.findByText(/^New people need an account here first/);
+    // Quiet, as the other hints there: it stands in the way of nothing.
+    expect(said.tagName).toBe("SMALL");
   });
 
   it("is not there on a server that doesn't name it, which is never asked who can see it", async () => {

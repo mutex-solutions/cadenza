@@ -1779,6 +1779,11 @@ SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted
 SELECT id, owner_id, session_id, machine_id, agent, artifact_id, dest, host_id, to_person, sync, status, created_at, decided_at, reason, version FROM publish_requests WHERE owner_id = $1 AND status IN ('open', 'publishing')
 ORDER BY created_at, id
 `
+	case "ListOpenShareInvitesTo":
+		return `-- name: ListOpenShareInvitesTo :many
+SELECT id, sender_id, email, copy_id, token_hash, created_at, expires_at, claimed_at, email_only FROM share_invites WHERE email = $1 AND email_only = 1 AND claimed_at IS NULL AND expires_at > $2
+ORDER BY created_at, id
+`
 	case "ListPageReaders":
 		return `-- name: ListPageReaders :many
 SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = $1 ORDER BY person_id

@@ -408,14 +408,15 @@ export function limitLine(people: PeopleList, hostId: string, left: SendsLeft | 
   return lines.join(" ");
 }
 
-const ACCOUNT_FIRST =
-  "New people can't sign up here themselves. Anyone without an account needs an admin's invite before they can open it.";
-
 /**
- * Said before sending something that opens with an account only: what limitLine says, and that new people need an account
- * here first. It says so for every email address, so it never tells who has one.
+ * Said quietly before sending something that opens with an account only, where nobody new gets one by signing in. It says
+ * so for every email address, so it never tells who has one.
  */
-export function sendLine(people: PeopleList, hostId: string, { left, accountFirst }: Pick<ShareCopies, "left" | "accountFirst">): string {
-  const account = !hostId && accountFirst && hasEmails(people) && ACCOUNT_FIRST;
-  return [limitLine(people, hostId, left), account].filter(Boolean).join(" ");
-}
+export const accountFirstLine = (
+  people: PeopleList,
+  hostId: string,
+  { accountFirst, admin }: Pick<ShareCopies, "accountFirst" | "admin">,
+): string =>
+  !hostId && accountFirst && hasEmails(people)
+    ? `New people need an account here first. ${admin ? "Invite them under Admin → Users." : "Ask an admin to invite them."}`
+    : "";
