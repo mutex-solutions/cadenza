@@ -91,5 +91,5 @@ const styles = StyleSheet.create({
   // Beside the button, so that its changing words move nothing; below it when the text is large.
   note: { flexGrow: 1, flexShrink: 1, flexBasis: 140 },
   // For a screen reader: each file says the same where it is.
-  spoken: { position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" },
+  spoken: { fontFamily: MONO, position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" },
 });

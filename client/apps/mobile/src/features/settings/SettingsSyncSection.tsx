@@ -13,7 +13,7 @@ import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
 import { SwitchCell } from "../../ui/SwitchCell";
 import { Text } from "../../ui/Text";
-import { useTheme } from "../../theme";
+import { MONO, useTheme } from "../../theme";
 
 const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
   { category: "appearance", title: "Appearance", sub: "Theme, style, colours, font and text size." },
@@ -234,6 +234,6 @@ export function SettingsSyncSection() {
 }
 
 const styles = StyleSheet.create({
-  message: { fontSize: 15, lineHeight: 21, marginBottom: 16 },
+  message: { fontFamily: MONO, fontSize: 15, lineHeight: 21, marginBottom: 16 },
   actions: { gap: 10 },
 });

@@ -36,6 +36,7 @@ so. Open the note and choose **Put it in** to add the drawing at the cursor.
 While you write in the note on another device, or somebody else writes in it, a changed drawing can't be saved into
 it. **Done** closes the board and keeps the drawing on this device. Beside the drawing the note says that it waits:
 choose **Put it in** a few minutes after the writing stopped. The new words stay as they are.
+If the drawing was taken out of the note meanwhile, the note says so: open it, and **Put it in** adds yours at the cursor.
 
 ## Two people
 

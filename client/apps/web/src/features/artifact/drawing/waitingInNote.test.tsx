@@ -119,3 +119,24 @@ it("never puts a waiting drawing over one somebody else drew meanwhile", async (
   expect(note.files.map((one) => one.sha256)).toEqual(["theirs"]);
   expect(kept()).toContain('"mine"');
 });
+
+for (const gone of [true, false])
+  it(`${gone ? "leads to the note's text when" : "says nothing more while"} the place of a waiting drawing is ${gone ? "gone" : "there"}`, async () => {
+    words.keep(
+      "home",
+      "drawing",
+      "t1/map.excalidraw",
+      JSON.stringify({ title: "Trip", version: 1, retry: "r", scene: { elements: [], files: {} } }),
+    );
+    const view = ownView("canvas");
+    const post = view.posts[0]!;
+    post.summary = gone ? "Around here" : "Around ![Map](cadenza-file:old) here";
+    post.summary_html = `<p>Around ${gone ? "" : '<img src="cadenza-file:old" alt="Map">'} here</p>`;
+    post.attachments = gone ? [] : [{ index: 0, file: map("old") }];
+    openArtifact(view, { "GET /api/v1/version": () => ({ body: { features: ["drawings"] } }) });
+    await screen.findByText(/Around/);
+    const line = screen.queryByText(/taken out of this note/);
+    if (!gone) return expect(line).toBeNull();
+    expect(line).not.toBeNull();
+    expect(line!.querySelector("a")!.getAttribute("href")).toBe("/a/t1/edit");
+  });

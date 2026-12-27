@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { useTheme } from "../theme";
+import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
@@ -33,5 +33,5 @@ export function Checkbox(props: { label: string; checked: boolean; onChange: (ch
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
   box: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  label: { flex: 1, fontSize: 16, lineHeight: 22 },
+  label: { flex: 1, fontFamily: MONO, fontSize: 16, lineHeight: 22 },
 });

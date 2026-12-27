@@ -7,7 +7,7 @@ import { S } from "@cadenza/strings";
 import { correctedReplies, hasReader, workVersion, type PagePlace } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
-import { useTheme } from "../../../theme";
+import { MONO, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { useSheetOpen } from "../../../ui/sheetsOpen";
 import type { Questions } from "../questions/useQuestions";
@@ -164,6 +164,6 @@ const styles = StyleSheet.create({
     padding: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  h: { flexShrink: 1, fontSize: 18, fontWeight: "700", marginLeft: 6 },
-  section: { fontSize: 13, marginVertical: 8 },
+  h: { flexShrink: 1, fontFamily: MONO, fontSize: 18, fontWeight: "700", marginLeft: 6 },
+  section: { fontFamily: MONO, fontSize: 13, marginVertical: 8 },
 });

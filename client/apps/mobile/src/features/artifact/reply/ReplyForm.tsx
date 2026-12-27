@@ -5,7 +5,7 @@ import { Text } from "../../../ui/Text";
 import { answerWords, commentRecipient, stillThere, wordsKey } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { PostView } from "@cadenza/app-transport/api";
-import type { Colors } from "../../../theme";
+import { MONO, type Colors } from "../../../theme";
 import { Button } from "../../../ui/Button";
 import { Field } from "../../../ui/Field";
 import { Message } from "../../../ui/Message";
@@ -50,7 +50,7 @@ export function ReplyForm(props: ReplyFormProps) {
   const hasBody = !!text.trim() || attached.files.length > 0;
   return (
     <View style={[styles.card, { borderColor: colors.line }]}>
-      <Text style={{ color: colors.text, fontWeight: "600" }}>
+      <Text style={{ color: colors.text, fontFamily: MONO, fontWeight: "600" }}>
         {props.version ? `About version ${props.version}` : "About"}: {props.post.title || "Untitled"}
       </Text>
       {props.stale ? <Message kind="error">{answerWords.olderVersion(props.version)}</Message> : null}
@@ -69,7 +69,7 @@ export function ReplyForm(props: ReplyFormProps) {
       </AttachRow>
       <RecipientLine {...to.line} />
       {error ? <Message kind="error">{error}</Message> : null}
-      {hint ? <Text style={{ color: colors.text2 }}>{hint}</Text> : null}
+      {hint ? <Text style={{ color: colors.text2, fontFamily: MONO }}>{hint}</Text> : null}
       <View style={styles.row}>
         <Button
           title={S.artifact.sendNote}

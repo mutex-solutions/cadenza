@@ -10,9 +10,9 @@ import (
 
 // switchLinks closes every link on Unpublish (asked == nil), also a used one
 // and one that is down, which it doesn't name: that can't be switched on now.
-// On Publish again it opens only those named by Undo. Like Accept, it holds the
-// artifact while reading and changing the links. A later Unpublish takes
-// precedence over Undo.
+// On Publish again it opens only those named by Undo, and counts the others the
+// owner has a switch for. Like Accept, it holds the artifact while reading and
+// changing the links. A later Unpublish takes precedence over Undo.
 func (s *Service) switchLinks(ctx context.Context, owner kernel.OwnerID, id string, asked map[string]bool) ([]string, int, error) {
 	var closed []string
 	off := 0
@@ -27,7 +27,7 @@ func (s *Service) switchLinks(ctx context.Context, owner kernel.OwnerID, id stri
 		if asked != nil && !published {
 			return hiddenAgain()
 		}
-		links, err := r.ListShareLinks(ctx, owner, id)
+		links, err := lettingIn(ctx, r, owner, id)
 		if err != nil {
 			return err
 		}
@@ -41,7 +41,7 @@ func (s *Service) switchLinks(ctx context.Context, owner kernel.OwnerID, id stri
 					continue
 				}
 				if !asked[l.ID] || l.Page.Ended(now) {
-					off++
+					off += switchesOf(l)
 					continue
 				}
 			} else {
@@ -59,6 +59,41 @@ func (s *Service) switchLinks(ctx context.Context, owner kernel.OwnerID, id stri
 		return nil
 	})
 	return closed, off, err
+}
+
+// lettingIn are the links that let people into an artifact: those the owner
+// made, and those in emailed invitations that somebody came in by, for they let
+// that person back in after they left. An invitation nobody used yet is a person
+// in the owner's list, and stays.
+func lettingIn(ctx context.Context, r Repo, owner kernel.OwnerID, id string) ([]sharingdomain.ShareLink, error) {
+	links, err := r.ListShareLinks(ctx, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	mailed, err := r.ListMailedLinks(ctx, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	for i := range mailed {
+		if mailed[i].UsedBy == "" {
+			continue
+		}
+		l, err := r.GetShareLink(ctx, mailed[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		links = append(links, *l)
+	}
+	return links, nil
+}
+
+// switchesOf is how many switches the owner has for l: none for the link in an
+// invitation.
+func switchesOf(l *sharingdomain.ShareLink) int {
+	if l.SentToSealed != "" {
+		return 0
+	}
+	return 1
 }
 
 func (s *Service) switchLink(ctx context.Context, r Repo, rec *recorder, l *sharingdomain.ShareLink, on bool) error {

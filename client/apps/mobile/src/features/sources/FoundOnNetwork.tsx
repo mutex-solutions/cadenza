@@ -85,5 +85,5 @@ export function FoundOnNetwork(props: {
 const styles = StyleSheet.create({
   wrap: { gap: 8 },
   label: { fontFamily: MONO, fontSize: 13 },
-  hint: { fontSize: 14, lineHeight: 20 },
+  hint: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
 });

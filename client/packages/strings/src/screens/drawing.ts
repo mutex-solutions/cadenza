@@ -17,6 +17,8 @@ export const drawing = {
   /** The same for one that was drawn in a note. */
   keptInNote: "Drawing in a note · not saved",
   notInNote: "A drawing isn't in this note yet. Kept on this device.",
+  /** A changed drawing whose place somebody removed from the note, maybe the same person on another device. */
+  takenOut: "A drawing you changed was taken out of this note. Kept on this device.",
   notInNoteLabel: "Drawing not saved",
   putIn: "Put it in",
   /** Somebody writes in the note, maybe the same person on another device. In the bar, beside the note's drawing, and after a press. */

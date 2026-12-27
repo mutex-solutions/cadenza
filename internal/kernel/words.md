@@ -26,15 +26,15 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 
 | Word | Meaning | Older word in the code |
 |---|---|---|
-| **artifact** | Anything in the library: from an agent, a **post**; from you, an **upload** or a **canvas**. | `thread` |
+| **artifact** | Anything in the library: from an agent, a **post**; from you, an **upload**, a **note** or a **drawing**. | `thread` |
 | **library** | All the artifacts of a source, and the bounded context that owns them. | — (`review` until v0.2) |
 | **post** | What an agent publishes with `cadenza post`; one post is one version of its artifact. | — |
 | **upload** | One or more files you add in one go; one upload is one artifact. | — |
 | **note** | What you write yourself: the word for the thing, and **Notes** in Settings for how new ones start. **This phone only** marks a note no source and no agent gets, and no export holds. | — |
 | **canvas** | What code, the API and agents call a note: a Markdown page you write, with files attached inside it. Drafts save on their own; publishing makes a version. Screens always say **note**. | — |
-| **draft** | A canvas you are writing, saved as you type. Private to you: never read by an agent, never copied. Publishing it makes the canvas's next version. | — |
+| **draft** | A note you are writing, saved as you type. Private to you: never read by an agent, never copied. Publishing it makes the note's next version. | — |
 | **version** | One published state of an artifact. Agents only ever see published versions. | — |
-| **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again, and switches off its public pages; publishing it again leaves them off. | — |
+| **published / unpublished** | Whether agents can see an artifact of yours at all. Unpublishing takes it back from every agent, grants included, until you publish it again, and switches off its public pages and share links, links to copies too; publishing it again leaves them off, and **Undo** opens them again. People who are in and sent copies stay. | — |
 | **question** | Something an agent asks you on an artifact, answered with a **reply**. | — |
 | **reply** | An answer or comment from the owner or someone with **Can edit**. The agent learns who replied. You can **take back** a reply until the agent **picks it up** (acknowledges it, as `cadenza wait` and `cadenza inbox` do once its files are saved). | — |
 | **review** | A question that asks for your OK (`cadenza post --review`, `ask --review`, the `plan` template), answered with a **verdict**: approve or request changes. Only a review shows Approve. | — |
@@ -61,7 +61,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **Who can see it** | People on the artifact and their roles. Its owner can also see invitations and links, change roles and **Remove** people. A person can **Leave**. | — |
 | **trace** | The owner's record of who did what and when on one artifact. It records that someone answered, not the words of the answer. | — |
 | **send a copy** | Give one version to one or more people. Someone new to you accepts it in their **Shared with you** first. On screen a sent copy is **taken back**, never "removed". | "Send to a person", "Remove copy" |
-| **publish** | Put a copy on a **public page**. On screen it is **unpublished**, never "removed". For who may read your own artifact, "published" is the older meaning above, and publishing a canvas makes its next version: a text that could mean either says "public page". | "Create link", "Remove link" |
+| **publish** | Put a copy on a **public page**. On screen it is **unpublished**, never "removed". For who may read your own artifact, "published" is the older meaning above, and publishing a note makes its next version: a text that could mean either says "public page". | "Create link", "Remove link" |
 | **public page** | A copy at `/p/`, which anyone with its **link** can view without signing in. It is **active**, **off** (its owner switched it off) or **expired** (its end has passed). An artifact can have several. The API still says `public` and `link`. | "public link", "public copy" |
 | **Reset link** | Another link for a share link or a public page; the old one stops for good. Nobody who joined is removed. On screen a link is never an "address": that word is for an email or a server. | "new address" |
 | **tell** | Let a person know about a public page: an email, and the page in their Shared with you. The page is as public as before. | — |
