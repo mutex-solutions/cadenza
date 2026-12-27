@@ -17,9 +17,10 @@ import { AccessGrants, type AccessOf } from "./AccessGrants";
 
 /** The rules for one artifact (spec permission.go Rule*), with Follow my access level first. */
 const RULES = [
-  { rule: "follow", label: "Follow my access level", hint: "Set in Settings → Agent access" },
-  { rule: "owner", label: "Only you", hint: "No agent reads it unless you allow it below" },
-  { rule: "agents", label: "All my agents", hint: "Every agent on every CLI" },
+  // No sign: what it means changes with the level.
+  { rule: "follow", icon: undefined, label: "Follow my access level", hint: "Set in Settings → Agent access" },
+  { rule: "owner", icon: "me", label: "Only you", hint: "No agent reads it unless you allow it below" },
+  { rule: "agents", icon: "agents", label: "All my agents", hint: "Every agent on every CLI" },
 ] as const;
 
 /** Who can read or edit this artifact: its rule, and the permissions given beyond it. */
@@ -120,6 +121,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
             <SheetItem
               key={r.rule}
               kind="radio"
+              icon={r.icon}
               label={r.label}
               hint={a.rule === r.rule && line && line !== r.label ? line : r.hint}
               checked={a.rule === r.rule}
@@ -130,6 +132,7 @@ export function AccessSheet(props: { id: string | null; artifact?: AccessOf; onC
             <SheetItem
               key={m.id}
               kind="radio"
+              icon="agents"
               label={`Agents on ${m.name}`}
               checked={a.rule === "machine" && a.machine_id === m.id}
               onPress={() => void set("machine", m.id)}

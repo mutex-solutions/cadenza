@@ -316,7 +316,11 @@
   background: var(--sheet);
   color: var(--ink);
 }
-.cz-radios > button > [aria-hidden="true"] {
+.cz-radios > button > svg {
+  flex: none;
+  color: var(--muted);
+}
+.cz-radios > button > span[aria-hidden="true"] {
   color: var(--pencil);
   font-weight: 700;
 }

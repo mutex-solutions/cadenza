@@ -3,10 +3,9 @@ import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import type { CatalogItem, PagePreview } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { useServices } from "../../app/services.tsx";
-import { newNoteAudience } from "../../app/notePrefs.ts";
 import { useAskLeaving } from "../../app/useAskLeaving.tsx";
 import { Link, artifactPath, navigate } from "../../app/router.tsx";
-import { entryName, pageProblem, plainName } from "@cadenza/app-state";
+import { entryName, onlyYouAudience, pageProblem, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
@@ -151,7 +150,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
     fail("");
     try {
       const result = await client.call("page-new", {
-        body: { template: name, data, title: heading, retry_id: form.retry, ...newNoteAudience() },
+        body: { template: name, data, title: heading, retry_id: form.retry, ...onlyYouAudience },
       });
       kept?.end();
       const open = () => navigate(artifactPath(result.artifact_id));
@@ -202,7 +201,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
       <div className="two" data-tab={tab}>
         <fieldset disabled={saving || !!pending} className="box pane-form" key={before ? "kept" : "new"}>
           <p className="note">
-            {before ? words.kept : words.start}{" "}
+            {before ? words.kept : words.start} {words.onlyYou}{" "}
             {before && (
               <button
                 type="button"

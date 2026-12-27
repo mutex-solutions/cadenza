@@ -134,6 +134,19 @@ describe("the ⋯ menu and Agent access", () => {
         .getByRole("radio", { name: /Follow my access level: Same computer/ })
         .getAttribute("aria-checked"),
     ).toBe("true");
+    // The signs of the library stand beside the choices they mean; the level has none, as it can mean either.
+    const sign = (name: RegExp) =>
+      within(dialog)
+        .getByRole("radio", { name })
+        .querySelector("path")
+        ?.getAttribute("d")
+        ?.match(/M4 21a8|M1\.25 20/)?.[0];
+    expect([/^Follow/, /^Only you/, /^Agents on one CLI/, /^All my agents/].map(sign)).toEqual([
+      undefined,
+      "M4 21a8",
+      "M1.25 20",
+      "M1.25 20",
+    ]);
     fireEvent.click(within(dialog).getByRole("radio", { name: /Only you/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/access")[0]?.body).toEqual({ rule: "owner", hidden: false }));
     fireEvent.click(within(dialog).getByRole("radio", { name: /Agents on one CLI/ }));

@@ -73,6 +73,8 @@ export class NoteStore {
   private writes = new Map<string, Promise<void>>();
   /** Notes whose last write failed: the file is older than what memory has. */
   private failed = new Set<string>();
+  /** Those of them the phone refused: only memory has their newest words. A write on its way is not one. */
+  private refused = new Set<string>();
   private claims = new Map<string, Claim>();
   private requests = new Map<string, Promise<void>>();
   private listeners = new Set<() => void>();
@@ -177,9 +179,21 @@ export class NoteStore {
       const by = this.signIn && (await this.signIn().catch(() => undefined));
       if (at !== this.cleared) return;
       this.failed.add(record.key);
-      await this.disk.write(fileOf(record.key), JSON.stringify(by ? { ...record, by } : record));
+      try {
+        await this.disk.write(fileOf(record.key), JSON.stringify(by ? { ...record, by } : record));
+      } catch (e) {
+        if (at === this.cleared) this.refused.add(record.key);
+        this.changed();
+        throw e;
+      }
       this.failed.delete(record.key);
+      if (this.refused.delete(record.key)) this.changed();
     });
+  }
+
+  /** Whether the phone refused the note's newest words: they are gone when the app closes. */
+  unwritten(key: string): boolean {
+    return this.refused.has(key);
   }
 
   /** Takes over the note's file: whoever had it before writes nothing more, whatever still comes back to them. */
@@ -256,6 +270,7 @@ export class NoteStore {
 
   private async drop(all: Map<string, NoteRecord>, key: string): Promise<void> {
     if (this.withheld.has(key)) throw new PlainError(CANT_READ);
+    this.refused.delete(key);
     if (all.delete(key)) this.changed();
     await this.toDisk(key, () => this.disk.remove(fileOf(key)));
   }
@@ -265,6 +280,7 @@ export class NoteStore {
     const at = ++this.cleared;
     this.claims.clear();
     this.failed.clear();
+    this.refused.clear();
     this.all = Promise.resolve(new Map());
     this.unread = false;
     this.withheld = new Set();

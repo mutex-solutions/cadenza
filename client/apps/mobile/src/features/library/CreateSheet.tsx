@@ -42,7 +42,7 @@ export function CreateSheet(props: {
       <OptionCard
         icon="camera"
         title="Take a photo or video"
-        hint="Uploads it straight away. Only you can see it until you allow an agent."
+        hint="Only you can see it until you allow an agent."
         onPress={run(props.onCamera)}
         testID="create-camera"
       />
@@ -70,7 +70,9 @@ export function CreateSheet(props: {
         />
       ) : null}
       <OptionCard icon="globe" title="Open a link" hint="A Cadenza link someone sent you." onPress={run(props.onLink)} />
-      <Text style={[styles.never, { color: colors.muted }]}>Agents can&apos;t read what you add until you allow it.</Text>
+      <Text style={[styles.never, { color: colors.muted }]}>
+        Files and pages are only yours until you allow agents. How a note starts is under Settings → Notes.
+      </Text>
     </Sheet>
   );
 }

@@ -30,6 +30,7 @@ export interface NotifyKept {
  * | on      | turned on                                                     | -                  | when it must be      |
  * | back    | on when the sign-in ended, and the same person is back        | -                  | yes                  |
  * | blocked | on or back, but the phone's settings stop them (systemLimit)  | says so once       | once allowed         |
+ * |         | (one that was never asked, as after installing again, is never) | asks once          | no                   |
  * | later   | Not now                                                       | never              | no                   |
  * | off     | turned off here, or this phone was removed on another device  | never              | no                   |
  *
@@ -39,8 +40,14 @@ export interface NotifyKept {
  */
 export type NotifyState = "never" | "on" | "back" | "blocked" | "later" | "off";
 
-/** blocked: the phone's settings let nothing through. */
-export function notifyState({ record, answer }: NotifyKept, blocked: boolean): NotifyState {
+/** Why the phone lets nothing through: somebody refused, or nobody was ever asked. false: it does let them through. */
+export type Stopped = false | "refused" | "untouched";
+
+export const stoppedBy = (limit: { blocked: boolean; untouched?: boolean } | null): Stopped =>
+  limit?.blocked ? (limit.untouched ? "untouched" : "refused") : false;
+
+export function notifyState({ record, answer }: NotifyKept, blocked: Stopped): NotifyState {
+  if (record && blocked === "untouched") return "never";
   if (record) return blocked ? "blocked" : record === "wanted" ? "back" : "on";
   return answer === "later" || answer === "off" ? answer : "never";
 }
@@ -54,8 +61,8 @@ export interface NotifySource extends NotifyKept {
 
 export type NotifyCard = { kind: "ask"; source: string } | { kind: "blocked"; sources: string[] };
 
-/** The one card to show, or null. blocked: the phone's settings let nothing through. */
-export async function pickNotifyCard(list: readonly NotifySource[], blocked: boolean): Promise<NotifyCard | null> {
+/** The one card to show, or null. */
+export async function pickNotifyCard(list: readonly NotifySource[], blocked: Stopped): Promise<NotifyCard | null> {
   const at = (state: NotifyState) => list.filter((s) => notifyState(s, blocked) === state);
   const stopped = at("blocked");
   if (stopped.length) {

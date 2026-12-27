@@ -25,6 +25,7 @@ function saveStatus(s: Session) {
   if (s.busy) return s.slow ? text.slow : text.saving;
   if (s.draft.waits) return text.waits;
   if (s.offline) return text.offline;
+  if (!s.draft.id && !s.start.insert) return text.dirtyNew;
   if (s.dirty || !s.draft.version) return text.dirty;
   return `${text.saved} ${s.draft.version}`;
 }

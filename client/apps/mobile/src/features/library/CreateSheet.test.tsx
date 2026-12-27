@@ -17,7 +17,11 @@ describe("CreateSheet", () => {
     await render(ui, { wrapper: SafeArea });
     expect(screen.getByRole("header", { name: "Add" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /canvas|photo|files|link/ })).toHaveLength(5);
-    expect(screen.getByText("Agents can't read what you add until you allow it.")).toBeTruthy();
+    expect(
+      screen.getByText("Files and pages are only yours until you allow agents. How a note starts is under Settings → Notes."),
+    ).toBeTruthy();
+    // Nothing goes up before Done, and a note may be read before anybody allows it one by one.
+    expect(screen.queryByText(/straight away|what you add until/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
   });
   it("leaves out New note when there's nowhere to write one", async () => {

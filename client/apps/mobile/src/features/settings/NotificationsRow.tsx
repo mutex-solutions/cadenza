@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { systemLimit } from "../../native/notifications";
-import { notifyState, type NotifyState } from "../../lib/notifyAsk";
+import { notifyState, stoppedBy, type NotifyState } from "../../lib/notifyAsk";
 import { PHONE_SYSTEM } from "../../native/phoneSystem";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -15,15 +15,21 @@ const words = S.notifications;
 export function NotificationsRow(props: { onOpen: (source: string) => void }) {
   const { sources, store } = useShell();
   const [states, setStates] = useState<Record<string, NotifyState>>();
+  /** Only the phone's settings let them through, also before they were ever on. */
+  const [shut, setShut] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const { list, conns } = sources;
   const signedIn = useMemo(() => (list ?? []).filter((s) => conns[s.id]?.signedIn), [list, conns]);
   useEffect(() => {
     let live = true;
     const read = async () => {
-      const blocked = !!(await systemLimit())?.blocked;
-      const all = await Promise.all(signedIn.map(async (s) => [s.id, notifyState(await store.notifyKept(s.id), blocked)] as const));
-      if (live) setStates(Object.fromEntries(all));
+      const limit = await systemLimit();
+      const all = await Promise.all(
+        signedIn.map(async (s) => [s.id, notifyState(await store.notifyKept(s.id), stoppedBy(limit))] as const),
+      );
+      if (!live) return;
+      setStates(Object.fromEntries(all));
+      setShut(!!limit?.blocked && !limit.canAsk);
     };
     const now = () => void read().catch(() => undefined);
     now();
@@ -37,7 +43,7 @@ export function NotificationsRow(props: { onOpen: (source: string) => void }) {
   const said = () => {
     if (!states) return undefined;
     const at = Object.values(states);
-    if (at.includes("blocked")) return words.rowBlocked(PHONE_SYSTEM);
+    if (shut || at.includes("blocked")) return words.rowBlocked(PHONE_SYSTEM);
     const on = at.filter((state) => state === "on").length;
     if (!on) return words.rowOff;
     return signedIn.length === 1 ? words.rowOn : words.rowOnFor(on, signedIn.length);

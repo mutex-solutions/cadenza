@@ -25,6 +25,7 @@ export {
   ruleLabel,
   spokenAccess,
   sessionName,
+  onlyYouAudience,
 } from "./artifact/access.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
 export {

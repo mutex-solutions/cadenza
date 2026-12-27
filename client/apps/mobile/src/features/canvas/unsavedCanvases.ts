@@ -98,6 +98,9 @@ export const loadUnsavedCanvases = phone.loadUnsavedCanvases;
 /** Whether all of a source's text is here: false when the phone could not read what it has in store. */
 export const canvasesReadable = phone.canvasesReadable;
 
+/** Resolves once what the source holds now is in store; fails when the phone couldn't write it. */
+export const canvasesSaved = phone.canvasesSaved;
+
 /**
  * Calls f after the text the phone keeps changed, not in the middle of it: whoever looks while a text is put away would
  * have it there twice. Returns the unsubscribe.
