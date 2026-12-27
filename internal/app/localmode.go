@@ -167,24 +167,50 @@ func (c *Config) requestOrigin(r *http.Request) string {
 	return base
 }
 
+// servesOthers reports whether CADENZA_PUBLIC_URL is this computer's own
+// address, as when it is unset, but a request came in on another one: only a
+// link to the address it used can work there. A name without a dot may be a
+// proxy's own name for the server, which nobody else can open.
+func (c *Config) servesOthers(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	return thisComputerHost(hostOf(c.PublicURL)) && !thisComputerHost(host) && strings.ContainsAny(host, ".:")
+}
+
+// thisComputerHost reports whether a host only reaches the computer it is
+// opened on.
+func thisComputerHost(host string) bool {
+	host = strings.ToLower(host)
+	ip, err := netip.ParseAddr(host)
+	return host == "localhost" || strings.HasSuffix(host, ".localhost") || (err == nil && ip.Unmap().IsLoopback())
+}
+
 // requestBase points the file links a request gets at the address its
 // client used, while local() says the server is in Local mode: a phone or
 // browser that reached it by a LAN or Tailscale address can follow them,
 // and the web app loads them as 'self'. In Public mode links keep
-// CADENZA_PUBLIC_URL (and object storage signs its own). The address is
-// the Host header, already limited by checkHost, or a trusted proxy's
-// X-Forwarded-Host; the links go back only to the client that sent it.
+// CADENZA_PUBLIC_URL (and object storage signs its own), but file links
+// follow the request too when that is only this computer's own address
+// (servesOthers). The address is the Host header, already limited by
+// checkHost, or a trusted proxy's X-Forwarded-Host; file links go back only
+// to the client that sent it.
 func (c *Config) requestBase(next http.Handler, local func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		base := ""
-		if local() {
-			base = c.requestOrigin(r)
+		with := linkbase.With
+		if !local() {
+			if with = linkbase.WithFiles; !c.servesOthers(r.Host) {
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
+		base := c.requestOrigin(r)
 		if base == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		inner := r.WithContext(linkbase.With(r.Context(), base))
+		inner := r.WithContext(with(r.Context(), base))
 		next.ServeHTTP(w, inner)
 		r.Pattern = inner.Pattern // the route the API matched, for the request log and metrics
 	})

@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-type key struct{}
+type (
+	key      struct{}
+	filesKey struct{}
+)
 
 // With returns ctx carrying base, a scheme://host[:port] origin.
 func With(ctx context.Context, base string) context.Context {
@@ -20,6 +23,22 @@ func With(ctx context.Context, base string) context.Context {
 func From(ctx context.Context) string {
 	s, _ := ctx.Value(key{}).(string)
 	return s
+}
+
+// WithFiles sets the address for file links alone: they go back only to the
+// client that asked, while other links may be sent on to people by email. A
+// link this server follows itself is made with "": no request may say where.
+func WithFiles(ctx context.Context, base string) context.Context {
+	return context.WithValue(ctx, filesKey{}, base)
+}
+
+// Files is the address for file links: the one set for them, else the one
+// for every link.
+func Files(ctx context.Context) string {
+	if s, _ := ctx.Value(filesKey{}).(string); s != "" {
+		return s
+	}
+	return From(ctx)
 }
 
 // FromRequest is the origin the client used to reach the server, such as

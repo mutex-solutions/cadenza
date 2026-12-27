@@ -120,11 +120,11 @@ func (s *Store) url(ctx context.Context, l link) string {
 }
 
 // base is where links point: the address the client reached the server at
-// when the request set one (linkbase, Local mode), else BaseURL. The
+// when the request set one (linkbase), else BaseURL. The
 // signature does not cover it, so the same link works at any address the
 // server answers on.
 func (s *Store) base(ctx context.Context) string {
-	if b := linkbase.From(ctx); b != "" {
+	if b := linkbase.Files(ctx); b != "" {
 		return b
 	}
 	return s.baseURL
