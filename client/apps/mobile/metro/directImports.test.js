@@ -13,6 +13,11 @@ const FILES = import.meta.glob(["../src/**/*.{ts,tsx}", "../App.tsx", "../index.
   eager: true,
 });
 
+it("names the notification exports so the phone leaves out unused tasks, topics and categories", () => {
+  const whole = /import\s+\*\s+as\s+\w+\s+from\s+["']expo-notifications["']/;
+  expect(Object.keys(FILES).filter((file) => whole.test(FILES[file]))).toEqual([]);
+});
+
 describe("imports pointed at the files that hold the names", () => {
   it("give the very same things as the package's index, for every name in it", async () => {
     expect([...known.keys()].sort()).toEqual(Object.keys(index).sort());

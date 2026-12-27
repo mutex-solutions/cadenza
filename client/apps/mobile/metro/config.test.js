@@ -2,12 +2,79 @@
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
 const load = createRequire(import.meta.url);
 const app = path.resolve(import.meta.dirname, "..");
 const file = path.join(app, "metro.config.js");
 const config = existsSync(file) ? load(file) : load("expo/metro-config").getDefaultConfig(app);
+
+// Expo reads these options after loading metro.config.js, for both export and export:embed.
+const expo = path.dirname(load.resolve("expo/package.json"));
+const { getMetroDirectBundleOptions } = load(
+  load.resolve("@expo/cli/build/src/start/server/middleware/metroOptions.js", { paths: [expo] }),
+);
+
+it.each(["android", "ios"])("leaves unused exports out of %s releases only", (platform) => {
+  const bundle = (mode) => getMetroDirectBundleOptions({ platform, mode, engine: "hermes", mainModuleName: "index" });
+  const release = bundle("production");
+  expect(release.customTransformOptions.optimize).toBe(true);
+  expect(release.serializerOptions.usedExports).toBe(true);
+  expect(bundle("development").serializerOptions.usedExports).toBeFalsy();
+});
+
+// Run both of Expo's steps on a one-module app. An exported value that changes must still have a getter.
+async function releaseCode(source) {
+  const entry = path.join(app, "index.ts");
+  const transformOptions = {
+    type: "module",
+    dev: false,
+    platform: "android",
+    experimentalImportSupport: true,
+    customTransformOptions: { optimize: "true", engine: "hermes" },
+  };
+  const getSource = () => Buffer.from(source);
+  const { output } = await load(config.transformerPath).transform(config.transformer, app, entry, getSource(), transformOptions);
+  const mod = { path: entry, dependencies: new Map(), inverseDependencies: new Set(), getSource, output };
+  const graph = { dependencies: new Map([[entry, mod]]), entryPoints: new Set([entry]), transformOptions };
+  await config.serializer.customSerializer(entry, [], graph, {
+    dev: false,
+    projectRoot: app,
+    serverRoot: app,
+    createModuleId: () => 0,
+    shouldAddToIgnoreList: () => false,
+    processModuleFilter: () => true,
+    runBeforeMainModule: [],
+    serializerOptions: { usedExports: true },
+  });
+  const values = {};
+  runInNewContext(mod.output[0].data.code, { __d: (factory) => factory({}, null, null, null, {}, values) });
+  return values;
+}
+
+it("uses a plain export for a fixed value but keeps a getter for a changing one", async () => {
+  const fixed = await releaseCode("export const count = 1;");
+  expect(Object.getOwnPropertyDescriptor(fixed, "count")).toMatchObject({ value: 1 });
+  const changing = await releaseCode("export let count = 1; export function add() { count++; }");
+  changing.add();
+  expect(changing.count).toBe(2);
+});
+
+it("keeps circular imports and React Native's lazy components live", () => {
+  const { fixedModules } = load("./fixedExports.js");
+  const modules = new Map();
+  function add(file, name) {
+    const dep = { absolutePath: name, data: { name } };
+    modules.set(file, { path: file, dependencies: new Map([[name, dep]]), output: [] });
+  }
+  add("File", "Directory");
+  add("Directory", "Paths");
+  add("Paths", "File");
+  add("screen", "react-native");
+  add("disk", "File");
+  expect([...fixedModules(modules).keys()]).toEqual(["disk"]);
+});
 
 it("builds the app with the direct import worker", () => {
   expect(config.transformerPath).toBe(path.join(app, "metro/worker.js"));
