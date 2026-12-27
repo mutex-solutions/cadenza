@@ -126,12 +126,13 @@ export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): str
 }
 
 /**
- * What waits for you on this row, or null: reviews before questions, then requests. It names the agent even under a
+ * What waits for you on this row, or null: mentions before reviews, questions and requests. It names the agent even under a
  * session heading, so the row reads on its own.
  */
 export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "share" | "users" } | null {
   // Who can only view somebody else's artifact answers nothing in it.
   if (isOriginal(it) && it.role !== "edit") return null;
+  if (it.review_mentions) return { text: "Review mentions", icon: "users" };
   // A server before 0.3.5 doesn't say who asks.
   const who = agentLabel(it.asked_by ?? it.agent);
   // A review waits for your verdict. A finished thread ("ready", from `cadenza done`) wants your OK only while the

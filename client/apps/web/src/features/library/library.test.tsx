@@ -7,6 +7,7 @@ import { navigate, usePath } from "../../app/router.tsx";
 import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
+import { Sidebar } from "./Sidebar.tsx";
 import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
@@ -625,6 +626,20 @@ describe("library rows (U-31 to U-34)", () => {
     expect(screen.getByText("All my agents")).toBeTruthy();
     expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PDF");
     expect(screen.queryByText(/still working/)).toBeNull();
+  });
+
+  it.each([false, true])("points to mention decisions even on a finished artifact (sidebar: %s)", async (sidebar) => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Plan", status: "ready", needs_you: true, review_mentions: true })]),
+    });
+    renderWith(sidebar ? <Sidebar /> : <LibraryPage />, services);
+    const row = await screen.findByRole("link", { name: /^Plan/ });
+    if (sidebar) expect(screen.getByLabelText("1 need you").textContent).toBe("1");
+    expect(row.getAttribute("aria-label")).toContain("Review mentions");
+    expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
+    expect(screen.getByText("Review mentions")).toBeTruthy();
+    expect(screen.queryByText(/wants your OK/)).toBeNull();
   });
 
   it("shows an agent's image small, says who can read its work, and that a review wants your OK", async () => {

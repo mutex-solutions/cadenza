@@ -12,6 +12,51 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
+func testLibraryMentions(t *testing.T, s Store) {
+	withAccounts(t, s)
+	machine, session := seed(t, s)
+	th := library.NewThread(library.Actor{Owner: owner, MachineID: machine, SessionID: session}, "Plan", t0)
+	must(t, s.Library().CreateThread(ctx, th))
+	r := s.Sharing()
+	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
+	word := library.Mention{Owner: owner, ArtifactID: th.ID, By: librarydomain.ByAgent(session, owner), Handle: "eve", At: t0}
+	m := sharing.Mention{Mention: word, Person: guest, State: "asked"}
+	check := func(want int) {
+		t.Helper()
+		f := library.Filter{NeedsYou: true}
+		rows, err := s.Library().LibraryPage(ctx, owner, library.PageQuery{Filter: f, Limit: 5})
+		must(t, err)
+		counts, err := s.Library().LibraryCounts(ctx, owner, f)
+		must(t, err)
+		c := library.FoldCounts(counts)
+		sessions, err := s.Library().LibrarySessionCounts(ctx, owner, []string{session}, f)
+		must(t, err)
+		if len(rows) != want || want == 1 && !rows[0].NeedsYou || c.Matching != want || c.NeedsYou != want ||
+			len(sessions) != 1 || sessions[0].NeedsYou != want {
+			t.Fatalf("want %d needing review: rows=%d matching=%d needs=%d sessions=%+v", want, len(rows), c.Matching, c.NeedsYou, sessions)
+		}
+	}
+	must(t, r.StoreMention(ctx, m))
+	check(1)
+	must(t, r.SaveProfile(ctx, handled(guest, "eve2")))
+	check(0)
+	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
+	check(1)
+	must(t, r.AddBlock(ctx, guest, owner, t0))
+	check(0)
+	must(t, r.RemoveBlock(ctx, guest, owner))
+	must(t, r.SaveProfile(ctx, handled("o_third", "chi")))
+	other := m
+	other.Person, other.Handle = "o_third", "chi"
+	must(t, r.StoreMention(ctx, other))
+	check(1) // two people, still one artifact
+	m.State = "refused"
+	must(t, r.StoreMention(ctx, m))
+	check(1)
+	must(t, r.SaveSharePerson(ctx, opened(owner, th.ID, other.Person)))
+	check(0)
+}
+
 func testMentions(t *testing.T, s Store) {
 	withAccounts(t, s)
 	w := newAgentWork(t, s, "Plan", false)
