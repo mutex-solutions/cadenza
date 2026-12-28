@@ -1,7 +1,7 @@
 import { SpokenCode } from "../../app/SpokenCode.tsx";
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import type { ConnectionStart } from "@cadenza/app-transport/api";
-import { connectionLine } from "@cadenza/app-state";
+import { connectionLine, webAddress } from "@cadenza/app-state";
 import { Button, ErrorText } from "@cadenza/ui-web";
 
 export function ConnectionSteps({
@@ -23,6 +23,7 @@ export function ConnectionSteps({
   onCheck?: () => void;
   onReset: () => void;
 }) {
+  const page = webAddress(conn.confirm_url);
   const there = hosted ? "Cadenza Hosted" : "the source";
   return (
     <>
@@ -38,9 +39,11 @@ export function ConnectionSteps({
             connected, {connectionLine(here)}
           </p>
           <div className="btn-row">
-            <a className="btn pri" href={conn.confirm_url} target="_blank" rel="noopener noreferrer">
-              Open {there}
-            </a>
+            {page && (
+              <a className="btn pri" href={page} target="_blank" rel="noopener noreferrer">
+                Open {there}
+              </a>
+            )}
             <Button onClick={onReset}>Cancel</Button>
           </div>
           <p className="set-hint">Waiting for you to confirm… The code works for 10 minutes.</p>

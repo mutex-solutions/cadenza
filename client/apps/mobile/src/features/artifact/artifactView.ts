@@ -49,7 +49,8 @@ export function metaLine(t: ThreadSummary, posts: readonly TabPost[], shownId: s
 
 /** Replies that point at a part, as numbered markers on their posts. */
 export function markersOf(replies: ReplyView[]): Record<string, HostMarker[]> {
-  const out: Record<string, HostMarker[]> = {};
+  // The ids are the source's: none may meet a name every object has.
+  const out = Object.create(null) as Record<string, HostMarker[]>;
   let n = 0;
   for (const r of pinnedReplies(replies)) {
     if (!r.post) continue;

@@ -5,6 +5,7 @@ import { applyTextSize, textSizePref } from "../../app/prefs.ts";
 import { everythingSeenPref, notesStartPref } from "../../app/notePrefs.ts";
 import { setSyncChoice, startSettingsSync } from "../../app/settingsSync.ts";
 import { HOSTED_URL, SYNC_OFF, sourceId } from "@cadenza/app-state";
+import { currentLook, setLook } from "../../theme/look.ts";
 import { SettingsSyncSection } from "./SettingsSyncSection.tsx";
 
 afterEach(() => {
@@ -96,6 +97,20 @@ describe("SettingsSyncSection", () => {
     expect((f.of("POST", "/api/v1/notifications/settings")[0]?.body as { question: boolean }).question).toBe(
       !DEFAULT_NOTIFICATION_SETTINGS.question,
     );
+  });
+
+  it("applies only the parts of a synced look this app knows", async () => {
+    const t = Date.now() + 60_000;
+    const { services } = server(
+      {},
+      { appearance: { style: { v: "aurora", t }, scheme: { v: 7, t }, font: { v: "plex", t }, appearance: { v: "dim", t } } },
+    );
+    renderWith(<SettingsSyncSection say={() => {}} />, services);
+    turnOn();
+    await waitFor(() => expect(currentLook().font).toBe("plex"));
+    expect(currentLook()).toEqual({ style: "terminal", scheme: "cadenza", font: "plex", appearance: "auto" });
+    expect(document.documentElement.getAttribute("data-style")).not.toBe("aurora");
+    setLook({ font: "geist" });
   });
 
   it("the first time, asks whose settings to use when the server holds different ones; other devices' win by default", async () => {

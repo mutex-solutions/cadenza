@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image, Linking, StyleSheet, View, type ImageLoadEvent } from "react-native";
-import { markdownBlocks, type DraftText, type MdBlock, type Span } from "@cadenza/app-state";
+import { markdownBlocks, webAddress, type DraftText, type MdBlock, type Span } from "@cadenza/app-state";
 import { useApp } from "../../context";
 import { MONO, SANS, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
@@ -29,7 +29,8 @@ function PreviewFile({ block: { file, alt } }: { block: Extract<MdBlock, { kind:
     let active = true;
     void files.get(file.sha256).then(
       (url) => {
-        if (active) setUri(url);
+        // The source names the address: one that isn't on the web leaves the file's name.
+        if (active) setUri(webAddress(url));
       },
       () => {},
     );

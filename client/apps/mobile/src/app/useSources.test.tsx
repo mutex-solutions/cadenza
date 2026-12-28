@@ -1,7 +1,8 @@
 // Removing a source ends its sign-in and forgets it on this phone.
 import { afterEach, expect, it, jest } from "@jest/globals";
 import { act, renderHook, waitFor } from "@testing-library/react-native";
-import type { OwedSignOut, SourceStore } from "../lib/sourceStore";
+import { createSourceStore, type OwedSignOut, type SourceStore } from "../lib/sourceStore";
+import { accountKey, tokenKey, unsavedCanvasKey, unsentKey } from "../lib/storeKeys";
 import { HOSTED_URL } from "@cadenza/app-state";
 import { fakeDisk } from "../test/disk";
 import { useSources } from "./useSources";
@@ -220,4 +221,31 @@ it.each(["online", "offline"])("signs out of a source and keeps it in the list: 
   expect(result.current.list).toHaveLength(1);
   expect(result.current.conns[HOME.id]?.signedIn).toBe(false);
   expect(owed.map((o) => [o.url, o.token])).toEqual(state === "offline" ? [[HOME.url, { kind: "password", token: "home-token" }]] : []);
+});
+
+it("a source another device added starts without a sign-in or words an earlier install left for it", async () => {
+  jest.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("no network"));
+  const left = [tokenKey(HOME.id), unsentKey(HOME.id), unsavedCanvasKey(HOME.id)];
+  const token = JSON.stringify({ kind: "password", token: "old" });
+  const data = new Map([...left.map((k) => [k, token] as const), [accountKey(HOME.id), "o_1"] as const]);
+  const secure = {
+    getItemAsync: async (k: string) => data.get(k) ?? null,
+    setItemAsync: async (k: string, v: string) => void data.set(k, v),
+    deleteItemAsync: async (k: string) => void data.delete(k),
+  };
+  const store = createSourceStore(secure);
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  await waitFor(() => expect(result.current.list).toEqual([]));
+  await act(() => result.current.addSignedOut(HOME.url, HOME.name));
+  expect(result.current.list).toHaveLength(1);
+  // What the next start of the app reads.
+  expect(await createSourceStore(secure).load()).toMatchObject({ sources: [{ id: HOME.id }], tokens: {} });
+  expect(left.filter((k) => data.has(k))).toEqual([]);
+
+  // One in the list keeps what it has.
+  await store.setToken(HOME.id, { kind: "password", token: "new" });
+  await act(() => result.current.addSignedOut(HOME.url, HOME.name));
+  expect(data.has(tokenKey(HOME.id))).toBe(true);
 });

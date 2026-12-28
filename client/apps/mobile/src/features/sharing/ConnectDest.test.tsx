@@ -60,6 +60,17 @@ describe("ConnectDest", () => {
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
   });
 
+  it("offers no page to open when the source names one that isn't a web address", async () => {
+    const client = fakeClient({
+      "connection-start": () => ({ ...PENDING, confirm_url: "cadenza://add-source?url=https://x.test" }),
+      "connection-status": () => PENDING,
+    });
+    await renderInApp(<ConnectDest row={HOSTED} onConnected={jest.fn()} pollMs={60_000} />, { client });
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    expect(screen.queryByTestId("connect-open")).toBeNull();
+  });
+
   it("asks for the address of another source, and Cancel puts the row back", async () => {
     const s = setup(OTHER);
     await renderInApp(s.ui, s);

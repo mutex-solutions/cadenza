@@ -15,6 +15,9 @@ import { placesOf } from "../../lib/newPlace";
 import { SourcePicker } from "../sources/SourcePicker";
 import { LiveText } from "../../ui/spoken";
 
+/** The title a file brings, on one line and without marks that turn text around: older sources pass it on as it is. */
+const titleLine = (title: string) => title.slice(0, 400).replace(/[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ");
+
 /**
  * Add → Open a .cadenza file, read-only, in the source around it or another one picked here. From someone new it first
  * says who sent what, and it says when you already have it.
@@ -88,7 +91,7 @@ export function OpenFileSheet(props: { visible: boolean; onClose: () => void; on
         <>
           <Text style={[styles.hint, { color: colors.text }]}>
             <Text style={{ fontWeight: "700" }}>{preview.sender.name}</Text> ({preview.sender.fingerprint}) is new to you. They sent “
-            {preview.title}” (v
+            {titleLine(preview.title)}” (v
             {preview.version}, {preview.files} {preview.files === 1 ? "file" : "files"}).
           </Text>
           <View style={styles.two}>

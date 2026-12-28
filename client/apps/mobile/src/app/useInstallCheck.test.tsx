@@ -40,6 +40,26 @@ describe("useInstallCheck", () => {
     expect(data.has(STORE_KEYS.sources)).toBe(true);
   });
 
+  it("tries again before the app opens when the phone refuses a delete once", async () => {
+    const { store, data } = memStore(OLD);
+    let refused = false;
+    const once: SecureStoreLike = {
+      ...store,
+      deleteItemAsync: async (k) => {
+        if (!refused) {
+          refused = true;
+          throw new Error("locked");
+        }
+        return store.deleteItemAsync(k);
+      },
+    };
+    const set = jest.fn(async () => undefined);
+    await render(<Probe store={once} marker={{ has: async () => false, set }} />);
+    expect(await screen.findByText("app")).toBeTruthy();
+    expect(data.has(STORE_KEYS.sources)).toBe(false);
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+
   it("still opens the app when the wipe fails", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const store = { ...memStore(OLD).store, deleteItemAsync: async () => Promise.reject(new Error("locked")) };

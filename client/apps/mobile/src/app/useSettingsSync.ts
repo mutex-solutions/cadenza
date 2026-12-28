@@ -30,7 +30,7 @@ import {
   type SyncedSource,
   type Values,
 } from "@cadenza/app-state";
-import type { LookPrefs } from "../lib/palette";
+import { knownPrefs, type LookPrefs } from "../lib/palette";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { notePrefs } from "../native/notePrefs";
 import { secureStore } from "../native/secureStore";
@@ -288,9 +288,10 @@ async function syncRound(c: SourceConn, categories: SyncCategory[], d: Deps, k: 
   if (categories.includes("appearance")) {
     const r = await syncCategory(c.client, "appearance", appearanceValues(d.appearance, d.look), k.appearance ?? {}, "phone");
     bySync.appearance = { ...r.apply };
-    const { appearance, ...look } = r.apply;
+    const { appearance } = r.apply;
+    const look = knownPrefs(r.apply);
     if (appearance === "auto" || appearance === "light" || appearance === "dark") d.setAppearance(appearance);
-    if (Object.keys(look).length) d.setLook(look as Partial<LookPrefs>);
+    if (Object.keys(look).length) d.setLook(look);
     out.appearance = r.stamps;
   }
   if (categories.includes("notifications")) {

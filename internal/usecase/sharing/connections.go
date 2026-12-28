@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -269,6 +270,10 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 		return StartConnectionOutput{}, kernel.Invalid("that's this server").
 			WithFix("type the address of another source, such as Cadenza Hosted")
 	}
+	if !webPage(req.ConfirmURL) {
+		return StartConnectionOutput{}, kernel.Invalid("%s did not say where to confirm the connection", hostName(webURL)).
+			WithFix("check the address, or ask the admin of that server to look at its web address")
+	}
 	st := &connStart{id: kernel.NewID("cs"), owner: string(owner), webURL: webURL, apiURL: api, requestID: req.ID,
 		secret: req.Secret, code: req.Code, confirmURL: req.ConfirmURL, name: hostName(webURL), expires: req.Expires,
 		status: ConnPending}
@@ -277,6 +282,15 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	c.starts[st.id] = st
 	c.mu.Unlock()
 	return st.view(), nil
+}
+
+// maxConfirmURL bounds the address of the page to confirm on.
+const maxConfirmURL = 2000
+
+// webPage says whether raw, another server's word, is a page a browser opens.
+func webPage(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && len(raw) <= maxConfirmURL && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 // ConnectionStatus is A checking on a connection it started; once confirmed it

@@ -124,6 +124,27 @@ describe("discover", () => {
     handle.stop();
   });
 
+  it("redraws only a few times a second however often servers change, and ends on what was heard last", () => {
+    const fake = fakeNative();
+    const updates: DiscoveredServer[][] = [];
+    const handle = discover({ native: fake.native, onServers: (list) => updates.push(list), now: () => 0 });
+
+    for (let i = 0; i < 500; i++) fake.emit(wire({ name: `Name ${i}` }));
+    expect(updates.length).toBeLessThanOrEqual(10);
+    vi.advanceTimersByTime(PRUNE_INTERVAL_MS);
+    expect(updates.length).toBeLessThanOrEqual(11);
+    expect(updates.at(-1)?.map((s) => s.name)).toEqual(["Name 499"]);
+
+    // A quiet second later nothing waits, and the next change shows at once.
+    const count = updates.length;
+    vi.advanceTimersByTime(PRUNE_INTERVAL_MS);
+    expect(updates).toHaveLength(count);
+    fake.emit(wire({ name: "Home" }));
+    expect(updates.at(-1)?.map((s) => s.name)).toEqual(["Home"]);
+
+    handle.stop();
+  });
+
   it("forwards native errors to onError without dropping the scan", () => {
     const fake = fakeNative();
     const onError = vi.fn();

@@ -5,6 +5,11 @@ import { sent } from "./fixtures.ts";
 import { HostCopies } from "./HostCopies.tsx";
 
 describe("HostCopies", () => {
+  it("shows an address that isn't a web address as text only", () => {
+    renderWith(<HostCopies copies={[sent({ link: "tel:123" })]} name="Mutex" onChanged={vi.fn()} />, makeServices({}).services);
+    expect(screen.getByText("tel:123").getAttribute("href")).toBeNull();
+  });
+
   it("lists the copies on a source and removes one after asking", async () => {
     const { services, f } = makeServices({ "DELETE /api/v1/copies/sc1": () => ({ body: {} }) });
     const changed = vi.fn();

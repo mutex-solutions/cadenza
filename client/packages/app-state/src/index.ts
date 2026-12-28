@@ -258,6 +258,7 @@ export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
 export { isLanHost } from "./sources/hosts.ts";
 export { fileLink } from "./artifact/memberFile.ts";
+export { webAddress } from "./links/webAddress.ts";
 export { doorUrl, looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
 export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
