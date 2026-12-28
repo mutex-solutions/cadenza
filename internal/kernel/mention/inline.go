@@ -16,7 +16,8 @@ type inline struct {
 	i     int
 	// work is what may still be spent on looking ahead for the end of links
 	// and tags, so that no text takes long. A block that needs more has no names.
-	work int
+	work       int
+	addressEnd int // already checked for backticks up to here
 
 	found    []Mention
 	brackets []bracket
@@ -92,9 +93,14 @@ func (s *inline) step() {
 // bareAddress gives a block up when an address without brackets has a
 // backtick: it can be part of the address or begin code.
 func (s *inline) bareAddress() {
+	if s.i < s.addressEnd {
+		return
+	}
 	rest := s.text[s.i:]
 	if strings.HasPrefix(rest, "://") || strings.HasPrefix(rest, "www.") {
-		if strings.Contains(rest[:wordEnd(rest, 0)], "`") {
+		s.addressEnd = wordEnd(s.text, s.i)
+		s.work -= s.addressEnd - s.i
+		if strings.Contains(s.text[s.i:s.addressEnd], "`") {
 			s.work = -1
 		}
 	}
@@ -106,12 +112,37 @@ func (s *inline) name() {
 		return
 	}
 	m, ok := nameAt(s.text, s.i, s.italic, s.table)
-	if !ok {
+	if !ok || s.nameContinues(m.End) {
 		s.i++
 		return
 	}
 	s.found = append(s.found, m)
 	s.i = m.End
+}
+
+// A mark or tag can disappear between two parts of the same visible word.
+// Don't name just its first part, or join parts to invent a new handle.
+// A picture counts as a part: it can be drawn as its words.
+func (s *inline) nameContinues(end int) bool {
+	rest := strings.TrimLeft(s.text[end:], "_.")
+	if rest == "" || !strings.ContainsAny(rest[:1], "*~<") {
+		return strings.HasPrefix(rest, "![")
+	}
+	for {
+		rest = strings.TrimLeft(rest, "*~_.")
+		if !strings.HasPrefix(rest, "<") {
+			return rest != "" && (isNameByte(rest[0]) || strings.HasPrefix(rest, "![") || !endsWord(rest))
+		}
+		n, ok := angleEnd(rest)
+		s.work -= n
+		if !ok || s.work < 0 {
+			return false
+		}
+		if isAddress(rest[1 : n-1]) {
+			return true
+		}
+		rest = rest[n:]
+	}
 }
 
 // code steps over a code span, or over backticks that begin none.
