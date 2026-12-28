@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -13,27 +14,55 @@ import (
 // RunMentions resolves words after the save commits. Only this worker
 // looks up names outside the owner’s known people.
 func (s *Service) RunMentions(ctx context.Context) {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
 	for {
-		if err := s.ProcessMentions(ctx); err != nil && ctx.Err() == nil {
+		began := time.Now()
+		jobs, err := s.nextMentions(ctx)
+		rest := mentionRest(time.Since(began))
+		if err == nil {
+			err = s.processMentions(ctx, jobs)
+		}
+		if err != nil && ctx.Err() == nil {
 			s.log.Error("matching mentions", "error", err)
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
+		case <-time.After(rest):
 		}
 	}
 }
 
-// ProcessMentions takes a bounded batch, oldest first. A failed transaction
-// leaves its word for the next pass. A name nobody owns is never tried again.
+// mentionRest is the time to the next pass. Choosing the next words reads all
+// that wait, so a long queue is read less often.
+func mentionRest(choosing time.Duration) time.Duration {
+	return min(max(10*choosing, time.Second), time.Minute)
+}
+
+// ProcessMentions takes a bounded batch, each owner in turn. A failed
+// transaction leaves its word for the next pass. A name nobody owns is never
+// tried again. A person's words that go over what they may look up by hand
+// wait for their next hour, and hold up nobody else's.
 func (s *Service) ProcessMentions(ctx context.Context) error {
-	jobs, err := s.d.Store.PendingMentions(ctx)
+	jobs, err := s.nextMentions(ctx)
 	if err != nil {
 		return err
 	}
+	return s.processMentions(ctx, jobs)
+}
+
+func (s *Service) nextMentions(ctx context.Context) ([]PendingMention, error) {
+	turn := MentionTurn{Waiting: s.nobody.spent()}
+	if last := s.mentionAfter.Load(); last != nil {
+		turn.After = *last
+	}
+	jobs, err := s.d.Store.PendingMentions(ctx, turn)
+	if len(jobs) > 0 {
+		s.mentionAfter.Store(&jobs[len(jobs)-1].Owner)
+	}
+	return jobs, err
+}
+
+func (s *Service) processMentions(ctx context.Context, jobs []PendingMention) error {
 	var failed []error
 	for _, j := range jobs {
 		if err := s.processMention(ctx, j); err != nil {
@@ -44,26 +73,52 @@ func (s *Service) ProcessMentions(ctx context.Context) error {
 }
 
 func (s *Service) processMention(ctx context.Context, j PendingMention) error {
-	if !s.publicMode() || s.suspended(j.Owner) || !j.At.After(s.d.Clock.Now().Add(-mentionLife)) {
+	if s.mentionOver(j) {
 		return s.d.Store.ForgetMention(ctx, j.Seq)
 	}
+	// What a person writes counts as if they had typed the name to share.
+	byPerson, writer := j.By.Kind == librarydomain.ActorPerson, kernel.OwnerID(j.By.ID)
+	if wait := byPerson && s.nobody.take(writer) != nil; wait {
+		return nil
+	}
 	p, err := s.d.Store.ProfileByHandle(ctx, j.Handle)
-	if kernel.Is(err, kernel.KindNotFound) {
-		_, err = s.d.Store.ClaimMention(ctx, j.Seq)
+	nobody := kernel.Is(err, kernel.KindNotFound)
+	if byPerson && !nobody {
+		s.nobody.giveBack(writer)
+	}
+	if err != nil && !nobody {
 		return err
 	}
+	// The same word by somebody who has to wait comes first, or this one could
+	// not be settled. Whom it names is known now.
+	jobs, err := s.d.Store.EarlierMentions(ctx, j.Seq)
 	if err != nil {
 		return err
 	}
-	if p.Owner == j.Owner || s.suspended(p.Owner) {
-		_, err = s.d.Store.ClaimMention(ctx, j.Seq)
+	for _, j := range append(jobs, j) {
+		if err := s.settleMention(ctx, j, p, nobody); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) mentionOver(j PendingMention) bool {
+	return !s.publicMode() || s.suspended(j.Owner) || !j.At.After(s.d.Clock.Now().Add(-mentionLife))
+}
+
+func (s *Service) settleMention(ctx context.Context, j PendingMention, p sharingdomain.Profile, nobody bool) error {
+	if s.mentionOver(j) {
+		return s.d.Store.ForgetMention(ctx, j.Seq)
+	}
+	if nobody || p.Owner == j.Owner || s.suspended(p.Owner) {
+		_, err := s.d.Store.ClaimMention(ctx, j.Seq)
 		return err
 	}
 	work := mentionWork{m: Mention{Mention: j.Mention, Person: p.Owner}, job: j}
-	err = s.matchMention(ctx, &work)
+	err := s.matchMention(ctx, &work)
 	if kernel.Is(err, kernel.KindNotFound) {
 		_, err = s.d.Store.ClaimMention(ctx, j.Seq)
-		return err
 	}
 	return err
 }

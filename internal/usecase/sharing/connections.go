@@ -96,6 +96,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}
+	name = textform.Compose(sharingdomain.ConnectionName(name, from))
 	secret := kernel.NewSecret("")
 	now := s.d.Clock.Now()
 	r := &connRequest{id: kernel.NewID("cr"), code: accessdomain.NewCode(accessdomain.LongCode), secretHash: kernel.HashSecret(secret),

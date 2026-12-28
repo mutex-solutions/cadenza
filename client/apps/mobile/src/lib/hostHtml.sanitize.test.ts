@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { linkCases } from "@cadenza/app-state/test/links";
-import { mentionCases } from "@cadenza/app-state/test/mentions";
+import { drawnMentions, mentionCases } from "@cadenza/app-state/test/mentions";
 import { buildHostHtml } from "./hostHtml";
 
 /** Runs the host page's bridge in this DOM and returns window.__cz with what the page sent. */
@@ -145,4 +145,14 @@ it("reads the artifact language without changing other posts", () => {
   ]);
   expect(document.querySelector("#post-p1 p")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
   expect(document.querySelector("#post-p2")?.hasAttribute("lang")).toBe(false);
+});
+
+it.each(drawnMentions)("lights a name only where the word ends: $html", ({ html, lit }) => {
+  const { cz } = boot();
+  const summary = document.createElement("div");
+  summary.className = "cz-host-summary";
+  summary.innerHTML = `<p>${html}</p><p>i</p>`;
+  document.querySelector("#posts")!.append(summary);
+  cz.mentions?.({ ma: "in", mai: "in", lan: "in" });
+  expect([...summary.querySelectorAll("button")].map((b) => b.textContent)).toEqual(lit);
 });

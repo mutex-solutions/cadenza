@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -37,10 +38,29 @@ func mentionAuthor(kind, id, owner string) library.TraceActor {
 	return by
 }
 
-func (r *repo) PendingMentions(ctx context.Context) ([]sharing.PendingMention, error) {
-	rows, err := r.q.PendingMentions(ctx)
+func (r *repo) PendingMentions(ctx context.Context, turn sharing.MentionTurn) ([]sharing.PendingMention, error) {
+	query, args := sqlstore.PendingMentionsSQL(r.dialect, turn)
+	rows, err := r.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "load mentions")
+	}
+	defer rows.Close()
+	out := []sharing.PendingMention{}
+	for rows.Next() {
+		var m db.MentionAsk
+		if err := rows.Scan(&m.Seq, &m.OwnerID, &m.ArtifactID, &m.FirstPlace, &m.ByKind, &m.ByID, &m.HandleText, &m.Excerpt, &m.NameSeq,
+			&m.LevelAtSave, &m.CreatedAt); err != nil {
+			return nil, wrap(err, "load a mention")
+		}
+		out = append(out, pendingMention(m))
+	}
+	return out, wrap(rows.Err(), "load mentions")
+}
+
+func (r *repo) EarlierMentions(ctx context.Context, seq int64) ([]sharing.PendingMention, error) {
+	rows, err := r.q.EarlierMentions(ctx, seq)
+	if err != nil {
+		return nil, wrap(err, "load earlier mentions")
 	}
 	out := make([]sharing.PendingMention, 0, len(rows))
 	for _, m := range rows {

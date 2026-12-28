@@ -121,7 +121,7 @@ func TestMentionSaveNeverWaitsForNameResolution(t *testing.T) {
 	if !reflect.DeepEqual(answers[0], answers[1]) {
 		t.Fatalf("different answers: %+v", answers)
 	}
-	jobs, err := f.Store.Sharing().PendingMentions(ctx)
+	jobs, err := f.Store.Sharing().PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(jobs) != 2 || jobs[0].Handle != "bao" || jobs[1].Handle != "mia" || jobs[0].NameSeq != jobs[1].NameSeq || !jobs[0].At.Equal(jobs[1].At) {
 		t.Fatalf("different work: %+v", jobs)

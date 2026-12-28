@@ -37,7 +37,7 @@ func (r *repo) openHost(h db.ShareHost) (*sharingdomain.Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: h.Name, URL: h.Url, Key: h.HostKey,
+	return &sharingdomain.Host{ID: h.ID, Owner: kernel.OwnerID(h.OwnerID), Name: sharingdomain.ShownHostName(h.Name, h.Url), URL: h.Url, Key: h.HostKey,
 		AgentsMayPublish: h.AgentsMayPublish != 0, Publishes: h.Publishes != 0, PublishNotice: h.PublishNotice != 0, CreatedAt: tm(h.CreatedAt)}, nil
 }
 
@@ -72,7 +72,7 @@ func (r *repo) ListShareHosts(ctx context.Context, owner kernel.OwnerID) ([]shar
 }
 
 func toHostKey(k db.HostKey) sharingdomain.HostKey {
-	out := sharingdomain.HostKey{ID: k.ID, Owner: kernel.OwnerID(k.OwnerID), Label: k.Label, KeyHash: k.KeyHash, CreatedAt: tm(k.CreatedAt)}
+	out := sharingdomain.HostKey{ID: k.ID, Owner: kernel.OwnerID(k.OwnerID), Label: sharingdomain.ShownHostKeyLabel(k.Label), KeyHash: k.KeyHash, CreatedAt: tm(k.CreatedAt)}
 	if k.LastUsedAt > 0 {
 		out.LastUsedAt = tm(k.LastUsedAt)
 	}

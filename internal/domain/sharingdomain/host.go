@@ -75,16 +75,27 @@ func (h *Host) Apply(c HostChange) error {
 }
 
 // Named reports whether an agent's name for a host means this one: its
-// name (any case), address or id.
+// name (any case), address or id. A name written with signs nobody sees, as
+// it may once have been kept, still finds its host.
 func (h *Host) Named(name string) bool {
-	return strings.EqualFold(h.Name, name) || h.URL == name || h.ID == name
+	return strings.EqualFold(h.Name, name) || h.URL == name || h.ID == name ||
+		strings.EqualFold(h.Name, seenName(name))
 }
 
-func (h *Host) rename(name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = defaultHostName(h.URL)
+// ShownHostName is a host's name on one line and without signs nobody sees,
+// or a name made from its address when nothing is left.
+func ShownHostName(name, url string) string {
+	if name = seenName(name); name != "" || url == "" {
+		return name
 	}
+	return seenName(defaultHostName(url))
+}
+
+// seenName is a name another server may have chosen, as people see it.
+func seenName(name string) string { return kernel.CleanName(kernel.SeenSigns(name)) }
+
+func (h *Host) rename(name string) error {
+	name = ShownHostName(name, h.URL)
 	if err := kernel.CheckChars("host name", name, 40); err != nil {
 		return err
 	}

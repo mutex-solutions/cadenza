@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
@@ -44,6 +45,8 @@ type Service struct {
 	// notFree and nobody count handles tried that aren't free, and sends to
 	// handles nobody has: many are a search for who is here.
 	notFree, nobody *hourly
+	// mentionAfter is the owner whose mention was looked up last.
+	mentionAfter atomic.Pointer[kernel.OwnerID]
 	// toldAgain counts tellings of an address used for the same page before.
 	toldAgain *hourly
 	// mails are the emails going out behind an answer.

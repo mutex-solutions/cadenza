@@ -112,8 +112,11 @@ func angleEnd(s string) (n int, ok bool) {
 			continue
 		}
 		from := len(k.start)
-		if k.start == "<!--" {
+		switch k.start {
+		case "<!--":
 			from = 2 // <!--> is whole
+		case "<?":
+			from = 1 // and so is <?>
 		}
 		if i := strings.Index(s[from:], k.end); i >= 0 {
 			return from + i + len(k.end), true

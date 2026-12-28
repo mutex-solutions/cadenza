@@ -1044,6 +1044,13 @@ DELETE FROM sent_copies WHERE owner_id = $1 AND id = $2 AND host_id <> '' AND re
 SELECT owner_id, artifact_id FROM deleted_artifacts WHERE deleted_at <= $1
 ORDER BY deleted_at, artifact_id LIMIT CAST($2 AS BIGINT)
 `
+	case "EarlierMentions":
+		return `-- name: EarlierMentions :many
+SELECT earlier.seq, earlier.owner_id, earlier.artifact_id, earlier.first_place, earlier.by_kind, earlier.by_id, earlier.handle_text, earlier.excerpt, earlier.name_seq, earlier.level_at_save, earlier.created_at, earlier.pending, earlier.already_in FROM mention_asks m JOIN mention_asks earlier
+  ON earlier.owner_id = m.owner_id AND earlier.artifact_id = m.artifact_id
+  AND earlier.handle_text = m.handle_text AND earlier.pending AND earlier.seq < m.seq
+WHERE m.seq = $1 ORDER BY earlier.seq
+`
 	case "EmailCodeLockedUntil":
 		return `-- name: EmailCodeLockedUntil :one
 SELECT locked_until FROM email_code_guards WHERE email = $1 AND purpose = $2
@@ -2288,10 +2295,6 @@ ORDER BY p.created_at
 		return `-- name: PauseSync :exec
 UPDATE sent_copies SET sync = 'manual', sync_paused = 1
 WHERE owner_id = $1 AND artifact_id = $2 AND removed_at IS NULL
-`
-	case "PendingMentions":
-		return `-- name: PendingMentions :many
-SELECT seq, owner_id, artifact_id, first_place, by_kind, by_id, handle_text, excerpt, name_seq, level_at_save, created_at, pending, already_in FROM mention_asks WHERE pending ORDER BY seq LIMIT 64
 `
 	case "PendingQuestionRetries":
 		return `-- name: PendingQuestionRetries :many

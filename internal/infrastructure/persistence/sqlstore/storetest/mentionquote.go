@@ -37,7 +37,7 @@ func testMentionQuote(t *testing.T, s Store) {
 	own := word
 	own.By, own.Handle, own.Excerpt = library.ByPerson(owner), "chi", "# Plan\n\nAsk **@chi**. "
 	must(t, s.Library().QueueMention(ctx, own))
-	jobs, err := r.PendingMentions(ctx)
+	jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(jobs) != 1 {
 		t.Fatalf("jobs: %+v", jobs)
