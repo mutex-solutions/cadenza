@@ -392,7 +392,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		out.SendID = kernel.HashSecret(string(r.Author) + ":" + r.SendID)
 	}
 	var err error
-	if out.From, err = s.sayers().of(ctx, r.Author, r.AuthorAgent); err != nil {
+	if out.From, err = s.sayersTo(owner).of(ctx, r.Author, r.AuthorAgent); err != nil {
 		return out, err
 	}
 	out.Text, out.Note = said(out.From, r)

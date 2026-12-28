@@ -31,8 +31,15 @@ func (r *repo) PartPlace(ctx context.Context, p library.Part) (kernel.OwnerID, s
 	return kernel.OwnerID(owner), id, notFound(err, p.Kind)
 }
 
-func (r *repo) PersonName(ctx context.Context, person kernel.OwnerID) (library.PersonName, error) {
+func (r *repo) PersonName(ctx context.Context, reader, person kernel.OwnerID) (library.PersonName, error) {
 	p, err := r.GetProfile(ctx, person)
+	if err != nil {
+		return library.PersonName{}, err
+	}
+	away, err := r.MovedAway(ctx, reader)
+	if old, moved := away[person]; moved {
+		p.Handle = old
+	}
 	return library.PersonName{Handle: p.Handle, Label: p.Label()}, err
 }
 

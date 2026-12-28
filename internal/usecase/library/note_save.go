@@ -276,7 +276,7 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 	case w.by.Agent():
 		name = "someone else"
 	case latest.AuthorAgent != "":
-		p, err := r.PersonName(ctx, who)
+		p, err := r.PersonName(ctx, w.by.caller, who)
 		if err != nil {
 			return err
 		}
@@ -286,7 +286,7 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 	case who == w.by.caller:
 		name = "you"
 	default:
-		p, err := r.PersonName(ctx, who)
+		p, err := r.PersonName(ctx, w.by.caller, who)
 		if err != nil {
 			return err
 		}
@@ -340,7 +340,7 @@ func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 	if w.by.Agent() {
 		return refuse(kernel.Conflict("the owner is writing in this note now"))
 	}
-	name, err := r.PersonName(ctx, w.t.Owner)
+	name, err := r.PersonName(ctx, w.by.caller, w.t.Owner)
 	if err != nil {
 		return err
 	}

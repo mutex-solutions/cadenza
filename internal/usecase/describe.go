@@ -54,7 +54,7 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 	if info.Owner == "" {
 		if info.Person != "" {
 			info.Machine = ""
-			info.Agent, err = d.sh.NameOf(ctx, info.Person)
+			info.Agent, err = d.sh.NameOf(ctx, e.Owner, info.Person)
 		}
 		return info, err
 	}
@@ -68,7 +68,7 @@ func (d eventDescriber) Describe(ctx context.Context, e eventlogdomain.Event) (l
 			return library.EventInfo{}, err
 		}
 	}
-	info.SharedBy, err = d.sh.NameOf(ctx, info.Owner)
+	info.SharedBy, err = d.sh.NameOf(ctx, e.Owner, info.Owner)
 	return info, err
 }
 
@@ -81,7 +81,7 @@ func (d eventDescriber) mention(ctx context.Context, e eventlogdomain.Event, m s
 	if m.By.Kind == librarydomain.ActorAgent {
 		info.Agent, err = d.lib.MentionAgent(ctx, m.Owner, m.By.ID)
 	} else {
-		info.Agent, err = d.sh.NameOf(ctx, kernel.OwnerID(m.By.ID))
+		info.Agent, err = d.sh.NameOf(ctx, e.Owner, kernel.OwnerID(m.By.ID))
 	}
 	return info, err
 }
