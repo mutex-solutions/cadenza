@@ -251,7 +251,8 @@ function notifyRecords(store: SecureStoreLike) {
 
 /** The notification settings each source had when last seen, and what it hasn't taken yet. One change at a time. */
 function notifySettingsKept(store: SecureStoreLike, signInOf: (id: string) => number) {
-  const listeners = new Set<(id: string) => void>();
+  type Listener = (id: string, settled: boolean) => void;
+  const listeners = new Set<Listener>();
   const queues = new Map<string, Promise<unknown>>();
   const inOrder = <T>(id: string, work: () => Promise<T>): Promise<T> => {
     const done = (queues.get(id) ?? Promise.resolve()).then(work, work);
@@ -263,17 +264,23 @@ function notifySettingsKept(store: SecureStoreLike, signInOf: (id: string) => nu
     records: {
       notifySettings,
       /** signIn: whose settings these are (signInOf); after that sign-in ended nothing is written. */
-      changeNotifySettings: (id: string, signIn: number, change: (kept: KeptNotify) => KeptNotify): Promise<KeptNotify> =>
+      changeNotifySettings: (
+        id: string,
+        signIn: number,
+        change: (kept: KeptNotify) => KeptNotify,
+        origin: "local" | "server" = "local",
+      ): Promise<KeptNotify> =>
         inOrder(id, async () => {
           const was = await notifySettings(id);
           const next = change(was);
           if (signInOf(id) !== signIn || JSON.stringify(next) === JSON.stringify(was)) return next;
           await store.setItemAsync(notifySettingsKey(id), JSON.stringify(next));
-          listeners.forEach((f) => f(id));
+          const settled = origin === "server" && !!was.owed && !next.owed;
+          listeners.forEach((f) => f(id, settled));
           return next;
         }),
-      /** Calls f with each source whose kept settings changed; returns the unsubscribe. */
-      onNotifySettings(f: (id: string) => void): () => void {
+      /** Settled means a server reply cleared the waiting change, not that the phone discarded it. */
+      onNotifySettings(f: Listener): () => void {
         listeners.add(f);
         return () => void listeners.delete(f);
       },

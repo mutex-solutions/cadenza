@@ -60,7 +60,11 @@ func (s *Service) Helpers(ctx context.Context, owner kernel.OwnerID) ([]HelperRo
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, HelperRow{Machine: h.MachineID, Name: m.Name, State: string(h.State), Round: h.Round, Warned: h.Warned,
+		state := h.State
+		if m.Removed() {
+			state = keydomain.HelperRemoved // for good, so its helper can't ask either
+		}
+		out = append(out, HelperRow{Machine: h.MachineID, Name: m.Name, State: string(state), Round: h.Round, Warned: h.Warned,
 			Statement: h.Statement, Sig: h.Sig})
 	}
 	return out, nil

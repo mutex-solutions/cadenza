@@ -392,7 +392,7 @@ describe("SourcesLibraryStore", () => {
   });
 
   it("has every starred row at once, those past the first page too", async () => {
-    const counts = { total: 9, matching: 9, needs_you: 0, starred: 2, clients: [], authors: [] };
+    const counts = { total: 9, matching: 9, needs_you: 0, starred: 2, clients: [], agents: [], authors: [] };
     const a = fakeClient([
       { ...page([libItem("a1", { starred: true }), libItem("a2")], "c1"), counts },
       page([libItem("a1", { starred: true }), libItem("a9", { starred: true, unread: true })]),

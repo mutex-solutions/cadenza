@@ -24,6 +24,7 @@ describe("counts", () => {
     [{ star: true }, 0, true],
     [{ who: "agents" }, 1, true],
     [{ where: { source: "home" }, also: ["public", "approved"] }, 3, true],
+    [{ agent: "codex" }, 1, true],
   ])("%o → %d", (over, count, filtering) => {
     expect(filterCount(f(over))).toBe(count);
     expect(isFiltering(f(over))).toBe(filtering);
@@ -40,6 +41,7 @@ describe("toLibraryQuery", () => {
     [{ who: "shared", also: ["public", "readable"] }, "home", { who: "shared", also: "public,readable" }],
     [{ where: { source: "home", machine: "m1" } }, "home", { machine: "m1" }],
     [{ where: { source: "home" } }, "home", {}],
+    [{ agent: "codex", also: ["only_you"] }, "home", { agent: "codex", also: "only_you" }],
     [{ where: { source: "home" } }, "mutex", null],
   ])("%o on %s", (over, src, want) => {
     expect(toLibraryQuery(f(over), src)).toEqual(want);
@@ -47,7 +49,7 @@ describe("toLibraryQuery", () => {
 });
 
 describe("pick", () => {
-  it.each<[Partial<LibraryFilter>, "who" | "where" | "also", string, Partial<LibraryFilter>]>([
+  it.each<[Partial<LibraryFilter>, "who" | "agent" | "where" | "also", string, Partial<LibraryFilter>]>([
     [{}, "who", "agents", { who: "agents" }],
     [{}, "who", "nonsense", { who: "all" }],
     [{ where: { source: "home", machine: "vm0" } }, "who", "yours", { who: "yours", where: { source: "home" } }],
@@ -60,6 +62,13 @@ describe("pick", () => {
     [{}, "also", "public", { also: ["public"] }],
     [{ also: ["public"] }, "also", "public", { also: [] }],
     [{ also: ["public"] }, "also", "bogus", { also: ["public"] }],
+    [{ who: "yours" }, "agent", "codex", { agent: "codex" }],
+    [{ agent: "codex" }, "who", "agents", { who: "agents" }],
+    [{ agent: "codex", also: ["public", "approved"] }, "also", "only_you", { agent: "codex", also: ["approved", "only_you"] }],
+    [{ who: "shared", also: ["readable"] }, "also", "only_you", { also: ["only_you"] }],
+    [{ also: ["only_you"] }, "also", "readable", { also: ["readable"] }],
+    [{ also: ["only_you"] }, "also", "approved", { also: ["only_you", "approved"] }],
+    [{ also: ["only_you", "archived"] }, "who", "shared", { who: "shared", also: ["archived"] }],
   ])("%o + %s=%s", (over, key, value, want) => {
     expect(pick(f(over), key, value)).toEqual(f(want));
   });
@@ -76,6 +85,11 @@ describe("tags", () => {
       { key: "also:readable", label: "Agents can read" },
     ]);
     expect(sourceFilterTags(f({ where: { source: "home" } }), names)).toEqual([{ key: "where", label: "Home" }]);
+  });
+  it("names one agent under Who, and removes it", () => {
+    const one = f({ agent: "opencode", also: ["approved", "only_you"] });
+    expect(sourceFilterTags(one, names).map((t) => t.label)).toEqual(["OpenCode", "Only you", "Approved"]);
+    expect(removeSourceTag(one, "who").agent).toBe("");
   });
   it("removes each one", () => {
     let g = all;
@@ -94,10 +108,15 @@ describe("result line and empty text", () => {
     expect(resultLine(f(over), 2, 12)).toBe(want);
   });
   it.each<[Partial<LibraryFilter>, string]>([
-    [{}, "Nothing"],
-    [{ star: true, who: "agents", where: { source: "home", machine: "vm0" }, need: true }, "Nothing starred from agents on vm0 needs you"],
-    [{ also: ["public", "readable"], who: "yours" }, "Nothing public, readable by other agents of yours"],
-    [{ who: "shared", where: { source: "home" } }, "Nothing shared with you on Home"],
+    [{ agent: "codex" }, "Nothing from Codex"],
+    [{ agent: "my-bot" }, "Nothing from my-bot"],
+    [{ where: { source: "home" } }, "Nothing from Home"],
+    [{ where: { source: "home", machine: "vm0" } }, "Nothing from vm0"],
+    [{ agent: "codex", where: { source: "home" } }, "Nothing found"],
+    [{ agent: "codex", need: true }, "Nothing found"],
+    [{ where: { source: "home" }, star: true }, "Nothing found"],
+    [{ who: "shared" }, "Nothing found"],
+    [{ also: ["public"] }, "Nothing found"],
   ])("%o → %s", (over, want) => {
     expect(sourceEmptyText(f(over), names)).toBe(want);
   });

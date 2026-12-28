@@ -54,7 +54,7 @@ it("shows how a key was used, and offers nothing but the way to its computer", a
   const { onOpenComputer } = await show([ended]);
   expect(screen.getByRole("heading").textContent).toBe("Ended");
   expect(screen.getByText("registry.npmjs.org")).toBeTruthy();
-  expect(lines().slice(0, 3)).toEqual(["Computer: Studio", "Key: npm key", "Use: Used 3 times, last reply 200"]);
+  expect(lines().slice(0, 3)).toEqual(["Computer: Studio", "Key: npm token", "Use: Used 3 times, last reply 200"]);
   expect(screen.queryByRole("alert")).toBeNull();
   // None of the buttons of the list of computers, and no Stop for what is over.
   expect(buttons()).toEqual(["Go to this computer"]);
@@ -71,6 +71,15 @@ it.each<[Admin, string]>([
   expect(screen.getByRole("heading").textContent).toBe("Ended");
   expect(screen.getByRole("alert").textContent).toBe(text);
   expect((await pin())?.warn).toBe(warned);
+});
+
+it("of a key that was never opened it says what comes next, and not that an agent could take it", async () => {
+  const { pin } = await show([read({ state: "closed", result: "admin", warned: "yes" })]);
+  expect(screen.getByRole("heading").textContent).toBe("Not opened: Cadenza couldn't check this computer");
+  expect(screen.getByText("The agent can ask again.")).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  // The card of the next request warns.
+  expect((await pin())?.warn).toBe("yes");
 });
 
 it("shows a warning only this browser remembers", async () => {

@@ -212,7 +212,7 @@ export type { SettingsState } from "./settings/store.ts";
 export { BOX_ROWS } from "./library/boxKeys.ts";
 export { waitingWords, type Waits } from "./library/boxes.ts";
 export { GROUP_OPTIONS, NO_FILTERS, clipSearch, hasBoxes, isFiltered, menuFilterCount } from "./library/filters.ts";
-export { ALSO_OPTIONS, WHO_OPTIONS, toggleAlso } from "./library/filterOptions.ts";
+export { ACCESS_OPTIONS, ALSO_OPTIONS, WHO_OPTIONS, agentOptions, knowsAgents, toggleAlso, turnedOff } from "./library/filterOptions.ts";
 export type { GroupBy, Grouping, LibraryFilters } from "./library/filters.ts";
 export { newsIn } from "./library/days.ts";
 export { dayKey, newsOf, type News } from "./library/spots.ts";

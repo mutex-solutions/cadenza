@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -139,8 +138,8 @@ func TestHelpDoesNotNameTheKeyCommand(t *testing.T) {
 	}
 }
 
-// Without its parts the command refuses, and says so.
-func TestKeyCommandRefusesUntilItIsFinished(t *testing.T) {
+// Where both sides have it on, the word key runs the command itself.
+func TestTheKeyCommandIsConnected(t *testing.T) {
 	var calls []string
 	srv := featureServer(t, true, []string{spec.FeatureAgentKeys}, &calls)
 	a, stdout, stderr, _ := newHelpApp(t)
@@ -149,7 +148,7 @@ func TestKeyCommandRefusesUntilItIsFinished(t *testing.T) {
 	if err := a.saveConfig(&Config{Server: srv.URL}, "machine-key"); err != nil {
 		t.Fatal(err)
 	}
-	if code := a.Run([]string{"key", "status"}); code != spec.ExitOf(kernel.KindUnavailable) || stdout.Len() != 0 || !strings.Contains(stderr.String(), "not finished") {
+	if code := a.Run([]string{"key", "--help"}); code != 0 || stdout.String() != keyHelp || stderr.Len() != 0 {
 		t.Errorf("exit %d, %q, %q", code, stdout, stderr)
 	}
 }

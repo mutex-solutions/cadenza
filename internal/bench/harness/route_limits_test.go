@@ -133,7 +133,7 @@ var routeLimits = map[string]routeLimit{
 	"invite-revoke":                {404, 4, 4},
 	"invite-stop":                  {404, 1, 1},
 	"invites":                      {200, 5, 5},
-	"library":                      {200, 6, 6},
+	"library":                      {200, 7, 7},
 	"link-resolve":                 {400, 0, 0},
 	"login":                        {409, 1, 1},
 	"logout":                       {401, 0, 0},

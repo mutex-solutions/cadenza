@@ -15,6 +15,7 @@ appId: solutions.mutex.cadenza
       id: "filter-sheet"
     timeout: 5000
 - assertVisible: "Who"
+- assertVisible: "Access"
 - assertVisible: "Where"
 - assertVisible: "Also"
 - tapOn: "vm0"

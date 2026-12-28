@@ -23,7 +23,9 @@ type Query struct {
 	Machine string `json:"machine,omitempty"`
 	// Session keeps one agent session's artifacts.
 	Session string `json:"session,omitempty"`
-	// Also is a comma-separated list of public, readable, approved and archived (archived artifacts only).
+	// Agent keeps one agent's own work, by its id.
+	Agent string `json:"agent,omitempty"`
+	// Also is a comma-separated list of only_you, public, readable, approved and archived (archived artifacts only).
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`
@@ -130,6 +132,7 @@ type RowExtras struct {
 	AskedBy       string        `json:"asked_by,omitempty"`
 	SharedWith    int           `json:"shared_with,omitempty"`
 	Invited       int           `json:"invited,omitempty"`
+	Links         int           `json:"links,omitempty"`
 	Sent          int           `json:"sent,omitempty"`
 }
 
@@ -189,6 +192,9 @@ type Counts struct {
 	Clients []GroupCount `json:"clients"`
 	// Authors are the Group by Author groups: yours, agents, shared.
 	Authors []GroupCount `json:"authors"`
+	// Agents are the ids of the agents with work of their own that isn't
+	// archived, whatever the filter keeps.
+	Agents []string `json:"agents"`
 }
 
 // GroupCount is one group's heading. Groups with no artifacts at

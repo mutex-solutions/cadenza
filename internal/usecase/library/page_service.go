@@ -36,7 +36,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 	// it, so a client following them misses nothing (it may see a change
 	// twice, which it applies once).
 	out := Page{AsOf: s.pub.Released(), Items: make([]Item, 0, limit)}
-	var counts func() ([]CountRow, error)
+	var counts func() (Counts, error)
 	pageRead := func() {}
 	if after == nil {
 		// The counts are read beside the rows, as two statements and not one
@@ -46,7 +46,7 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		pageRead = sync.OnceFunc(func() { close(read) })
 		f.Received = &ReceivedCount{PageRead: read}
 		var stop func()
-		counts, stop = beside(ctx, func(ctx context.Context) ([]CountRow, error) { return s.store.LibraryCounts(ctx, owner, f) })
+		counts, stop = beside(ctx, func(ctx context.Context) (Counts, error) { return s.count(ctx, owner, f) })
 		defer stop()
 		out.StillReading = reading
 	}
@@ -69,14 +69,24 @@ func (s *Service) Library(ctx context.Context, owner kernel.OwnerID, in Query) (
 		}
 	}
 	if counts != nil {
-		rows, err := counts()
+		c, err := counts()
 		if err != nil {
 			return Page{}, err
 		}
-		c := FoldCounts(rows)
 		out.Counts = &c
 	}
 	return out, nil
+}
+
+// count is what a first page says of the whole library.
+func (s *Service) count(ctx context.Context, owner kernel.OwnerID, f Filter) (Counts, error) {
+	rows, err := s.store.LibraryCounts(ctx, owner, f)
+	if err != nil {
+		return Counts{}, err
+	}
+	c := FoldCounts(rows)
+	c.Agents, err = s.store.LibraryAgents(ctx, owner)
+	return c, err
 }
 
 // beside runs read while the caller goes on. The caller gets its result from

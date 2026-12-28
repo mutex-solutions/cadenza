@@ -2,6 +2,7 @@
 // They follow the server's rules.
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+import { rowFacts } from "./facts.ts";
 import { cutSearch, type Also } from "./filters.ts";
 import { publicSign } from "./rowkind.ts";
 import { hasWord, indexWords, queryWords, searchName } from "./searchWords.ts";
@@ -16,6 +17,8 @@ function matchesSearch(it: LibraryItem, words: readonly string[]): boolean {
 }
 
 const ALSO: Record<Also, (it: LibraryItem) => boolean> = {
+  // The sign on the row says it too.
+  only_you: (it) => rowFacts(it, { now: Date.now() }).see?.icon === "me",
   public: (it) => publicSign(it).open,
   readable: (it) => !!it.access && (it.access.grants > 0 || it.access.mode === "machine" || it.access.mode === "all"),
   approved: (it) => it.status === "approved",
@@ -30,6 +33,7 @@ export function filterSaved(items: readonly LibraryItem[], f: LibraryFilter): Li
       (!f.need || it.needs_you === true) &&
       (!f.star || it.starred === true) &&
       (f.who === "all" || it.groups.author === f.who) &&
+      (!f.agent || (it.groups.author === "agents" && it.agent === f.agent)) &&
       (!f.where?.machine || it.machine_id === f.where.machine) &&
       f.also.every((a) => ALSO[a](it)) &&
       matchesSearch(it, words),

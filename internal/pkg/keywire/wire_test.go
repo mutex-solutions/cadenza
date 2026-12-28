@@ -381,7 +381,7 @@ func TestBase64HasOneSpelling(t *testing.T) {
 }
 
 func TestTheOneProfile(t *testing.T) {
-	want := keywire.Profile{Name: "npm", Label: "npm key", Address: "https://registry.npmjs.org:443", Methods: []string{"GET", "HEAD"},
+	want := keywire.Profile{Name: "npm", Label: "npm token", Address: "https://registry.npmjs.org:443", Methods: []string{"GET", "HEAD"},
 		PassEnv: []string{"NPM_TOKEN", "npm_config_//registry.npmjs.org/:_authToken"},
 		SetEnv: map[string]string{"npm_config_ignore_scripts": "true", "npm_config_maxsockets": "4", "npm_config_https_proxy": keywire.EnvAdapter,
 			"npm_config_noproxy": "none.invalid"}}
@@ -401,7 +401,7 @@ func TestTheOneProfile(t *testing.T) {
 
 func TestSocketPaths(t *testing.T) {
 	for system, want := range map[string]string{
-		"linux": "/run/cadenza-keyhelper/control.sock", "darwin": "/var/run/cadenza-keyhelper/control.sock", "windows": "",
+		"linux": "/run/cadenza-keyhelper/control.sock", "darwin": "/var/db/cadenza-keyhelper-run/control.sock", "windows": "",
 	} {
 		if got := keywire.SocketPath(system); got != want {
 			t.Errorf("%s: %q, want %q", system, got, want)

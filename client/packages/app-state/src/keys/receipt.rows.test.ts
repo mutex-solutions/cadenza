@@ -8,7 +8,7 @@ const NOW = 1_800_000_000;
 const strongest = (...all: Admin[]) => (all.includes("yes") ? "yes" : all.includes("unknown") ? "unknown" : "no");
 const signed = {
   address: "https://registry.npmjs.org:443",
-  fields: [{ label: "npm key" }],
+  fields: [{ label: "npm token" }],
   asked: NOW - 60,
   deadline: NOW + 540,
   admin: "no" as Admin,
@@ -71,12 +71,12 @@ it.each([
 });
 
 it("another computer's row that comes later under the same id gets nothing of the one that was checked", async () => {
-  const { w, history, faces } = world(row("m_1", "closed"));
+  const { w, history, faces, readPin } = world(row("m_1", "closed"));
   history.start();
   await vi.advanceTimersByTimeAsync(100);
   expect(faces()).toMatchObject([{ title: "registry.npmjs.org" }]);
   w.requests = [row("m_other", "closed")];
-  w.me = () => Promise.reject(new Error("away")); // so the new row is never checked
+  readPin.mockReturnValue(new Promise(() => undefined)); // so the new row is never checked
   void history.load();
   await vi.advanceTimersByTimeAsync(100);
   expect(faces()).toMatchObject([{ machine: "m_other", ...nothing }]);

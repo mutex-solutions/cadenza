@@ -46,7 +46,7 @@ type Store interface {
 // return an empty store.
 func Run(t *testing.T, open func(t *testing.T) Store) {
 	groups := []func() map[string]func(*testing.T, Store){
-		storeTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
+		storeTests, libraryTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
 		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
 		permissionTests, archiveTests, sharingTests, clientTests,
@@ -99,16 +99,6 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"ThreadPages":            testThreadPages,
 		"AgentReads":             testAgentReadsFollowThePolicy,
 		"HiddenMark":             testHiddenMarkFollowsTheSetting,
-		"LibraryFilters":         testLibraryFilters,
-		"LibraryDrawingCopy":     testLibraryDrawingCopy,
-		"LibrarySharedShares":    testLibrarySharedShares,
-		"HiddenShares":           testHiddenShares,
-		"OneRowPerOriginal":      testOneRowPerOriginal,
-		"LibraryTieOrder":        testLibraryTieOrder,
-		"ReplyTieOrder":          testReplyTieOrder,
-		"LibraryRows":            testLibraryRows,
-		"LibrarySessionCounts":   testLibrarySessionCounts,
-		"LibraryPagesStable":     testLibraryPagesStable,
 		"Stars":                  testStars,
 		"OwnerArtifacts":         testOwnerArtifacts,
 		"Drafts":                 testDrafts,
@@ -138,6 +128,23 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"Terms":                  testTerms,
 		"Retention":              testRetention,
 		"KeepSharp":              testKeepSharp,
+	}
+}
+
+func libraryTests() map[string]func(*testing.T, Store) {
+	return map[string]func(*testing.T, Store){
+		"LibraryFilters":       testLibraryFilters,
+		"OnlyYouIsTheSign":     testOnlyYouIsTheSign,
+		"LibraryAgents":        testLibraryAgents,
+		"LibraryDrawingCopy":   testLibraryDrawingCopy,
+		"LibrarySharedShares":  testLibrarySharedShares,
+		"HiddenShares":         testHiddenShares,
+		"OneRowPerOriginal":    testOneRowPerOriginal,
+		"LibraryTieOrder":      testLibraryTieOrder,
+		"ReplyTieOrder":        testReplyTieOrder,
+		"LibraryRows":          testLibraryRows,
+		"LibrarySessionCounts": testLibrarySessionCounts,
+		"LibraryPagesStable":   testLibraryPagesStable,
 	}
 }
 

@@ -43,8 +43,8 @@ func OpenPageSQL(now string) string {
   AND NOT EXISTS (SELECT 1 FROM copies c WHERE c.id IN (sc.remote_id, sc.copy_id) AND c.slug IN (` + slugsDownSQL("/p/") + `))`
 }
 
-// slugsDownSQL is the slugs of the copies whose address, prefix and slug, an
-// admin took down. It reads the reports once per query, not once per copy: no
+// slugsDownSQL is the slugs of the copies, or the ids of the share links,
+// whose address, prefix and slug or id, an admin took down. It reads the reports once per query, not once per copy: no
 // index finds them by path.
 func slugsDownSQL(prefix string) string {
 	return `SELECT substr(d.path, 4) FROM reports d WHERE d.status IN ('` + legal.ReportDisabled + `', '` + legal.ReportCountered + `', '` + legal.ReportUpheld +

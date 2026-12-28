@@ -1,9 +1,12 @@
 /** One source's Keys for agents. Loaded only for a source that offers it, with its words. */
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
+import { stopLine } from "@cadenza/app-state/keys/card";
 import { keyPins, type KeyPlace, type KeyTools } from "@cadenza/key-card";
 import { agentKeys } from "@cadenza/strings/agentKeys";
 import { useTheme } from "../../theme";
+import { LinkButton } from "../../ui/LinkButton";
+import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { ScreenBar } from "../settings/ScreenBar";
 import { KeyComputers } from "./KeyComputers";
@@ -33,9 +36,15 @@ export function KeySettings({ machine, request, onBack }: { machine?: string; re
       <ScrollView testID="agent-keys-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
         <Segmented label={agentKeys.show} options={VIEWS} value={at.view} onChange={(view) => setAt({ view })} />
         {at.request ? (
-          <KeyRequest {...tools} phone={phoneWithoutParts} id={at.request} onOpenComputer={toComputer} />
+          <>
+            <LinkButton label={agentKeys.toHistory} onPress={() => setAt({ view: "history" })} />
+            <KeyRequest {...tools} phone={phoneWithoutParts} id={at.request} onOpenComputer={toComputer} />
+          </>
         ) : at.view === "computers" ? (
-          <KeyComputers {...tools} machine={at.machine} />
+          <>
+            {phoneWithoutParts.takesKeys === false && <Note>{stopLine("cannot-hide")}</Note>}
+            <KeyComputers {...tools} machine={at.machine} />
+          </>
         ) : (
           <KeyHistory {...tools} onOpenComputer={toComputer} onOpenRequest={(request) => setAt({ view: "history", request })} />
         )}

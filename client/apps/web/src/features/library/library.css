@@ -502,7 +502,7 @@
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--a3) 60%, var(--sheet));
+  background: color-mix(in srgb, var(--text2) 60%, var(--sheet)); /* an agent without a color of its own */
 }
 .mark[data-agent="claude-code"],
 .mark[data-agent="claude"] {
@@ -510,6 +510,9 @@
 }
 .mark[data-agent="codex"] {
   background: color-mix(in srgb, var(--a2) 60%, var(--sheet));
+}
+.mark[data-agent="gemini"] {
+  background: color-mix(in srgb, var(--a3) 60%, var(--sheet));
 }
 .mark:is(.you, .person, .unknown) {
   background: none;

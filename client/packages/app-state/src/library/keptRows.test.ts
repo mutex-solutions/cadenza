@@ -5,7 +5,7 @@ import { NO_FILTERS } from "./filters.ts";
 import type { KeptRows } from "./keptRows.ts";
 import { LibraryStore } from "./store.ts";
 
-const counts = { total: 2, matching: 2, needs_you: 0, starred: 0, clients: [], authors: [] };
+const counts = { total: 2, matching: 2, needs_you: 0, starred: 0, clients: [], agents: ["codex"], authors: [] };
 const page = (...ids: string[]) => ({ body: { items: ids.map((id) => item(id)), counts, as_of: 1 } });
 
 /** A store with rows kept before, and a server that is away, fails, or answers. */

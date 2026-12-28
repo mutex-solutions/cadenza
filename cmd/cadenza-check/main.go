@@ -22,6 +22,7 @@ const usage = `usage: cadenza-check size [-update] [-seed] [-v] [-baseline file]
        cadenza-check quarantine [-list file]
        cadenza-check ci-time [-runs file] [-budget 10m] [-summary file]
        cadenza-check nightly [-jobs file] [-attempt n] [-details file]
+       cadenza-check key-marker -key file <file or folder>...
 `
 
 // commands maps each command name to the function that runs it with its
@@ -38,6 +39,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) error{
 	"quarantine": func(a []string, o, _ io.Writer) error { return runQuarantine(a, o) },
 	"ci-time":    func(a []string, o, _ io.Writer) error { return runCITime(a, o) },
 	"nightly":    func(a []string, o, _ io.Writer) error { return runNightly(a, o) },
+	"key-marker": func(a []string, o, _ io.Writer) error { return runKeyMarker(a, o) },
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

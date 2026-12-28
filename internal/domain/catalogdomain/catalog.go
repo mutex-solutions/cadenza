@@ -72,7 +72,9 @@ type CatalogReader interface {
 	Heads(context.Context, kernel.OwnerID) ([]Head, error)
 	// Versions returns metadata only for blocks; GetBlock reads one definition.
 	Versions(context.Context, kernel.OwnerID, string, string) ([]Stored, error)
-	Threads(context.Context, kernel.OwnerID, string) ([]Thread, error)
+	// Threads are the artifacts that use a template or block by this name, at
+	// most limit of them, the newest use first.
+	Threads(ctx context.Context, owner kernel.OwnerID, name string, limit int) ([]Thread, error)
 	CreateTemplate(ctx context.Context, t *Stored) error
 	GetTemplate(ctx context.Context, owner kernel.OwnerID, name string, version int) (*Stored, error)
 	LatestTemplate(ctx context.Context, owner kernel.OwnerID, name string) (*Stored, error)

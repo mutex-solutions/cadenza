@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -16,7 +15,7 @@ import (
 type keySwitch struct {
 	// on is set once both said yes; calls about keys are found only then.
 	on bool
-	// run is the command; nil refuses.
+	// run stands in for cmdKey in tests.
 	run func(ctx context.Context, args []string) error
 }
 
@@ -34,7 +33,7 @@ func (a *App) keyCommand(ctx context.Context, args []string) (code int, done boo
 	a.JSON = a.JSON || asked || a.wantsJSON("key")
 	run := a.keys.run
 	if run == nil {
-		run = func(context.Context, []string) error { return kernel.Unavailable("cadenza key is not finished yet") }
+		run = a.cmdKey
 	}
 	if args = args[1:]; help {
 		args = []string{"--help"} // whatever follows, it is not to be done

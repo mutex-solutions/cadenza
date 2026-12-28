@@ -31,7 +31,7 @@ func TestPageStarProbes(t *testing.T) {
 		if err := json.Unmarshal(raw, &plans); err != nil {
 			t.Fatal(err)
 		}
-		if got := plans[0].Plan.starRows(); got != 10 {
+		if got := plans[0].Plan.rowsOf("stars"); got != 10 {
 			t.Errorf("page read %d stars, want 10", got)
 		}
 	}
@@ -44,13 +44,14 @@ type pageStep struct {
 	Plans    []pageStep
 }
 
-func (s pageStep) starRows() int {
-	if s.Relation == "stars" {
+// rowsOf is how many rows the plan took from a table.
+func (s pageStep) rowsOf(table string) int {
+	if s.Relation == table {
 		return int(s.Rows * float64(s.Loops))
 	}
 	n := 0
 	for _, child := range s.Plans {
-		n += child.starRows()
+		n += child.rowsOf(table)
 	}
 	return n
 }

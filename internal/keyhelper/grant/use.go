@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	maxGuests  = 16  // connections that have not shown the pass
+	maxGuests  = 40  // connections that have not shown the pass: 24 whose user the command doesn't know, and room for 16 it does
 	maxRunning = 4   // requests at once
 	maxUses    = 500 // requests of one grant
 	maxStatus  = 999 // the server takes no higher one

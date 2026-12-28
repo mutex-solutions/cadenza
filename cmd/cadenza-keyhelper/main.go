@@ -95,14 +95,25 @@ func (c commands) do(ctx context.Context, args []string, out io.Writer) error {
 }
 
 func (c commands) allowUser(name string, out io.Writer) error {
+	if err := c.pairedForAnother(name); err != nil {
+		return err // before anything is changed or stopped
+	}
 	if err := c.allow(name); err != nil {
 		return err
 	}
-	// A helper that was paired for somebody else doesn't start for this user.
-	if before, _, err := c.words(); err == nil && before != name {
-		return fmt.Errorf("it is paired for the user %s; run cadenza-keyhelper reset to pair it for %s", before, name)
+	if err := c.pairedForAnother(name); err != nil {
+		return err // it was paired meanwhile
 	}
 	return say(out, "Programs of "+name+" may ask the helper for a key now.")
+}
+
+// pairedForAnother refuses a user the helper isn't paired for: it would end at
+// every start, and be started again until the system gives up.
+func (c commands) pairedForAnother(name string) error {
+	if before, _, err := c.words(); err == nil && before != name {
+		return fmt.Errorf("it is paired for the user %s; for %s, an admin of this computer runs cadenza-keyhelper reset and then cadenza-keyhelper allow %s", before, name, name)
+	}
+	return nil
 }
 
 func (c commands) showWords(out io.Writer) error {

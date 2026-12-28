@@ -3,6 +3,7 @@ package storetest
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -34,6 +35,8 @@ type refThread struct {
 	request  time.Time
 	readable bool // a grant or a rule that lets agents in
 	public   bool // a public copy on a share host, not removed
+	onlyYou  bool // nobody else can open it
+	posts    int
 }
 
 // needsYou is the Needs you filter at now (unix milliseconds).
@@ -95,6 +98,14 @@ func buildLibraryFixture(t *testing.T, s Store) *libraryFixture {
 		ref.readable = addFixtureAccess(t, s, th, i)
 		ref.blocks = addFixturePosts(t, s, th, i)
 		ref.public = addFixtureCopies(t, s, th, i)
+		ref.onlyYou = slices.Contains([]int{4, 7}, i)
+		if ref.blocks != "" {
+			ref.posts = 2
+		} else if th.Author == permissiondomain.AuthorOwner { // yours always has a version
+			must(t, s.Library().CreatePost(ctx, &library.Post{ID: kernel.NewID("p"), Owner: owner, ThreadID: th.ID, Seq: 1, SessionID: th.SessionID,
+				RetryID: kernel.NewID("r"), CreatedAt: at}))
+			ref.posts = 1
+		}
 		if i%3 == 0 {
 			must(t, s.Library().CreateQuestion(ctx, &library.Question{ID: kernel.NewID("q"), Owner: owner, ThreadID: th.ID,
 				SessionID: th.SessionID, Text: "which?", Status: librarydomain.QuestionOpen, RetryID: kernel.NewID("r"), CreatedAt: at}))
@@ -276,7 +287,7 @@ func (fx *libraryFixture) pairedAt(machineID string) int64 {
 
 // matches is the filter line and search, modelled in Go.
 func (r refThread) matches(f library.Filter) bool {
-	ok := (!f.NeedsYou || r.needsYou(f.Now)) && (!f.Starred || r.starred) && r.madeBy(f.Who) &&
+	ok := (!f.NeedsYou || r.needsYou(f.Now)) && (!f.Starred || r.starred) && r.madeBy(f.Who, f.Agent) &&
 		(f.MachineID == "" || f.MachineID == r.machineID) && (f.SessionID == "" || f.SessionID == r.sessionID)
 	for _, a := range f.Also {
 		ok = ok && r.also(a)
@@ -287,8 +298,11 @@ func (r refThread) matches(f library.Filter) bool {
 	return ok
 }
 
-// madeBy is the Who filter: nothing is shared with you yet.
-func (r refThread) madeBy(who string) bool {
+// madeBy is the Who filter and its one agent: nothing is shared with you yet.
+func (r refThread) madeBy(who, agent string) bool {
+	if agent != "" && (r.author != permissiondomain.AuthorAgent || r.agent != agent) {
+		return false
+	}
 	switch who {
 	case "":
 		return true
@@ -303,6 +317,8 @@ func (r refThread) madeBy(who string) bool {
 // also is one Also choice.
 func (r refThread) also(a string) bool {
 	switch a {
+	case librarydomain.AlsoOnlyYou:
+		return r.onlyYou
 	case librarydomain.AlsoPublic:
 		return r.public
 	case librarydomain.AlsoApproved:

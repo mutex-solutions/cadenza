@@ -1,4 +1,8 @@
+import { StyleSheet } from "react-native";
 import type { LibraryRow } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
+import { MONO, useTheme } from "../../theme";
+import { Text } from "../../ui/Text";
 import { boxName } from "./boxName";
 import { MoreLine } from "./MoreLine";
 import { OlderLine } from "./OlderLine";
@@ -36,8 +40,19 @@ export function BoxRow(props: {
     );
   }
   if (r.kind === "older") return <OlderLine row={r} onToggle={() => actions.toggle(r.sourceId, r.box)} />;
+  if (r.kind === "newer") return <NewerServer />;
   let onFold: (() => void) | undefined;
   if (r.kind === "group" && props.foldable) onFold = () => actions.fold(r.key);
   if (r.kind === "session" && r.open !== undefined) onFold = () => actions.toggle(r.sourceId, r.box);
   return <RowHeading row={r} onSignIn={actions.signIn} onFold={onFold} />;
 }
+
+/** Stands where the rows of a server would that doesn't know the filter. */
+function NewerServer() {
+  const { colors } = useTheme();
+  return <Text style={[styles.newer, { color: colors.muted }]}>{S.libraryLater.newerServer}</Text>;
+}
+
+const styles = StyleSheet.create({
+  newer: { fontFamily: MONO, fontSize: 13, lineHeight: 20, paddingHorizontal: 16 },
+});

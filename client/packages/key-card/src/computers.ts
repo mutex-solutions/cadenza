@@ -306,7 +306,7 @@ export const pairingWords = {
   newHelper: (computer: string) => `${computer} has a new helper. Compare its words before you allow it.`,
   update: "Update Cadenza to use this computer.",
   unchecked: "Cadenza could not check this computer's helper. Remove it, then pair it again.",
-  none: "No computer has a helper yet.",
+  none: "No computer has a key helper yet. Install it on one, then run cadenza key pair there.",
   removing: "Its open requests end. It can ask again only after you pair it again.",
   nameFirst: "Type a name first.",
   again: "Try again",

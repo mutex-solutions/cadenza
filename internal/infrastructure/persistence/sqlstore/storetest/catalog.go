@@ -40,8 +40,6 @@ func testCatalog(t *testing.T, s Store) {
 	if len(heads) != 0 {
 		t.Fatal(heads)
 	}
-	_, e = c.Threads(ctx, owner, "card")
-	must(t, e)
 	_, err := c.LatestTemplate(ctx, owner, "db-migration")
 	wantNotFound(t, err)
 	for v := 1; v <= 2; v++ {
@@ -66,6 +64,7 @@ func testCatalog(t *testing.T, s Store) {
 		t.Fatalf("ListLatestTemplates: %+v", all)
 	}
 	testStartTemplate(t, c)
+	testCatalogUses(t, s)
 	testTemplateBlocks(t, c)
 }
 

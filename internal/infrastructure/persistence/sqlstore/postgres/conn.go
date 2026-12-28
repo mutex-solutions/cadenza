@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"net"
 	"strings"
@@ -90,6 +91,45 @@ func keepaliveQuery(params map[string]string) string {
 	return "SELECT " + strings.Join(sets, ", ")
 }
 
+// switchJITOff keeps Postgres from compiling the queries of this connection
+// (JIT). Ours are short: compiling one can take longer than running it.
+const switchJITOff = "set_config('jit', 'off', false)"
+
+// setsJITOff reports whether the operator left JIT to us: any JIT setting in
+// params, by itself or in options, is their choice.
+func setsJITOff(params map[string]string) bool {
+	for name := range params {
+		if strings.HasPrefix(strings.ToLower(name), "jit") {
+			return false
+		}
+	}
+	return !strings.Contains(strings.ToLower(params["options"]), "jit")
+}
+
+// setUpSession runs keepalives ("" for none) on a new connection and, with
+// jitOff, switches JIT off in the same round trip. A server that refuses the
+// JIT setting is only slower: the connection goes on without it.
+func setUpSession(ctx context.Context, conn *pgx.Conn, keepalives string, jitOff bool) error {
+	if jitOff {
+		query := "SELECT " + switchJITOff
+		if keepalives != "" {
+			query = keepalives + ", " + switchJITOff
+		}
+		if _, err := conn.Exec(ctx, query); err == nil {
+			return nil
+		} else if conn.IsClosed() {
+			return fmt.Errorf("set up the connection: %w", err)
+		}
+	}
+	if keepalives == "" {
+		return nil
+	}
+	if _, err := conn.Exec(ctx, keepalives); err != nil {
+		return fmt.Errorf("set the connection's TCP keepalives: %w", err)
+	}
+	return nil
+}
+
 // openDB opens a pool to url with the connection defaults, through wrap when
 // it is set. It does not connect; call PingContext for that.
 func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
@@ -97,12 +137,11 @@ func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	jitOff := setsJITOff(cfg.RuntimeParams)
 	connector := stdlib.GetConnector(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
 		registerParameters(conn.TypeMap())
-		if query != "" {
-			if _, err := conn.Exec(ctx, query); err != nil {
-				return fmt.Errorf("set the connection's TCP keepalives: %w", err)
-			}
+		if err := setUpSession(ctx, conn, query, jitOff); err != nil {
+			return errors.Join(err, conn.Close(ctx)) // the driver leaves it open
 		}
 		return nil
 	}))

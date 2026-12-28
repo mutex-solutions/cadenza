@@ -74,7 +74,7 @@ it("blocks at once, allows again on a press, and asks before it removes", async 
   await act(async () => void fireEvent.click(sure.getByRole("button", { name: "Remove Studio" })));
   expect(sent().map(([, what]) => what)).toEqual(["approve", "block", "approve", machine]);
   expect(sent()[2]?.[2]).toMatchObject({ unblock: true });
-  expect(screen.getByText("No computer has a helper yet.")).toBeTruthy();
+  expect(screen.getByText("No computer has a key helper yet. Install it on one, then run cadenza key pair there.")).toBeTruthy();
 });
 
 it("says that agents can take a key, and that a helper could not be checked", async () => {

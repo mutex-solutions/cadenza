@@ -11,12 +11,16 @@ export function KeyHistory({ onOpenRequest, onOpenComputer, crypto, pins, store 
   const { client } = useServices();
   const history = useMemo(() => new RequestHistory({ client, tools: { crypto, pins, store }, strongest }), [client, crypto, pins, store]);
   const { rows, shown, known, error } = useSyncExternalStore(history.subscribe, history.getState);
-  useEffect(() => history.start(), [history]);
   // A browser gets no push: what came while the page was away shows when the person is back.
   useEffect(() => {
-    const seen = () => void (document.hidden || history.load());
+    const seen = () => (document.hidden ? history.leave() : history.back());
     document.addEventListener("visibilitychange", seen);
-    return () => document.removeEventListener("visibilitychange", seen);
+    if (document.hidden) history.leave();
+    const stop = history.start();
+    return () => {
+      document.removeEventListener("visibilitychange", seen);
+      stop();
+    };
   }, [history]);
   return (
     <>

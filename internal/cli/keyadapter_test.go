@@ -270,8 +270,8 @@ func TestAdapterTakesSoManyConnections(t *testing.T) {
 	for range keyConns {
 		<-opened
 	}
-	if n := len(synced.accepted); n != keyConns {
-		t.Fatalf("%d connections are taken, want %d", n, keyConns)
+	for range keyConns + 1 { // the last one is taken too, and waits
+		<-synced.accepted
 	}
 	select {
 	case <-opened:
@@ -321,9 +321,9 @@ func TestAdapterOutlivesAFailure(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		var all sync.WaitGroup
 		began := time.Now()
-		l := &failingListener{left: keyConns + 5, over: cancel} // more than there are places
+		l := &failingListener{left: keyAsks + 5, over: cancel} // more than there are places
 		(&App{}).takeKeyConns(ctx, l, "kr_a", &all)
-		if l.left != 0 || time.Since(began) != (keyConns+4)*keyPauseTime {
+		if l.left != 0 || time.Since(began) != (keyAsks+4)*keyPauseTime {
 			t.Errorf("%d tries left after %s", l.left, time.Since(began))
 		}
 	})

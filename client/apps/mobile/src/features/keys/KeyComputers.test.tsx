@@ -81,7 +81,7 @@ it("blocks at once, allows again on a press, and asks before it removes", async 
   await act(async () => undefined);
   expect(sent().map(([name]) => name)).toEqual(["key-helper-approve", "key-helper-block", "key-helper-approve", "key-helper-remove"]);
   expect(sent()[2]?.[1]).toMatchObject({ unblock: true });
-  expect(screen.getByText("No computer has a helper yet.")).toBeTruthy();
+  expect(screen.getByText("No computer has a key helper yet. Install it on one, then run cadenza key pair there.")).toBeTruthy();
 });
 
 it("says that agents can take a key, and that a helper could not be checked", async () => {

@@ -250,6 +250,47 @@ func TestMayWrite(t *testing.T) {
 	if got := c.job.mayWrite(context.Background(), dana, file, about, false); got != unknown {
 		t.Errorf("an access list: %s", got)
 	}
+	// As every Mac has it on /Library.
+	c.acl = " 0: group:everyone deny delete\n"
+	if got := c.job.mayWrite(context.Background(), dana, file, about, false); got != no {
+		t.Errorf("a list that only denies: %s", got)
+	}
+}
+
+// Apple's ls writes " number: who[ inherited] allow|deny rights". Only a list
+// that was read whole and only denies gives nobody a right.
+func TestMayAllow(t *testing.T) {
+	const plain, marked = "drwxr-xr-x  68 root  wheel  2176 Jan  1 00:00 /Library\n", "drwxr-xr-x+ 68 root  wheel  2176 Jan  1 00:00 /Library\n"
+	const deny = " 0: group:everyone deny delete\n"
+	for name, c := range map[string]struct {
+		out  string
+		want bool
+	}{
+		"no list":                {plain, false},
+		"other attributes":       {strings.Replace(marked, "+", "@", 1), false},
+		"every Mac's /Library":   {marked + deny, false},
+		"several rights":         {marked + " 0: user:dana deny write,delete,file_inherit,directory_inherit\n", false},
+		"inherited":              {marked + " 0: group:everyone inherited deny delete\n", false},
+		"two that deny":          {marked + deny + " 1: user:dana deny write\n", false},
+		"allows":                 {marked + " 0: user:dana allow write\n", true},
+		"allows after a denial":  {marked + deny + " 1: user:dana allow write\n", true},
+		"allows before a denial": {marked + " 0: user:dana inherited allow write\n 1: group:everyone deny delete\n", true},
+		"another kind":           {marked + " 0: user:dana unknown write\n", true},
+		"a name that says deny":  {marked + " 0: group:we deny write allow write\n", true},
+		"a name of two words":    {marked + " 0: group:Domain Users deny write\n", true},
+		"no rights":              {marked + " 0: group:everyone deny \n", true},
+		"the first left out":     {marked + " 1: group:everyone deny delete\n", true},
+		"one left out between":   {marked + deny + " 2: user:dana deny write\n", true},
+		"all left out":           {marked, true},
+		"broken off":             {marked + " 0: group:everyone deny delete", true},
+		"something else":         {marked + "ls: what\n", true},
+		"an empty line":          {marked + deny + "\n", true},
+		"nothing":                {"", true},
+	} {
+		if got := mayAllow(c.out); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
 }
 
 // A link on the way counts, and so does the folder it leads through.

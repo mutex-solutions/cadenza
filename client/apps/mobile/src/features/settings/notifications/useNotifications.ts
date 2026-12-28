@@ -46,6 +46,25 @@ export interface Notifications {
   reload: () => void;
 }
 
+/** What reached the phone while a page reading was under way: newer than what that reading found. */
+function useNewer() {
+  /** The servers that took what waited for them, since their settings last couldn't be read. */
+  const took = useRef(new Set<string>());
+  const now = useRef(new Map<string, Awaited<ReturnType<typeof keptSettings>>>());
+  return useMemo(
+    () => ({
+      took: took.current,
+      now: now.current,
+      over: (read: NotifySourceState): NotifySourceState => {
+        const s = { ...read, ...now.current.get(read.id) };
+        const answered = !s.owed && s.trouble === "away" && took.current.has(s.id);
+        return answered ? { ...s, trouble: undefined } : s;
+      },
+    }),
+    [],
+  );
+}
+
 /** Reads what the phone keeps and what the servers say, again whenever the app comes back. */
 function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Failed>) {
   const [sources, setSources] = useState<NotifySourceState[]>();
@@ -53,9 +72,11 @@ function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Fail
   const [limit, setLimit] = useState<SystemLimit | null>(null);
   /** The newest reading wins; one that ends after a press is dropped. */
   const turn = useRef(0);
+  const newer = useNewer();
   const load = useCallback(async () => {
     const mine = ++turn.current;
     const late = () => mine !== turn.current;
+    newer.now.clear();
     const [off, now, first] = await Promise.all([
       store.notificationsOff(),
       systemLimit().catch(() => null),
@@ -71,16 +92,21 @@ function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Fail
         return { ...before, ...s, log: before?.log ?? [] };
       }),
     );
-    const read = await Promise.all(signedIn.map((c) => readSource(store, c, off, !off && !now?.blocked)));
+    const read = await Promise.all(
+      signedIn.map((c) => {
+        const onAway = () => void newer.took.delete(c.source.id);
+        return readSource(store, c, { off, live: !off && !now?.blocked, onAway });
+      }),
+    );
     if (late()) return;
     setSources((was) =>
-      read.map((s) => {
+      read.map(newer.over).map((s) => {
         const before = was?.find((w) => w.id === s.id);
         const trouble = s.trouble ?? (failed.current.has(s.id) ? ("unsaved" as const) : undefined);
         return { ...s, trouble, mended: !!before?.mended && !trouble };
       }),
     );
-  }, [signedIn, store, failed]);
+  }, [signedIn, store, failed, newer]);
   const reload = useCallback(() => void load().catch(() => undefined), [load]);
   useEffect(() => {
     const readings = turn;
@@ -94,20 +120,16 @@ function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Fail
   // A change set here shows at once, and what waited for a server is no longer called unsaved once it is there.
   useEffect(
     () =>
-      store.onNotifySettings((id) => {
+      store.onNotifySettings((id, settled) => {
+        if (settled) newer.took.add(id);
         const show = async () => {
           const now = await keptSettings(store, id, (await store.notifyKept(id)).record !== null);
-          setSources((was) =>
-            was?.map((s) => {
-              if (s.id !== id) return s;
-              const answered = s.owed && !now.owed && s.trouble === "away";
-              return { ...s, ...now, trouble: answered ? undefined : s.trouble };
-            }),
-          );
+          newer.now.set(id, now);
+          setSources((was) => was?.map((s) => (s.id === id ? newer.over(s) : s)));
         };
         void show().catch(() => undefined);
       }),
-    [store],
+    [store, newer],
   );
   /** Drops the reading under way: a press is about to change what it reads. */
   const drop = useCallback(() => void turn.current++, []);

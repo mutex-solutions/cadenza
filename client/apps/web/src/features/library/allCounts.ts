@@ -26,7 +26,8 @@ export function combineCounts(home: AllCounts | undefined, st: SourcesState): Al
   const out = st.only === null || st.only === "home" ? pick(home) : { total: 0, matching: 0, needs_you: 0, starred: 0 };
   for (const v of st.sources) {
     if (st.only !== null && st.only !== v.source.id) continue;
-    out.total += v.total;
+    // A server that is too old for the filter shows nothing to count from.
+    if (!v.older) out.total += v.total;
     out.matching += v.matching;
     out.needs_you += v.needs;
     out.starred += v.starred;

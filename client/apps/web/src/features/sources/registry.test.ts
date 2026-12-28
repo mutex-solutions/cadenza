@@ -41,7 +41,10 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?
         if (auth !== `Bearer ${host}-access-${n}` && !auth?.startsWith(`Bearer ${host}-`)) {
           return json({ error: { kind: "unauthorized", message: "Sign in" } }, 401);
         }
-        return json({ items: [], counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, clients: [], authors: [] } });
+        return json({
+          items: [],
+          counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, clients: [], agents: [], authors: [] },
+        });
       case "/api/v1/version":
         if (host === "web") return new Response("<html>a website</html>", { status: 200 });
         return json({ api: 1, mode: "public", web_sources: false });
@@ -216,6 +219,26 @@ describe("SourceRegistry: a search goes only to the sources shown", () => {
 });
 
 describe("SourceRegistry: how many match a search", () => {
+  it("does not count the last page of an offline source as matches for a new agent", async () => {
+    const net = servers();
+    const answer = net.fetch;
+    net.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("agent=codex")) throw new TypeError("offline");
+      if (!String(input).includes("/api/v1/library")) return answer(input, init);
+      return Response.json({ items: [], counts: { total: 2, matching: 2, needs_you: 0, starred: 0, agents: ["codex"] } });
+    }) as typeof fetch;
+    const { r, opened } = registry(net);
+    r.setEnabled(true);
+    r.add(A);
+    await signIn(r, opened, "a.example");
+    r.start();
+    const source = () => r.getState().sources[0];
+    await vi.waitFor(() => expect(source()?.matching).toBe(2));
+    r.follow({ ...NO_FILTERS, agent: "codex" }, "client");
+    await vi.waitFor(() => expect(source()?.status).toBe("offline"));
+    expect(source()?.matching).toBe(0);
+  });
+
   it("says none until the source has answered this search", async () => {
     const net = servers();
     const slow: (() => void)[] = [];
@@ -225,7 +248,7 @@ describe("SourceRegistry: how many match a search", () => {
       const res = await answer(input, init);
       if (!String(input).includes("/api/v1/library")) return res;
       return new Response(
-        JSON.stringify({ items: [], counts: { total: 9, matching: 4, needs_you: 0, starred: 0, clients: [], authors: [] } }),
+        JSON.stringify({ items: [], counts: { total: 9, matching: 4, needs_you: 0, starred: 0, clients: [], agents: [], authors: [] } }),
       );
     }) as typeof fetch;
     const { r, opened } = registry(net);

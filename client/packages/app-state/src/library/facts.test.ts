@@ -29,7 +29,10 @@ describe("what a library row says", () => {
     ],
     ["all your agents", at(31), "Claude Code | Design notes | v3 shop-web macbook | [agents] All my agents |  | Dec 8"],
     ["shared with people", at(16), "Claude Code | Notes | macbook | [people] 3 people · 1 invited |  | 4d"],
-    ["invited, nobody in yet", at(30), "You | Note | v2 Chrome on Linux | [me] 1 invited |  | Dec 9"],
+    ["invited, nobody in yet", at(30), "You | Note | v2 Chrome on Linux | [people] 1 invited |  | Dec 9"],
+    ["a link is open, nobody in yet", at(5, { links: 1 }), "You | Drawing | v4 Chrome on Linux | [people] |  | 5h"],
+    ["a link is open, hidden from agents", at(29, { links: 1 }), "Codex | Incident | shop-api macbook | [people] |  | Dec 10"],
+    ["the last link was closed", at(5, { links: 0, invited: 0 }), "You | Drawing | v4 Chrome on Linux | [me] |  | 5h"],
     ["shared with you", at(19), "Minh Tran | Note | v6 | [people] Can view |  | 5d"],
     ["a copy sent to you", at(21), "Linh Pham | Plan |  | [people] Copy |  | Dec 20"],
     ["a copy you sent", at(32, { sent: 1 }), "You | PDF | 3 pages 212 KB Chrome on Linux | [people] 1 copy sent |  | Dec 4"],
@@ -84,6 +87,12 @@ describe("what a library row says", () => {
         "Who can see it: you, agents on macbook, 3 people, 1 invited, 4 days ago, new",
     );
     expect(rowFacts(at(0), { now: ROWS_NOW }).label).toContain("Before & after version 2");
+  });
+
+  it("tells a screen reader of an open link, never who has it", () => {
+    const tip = (more: Partial<LibraryItem>) => rowFacts(at(5, more), { now: ROWS_NOW }).see?.tip;
+    expect(tip({ links: 1 })).toBe("Who can see it: you, 1 open link");
+    expect(tip({ invited: 1, links: 2 })).toBe("Who can see it: you, 1 invited, 2 open links");
   });
 
   it("calls an agent that gave no name an agent, with the mark of one nobody knows", () => {

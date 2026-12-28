@@ -22,7 +22,7 @@ func testLibraryFilters(t *testing.T, s Store) {
 	fx := buildLibraryFixture(t, s)
 	alsos := [][]string{nil, {librarydomain.AlsoPublic}, {librarydomain.AlsoReadable}, {librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoApproved},
 		{librarydomain.AlsoReadable, librarydomain.AlsoApproved}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable}, {librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved},
-		{librarydomain.AlsoArchived}, {librarydomain.AlsoArchived, librarydomain.AlsoPublic}}
+		{librarydomain.AlsoOnlyYou}, {librarydomain.AlsoOnlyYou, librarydomain.AlsoPublic}, {librarydomain.AlsoArchived}, {librarydomain.AlsoArchived, librarydomain.AlsoPublic}}
 	n := 0
 	for _, need := range []bool{false, true} {
 		for _, star := range []bool{false, true} {
@@ -41,6 +41,14 @@ func testLibraryFilters(t *testing.T, s Store) {
 	for _, session := range fx.sessions {
 		n += checkFilter(t, s, fx, library.Filter{SessionID: session, Now: fx.now})
 		n += checkFilter(t, s, fx, library.Filter{SessionID: session, NeedsYou: true, Archived: true, Now: fx.now})
+	}
+	for _, agent := range []string{"claude-code", "codex", "hermes", "nobody", "%"} {
+		for _, also := range [][]string{nil, {librarydomain.AlsoOnlyYou}, {librarydomain.AlsoArchived}} {
+			for _, who := range []string{"", librarydomain.WhoYours, librarydomain.WhoAgents, librarydomain.WhoShared} {
+				n += checkFilter(t, s, fx, library.Filter{Agent: agent, Who: who, Also: also, Now: fx.now, Archived: slices.Contains(also, librarydomain.AlsoArchived)})
+			}
+			n += checkFilter(t, s, fx, library.Filter{Agent: agent, Also: also, Now: fx.now, Words: []string{"fix"}, MachineID: fx.machines[0], Archived: true})
+		}
 	}
 	// Needs you forgets access requests as they run out.
 	for _, now := range []int64{0, fx.now, fx.later} {
@@ -168,12 +176,8 @@ func testLibraryRows(t *testing.T, s Store) {
 	for _, r := range rows {
 		i := slices.IndexFunc(fx.threads, func(x refThread) bool { return x.id == r.ID })
 		ref := fx.threads[i]
-		posts := 0
-		if ref.blocks != "" {
-			posts = 2
-		}
 		want := rowFacts{owner, ref.machine, ref.agent, ref.repo, ref.sessionID, ref.status, ref.author,
-			kernel.Millis(ref.updated), ref.open, posts, ref.starred, ref.needsYou(fx.now)}
+			kernel.Millis(ref.updated), ref.open, ref.posts, ref.starred, ref.needsYou(fx.now)}
 		got := rowFacts{r.Owner, r.MachineName, r.Agent, r.Repo, r.SessionID, r.Status, r.Author,
 			kernel.Millis(r.UpdatedAt), r.OpenQuestions, r.Posts, r.Starred, r.NeedsYou}
 		if got != want {
@@ -319,15 +323,16 @@ func testLibraryPagesStable(t *testing.T, s Store) {
 // apart, so the model comparison can't pass on an empty set.
 func checkFixtureCovers(t *testing.T, fx *libraryFixture) {
 	t.Helper()
-	var owners, readable, requests, expired int
+	var owners, readable, requests, expired, onlyYou int
 	for _, r := range fx.threads {
 		owners += b2i(r.author == permissiondomain.AuthorOwner)
 		readable += b2i(r.readable)
+		onlyYou += b2i(r.onlyYou)
 		requests += b2i(r.open == 0 && r.needsYou(fx.now))
 		expired += b2i(!r.request.IsZero() && !r.needsYou(fx.now))
 	}
-	if owners == 0 || readable == 0 || requests == 0 || expired == 0 {
-		t.Fatalf("fixture: %d owner's, %d readable, %d needing you by a request only, %d with a run-out request",
-			owners, readable, requests, expired)
+	if owners == 0 || readable == 0 || requests == 0 || expired == 0 || onlyYou == 0 {
+		t.Fatalf("fixture: %d owner's, %d readable, %d needing you by a request only, %d with a run-out request, %d only yours",
+			owners, readable, requests, expired, onlyYou)
 	}
 }

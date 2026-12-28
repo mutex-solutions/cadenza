@@ -35,6 +35,7 @@ test:
 test-postgres:
 	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
 	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race -count=1 -run '^TestSharedReadsBatchTheirQueriesPostgres$$' ./internal/bench/harness
+	CADENZA_TEST_POSTGRES='$(CADENZA_TEST_POSTGRES)' go test $(SERVERTAGS) -race -count=1 -run 'AgentKey|RemoteAgentsGetNoToolForKeys' ./internal/app
 
 # Every check of the code guidelines (CONTRIBUTING.md). CI runs the same in
 # its first job. The web part needs `cd client && pnpm install` once.

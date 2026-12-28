@@ -137,10 +137,11 @@ func (q *Request) Answer(h *Helper, sealed string, seen keywire.Admin, signIn st
 	return nil
 }
 
-// Refuse is the owner's no, as long as no helper has the key.
+// Refuse is the owner's no while nobody answered. It takes back no answer:
+// another device may have given it a moment ago. Stop does that.
 func (q *Request) Refuse(h *Helper, now time.Time) error {
 	switch q.State {
-	case RequestWaiting, RequestSent:
+	case RequestWaiting:
 		q.close(h, ResultRefused, now)
 		return nil
 	case RequestClosed:
@@ -149,10 +150,15 @@ func (q *Request) Refuse(h *Helper, now time.Time) error {
 	return answeredAlready()
 }
 
-// Stop is Refuse, and also ends the use of a key the helper has.
+// Stop is Refuse, and also takes back a key that was sent and ends the use of
+// one the helper has.
 func (q *Request) Stop(h *Helper, now time.Time) error {
-	if q.State == RequestLive || q.State == RequestStopping {
+	switch q.State {
+	case RequestLive, RequestStopping:
 		q.State = RequestStopping
+		return nil
+	case RequestSent:
+		q.close(h, ResultRefused, now)
 		return nil
 	}
 	return q.Refuse(h, now)

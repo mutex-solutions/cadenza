@@ -79,7 +79,7 @@ const press = async (name: string | RegExp, within_ = screen as Pick<typeof scre
   fireEvent.click(within_.getByRole("button", { name }));
   await settle();
 };
-const field = () => screen.queryByLabelText<HTMLInputElement>("npm key");
+const field = () => screen.queryByLabelText<HTMLInputElement>("npm token");
 const send = async () => {
   fireEvent.change(field()!, { target: { value: KEY } });
   await press("Send");
@@ -186,7 +186,10 @@ describe("the recorded talks", () => {
     await press("Allow requests from Studio again");
     await press("Remove Studio");
     await press("Remove Studio", within(screen.getByRole("dialog")));
-    expect([left(), screen.getByText("No computer has a helper yet.")]).toEqual([[], expect.anything()]);
+    expect([left(), screen.getByText("No computer has a key helper yet. Install it on one, then run cadenza key pair there.")]).toEqual([
+      [],
+      expect.anything(),
+    ]);
     view.unmount();
     await open([pending!], machine);
     expect(screen.getByRole("button", { name: "Allow requests from Studio" })).toBeTruthy();
@@ -209,7 +212,7 @@ describe("a server that lies", () => {
     // A changed helper makes the card read the request again: the same lie.
     const { left, sent } = await open(why === "changed" ? [row(over), row(over)] : [row(over)], id);
     expect(screen.getByText(stopLine(why, why === "not-paired" ? undefined : "Studio"))).toBeTruthy();
-    expect([left(), sent, document.querySelector("input[type=password]")]).toEqual([[], [], null]);
+    expect([left(), sent, document.querySelector("input")]).toEqual([[], [], null]);
     expect(screen.getByRole("article").textContent).not.toMatch(/npmjs|Hurry|The agent says/);
   });
 

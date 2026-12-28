@@ -79,9 +79,11 @@ describe("full-page library", () => {
     expect(screen.queryByRole("button", { name: "Harbour, not saved" })).toBeNull();
   });
 
-  it("says beside the sign that somebody was invited, once", async () => {
+  it("says beside the sign that somebody was invited, once, and has the sign of people as soon as somebody can let themselves in", async () => {
     const access = { mode: "only_you" as const, grants: 0 };
     const rows = [
+      libItem("t3", { title: "Mine", author: "owner", access }),
+      libItem("t4", { title: "Linked", author: "owner", access, links: 1 }),
       libItem("t1", { title: "Offer", author: "owner", access, invited: 1 }),
       libItem("t2", { title: "Plan", author: "owner", access, shared_with: 2, invited: 1 }),
     ];
@@ -90,6 +92,11 @@ describe("full-page library", () => {
     const offer = await screen.findByRole("link", { name: /^Offer.*1 invited/ });
     expect(offer.querySelector(".see")?.textContent).toBe("1 invited");
     const plan = screen.getByRole("link", { name: /^Plan.*2 people, 1 invited/ });
+    const linked = screen.getByRole("link", { name: /^Linked.*you, 1 open link/ });
+    const sign = (row: HTMLElement) => row.querySelector(".see svg")?.innerHTML;
+    expect(linked.querySelector(".see")?.textContent).toBe("");
+    expect([sign(offer), sign(linked)]).toEqual([sign(plan), sign(plan)]);
+    expect(sign(screen.getByRole("link", { name: /^Mine/ }))).not.toBe(sign(plan));
     expect([...plan.querySelectorAll(".ws > span")].map((w) => w.textContent)).toEqual(["2 people", "· 1 invited"]);
   });
 
@@ -391,6 +398,25 @@ describe("full-page library", () => {
     expect(resultLine()?.textContent).not.toMatch(/of 2/);
     act(() => answer!());
     await waitFor(() => expect(resultLine()?.textContent).toMatch(/1 of 2 match “check”/));
+  });
+
+  it("does not put the previous agent's count next to a new agent while offline", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        if (c.url.includes("agent=gemini")) throw new TypeError("offline");
+        return libPage([libItem("a", { title: "Plan", agent: "codex" })], { matching: 1, total: 3 });
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Plan/ });
+    const choose = (agent: string) => act(() => services.library.setFilters((f) => ({ ...f, agent })));
+    choose("codex");
+    await waitFor(() => expect(resultLine()?.textContent).toMatch(/1 of 3.*Codex/));
+    choose("gemini");
+    await waitFor(() => expect(services.library.getState().error).toBeTruthy());
+    expect(resultLine()?.textContent).toContain("Gemini");
+    expect(resultLine()?.textContent).not.toContain("1 of 3");
   });
 
   it("reads out no count for a search that failed", async () => {

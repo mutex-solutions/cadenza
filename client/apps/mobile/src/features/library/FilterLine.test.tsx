@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { EMPTY_FILTER, type FilterNames, type LibraryFilter } from "@cadenza/app-state";
 import { FilterLine } from "./FilterLine";
 import { screenReaderProblems } from "../../test/a11y";
+import { textAt } from "../../test/textSize";
 
 function minHeight(el: { props: { style?: unknown; hitSlop?: { top?: number; bottom?: number } } }): number {
   const raw = el.props.style;
@@ -72,6 +73,22 @@ describe("FilterLine", () => {
       const height = minHeight(screen.getByRole("button", { name }));
       expect({ name, ok: height >= 44 }).toEqual({ name, ok: true });
     }
+  });
+  it("wraps its chips with large text, so Filter is never out of sight", async () => {
+    textAt(1);
+    await render(setup(EMPTY_FILTER).ui);
+    expect(screen.queryByTestId("chips-wrap")).toBeNull();
+    await screen.unmount();
+    textAt(2);
+    await render(setup(EMPTY_FILTER).ui);
+    expect(StyleSheet.flatten(screen.getByTestId("chips-wrap").props.style)).toMatchObject({ flexWrap: "wrap" });
+  });
+  it("begins Clear where the text begins when it gets a line of its own", async () => {
+    const { ui } = setup({ ...EMPTY_FILTER, agent: "codex" });
+    await render(ui);
+    expect(screen.getByRole("button", { name: "Remove Codex" })).toBeTruthy();
+    const { padding, paddingHorizontal, paddingLeft } = StyleSheet.flatten(screen.getByRole("button", { name: "Clear" }).props.style);
+    expect([padding, paddingHorizontal, paddingLeft]).toEqual([undefined, undefined, undefined]);
   });
   it("names the search in the result line", async () => {
     const { ui } = setup({ ...EMPTY_FILTER, q: "check" });

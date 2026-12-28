@@ -74,9 +74,9 @@ const (
 )
 
 // OriginalsFit reports whether a filter can keep somebody else's artifact.
-// Computers, sessions, and who else can see or read it are its owner's to know.
+// Computers, sessions, agents, and who else can see or read it are its owner's to know.
 func OriginalsFit(f library.Filter) bool {
-	if !f.Originals || f.MachineID != "" || f.SessionID != "" {
+	if !f.Originals || f.MachineID != "" || f.SessionID != "" || f.Agent != "" {
 		return false
 	}
 	for _, a := range f.Also {

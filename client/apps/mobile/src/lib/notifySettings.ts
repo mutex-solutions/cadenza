@@ -56,7 +56,7 @@ export function readNotifySettings(store: Store, id: string, client: Client): Pr
   const signIn = store.signInOf(id);
   return inTurn(client, async () => {
     const now = await client.call("notification-settings");
-    return store.changeNotifySettings(id, signIn, (k) => ({ seen: now, owed: stillOwed(k, now) }));
+    return store.changeNotifySettings(id, signIn, (k) => ({ seen: now, owed: stillOwed(k, now) }), "server");
   });
 }
 
@@ -75,14 +75,19 @@ export function sendNotifySettings(store: Store, id: string, client: Client, pre
     if (!pressed && !(await store.notifySettings(id)).owed) return;
     if ((await store.notifyKept(id)).record === null) return void (await dropOwed(store, id, signIn));
     const now = await client.call("notification-settings");
-    const { owed } = await store.changeNotifySettings(id, signIn, (k) => {
-      // A reading that began before the press may have taken it for older than what somebody changed there.
-      const all = pressed ? { ...k, owed: joined(k.owed, pressed) } : k;
-      return { seen: now, owed: stillOwed(all, now, pressed) };
-    });
+    const { owed } = await store.changeNotifySettings(
+      id,
+      signIn,
+      (k) => {
+        // A reading that began before the press may have taken it for older than what somebody changed there.
+        const all = pressed ? { ...k, owed: joined(k.owed, pressed) } : k;
+        return { seen: now, owed: stillOwed(all, now, pressed) };
+      },
+      "server",
+    );
     if (!owed) return;
     const after = await saveNotificationChanges(client, now, withChange(now, owed));
     // What was pressed meanwhile is still to go.
-    await store.changeNotifySettings(id, signIn, (k) => ({ seen: after, owed: stillOwed({ ...k, seen: undefined }, after) }));
+    await store.changeNotifySettings(id, signIn, (k) => ({ seen: after, owed: stillOwed({ ...k, seen: undefined }, after) }), "server");
   });
 }
