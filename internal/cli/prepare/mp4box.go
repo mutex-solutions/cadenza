@@ -19,6 +19,15 @@ var errBadMP4 = errors.New("not a valid MP4 box structure")
 // are a few MB even for long videos.
 const maxMoovBytes = 256 << 20
 
+// What a real file stays far below: its boxes are six levels deep, a track has
+// about twenty, and a recording in fragments has two top-level boxes for each.
+// Past these the file is not read further, as every box takes memory.
+const (
+	maxDepth    = 32
+	maxNodes    = 100_000
+	maxTopBoxes = 1_000_000
+)
+
 // box is one top-level box in a file.
 type box struct {
 	typ  string
@@ -56,6 +65,9 @@ func readBoxes(r io.ReaderAt, end int64) ([]box, error) {
 		if b.size < b.hdr || b.size > end-off {
 			return nil, fmt.Errorf("%w: box %q at %d has bad size %d", errBadMP4, b.typ, off, b.size)
 		}
+		if len(out) == maxTopBoxes {
+			return nil, fmt.Errorf("%w: more than %d boxes", errBadMP4, maxTopBoxes)
+		}
 		out = append(out, b)
 		off += b.size
 	}
@@ -73,8 +85,18 @@ type node struct {
 // containers are the boxes parse descends into.
 var containers = map[string]bool{"moov": true, "trak": true, "mdia": true, "minf": true, "stbl": true}
 
-// parseNode parses a box payload of the given type.
-func parseNode(typ string, payload []byte) (*node, error) {
+// parseMoov parses the payload of the moov box.
+func parseMoov(payload []byte) (*node, error) {
+	left := maxNodes
+	return parseWithin("moov", payload, maxDepth, &left)
+}
+
+// parseWithin parses a box payload of the given type that may hold depth more
+// levels, and takes every box from left.
+func parseWithin(typ string, payload []byte, depth int, left *int) (*node, error) {
+	if *left--; depth < 0 || *left < 0 {
+		return nil, fmt.Errorf("%w: too many boxes in moov", errBadMP4)
+	}
 	n := &node{typ: typ}
 	if !containers[typ] {
 		n.data = payload
@@ -99,7 +121,7 @@ func parseNode(typ string, payload []byte) (*node, error) {
 		if size < hdr || size > uint64(len(p)) {
 			return nil, fmt.Errorf("%w: box %q in %s has bad size", errBadMP4, kt, typ)
 		}
-		kid, err := parseNode(kt, p[hdr:size])
+		kid, err := parseWithin(kt, p[hdr:size], depth-1, left)
 		if err != nil {
 			return nil, err
 		}
@@ -174,7 +196,7 @@ func readMoov(r io.ReaderAt, boxes []box) (*node, box, error) {
 		if _, err := r.ReadAt(payload, b.off+b.hdr); err != nil {
 			return nil, b, fmt.Errorf("%w: %w", errBadMP4, err)
 		}
-		n, err := parseNode("moov", payload)
+		n, err := parseMoov(payload)
 		return n, b, err
 	}
 	return nil, box{}, fmt.Errorf("%w: no moov box", errBadMP4)

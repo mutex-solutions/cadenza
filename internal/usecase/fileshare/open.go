@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -15,7 +16,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
-	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -106,7 +106,7 @@ func checkManifest(m cadenzafile.Manifest) (string, error) {
 	if err := artifactlang.Check(m.Artifact.Lang); err != nil {
 		return "", err
 	}
-	for _, ref := range m.Artifact.Files {
+	for _, ref := range slices.Concat(m.Artifact.Files, m.Artifact.BlockFiles) {
 		if err := media.RefuseSecretFile(ref.Name); err != nil {
 			return "", err
 		}
@@ -164,28 +164,29 @@ func sourceAddress(raw string) (string, error) {
 }
 
 func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, source string) (string, error) {
-	// Both before any of its files is stored, which would use up storage.
+	// All of it before any of its files is stored, which would use up storage.
 	if err := s.d.Library.RoomForArtifact(ctx, owner); err != nil {
 		return "", err
 	}
-	if err := s.charge(ctx, owner, f); err != nil {
-		return "", err
-	}
 	m := f.Manifest
-	for _, sha := range f.Hashes() {
-		if err := s.storeFile(ctx, f, sha); err != nil {
-			return "", err
-		}
-	}
-	if err := s.d.Files.Adopt(ctx, owner, ownedFiles(f)); err != nil {
-		return "", err
-	}
 	blocks, err := importedBlocks(f)
 	if err != nil {
 		return "", err
 	}
-	out, err := s.d.Library.Import(ctx, owner, library.Imported{Kind: m.Artifact.Kind, Lang: m.Artifact.Lang, Title: m.Artifact.Title,
-		Body: f.Body, Files: m.Artifact.Files, Blocks: blocks})
+	in := library.Imported{Kind: m.Artifact.Kind, Lang: m.Artifact.Lang, Title: m.Artifact.Title,
+		Body: f.Body, Files: m.Artifact.Files, Blocks: blocks}
+	shown, err := s.d.Library.CheckImport(ctx, in, reader(f))
+	if err != nil {
+		return "", err
+	}
+	owned, err := s.fromFile(ctx, owner, f, shown)
+	if err != nil {
+		return "", err
+	}
+	if err := s.store(ctx, owner, f, owned); err != nil {
+		return "", err
+	}
+	out, err := s.d.Library.Import(ctx, owner, in)
 	if err != nil {
 		return "", err
 	}
@@ -220,50 +221,4 @@ func importedBlocks(f *cadenzafile.File) ([]library.ImportedBlock, error) {
 		out = append(out, library.ImportedBlock{Index: b.Index, Data: bf.Data, View: bf.View})
 	}
 	return out, nil
-}
-
-// charge refuses a file whose contents would take the owner over their
-// storage limit, before any of it is written.
-func (s *Service) charge(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File) error {
-	if s.d.Quota == nil {
-		return nil
-	}
-	var total int64
-	for _, sha := range f.Hashes() {
-		total += f.Size(sha)
-	}
-	return s.d.Quota.AllowBytes(ctx, owner, total)
-}
-
-// ownedFiles are the refs of every file inside f, named where the manifest
-// names them: the owner holds all of their bytes in the .cadenza file.
-func ownedFiles(f *cadenzafile.File) []media.FileRef {
-	refs := f.Files()
-	for _, sha := range f.Hashes() {
-		refs = append(refs, media.FileRef{SHA256: sha, Size: f.Size(sha)})
-	}
-	return refs
-}
-
-// storeFile stores one of the file's files. Bytes already stored are still
-// read from the .cadenza file and checked against their hash: opening a
-// file whose manifest only names a hash must not hand the owner someone
-// else's bytes.
-func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string) error {
-	ok, err := files.StoredBytes(ctx, s.d.Blobs.ReadBlob, sha, f.Size(sha))
-	if err != nil {
-		return err
-	}
-	rc, err := f.OpenFile(sha)
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
-	if ok {
-		if _, err := io.Copy(io.Discard, rc); err != nil {
-			return kernel.Invalid("not a valid Cadenza file: file %s does not match its hash", sha[:12])
-		}
-		return nil
-	}
-	return s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), rc)
 }

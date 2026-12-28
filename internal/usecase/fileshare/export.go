@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -46,7 +47,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 		return ExportFileOutput{}, err
 	}
 	ref.Name = titleslug.Of(ex.Title) + cadenzafile.Ext
-	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
+	if err := s.adoptOne(ctx, owner, ref); err != nil {
 		return ExportFileOutput{}, err
 	}
 	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
@@ -54,6 +55,14 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 		return ExportFileOutput{}, err
 	}
 	return ExportFileOutput{File: ref, URL: link.URL, SenderName: name, Version: ex.Version, Note: ExportFileNote}, nil
+}
+
+// adoptOne records a file just written; refused, its bytes go again.
+func (s *Service) adoptOne(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
+	if err := s.d.Files.Adopt(ctx, owner, []media.FileRef{ref}); err != nil {
+		return errors.Join(err, s.dropFiles(ctx, []string{ref.SHA256}))
+	}
+	return nil
 }
 
 // pack writes the file to a temporary file while hashing it, charges its

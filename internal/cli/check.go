@@ -3,8 +3,10 @@ package cli
 import (
 	"fmt"
 	"io"
+	"runtime"
 	"slices"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -83,13 +85,18 @@ func fixCommand(in install, p placement, status string) string {
 	case status == statusOK:
 		return ""
 	case status == statusForeign:
-		return "move " + shellWord(p.Path) + " away, then " + fixCommand(in, p, statusMissing)
+		path, _ := prepare.QuotePath(runtime.GOOS, p.Path)
+		return "move " + path + " away, then " + fixCommand(in, p, statusMissing)
 	case in.Agent == agentPlain:
 		return "cadenza setup"
 	case in.Dir != "":
-		return "cd " + shellWord(in.Dir) + " && cadenza setup --project --agent " + shellWord(in.Agent)
+		dir, ok := prepare.QuotePath(runtime.GOOS, in.Dir)
+		if !ok { // a shell there would change the folder's name
+			return "in the project's folder: cadenza setup --project --agent " + prepare.ShellQuote(in.Agent)
+		}
+		return "cd " + dir + " && cadenza setup --project --agent " + prepare.ShellQuote(in.Agent)
 	}
-	return "cadenza setup --agent " + shellWord(in.Agent)
+	return "cadenza setup --agent " + prepare.ShellQuote(in.Agent)
 }
 
 // setupCheck prints the state of every installed copy and exits non-zero

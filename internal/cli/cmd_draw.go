@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 
@@ -48,9 +47,9 @@ func cmdDraw(ctx context.Context, a *App, args []string) error {
 
 // readChanges reads the changes file of draw.
 func (a *App) readChanges(path string) (json.RawMessage, error) {
-	b, err := os.ReadFile(a.abs(path))
+	b, err := a.readToSend(path)
 	if err != nil {
-		return nil, kernel.Invalid("can't read the changes: %v", err).WithFix("%s", drawFix)
+		return nil, notRead(err, "can't read the changes", drawFix)
 	}
 	if b, err = utf8JSON(path, b); err != nil {
 		return nil, err

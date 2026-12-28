@@ -7,10 +7,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -241,18 +241,11 @@ func (a *App) writeStart(t spec.TemplateInfo, file string) error {
 	if err = errors.Join(err, out.Close()); err != nil {
 		return kernel.Invalid("writing the page: %v", err)
 	}
-	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" -- " + shellWord(file) + "`"})
-}
-
-// plainWord is text every shell reads as one word, as it is.
-var plainWord = regexp.MustCompile(`^[\w./:@%+,=\-]+$`)
-
-// shellWord is s as one word of a command line: quoted when it needs to be.
-func shellWord(s string) string {
-	if plainWord.MatchString(s) {
-		return s
+	word, ok := prepare.QuotePath(a.Self.GOOS, file)
+	if !ok {
+		word = "<the file>"
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" -- " + word + "`"})
 }
 
 func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
@@ -267,10 +260,10 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	if f.pos[0] == "-" {
 		b, err = io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
 	} else {
-		b, err = os.ReadFile(a.abs(f.pos[0]))
+		b, err = a.readToSend(f.pos[0])
 	}
 	if err != nil {
-		return kernel.Invalid("reading the template: %v", err)
+		return notRead(err, "reading the template", "")
 	}
 	if b, err = utf8JSON("the template", b); err != nil {
 		return err
@@ -293,7 +286,7 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 		}
 	}
 	var out spec.MakeTemplateOutput
-	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {
+	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: redactJSON(b)}, &out); err != nil {
 		return err
 	}
 	return a.print(mcptools.TemplateAnswer(out))

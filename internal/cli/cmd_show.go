@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -342,12 +341,12 @@ func (a *App) readJSON(flag, v, fix string) (json.RawMessage, error) {
 	case v == "-":
 		b, err = io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
 	case strings.HasPrefix(v, "@"):
-		b, err = os.ReadFile(a.abs(v[1:]))
+		b, err = a.readToSend(v[1:])
 	default:
 		b = []byte(v)
 	}
 	if err != nil {
-		return nil, kernel.Invalid("reading %s: %v", flag, err).WithFix("check the path after %s @", flag)
+		return nil, notRead(err, "reading "+flag, "check the path after "+flag+" @")
 	}
 	if b, err = utf8JSON(flag, b); err != nil {
 		return nil, err

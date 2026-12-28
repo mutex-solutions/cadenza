@@ -202,7 +202,7 @@ func TestUpgradeRefusesAVersionNoReleaseHas(t *testing.T) {
 // another one on PATH. It runs here with a stand-in for the installer, which
 // says what it was given; PowerShell also keeps the settings it had before.
 func TestTheOlderReleaseReplacesThisCadenza(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "it's my tools")
+	dir := filepath.Join(t.TempDir(), "it's Mai\u2019s tools")
 	for _, c := range []struct{ goos, shell, given, want string }{
 		{"linux", "sh", `curl() { echo 'echo "$CADENZA_VERSION|$CADENZA_INSTALL_DIR"'; }; CADENZA_INSTALL_DIR=/elsewhere; `, "v0.2.0|" + dir + "\n"},
 		{"windows", "pwsh", `function Invoke-RestMethod { '"$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"' }; $env:CADENZA_VERSION = 'v9'; $env:CADENZA_INSTALL_DIR = $null; `,

@@ -1,0 +1,139 @@
+package fileshare
+
+import (
+	"context"
+	"errors"
+	"io"
+	"slices"
+
+	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+)
+
+// reader reads files from inside f.
+func reader(f *cadenzafile.File) library.ReadImported {
+	return func(_ context.Context, ref media.FileRef, limit int64) ([]byte, error) {
+		if size := f.Size(ref.SHA256); size > limit {
+			return nil, kernel.Invalid("%s %s", ref.Name, media.Over(size, limit))
+		}
+		rc, err := f.OpenFile(ref.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		return io.ReadAll(rc)
+	}
+}
+
+// fromFile are the files f brings of those the artifact shows, named where the
+// manifest names them: the owner holds all of their bytes in the .cadenza file.
+// One a template shows that f doesn't bring has to be the owner's already.
+func (s *Service) fromFile(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, shown []media.FileRef) ([]media.FileRef, error) {
+	brought := map[string]bool{}
+	for _, sha := range f.Hashes() {
+		brought[sha] = true
+	}
+	uses := map[string]bool{}
+	var others []media.FileRef
+	for _, ref := range shown {
+		if err := media.RefuseSecretFile(ref.Name); err != nil {
+			return nil, err
+		}
+		if !brought[ref.SHA256] {
+			others = append(others, ref)
+			continue
+		}
+		if ref.Size != 0 && ref.Size != f.Size(ref.SHA256) {
+			return nil, kernel.Invalid("not a valid Cadenza file: %q has another size", ref.Name)
+		}
+		uses[ref.SHA256] = true
+	}
+	if len(others) > 0 {
+		if err := s.d.Files.Confirm(ctx, owner, others); err != nil {
+			return nil, err
+		}
+	}
+	var out []media.FileRef
+	for _, ref := range f.Files() {
+		if uses[ref.SHA256] {
+			out = append(out, ref)
+		}
+	}
+	for _, sha := range f.Hashes() {
+		if uses[sha] {
+			out = append(out, media.FileRef{SHA256: sha, Size: f.Size(sha)})
+		}
+	}
+	return out, nil
+}
+
+// store stores the files refs of f as the owner's, all or none.
+func (s *Service) store(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, refs []media.FileRef) error {
+	var hashes []string
+	var total int64
+	for _, ref := range refs {
+		if !slices.Contains(hashes, ref.SHA256) {
+			hashes, total = append(hashes, ref.SHA256), total+f.Size(ref.SHA256)
+		}
+	}
+	if s.d.Quota != nil {
+		if err := s.d.Quota.AllowBytes(ctx, owner, total); err != nil {
+			return err
+		}
+	}
+	written, err := s.writeFiles(ctx, owner, f, hashes, refs)
+	if err != nil {
+		return errors.Join(err, s.dropFiles(ctx, written))
+	}
+	return nil
+}
+
+// writeFiles writes and records the files, and returns those storage lacked.
+func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, hashes []string, refs []media.FileRef) (written []string, err error) {
+	defer s.d.Files.LockFiles(hashes)()
+	for _, sha := range hashes {
+		isNew, err := s.storeFile(ctx, f, sha)
+		if isNew {
+			written = append(written, sha)
+		}
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, s.d.Files.Adopt(ctx, owner, refs)
+}
+
+// dropFiles removes bytes that were written but not recorded, also when the
+// request they were written for has ended.
+func (s *Service) dropFiles(ctx context.Context, written []string) error {
+	if len(written) == 0 {
+		return nil
+	}
+	return s.d.Files.DropUnused(context.WithoutCancel(ctx), written)
+}
+
+// storeFile stores one of the file's files. Bytes already stored are still
+// read from the .cadenza file and checked against their hash: opening a
+// file whose manifest only names a hash must not hand the owner someone
+// else's bytes. isNew says that storage lacked them.
+func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string) (isNew bool, err error) {
+	ok, err := files.StoredBytes(ctx, s.d.Blobs.ReadBlob, sha, f.Size(sha))
+	if err != nil {
+		return false, err
+	}
+	rc, err := f.OpenFile(sha)
+	if err != nil {
+		return false, err
+	}
+	defer rc.Close()
+	if ok {
+		if _, err := io.Copy(io.Discard, rc); err != nil {
+			return false, kernel.Invalid("not a valid Cadenza file: file %s does not match its hash", sha[:12])
+		}
+		return false, nil
+	}
+	return true, s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), rc)
+}
