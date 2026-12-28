@@ -57,7 +57,7 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 	if err != nil {
 		return template.Definition{}, "", err
 	}
-	d, err := template.ParseDefinitionWith(st.Definition, madeWith(ctx, s.repo, owner, st))
+	d, err := template.StoredDefinition(st.Definition, madeWith(ctx, s.repo, owner, st))
 	if err != nil {
 		return template.Definition{}, "", err
 	}
@@ -191,7 +191,7 @@ func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.
 		return library.Checked{}, err
 	}
 	// The page may hold other versions than the example was made for.
-	d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
+	d, err := template.StoredDefinition(row.Definition, anyBlock)
 	if err != nil {
 		return library.Checked{}, err
 	}

@@ -3,7 +3,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, StyleSheet, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
-import type { ShouldStartLoadRequest } from "react-native-webview/lib/WebViewTypes";
 import type { CommentPlace } from "@cadenza/app-state";
 import type { Spot } from "@cadenza/app-transport/api";
 import { fromHost, jsCall, type BridgeMessage, type HostMarker, type HostPost } from "../../lib/bridge";
@@ -15,9 +14,13 @@ import type { HostComments } from "../../lib/hostComments";
 import type { HostQuestion, QuestionAct } from "../../lib/hostQuestions";
 import { useTheme } from "../../theme";
 import { SidewaysArea } from "../../../modules/cadenza-sideways";
+import { PageStopped } from "./PageStopped";
 import { usePageComments } from "./useBlockComments";
 import { useDrawnPosts, type GoTo } from "./useDrawnPosts";
+import { useAfterFirstFrame } from "./useAfterFirstFrame";
+import { useFlood } from "./useFlood";
 import { usePageLook } from "./usePageLook";
+import { usePageMoves } from "./usePageMoves";
 import { usePageQuestions } from "./usePageQuestions";
 import { useViewerScript } from "./useViewerScript";
 
@@ -94,9 +97,24 @@ function hasWebPage(post: HostPost): boolean {
   });
 }
 
-/** Is this navigation the host page itself (allowed), rather than a link (opened outside)? */
-function isHostLoad(url: string, serverUrl: string): boolean {
-  return url === "about:blank" || url === "about:srcdoc" || url === serverUrl || url === `${serverUrl}/`;
+/** What the page reads by itself, so it has to be allowed to where the file is; the rest the app opens. */
+const isRead = (f: { type: string; name?: string } | undefined) =>
+  !!f && (/^(image|video|text)\//.test(f.type) || /\.(txt|text|md|markdown|log|csv|tsv)$/i.test(f.name ?? ""));
+
+/** One signs the page's messages, the other lets its scripts run. */
+const newKeys = () => [newBridgeKey(), newBridgeKey()] as const;
+
+/** Nobody taps two links in this time (ms). */
+const LINK_PAUSE = 500;
+
+/** Opens a link outside the app, one at a time. */
+function useLinks() {
+  const last = useRef(0);
+  return (url: string) => {
+    if (Date.now() - last.current < LINK_PAUSE) return;
+    last.current = Date.now();
+    void Linking.openURL(url);
+  };
 }
 
 /**
@@ -107,7 +125,7 @@ function isHostLoad(url: string, serverUrl: string): boolean {
 export function PostWebView(props: Props) {
   const { colors } = useTheme();
   const web = useRef<Web>(null);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useAfterFirstFrame();
   const viewerJs = useViewerScript(props.viewer);
   const [ready, setReady] = useState(false);
   // Goes up each time the page loaded: a new page is empty, also when nothing here changed.
@@ -116,7 +134,7 @@ export function PostWebView(props: Props) {
   const [origins, setOrigins] = useState(() => fileOrigins(props.serverUrl));
   // Replace only the dead native view. Keep the scroll height, page positions and native draft sheets.
   const [generation, restart] = useState(0);
-  const key = useMemo(newBridgeKey, [generation]);
+  const [key, nonce] = useMemo(newKeys, [generation]);
   function lostPage() {
     setReady(false);
     restart((n) => n + 1);
@@ -128,11 +146,15 @@ export function PostWebView(props: Props) {
         serverUrl: props.serverUrl,
         ...firstLook,
         key,
+        nonce,
         ...(viewerJs ? { viewerJs } : {}),
         fileOrigins: origins,
       }),
-    [props.serverUrl, firstLook, key, viewerJs, origins],
+    [props.serverUrl, firstLook, key, nonce, viewerJs, origins],
   );
+
+  const flood = useFlood(() => props.onFull(false));
+  const moves = usePageMoves(props.serverUrl, { html, generation, loads }, lostPage);
 
   const window = useWindowDimensions();
   // Android gives a page the phone's text size only when it is made. An open one is told each change seen since; before
@@ -153,17 +175,6 @@ export function PostWebView(props: Props) {
       inject.current = null;
     };
   }, [inject]);
-  useEffect(() => {
-    let inner = 0;
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => setMounted(true));
-    });
-    return () => {
-      cancelAnimationFrame(outer);
-      cancelAnimationFrame(inner);
-    };
-  }, []);
-
   useEffect(() => {
     if (ready && !full) web.current?.injectJavaScript(jsCall("leaveFullScreen"));
   }, [ready, full]);
@@ -191,15 +202,16 @@ export function PostWebView(props: Props) {
   useEffect(() => {
     page.current = html;
   }, [html]);
+  /** The files of the posts in the page. Those it draws may be older than the ones here (useDrawnPosts). */
+  const filesShown = () => fileHints([...(drawn.current?.posts ?? []), ...props.posts].flatMap((p) => p.attachments));
   function answerFile(id: number, asked: string, sha256: string, url: string) {
     if (page.current !== asked) return;
     sawFileLink(props.serverUrl, url);
     const now = fileOrigins(props.serverUrl);
-    const type = fileHints(props.posts.flatMap((p) => p.attachments))[sha256]?.type ?? "";
-    if (now === origins || !/^(image|video)\//.test(type)) return web.current?.injectJavaScript(jsCall("resolved", id, url));
+    if (now === origins || !isRead(filesShown()[sha256])) return web.current?.injectJavaScript(jsCall("resolved", id, url));
     drawn.current = null;
-    setReady(false);
     setOrigins(now);
+    lostPage();
   }
 
   const postId = props.posts[0]?.id;
@@ -214,9 +226,16 @@ export function PostWebView(props: Props) {
     else tell();
   }
 
+  /** The page gets no file that isn't in what it shows. */
+  function refuseFile(m: BridgeMessage) {
+    if ("id" in m) web.current?.injectJavaScript(jsCall("resolved", m.id, null));
+  }
+
+  const openLink = useLinks();
   function onMessage(e: WebViewMessageEvent) {
     const m = fromHost(e.nativeEvent.data, key);
-    if (!m) return;
+    if (!m) return flood.strange();
+    if ("sha256" in m && !filesShown()[m.sha256]) return refuseFile(m);
     switch (m.type) {
       case "ready":
         drawn.current = null;
@@ -235,7 +254,7 @@ export function PostWebView(props: Props) {
         );
         break;
       case "open":
-        void Linking.openURL(m.url);
+        openLink(m.url);
         break;
       case "openKept":
         props.openKept?.(m.sha256);
@@ -294,14 +313,7 @@ export function PostWebView(props: Props) {
     }
   }
 
-  function onShouldStart(req: ShouldStartLoadRequest): boolean {
-    if (isHostLoad(req.url, props.serverUrl)) return true;
-    if (!req.isTopFrame && req.url.startsWith("about:srcdoc#")) return true;
-    // Every other navigation is a link: never load it inside the viewer.
-    if (/^https?:\/\//i.test(req.url) && req.isTopFrame) void Linking.openURL(req.url);
-    return false;
-  }
-
+  if (flood.flooded) return <PageStopped onOpen={() => flood.again(lostPage)} />;
   return (
     <SidewaysArea
       testID="post-view"
@@ -322,9 +334,10 @@ export function PostWebView(props: Props) {
           // Otherwise Android's scroll view takes every drag from the web page.
           nestedScrollEnabled={full || (height <= screen - WEB_PAGE_ROOM && props.posts.some(hasWebPage))}
           source={{ html, baseUrl: props.serverUrl }}
-          originWhitelist={[props.serverUrl, "about:*"]}
+          // Every address comes to the app, which decides.
+          originWhitelist={["*"]}
           onMessage={onMessage}
-          onShouldStartLoadWithRequest={onShouldStart}
+          {...moves}
           javaScriptEnabled
           domStorageEnabled={false}
           javaScriptCanOpenWindowsAutomatically={false}

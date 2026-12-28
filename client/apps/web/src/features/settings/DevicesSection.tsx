@@ -15,7 +15,7 @@ import { usePendingDevices } from "./usePendingDevices.ts";
 const APPROVED_POLL_MS = 2000;
 const APPROVED_WAIT_MS = 60_000;
 
-/** Settings → Clients (Local mode; Public mode signs people in): waiting devices, then approved Phones and Browsers. */
+/** Settings → Devices (Local mode; Public mode signs people in): waiting devices, then approved Phones and Browsers. */
 export function DevicesSection({ say }: { say: Say }) {
   const { client, onChange } = useServices();
   const mine = trustedDevicePref.use();
@@ -107,7 +107,7 @@ export function DevicesSection({ say }: { say: Say }) {
         <li>
           <button type="button" className="set-cell set-add" onClick={() => setConnecting(true)}>
             <Icon name="plus" size={18} />
-            Approve a phone or browser
+            Approve device
           </button>
         </li>
       </ul>

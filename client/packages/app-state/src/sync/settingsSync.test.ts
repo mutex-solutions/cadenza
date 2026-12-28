@@ -135,12 +135,59 @@ describe("settings sync", () => {
 
   it("syncs each notification choice as its own key and applies only well-formed values", () => {
     const s = DEFAULT_NOTIFICATION_SETTINGS;
-    expect(Object.keys(notificationValues(s)).sort()).toEqual(["private_titles", "publish", "question", "quiet", "request", "review"]);
+    expect(Object.keys(notificationValues(s)).sort()).toEqual([
+      "private_titles",
+      "publish",
+      "question",
+      "quiet",
+      "request",
+      "review",
+      "shows",
+    ]);
     const next = withNotifications(s, { question: !s.question, review: "yes", quiet: { on: true, start: "22:00", end: "07:00" } });
     expect(next.question).toBe(!s.question);
     expect(next.review).toBe(s.review);
     expect(next.quiet).toEqual({ on: true, start: "22:00", end: "07:00", tz: s.quiet.tz });
     expect(withNotifications(s, { quiet: { on: "x" } }).quiet).toEqual(s.quiet);
+  });
+});
+
+describe("what a notification shows, synced", () => {
+  const D = DEFAULT_NOTIFICATION_SETTINGS;
+  const nothing = { ...D, shows: "nothing" };
+  const everything = { ...D, shows: "everything", private_titles: false };
+  const older = { ...D };
+  delete older.shows;
+
+  it("carries the choice, and an older app's switch where it was changed last", () => {
+    expect(withNotifications(nothing, { shows: "who" })).toEqual(D);
+    expect(withNotifications(D, { shows: "nothing" })).toEqual(nothing);
+    expect(withNotifications(D, { shows: "everything", private_titles: false })).toEqual(everything);
+    expect(withNotifications(D, { private_titles: false })).toEqual(everything);
+    expect(withNotifications(everything, { private_titles: true })).toEqual(nothing);
+    // A device that just joined gets both: they disagree only when an older app was last.
+    expect(withNotifications(nothing, { shows: "who", private_titles: false })).toEqual(everything);
+    expect(withNotifications(D, { shows: "loud" })).toEqual(D);
+  });
+
+  it("gives an older server what it can keep", () => {
+    expect(withNotifications({ ...older, private_titles: false }, { shows: "who", private_titles: true })).toEqual(older);
+    expect(withNotifications(older, { shows: "everything", private_titles: false })).toEqual({ ...older, private_titles: false });
+    expect(notificationValues(older)).not.toHaveProperty("shows");
+  });
+
+  it("the default after an update doesn't undo what another device chose", async () => {
+    let home: typeof D = D;
+    const call = vi.fn(async (name: string, opts?: { body: object }) => {
+      if (name === "version") return { features: ["one-setting"] };
+      if (name === "notification-settings") return home;
+      if (name === "notification-settings-change") return (home = { ...home, ...opts!.body });
+      const sent = (opts!.body as { settings: Record<string, { t: number }> }).settings;
+      return { settings: { shows: sent.shows!.t > 50 ? sent.shows : { v: "nothing", t: 50 } } };
+    });
+    const { shows: _, ...seen } = notificationValues(D);
+    await syncNotifications({ call } as unknown as Client, { stamps: {}, seen }, "phone", 60);
+    expect(home.shows).toBe("nothing");
   });
 });
 

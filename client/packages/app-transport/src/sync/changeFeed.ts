@@ -2,10 +2,7 @@
 import type { Event as ChangeEvent } from "../api.gen.ts";
 import type { SyncOptions } from "./types.ts";
 
-/** Device changes still reach listeners, but affect neither library nor inbox. */
-export function deviceChange(kind: string): boolean {
-  return kind === "device.changed" || kind === "device.signed_in";
-}
+export { deviceChange } from "./deviceChange.ts";
 
 /**
  * The thread to read again after a change, "" for none. Where you stand with somebody else's artifact changed, or you

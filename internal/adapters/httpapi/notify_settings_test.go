@@ -4,17 +4,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
-// Notification settings start with private titles on, round-trip over
+// Notification settings start with who and where, round-trip over
 // HTTP, and refuse quiet hours that start and end at the same time.
 func TestNotificationSettingsOverHTTP(t *testing.T) {
 	h := newHarness(t)
 	_, owner := h.Owner(t)
 	var got spec.NotificationSettings
 	h.mustCall(t, "GET", "/api/v1/notifications/settings", owner, nil, &got)
-	if !got.PrivateTitles || !got.Question || got.Quiet.On {
+	if got.Shows != notifydomain.ShowsWho || !got.PrivateTitles || !got.Question || got.Quiet.On {
 		t.Fatalf("defaults %+v", got)
 	}
 	got.Publish, got.Quiet = false, spec.QuietHours{On: true, Start: "22:00", End: "07:00", TimeZone: "Europe/Berlin"}
@@ -26,6 +27,39 @@ func TestNotificationSettingsOverHTTP(t *testing.T) {
 	got.Quiet.End = "22:00"
 	if code, _ := h.call(t, "POST", "/api/v1/notifications/settings", owner, got, nil); code != 400 {
 		t.Fatalf("invalid quiet hours: %d", code)
+	}
+}
+
+// An app from before the choice sends all settings at once and knows only
+// private titles: what it doesn't touch stays, and its switch still works.
+func TestAnOlderAppSavesNotificationSettings(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	type old struct {
+		Question      bool            `json:"question"`
+		Review        bool            `json:"review"`
+		Request       bool            `json:"request"`
+		Publish       bool            `json:"publish"`
+		PrivateTitles bool            `json:"private_titles"`
+		Quiet         spec.QuietHours `json:"quiet"`
+	}
+	for _, c := range []struct {
+		change func(*old)
+		want   string
+	}{
+		{func(s *old) { s.Publish = false }, notifydomain.ShowsWho},
+		{func(s *old) { s.PrivateTitles = false }, notifydomain.ShowsEverything},
+		{func(s *old) { s.PrivateTitles = true }, notifydomain.ShowsNothing},
+		{func(s *old) { s.Publish = true }, notifydomain.ShowsNothing},
+	} {
+		var sees old
+		h.mustCall(t, "GET", "/api/v1/notifications/settings", owner, nil, &sees)
+		c.change(&sees)
+		var saved spec.NotificationSettings
+		h.mustCall(t, "POST", "/api/v1/notifications/settings", owner, sees, &saved)
+		if saved.Shows != c.want || saved.PrivateTitles != sees.PrivateTitles || saved.Publish != sees.Publish {
+			t.Errorf("sent %+v, saved %+v, want it to show %q", sees, saved, c.want)
+		}
 	}
 }
 
@@ -55,7 +89,7 @@ func TestNotificationTestWithNoDeviceSaysWhatToDo(t *testing.T) {
 		t.Fatalf("no device: %d %+v", code, e)
 	}
 	// Only the phone app shows what was tried, under this name.
-	if !strings.Contains(e.Fix, "in the phone app, check Settings → Notifications → Delivery log") {
+	if !strings.Contains(e.Fix, "in the phone app, check Settings → Notifications") {
 		t.Fatalf("where to see why: %q", e.Fix)
 	}
 }

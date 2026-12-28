@@ -32,7 +32,7 @@ export function SharedRow({
         {original ? <Link to={artifactPath(item.id)}>{title}</Link> : item.link ? <a href={item.link}>{title}</a> : <b>{title}</b>}
         <small>{wrapLine(mixed ? givenLine(item) : receivedLine(item.from, item.version, item.what))}</small>
       </span>
-      <Menu label={S.library.rowMenu(title)} button={<Icon name="more" />}>
+      <Menu label={S.libraryLater.rowMenu(title)} button={<Icon name="more" />}>
         {(close) => {
           const run = (act: () => void) => () => {
             close();

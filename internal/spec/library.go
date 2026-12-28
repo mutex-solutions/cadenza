@@ -148,6 +148,8 @@ type LibraryRowExtras struct {
 	QuestionPosts int `json:"question_posts,omitempty"`
 	// Template is the template of the latest post, e.g. ui-change.
 	Template string `json:"template,omitempty"`
+	// TemplateTitle is the title that template of your own had when the post was made.
+	TemplateTitle string `json:"template_title,omitempty"`
 	// Files sums up an upload's files, or the files an agent posted as they are.
 	Files *LibraryRowFiles `json:"files,omitempty"`
 	// CanvasVersion is a canvas's published version; 0 while unpublished.
@@ -177,6 +179,8 @@ type LibraryRowExtras struct {
 	SharedWith int `json:"shared_with,omitempty"`
 	// Invited is how many more you invited who haven't accepted yet.
 	Invited int `json:"invited,omitempty"`
+	// Sent is how many copies of it you sent to people that still stand.
+	Sent int `json:"sent,omitempty"`
 }
 
 // LibraryRowFiles sums up an upload: how many files, the first one's
@@ -203,6 +207,9 @@ type LibraryRowAccess struct {
 	FirstGrant string `json:"first_grant,omitempty"`
 	// TitleOnly tells your own listed work from what is hidden, when no agent reads it.
 	TitleOnly *bool `json:"title_only,omitempty"`
+	// Usual is whether this is what it would be if nobody had chosen: what the
+	// level gives, or your own work that only you read.
+	Usual *bool `json:"usual,omitempty"`
 }
 
 // LibraryRowPublished is the agent (its id) that made an open public page, and

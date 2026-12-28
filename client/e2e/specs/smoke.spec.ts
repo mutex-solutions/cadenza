@@ -5,6 +5,8 @@ import { expect, test } from "../src/fixtures.ts";
 
 test("the seeded scenario reaches the web app", async ({ app, page }) => {
   await app.gotoLibrary();
+  // By date, a day shows its first five.
+  await page.getByRole("button", { name: /^Show \d+ more in Today$/ }).click();
   for (const title of ["Checkout redesign", "Checkout tests", "Pick a job queue", "Release notes 0.1.7"]) {
     await expect(page.getByText(title).first()).toBeVisible();
   }

@@ -11,19 +11,13 @@ import { postArtifact } from "../src/seed.ts";
 import { startServer, type OwnServer, type RunningServer } from "../src/server.ts";
 import { startSplit } from "../src/split.ts";
 
-// Three promises as a person meets them: who carries the titles once private titles are off, a web app on an unrelated
+// Three promises as a person meets them: who can read what a notification shows, a web app on an unrelated
 // domain, and what to do without a passkey (docs/reference/server-commands.md).
 
-const hides = "Lock screens show “An agent asks a question”, never what it wrote.";
-const shows = "Titles show on the lock screen: the agent's short title, never its work.";
 const VI = "Đề xuất chuyển hàng đợi công việc sang River: những rủi ro cần quyết định trước khi phát hành phiên bản mới";
 
-const line = (page: Page) =>
-  page
-    .getByRole("listitem")
-    .filter({ hasText: /^Private titles/ })
-    .locator("small");
-const toggle = (page: Page) => page.getByRole("switch", { name: "Private titles" });
+const choice = (page: Page, name: "No names" | "Who and where" | "Everything") => page.getByRole("radio", { name: new RegExp(`^${name}`) });
+const readers = (page: Page) => page.getByText(/can read what a notification shows\.$/);
 
 async function signedIn(browser: Browser, server: RunningServer, token: string, options = {}): Promise<BrowserContext> {
   const ctx = await browser.newContext(options);
@@ -34,7 +28,7 @@ async function signedIn(browser: Browser, server: RunningServer, token: string, 
 async function openSettings(ctx: BrowserContext, server: RunningServer): Promise<Page> {
   const page = await ctx.newPage();
   await page.goto(`${server.url}/settings/notifications`);
-  await expect(toggle(page)).toBeVisible();
+  await expect(choice(page, "No names")).toBeVisible();
   return page;
 }
 
@@ -57,11 +51,11 @@ async function serviceAccount(): Promise<string> {
 }
 
 const setups: { name: string; env: () => Promise<Record<string, string>>; carriers: string }[] = [
-  { name: "official relay", env: async () => ({}), carriers: "our relay and Apple or Google" },
+  { name: "official relay", env: async () => ({}), carriers: "Our relay and Apple or Google" },
   {
     name: "own relay",
     env: async () => ({ CADENZA_PUSH_RELAY: "https://push.example.com" }),
-    carriers: "this server's relay and Apple or Google",
+    carriers: "This server's relay and Apple or Google",
   },
   { name: "browsers only", env: async () => ({ CADENZA_PUSH_RELAY: "off" }), carriers: "" },
   { name: "expo", env: async () => ({ CADENZA_PUSH_RELAY: "off", CADENZA_EXPO: "1" }), carriers: "Expo and Apple or Google" },
@@ -72,18 +66,23 @@ const setups: { name: string; env: () => Promise<Record<string, string>>; carrie
   },
 ];
 for (const s of setups) {
-  test(`Private titles names who carries them: ${s.name}`, async ({ browser }) => {
+  test(`Preview names who can read it: ${s.name}`, async ({ browser }) => {
     const server = await startServer(await s.env());
     try {
       const owner = await signInOwner(server.url);
       const ctx = await signedIn(browser, server, owner.token);
       const page = await openSettings(ctx, server);
-      await expect(line(page)).toHaveText(hides + (s.carriers && ` If you turn this off, titles pass through ${s.carriers}.`));
-      await toggle(page).click();
-      await expect(line(page)).toHaveText(shows + (s.carriers && ` They pass through ${s.carriers}.`));
+      const named = () =>
+        s.carriers
+          ? expect(readers(page)).toHaveText(`${s.carriers} can read what a notification shows.`)
+          : expect(readers(page)).toHaveCount(0);
+      await expect(choice(page, "Everything")).toBeEnabled();
+      await named();
+      await choice(page, "Everything").click();
+      await expect(page.getByText("Notifications show everything")).toBeVisible();
       await page.reload();
-      await expect(toggle(page)).not.toBeChecked();
-      await expect(line(page)).toHaveText(shows + (s.carriers && ` They pass through ${s.carriers}.`));
+      await expect(choice(page, "Everything")).toBeChecked();
+      await named();
       await ctx.close();
     } finally {
       await server.stop();
@@ -91,7 +90,7 @@ for (const s of setups) {
   });
 }
 
-test("a relay gets no title with private titles on, and the title once they are off", async () => {
+test("a relay gets who and where by default, no name with No names, and a title only with everything", async () => {
   const got: string[] = [];
   const relay = createServer((req, res) => {
     let body = "";
@@ -119,8 +118,14 @@ test("a relay gets no title with private titles on, and the title once they are 
       await expect.poll(() => got.length, { timeout: 15_000 }).toBeGreaterThanOrEqual(from + 2);
       return got.slice(from);
     };
+    // Nobody chose yet.
+    const named = (await post("who")).join("\n");
+    expect(named).toMatch(/Claude Code[^"]*","body":"On vm0\./);
+    expect(named).not.toMatch(/Đề xuất|Payment/);
+    await owner.client.call("notification-settings-change", { body: { shows: "nothing" } });
     const hidden = await post("one");
     for (const b of hidden) expect(b).not.toMatch(/title|Đề xuất|Payment|claude|codex|vm0|macbook/i);
+    // As an app that knows only private titles turns them off.
     const prefs = await owner.client.call("notification-settings");
     await owner.client.call("notification-settings-set", { body: { ...prefs, private_titles: false } });
     const shown = (await post("two")).join("\n");
@@ -141,32 +146,30 @@ test.describe("doing it wrong", () => {
   });
   test.afterEach(() => server.stop());
 
-  test("offline: it says so, the switch stays, and it works again online; back and forward keep it", async ({ browser }) => {
+  test("offline: it says so, the choice stays, and it works again online; back and forward keep it", async ({ browser }) => {
     const ctx = await signedIn(browser, server, owner.token, { viewport: { width: 390, height: 844 } });
     const page = await openSettings(ctx, server);
     await ctx.setOffline(true);
-    await toggle(page).click();
+    await choice(page, "Everything").click();
     await expect(page.getByRole("alert").first()).toBeVisible();
-    await expect(toggle(page)).toBeChecked();
-    await expect(line(page)).toContainText("If you turn this off");
+    await expect(choice(page, "Who and where")).toBeChecked();
     await ctx.setOffline(false);
-    await toggle(page).click();
-    await expect(line(page)).toContainText("They pass through our relay");
+    await choice(page, "Everything").click();
+    await expect(choice(page, "Everything")).toBeChecked();
     await page.goto(`${server.url}/settings/clients`);
     await page.goBack();
-    await expect(toggle(page)).not.toBeChecked();
-    await expect(line(page)).toContainText("They pass through our relay");
+    await expect(choice(page, "Everything")).toBeChecked();
     await ctx.close();
   });
 
-  test("the server doesn't say who carries them: the switch still works and names our relay", async ({ browser }) => {
+  test("the server doesn't say who can read them: the choice still works and names our relay", async ({ browser }) => {
     const ctx = await signedIn(browser, server, owner.token);
     await ctx.route("**/api/v1/push/config", (r) => r.fulfill({ status: 500, body: "{}" }));
     const page = await openSettings(ctx, server);
-    await expect(line(page)).toContainText("our relay and Apple or Google");
+    await expect(readers(page)).toContainText("Our relay and Apple or Google");
     await expect(page.getByRole("alert")).toHaveCount(0);
-    await toggle(page).click();
-    await expect(line(page)).toContainText("They pass through our relay");
+    await choice(page, "Everything").click();
+    await expect(choice(page, "Everything")).toBeChecked();
     await ctx.close();
   });
 
@@ -176,8 +179,8 @@ test.describe("doing it wrong", () => {
     await owner.client.call("notification-settings-set", { body: { ...prefs, private_titles: false } });
     const behind = await openSettings(ctx, server);
     const ahead = await openSettings(ctx, server);
-    await toggle(ahead).click();
-    await expect(toggle(ahead)).toBeChecked();
+    await choice(ahead, "No names").click();
+    await expect(choice(ahead, "No names")).toBeChecked();
     await behind.getByRole("switch", { name: "Quiet hours" }).click();
     await expect(behind.getByRole("switch", { name: "Quiet hours" })).toBeChecked();
     expect((await owner.client.call("notification-settings")).private_titles).toBe(true);

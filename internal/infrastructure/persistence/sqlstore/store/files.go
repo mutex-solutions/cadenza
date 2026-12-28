@@ -8,7 +8,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func (r *repo) CopyRecords(ctx context.Context, owner kernel.OwnerID, hashes []string) (map[string]files.CopyRecord, error) {
@@ -102,18 +101,4 @@ func (r *repo) DeletionPending(ctx context.Context, sha256 string) (bool, error)
 
 func (r *repo) ClearDeletion(ctx context.Context, sha256 string) error {
 	return wrap(r.q.ClearPendingFile(ctx, sha256), "clear a pending file deletion")
-}
-
-// FileThreads is a page of the threads a file belongs to.
-func (r *repo) FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]library.Thread, error) {
-	xs, err := r.q.ThreadsWithFile(ctx, db.ThreadsWithFileParams{OwnerID: string(owner), Sha256: sha256, After: after, RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "find a file's threads")
-	}
-	out := make([]library.Thread, 0, len(xs))
-	for _, x := range xs {
-		out = append(out, library.Thread{ID: x.ID, Owner: kernel.OwnerID(x.OwnerID), SessionID: x.SessionID, MachineID: x.MachineID,
-			Author: x.Author, Unpublished: x.Unpublished})
-	}
-	return out, nil
 }

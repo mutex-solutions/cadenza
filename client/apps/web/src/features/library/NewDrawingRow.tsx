@@ -11,6 +11,7 @@ import { openKeptDrawing } from "../artifact/drawing/keptRequests.ts";
 import { editPath, NEW_CANVAS_PATH } from "../artifact/paths.ts";
 import { noteOf, onKeptDrawings } from "../artifact/drawing/keptInNote.ts";
 import type { Draft } from "../artifact/drawing/unsavedDrawings.ts";
+import { TitleLine } from "./RowText.tsx";
 
 /** The ones no artifact has yet: a new drawing, copies made to edit, and one for a note, which only the open note shows too. */
 function newDrawings(source: string) {
@@ -73,13 +74,8 @@ export function NewDrawingRow({
     <li className="lrow">
       <button type="button" className="row" aria-label={S.member.notSavedRow(shown)} onClick={() => void open()}>
         <span className="rtx">
-          <span className="ttl">{shown}</span>
+          <TitleLine when={changed ? shortAgo(changed, now) : ""}>{shown}</TitleLine>
           <span className="what">{note ? S.drawing.keptInNote : S.drawing.kept}</span>
-          {changed && (
-            <span className="meta" aria-hidden="true">
-              <span className="when">{shortAgo(changed, now)}</span>
-            </span>
-          )}
         </span>
       </button>
     </li>

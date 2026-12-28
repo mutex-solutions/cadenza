@@ -1,4 +1,4 @@
-# Settings → Clients on a Local source (test guide v6-device): another phone
+# Settings → Devices on a Local source (test guide v6-device): another phone
 # asks to connect, its request shows the same code as that phone, Approve lets
 # it in, and Remove signs it out again. Inputs: SERVER_URL, API_URL, PASSWORD.
 appId: solutions.mutex.cadenza
@@ -9,34 +9,42 @@ appId: solutions.mutex.cadenza
     id: "library-more"
 - tapOn:
     id: "menu-settings"
+# With one server its rows stand on the first page, and Devices says that somebody waits.
 - scrollUntilVisible:
     element:
-      id: "source-.*"
+      id: "row-devices"
     direction: DOWN
     centerElement: true
+- extendedWaitUntil:
+    visible: "Devices, 1 waiting"
+    timeout: 15000
 - tapOn:
-    id: "source-.*"
-    index: 0
-- scrollUntilVisible:
-    element: "${output.name} wants to connect and shows code ${output.code}."
-    direction: DOWN
-    centerElement: true
+    id: "row-devices"
+- extendedWaitUntil:
+    visible: "${output.name}.*Waiting for approval.*"
     timeout: 60000
 - tapOn:
-    text: "Approve"
-    below: "${output.name} wants to connect and shows code ${output.code}."
-    index: 0
+    id: "waits-.*-fix"
+- assertVisible: "${output.name} wants to connect and shows code .*"
+- tapOn: "Approve ${output.name}"
 - extendedWaitUntil:
     notVisible: "${output.name} wants to connect.*"
     timeout: 15000
 - runScript: steps/collect-sign-in.js
+- tapOn:
+    id: "sheet-done"
 - scrollUntilVisible:
-    element: "Remove ${output.name}"
-    direction: UP
+    element: "${output.name}.*"
+    direction: DOWN
     centerElement: true
-- tapOn: "Remove ${output.name}"
-- tapOn: "Remove"
+- tapOn: "${output.name}.*"
+# The sheet asks in place: the same button, twice.
+- tapOn:
+    id: "thing-act"
+- assertVisible: "Remove ${output.name}[?]"
+- tapOn:
+    id: "thing-act"
 - extendedWaitUntil:
-    notVisible: "Remove ${output.name}"
+    notVisible: "${output.name}.*"
     timeout: 15000
 - runScript: steps/check-signed-out.js

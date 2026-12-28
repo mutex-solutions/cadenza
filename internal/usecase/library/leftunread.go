@@ -47,7 +47,11 @@ func (s *Service) leftUnread(ctx context.Context, a Actor) ([]leftArtifact, erro
 	if len(held) == 0 {
 		return nil, nil
 	}
-	policy, err := s.policy(ctx, a, "")
+	ids := make([]string, len(held))
+	for i, h := range held {
+		ids[i] = h.Artifact.ID
+	}
+	policy, err := s.policy(ctx, a, ids...)
 	if err != nil {
 		return nil, err
 	}

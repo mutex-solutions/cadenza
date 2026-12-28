@@ -67,9 +67,9 @@ func (s *perArtifactStore) PickedUp(ctx context.Context, owner kernel.OwnerID, t
 	return s.Store.PickedUp(ctx, owner, threadID, before, limit)
 }
 
-func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, archived bool, limit int) ([]library.ThreadRow, error) {
+func (s *perArtifactStore) ListThreads(ctx context.Context, owner kernel.OwnerID, archived bool, limit int) ([]library.ThreadRow, error) {
 	s.lists++
-	return s.Store.ListThreads(ctx, owner, machineID, archived, limit)
+	return s.Store.ListThreads(ctx, owner, archived, limit)
 }
 
 func (s *perArtifactStore) GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*library.Thread, error) {

@@ -1,5 +1,7 @@
 @babel/runtime@7.29.10
 @expo/cli@58.1.23
+@noble/ed25519@3.3.0
+@noble/hashes@2.5.0
 @react-native/asset-utils@0.88.1
 @react-native/js-polyfills@0.88.1
 @react-native/normalize-colors@0.88.1

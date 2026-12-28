@@ -27,3 +27,21 @@ export const wireName = (typed: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+/** The name a title gives, which starts with a letter and has up to 40 characters; "" when it has no letters for one. */
+export function nameOf(title: string): string {
+  const all = wireName(title).replace(/^[^a-z]+/, "");
+  const name =
+    all.length > 40
+      ? all
+          .slice(0, 41)
+          .replace(/-[^-]*$/, "")
+          .slice(0, 40)
+      : all;
+  return name.length < 2 ? "" : name;
+}
+/** Marks nobody sees that turn the direction of words or break a line: they come along with copied text. */
+// eslint-disable-next-line no-control-regex -- control characters are what it looks for
+const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
+export const plainTitle = (typed: string): string => typed.replace(UNSEEN, " ");
+export const MAX_TITLE = 80;
+export const titleTooLong = (title: string): boolean => [...title.trim()].length > MAX_TITLE;

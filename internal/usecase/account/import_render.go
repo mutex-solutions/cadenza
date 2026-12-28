@@ -244,7 +244,7 @@ func importedTemplateDefs(tables []Table) map[string]map[int]template.Definition
 			if name == "" || raw == "" {
 				continue
 			}
-			d, err := template.ParseDefinition(json.RawMessage(raw))
+			d, err := template.StoredDefinition(json.RawMessage(raw), nil)
 			if err != nil {
 				continue
 			}

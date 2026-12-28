@@ -59,7 +59,7 @@ func blockMadeWith(ctx context.Context, r catalogdomain.CatalogReader, owner ker
 		if err != nil {
 			return nil, false, false
 		}
-		_, err = template.ParseDefinitionWith(row.Definition, func(name string) (*template.CustomBlock, int, bool) {
+		_, err = template.StoredDefinition(row.Definition, func(name string) (*template.CustomBlock, int, bool) {
 			if name == h.Name {
 				return &block, version, true
 			}
@@ -104,7 +104,7 @@ func keepLooks(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID
 		if err != nil {
 			return err
 		}
-		d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
+		d, err := template.StoredDefinition(row.Definition, anyBlock)
 		if err != nil || !slices.Contains(customBlocks(d), h.Name) {
 			continue
 		}
@@ -158,7 +158,7 @@ func chosen(v catalogdomain.Stored) bool {
 // keptBlocks lists the blocks of which a stored template keeps another
 // version than the one in use.
 func keptBlocks(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored) ([]Block, []*template.CustomBlock) {
-	d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
+	d, err := template.StoredDefinition(row.Definition, anyBlock)
 	if err != nil {
 		return nil, nil
 	}

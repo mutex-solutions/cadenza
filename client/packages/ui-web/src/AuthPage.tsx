@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode, type Ref } from "react";
-import { Logo } from "./Icon.tsx";
+import { Logo } from "./Logo.tsx";
 
 /** The page every sign-in, setup and first-run screen sits on. */
 export function AuthPage({

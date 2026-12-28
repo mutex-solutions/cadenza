@@ -329,6 +329,6 @@ export type TextSize = "s" | "m" | "l";
 /** The root font-size scales of Settings → Text size. */
 export const TEXT_SIZES: readonly { id: TextSize; name: string; scale: number }[] = [
   { id: "s", name: "Small", scale: 0.875 },
-  { id: "m", name: "Default", scale: 1 },
+  { id: "m", name: "Normal", scale: 1 },
   { id: "l", name: "Large", scale: 1.125 },
 ];

@@ -15,9 +15,8 @@ import (
 // Knowing a file's hash is not enough: otherwise an agent could post a hidden
 // artifact's file into its own thread and download it from there.
 type fileUse struct {
-	s      *Service
-	a      Actor
-	policy *permissiondomain.Policy // loaded on first need
+	s *Service
+	a Actor
 }
 
 func (s *Service) fileUse(a Actor) *fileUse { return &fileUse{s: s, a: a} }
@@ -35,28 +34,31 @@ func (u *fileUse) usable(ctx context.Context, ref media.FileRef) (bool, error) {
 	if ok, err := u.s.files.Reuploaded(ctx, u.a.Owner, u.a.SessionID, ref); err != nil || ok {
 		return ok, err
 	}
-	if u.policy == nil {
-		p, err := u.s.policy(ctx, u.a, "")
-		if err != nil {
-			return false, err
-		}
-		u.policy = p
-	}
-	return u.s.fileReadable(ctx, u.policy, u.a, sha256)
+	return u.s.fileReadable(ctx, u.a, sha256)
 }
 
-// fileReadable reports whether the policy's agent can read a thread that
-// holds the file now. A thread holds every file its posts used, except the
+// fileReadable reports whether the agent can read a thread that holds the
+// file now. A thread holds every file its posts used, except the
 // owner's artifacts: agents read only their latest version, so only that
 // version's files count (a file dropped from a canvas is not linkable), and
 // files of replies to another session: those went to that one only.
 // The threads are read a page at a time until one decides: a file the owner
 // uploaded to many artifacts must not hide the one thread the agent can read.
-func (s *Service) fileReadable(ctx context.Context, p *permissiondomain.Policy, a Actor, sha256 string) (bool, error) {
+// Those hidden from it are left out: a file only they hold is not found, in as
+// many reads as one nobody stored.
+func (s *Service) fileReadable(ctx context.Context, a Actor, sha256 string) (bool, error) {
 	owner, after := a.Owner, ""
 	for {
-		threads, err := s.store.FileThreads(ctx, owner, sha256, after, fileThreadsPage)
+		threads, err := s.store.FileThreads(ctx, a.viewer(), sha256, after, fileThreadsPage)
 		if err != nil || len(threads) == 0 {
+			return false, err
+		}
+		ids := make([]string, len(threads))
+		for i := range threads {
+			ids[i] = threads[i].ID
+		}
+		p, err := s.policy(ctx, a, ids...)
+		if err != nil {
 			return false, err
 		}
 		for i := range threads {

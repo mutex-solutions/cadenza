@@ -142,7 +142,7 @@ func testUploadDoubleSubmit(t *testing.T, s Store) {
 			t.Fatalf("call %d: %+v %v, want %+v", i, outs[i], errs[i], outs[0])
 		}
 	}
-	rows, err := s.Library().ListThreadsPage(ctx, owner, 0, raceCalls)
+	rows, err := s.Library().ListThreads(ctx, owner, true, raceCalls)
 	must(t, err)
 	if len(rows) != 1 {
 		t.Fatalf("%d artifacts, want one", len(rows))

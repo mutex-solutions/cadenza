@@ -61,8 +61,9 @@ describe("agents publishing by themselves", () => {
 
   it("names who made a link, on which computer, where and which version it shows", () => {
     const machines = [{ id: "m1", name: "laptop" }];
-    expect(agentLinkLine(link(), machines)).toBe("Codex on laptop · Mutex · version 2");
-    expect(agentLinkLine(link({ sync: "auto" }), [])).toBe("Codex · Mutex · version 2 · keeps up to date");
+    // The link under it says where; without one the place is named.
+    expect(agentLinkLine(link({ link: "https://mutex.test/p/x", sync: "auto" }), machines)).toBe("Codex · laptop · version 2");
+    expect(agentLinkLine(link(), [])).toBe("Codex · Mutex · version 2");
   });
 
   it("asks before removing, and says so when the place isn't connected any more", () => {
@@ -74,10 +75,9 @@ describe("agents publishing by themselves", () => {
     expect(removeAgentLinkAsk(c, [])).toContain("Mutex is disconnected");
   });
 
-  it("names the place of a link by its address once the place is gone, and doesn't say the link keeps up", () => {
+  it("names the place of a link by its address once the place is gone", () => {
     const c = link({ title: "Plan", audience: "public", host_id: "h1", host: "", sync: "auto", link: "https://cadenza.acme.com/p/x" });
     expect(removeAgentLinkAsk(c, [])).toMatch(/^cadenza\.acme\.com is disconnected/);
-    expect(agentLinkLine(c, [])).toBe("Codex · cadenza.acme.com · version 2");
   });
 
   it("names a place without a name by its address", () => {

@@ -1,4 +1,4 @@
-// Phones and browsers waiting to connect (Local mode): polled while Settings → Clients is open, with Approve and Deny.
+// Phones and browsers waiting to connect (Local mode): polled while Settings → Devices is open, with Approve and Deny.
 import { useEffect, useState } from "react";
 import type { PendingDevice } from "@cadenza/app-transport/api";
 import { useAction } from "@cadenza/ui-web";

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   isFiltering,
   libraryRows,
+  newsOf,
   type FilterNames,
   type GroupBy,
   type LibraryFilter,
@@ -88,7 +89,9 @@ export function useLibraryView(
     () => libraryRows(state.libs, groupBy, { now, limited, folded: (key) => folded.has(key), always }),
     [state.libs, groupBy, now, limited, folded, always],
   );
-  // New artifacts on every source shown, waiting behind one button.
-  const waiting = state.libs.reduce((n, l) => n + (l.view?.waiting.length ?? 0), 0);
+  // New artifacts and updates on every source shown, waiting behind one button.
+  const news = state.libs.flatMap((l) => (l.view ? newsOf(l.view, limited ? groupBy : "none") : []));
+  const count = (of: "fresh" | "changed") => news.reduce((n, w) => n + w[of], 0);
+  const waiting = { fresh: count("fresh"), changed: count("changed") };
   return { rows, waiting, query, setQuery, totals: totals(state), names: filterNames(state), now };
 }

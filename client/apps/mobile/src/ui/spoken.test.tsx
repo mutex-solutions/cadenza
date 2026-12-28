@@ -73,8 +73,11 @@ describe("what a screen reader says by itself", () => {
     await render(<UpdateNotice sourceName="Work" onDismiss={jest.fn()} />);
     expect(said()).toEqual([expect.stringMatching(/^Update Cadenza\. .*Work/)]);
     say.mockClear();
-    await render(<NewPill count={2} onPress={jest.fn()} />);
+    await render(<NewPill fresh={2} onPress={jest.fn()} />);
     expect(said()).toEqual(["2 new artifacts"]);
+    say.mockClear();
+    await render(<NewPill changed={1} onPress={jest.fn()} />);
+    expect(said()).toEqual(["1 update"]);
     say.mockClear();
     await render(<EmptyState title="Can't reach Work" body="Check your connection" />);
     expect(said()).toEqual(["Can't reach Work. Check your connection"]);

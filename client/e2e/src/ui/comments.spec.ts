@@ -177,7 +177,7 @@ for (const width of [1280, 390])
             ? route.fulfill({ contentType: "text/javascript", body: readFileSync(join(viewerDist, "viewer.js"), "utf8") })
             : route.fulfill({
                 contentType: "text/html",
-                body: buildHostHtml({ serverUrl: "https://cadenza.test", theme: colorScheme, key: KEY }),
+                body: buildHostHtml({ serverUrl: "https://cadenza.test", theme: colorScheme, key: KEY, nonce: "n1" }),
               }),
         );
         await page.goto("https://cadenza.test/");

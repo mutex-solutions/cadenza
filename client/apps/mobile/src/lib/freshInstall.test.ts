@@ -3,7 +3,7 @@ import { forgetEarlierInstall, type InstallMarker } from "./freshInstall";
 import { loadChoice } from "./prefs";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore } from "./sourceStore";
-import { PER_SOURCE_KEYS, STORE_KEYS } from "./storeKeys";
+import { PER_SOURCE_KEYS, STORE_KEYS, tokenKey } from "./storeKeys";
 
 function memStore(initial: Record<string, string> = {}, failDelete = false) {
   const data = new Map(Object.entries(initial));
@@ -83,6 +83,24 @@ describe("forgetEarlierInstall", () => {
   });
 });
 
+it("a fresh install has forgotten the computers whose words were compared, and only them", async () => {
+  const pins = [`${"cadenza.key-pin."}o_1.m_1`, `${"cadenza.key-pin."}o_2.m_1`];
+  const { store, data } = memStore({
+    [STORE_KEYS.keyPins]: JSON.stringify([...pins, "someone.else", 7]),
+    ...Object.fromEntries([...pins, "someone.else"].map((k) => [k, "kept"])),
+  });
+  await forgetEarlierInstall(store, memMarker(false).marker);
+  expect([...data.keys()]).toEqual(["someone.else"]);
+});
+
+it("a fresh install wipes the rest when the list of computers can't be read", async () => {
+  for (const raw of ["", "{", "null", '{"a":1}']) {
+    const { store, data } = memStore({ [STORE_KEYS.keyPins]: raw, [STORE_KEYS.sources]: JSON.stringify(SOURCES) });
+    expect(await forgetEarlierInstall(store, memMarker(false).marker)).toBe(true);
+    expect([...data.keys()]).toEqual([]);
+  }
+});
+
 it("a fresh install has none of what the last person wrote", async () => {
   const words = SOURCES.flatMap((s) => [`cadenza.unsent.${s.id}`, `cadenza.unsaved-canvas.${s.id}`]);
   const { store, data } = memStore({
@@ -91,4 +109,34 @@ it("a fresh install has none of what the last person wrote", async () => {
   });
   await forgetEarlierInstall(store, memMarker(false).marker);
   expect(words.filter((k) => data.has(k))).toEqual([]);
+});
+
+it("a wipe that was cut short still finds the computers whose words were compared at the next start", async () => {
+  const pin = "cadenza.key-pin.o_1.m_1";
+  const { store, data } = memStore({ [STORE_KEYS.keyPins]: JSON.stringify([pin]), [pin]: "kept" });
+  const { marker, m } = memMarker(false);
+  // The phone refuses this one delete, or the app ends before it.
+  const cut: SecureStoreLike = {
+    ...store,
+    deleteItemAsync: (k) => (k === pin ? Promise.reject(new Error("locked")) : store.deleteItemAsync(k)),
+  };
+  await expect(forgetEarlierInstall(cut, marker)).rejects.toThrow("locked");
+  expect(m.present).toBe(false);
+  expect(await forgetEarlierInstall(store, marker)).toBe(true);
+  expect([...data.keys()]).toEqual([]);
+});
+
+it("a wipe that was cut short still finds every sign-in at the next start", async () => {
+  for (const kept of SOURCES.map((s) => tokenKey(s.id))) {
+    const { store, data } = earlierInstall();
+    const { marker } = memMarker(false);
+    const cut: SecureStoreLike = {
+      ...store,
+      deleteItemAsync: (k) => (k === kept ? Promise.reject(new Error("locked")) : store.deleteItemAsync(k)),
+    };
+    await expect(forgetEarlierInstall(cut, marker)).rejects.toThrow("locked");
+    expect(data.has(kept)).toBe(true);
+    expect(await forgetEarlierInstall(store, marker)).toBe(true);
+    expect([...data.keys()]).toEqual(["someone.else"]);
+  }
 });

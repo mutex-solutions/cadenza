@@ -125,7 +125,7 @@ type ThreadRow struct {
 	Posts       int
 	// LatestVersion is the number `cadenza open` gives: the last post that is
 	// not only a question, 0 without one. Only what agents read fills it
-	// (ListThreadsPage, ArtifactUpdates).
+	// (AgentList, Continuable, ArtifactUpdates).
 	LatestVersion int
 }
 

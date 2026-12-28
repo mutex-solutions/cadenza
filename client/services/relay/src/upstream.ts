@@ -1,6 +1,6 @@
 import { sign, signer, type Signer } from "./jwt.ts";
 
-/** What goes to Apple or Google: kind, id, count and server, and a title and body only with private titles off. */
+/** What goes to Apple or Google: kind, id, count and server, and a title and body unless the owner chose "No names". */
 export type Delivery = { token: string; kind: string; id: string; badge: number; server: string; title?: string; body?: string };
 /** @internal Exported for its tests. */
 export type Outcome = "sent" | "gone" | "failed";

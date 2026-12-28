@@ -200,7 +200,7 @@ export function lookColors(look: LookPrefs, mode: "light" | "dark"): Colors {
 export type Appearance = "auto" | "light" | "dark";
 
 export const APPEARANCES: readonly { value: Appearance; label: string }[] = [
-  { value: "auto", label: "Auto" },
+  { value: "auto", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
 ];

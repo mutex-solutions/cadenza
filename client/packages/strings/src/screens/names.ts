@@ -20,7 +20,8 @@ export const names = {
   recipientPlace: "@name or email",
   tell: "Tell people: email or @name",
   /** Under the empty field, when the server knew nothing to make a name from. */
-  choose: "Choose the @name people here see when you share. For example your first name.",
+  choose: (server?: string) =>
+    `Choose the @name people ${server ? `on ${server}` : "here"} see when you share. For example your first name.`,
   seen: {
     send: "They will see you as",
     accept: "The others there will see you as",
@@ -29,9 +30,7 @@ export const names = {
   dialog: {
     title: "Change your @name",
     label: "New @name",
-    atOnce: "People you share with see the new name right away.",
-    old: (name: string) => `@${name} stays yours for 90 days. You can switch back. Others won't find you by that name.`,
-    again: "You can change again in 30 days.",
+    old: (name: string) => `@${name} stays yours for 90 days. You can change again in 30 days.`,
     save: "Change name",
     firstTitle: "Choose your @name",
     first: "People here can share with you by this name right away. They see it when you share with them.",

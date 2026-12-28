@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { EMPTY_FILTER, type Source, type SourceLibrary } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import { ShellContext, type Shell } from "../app/shell";
-import { AppContext, type AppContextValue } from "../context";
 import type { DeviceRegistration, DeviceRegistrations } from "../lib/pushRegistration";
 import type { Disk } from "../lib/kept/disk";
 import { KeptDrafts } from "../lib/kept/drafts";
@@ -41,10 +40,19 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
       saved = null;
     }),
     wanted: async () => false,
+    paused: async () => false,
+    pause: async () => undefined,
     queue: {},
     current: () => saved?.deviceId ?? null,
   };
 }
+
+/** Nothing kept of any server's notification settings. */
+const NO_NOTIFY_SETTINGS = {
+  notifySettings: async () => ({}),
+  changeNotifySettings: async () => ({}),
+  onNotifySettings: () => () => undefined,
+};
 
 /**
  * A shell holding these sources (signedIn lists the ids signed in, each with
@@ -100,7 +108,13 @@ export function shellOf(
     clearDevice: jest.fn(async () => undefined),
     forgetDevice: jest.fn(async () => undefined),
     wantsDevice: jest.fn(async () => false),
+    pauseDevice: jest.fn(async () => undefined),
+    notificationsOff: jest.fn(async () => false),
+    setNotificationsOff: jest.fn(async (_off: boolean) => undefined),
+    notificationTests: jest.fn(async () => []),
+    addNotificationTests: jest.fn(async () => undefined),
     signInOf: () => 0,
+    ...NO_NOTIFY_SETTINGS,
     notifyKept: jest.fn(async (_id: string) => ({ record: null, answer: null })),
   };
   const shell = {
@@ -123,10 +137,4 @@ export function shellOf(
     );
   }
   return { shell, sources, Wrapper };
-}
-
-/** One source with this client and push device ids, as SourceScope gives it. */
-export function InSourceWithDevices(props: { client: Client; devices: DeviceRegistrations; children: ReactNode }) {
-  const value = { sourceId: "home", client: props.client, serverUrl: "http://cz.local", devices: props.devices, nav: () => undefined };
-  return <AppContext.Provider value={value as unknown as AppContextValue}>{props.children}</AppContext.Provider>;
 }

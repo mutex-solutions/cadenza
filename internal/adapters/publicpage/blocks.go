@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
@@ -36,11 +37,11 @@ type viewSlot struct {
 	Folded  bool   `json:"folded"`
 }
 
-// title is what the part is called; of a filled block, the block's own name.
+// title is what the part is called; of a filled block, what the block is called.
 func (s viewSlot) title() string {
 	own := ""
 	if b := decode[pictureValue](s.Value).File.Block; b != nil {
-		own = b.Name
+		own = template.OwnTitle(media.BlockUse{Name: b.Name, Title: b.Title})
 	}
 	return template.PartTitle(s.Name, s.Label, template.Block(s.Block), own)
 }
@@ -59,8 +60,9 @@ type markdownValue struct {
 
 type fileValue struct {
 	Block *struct {
-		Name string          `json:"name"`
-		Data json.RawMessage `json:"data"`
+		Name  string          `json:"name"`
+		Title string          `json:"title"`
+		Data  json.RawMessage `json:"data"`
 	} `json:"block"`
 	SHA256 string `json:"sha256"`
 	Name   string `json:"name"`

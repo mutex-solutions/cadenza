@@ -41,7 +41,7 @@ export function SeenAs({
         <NameInput
           label={S.names.seen[kind]}
           state={s}
-          hint={s.asks && !s.typed && !s.look && S.names.choose}
+          hint={s.typed ? s.server && S.names.on(s.typed.replace(/^@/, ""), s.server) : s.asks && !s.look && S.names.choose(s.server)}
           focus={!s.asks}
           onType={(t) => line.type(t)}
           onPick={(n) => line.pick(n)}

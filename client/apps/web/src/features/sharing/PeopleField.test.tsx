@@ -121,3 +121,10 @@ it("brings Send into view with a long list, and the input last, so it wins where
     Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   }
 });
+
+it("says which server an @name is on when it is another one, not for an email", () => {
+  const people = new PeopleList((name) => ({ name }));
+  render(<PeopleField people={people} on="Mutex" label="Who" input={createRef()} />);
+  act(() => void people.paste("@reader.8339, mai@example.com"));
+  expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["@reader.8339 on Mutex", "mai@example.com"]);
+});

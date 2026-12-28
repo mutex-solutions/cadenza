@@ -324,8 +324,11 @@ func TestAnEmailInvitationIsForItsAddress(t *testing.T) {
 	x, err := f.Library.Resolve(ctx, library.Caller{Account: dan}, f.artifact, librarydomain.RoleView)
 	must(t, err)
 	must(t, f.Sharing.Leave(ctx, x))
+	// Who came by it may come back, and is asked again.
 	_, err = f.Sharing.ClaimInvite(ctx, dan, token)
-	wantKind(t, err, kernel.KindNotFound, "a link that was used, after leaving")
+	must(t, err)
+	wants(t, "a link that was used, after leaving", f.originals(t, dan), []string{"request edit"})
+	wants(t, "before the answer", f.reads(t, dan), "")
 }
 
 // The link in an email lets nobody in whom the owner removed since, whose

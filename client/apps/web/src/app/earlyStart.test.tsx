@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("what the page asks for before the app has loaded", () => {
-  it.each(["client", "author", "none"] as const)("is what the app needs for the rows, grouped by %s", async (by) => {
+  it.each(["date", "client", "author"] as const)("is what the app needs for the rows, grouped by %s", async (by) => {
     groupByPref.set(by);
     const never = () => new Promise<never>(() => undefined);
     const { page, services } = open(fakeFetch(routes), {

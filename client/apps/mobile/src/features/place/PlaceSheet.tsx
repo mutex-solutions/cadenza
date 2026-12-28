@@ -45,9 +45,7 @@ export function PlaceSheet(props: {
     <Sheet visible={props.visible} title="Where should it go?" onClose={props.onClose} testID="place-sheet">
       <PlaceChoice label="Sources" places={places} value={to} onChange={setPicked} asks={!once} keep={keep} onKeep={setKeep} />
       <Note>
-        {once
-          ? "New notes go there from now on. You can change this in Settings."
-          : "You can change this in Settings → New notes and uploads."}
+        {once ? "New notes go there from now on. You can change this in Settings." : "You can change this in Settings → New notes."}
       </Note>
       <Button title="Continue" kind="primary" disabled={!to} onPress={go} testID="place-go" />
       {props.onPhone ? <Button title="This phone only" kind="secondary" onPress={stay} testID="place-phone" /> : null}

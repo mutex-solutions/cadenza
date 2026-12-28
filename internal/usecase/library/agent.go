@@ -27,7 +27,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 		return ShowOutput{}, err
 	}
 	var out ShowOutput
-	err = s.checked(ctx, a, in.ThreadID, func(g *gate) error {
+	err = s.checked(ctx, a, func(g *gate) error {
 		pl := *plan
 		pl.target.gate = g
 		if err := s.prepareEdit(ctx, a, &pl); err != nil {

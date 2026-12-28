@@ -240,3 +240,15 @@ func AgentLabel(agent string) string {
 	}
 	return agent
 }
+
+// KnownAgent is the display name of an agent Cadenza knows, by its name or by
+// that display name; false for any other, which named itself.
+func KnownAgent(agent string) (string, bool) {
+	label := AgentLabel(agent)
+	for _, known := range KnownAgents {
+		if label == known {
+			return known, true
+		}
+	}
+	return "", false
+}

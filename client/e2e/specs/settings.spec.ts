@@ -13,8 +13,8 @@ guideCase(
   ["settings", "devices"],
   async ({ app, page, cadenza }) => {
     await app.settings("devices");
-    await page.getByRole("button", { name: "Approve a phone or browser" }).click();
-    const dialog = app.dialog("Approve a phone or browser");
+    await page.getByRole("button", { name: "Approve device" }).click();
+    const dialog = app.dialog("Approve device");
     await expect(dialog.getByRole("img", { name: "QR code that adds http://192.168.1.5:7380 in the Cadenza app" })).toBeVisible();
     await expect(dialog).toContainText("Waiting for the new device…");
     // The phone asks, and shows the code to compare.
@@ -64,7 +64,7 @@ guideCase("v6-follow", "Follow my access level", ["artifact", "canvas"], async (
 guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {
   await app.settings("notifications");
   await expect(app.heading("Notifications")).toBeVisible();
-  await expect(page.getByRole("switch", { name: "Private titles" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Quiet hours" })).toBeVisible();
   await expect(page.getByText(/share requests .* never notify/i)).toBeVisible();
 });
@@ -78,14 +78,14 @@ guideCase(
     const kai = await cadenza.people!.join("kai", "Kai Mori");
     await app.become(kai.token);
     await app.settings("data");
-    const keep = page.getByRole("radiogroup", { name: "Keep archived artifacts" });
+    const keep = page.getByRole("radiogroup", { name: "Keep archived items" });
     await app.choose(keep.getByRole("radio", { name: "90 days" }));
     await page.reload();
     await expect(keep.getByRole("radio", { name: "90 days" })).toBeChecked();
     await app.choose(keep.getByRole("radio", { name: "Forever" }));
     await expect(page.getByText("Public pages on other sources stay.")).toBeVisible();
     await page.getByRole("button", { name: "Delete account" }).click();
-    const dialog = app.dialog("Delete your account?");
+    const dialog = app.dialog("Delete account?");
     const remove = dialog.getByRole("button", { name: "Delete account" });
     await expect(dialog.getByRole("link", { name: "Export everything first" })).toBeVisible();
     await expect(remove).toBeDisabled();
@@ -245,9 +245,9 @@ guideCase("set-pictures", "Keep PNG pictures sharp", ["settings", "canvas"], asy
   };
   const shot = greyPng(3000, 40, "taken at home");
   expect((await attached(shot)).type).toBe("image/webp");
-  await choose("Keep sharp", "New PNG pictures stay sharp");
+  await choose("Sharper", "New PNG pictures stay sharp");
   // The same picture in its own size, without the note.
   const sha256 = createHash("sha256").update(greyPng(3000, 40)).digest("hex");
   expect(await attached(shot)).toMatchObject({ name: "shot.png", type: "image/png", sha256 });
-  await choose("Smaller files", "New pictures are made smaller");
+  await choose("Smaller", "New pictures are made smaller");
 });

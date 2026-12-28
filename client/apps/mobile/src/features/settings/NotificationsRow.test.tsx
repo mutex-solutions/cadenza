@@ -3,56 +3,45 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { systemLimit } from "../../native/notifications";
 import { screenReaderProblems } from "../../test/a11y";
 import { aSource, shellOf } from "../../test/shellSources";
+import { fakeClient } from "../../test/source";
 import { NotificationsRow } from "./NotificationsRow";
 
-jest.mock("../../native/notifications", () => ({ systemLimit: jest.fn() }));
+jest.mock("../../native/notifications", () => ({
+  ensureNotifications: jest.fn(async () => undefined),
+  pushProblem: jest.fn(async () => null),
+  systemLimit: jest.fn(),
+}));
 
 const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://work.example", "Work");
 
-/** The row on a phone signed in to these, with notifications on for some. */
+/** The row on a phone signed in to these, with notifications on for some, before any server answers. */
 async function show(signedIn: (typeof HOME)[], on: (typeof HOME)[]) {
-  const { shell, Wrapper } = shellOf([HOME, WORK], { signedIn: signedIn.map((s) => s.id) });
+  const { client } = fakeClient({ "notification-settings": () => new Promise(() => undefined) });
+  const { shell, Wrapper } = shellOf([HOME, WORK], { signedIn: signedIn.map((s) => s.id), client });
   Object.assign(shell.store, {
     notifyKept: async (id: string) => ({ record: on.some((s) => s.id === id) ? "registered" : null, answer: null }),
   });
   const onOpen = jest.fn();
-  await render(<NotificationsRow onOpen={onOpen} />, { wrapper: Wrapper });
+  await render(<NotificationsRow onPress={onOpen} testID="row" />, { wrapper: Wrapper });
   return onOpen;
 }
 
 beforeEach(() => void jest.mocked(systemLimit).mockResolvedValue(null));
 
+// Every word it can say: notifications/NotificationsScreen.test.tsx, "the row in Settings".
 describe("NotificationsRow", () => {
-  it("says Off or On with one source, and opens its notifications in one press", async () => {
-    const onOpen = await show([HOME], []);
-    await fireEvent.press(await screen.findByRole("button", { name: "Notifications, Off" }));
-    expect(onOpen).toHaveBeenCalledWith(HOME.id);
-    await screen.unmount();
-    await show([HOME], [HOME]);
-    expect(await screen.findByRole("button", { name: "Notifications, On" })).toBeTruthy();
+  it("says what the phone knows before any server answers, and opens the page in one press, also with several sources", async () => {
+    const onOpen = await show([HOME, WORK], [WORK]);
+    await fireEvent.press(await screen.findByRole("button", { name: "Notifications, 1 of 2 on" }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("says for how many of several, and lets the person pick one", async () => {
-    const onOpen = await show([HOME, WORK], [WORK]);
-    await fireEvent.press(await screen.findByRole("button", { name: "Notifications, On for 1 of 2 sources" }));
-    expect(onOpen).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Home, Off" })).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Work, On" }));
-    expect(onOpen).toHaveBeenCalledWith(WORK.id);
-  });
-
-  it("doesn't say On while the system stops them", async () => {
+  it.each([[[]], [[HOME]]])("says that the system blocks them, also before they were ever on", async (on) => {
     jest.mocked(systemLimit).mockResolvedValue({ blocked: true, why: "" });
-    await show([HOME], [HOME]);
-    expect(await screen.findByRole("button", { name: "Notifications, Off: iOS doesn't allow them" })).toBeTruthy();
-  });
-
-  it("says why also before they were ever on, once only the phone's settings help", async () => {
-    jest.mocked(systemLimit).mockResolvedValue({ blocked: true, why: "" });
-    await show([HOME], []);
-    expect(await screen.findByRole("button", { name: "Notifications, Off: iOS doesn't allow them" })).toBeTruthy();
+    await show([HOME], on);
+    expect(await screen.findByRole("button", { name: "Notifications, Blocked" })).toBeTruthy();
   });
 
   it.each([[[]], [[HOME]]])("calls a permission nobody was asked for Off, not refused", async (on) => {
@@ -61,8 +50,8 @@ describe("NotificationsRow", () => {
     expect(await screen.findByRole("button", { name: "Notifications, Off" })).toBeTruthy();
   });
 
-  it("isn't there before a sign-in", async () => {
+  it("says Off where nobody is signed in", async () => {
     await show([], []);
-    expect(screen.queryByTestId("notifications-row")).toBeNull();
+    expect(await screen.findByRole("button", { name: "Notifications, Off" })).toBeTruthy();
   });
 });

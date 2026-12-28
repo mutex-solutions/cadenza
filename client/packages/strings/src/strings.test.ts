@@ -25,9 +25,6 @@ describe("strings", () => {
     expect(S.member.notSavedRow("Trip")).toBe("Trip, not saved");
     expect(S.app.notFound("/x")).toBe("There's no page at /x.");
     expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");
-    expect(S.sources.removeNote("Home")).toBe("Nothing on Home changes.");
-    expect(S.sources.removeNote("Home", "cz.local")).toBe("Home is cz.local. Nothing on it changes.");
-    expect(S.sources.removeNote("cz.local", "cz.local")).toBe("Nothing on cz.local changes.");
     expect(S.settings.removeDeviceQuestion("Pixel 9")).toBe("Remove Pixel 9?");
     expect(S.settings.callsItself("Your iPhone")).toBe("It calls itself “Your iPhone”.");
     expect(S.onboarding.signedInAs("ana@example.com")).toBe("You're signed in as ana@example.com.");
@@ -38,8 +35,8 @@ describe("strings", () => {
     expect(t.waiting("new@acme.dev")).toBe("Waiting for you to verify new@acme.dev");
     expect(t.waitingNote("old@acme.dev")).toBe("Check your inbox for the link. Until then, use old@acme.dev.");
     expect(t.waitingNote("")).toBe("Check your inbox for the link.");
-    expect(t.sent("new@acme.dev")).toBe("Verification email sent to new@acme.dev. Open the link in it to finish.");
-    expect(t.resent("new@acme.dev")).toBe("Verification email sent to new@acme.dev");
+    expect(t.sent("new@acme.dev")).toBe("Link sent to new@acme.dev. Open it to finish.");
+    expect(t.resent("new@acme.dev")).toBe("Link sent to new@acme.dev");
     expect(t.cancelled("old@acme.dev")).toBe("Change cancelled. Your email stays old@acme.dev.");
   });
 
@@ -64,7 +61,5 @@ describe("strings", () => {
     expect(S.menu.copyLinkHint).toBe("For people who already have access");
     expect(S.artifact.askForChanges).toBe("Request changes");
     expect(S.artifact.askedForChanges).toBe("Changes requested");
-    expect(S.notifications.pushUnavailableIos).not.toMatch(/docs\//);
-    expect(S.notifications.pushUnavailableAndroid).not.toMatch(/docs\//);
   });
 });

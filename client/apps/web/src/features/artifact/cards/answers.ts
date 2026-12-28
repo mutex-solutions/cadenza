@@ -16,7 +16,7 @@ import {
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../../app/services.tsx";
 import { dropOldAnswer, oldAnswer, words } from "../../../app/unsentStore.ts";
-import { HOME, markOf, OLD_ANSWERS, oldAnswers, signInAt } from "../../../app/unsentWords.ts";
+import { HOME, OLD_ANSWERS, oldAnswers, markOf, signInAt } from "../../../app/unsentWords.ts";
 
 const listeners = new Set<() => void>();
 

@@ -166,6 +166,7 @@ func (a ShareArgs) Input() spec.AgentShareInput {
 // guide and the example: once is enough.
 type ShownTemplate struct {
 	Name       string          `json:"name"`
+	Title      string          `json:"title,omitempty"`
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`
 	Definition json.RawMessage `json:"definition"`
@@ -175,7 +176,7 @@ type ShownTemplate struct {
 
 // ShownTemplateOf is t without what its definition holds too.
 func ShownTemplateOf(t spec.TemplateInfo) ShownTemplate {
-	return ShownTemplate{Name: t.Name, Version: t.Version, Source: t.Source, Definition: t.Definition, Blocks: t.Blocks}
+	return ShownTemplate{Name: t.Name, Title: t.Title, Version: t.Version, Source: t.Source, Definition: t.Definition, Blocks: t.Blocks}
 }
 
 // shownOnce is a template as an agent reads it; a list of them stays as it is.

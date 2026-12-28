@@ -1,7 +1,7 @@
 /** The library screen on the real store and a server in memory, for the tests of its five rows and held order. */
 import { jest } from "@jest/globals";
 import { act, render, screen } from "@testing-library/react-native";
-import { SourcesLibraryStore, type RecentStore } from "@cadenza/app-state";
+import { SourcesLibraryStore, type Grouping, type RecentStore } from "@cadenza/app-state";
 import { fakeLibrary } from "@cadenza/app-state/test/library";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { LibraryScreen, type LibraryScreenProps } from "../features/library/LibraryScreen";
@@ -23,7 +23,7 @@ export const answered = { open_questions: 0, needs_you: false };
 
 export async function calmLibrary(
   rows: LibraryItem[],
-  o: { old?: boolean; pageSize?: number; recent?: RecentStore; props?: Partial<LibraryScreenProps> } = {},
+  o: { by?: Grouping | "kept"; old?: boolean; pageSize?: number; recent?: RecentStore; props?: Partial<LibraryScreenProps> } = {},
 ) {
   const server = fakeLibrary(rows, { countsSessions: !o.old });
   const store = new SourcesLibraryStore({
@@ -31,6 +31,8 @@ export async function calmLibrary(
     pageSize: o.pageSize ?? 200,
     now: () => Date.now(),
   });
+  // By client unless a test says otherwise; "kept" leaves it to what this phone kept.
+  if (o.by !== "kept") store.setGroupBy(o.by ?? "client");
   const { Wrapper, toast } = shellWith(store as never, [HOME], { home: { client: server.client } }, o.recent);
   const props = {
     onOpen: jest.fn(),

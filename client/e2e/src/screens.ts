@@ -31,7 +31,7 @@ const screens = {
   look: true,
   /** Keyboard shortcuts, the ? list and the Keyboard setting. */
   keyboard: true,
-  /** Settings → Notifications beyond the browser switch: private titles, quiet hours. */
+  /** Settings → Notifications beyond the browser switch: what they show, quiet hours. */
   notifyPrefs: true,
 } satisfies Record<string, boolean>;
 

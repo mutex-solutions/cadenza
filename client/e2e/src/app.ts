@@ -165,6 +165,10 @@ export class App {
   get groupBy(): Locator {
     return this.page.getByRole("button", { name: /^Group by/ });
   }
+  /** Opens the pages of this test with this grouping, as somebody who chose it. */
+  async groupedBy(by: "date" | "client" | "author"): Promise<void> {
+    await this.page.addInitScript((g) => localStorage.setItem("cadenza.groupBy", g), by);
+  }
   /** The line above the list: "2 of 12 · Needs you · vm0 Clear". */
   get resultLine(): Locator {
     return this.page.getByRole("status").filter({ hasText: / of \d+/ });
@@ -177,7 +181,7 @@ export class App {
   }
   /** The button new artifacts wait behind, so the rows stay where they are. */
   get newArtifacts(): Locator {
-    return this.page.getByRole("button", { name: /new artifacts?\. Show/ });
+    return this.page.getByRole("button", { name: /(new artifacts?|updates?)\. Show/ });
   }
   async showNew(): Promise<void> {
     await expect(this.newArtifacts).toBeVisible({ timeout: 15_000 });

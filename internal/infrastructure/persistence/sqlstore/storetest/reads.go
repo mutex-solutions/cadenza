@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -55,29 +56,29 @@ func testReviewsAndReads(t *testing.T, s Store) {
 	if got, err := r.GetQuestion(ctx, owner, "q_1"); err != nil || !got.Review {
 		t.Fatalf("review round trip: %+v %v", got, err)
 	}
-	reader := "s_reader"
-	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 2}, t0))
-	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 1}, t0))
+	reader := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: "s_reader"}
+	must(t, r.RecordRead(ctx, owner, reader.SessionID, library.ReadVersion{ArtifactID: th.ID, Version: 2}, t0))
+	must(t, r.RecordRead(ctx, owner, reader.SessionID, library.ReadVersion{ArtifactID: th.ID, Version: 1}, t0))
 	th.NextSeq = 3 // two posts: version 2, which the reader has
 	must(t, r.UpdateThread(ctx, th))
-	if ups, err := r.ArtifactUpdates(ctx, owner, reader, 10); err != nil || len(ups) != 0 {
+	if ups, err := r.ArtifactUpdates(ctx, reader, 10); err != nil || len(ups) != 0 {
 		t.Fatalf("nothing newer than version 2: %+v %v", ups, err)
 	}
 	th.NextSeq = 5
 	must(t, r.UpdateThread(ctx, th))
-	ups, err := r.ArtifactUpdates(ctx, owner, reader, 10)
+	ups, err := r.ArtifactUpdates(ctx, reader, 10)
 	if err != nil || len(ups) != 1 || ups[0].ID != th.ID || ups[0].Known != 2 || ups[0].NextSeq != 5 || ups[0].MachineName != "vm-03" {
 		t.Fatalf("version 4 is newer: %+v %v", ups, err)
 	}
-	if other, _ := r.ArtifactUpdates(ctx, "o_other", reader, 10); len(other) != 0 {
+	if other, _ := r.ArtifactUpdates(ctx, permissiondomain.Viewer{Owner: "o_other", MachineID: mID, SessionID: reader.SessionID}, 10); len(other) != 0 {
 		t.Fatal("another owner sees nothing")
 	}
 	checkInboxState(t, r, reader)
-	must(t, r.RecordRead(ctx, owner, reader, library.ReadVersion{ArtifactID: th.ID, Version: 4}, t0))
-	if ups, _ := r.ArtifactUpdates(ctx, owner, reader, 10); len(ups) != 0 {
+	must(t, r.RecordRead(ctx, owner, reader.SessionID, library.ReadVersion{ArtifactID: th.ID, Version: 4}, t0))
+	if ups, _ := r.ArtifactUpdates(ctx, reader, 10); len(ups) != 0 {
 		t.Fatalf("read up to date: %+v", ups)
 	}
-	if _, has, _ := r.InboxState(ctx, owner, reader); has {
+	if _, has, _ := r.InboxState(ctx, reader); has {
 		t.Fatal("nothing newer to report")
 	}
 }
@@ -98,18 +99,19 @@ func testQuestionsAreNoVersions(t *testing.T, s Store) {
 		th.NextSeq++
 		must(t, r.UpdateThread(ctx, th))
 	}
+	reader := permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: "s_reader"}
 	must(t, r.RecordRead(ctx, owner, "s_reader", library.ReadVersion{ArtifactID: th.ID, Version: 1}, t0))
 	check := func(after string, version int, isNews bool) {
 		t.Helper()
-		list, err := r.ListThreadsPage(ctx, owner, 0, 10)
+		list, err := r.AgentList(ctx, reader, 10)
 		if err != nil || len(list) != 1 || list[0].LatestVersion != version {
 			t.Fatalf("%s: listed %+v %v, want version %d", after, list, err, version)
 		}
-		ups, err := r.ArtifactUpdates(ctx, owner, "s_reader", 10)
+		ups, err := r.ArtifactUpdates(ctx, reader, 10)
 		if err != nil || (len(ups) == 1) != isNews || isNews && ups[0].LatestVersion != version {
 			t.Fatalf("%s: updates %+v %v, want version %d: %v", after, ups, err, version, isNews)
 		}
-		if _, has, err := r.InboxState(ctx, owner, "s_reader"); err != nil || has != isNews {
+		if _, has, err := r.InboxState(ctx, reader); err != nil || has != isNews {
 			t.Fatalf("%s: something new %v %v, want %v", after, has, err, isNews)
 		}
 	}
@@ -127,13 +129,13 @@ func testQuestionsAreNoVersions(t *testing.T, s Store) {
 
 // checkInboxState: reader has a newer version to hear of; a new session has
 // neither a cursor nor anything to hear of.
-func checkInboxState(t *testing.T, r library.Repo, reader string) {
+func checkInboxState(t *testing.T, r library.Repo, reader permissiondomain.Viewer) {
 	t.Helper()
-	must(t, r.SetCursor(ctx, reader, 7))
-	if cur, has, err := r.InboxState(ctx, owner, reader); err != nil || cur != 7 || !has {
+	must(t, r.SetCursor(ctx, reader.SessionID, 7))
+	if cur, has, err := r.InboxState(ctx, reader); err != nil || cur != 7 || !has {
 		t.Fatalf("inbox state: %d %v %v", cur, has, err)
 	}
-	if cur, has, err := r.InboxState(ctx, owner, "s_new"); err != nil || cur != 0 || has {
+	if cur, has, err := r.InboxState(ctx, permissiondomain.Viewer{Owner: owner, MachineID: reader.MachineID, SessionID: "s_new"}); err != nil || cur != 0 || has {
 		t.Fatalf("a new session's inbox state: %d %v %v", cur, has, err)
 	}
 }

@@ -39,7 +39,7 @@ export function ConnectionSteps({
           </p>
           <div className="btn-row">
             <a className="btn pri" href={conn.confirm_url} target="_blank" rel="noopener noreferrer">
-              Open {there} to confirm
+              Open {there}
             </a>
             <Button onClick={onReset}>Cancel</Button>
           </div>

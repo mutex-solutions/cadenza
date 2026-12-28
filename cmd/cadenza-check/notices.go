@@ -105,7 +105,7 @@ func goComponents() ([]notices.Component, error) {
 	return parts, nil
 }
 
-// npmComponents lists the packages and fonts the web app is built from.
+// npmComponents lists the packages, fonts and words the web app is built from.
 func npmComponents() ([]notices.Component, error) {
 	raw, err := pnpmLicences("--filter", "@cadenza/web...")
 	if err != nil {
@@ -130,7 +130,11 @@ func npmComponents() ([]notices.Component, error) {
 		}
 		parts = append(parts, notices.Component{Ecosystem: d.Ecosystem, Name: d.Name, Version: d.Version, License: d.License, Texts: texts})
 	}
-	return parts, nil
+	words, err := wordList.component()
+	if err != nil {
+		return nil, err
+	}
+	return append(parts, words), nil
 }
 
 // runContents checks that each packaged output holds the licences of what is

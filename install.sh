@@ -233,7 +233,7 @@ do_uninstall() {
   info "Deleted the pairings in $config_dir"
   # shellcheck disable=SC2012 # the names are only shown
   rmdir "$config_dir" 2>/dev/null || info "Kept the folder $config_dir. In it is what is not the CLI's: $(ls -A "$config_dir" | paste -sd ' ' -)"
-  info "A server still lists this computer until you remove it there: Settings → Clients."
+  info "A server still lists this computer until you remove it there: Settings → Devices."
 }
 
 # installed_version prints the version the cadenza at $1 reports, from the

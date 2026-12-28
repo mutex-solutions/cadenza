@@ -13,7 +13,7 @@ func MakeTemplateOutputToSpec(v catalog.MakeTemplateOutput) spec.MakeTemplateOut
 // TemplateInfoToSpec converts the use case's TemplateInfo to the contract's.
 func TemplateInfoToSpec(v catalog.TemplateInfo) spec.TemplateInfo {
 	return spec.TemplateInfo{
-		Kind: v.Kind, Group: v.Group, Name: v.Name, Version: v.Version, Source: v.Source,
+		Kind: v.Kind, Group: v.Group, Name: v.Name, Title: v.Title, Version: v.Version, Source: v.Source,
 		Definition: v.Definition, Guide: v.Guide, Example: v.Example, Waiting: v.Waiting,
 		Blocks: mapSlice(v.Blocks, func(b catalog.TemplateBlock) spec.TemplateBlock { return spec.TemplateBlock(b) }),
 	}
@@ -40,10 +40,10 @@ func CatalogListToSpec(v catalog.List) spec.CatalogList {
 
 // CatalogItemToSpec maps a definition, its history and the threads that use it.
 func CatalogItemToSpec(v catalog.Item) spec.CatalogItem {
-	return spec.CatalogItem{Entry: catalogEntry(v.Entry), Definition: v.Definition, Versions: mapSlice(v.Versions, func(a catalog.Version) spec.CatalogVersion { return spec.CatalogVersion(a) }), UsedIn: mapSlice(v.UsedIn, func(a catalog.Thread) spec.CatalogThread { return spec.CatalogThread(a) }), Blocks: mapSlice(v.Blocks, func(a catalog.Block) spec.CatalogBlock { return spec.CatalogBlock(a) })}
+	return spec.CatalogItem{Entry: catalogEntry(v.Entry), Definition: v.Definition, Versions: mapSlice(v.Versions, func(a catalog.Version) spec.CatalogVersion { return spec.CatalogVersion(a) }), UsedIn: mapSlice(v.UsedIn, func(a catalog.Thread) spec.CatalogThread { return spec.CatalogThread(a) }), Blocks: mapSlice(v.Blocks, func(a catalog.Block) spec.CatalogBlock { return spec.CatalogBlock(a) }), Titles: v.Titles}
 }
 
 // CatalogCheckToSpec maps the result of checking a paste before storage.
 func CatalogCheckToSpec(v catalog.Check) spec.CatalogCheck {
-	return spec.CatalogCheck{Entry: catalogEntry(v.Entry), Definition: v.Definition, Problems: v.Problems, Warnings: v.Warnings}
+	return spec.CatalogCheck{Entry: catalogEntry(v.Entry), Definition: v.Definition, Problems: v.Problems, Warnings: v.Warnings, Exists: v.Exists}
 }

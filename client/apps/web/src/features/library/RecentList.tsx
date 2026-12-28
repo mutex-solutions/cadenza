@@ -51,15 +51,15 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
       <div className="recent-h">
         <h2 className="mach">{S.library.recent}</h2>
         {entries.length > 0 && (
-          <button type="button" className="linkbtn" onClick={() => undoable(S.library.recentCleared, () => recent.clear())}>
-            {S.library.recentClearAll}
+          <button type="button" className="linkbtn" onClick={() => undoable(S.libraryLater.recentCleared, () => recent.clear())}>
+            {S.libraryLater.recentClearAll}
           </button>
         )}
       </div>
       {shown.length === 0 ? (
         <div className="lib-empty">
-          <b>{q.trim() ? S.library.recentNoMatch(q.trim()) : S.library.recentEmpty}.</b>
-          {!q.trim() && <span>{S.library.recentEmptyHint}</span>}
+          <b>{q.trim() ? S.libraryLater.recentNoMatch(q.trim()) : S.libraryLater.recentEmpty}.</b>
+          {!q.trim() && <span>{S.libraryLater.recentEmptyHint}</span>}
         </div>
       ) : (
         <ul className="group">
@@ -88,8 +88,8 @@ export function RecentList({ compact, q }: { compact: boolean; q: string }) {
                 <button
                   type="button"
                   className="ibtn row-x"
-                  aria-label={S.library.recentRemove(recentTitle(e))}
-                  onClick={() => undoable(S.library.recentRemoved, () => recent.remove(e.url))}
+                  aria-label={S.libraryLater.recentRemove(recentTitle(e))}
+                  onClick={() => undoable(S.libraryLater.recentRemoved, () => recent.remove(e.url))}
                 >
                   <Icon name="close" size={14} />
                 </button>

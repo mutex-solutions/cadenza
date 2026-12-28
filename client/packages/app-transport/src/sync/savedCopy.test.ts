@@ -1,6 +1,6 @@
 /** SyncEngine's offline copy: dropping it and keeping it small. */
 import { describe, expect, it } from "vitest";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

@@ -71,6 +71,7 @@ export function SendToPerson(props: {
             empty={names ? undefined : "@name or email"}
             hosts={hosts}
             hostId={hostId}
+            on={hostId ? via.find((v) => v.value === hostId)?.label : undefined}
             server={pick ? via.find((v) => v.value === hostId)?.label : undefined}
             line={line}
             onSubmit={() => void send()}

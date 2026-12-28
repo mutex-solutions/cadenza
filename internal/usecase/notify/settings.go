@@ -18,6 +18,17 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (notifydom
 func (s *Service) SaveSettings(ctx context.Context, owner kernel.OwnerID, in notifydomain.Preferences) (notifydomain.Preferences, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
+	if !in.SaysWhatItShows() {
+		// Refused here, a save costs no read of what is stored.
+		if _, err := notifydomain.NewSettings(in.Replacing(notifydomain.DefaultPreferences())); err != nil {
+			return notifydomain.Preferences{}, err
+		}
+		now, err := s.settings(ctx, owner)
+		if err != nil {
+			return notifydomain.Preferences{}, err
+		}
+		in = in.Replacing(now.Preferences)
+	}
 	return s.saveSettings(ctx, owner, in)
 }
 
@@ -53,9 +64,11 @@ func (s *Service) settings(ctx context.Context, owner kernel.OwnerID) (notifydom
 	case err != nil:
 		return notifydomain.Settings{}, err
 	default:
+		p.Shows = "" // not the default: an older server saved none
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return notifydomain.Settings{}, kernel.Internal(err, "read notification settings")
 		}
+		p = p.Stored()
 	}
 	return notifydomain.NewSettings(p)
 }

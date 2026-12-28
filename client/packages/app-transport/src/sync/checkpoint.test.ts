@@ -1,7 +1,7 @@
 /** SyncEngine's saved cursor waits for pending refreshes, so backgrounding never skips a change. */
 import { describe, expect, it } from "vitest";
 import type { EventList } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

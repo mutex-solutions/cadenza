@@ -2,7 +2,7 @@
 // show as numbered pins: the same on the web and the phone.
 import type { Client } from "@cadenza/app-transport";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
-import { clock } from "../format.ts";
+import { clock } from "../exactFormat.ts";
 import { readVersion } from "../serverFeatures.ts";
 import { isServerName, partName } from "../templates/words.ts";
 import { pageOfPart, pagesOf } from "./pages.ts";

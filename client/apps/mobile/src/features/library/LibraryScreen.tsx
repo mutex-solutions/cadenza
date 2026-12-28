@@ -1,4 +1,3 @@
-import { AccountUsage } from "../../ui/AccountUsage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { LiveText } from "../../ui/spoken";
@@ -32,6 +31,7 @@ import { ShareRequestRow } from "./ShareRequestRow";
 import { SharedPages } from "./SharedPages";
 import { SignedOut } from "./SignedOut";
 import { StillReading } from "./StillReading";
+import { UsageReminder } from "./UsageReminder";
 import { useAlwaysShown } from "./useAlwaysShown";
 import { useArchived } from "./useArchived";
 import { useFolded } from "./useFolded";
@@ -212,8 +212,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 rowRef={back.refOf}
                 now={view.now}
                 onOpen={openRecent}
-                onRemove={(e) => undoable(S.library.recentRemoved, () => recent?.remove(e.url))}
-                onClear={() => undoable(S.library.recentCleared, () => recent?.clear())}
+                onRemove={(e) => undoable(S.libraryLater.recentRemoved, () => recent?.remove(e.url))}
+                onClear={() => undoable(S.libraryLater.recentCleared, () => recent?.clear())}
               />
             ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
@@ -258,7 +258,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         }
         ListEmptyComponent={
           showingRecent ? undefined : starting ? (
-            <EmptyState testID="library-loading" title={S.library.loading} />
+            <EmptyState testID="library-loading" title={S.libraryLater.loading} />
           ) : signedOut.length ? (
             <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
@@ -294,7 +294,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       />
       {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
       <NewPill
-        count={showingRecent ? 0 : view.waiting}
+        {...(!showingRecent && view.waiting)}
         above={covered}
         onPress={() => {
           const row = showNew();
@@ -330,12 +330,12 @@ function LibraryUsage({ refresh }: { refresh: number }) {
   return sources.list?.map((s, _index, list) => {
     const conn = sources.conns?.[s.id];
     return conn?.signedIn && conn.client ? (
-      <AccountUsage
+      <UsageReminder
         key={s.id}
         connection={conn}
         source={list.length > 1 ? s.name : undefined}
         refresh={refresh}
-        onSettings={() => nav({ type: "push", screen: { name: "source-settings", source: s.id } })}
+        onSettings={() => nav({ type: "push", screen: { name: "source-setting", source: s.id, page: "server" } })}
       />
     ) : null;
   });

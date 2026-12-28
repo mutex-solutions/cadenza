@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { CLI_INSTALL, codeComplete, loginCommands, normalizeCode } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
-import { Sheet } from "../../ui/Sheet";
+import { SettingSheet } from "../../ui/SettingSheet";
 import { Text } from "../../ui/Text";
 import { SourcePicker } from "../sources/SourcePicker";
 
@@ -51,12 +52,13 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
   }
 
   return (
-    <Sheet
+    <SettingSheet
       visible={props.visible}
       title="Pair a CLI"
+      close={S.phoneSettings.cancel}
       onClose={props.onClose}
       testID="pair-sheet"
-      footer={
+      act={
         <>
           {error ? <Note tone="error">{error}</Note> : null}
           <Button
@@ -105,9 +107,9 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
         onChangeText={setName}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder="vm0"
+        placeholder="laptop"
       />
-    </Sheet>
+    </SettingSheet>
   );
 }
 

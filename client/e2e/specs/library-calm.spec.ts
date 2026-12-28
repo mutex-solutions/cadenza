@@ -57,11 +57,14 @@ const test = base.extend<{ calm: Calm }>({
   },
 });
 
+/** With the headings of each computer, as somebody who chose them. */
+const byClient = (page: Page) => page.addInitScript(() => localStorage.setItem("cadenza.groupBy", "client"));
 const many = (n: number, title: string) => Array.from({ length: n }, (_, i) => `${title} ${i + 1}`);
 const row = (page: Page, id: string) => page.locator(`[data-row="${id}"]`);
 const needsYou = (page: Page) => page.getByRole("button", { name: /^Needs you/ });
 
 test("a long session doesn't keep another computer's work off the list", async ({ calm, page }) => {
+  await byClient(page);
   await calm.post(codex, ["Codex note"]);
   await calm.post(claude, many(110, "Claude report"));
   await page.goto(calm.url);
@@ -101,6 +104,7 @@ test("the icon of Needs you has the colour of its words, pressed too", async ({ 
 });
 
 test("an old session that starts to need you comes into sight without a reload", async ({ calm, page }) => {
+  await byClient(page);
   const [id] = await calm.post(old, ["Old report"]);
   calm.age([id!]);
   await calm.post(claude, ["Claude report"]);
@@ -136,11 +140,12 @@ test("doesn't say that nothing needs you while a new request waits behind the bu
   await page.goBack();
   await expect(page.getByText("Nothing needs you.")).toBeVisible();
   await calm.post(codex, ["Need two"], true);
-  await expect(page.getByRole("button", { name: /1 new artifact\. Show/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /1 new (or changed )?artifact\. Show/ })).toBeVisible();
   await expect(page.getByText("Nothing needs you.")).toBeHidden();
 });
 
 test("the sidebar shows the open artifact in a group you folded", async ({ calm, page }) => {
+  await byClient(page);
   const [id] = await calm.post(claude, ["Claude report 1", "Claude report 2"]);
   await page.goto(`${calm.url}/t/${id!}`);
   await expect(row(page, id!)).toBeVisible();

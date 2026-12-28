@@ -1,5 +1,5 @@
 /**
- * Over the library of a Local server: a phone or browser waits for your approval, which happens in Settings → Clients.
+ * Over the library of a Local server: a phone or browser waits for your approval, which happens in Settings → Devices.
  * Asked when the library opens and each time you come back to it, as after pressing Connect on the phone.
  */
 import { useEffect, useState } from "react";
@@ -46,7 +46,7 @@ export function DeviceWaits({ known }: { /** The answer, when they were asked fo
   return (
     <p className="signin-nudge device-waits" role="status">
       <span>{waiting.length === 1 ? `${first.name} is waiting` : `${waiting.length} devices are waiting`} for your approval.</span>
-      <Link to="/settings/clients">Open Settings → Clients</Link>
+      <Link to="/settings/clients">Open Settings → Devices</Link>
     </p>
   );
 }

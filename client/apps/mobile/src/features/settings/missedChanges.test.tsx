@@ -5,15 +5,14 @@ import type { ReactNode } from "react";
 import { fakeLibrary, shellWith, sourceLib } from "../../test/library";
 import { fakeClient, InSource } from "../../test/source";
 import { AccessSheet } from "../artifact/AccessSheet";
-import { AccessSection } from "./AccessSection";
-import { MachinesSection } from "./MachinesSection";
-import { MutedRequestsSection } from "./MutedRequestsSection";
+import { AccessPage } from "./AccessPage";
+import { DevicesPage } from "./DevicesPage";
 import { PermissionsSheet } from "./PermissionsSheet";
-import { SignedInDevices } from "./SignedInDevices";
 
 const machine = { id: "m1", name: "New one", created_at: 1, last_seen_at: 0, sessions: 0 };
 const grant = { id: "g1", artifact_id: "t1", scope: "machine", subject_id: "m1", origin: "owner", created_at: 1 };
 const before: Record<string, unknown> = {
+  version: { mode: "public" },
   access: { level: 2 },
   "artifact-access": { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 },
   "access-requests": { requests: [] },
@@ -21,6 +20,7 @@ const before: Record<string, unknown> = {
   library: { items: [], as_of: 0 },
   machines: { machines: [] },
   mutes: { mutes: [] },
+  retention: { archived_days: 0 },
   sessions: { sessions: [] },
   "signin-devices": { devices: [] },
 };
@@ -56,18 +56,18 @@ const nothing = () => undefined;
 const screens: [name: string, ui: ReactNode, kind: string, after: Record<string, unknown>, shows: RegExp][] = [
   [
     "signed-in devices",
-    <SignedInDevices />,
+    <DevicesPage />,
     "device.signed_in",
     { "signin-devices": { devices: [{ id: "d1", name: "New one", kind: "browser", last_used_at: 1 }] } },
     /New one/,
   ],
-  ["paired CLIs", <MachinesSection source="Home" />, "machine.changed", { machines: { machines: [machine] } }, /New one/],
+  ["paired CLIs", <DevicesPage />, "machine.changed", { machines: { machines: [machine] } }, /New one/],
   [
     "muted requests",
-    <MutedRequestsSection title="Muted" />,
+    <AccessPage />,
     "access.changed",
     { machines: { machines: [machine] }, mutes: { mutes: [{ id: "x1", scope: "machine", subject_id: "m1", created_at: 1 }] } },
-    /New one/,
+    /Muted requests/,
   ],
   [
     "all permissions",
@@ -118,10 +118,10 @@ describe("on the phone", () => {
   });
 
   it("the access level is read again", async () => {
-    const s = await show(<AccessSection title="Access" />);
+    const s = await show(<AccessPage />);
     await s.start();
     s.answers.access = { level: 3 };
     await s.tell("home");
-    expect(screen.getByRole("radio", { name: /^3\./ }).props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId("level-3")).toBeChecked();
   });
 });

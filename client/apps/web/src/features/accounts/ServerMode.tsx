@@ -5,7 +5,7 @@ import { useServices } from "../../app/services.tsx";
 
 const NOTES: Record<string, string> = {
   local:
-    "Only you, from this computer and your network. You sign in with the password on this server; phones, browsers and CLIs join when you approve them under Settings → Clients. To add other people, switch to Public.",
+    "Only you, from this computer and your network. You sign in with the password on this server; phones, browsers and CLIs join when you approve them under Settings → Devices. To add other people, switch to Public.",
   public: "Accounts for several people. You invite them, and each signs in. Serves public pages and the copies you send to people.",
 };
 
@@ -95,7 +95,7 @@ export function ServerMode({ onChange }: { onChange?: (mode: string) => void }) 
         >
           <p>
             Local mode is for you alone, from this computer and your network. Invites stop; phones, browsers and CLIs still join when you
-            approve them under Settings → Clients.
+            approve them under Settings → Devices.
           </p>
         </Confirm>
       )}

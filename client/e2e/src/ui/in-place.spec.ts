@@ -33,7 +33,7 @@ test("why notifications can't be turned on stands apart from the cards around it
     Notification.requestPermission = async () => "denied";
   });
   await open(page, world, "/settings/notifications");
-  await page.getByRole("button", { name: "Send a test" }).click();
+  await page.getByRole("button", { name: "Test all devices" }).click();
   const gaps = await page.locator(".set-cells + .error").evaluate((line) => {
     const at = (el: Element) => el.getBoundingClientRect();
     return [at(line).top - at(line.previousElementSibling!).bottom, at(line.nextElementSibling!).top - at(line).bottom];
@@ -47,7 +47,7 @@ test("a row's sign of who can read it is 16 px, and its agent has a face at one 
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 850 });
       await open(page, world, "/");
-      const sign = page.locator(".lib-main .acc", { hasText: "Agents on vm0" }).first().locator("svg");
+      const sign = page.locator(".lib-main .see", { hasText: "Agents on vm0" }).first().locator("svg");
       expect.soft(await sign.evaluate((el) => el.getBoundingClientRect().width), `size, ${colorScheme}, ${width}px`).toBe(16);
       // Drawn alone on whole pixels: a line through its eyes meets the head's side, both eyes and the other side.
       const strokes = await sign.evaluate(async (el) => {

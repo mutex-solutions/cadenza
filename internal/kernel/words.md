@@ -16,7 +16,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **account** | A person who can sign in to a Public or Hosted server, with their own workspace. Local mode has no accounts. | — |
 | **role** | On Public and Hosted servers: **owner** (the first account), **admin** or **member**. | — |
 | **owner** | The person whose workspace it is; on a server, also the first account's role. | — |
-| **client** | Anything with access to one source: a **phone**, a **browser** or a **CLI**. Settings lists a source's clients grouped by those three kinds. | `machine`, `device` |
+| **client** | Anything with access to one source: a **phone**, a **browser** or a **CLI**. Settings lists them under **Devices**: phones and browsers, then CLIs. | `machine`, `device` |
 | **Cadenza Hosted** | The hosted service at cadenza.mutex.solutions. Never "Mutex" or "This server" on screen. | — |
 | **machine** | Code-only: a computer an agent runs on (vm0, macbook), paired to one server. Screens say **CLI** for the client and **computer** for where it runs. It belongs to the account that approved its pairing code. | — |
 | **session** | One run of one agent on a machine (Claude Code on vm0, session 3f2a). A new session starts after `/clear`. Not a sign-in session: that is a **device** sign-in. | — |
@@ -45,7 +45,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 
 | Word | Meaning | Older word in the code |
 |---|---|---|
-| **level** | What agents can read without asking, one setting per source: 1 own work, 2 same computer (the default), 3 all agents' work, 4 everything. Called "access level" on screen. | — |
+| **level** | What agents can read without asking, one setting per source: 1 own work, 2 same computer (the default), 3 agents' work, 4 everything. Called "access level" on screen. | — |
 | **grant** | An explicit permission: your yes to a request, or access you gave directly. Stored on the server; changing the level never removes one. Called "access" in the app, never "token". | — |
 | **request** | An agent asking to read an artifact it can't read yet (`cadenza open … --reason`). Called "access request" on screen. | — |
 | **Allow on [computer]**, **Only this session** | The two ways to say yes to a request to read: every agent on that computer, or the one session that asked. Never a bare "Allow": it hides which of the two it is. | — |
@@ -83,6 +83,6 @@ The web app, the phone app and the server's own pages and emails use the same wo
 | **Restore this version** | Add an earlier version again as the newest. | "Put back" |
 | **Suspend / Unsuspend** | Stop somebody's sign-in on this server, and allow it again. | "Disable", "Enable" |
 | **Limits** | How much one account may store. | "quota" |
-| **Send a test** | Send a notification to every device that has notifications on. That it was sent says nothing about one device: tell people where to look for the alert. | "check the connection" |
-| **Delivery log** | Every notification the server tried to send, with what failed. Count **entries**, never "sent". Only the phone app shows it. | "notification log" |
+| **Test all devices** | Send a notification to every device that has notifications on. That it was sent says nothing about one device: the phone app says **Arrived** only when the test reached that phone, the web tells people where to look for the alert. | "send a test" |
+| **Recent** | The last notifications of every source, and this phone's own tests, with what failed. Only the phone app shows it. | "delivery log" |
 | **Open export in browser** | What a phone offers: it opens a page and downloads nothing itself. **Export everything** is the web app's button that starts the download. | "Export everything" on a phone |

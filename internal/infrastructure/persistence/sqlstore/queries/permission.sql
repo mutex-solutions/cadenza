@@ -25,28 +25,6 @@ FROM access_requests x
 WHERE x.owner_id = sqlc.arg(owner_id) AND x.artifact_id = sqlc.arg(artifact_id)
   AND x.session_id = sqlc.arg(session_id) AND x.status = 'denied' AND x.wants = 'edit';
 
--- name: AllPolicyRows :many
--- The same policy for the whole library.
-SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
-  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, level AS num,
-  CAST(0 AS BIGINT) AS can_edit
-FROM access_levels WHERE access_levels.owner_id = sqlc.arg(owner_id)
-UNION ALL
-SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
-FROM artifact_access s
-WHERE s.owner_id = sqlc.arg(owner_id)
-UNION ALL
-SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
-  CASE WHEN g.can_edit THEN 1 ELSE 0 END
-FROM grants g
-WHERE g.owner_id = sqlc.arg(owner_id)
-  AND ((g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)) OR (g.scope = 'machine' AND g.subject_id = sqlc.arg(machine_id)))
-UNION ALL
-SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
-FROM access_requests x
-WHERE x.owner_id = sqlc.arg(owner_id)
-  AND x.session_id = sqlc.arg(session_id) AND x.status = 'denied' AND x.wants = 'edit';
-
 -- name: ListEditRefusals :many
 -- The sessions the owner refused to edit one artifact.
 SELECT DISTINCT session_id FROM access_requests
@@ -263,15 +241,6 @@ WHERE owner_id = sqlc.arg(owner_id)
 -- name: AddArtifactFile :exec
 INSERT INTO artifact_files (owner_id, sha256, thread_id) VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(thread_id))
 ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING;
-
--- name: ThreadsWithFile :many
--- The threads a stored file belongs to, as the permission check needs them:
--- a page of them after a thread id ('' for the first page).
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
-FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha256) AND f.thread_id > sqlc.arg(after)
-ORDER BY f.thread_id
-LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: SessionGrants :many
 SELECT id, artifact_id FROM grants

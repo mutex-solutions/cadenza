@@ -15,7 +15,7 @@ const device = (i: number, current = false) => ({
   last_used_at: 1_700_000_000_000,
 });
 
-describe("Settings → Clients on a source people sign in to", () => {
+describe("Settings → Devices on a source people sign in to", () => {
   it("lists phones and browsers apart, by the name each one has, with this browser first", async () => {
     const devices = [
       { ...device(1), name: "Firefox on Linux", where: "203.0.113.7" },
@@ -52,7 +52,7 @@ describe("Settings → Clients on a source people sign in to", () => {
     renderWith(<DevicesPanel say={say} />, services);
     expect(await screen.findByText("It broke.")).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Phones" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve device" })).toBeTruthy();
   });
 
   it("lists an approved phone once it collects its sign-in", async () => {
@@ -140,7 +140,8 @@ describe("Settings → Clients on a source people sign in to", () => {
       "POST /api/v1/trusted-devices/approve": () => ({ body: {} }),
     });
     renderWith(<DevicesPanel say={say} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve device" }));
+    expect(screen.getByText('On the new device, choose "Use a code from a signed-in device".')).toBeTruthy();
     const approve = () => screen.queryByRole("button", { name: "Approve" });
     expect(approve()).toBeNull();
     fireEvent.change(screen.getByLabelText("Code on the new device"), { target: { value: " kq7-4xm " } });
@@ -172,7 +173,7 @@ describe("Settings → Clients on a source people sign in to", () => {
       "POST /api/v1/trusted-devices/deny": () => ({ body: {} }),
     });
     renderWith(<DevicesPanel say={say} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve device" }));
     fireEvent.change(screen.getByLabelText("Code on the new device"), { target: { value: "AAA-AAA" } });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("No device is showing that code.")).toBeTruthy();

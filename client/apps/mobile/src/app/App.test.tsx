@@ -17,8 +17,9 @@ import type { IncomingHandlers } from "./useIncoming";
 const mockShell: { nav?: Shell["nav"]; notify?: Shell["notify"] } = {};
 const mockNotify = { can: false };
 const mockIncoming: { handlers?: Pick<IncomingHandlers, "onNotification"> } = {};
-const mockHooks: { on?: { waits(id: string): Promise<boolean>; kept(name: string): void; removed(id: string, elsewhere?: string): void } } =
-  {};
+const mockHooks: {
+  on?: { waits(id: string): Promise<boolean>; kept(name: string, id: string): void; removed(id: string, elsewhere?: string): void };
+} = {};
 const mockSettings: { at?: number } = {};
 const mockBroken = { settings: false, home: false };
 const mockSources = {
@@ -51,7 +52,6 @@ jest.mock("../features/settings/SettingsScreen", () => ({
     return null;
   },
 }));
-jest.mock("../features/settings/SourceSettingsScreen", () => ({ SourceSettingsScreen: () => null }));
 jest.mock("../features/shared/SharedCopyScreen", () => ({ SharedCopyScreen: () => null }));
 jest.mock("../features/sources/SignInScreen", () => ({ SignInScreen: () => null }));
 jest.mock("../native/disk", () => ({ sourceDisk: () => undefined }));
@@ -211,7 +211,7 @@ it.each<[string, { signedIn: boolean }]>([
     await render(<App />);
     await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
     mockSources.conns.home = { ...before, ...now, client: fakeClient({ version: () => yes }) };
-    await act(async () => mockHooks.on?.kept?.("Home"));
+    await act(async () => mockHooks.on?.kept?.("Home", "home"));
     // Even a screen that immediately closes would still unmount the library.
     const home = screen.getByTestId("home");
     await act(async () => answer(yes));
@@ -266,7 +266,7 @@ it("ignores a key tap if the sign-in changed while finding its relay source", as
     await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", server: "relay" }));
     expect(saved).toHaveBeenCalledWith("home");
     mockSources.conns.home = { ...before, client: fakeClient({ version: () => ({ features: ["agent-keys"] }) }) };
-    await act(async () => mockHooks.on?.kept?.("Home"));
+    await act(async () => mockHooks.on?.kept?.("Home", "home"));
     jest.mocked(before.client.call).mockClear();
     await act(async () => finish());
     expect(screen.queryAllByTestId("agent-keys")).toHaveLength(0);
@@ -314,7 +314,7 @@ it("closes an open key screen when the person signs out, though the server still
     );
     expect(await screen.findByTestId("agent-keys")).toBeTruthy();
     mockSources.conns.home = { ...mockSources.conns.home, signedIn: false };
-    await act(async () => mockHooks.on?.kept?.("Home"));
+    await act(async () => mockHooks.on?.kept?.("Home", "home"));
     expect(screen.queryByTestId("agent-keys")).toBeNull();
     expect(screen.getByTestId("home")).toBeTruthy();
   } finally {
@@ -332,7 +332,7 @@ it("closes an open key request when another sign-in replaces the first one", asy
     await act(async () => mockIncoming.handlers?.onNotification({ key: "kr_1", origin: before.source.url }));
     expect(screen.getByTestId("agent-keys")).toBeTruthy();
     mockSources.conns.home = signedIn();
-    await act(async () => mockHooks.on?.kept?.("Home"));
+    await act(async () => mockHooks.on?.kept?.("Home", "home"));
     expect(screen.queryAllByTestId("agent-keys")).toHaveLength(0);
     expect(screen.getByTestId("home")).toBeTruthy();
   } finally {
@@ -363,7 +363,7 @@ it("opens the open-source licences, and Back leaves them", async () => {
   await act(async () => mockShell.nav?.({ type: "push", screen: { name: "licences" } }));
   expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
   expect(await screen.findByText("npm react@19.3.1")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByTestId("home")).toBeTruthy();
 });
 
@@ -375,7 +375,7 @@ it("comes back from the licences to the place in Settings", async () => {
     mockShell.nav?.({ type: "push", screen: { name: "licences" } });
   });
   expect(mockSettings.at).toBeUndefined();
-  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
   expect(mockSettings.at).toBe(610);
 });
 
@@ -407,10 +407,10 @@ it("says that a source removed elsewhere stays for what was not sent, and leads 
   expect(await mockHooks.on?.waits("home")).toBe(false);
   unsent.keep("home", "q_1", { note: "Monday" });
   expect(await mockHooks.on?.waits("home")).toBe(true);
-  await act(async () => mockHooks.on?.kept("Home"));
+  await act(async () => mockHooks.on?.kept("Home", "home"));
   expect(screen.getByText("Home was removed on another device. It stays here until what you wrote is sent.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "Open" }));
-  expect(screen.getByRole("header", { name: "Sources" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "Home" })).toBeTruthy();
   await unsent.forget("home");
 });
 

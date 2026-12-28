@@ -273,7 +273,7 @@ test("a drawing in a note that isn't saved says so there and in the library", as
   await page.reload();
   await expect(mark).toBeVisible();
   await page.goto(empty.url);
-  await expect(page.locator(`[data-row="${id}"]`)).toContainText("not saved");
+  await expect(page.locator(`[data-row="${id}"]`)).toContainText("Not saved");
   await page.screenshot({ path: info.outputPath("library.png") });
   await page.goto(`${empty.url}/a/${id}`);
   await page.getByRole("button", { name: "Edit drawing: Map" }).click();

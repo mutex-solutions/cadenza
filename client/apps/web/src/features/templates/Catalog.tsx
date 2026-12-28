@@ -5,7 +5,7 @@ import { S } from "@cadenza/strings";
 import { Link } from "../../app/router.tsx";
 import { putSearch, searchHere } from "../../app/searchAddress.ts";
 import { useServices } from "../../app/services.tsx";
-import { entryName, groupName, textHas } from "@cadenza/app-state";
+import { entryName, groupName, namesakes, textHas } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { builtIn, itemPath } from "./catalog.ts";
 import { CardSample } from "./Sample.tsx";
@@ -54,6 +54,8 @@ export function Catalog({
     };
   }, [client, tries]);
   const home = pick ? "/templates/pick" : "/templates";
+  const same = namesakes(list?.items ?? []);
+  const alike = new Set([...same].map((e) => `${e.kind}/${e.name}`));
   const cards = (items: CatalogEntry[]) => (
     <div className="grid">
       {items.map((e) => {
@@ -64,6 +66,7 @@ export function Catalog({
               <div className="n">{entryName(e)}</div>
               <div className="m">
                 {e.kind === "block" ? "Block" : "Template"} · {builtIn(e) ? "Built in" : "Yours"}
+                {!builtIn(e) && alike.has(`${e.kind}/${e.name}`) && ` · ${e.name}`}
               </div>
               {e.waiting_version && <span className="tag wait">Version {e.waiting_version} is ready</span>}
               {e.missing && <div>{e.missing === e.name ? words.addedAgain : `${e.missing} is missing`}</div>}

@@ -10,7 +10,6 @@ import {
   pendingDetail,
   pendingLine,
   requestApproval,
-  trustedLine,
   waitForApproval,
 } from "./approval.ts";
 
@@ -187,13 +186,5 @@ describe("wording", () => {
       "This server saw a browser ask 2 min ago, from 203.0.113.7.",
     );
     expect(approveFacts({ kind: "phone", created_at: now }, now)).toBe("This server saw a phone ask just now.");
-  });
-  it("says when a device was approved and last seen", () => {
-    const now = 10 * 86_400_000;
-    expect(trustedLine({ created_at: now - 2 * 86_400_000, last_seen_at: now - 300_000 }, now)).toBe(
-      "approved 2 d ago · last seen 5 min ago",
-    );
-    expect(trustedLine({ created_at: now, last_seen_at: 0 }, now)).toBe("approved just now");
-    expect(trustedLine({ created_at: 0, last_seen_at: 0 }, now)).toBe("approved on 1970-01-01");
   });
 });

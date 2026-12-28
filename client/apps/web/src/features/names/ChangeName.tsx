@@ -41,7 +41,7 @@ export function ChangeName({
     <Dialog title={live ? words.title : words.firstTitle} onClose={close}>
       <form className="form" onSubmit={(e) => void submit(e)} noValidate>
         <NameInput label={live ? words.label : S.names.label} state={s} onType={(t) => choice.type(t)} onPick={(n) => choice.pick(n)} />
-        {(live ? [words.atOnce, words.old(live), words.again] : [words.first]).map((line) => (
+        {(live ? [words.old(live)] : [words.first]).map((line) => (
           <p key={line} className="dlg-hint name-says">
             {breakAtDots(line)}
           </p>

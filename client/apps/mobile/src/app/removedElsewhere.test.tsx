@@ -152,7 +152,7 @@ it.each([
   expect(p.marked()).toEqual([WORK.id]);
   // Still signed in, so that they can be sent.
   expect(p.result.current.sources.conns[WORK.id]?.signedIn).toBe(true);
-  expect(p.kept.mock.calls).toEqual([["Work"]]);
+  expect(p.kept.mock.calls).toEqual([["Work", WORK.id]]);
 });
 
 it("removes a source another device removed at once when nothing waits for it", async () => {

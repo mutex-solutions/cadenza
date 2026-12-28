@@ -88,12 +88,12 @@ func (d eventDescriber) mention(ctx context.Context, e eventlogdomain.Event, m s
 
 // cameIn names the person who can open the owner's artifact since the event.
 func (d eventDescriber) cameIn(ctx context.Context, e eventlogdomain.Event) (library.EventInfo, error) {
-	name, byLink, err := d.sh.CameIn(ctx, e.Owner, e.ThreadID, kernel.OwnerID(e.RefID), e.At)
+	who, byLink, err := d.sh.CameIn(ctx, e.Owner, e.ThreadID, kernel.OwnerID(e.RefID), e.At)
 	if err != nil {
 		return library.EventInfo{}, err
 	}
 	info, err := d.lib.Describe(ctx, e)
-	info.Agent, info.Machine, info.ByLink = name, "", byLink
+	info.Agent, info.Machine, info.ByLink = who, "", byLink
 	return info, err
 }
 
@@ -113,7 +113,7 @@ func (d eventDescriber) published(ctx context.Context, e eventlogdomain.Event) (
 	if err != nil {
 		return info, err
 	}
-	info.Agent, info.Synced = link.Agent, link.Sync
+	info.Agent, info.Synced = library.AgentWho(link.Agent), link.Sync
 	info.Machine, err = d.lib.MachineName(ctx, e.Owner, link.MachineID)
 	return info, err
 }

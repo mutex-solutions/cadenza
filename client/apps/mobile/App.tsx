@@ -29,14 +29,16 @@ import { CanvasPage } from "./src/features/canvas/CanvasPage";
 import { KeysScreen } from "./src/features/keys/KeysScreen";
 import { screenOfKeyTap } from "./src/features/keys/push";
 import { LicencesScreen } from "./src/features/settings/LicencesScreen";
-import { SourceSettingsScreen } from "./src/features/settings/SourceSettingsScreen";
+import { PhonePage } from "./src/features/settings/PhonePage";
+import { SourcePageScreen } from "./src/features/settings/SourcePageScreen";
+import { SourceScreen } from "./src/features/settings/SourceScreen";
 import { YourNameScreen } from "./src/features/names/YourNameScreen";
+import { NotificationsScreen } from "./src/features/settings/notifications/NotificationsScreen";
 import { SettingsScreen } from "./src/features/settings/SettingsScreen";
 import { DoorScreen } from "./src/features/links/DoorScreen";
 import { SharedCopyScreen } from "./src/features/shared/SharedCopyScreen";
 import { SignInScreen } from "./src/features/sources/SignInScreen";
 import { somethingWaits } from "./src/features/sources/waitingHere";
-import { SourcesScreen } from "./src/features/sources/SourcesScreen";
 import type { PendingUpload } from "./src/features/upload/UploadSheet";
 import { findNotificationSource, isOf, navReducer, type NavAction, type Screen } from "./src/lib/nav";
 import { placeOn } from "./src/lib/readingPlace";
@@ -112,7 +114,8 @@ function ShellProvider(props: Pick<Shell, "appearance" | "setAppearance" | "look
       nav({ type: "gone", source: id });
     },
     waits: somethingWaits,
-    kept: (name: string) => news(S.sources.keptHere(name), () => nav({ type: "push", screen: { name: "sources" } })),
+    kept: (name: string, id: string) =>
+      news(S.sources.keptHere(name), () => nav({ type: "push", screen: { name: "source-settings", source: id } })),
   }));
   const sources = useSources(sourceStore, sourceDisk, heard);
   const wordsBack = useKeptWords(secureStore, sources.list);
@@ -293,7 +296,13 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
     case "licences":
       return swipeBack(<LicencesScreen />);
     case "source-settings":
-      return swipeBack(<SourceSettingsScreen sourceId={top.source} at={top.at} />);
+      return swipeBack(<SourceScreen sourceId={top.source} />);
+    case "source-setting":
+      return swipeBack(<SourcePageScreen key={`${top.source}/${top.page}`} sourceId={top.source} page={top.page} />);
+    case "setting":
+      return swipeBack(<PhonePage page={top.page} />);
+    case "notifications":
+      return swipeBack(<NotificationsScreen />);
     case "agent-keys": {
       const conn = sources.conns[top.source];
       return swipeBack(
@@ -309,12 +318,6 @@ function TopScreen(props: ScreensProps & { top: Screen; upload: PendingUpload | 
         </SourceScope>,
       );
     }
-    case "sources":
-      return swipeBack(
-        <SourcesScreen
-          onAdd={(url) => nav({ type: "push", screen: url ? { name: "add-source", url, trusted: true } : { name: "add-source" } })}
-        />,
-      );
     case "add-source":
       return swipeBack(
         <SignInScreen

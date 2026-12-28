@@ -51,7 +51,7 @@ var noCI = regexp.MustCompile(`^(?:` +
 // generated matches files cadenza-gen writes: hand edits to them must meet
 // the generated-files check in the Go lint.
 var generated = regexp.MustCompile(`^(?:docs/cadenza\.md|docs/reference/(?:cli|mcp-tools|api|errors|templates|configuration|agent-guide)\.md|docs/reference/reference\.json|` +
-	`internal/guide/.*|skills/cadenza/SKILL\.md|client/packages/app-transport/src/api\.gen\.ts)$`)
+	`internal/guide/.*|skills/cadenza/SKILL\.md|client/packages/app-transport/src/api(?:\.later)?\.gen\.ts)$`)
 
 // docs matches the user docs: the Markdown and images under docs/ (which the
 // company site publishes) and the README that links into them. Prose there

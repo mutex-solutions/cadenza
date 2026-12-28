@@ -1,13 +1,9 @@
 export const sources = {
-  title: "Sources",
-  add: "Add a source",
+  add: "Add server",
   remove: "Remove",
   keepIt: "Keep it",
   removeQuestion: (name: string) => `Remove ${name} from this phone?`,
   signOutQuestion: (name: string) => `Sign out of ${name}?`,
-  signOutNote: (name: string) => `${name} stays in your sources. Sign in again to see it.`,
-  removeNote: (name: string, host?: string) =>
-    host && host !== name ? `${name} is ${host}. Nothing on it changes.` : `Nothing on ${name} changes.`,
   removed: "Removed from this phone",
   removedElsewhere: "Removed on another device. It stays on this phone until what you wrote here is sent.",
   goneHere: (name: string) => `${name} was removed on another device, so it closed here too.`,

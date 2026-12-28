@@ -12,7 +12,9 @@ export {
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
 export { licenceParts } from "./licenceParts.ts";
-export { agentLabel, agoText, clock, dayText, fileSize, momentText, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, agentMark, agoText, repoName, statusLabel, timeAgo, whenShort } from "./format.ts";
+export { clock, dayText, momentText, spellCode } from "./exactFormat.ts";
+export { fileSize } from "./fileSize.ts";
 export {
   LEVEL_NAMES,
   decisionMessage,
@@ -21,12 +23,11 @@ export {
   grantLabel,
   machineName,
   openRequestsFor,
-  accessSign,
   ruleLabel,
-  spokenAccess,
   sessionName,
   onlyYouAudience,
 } from "./artifact/access.ts";
+export { accessSign } from "./artifact/accessSign.ts";
 export type { Decision, Names, Rule } from "./artifact/access.ts";
 export {
   canSwitchEditing,
@@ -96,7 +97,8 @@ export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
-export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas, whenServerSays } from "./serverFeatures.ts";
+export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas } from "./serverFeatures.ts";
+export { whenServerSays } from "./whenServerSays.ts";
 /** @internal Exported for its tests. */
 export { heardFeatures, whenHeard } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
@@ -176,7 +178,6 @@ export {
   pairFromLink,
   sessionLine,
   sessionsOn,
-  shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { homePasswordControl } from "./settings/homePassword.ts";
@@ -186,39 +187,40 @@ export { serverAdminUrl, visibleSettings, type VisibleSettings } from "./setting
 export { capabilitiesOf, signInTitle, type Capabilities } from "./sources/capabilities.ts";
 export {
   changeNotificationSettings,
+  saveNotificationChanges,
   KIND_SWITCHES,
-  privateTitlesLine,
-  privateTitlesWait,
   quietLine,
   quietTimeError,
   settingsToast,
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
+export { SHOWS_TITLE, type Shows, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "./notifications/shows.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
 export { deviceKind } from "./notifications/deviceKind.ts";
 export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";
-export { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl, sharedOriginal } from "./notifications/relay.ts";
+export {
+  relayDeviceToken,
+  relayHandleRequest,
+  relayNotification,
+  relayProbeUrl,
+  sharedOriginal,
+  titleCarriers,
+} from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { BOX_ROWS } from "./library/boxKeys.ts";
 export { waitingWords, type Waits } from "./library/boxes.ts";
-export {
-  ALSO_OPTIONS,
-  GROUP_OPTIONS,
-  NO_FILTERS,
-  WHO_OPTIONS,
-  clipSearch,
-  hasBoxes,
-  isFiltered,
-  menuFilterCount,
-  toggleAlso,
-} from "./library/filters.ts";
-export type { GroupBy, LibraryFilters } from "./library/filters.ts";
+export { GROUP_OPTIONS, NO_FILTERS, clipSearch, hasBoxes, isFiltered, menuFilterCount } from "./library/filters.ts";
+export { ALSO_OPTIONS, WHO_OPTIONS, toggleAlso } from "./library/filterOptions.ts";
+export type { GroupBy, Grouping, LibraryFilters } from "./library/filters.ts";
+export { newsIn } from "./library/days.ts";
+export { dayKey, newsOf, type News } from "./library/spots.ts";
+export { rowFacts, type RowFacts } from "./library/facts.ts";
 export { buildSections, rowOrder, type OlderSessions, type Section, type SessionBlock } from "./library/sections.ts";
 export { emptyText, filterTags, removeTag, resultCount } from "./library/filterWords.ts";
-export { agentInitials, rowLabel, rowWhat, shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
-export { accessLabel, foundVersion, isOwn, onlyInvited, publicSign, rowLine, rowNeed, rowThumb, rowVerdict } from "./library/rowkind.ts";
+export { shortAgo, shortSession, signedOutOf, tabTitle } from "./library/wording.ts";
+export { accessLabel, foundVersion, isOwn, rowThumb } from "./library/rowkind.ts";
 export type { RowItem } from "./library/rowkind.ts";
 export { archivedLine, sawArchived } from "./library/archived.ts";
 export { endsRecent, stillReading } from "./library/view.ts";
@@ -234,7 +236,7 @@ export {
 } from "./library/sourceFilter.ts";
 export type { FilterNames, LibraryFilter, Where } from "./library/sourceFilter.ts";
 export { libraryRows, type LibraryRow, type LibraryRowOptions, type SourceLibrary } from "./library/rows.ts";
-export { rowAccessibleLabel, rowStatus } from "./library/status.ts";
+export { rowWhat } from "./library/rowWhat.ts";
 export { SourcesLibraryStore } from "./library/sourcesStore.ts";
 export { noAnswerText } from "./library/starTaps.ts";
 export type { StarEnd } from "./library/starTaps.ts";
@@ -272,7 +274,6 @@ export {
   pendingLine,
   refusalText,
   requestApproval,
-  trustedLine,
   waitForApproval,
 } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
@@ -320,7 +321,8 @@ export {
   type Membership,
 } from "./sharing/originals.ts";
 export { traceDays, traceWords } from "./sharing/trace.ts";
-export { fromLabel, isOriginal, lineParts, nameOf, peopleLine, wrapLine } from "./sharing/theirRow.ts";
+export { isOriginal, nameOf } from "./sharing/theirRow.ts";
+export { wrapLine } from "./sharing/theirLine.ts";
 export { comingIn, mentionsChanged } from "./sharing/cameIn.ts";
 export { arrivals, letYourselfIn, removeReceived, type Arrival } from "./sharing/received.ts";
 export {
@@ -419,7 +421,7 @@ export {
   tellPeople,
   type SendResult,
 } from "./sharing/sendCopies.ts";
-export { fullLine, PeopleList, peoplePlaceholder, TELL_PEOPLE, type PersonBox, type Selected } from "./people/peopleList.ts";
+export { fullLine, nameOn, PeopleList, peoplePlaceholder, TELL_PEOPLE, type PersonBox, type Selected } from "./people/peopleList.ts";
 export {
   NO_TOLD_AFTER_MS,
   connectionLine,
@@ -456,7 +458,9 @@ export {
 } from "./sync/settingsSync.ts";
 export type { JoinMode, Stamps, SyncCategory, SyncChoice, SyncedSource, Values } from "./sync/settingsSync.ts";
 export { forgetSource } from "./recent/forgetSource.ts";
-export { RECENT_KEY, artifactOpened, linkOpened, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
+export { RECENT_KEY, parseRecent, rememberOpened, serializeRecent, sharedKey } from "./recent/recent.ts";
+export { artifactOpened } from "./recent/opened.ts";
+export { linkOpened } from "./recent/recent.ts";
 export { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./recent/listWords.ts";
 export { recentItem, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
@@ -465,4 +469,4 @@ export { forgetPerson } from "./recent/forgetPerson.ts";
 export { retryDelay } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
 export { mentionPattern, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
-export { pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";
+export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

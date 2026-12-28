@@ -51,8 +51,8 @@ describe("the development app", () => {
     mockApp.dev = true;
     const call = jest.fn();
     const client = { call } as unknown as Client;
-    expect(await pushProblem(client)).toMatch(/Cadenza Dev gets no notifications/);
-    await expect(enableNotifications(client, {} as DeviceRegistrations)).rejects.toThrow(/Cadenza Dev gets no notifications/);
+    expect(await pushProblem(client)).toBeNull();
+    await expect(enableNotifications(client, {} as DeviceRegistrations)).rejects.toThrow("Unavailable in Cadenza Dev");
     expect(call).not.toHaveBeenCalled();
   });
 });

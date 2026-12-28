@@ -354,7 +354,7 @@ func testImportIndexesFiles(t *testing.T, s Store) {
 	}
 	must(t, s.Archive().ImportRows(ctx, owner, nil, tablesOf(rows)))
 	for _, f := range []media.FileRef{ref, photo, preview} {
-		ths, err := s.Library().FileThreads(ctx, owner, f.SHA256, "", 10)
+		ths, err := s.Library().FileThreads(ctx, pv1, f.SHA256, "", 10)
 		must(t, err)
 		if len(ths) != 1 || ths[0].ID != "t_in" {
 			t.Errorf("%s is on record for %+v, want t_in", f.Name, ths)

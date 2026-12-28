@@ -1,32 +1,18 @@
-import { Chacha20Poly1305 } from "@hpke/chacha20poly1305";
 import { CipherSuite } from "@hpke/core";
-import { HkdfSha256 } from "@hpke/dhkem-x25519";
-import { XWing } from "@hpke/hybridkem-x-wing";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { concatBytes, hexToBytes } from "@noble/hashes/utils.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keyCrypto } from "./seal.ts";
-import { fromBase64, utf8 } from "./text.ts";
+import { keyIn, openSealed } from "./test/helper.ts";
+import { fromBase64 } from "./text.ts";
 import vectors from "./testdata/vectors.json";
 import { checkPair, checkRequest } from "./wire.ts";
 
 const { sealAnswer } = keyCrypto;
 const own = globalThis.crypto;
 
-/** Opens as the helper does, with the library's own key schedule: nothing of what is tested here. */
+/** Opens as the helper does, on its own computer. */
 async function open(sealed: string, body = vectors.request): Promise<Uint8Array> {
   vi.stubGlobal("crypto", own);
-  const suite = new CipherSuite({ kem: new XWing(), kdf: new HkdfSha256(), aead: new Chacha20Poly1305() });
-  const recipientKey = await suite.kem.deserializePrivateKey(hexToBytes(vectors.recipient_seed_hex));
-  const info = concatBytes(utf8("cadenza key answer v1\n"), sha256(utf8(body)));
-  const all = fromBase64(sealed)!;
-  return new Uint8Array(await suite.open({ recipientKey, info, enc: all.slice(0, 1120) }, all.slice(1120)));
-}
-
-function valueIn(plain: Uint8Array): string {
-  const size = (plain[0]! << 8) | plain[1]!;
-  expect([plain.length, plain.subarray(2 + size).some((b) => b !== 0)]).toEqual([1024, false]);
-  return new TextDecoder().decode(plain.subarray(2, 2 + size));
+  return openSealed(sealed, body);
 }
 
 afterEach(() => {
@@ -52,7 +38,7 @@ describe.each([
       vi.stubGlobal("crypto", crypto);
       const sealed = await sealAnswer(vectors.request, [value]);
       expect([sealed.length, fromBase64(sealed)?.length]).toEqual([2880, 2160]);
-      expect(valueIn(await open(sealed))).toBe(value);
+      expect(keyIn(await open(sealed))).toBe(value);
     }
   });
 
@@ -72,7 +58,7 @@ describe.each([
 });
 
 it("opens what the helper's side sealed", async () => {
-  for (const sealed of [vectors.sealed_by_go, vectors.sealed_again_by_go]) expect(valueIn(await open(sealed))).toBe(vectors.value);
+  for (const sealed of [vectors.sealed_by_go, vectors.sealed_again_by_go]) expect(keyIn(await open(sealed))).toBe(vectors.value);
 });
 
 describe("what is not sealed", () => {

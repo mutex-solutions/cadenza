@@ -1,16 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { libItem } from "../test/library.ts";
-import {
-  RECENT_LIMIT,
-  artifactOpened,
-  artifactUrl,
-  forgetRecent,
-  linkOpened,
-  parseRecent,
-  rememberOpened,
-  serializeRecent,
-  type RecentEntry,
-} from "./recent.ts";
+import { RECENT_LIMIT, forgetRecent, parseRecent, rememberOpened, serializeRecent, type RecentEntry } from "./recent.ts";
+import { artifactOpened, artifactUrl } from "./opened.ts";
+import { linkOpened } from "./recent.ts";
 import { recentLabel, recentLine, recentMatching, recentTitle, recentWhen } from "./listWords.ts";
 import { recentItem, rowNewLabel } from "./wording.ts";
 import { RecentStore } from "./store.ts";
@@ -112,8 +104,8 @@ describe("wording", () => {
     expect(recentWhen(art("a", Date.UTC(2026, 0, 2)), Date.UTC(2026, 2, 1))).toMatch(/^opened Jan \d$/);
   });
   it("reads as one line for screen readers", () => {
-    expect(recentLabel(art("a", now - 3 * HOUR), now, "changed since you opened it")).toBe(
-      "Artifact a, Artifact · Home, opened 3h ago, changed since you opened it",
+    expect(recentLabel(art("a", now - 3 * HOUR), now, "updated since you opened it")).toBe(
+      "Artifact a, Artifact · Home, opened 3h ago, updated since you opened it",
     );
   });
   it("finds entries by title or place", () => {
@@ -129,17 +121,17 @@ describe("new marks", () => {
   const opened = (at: number): RecentEntry => ({ url: "https://c.example.com/s/xyz", kind: "shared", title: "", where: "c", openedAt: at });
   it("only announces a change since opening when the same artifact was opened before the update", () => {
     const mine = libItem("a", { unread: true, updated_at: 100 });
-    expect(rowNewLabel(mine, [], "")).toBe("new activity");
-    expect(rowNewLabel(mine, [art("a", 50, { source: "elsewhere" })], "")).toBe("new activity");
-    expect(rowNewLabel(mine, [art("a", 100)], "")).toBe("new activity");
-    expect(rowNewLabel(mine, [art("a", 50)], "")).toBe("changed since you opened it");
+    expect(rowNewLabel(mine, [], "")).toBe("new");
+    expect(rowNewLabel(mine, [art("a", 50, { source: "elsewhere" })], "")).toBe("new");
+    expect(rowNewLabel(mine, [art("a", 100)], "")).toBe("new");
+    expect(rowNewLabel(mine, [art("a", 50)], "")).toBe("updated since you opened it");
     expect(rowNewLabel({ ...mine, unread: false }, [art("a", 50)], "")).toBe("");
     expect(rowNewLabel({ ...mine, status: "archived" }, [art("a", 50)], "")).toBe("");
   });
   it("uses the copy's canonical shared link as its opening history", () => {
-    expect(rowNewLabel(shared, [], "")).toBe("new activity");
+    expect(rowNewLabel(shared, [], "")).toBe("new");
     expect(rowNewLabel({ ...shared, shared_url: "https://C.example.com/s/xyz/?ref=library" }, [opened(50)], "")).toBe(
-      "changed since you opened it",
+      "updated since you opened it",
     );
     expect(rowNewLabel(shared, [opened(150)], "")).toBe("");
   });

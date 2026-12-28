@@ -474,15 +474,15 @@ test.describe("on a wide screen", () => {
 
   test("a sidebar row keeps its whole time after a long line", async ({ app }) => {
     await app.open("a1");
-    const rows = app.sidebar.locator(".lrow .meta:has(> .when)");
+    const rows = app.sidebar.locator(".lrow > .row");
     await expect(rows.first()).toBeVisible();
     // Every row says something long, as "Codex on a computer with a long name wants to read it" does.
     const cutTimes = await rows.evaluateAll((all) =>
-      all.flatMap((meta) => {
-        const said = meta.querySelector(":scope > :is(.flag, .verdict, .acc) > span, :scope > :is(.flag, .verdict, .acc)")!;
-        said.append(" and every agent on a computer with a long name");
-        const when = meta.querySelector(".when")!.getBoundingClientRect();
-        return when.width > 0 && when.right <= meta.getBoundingClientRect().right + 0.5 ? [] : [meta.textContent];
+      all.flatMap((row) => {
+        for (const said of row.querySelectorAll(".ttl, .type, .ws > span, .wait > span"))
+          said.append(" and every agent on a computer with a long name");
+        const when = row.querySelector(".when")!.getBoundingClientRect();
+        return when.width > 0 && when.right <= row.getBoundingClientRect().right + 0.5 ? [] : [row.textContent];
       }),
     );
     expect(cutTimes).toEqual([]);

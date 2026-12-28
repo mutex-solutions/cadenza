@@ -665,7 +665,7 @@ func (q *Queries) GetReply(ctx context.Context, arg GetReplyParams) (Reply, erro
 }
 
 const getThread = `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads WHERE owner_id = ?1 AND id = ?2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words, agents_hidden FROM threads WHERE owner_id = ?1 AND id = ?2
 `
 
 type GetThreadParams struct {
@@ -699,6 +699,7 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (Thread, e
 		&i.ClientName,
 		&i.TitleWords,
 		&i.BlockWords,
+		&i.AgentsHidden,
 	)
 	return i, err
 }
@@ -783,7 +784,7 @@ func (q *Queries) LatestLanguage(ctx context.Context, arg LatestLanguageParams) 
 }
 
 const latestOpenThread = `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words, agents_hidden FROM threads
 WHERE owner_id = ?1 AND session_id = ?2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -819,6 +820,7 @@ func (q *Queries) LatestOpenThread(ctx context.Context, arg LatestOpenThreadPara
 		&i.ClientName,
 		&i.TitleWords,
 		&i.BlockWords,
+		&i.AgentsHidden,
 	)
 	return i, err
 }
@@ -1267,178 +1269,9 @@ func (q *Queries) ListThreadsOpen(ctx context.Context, arg ListThreadsOpenParams
 	return items, nil
 }
 
-const listThreadsOpenOnMachine = `-- name: ListThreadsOpenOnMachine :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions
-FROM threads t
-LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND t.machine_id = ?2 AND t.status <> 'archived'
-ORDER BY t.updated_at DESC
-LIMIT CAST(?3 AS BIGINT)
-`
-
-type ListThreadsOpenOnMachineParams struct {
-	OwnerID   string
-	MachineID string
-	RowLimit  int64
-}
-
-type ListThreadsOpenOnMachineRow struct {
-	ID            string
-	OwnerID       string
-	SessionID     string
-	MachineID     string
-	Title         string
-	Status        string
-	NextSeq       int64
-	CreatedAt     int64
-	UpdatedAt     int64
-	ReadAt        int64
-	Author        string
-	Kind          string
-	Unpublished   bool
-	Summary       string
-	MachineName   string
-	Agent         string
-	PostCount     int64
-	OpenQuestions int64
-}
-
-func (q *Queries) ListThreadsOpenOnMachine(ctx context.Context, arg ListThreadsOpenOnMachineParams) ([]ListThreadsOpenOnMachineRow, error) {
-	rows, err := q.db.QueryContext(ctx, listThreadsOpenOnMachine, arg.OwnerID, arg.MachineID, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListThreadsOpenOnMachineRow{}
-	for rows.Next() {
-		var i ListThreadsOpenOnMachineRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerID,
-			&i.SessionID,
-			&i.MachineID,
-			&i.Title,
-			&i.Status,
-			&i.NextSeq,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ReadAt,
-			&i.Author,
-			&i.Kind,
-			&i.Unpublished,
-			&i.Summary,
-			&i.MachineName,
-			&i.Agent,
-			&i.PostCount,
-			&i.OpenQuestions,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listThreadsPage = `-- name: ListThreadsPage :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions,
-  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
-    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
-FROM threads t
-LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = ?1 AND NOT t.unpublished
-ORDER BY t.updated_at DESC, t.id
-LIMIT CAST(?3 AS BIGINT) OFFSET CAST(?2 AS BIGINT)
-`
-
-type ListThreadsPageParams struct {
-	OwnerID   string
-	RowOffset int64
-	RowLimit  int64
-}
-
-type ListThreadsPageRow struct {
-	ID            string
-	OwnerID       string
-	SessionID     string
-	MachineID     string
-	Title         string
-	Status        string
-	NextSeq       int64
-	CreatedAt     int64
-	UpdatedAt     int64
-	ReadAt        int64
-	Author        string
-	Kind          string
-	Unpublished   bool
-	Summary       string
-	MachineName   string
-	Agent         string
-	PostCount     int64
-	OpenQuestions int64
-	LatestVersion int64
-}
-
-// The agents' list: unpublished artifacts are left out here, as no agent
-// may see them, so a few of them at the top never cost a second page.
-// latest_version is the last post that is not only a question, 0 without one.
-func (q *Queries) ListThreadsPage(ctx context.Context, arg ListThreadsPageParams) ([]ListThreadsPageRow, error) {
-	rows, err := q.db.QueryContext(ctx, listThreadsPage, arg.OwnerID, arg.RowOffset, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListThreadsPageRow{}
-	for rows.Next() {
-		var i ListThreadsPageRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.OwnerID,
-			&i.SessionID,
-			&i.MachineID,
-			&i.Title,
-			&i.Status,
-			&i.NextSeq,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ReadAt,
-			&i.Author,
-			&i.Kind,
-			&i.Unpublished,
-			&i.Summary,
-			&i.MachineName,
-			&i.Agent,
-			&i.PostCount,
-			&i.OpenQuestions,
-			&i.LatestVersion,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockAndGetThread = `-- name: LockAndGetThread :one
 UPDATE threads SET next_seq = next_seq WHERE owner_id = ?1 AND id = ?2
-RETURNING id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words
+RETURNING id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words, agents_hidden
 `
 
 type LockAndGetThreadParams struct {
@@ -1473,6 +1306,7 @@ func (q *Queries) LockAndGetThread(ctx context.Context, arg LockAndGetThreadPara
 		&i.ClientName,
 		&i.TitleWords,
 		&i.BlockWords,
+		&i.AgentsHidden,
 	)
 	return i, err
 }

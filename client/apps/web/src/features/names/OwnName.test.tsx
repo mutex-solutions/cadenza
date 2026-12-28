@@ -36,9 +36,8 @@ it("says what a change does before it happens; Cancel changes nothing", async ()
   expect(screen.getByText(`@long.dinh on ${location.host}`)).toBeTruthy();
   fireEvent.click(change()!);
   const dialog = screen.getByRole("dialog", { name: "Change your @name" });
-  expect(dialog.textContent).toContain("People you share with see the new name right away.");
-  expect(dialog.textContent).toContain("@long.dinh stays yours for 90 days. You can switch back. Others won't find you by that name.");
-  expect(dialog.textContent).toContain("You can change again in 30 days.");
+  const says = [...dialog.querySelectorAll(".name-says")].map((p) => p.textContent);
+  expect(says).toEqual(["@long.dinh stays yours for 90 days. You can change again in 30 days."]);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect([posts(), screen.queryByRole("dialog")]).toEqual([[], null]);
 });

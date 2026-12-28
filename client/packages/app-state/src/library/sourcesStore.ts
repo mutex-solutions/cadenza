@@ -2,8 +2,9 @@
 import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import { askLibrary } from "./askLibrary.ts";
-import { BOX_ROWS, boxKey } from "./boxKeys.ts";
+import { BOX_ROWS } from "./boxKeys.ts";
 import { boxPart, boxTotal } from "./boxes.ts";
+import { toShow, rowsOfBox } from "./spots.ts";
 import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
 import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from "./fetchView.ts";
 import type { GroupBy } from "./filters.ts";
@@ -127,7 +128,8 @@ export class SourcesLibraryStore {
 
   /** The New button: shows the rows that waited, in a new order, and names the newest of them. */
   showNew(): { source: string; id: string } | undefined {
-    const waiting = this.state.libs.flatMap((l) => (l.view?.waiting ?? []).map((item) => ({ source: l.source.id, item })));
+    const waits = (l: SourceLibrary) => (l.view ? toShow(l.view, this.groupBy) : []);
+    const waiting = this.state.libs.flatMap((l) => waits(l).map((item) => ({ source: l.source.id, item })));
     const first = waiting.sort((a, b) => b.item.updated_at - a.item.updated_at)[0];
     this.sort();
     return first && { source: first.source, id: first.item.id };
@@ -149,14 +151,12 @@ export class SourcesLibraryStore {
     if (!had) return;
     const v = had.view;
     const older = box.startsWith("old:");
-    const by = this.groupBy;
-    const rows = v.items.filter((i) => boxKey(i, by) === box && !i.starred);
-    const open = older ? (v.opened[box] ?? 0) : boxPart(rows, v.opened[box]).shown.length;
-    const want = open + BOX_ROWS;
+    const rows = rowsOfBox(v, box, this.groupBy, this.now());
+    const want = BOX_ROWS + (older ? (v.opened[box] ?? 0) : boxPart(rows, v.opened[box]).shown.length);
     this.change(id, (x) => openBox(x, box, want));
     // Out of reach, only a box whose last try failed can be tried again.
     const client = had.reachable || v.missed[box] ? conn?.client : undefined;
-    const total = boxTotal(v, box, by);
+    const total = boxTotal(v, box, this.groupBy);
     if (older || !client || rows.length >= Math.min(want, total)) return;
     try {
       if (!(await bringRest(this.shown(id, client), box, want))) return;
@@ -185,7 +185,7 @@ export class SourcesLibraryStore {
 
   /** Closes a box to five rows, or to as many as show the artifact that is open (`keep`). */
   showFewer(id: string, box: string, keep?: string): void {
-    this.change(id, (v) => openBox(v, box, Math.max(BOX_ROWS, rowsFor(v, box, keep, this.groupBy))));
+    this.change(id, (v) => openBox(v, box, Math.max(BOX_ROWS, rowsFor(v, box, keep, this.groupBy, this.now()))));
   }
 
   /** Folds or opens an old session, or a CLI's "Older sessions" line. */
@@ -196,7 +196,7 @@ export class SourcesLibraryStore {
 
   /** Opens the box of the artifact that is open far enough to show its row; a row that isn't loaded is fetched alone. */
   reveal(id: string, artifactId: string): void {
-    this.change(id, (v) => revealRow(v, artifactId, this.groupBy));
+    this.change(id, (v) => revealRow(v, artifactId, this.groupBy, this.now()));
     const l = this.loaded.get(id);
     if (l?.reachable && !l.fromKept && !isFiltering(this.state.filter)) void this.fetchOpen(id, artifactId, l.view);
   }

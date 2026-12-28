@@ -1,14 +1,13 @@
 import { useEffect, useRef } from "react";
-import { agoText, endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
+import { agoText, dayKey, endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { rowsShown } from "../../app/rowsShown.ts";
 import { useServices } from "../../app/services.tsx";
-import { DraftRow } from "./DraftRow.tsx";
-import { Block, GroupHead, Older } from "./LibraryGroups.tsx";
-import { ClosedNoteRows, LibraryEmpty } from "./lazy.tsx";
+import { Block, GroupHead } from "./LibraryGroups.tsx";
+import { ClosedNoteRows, DraftRow, LibraryEmpty, Older } from "./lazy.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { useDrafts } from "./useDrafts.ts";
 import { useFolded } from "./useFolded.ts";
@@ -55,21 +54,24 @@ function useReveal(state: LibraryState, id: string | undefined) {
   }, [library, id, here, settled, turn]);
 }
 
-/** The group a draft sits in: the phone or browser it was started on when grouping by client, else Yours. */
-function draftGroup(d: DraftSummary, by: GroupBy): string {
+/** The group a draft sits in: its day, or the phone or browser it was started on when grouping by client, else Yours. */
+function draftGroup(d: DraftSummary, by: GroupBy, now: number): string {
+  if (by === "date") return dayKey(d.updated_at, now);
   return by === "client" && d.client_name ? `c:${d.client_name}` : "yours";
 }
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
 export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
   const { library, source } = useServices();
+  const now = Date.now();
+  const byDate = state.groupBy === "date";
   // A search finds them too; another filter is about what an artifact is.
   const drafts = useDrafts(!isFiltered({ ...state.filters, q: "" }) && !allShut, state.filters.q.trim());
-  const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy)))];
+  const draftKeys = [...new Set(drafts.map((d) => draftGroup(d, state.groupBy, now)))];
   const { sections, rows, limited, always } = useSections(state, draftKeys.join("\n"), currentId);
   const empty = !rows.length && !drafts.length && !sections.some((sec) => sec.older);
   const prompt = empty && state.ready && !state.error && !isFiltered(state.filters);
-  const headings = !state.filters.q.trim() && state.groupBy !== "none";
+  const headings = !state.filters.q.trim() && !byDate;
   const seen = useMachineStates(!allShut && (headings || prompt));
   const list = useRef<HTMLDivElement>(null);
   const end = useLoadMore(state, allShut);
@@ -79,22 +81,21 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
   useEffect(() => {
     if (!compact) rowsShown(library, rows);
   }, [compact, library, rows]);
-  const now = Date.now();
   const loaded = state.counts && state.view.pages.at(-1);
   const fold = (key: string) => {
     library.bring();
     toggleFold(key);
   };
-  const row = (it: LibraryItem, agentInHeading: boolean) => (
+  const row = (it: LibraryItem, said?: string) => (
     <LibraryRow
       key={it.id}
       item={it}
-      agentInHeading={agentInHeading}
       compact={compact}
       current={it.id === currentId}
       tabbable={it.id === tabbable}
       now={now}
       done={state.view.done.includes(it.id)}
+      said={said}
     />
   );
   const draftList = (list: DraftSummary[]) =>
@@ -105,11 +106,11 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
         ))}
       </ul>
     ) : null;
-  const draftsIn = (key: string) => draftList(drafts.filter((d) => draftGroup(d, state.groupBy) === key));
+  const draftsIn = (key: string) => draftList(drafts.filter((d) => draftGroup(d, state.groupBy, now) === key));
   // One flat list has no headings: its drafts sit under their own Yours.
   const draftRows = sections.some((sec) => draftKeys.includes(sec.key)) ? null : draftList(drafts);
 
-  const pins = (items: LibraryItem[]) => items.length > 0 && <ul className="group">{items.map((i) => row(i, false))}</ul>;
+  const pins = (items: LibraryItem[], said?: string) => items.length > 0 && <ul className="group">{items.map((i) => row(i, said))}</ul>;
 
   if (allShut)
     return always.length > 0 ? (
@@ -153,18 +154,20 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
         </p>
       )}
       {sections.map((sec) => {
-        const shut = limited && folded(sec.key);
+        const folds = limited && !byDate;
+        const shut = folds && folded(sec.key);
         return (
           <section key={sec.key} className="lsec" aria-label={sec.title || S.library.title}>
             {sec.title && (
               <GroupHead
                 section={sec}
                 compact={compact}
+                byDate={byDate}
                 machine={sec.kind.startsWith("m:") && seen.size > 0 ? machineState(seen.get(sec.kind.slice(2))) : undefined}
-                fold={limited ? { shut, toggle: () => fold(sec.key) } : undefined}
+                fold={folds ? { shut, toggle: () => fold(sec.key) } : undefined}
               />
             )}
-            {shut && pins(sec.pins ?? [])}
+            {shut && pins(sec.pins ?? [], sec.title)}
             {!shut && draftsIn(sec.key)}
             {!shut && sec.blocks.map((b) => <Block key={b.key} block={b} where={sec.title} row={row} currentId={currentId} now={now} />)}
             {!shut && sec.older && <Older older={sec.older} where={sec.title} row={row} currentId={currentId} now={now} />}

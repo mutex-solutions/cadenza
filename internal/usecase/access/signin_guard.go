@@ -90,6 +90,6 @@ func codeSigninText(n CodeApproval, server string) string {
 		approval = " It was approved with its code on " + n.By + "."
 	}
 	return fmt.Sprintf("%s was signed in to your Cadenza account at %s%s.%s\n\n"+
-		"If that wasn't you, sign in, open Settings → Clients, sign it out and sign out everywhere else. "+
+		"If that wasn't you, sign in, open Settings → Devices, sign it out and sign out everywhere else. "+
 		"Then make new recovery codes.\n", strings.Join(strings.Fields(n.Device), " "), server, where, approval)
 }

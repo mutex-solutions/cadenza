@@ -162,14 +162,15 @@ func (q *Queries) LockThreadQuestions(ctx context.Context, arg LockThreadQuestio
 const restoreThread = `-- name: RestoreThread :exec
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
   kind, unpublished, summary, client_id, client_name, title_words, block_names, block_words,
-  post_count, question_posts, open_questions)
+  post_count, question_posts, open_questions, agents_hidden)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9, ?10, ?11, ?12,
   ?13, ?14, ?15, ?16, ?17,
   ?18, ?19,
   (SELECT COUNT(*) FROM posts p WHERE p.owner_id = ?2 AND p.thread_id = ?1),
   (SELECT COUNT(*) FROM posts p WHERE p.owner_id = ?2 AND p.thread_id = ?1 AND p.question),
-  (SELECT COUNT(*) FROM questions q WHERE q.owner_id = ?2 AND q.thread_id = ?1 AND q.status = 'open'))
+  (SELECT COUNT(*) FROM questions q WHERE q.owner_id = ?2 AND q.thread_id = ?1 AND q.status = 'open'),
+  EXISTS (SELECT 1 FROM artifact_access a WHERE a.owner_id = ?2 AND a.artifact_id = ?1 AND a.hidden <> 0 AND a.rule <> 'agents'))
 `
 
 type RestoreThreadParams struct {
@@ -194,8 +195,8 @@ type RestoreThreadParams struct {
 	BlockWords  string
 }
 
-// The triggers count changes only while the row is there, so the counts are
-// made again from what the artifact has now.
+// The triggers count changes only while the row is there, so the counts, and
+// whether it is hidden from agents, are made again from what the artifact has now.
 func (q *Queries) RestoreThread(ctx context.Context, arg RestoreThreadParams) error {
 	_, err := q.db.ExecContext(ctx, restoreThread,
 		arg.ID,

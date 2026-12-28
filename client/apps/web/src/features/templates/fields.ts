@@ -18,6 +18,7 @@ export interface Field {
   core?: boolean;
 }
 export interface Definition {
+  title?: string;
   fields?: Field[];
   slots?: (Field & { block: string })[];
   html?: string;

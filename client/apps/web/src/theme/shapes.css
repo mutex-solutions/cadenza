@@ -90,7 +90,7 @@
 :root[data-style="studio"][data-mode="dark"] .group {
   box-shadow: 0 0 0 1px var(--line);
 }
-:root[data-style="studio"] .lrow:has(.flag) .row {
+:root[data-style="studio"] .lrow:has(.wait.need) .row {
   box-shadow: inset 3px 0 0 var(--pencil);
 }
 :root[data-style="studio"] .lt {

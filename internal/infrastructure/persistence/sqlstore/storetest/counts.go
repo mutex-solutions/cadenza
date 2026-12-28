@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -99,14 +100,15 @@ func wantCounts(t *testing.T, r library.Store, threadID string, posts, open int)
 	must(t, err)
 	rows := []library.ThreadRow{*row}
 	for _, archived := range []bool{false, true} {
-		list, err := r.ListThreads(ctx, owner, "", archived, 10)
+		list, err := r.ListThreads(ctx, owner, archived, 10)
 		must(t, err)
 		rows = append(rows, list...)
 	}
-	onMachine, err := r.ListThreads(ctx, owner, row.MachineID, false, 10)
+	viewer := row.Artifact()
+	forAgent, err := r.Continuable(ctx, permissiondomain.Viewer{Owner: owner, MachineID: viewer.MachineID, SessionID: viewer.SessionID}, 10)
 	must(t, err)
 	seen := 0
-	for _, x := range append(rows, onMachine...) {
+	for _, x := range append(rows, forAgent...) {
 		if x.ID != threadID {
 			continue
 		}

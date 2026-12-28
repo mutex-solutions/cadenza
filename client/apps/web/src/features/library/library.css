@@ -294,6 +294,10 @@
   font-weight: 400;
   color: var(--muted);
 }
+/* Drafts stand in a box of their own. */
+.lib-list:not(.compact) .lsec > .group + .sess {
+  margin-top: 0.5rem;
+}
 .sess + .sess,
 .older {
   margin-top: 0.875rem;
@@ -383,27 +387,6 @@
   gap: 0.5rem;
   margin: 0 0 0.5rem 0.125rem;
 }
-.agent {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.75rem;
-  height: 1.25rem;
-  padding: 0 0.25rem;
-  border-radius: 0.1875rem;
-  font: 700 0.625rem/1 var(--mono);
-  /* Mixed toward ink so the small label stays readable on its own tint. */
-  color: color-mix(in srgb, var(--a3) 80%, var(--ink));
-  background: color-mix(in srgb, var(--a3) 14%, var(--sheet));
-}
-.agent[data-agent="claude-code"],
-.agent[data-agent="claude"] {
-  color: color-mix(in srgb, var(--a1) 80%, var(--ink));
-  background: color-mix(in srgb, var(--a1) 14%, var(--sheet));
-}
-.agent[data-agent="codex"] {
-  color: color-mix(in srgb, var(--a2) 80%, var(--ink));
-  background: color-mix(in srgb, var(--a2) 14%, var(--sheet));
-}
 /* A long repo is shortened first; only large text puts the time on a line of its own. */
 .sess-h .repo {
   flex: 1 1 4rem;
@@ -437,7 +420,7 @@
   display: grid;
   /* The thumbnail with its gap; none where large text leaves the title too little room. */
   grid-template-columns: minmax(0, 1fr) clamp(0rem, (100% - 16rem) * 99, 4.375rem);
-  align-items: center;
+  align-items: start;
   padding: 0.75rem 0.875rem;
   color: var(--ink);
   text-decoration: none;
@@ -457,11 +440,159 @@
 .lrow > .row:focus-visible {
   outline-offset: -2px;
 }
+.top {
+  display: flex;
+  align-items: first baseline;
+  gap: 0.625rem;
+}
 .ttl {
+  flex: 1;
+  min-width: 0;
   unicode-bidi: plaintext;
   font-weight: 600;
   font-size: 0.9062rem;
+  line-height: 1.35;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.top .ttl {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.top .when {
+  flex: none;
+  min-width: 1.5rem;
+  text-align: right;
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+/* From whom, what it is and who can see it: one line, at the same places on every row. */
+.facts {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-height: 1.2188rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.2188rem;
+  white-space: nowrap;
+}
+/* The name is always whole: longer than the line, it takes another. The names of the agents take the same room, so what
+   follows starts at one place; that empty room is the first to give way in a line that is full. */
+.from {
+  flex: 0 1000000000000000000 auto;
+  min-width: min-content;
+  display: inline-grid;
+  grid-template-columns: auto minmax(max-content, 11ch);
+  justify-content: start; /* on a line of its own the name stays beside its mark */
+  align-items: center;
+  gap: 0.3125rem;
+  margin-right: 0.625rem;
+  color: var(--text2);
+}
+.from > span {
+  max-width: calc(100cqi - 5rem); /* room for the start of the type and the sign */
+  white-space: normal;
+}
+.mark {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--a3) 60%, var(--sheet));
+}
+.mark[data-agent="claude-code"],
+.mark[data-agent="claude"] {
+  background: color-mix(in srgb, var(--a1) 60%, var(--sheet));
+}
+.mark[data-agent="codex"] {
+  background: color-mix(in srgb, var(--a2) 60%, var(--sheet));
+}
+.mark:is(.you, .person, .unknown) {
+  background: none;
+  border: 1px solid var(--muted);
+}
+.mark.person {
+  border-radius: 50%;
+}
+.mark.unknown {
+  border-style: dashed;
+}
+/* What gives way when the line is full, in this order: the empty room after the name, the words after the type, the words beside the sign, then the type
+   is shortened. Words leave whole: what doesn't fit drops to a second line nobody sees. The shares are that far apart so
+   that the one that gives way takes all of it. */
+.type {
+  flex: 0 1000000 auto;
+  min-width: 2ch;
+  max-width: max(14ch, min(24ch, 30%)); /* a template's title may be long; what is special about the row stays */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fl {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 1.2188rem;
+  display: flex;
+  flex-flow: row-reverse wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  gap: 1rem 0.3125rem;
+  overflow: hidden;
+}
+/* An empty first place, so that the last word can leave too. */
+.fl::before {
+  content: "";
+  width: 0;
+  height: 1.2188rem;
+}
+.see {
+  flex: 0 1000000000000 auto;
+  min-width: 1.3125rem; /* the sign and the gap before it */
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3125rem;
+}
+/* Who can read it is told by a small shape: never drawn smaller than this, also where a desktop's text is denser. */
+.see svg {
+  flex: none;
+  min-width: 16px;
+  min-height: 16px;
+}
+/* The last word leaves first: "Public" stays when who published it doesn't fit. */
+.ws {
+  min-width: 0;
+  height: 1.2188rem;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 1rem 0.3125rem;
+  overflow: hidden;
+}
+.ws::before {
+  content: "";
+  height: 1.2188rem;
+  margin-right: -0.3125rem;
+}
+.wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text2);
+}
+.wait svg {
+  flex: none;
+}
+.wait:is(.need, .new) {
+  color: var(--pencilText);
+  font-weight: 600;
+}
+.wait.good {
+  color: var(--good);
 }
 .what {
   color: var(--muted);
@@ -474,27 +605,6 @@
   gap: 0.5rem;
   color: var(--muted);
   font-size: 0.75rem;
-}
-.meta svg {
-  flex: none;
-}
-/* Who can read it is told by a small shape: never drawn smaller than this, also where a desktop's text is denser. */
-.acc svg {
-  min-width: 16px;
-  min-height: 16px;
-}
-.flag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--pencilText);
-  font-weight: 600;
-}
-.verdict {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--good);
 }
 .row-more {
   position: absolute;
@@ -540,9 +650,44 @@
   padding: 1.25rem;
 }
 
-/* The sidebar's compact rows: one line, no groups' borders. */
+/* The sidebar's rows: no groups' borders. */
 .compact .lsec {
   margin-top: 1rem;
+}
+.dh {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0.5rem;
+  min-height: 1.75rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.dh.needs {
+  color: var(--pencilText);
+}
+.dh.star svg {
+  color: var(--warn);
+}
+.compact .dh {
+  margin-bottom: 0.125rem;
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.compact .dh:not(.needs) {
+  color: var(--text2);
+}
+.compact .box-more {
+  padding: 0.25rem 0.5rem 0;
+}
+@media (max-width: 40rem) {
+  .box-more {
+    padding-top: 0;
+  }
+  .box-more .linkbtn {
+    min-height: 2.75rem;
+  }
 }
 .compact .mach {
   font-size: 0.8125rem;
@@ -556,80 +701,67 @@
   border-top: 0;
 }
 .compact .row {
-  padding: 0.375rem 2.5rem 0.375rem 0.5rem;
+  padding: 0.4375rem 0.5rem;
 }
 .compact .ttl {
   font-size: 0.8125rem;
+}
+.compact.recent .ttl {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.compact .meta {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-  overflow: hidden;
+.compact .facts {
+  min-height: 1.125rem;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
 }
-/* A narrow row shortens what it says, never the time after it. */
-.compact .meta > * {
+/* A state beside the type never gives way. */
+.compact .fl {
   flex: none;
 }
-.compact .meta > :is(.flag, .verdict, .acc, .place, .pubm span) {
-  flex: 0 1 auto;
-  min-width: 0;
+.compact :is(.fl, .ws, .ws::before) {
+  height: 1.125rem;
 }
-.compact .meta :is(.flag, .verdict, .acc) > span,
-.compact .meta > .place {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.compact .fl::before {
+  content: none;
 }
-/* The name yields space to the permission and time. */
-.rtx:has(.from) {
+/* Large text: a title takes the lines it needs, so that two of them never read the same. */
+@container (max-width: 14rem) or ((min-width: 449px) and (max-width: 28rem)) or ((min-width: 897px) and (max-width: 56rem)) {
+  .lrow .rtx .ttl {
+    display: block;
+    white-space: normal;
+  }
+}
+/* Text so large that the line has no room: the type takes the next one. */
+.rtx {
   container-type: inline-size;
 }
-.meta:has(.from:first-child) {
-  flex-wrap: nowrap;
-}
-.meta .from {
-  min-width: 0;
-  white-space: nowrap;
-}
-.meta .from > span:first-of-type {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.meta .from > span + span {
-  flex: none;
-}
-/* At large text sizes put the permission and time together below the name. */
 @container (max-width: 14rem) {
-  .meta:has(.from:first-child > span + span) {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 0.125rem 0.3125rem;
+  .lrow .facts {
+    flex-wrap: wrap;
   }
-  .meta .from:first-child:has(> span + span) {
-    display: contents;
+  .lrow .from {
+    flex: 1 1 calc(100% - 2rem);
+    min-width: 0;
+    margin-right: 0;
   }
-  .meta .from:first-child > span:first-of-type {
-    grid-column: 2 / -1;
+  .from > span {
+    max-width: calc(100cqi - 2.5rem);
   }
-  .meta .from:first-child > span + span {
-    grid-column: 2;
+  .see {
+    order: 1;
+    flex: none;
   }
-}
-/* Beside a question the time stays with the question. The name can use the next line. */
-.meta :is(.flag, .verdict) ~ .from > span {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.compact .meta:has(:is(.flag, .verdict) ~ .from) {
-  display: grid;
-  grid-template-columns: minmax(0, auto) auto minmax(0, 1fr);
-  row-gap: 0.125rem;
-}
-.compact .meta :is(.flag, .verdict) ~ .from {
-  grid-column: 1 / -1;
-  order: 1;
+  .ws,
+  .det {
+    display: none;
+  }
+  .type,
+  .lrow .fl {
+    order: 2;
+    height: 1.125rem;
+  }
 }
 .compact .lrow[data-current] .row {
   /* Muted grey is too faint on the pencil tint. */
@@ -637,8 +769,18 @@
   background: var(--pencilSoft);
   box-shadow: inset 2px 0 0 var(--pencil);
 }
-.compact .lrow .menu-wrap {
+/* The ⋯ button takes the time's place while it shows, so nothing moves. */
+.compact .lrow > .menu-wrap {
   top: 0.125rem;
+  right: 0.125rem;
+}
+.compact .lrow > .menu-wrap .row-more {
+  width: 2rem;
+  height: 1.75rem;
+  background: var(--sheet3);
+}
+.compact .lrow:has(.row-more):is(:hover, :focus-within, :has([aria-expanded="true"])) .top .when {
+  visibility: hidden;
 }
 .star-mark {
   margin-left: 0.375rem;
@@ -702,8 +844,17 @@
   box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
 }
 
+.newpill .narrow-only {
+  display: none;
+}
 /* On a phone it stands beside the title. Text too large for both: at the bottom, as the toast. */
 @media (max-width: 40rem) {
+  .newpill .wide-only {
+    display: none; /* the title stands beside it */
+  }
+  .newpill .narrow-only {
+    display: inline;
+  }
   .newpill {
     left: auto;
     right: 1rem;
@@ -806,20 +957,6 @@
   font: 600 0.75rem/1 var(--mono);
   color: var(--text2);
   letter-spacing: 0.02em;
-}
-.acc,
-.pub,
-.pubm {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3125rem;
-  color: var(--muted);
-}
-.pubm span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .archby {
   display: flex;
@@ -925,20 +1062,12 @@
 
 /* The new mark: new activity. */
 .new-dot {
-  position: absolute;
-  top: 0.5em;
-  left: 0;
+  flex: none;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: var(--pencil);
 }
-/* Outside the text, so a title of one long word can't leave it alone on a line. */
-.ttl:has(> .new-dot) {
-  position: relative;
-  padding-left: 0.9375rem;
-}
-
 /* On a phone's width the Recent chip is its clock and count, so the filter line fits. */
 @media (max-width: 30rem) {
   .recent-chip .chip-l {

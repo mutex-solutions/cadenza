@@ -294,7 +294,7 @@ echo mine >"$conf/notes.txt"
 remove --uninstall --purge || { cat "$t/out"; fail "--uninstall --purge"; }
 [ "$(ls -A "$conf")" = notes.txt ] || fail "--purge left $(ls -A "$conf")"
 has "$t/out" "In it is what is not the CLI's: notes.txt"
-has "$t/out" "Settings → Clients"
+has "$t/out" "Settings → Devices"
 paired
 remove --uninstall --purge || fail "--purge of only the CLI's files"
 [ ! -e "$conf" ] || fail "--purge left $conf"

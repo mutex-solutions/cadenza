@@ -8,7 +8,7 @@ it("holds the place of Filter and Group by until their menus have loaded", async
   renderWith(<LibraryPage />, services);
   const buttons = () => ["Filter", /^Group by/].map((name) => screen.getByRole<HTMLButtonElement>("button", { name }));
   expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
-  expect(buttons()[1]?.textContent).toBe("Client");
+  expect(buttons()[1]?.textContent).toBe("Date");
   await waitFor(() => expect(buttons().map((b) => b.disabled)).toEqual([false, false]));
   fireEvent.click(buttons()[1]!);
   expect(screen.getByRole("menuitemradio", { name: /^Author/ })).toBeTruthy();

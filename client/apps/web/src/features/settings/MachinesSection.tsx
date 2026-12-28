@@ -5,7 +5,7 @@ import { MachineDialog } from "./MachineDialog.tsx";
 import type { Say } from "./Notice.tsx";
 import { PairDialog } from "./PairDialog.tsx";
 
-/** Settings → Clients → CLIs: each paired CLI's computer opens its sessions; Pair a CLI adds one. */
+/** Settings → Devices → CLIs: each paired CLI's computer opens its sessions; Pair a CLI adds one. */
 export function MachinesSection({
   store,
   state,

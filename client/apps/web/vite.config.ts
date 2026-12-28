@@ -13,6 +13,17 @@ const bundleMap = process.env.BUNDLE_MAP === "1";
 // `pnpm dev` sends API calls to a local server; CADENZA_API picks another one.
 const api = process.env.CADENZA_API ?? "http://localhost:8080";
 
+const AFTER_START = new RegExp(
+  "/client/(?:apps/web/src/app/laterCalls|packages/(?:" +
+    [
+      "app-transport/src/(?:api\\.later\\.gen|sync/(?:deviceChange|emptyState))",
+      "app-state/src/(?:exactFormat|fileSize|whenServerSays|retry|artifact/(?:access|offlineHint)|library/filterOptions|recent/opened|sharing/theirLine|sources/hosts)",
+      "strings/src/(?:untitledCanvas|screens/(?:libraryLater|menu))",
+      "ui-web/src/(?:Icon|focus)",
+    ].join("|") +
+    "))\\.tsx?$",
+);
+
 // The Go server embeds dist/ and serves it at "/", falling back to index.html
 // for unknown paths. Modern browsers only (no legacy build or polyfills), as
 // CONTRIBUTING.md "Bundle size" asks.
@@ -66,6 +77,9 @@ export default defineConfig({
             ...editorChunkGroups(),
             { name: "editorWords", test: /screens\/drawing\.ts$/ },
             { name: "drawing", test: /drawing\/engine\.tsx$/, includeDependenciesRecursively: true },
+            // What only later screens need of modules the first load has too, beside the calls they make: many of them take
+            // it, so it is one file. It takes nothing but what the startup file has.
+            { name: "afterStart", test: AFTER_START },
           ],
         },
       },

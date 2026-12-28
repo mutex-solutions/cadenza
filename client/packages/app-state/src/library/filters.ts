@@ -4,8 +4,10 @@ import type { LibraryQuery } from "@cadenza/app-transport/api";
 export type Who = "all" | "yours" | "agents" | "shared";
 /** Filter → Also: public page, agents can read beyond the level, approved by you, archived (only archived ones). */
 export type Also = "public" | "readable" | "approved" | "archived";
-/** Group by. */
-export type GroupBy = "client" | "author" | "none";
+/** Group by, as you choose it. */
+export type Grouping = "date" | "client" | "author";
+/** How the rows stand: "none" is one list, newest first, as by date while anything narrows the list. */
+export type GroupBy = Grouping | "none";
 
 /** The filter line and the search box. */
 export interface LibraryFilters {
@@ -22,24 +24,10 @@ export interface LibraryFilters {
 
 export const NO_FILTERS: LibraryFilters = { q: "", need: false, star: false, who: "all", machine: "", session: "", also: [] };
 
-export const WHO_OPTIONS: readonly { id: Who; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "yours", label: "Yours" },
-  { id: "agents", label: "From agents" },
-  { id: "shared", label: "Shared with you" },
-];
-
-export const ALSO_OPTIONS: readonly { id: Also; label: string; hint: string }[] = [
-  { id: "public", label: "Public", hint: "Has a public page" },
-  { id: "readable", label: "Agents can read", hint: "Other agents or CLIs can read it" },
-  { id: "approved", label: "Approved", hint: "You approved it" },
-  { id: "archived", label: "Archived", hint: "What you or an agent archived" },
-];
-
-export const GROUP_OPTIONS: readonly { id: GroupBy; label: string; hint: string }[] = [
+export const GROUP_OPTIONS: readonly { id: Grouping; label: string; hint: string }[] = [
+  { id: "date", label: "Date", hint: "Newest first, by day and month" },
   { id: "client", label: "Client", hint: "Each CLI, phone and browser" },
   { id: "author", label: "Author", hint: "Yours, from agents, shared with you" },
-  { id: "none", label: "None", hint: "One list, newest first" },
 ];
 
 /** The letters of a search that are sent: more of them never fit the server's 1,024 bytes, and it looks for eight words only. */
@@ -77,12 +65,7 @@ export function isFiltered(f: LibraryFilters): boolean {
   return f.q.trim() !== "" || f.need || f.star || !!f.session || menuFilterCount(f) > 0;
 }
 
-/** Whether the list shows boxes of five rows; a search, a filter and Group by None show every match. */
+/** Whether the list shows boxes of five rows; a search and a filter show every match. */
 export function hasBoxes(f: LibraryFilters, by: GroupBy): boolean {
   return by !== "none" && !isFiltered(f);
-}
-
-/** Turns one Also choice on or off. */
-export function toggleAlso(f: LibraryFilters, a: Also): LibraryFilters {
-  return { ...f, also: f.also.includes(a) ? f.also.filter((x) => x !== a) : [...f.also, a] };
 }

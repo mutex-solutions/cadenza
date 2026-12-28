@@ -164,7 +164,7 @@ func (s *Service) draw(ctx context.Context, a Actor, id, retry string, in DrawIn
 	refs := withPreviews([]media.FileRef{f})
 	post := &Post{ID: kernel.NewID("p"), Owner: a.Owner, SessionID: a.SessionID, ByAgent: a.Agent, ByMachine: a.MachineName, RetryID: retry, BaseSeq: in.BaseVersion, Title: title, Summary: scene.Words(), Files: hashes(refs), Attachments: []Attachment{{File: &f}}, CreatedAt: s.clock.Now()}
 	err = s.files.WriteGenerated(ctx, a.Owner, f, b, func(record files.RecordFiles) error {
-		return s.checked(ctx, a, id, func(g *gate) error {
+		return s.checked(ctx, a, func(g *gate) error {
 			return s.tx(ctx, func(r Repo, rec *recorder) error {
 				to, err := s.place(ctx, r, a, target{id: id, gate: g})
 				if err != nil {
@@ -196,7 +196,7 @@ func (s *Service) editableDrawing(ctx context.Context, a Actor, id string, in Dr
 	var prev *Post
 	var title string
 	found := false
-	err := s.checked(ctx, a, id, func(g *gate) error {
+	err := s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, _ *recorder) error {
 			to, err := s.place(ctx, r, a, target{id: id, gate: g})
 			if err != nil {

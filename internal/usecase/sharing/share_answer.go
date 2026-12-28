@@ -284,7 +284,8 @@ func (s *Service) undoDecline(ctx context.Context, had SharePerson) (SharedItem,
 }
 
 // Leave takes the caller out of somebody else's artifact. The owner reads it in
-// the trace; only a new invitation lets them in again.
+// the trace; a new invitation lets them in again, and the link they came by while
+// it is open.
 func (s *Service) Leave(ctx context.Context, x library.Reach) error {
 	if x.Agent() {
 		return missingShare()
@@ -331,17 +332,14 @@ func (s *Service) claimOriginal(ctx context.Context, r Repo, rec *recorder, inv 
 	if link.UsedBy == person && p.State == librarydomain.ShareIn {
 		return &p, nil // opened again
 	}
-	blocked, err := eitherBlocks(ctx, r, person, link.Owner)
-	if err != nil {
+	back := link.leadsBack(person, now)
+	if err := claimable(ctx, r, &link, &p, person, now); err != nil {
 		return nil, err
-	}
-	if blocked || !link.waits(now) || p.State == librarydomain.ShareRemoved {
-		return nil, takenBack()
 	}
 	if p.State == librarydomain.ShareIn {
 		return &p, raise(ctx, r, rec, &p, &link, now)
 	}
-	if p.State == librarydomain.ShareInvited && p.LinkID == link.ID && p.open(now) {
+	if p.State == librarydomain.ShareInvited && (back || p.LinkID == link.ID) && p.open(now) {
 		return &p, nil
 	}
 	next := askedBy(&link, &p, person, now)
@@ -349,6 +347,23 @@ func (s *Service) claimOriginal(ctx context.Context, r Repo, rec *recorder, inv 
 		return nil, err
 	}
 	return &next, rec.add(ctx, person, sharingdomain.EventShareRequested, "", next.ArtifactID, now)
+}
+
+// claimable refuses a link that brings person, who stands at p, nothing now. Who
+// comes back needs a place; a link that waits has its own already.
+func claimable(ctx context.Context, r Repo, link *MailedLink, p *SharePerson, person kernel.OwnerID, now time.Time) error {
+	blocked, err := eitherBlocks(ctx, r, person, link.Owner)
+	if err != nil {
+		return err
+	}
+	back := link.leadsBack(person, now)
+	if blocked || !back && !link.waits(now) || p.State == librarydomain.ShareRemoved {
+		return takenBack()
+	}
+	if !back {
+		return nil
+	}
+	return roomFor(ctx, r, link.Owner, link.ArtifactID, person, now)
 }
 
 func takenBack() error {
@@ -360,6 +375,9 @@ func askedBy(link *MailedLink, p *SharePerson, person kernel.OwnerID, now time.T
 	next := SharePerson{Owner: link.Owner, ArtifactID: link.ArtifactID, Person: person, Role: link.Role, State: librarydomain.ShareInvited,
 		CameBy: CameByEmail, LinkID: link.ID, SentToSealed: link.SentToSealed, EndsAt: link.EndsAt, CreatedAt: now}
 	switch {
+	case p.open(now) && !link.UsedAt.IsZero(): // a newer invitation, which they declined, counts
+		next = *p
+		next.State, next.AcceptedAt = librarydomain.ShareInvited, time.Time{}
 	case p.open(now) && p.CameBy == CameByHandle: // its line stays as it is (askByMail)
 		next.Role, next.CameBy, next.EndsAt, next.CreatedAt = p.Role, p.CameBy, p.EndsAt, p.CreatedAt
 	case p.open(now):

@@ -1,6 +1,6 @@
 /** SyncEngine.markRead: read at once, told to the server. */
 import { describe, expect, it, vi } from "vitest";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

@@ -16,7 +16,7 @@ export interface OpenLinkFormProps {
   start?: boolean;
   /** Leaves for a copy's page; tests pass a fake. */
   go?: (href: string) => void;
-  /** Called when the link opened, or Add a source took over. */
+  /** Called when the link opened, or Add server took over. */
   onDone?: () => void;
 }
 

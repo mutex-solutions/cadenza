@@ -9,6 +9,7 @@ interface WebProps {
   source?: { html?: string; baseUrl?: string };
   onMessage: (e: { nativeEvent: { data: string } }) => void;
   originWhitelist: string[];
+  onLoadStart: (e: { nativeEvent: { url: string } }) => void;
   onShouldStartLoadWithRequest: (req: { url: string }) => boolean;
 }
 const mockPage: { give: (html: string) => void; props?: WebProps; scripts: string[]; focused: number } = {
@@ -47,7 +48,10 @@ describe("the note editor's page", () => {
     const view = await render(<NoteEditorView {...props} onSelection={first} />);
     await shows(props.text);
     const before = mockPage.props!;
-    expect(before.originWhitelist).toEqual(["about:*"]);
+    // Every address comes to the app, which decides.
+    expect(before.originWhitelist).toEqual(["*"]);
+    for (const url of ["https://other.test/", "tel:123", "about:blank#x"]) expect(before.onShouldStartLoadWithRequest({ url })).toBe(false);
+    expect(before.onShouldStartLoadWithRequest({ url: "about:blank" })).toBe(true);
     expect(before.onShouldStartLoadWithRequest).toEqual(expect.any(Function));
     await view.rerender(<NoteEditorView {...props} onSelection={next} />);
     expect(mockPage.props?.originWhitelist).toBe(before.originWhitelist);
@@ -65,6 +69,21 @@ describe("the note editor's page", () => {
     await act(async () => mockPage.props?.onMessage?.({ nativeEvent: { data: JSON.stringify({ type: "ready" }) } }));
     await act(async () => mockPage.props?.onMessage?.({ nativeEvent: { data: JSON.stringify({ type: "text", count: 0, text }) } }));
   }
+  it("opens again with what was typed when the page went to another address", async () => {
+    Object.assign(mockPage, { scripts: [], focused: 0 });
+    await render(<NoteEditorView text="# A" readOnly={false} vim={false} pictures={{}} />);
+    await shows("# A");
+    const old = screen.getByTestId("webview");
+    const goes = (url: string) => act(async () => mockPage.props?.onLoadStart({ nativeEvent: { url } }));
+    await goes("about:blank");
+    expect(screen.getByTestId("webview") === old).toBe(true);
+    await goes("https://other.test/");
+    expect(screen.getByTestId("webview") === old).toBe(false);
+    mockPage.scripts.length = 0;
+    await shows("# A");
+    expect(mockPage.scripts.filter((js) => js.includes('"type":"open"') && js.includes('"text":"# A"'))).toHaveLength(1);
+  });
+
   const asked = () => mockPage.scripts.filter((js) => js.includes('"action":"focus"')).length;
 
   it("is as large as the phone's text size asks, as every other screen", async () => {

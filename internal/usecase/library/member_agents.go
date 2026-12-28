@@ -34,12 +34,23 @@ func (o AgentOriginal) entry(d permissiondomain.Decision) ArtifactEntry {
 	return e
 }
 
-func (s *Service) includeOriginals(ctx context.Context, a Actor, p *permissiondomain.Policy, out ArtifactList) (ArtifactList, error) {
-	rows, err := s.store.AgentOriginals(ctx, a.Owner, "", maxListed)
+// withOriginals is the agent's list with the work of others among it. One
+// policy decides all, bound to the live session as on open.
+func (s *Service) withOriginals(ctx context.Context, a Actor, rows []ThreadRow) (ArtifactList, error) {
+	originals, err := s.store.AgentOriginals(ctx, a.Owner, "", maxListed)
 	if err != nil {
 		return ArtifactList{}, err
 	}
-	for _, o := range rows {
+	ids := rowIDs(rows)
+	for _, o := range originals {
+		ids = append(ids, o.ID)
+	}
+	p, err := s.store.SessionPolicies(ctx, a.Owner, a.SessionID, ids, liveSince(s.clock.Now()))
+	if err != nil {
+		return ArtifactList{}, err
+	}
+	out := listed(p, rows)
+	for _, o := range originals {
 		if d := p.Decide(o.ReadAs(a.Owner)); d != permissiondomain.Unseen {
 			out.Artifacts = append(out.Artifacts, o.entry(d))
 		}

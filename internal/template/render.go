@@ -38,9 +38,12 @@ type Renderer interface {
 // checklist item "text" and choices item "text". Everything else (captions,
 // titles, labels, table cells, code) is plain text.
 type View struct {
-	Template string     `json:"template"`
-	Version  int        `json:"version,omitempty"`
-	Slots    []ViewSlot `json:"slots"`
+	Template string `json:"template"`
+	Version  int    `json:"version,omitempty"`
+	// Title is the title the template or block had in that version. It stays
+	// before the slots, for ViewTitle.
+	Title string     `json:"title,omitempty"`
+	Slots []ViewSlot `json:"slots"`
 	// Pages groups the slots into pages, in reading order: every slot is on
 	// exactly one. Absent when the post has no pages. A viewer that does not
 	// know it shows every slot, one below the other.
@@ -146,7 +149,7 @@ func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (jso
 	if err := c.err(d.subject()); err != nil {
 		return nil, err
 	}
-	v := View{Template: d.Name, Version: d.Version, Slots: []ViewSlot{}}
+	v := View{Template: d.Name, Title: d.Title, Version: d.Version, Slots: []ViewSlot{}}
 	for _, s := range d.Slots {
 		val, ok := vals[s.Name]
 		if !ok {

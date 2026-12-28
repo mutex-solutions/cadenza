@@ -78,7 +78,7 @@ export function LeaveDialog({ id, title, member, onClose }: Props) {
   return (
     <Dialog title={leaveWords.ask} onClose={onClose}>
       <p className="dlg-hint">
-        “{title || S.library.untitledCanvas}” — {leaveWords.message(member)}
+        “{title || S.libraryLater.untitledCanvas}” — {leaveWords.message(member)}
       </p>
       <ErrorText error={leave.error} />
       <div className="cz-send two">

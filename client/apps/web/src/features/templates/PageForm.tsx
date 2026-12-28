@@ -174,7 +174,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
         <Link className="back" aria-label={words.back} to={backTo("/templates/pick")} back>
           ←
         </Link>
-        <h1>New from {entryName({ kind, name })}</h1>
+        <h1>New from {entryName({ kind, name, title: item?.entry.title })}</h1>
         <button
           type="button"
           className="btn sec"

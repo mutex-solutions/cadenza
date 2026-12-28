@@ -206,7 +206,7 @@ test("the canvas editor", async ({ app, page, context }) => {
 test("Pair a CLI, with a computer waiting on the network", async ({ page, context, cadenza }) => {
   const login = await pendingLogin(cadenza.server.url, "vm-03");
   try {
-    const machines = await settingsSection(page, "Clients");
+    const machines = await settingsSection(page, "Devices");
     await shot(context, machines, "pair-a-machine-machines");
     await page.getByRole("button", { name: "Pair a CLI" }).first().click();
     const dialog = page.getByRole("dialog");
@@ -227,7 +227,7 @@ test("a phone asking to connect", async ({ page, context, cadenza }) => {
   expect(asked.ok).toBe(true);
   const req = (await asked.json()) as { request_id: string; code: string };
   await page.goto("/settings/clients");
-  await page.getByRole("button", { name: /Approve a phone or browser/ }).click();
+  await page.getByRole("button", { name: /Approve device/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(req.code)).toBeVisible();
   await shot(context, dialog, "connect-your-phone-approve");

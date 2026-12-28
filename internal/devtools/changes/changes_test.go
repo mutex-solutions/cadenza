@@ -25,6 +25,7 @@ func TestFor(t *testing.T) {
 		{"generated plugin skill", []string{"skills/cadenza/SKILL.md"}, Set{Go: true}},
 		{"Claude plugin manifest", []string{".claude-plugin/plugin.json"}, Set{}},
 		{"generated API types", []string{"client/packages/app-transport/src/api.gen.ts"}, Set{Go: true, Web: true, UI: true, Android: true, E2E: true}},
+		{"generated API addresses", []string{"client/packages/app-transport/src/api.later.gen.ts"}, Set{Go: true, Web: true, UI: true, Android: true, E2E: true}},
 		{"golden Markdown", []string{"internal/cli/testdata/setup/plain.cadenza.md"}, Set{Go: true}},
 		{"baseline", []string{"scripts/size-baseline.txt"}, Set{Go: true}},
 		{"agent CLI", []string{"internal/cli/cmd_setup.go"}, Set{Go: true}},

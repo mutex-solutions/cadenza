@@ -15,7 +15,7 @@ import (
 
 // Inbox lists the owner's threads across all machines, newest change first.
 func (s *Service) Inbox(ctx context.Context, owner kernel.OwnerID, includeArchived bool) (ThreadList, error) {
-	rows, err := s.store.ListThreads(ctx, owner, "", includeArchived, 500)
+	rows, err := s.store.ListThreads(ctx, owner, includeArchived, 500)
 	if err != nil {
 		return ThreadList{}, err
 	}

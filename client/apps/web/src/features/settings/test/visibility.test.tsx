@@ -61,7 +61,7 @@ describe("Settings shows only what applies", () => {
     expect(heading("Admin")).toBeNull();
   });
 
-  it("on a Public server: your sign-in under Account, and what is signed in under Clients", async () => {
+  it("on a Public server: your sign-in under Account, and what is signed in under Devices", async () => {
     open(member, { mode: "public", push: { web: true, apps: false } });
     expect(await screen.findByRole("button", { name: /Security log/ })).toBeTruthy();
     expect(heading("Browsers")).toBeNull();
@@ -71,7 +71,7 @@ describe("Settings shows only what applies", () => {
     open(member, { mode: "public", push: false }, { "GET /api/v1/auth/devices": () => ({ body: { devices: [] } }) }, "clients");
     expect(await screen.findByRole("heading", { name: "Browsers" })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Phones" })).toBeTruthy();
-    expect(await screen.findByRole("button", { name: "Approve a phone or browser" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Approve device" })).toBeTruthy();
     expect(screen.queryByText(/^Local mode has no accounts/)).toBeNull();
   });
 
@@ -118,7 +118,7 @@ describe("Settings shows only what applies", () => {
 });
 
 const home = { owner_password: true, owner_password_only: true, password: false, passkey: true };
-const homeName = "Password on the home network";
+const homeName = "Password sign-in at home";
 
 it("asks for the owner's password before opening home sign-in", async () => {
   let body: unknown;

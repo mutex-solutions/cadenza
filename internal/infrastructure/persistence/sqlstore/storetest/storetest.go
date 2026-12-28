@@ -8,6 +8,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -96,6 +97,8 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"EndRaces":               testEndRaces,
 		"DecideTwice":            testDecideTwice,
 		"ThreadPages":            testThreadPages,
+		"AgentReads":             testAgentReadsFollowThePolicy,
+		"HiddenMark":             testHiddenMarkFollowsTheSetting,
 		"LibraryFilters":         testLibraryFilters,
 		"LibraryDrawingCopy":     testLibraryDrawingCopy,
 		"LibrarySharedShares":    testLibrarySharedShares,
@@ -127,6 +130,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"QuestionsAreNoVersions": testQuestionsAreNoVersions,
 		"Devices":                testDevices,
 		"NotifySettings":         testNotifySettings,
+		"NotifyShowsUpgrade":     testNotifyShowsUpgrade,
 		"NotifyChangedDevice":    testNotifyChangedDevice,
 		"Reports":                testReports,
 		"ReportList":             testReportList,
@@ -227,16 +231,16 @@ func testThreads(t *testing.T, s Store) {
 	if got.ID != older.ID {
 		t.Fatal("archived threads are not open")
 	}
-	open, err := r.ListThreads(ctx, owner, "", false, 10)
+	open, err := r.ListThreads(ctx, owner, false, 10)
 	must(t, err)
-	all, err := r.ListThreads(ctx, owner, "", true, 10)
+	all, err := r.ListThreads(ctx, owner, true, 10)
 	must(t, err)
-	onMachine, err := r.ListThreads(ctx, owner, mID, false, 10)
+	own, err := r.Continuable(ctx, permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: sID}, 10)
 	must(t, err)
-	none, err := r.ListThreads(ctx, owner, "m_other", false, 10)
+	none, err := r.Continuable(ctx, permissiondomain.Viewer{Owner: owner, MachineID: mID, SessionID: "s_other"}, 10)
 	must(t, err)
-	if len(open) != 1 || len(all) != 2 || len(onMachine) != 1 || len(none) != 0 {
-		t.Fatalf("list sizes: open %d all %d machine %d other %d", len(open), len(all), len(onMachine), len(none))
+	if len(open) != 1 || len(all) != 2 || len(own) != 1 || len(none) != 0 {
+		t.Fatalf("list sizes: open %d all %d own %d other %d", len(open), len(all), len(own), len(none))
 	}
 	if all[0].ID != newer.ID {
 		t.Fatal("threads must be newest change first")

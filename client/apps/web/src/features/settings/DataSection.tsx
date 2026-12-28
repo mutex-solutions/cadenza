@@ -42,9 +42,9 @@ export function DataSection({ say }: { say: Say }) {
       <h2 id="set-data" className="set-lbl">
         Data
       </h2>
-      <p className="set-note set-before">Keep archived artifacts</p>
+      <p className="set-note set-before">Keep archived items</p>
       <Segmented
-        label="Keep archived artifacts"
+        label="Keep archived items"
         options={CHOICES.map(([d, label]) => ({ value: String(d), label }))}
         value={days === null ? "" : String(days)}
         disabled={days === null}

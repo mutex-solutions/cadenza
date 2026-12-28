@@ -14,7 +14,11 @@ type BlockLookup func(string) (*CustomBlock, int, bool)
 
 // SingleBlock treats an entire form as the value of one slot.
 func SingleBlock(name string, version int, lookup BlockLookup) Definition {
-	return Definition{Name: name, Version: version, Slots: []Slot{{Name: "block", Block: Block(name), Required: true}}, blocks: lookup, single: true}
+	title := ""
+	if b, _, ok := lookup(name); ok && b != nil {
+		title = b.Title
+	}
+	return Definition{Name: name, Title: title, Version: version, Slots: []Slot{{Name: "block", Block: Block(name), Required: true}}, blocks: lookup, single: true}
 }
 
 // WithBlocks is d filled with the blocks that lookup finds.
@@ -49,7 +53,7 @@ func (c *checker) custom(lookup BlockLookup, s Slot, v any) any {
 		return nil
 	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(page))
-	ref := media.FileRef{Name: fmt.Sprintf("%s-%d.block.html", b.Name, len(c.res.Refs)+1), Size: int64(len(page)), SHA256: hash, Type: media.TypeHTML, Block: &media.BlockUse{Name: b.Name, Version: version, Data: data, Pictures: pics}}
+	ref := media.FileRef{Name: fmt.Sprintf("%s-%d.block.html", b.Name, len(c.res.Refs)+1), Size: int64(len(page)), SHA256: hash, Type: media.TypeHTML, Block: &media.BlockUse{Name: b.Name, Title: b.Title, Version: version, Data: data, Pictures: pics}}
 	if c.res.HTML == nil {
 		c.res.HTML = map[string]string{}
 	}

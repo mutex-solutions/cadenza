@@ -3,9 +3,22 @@
 import { isWebUrl, openLink } from "./dom.ts";
 import type { Ctx } from "./types.ts";
 
-/** Count the page itself, not the empty frame document it may be written into. */
+/** How long a page may take to say that it is still there (ms); a busy one is slow to. */
+const STILL_THERE = 5000;
+/** Asks the page in a frame whether it is still there, and calls back when it isn't. */
+const askers = new WeakMap<HTMLIFrameElement, (gone: () => void) => void>();
+
+/**
+ * Takes out a frame whose page left: a second load after the page itself, not counting the empty frame document it may be
+ * written into. WebKit says "load" also when a page only goes to a place in itself (#tab), so one with our script is asked.
+ */
 export function onePage(frame: HTMLIFrameElement) {
-  frame.addEventListener("load", () => frame.addEventListener("load", () => frame.remove(), { once: true }), { once: true });
+  const again = () => {
+    const ask = askers.get(frame);
+    if (ask) ask(() => frame.remove());
+    else frame.remove();
+  };
+  frame.addEventListener("load", () => frame.addEventListener("load", again), { once: true });
 }
 
 /** Hand the page to the host's empty frame document, once, when that document says it is ready. */
@@ -33,12 +46,19 @@ export function connectPage(ctx: Ctx, frame: HTMLIFrameElement, say?: (data: unk
   if (!host) return () => undefined;
   let port: MessagePort | undefined;
   let waiting: object[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const connect = (event: MessageEvent) => {
     if (event.origin !== "null" || !event.source || event.source !== frame.contentWindow || event.data !== "cz-page-links") return;
     port = event.ports[0];
     if (!port) return;
     host.removeEventListener("message", connect);
+    askers.set(frame, (gone) => {
+      clearTimeout(timer);
+      timer = setTimeout(gone, STILL_THERE);
+      port?.postMessage({ here: true });
+    });
     port.onmessage = ({ data }: MessageEvent<unknown>) => {
+      if (typeof data === "object" && data && "here" in data) return clearTimeout(timer);
       if (typeof data !== "string") {
         if (frame.isConnected) say?.(data);
         return;
@@ -51,6 +71,7 @@ export function connectPage(ctx: Ctx, frame: HTMLIFrameElement, say?: (data: unk
   host.addEventListener("message", connect);
   ctx.cleanups.push(() => {
     host.removeEventListener("message", connect);
+    clearTimeout(timer);
     port?.close();
   });
   return (message) => {

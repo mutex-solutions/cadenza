@@ -90,7 +90,7 @@ function placeBlocks(attachments: AttachmentView[], ctx: Omit<Ctx, "index">): At
     if (at < 0) return true;
     const [marker] = markers.splice(at, 1);
     if (!marker) return true;
-    const frame = webpage({ ...ctx, index }, file, marker.getAttribute("alt") || file.block.name);
+    const frame = webpage({ ...ctx, index }, file, marker.getAttribute("alt") || file.block.title || file.block.name);
     frame.classList.add("cz-root");
     marker.replaceWith(frame);
     ctx.cleanups.push(() => frame.replaceWith(marker));

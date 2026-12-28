@@ -31,7 +31,7 @@ export function DraftMenu({ draft, title }: { draft: DraftSummary; title: string
   const remove = async () => showDeleted(await run(() => deleteDraft(client, { ...draft, title })), say, draftsChanged);
   return (
     <>
-      <Menu label={S.library.rowMenu(title)} button={<Icon name="more" />} buttonClass="ibtn row-more" tabIndex={-1}>
+      <Menu label={S.libraryLater.rowMenu(title)} button={<Icon name="more" />} buttonClass="ibtn row-more" tabIndex={-1}>
         {(close) => {
           const pick = (what: typeof doing) => () => {
             close();

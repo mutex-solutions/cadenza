@@ -48,9 +48,9 @@ type undonePermissions struct {
 	store *undoneStore
 }
 
-func (p undonePermissions) Policy(ctx context.Context, v permissiondomain.Viewer, id string) (*permissiondomain.Policy, error) {
+func (p undonePermissions) Policy(ctx context.Context, v permissiondomain.Viewer, ids ...string) (*permissiondomain.Policy, error) {
 	runOnce(&p.store.beforePolicy)
-	out, err := p.Permissions.Policy(ctx, v, id)
+	out, err := p.Permissions.Policy(ctx, v, ids...)
 	runOnce(&p.store.afterPolicy)
 	return out, err
 }

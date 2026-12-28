@@ -24,7 +24,7 @@ const (
 // rowExtras turns the store's facts into what the row shows. Access is
 // said only for your own artifacts; a copy shared with you has none.
 func rowExtras(r PageRow, f RowFacts) RowExtras {
-	x := RowExtras{Template: f.Template, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK, AskedBy: f.AskedBy, SharedWith: f.SharedWith, Invited: f.Invited,
+	x := RowExtras{Template: f.Template, TemplateTitle: f.TemplateTitle, Public: f.Public, WantsRead: f.WantsRead, WantsPublish: f.WantsPublish, WantsOK: f.WantsOK, AskedBy: f.AskedBy, SharedWith: f.SharedWith, Invited: f.Invited, Sent: f.Sent,
 		QuestionPosts: r.QuestionPosts}
 	if x.Template == template.LayoutName {
 		// A row is named by its template; pages laid out directly are "pages".
@@ -105,6 +105,8 @@ func rowAccess(r PageRow, f RowFacts) *RowAccess {
 	if len(f.Grants) > 0 {
 		a.FirstGrant = granteeName(f.Grants[0])
 	}
+	own := r.Author != permissiondomain.AuthorAgent
+	mode, machine := levelAccess(r, f.Level, own)
 	switch {
 	case f.Rule == permissiondomain.RuleOwnerOnly:
 	case f.Rule == permissiondomain.RuleMachine:
@@ -112,22 +114,31 @@ func rowAccess(r PageRow, f RowFacts) *RowAccess {
 	case f.Rule == permissiondomain.RuleAllAgents:
 		a.Mode = AccessAll
 	case f.Hidden:
-	case r.Author != permissiondomain.AuthorAgent:
-		if f.Level >= permissiondomain.LevelEverything {
-			a.Mode = AccessAll
-		}
-	case f.Level <= permissiondomain.LevelOwnWork:
-		a.Mode = AccessCreator
-	case f.Level == permissiondomain.LevelSameMachine:
-		a.Mode, a.Machine = AccessMachine, r.MachineName
 	default:
-		a.Mode = AccessAll
+		a.Mode, a.Machine = mode, machine
 	}
-	if r.Author != permissiondomain.AuthorAgent && a.Mode == AccessOnlyYou && a.Grants == 0 {
+	usual := a.Grants == 0 && (a.Mode == mode && a.Machine == machine || own && a.Mode == AccessOnlyYou)
+	a.Usual = &usual
+	if own && a.Mode == AccessOnlyYou && a.Grants == 0 {
 		listed := !f.Hidden && r.Posts > r.QuestionPosts
 		a.TitleOnly = &listed
 	}
 	return a
+}
+
+// levelAccess is who can read it when nobody chose: a mode, and its machine.
+func levelAccess(r PageRow, level int, own bool) (mode, machine string) {
+	switch {
+	case own && level < permissiondomain.LevelEverything:
+		return AccessOnlyYou, ""
+	case own:
+		return AccessAll, ""
+	case level <= permissiondomain.LevelOwnWork:
+		return AccessCreator, ""
+	case level == permissiondomain.LevelSameMachine:
+		return AccessMachine, r.MachineName
+	}
+	return AccessAll, ""
 }
 
 // granteeName is how the row names who got a grant: the machine, or the agent.

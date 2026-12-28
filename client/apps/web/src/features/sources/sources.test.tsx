@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { Sidebar } from "../library/Sidebar.tsx";
@@ -14,7 +14,7 @@ import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
 import { navigate, renameHere } from "../../app/router.tsx";
-import { foldedPref, welcomePref } from "../../app/prefs.ts";
+import { foldedPref, groupByPref, welcomePref } from "../../app/prefs.ts";
 import { made } from "../artifact/note/test/fakeEditor.ts";
 
 vi.mock("../artifact/note/loadEditor.ts", () => ({ loadEditor: () => import("../artifact/note/test/fakeEditor.ts") }));
@@ -56,12 +56,12 @@ describe("several sources in the library", () => {
     const work = await screen.findByRole("region", { name: "Work" });
     const home = await screen.findByRole("region", { name: "Home" });
     const row = await within(work).findByRole("link", { name: /^Checkout/ });
-    expect(row.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
+    expect(row.getAttribute("aria-label")).toMatch(/, updated since you opened it$/);
     expect(
       within(home)
         .getByRole("link", { name: /^Checkout/ })
         .getAttribute("aria-label"),
-    ).toMatch(/, new activity$/);
+    ).toMatch(/, new$/);
     services.sources.stop();
   });
 
@@ -208,6 +208,8 @@ describe("several sources in the library", () => {
   it("folds a group in one source only, and keeps what an earlier version folded", async () => {
     withWork();
     foldedPref.set("source:gone.example,m:old");
+    groupByPref.set("client");
+    onTestFinished(() => groupByPref.set("date"));
     const { services } = makeServices(routes);
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -245,7 +247,7 @@ describe("several sources in the library", () => {
     await act(async () => {
       await Promise.all([services.library.reload(), services.sources.scope("work.example")?.library.reload()]);
     });
-    fireEvent.click(await screen.findByRole("button", { name: "7 new artifacts. Show them." }));
+    fireEvent.click(await screen.findByRole("button", { name: /^7 new (or changed )?artifacts\. Show them\.$/ }));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("n0"));
     expect(screen.getByRole("link", { name: /^Artifact h2/ })).toBeTruthy();
     expect(within(work).getAllByRole("link")).toHaveLength(5);
@@ -273,7 +275,7 @@ describe("several sources in the library", () => {
     expect(shown().map((l) => l.dataset.row)).toEqual(["w1"]);
     work.unshift(libItem("w9", { updated_at: Date.now() }));
     await act(async () => services.sources.scope("work.example")?.library.reload());
-    fireEvent.click(await screen.findByRole("button", { name: "1 new artifact. Show it." }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1 new (or changed )?artifact\. Show it\.$/ }));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("w9"));
     expect(shown().map((l) => l.dataset.row)).toEqual(["w1", "w9"]);
     foldedPref.set("");
@@ -421,7 +423,7 @@ describe("several sources in the library", () => {
     expect(within(work).queryByRole("link")).toBeNull();
   });
 
-  it("with web_sources off: one library, no source list, no Add a source, no tokens kept", async () => {
+  it("with web_sources off: one library, no source list, no Add server, no tokens kept", async () => {
     withWork();
     const { services } = makeServices(routes);
     act(() => {
@@ -438,7 +440,7 @@ describe("several sources in the library", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
-    expect(screen.queryByText("Add a source")).toBeNull();
+    expect(screen.queryByText("Add server")).toBeNull();
     expect(screen.queryByText("Other servers")).toBeNull();
     expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
   });
@@ -538,14 +540,14 @@ describe("a page opened by plain http on the network", () => {
     expect(within(work).queryByRole("button", { name: "Sign in" })).toBeNull();
   });
 
-  it("says in Add a source what to do, before any address is typed", () => {
+  it("says in Add server what to do, before any address is typed", () => {
     const { services } = makeServices(routes, LAN);
     act(() => {
       services.sources.setEnabled(true, "local");
       services.sources.setAdding(true);
     });
     renderWith(<AddSourceDialog />, services);
-    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
     expect(within(dialog).getByRole("alert").textContent).toMatch(said);
     expect(within(dialog).queryByLabelText("Address")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
@@ -553,7 +555,7 @@ describe("a page opened by plain http on the network", () => {
   });
 });
 
-describe("Add a source", () => {
+describe("Add server", () => {
   it("opens with the address it was asked to add", () => {
     const { services } = makeServices(routes);
     act(() => {
@@ -576,7 +578,7 @@ describe("Add a source", () => {
       services.sources.setAdding(true);
     });
     renderWith(<AddSourceDialog />, services);
-    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "hello" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     expect(await within(dialog).findByText("Can't reach hello. Check the address and that the server is running.")).toBeTruthy();
@@ -594,7 +596,7 @@ describe("Add a source", () => {
     });
     const signIn = vi.spyOn(services.sources.full, "signIn").mockResolvedValue();
     renderWith(<AddSourceDialog />, services);
-    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "work.example" } });
     press(within(dialog).getByRole("button", { name: "Continue" }));
     await within(dialog).findByText(/work\.example is a .* source\. You sign in there next\./);
@@ -647,7 +649,7 @@ describe("Add a source", () => {
   it("goes back to change the address without adding anything", async () => {
     const { services, signIn, dialog } = await found("public");
     fireEvent.click(within(dialog).getByRole("button", { name: "Change the address" }));
-    expect(within(screen.getByRole("dialog", { name: "Add a source" })).getByLabelText<HTMLInputElement>("Address").value).toBe(
+    expect(within(screen.getByRole("dialog", { name: "Add server" })).getByLabelText<HTMLInputElement>("Address").value).toBe(
       "work.example",
     );
     expect(services.sources.getState().sources).toHaveLength(0);
@@ -699,7 +701,7 @@ describe("Welcome to Cadenza", () => {
     services.sources.stop();
   });
 
-  it("starts with Pair a CLI, which opens Settings → Clients to pair", async () => {
+  it("starts with Pair a CLI, which opens Settings → Devices to pair", async () => {
     welcomePref.set("new");
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
     act(() => {

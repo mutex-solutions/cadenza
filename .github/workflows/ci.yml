@@ -789,6 +789,13 @@ jobs:
           node-version-file: client/.nvmrc
           cache: pnpm
           cache-dependency-path: client/pnpm-lock.yaml
+      # The phone's page runs in the iPhone's engine too, which needs system libraries.
+      - name: WebKit and its system libraries
+        if: matrix.target == 'ui'
+        working-directory: client/e2e
+        run: |
+          pnpm install --frozen-lockfile
+          ../../scripts/ci-browsers.sh webkit
       - run: make ${{ matrix.target }}
       - name: Screenshots from the mock worlds
         if: always() && matrix.target == 'ui'

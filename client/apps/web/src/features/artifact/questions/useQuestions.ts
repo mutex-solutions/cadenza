@@ -7,8 +7,7 @@ import {
   sendQueue,
   sentLine,
   settleSend,
-  stepFrom,
-  stepOpen,
+  stepTo,
   togetherLine,
   waitingNow,
   type AnsweredCard,
@@ -206,7 +205,7 @@ export function useQuestions({
     at,
     goTo,
     step: (dir) => {
-      const to = stepOpen(asked, stepFrom(asked, current, named), dir);
+      const to = stepTo(asked, current, named, dir);
       if (to) goTo(to);
       return !!to;
     },

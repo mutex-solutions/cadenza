@@ -101,7 +101,7 @@ func TestWaitingQuestionSetCountsOnlyOpenQuestions(t *testing.T) {
 		t.Fatal(err)
 	}
 	drain(t, e, sub)
-	if msgs := e.Push.Messages(); len(msgs) != 1 || msgs[0].Title != "Claude Code asks 2 questions · vm-03" {
+	if msgs := e.Push.Messages(); len(msgs) != 1 || msgs[0].Title != "Claude Code asks 2 questions" {
 		t.Fatalf("expected two open questions: %+v", msgs)
 	}
 }

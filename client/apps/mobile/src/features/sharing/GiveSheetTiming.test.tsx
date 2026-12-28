@@ -193,7 +193,7 @@ describe("telling people", () => {
     await type("@thu,");
     await act(async () => made.resolve(PAGE));
     await waitFor(() => expect(bodies(s.calls("publish-tell"))).toEqual([{ to: "@mai", as: "long" }]));
-    expect(screen.getByText("@thu")).toBeTruthy();
+    expect(screen.getByText("@thu on Work")).toBeTruthy();
   });
 
   it("publishes nothing when nobody in the field can be told", async () => {
@@ -424,7 +424,7 @@ describe("the sheet itself", () => {
     await s.changed();
     expect(s.calls("version").length).toBeGreaterThan(1);
     expect(screen.getByRole("tab", { name: "Publish" })).toBeTruthy();
-    expect(screen.getByText("@mai")).toBeTruthy();
+    expect(screen.getByText("@mai on Work")).toBeTruthy();
   });
 
   it("keeps room for what it says, so no button moves under a second tap", async () => {

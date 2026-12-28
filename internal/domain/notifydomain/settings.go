@@ -16,9 +16,76 @@ type Preferences struct {
 	Review   bool `json:"review"`   // when an agent wants your OK
 	Request  bool `json:"request"`  // when an agent wants to read, edit or publish something of yours
 	Publish  bool `json:"publish"`  // when an agent publishes something
-	// PrivateTitles keeps agent text off lock screens. On by default.
+	// Shows is what a notification shows (Shows*). PrivateTitles says the same
+	// for apps and servers that know only on and off: off is ShowsEverything.
+	// NewSettings makes the two agree.
+	Shows         string     `json:"shows,omitempty"`
 	PrivateTitles bool       `json:"private_titles"`
 	Quiet         QuietHours `json:"quiet"`
+}
+
+// What a notification shows. Lock screens show it, and whoever carries the
+// notification to a phone can read it.
+const (
+	ShowsNothing    = "nothing"    // "No names" in the apps: "An agent asks a question"
+	ShowsWho        = "who"        // who and where, without a name somebody made up: "Claude Code asks a question", "On laptop."
+	ShowsEverything = "everything" // those names, and the question or the title too
+
+	// showsUnchosen is what notifications show somebody who never chose.
+	showsUnchosen = ShowsWho
+)
+
+func showsOf(privateTitles bool) string {
+	if privateTitles {
+		return ShowsNothing
+	}
+	return ShowsEverything
+}
+
+// choose applies a choice of what notifications show. An app that knows only
+// private titles may send back a Shows it doesn't understand: where the two
+// disagree, PrivateTitles is what it changed. Saying again what holds changes
+// nothing.
+func (p Preferences) choose(shows *string, privateTitles *bool) Preferences {
+	if shows != nil && *shows != "" {
+		p.Shows = *shows
+	}
+	if privateTitles != nil && *privateTitles != (p.Shows != ShowsEverything) {
+		p.Shows = showsOf(*privateTitles)
+	}
+	p.PrivateTitles = p.Shows != ShowsEverything
+	return p
+}
+
+// SaysWhatItShows is whether p, sent as all the settings at once, means the
+// same whatever was stored before. An app that knows only private titles
+// doesn't: what it leaves alone stays as it is.
+func (p Preferences) SaysWhatItShows() bool {
+	return p.Shows != "" && p.PrivateTitles == (p.Shows != ShowsEverything)
+}
+
+// Replacing is p, sent as all the settings at once, in place of now.
+func (p Preferences) Replacing(now Preferences) Preferences {
+	chosen := now.choose(&p.Shows, &p.PrivateTitles)
+	p.Shows, p.PrivateTitles = chosen.Shows, chosen.PrivateTitles
+	return p
+}
+
+// Stored is p as it was read from storage. An older server saved no Shows, and
+// PrivateTitles on with every other setting: that is nobody's choice, and off
+// is one. Of a Shows only a newer server knows, PrivateTitles says enough.
+func (p Preferences) Stored() Preferences {
+	switch {
+	case p.Shows == "" && p.PrivateTitles:
+		p.Shows = showsUnchosen
+	case !knownShows(p.Shows):
+		p.Shows = showsOf(p.PrivateTitles)
+	}
+	return p
+}
+
+func knownShows(v string) bool {
+	return v == ShowsNothing || v == ShowsWho || v == ShowsEverything
 }
 
 // QuietHours hold notifications back between Start and End in the owner's
@@ -33,6 +100,7 @@ type QuietHours struct {
 // PreferencesChange changes only the preferences it names.
 type PreferencesChange struct {
 	Question, Review, Request, Publish, PrivateTitles *bool
+	Shows                                             *string
 	Quiet                                             QuietHoursChange
 }
 
@@ -48,7 +116,7 @@ func (p Preferences) With(c PreferencesChange) Preferences {
 	set(&p.Review, c.Review)
 	set(&p.Request, c.Request)
 	set(&p.Publish, c.Publish)
-	set(&p.PrivateTitles, c.PrivateTitles)
+	p = p.choose(c.Shows, c.PrivateTitles)
 	set(&p.Quiet.On, c.Quiet.On)
 	set(&p.Quiet.Start, c.Quiet.Start)
 	set(&p.Quiet.End, c.Quiet.End)
@@ -62,10 +130,10 @@ func set[T any](to, from *T) {
 	}
 }
 
-// DefaultPreferences notify every kind, with private titles on and quiet
+// DefaultPreferences notify every kind, showing who and where, with quiet
 // hours off (22:00 to 07:00 once turned on).
 func DefaultPreferences() Preferences {
-	return Preferences{Question: true, Review: true, Request: true, Publish: true, PrivateTitles: true,
+	return Preferences{Question: true, Review: true, Request: true, Publish: true, Shows: showsUnchosen, PrivateTitles: true,
 		Quiet: QuietHours{Start: "22:00", End: "07:00", TimeZone: "UTC"}}
 }
 
@@ -80,6 +148,14 @@ type Settings struct {
 // NewSettings checks p. Quiet hours need two different times as HH:MM and a
 // time zone this server knows; an empty zone is UTC.
 func NewSettings(p Preferences) (Settings, error) {
+	if p.Shows == "" {
+		p = p.Stored()
+	}
+	if !knownShows(p.Shows) {
+		return Settings{}, kernel.Invalid("a notification can't show %q", p.Shows).
+			WithFix("use %s, %s or %s", ShowsNothing, ShowsWho, ShowsEverything)
+	}
+	p.PrivateTitles = p.Shows != ShowsEverything
 	if p.Quiet.TimeZone == "" {
 		p.Quiet.TimeZone = "UTC"
 	}

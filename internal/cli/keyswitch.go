@@ -23,8 +23,9 @@ type keySwitch struct {
 // keyCommand runs `cadenza key`, or says done is false: args is something
 // else, or key is as unknown here as any other word.
 func (a *App) keyCommand(ctx context.Context, args []string) (code int, done bool) {
-	if args[0] == "help" {
-		args = args[1:]
+	help := args[0] == "help"
+	if help {
+		args = globalsLast(args[1:])
 	}
 	if len(args) == 0 || args[0] != "key" || !a.agentKeysOn(ctx, args[1:]) {
 		return 0, false
@@ -35,10 +36,10 @@ func (a *App) keyCommand(ctx context.Context, args []string) (code int, done boo
 	if run == nil {
 		run = func(context.Context, []string) error { return kernel.Unavailable("cadenza key is not finished yet") }
 	}
-	if err := run(ctx, args[1:]); err != nil {
-		return a.fail(err), true
+	if args = args[1:]; help {
+		args = []string{"--help"} // whatever follows, it is not to be done
 	}
-	return 0, true
+	return a.exitCode(run(ctx, args)), true
 }
 
 // agentKeysOn reports whether this computer and the server the arguments mean

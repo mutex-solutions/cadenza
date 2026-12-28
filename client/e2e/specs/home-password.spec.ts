@@ -1,7 +1,7 @@
 // The home sign-in choice arrives separately from the rest of Server settings.
 import { emptyTest as test, expect } from "../src/fixtures.ts";
 
-const name = "Password on the home network";
+const name = "Password sign-in at home";
 
 test("a late Security group leaves Export in place and keeps confirmation actions together", async ({ page }) => {
   let ready = () => {};

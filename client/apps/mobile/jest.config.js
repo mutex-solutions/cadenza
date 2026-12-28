@@ -6,7 +6,7 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/src/test/nativeMocks.ts"],
   testMatch: ["<rootDir>/src/**/*.test.tsx"],
   transformIgnorePatterns: [
-    "node_modules/(?!(\\.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@cadenza/.*|react-native-.*))",
+    "node_modules/(?!(\\.pnpm|((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@cadenza/.*|@noble/.*|@hpke/.*|mlkem|react-native-.*))",
   ],
   // Rendering screens is heavy: one worker per core starves each test past
   // the 5 s default when the whole workspace runs at once (CI, pnpm -r test).

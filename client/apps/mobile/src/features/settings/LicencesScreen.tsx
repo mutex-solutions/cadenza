@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { licenceParts } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { textPieces } from "../../lib/textPieces";
 import { licencesText } from "../../native/licences";
-import { MONO, SANS, useTheme } from "../../theme";
+import { SANS, useTheme } from "../../theme";
+import { SettingBar } from "../../ui/SettingPage";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
-import { useTitleFocus } from "../../ui/useTitleFocus";
-import { ScreenBar } from "./ScreenBar";
 
 /** The licences of the software and fonts in the app, read from the app itself when the screen opens. */
 export function LicencesScreen() {
   const { colors } = useTheme();
   const { nav } = useShell();
-  const heading = useTitleFocus("Open-source licences");
   const [text, setText] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -27,7 +26,7 @@ export function LicencesScreen() {
   );
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScreenBar title="" backLabel="Settings" onBack={() => nav({ type: "pop" })} />
+      <SettingBar title={S.phoneSettings.licences} onBack={() => nav({ type: "pop" })} />
       <FlatList
         testID="licences"
         data={pieces}
@@ -41,13 +40,6 @@ export function LicencesScreen() {
           </Text>
         )}
         contentContainerStyle={styles.wrap}
-        ListHeaderComponent={
-          <View style={styles.head}>
-            <Text ref={heading} accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
-              Open-source licences
-            </Text>
-          </View>
-        }
         ListEmptyComponent={
           failed ? (
             <LiveText style={[styles.text, { color: colors.danger }]}>
@@ -63,9 +55,7 @@ export function LicencesScreen() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, paddingBottom: 48, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
-  head: { marginBottom: 16 },
-  h1: { fontFamily: MONO, fontSize: 30, lineHeight: 36, fontWeight: "700", letterSpacing: -0.6, marginTop: 4 },
+  wrap: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 48, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
   starts: { borderTopWidth: 1, marginTop: 20, paddingTop: 20 },
   text: { fontFamily: SANS, fontSize: 13, lineHeight: 20 },
 });

@@ -15,11 +15,24 @@ export function SwitchTrack(props: { value: boolean; disabled?: boolean }) {
     }).start();
   }, [props.value, x]);
   return (
-    <View style={[styles.track, { backgroundColor: props.value ? colors.accent : colors.edge, opacity: props.disabled ? 0.5 : 1 }]}>
+    <View
+      style={[
+        styles.track,
+        // Off it is an outline: a filled track of the same grey reads as on.
+        {
+          backgroundColor: props.value ? colors.accent : "transparent",
+          borderColor: props.value ? colors.accent : colors.edge,
+          opacity: props.disabled ? 0.5 : 1,
+        },
+      ]}
+    >
       <Animated.View
         style={[
           styles.knob,
-          { backgroundColor: colors.accentText, transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] },
+          {
+            backgroundColor: props.value ? colors.accentText : colors.edge,
+            transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }],
+          },
         ]}
       />
     </View>
@@ -27,15 +40,6 @@ export function SwitchTrack(props: { value: boolean; disabled?: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  track: { width: 51, height: 31, borderRadius: 16, padding: 2 },
-  knob: {
-    width: 27,
-    height: 27,
-    borderRadius: 13.5,
-    shadowColor: "#000",
-    shadowOpacity: 0.2,
-    shadowRadius: 2.5,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
-  },
+  track: { width: 51, height: 31, borderRadius: 16, borderWidth: 2, padding: 3 },
+  knob: { width: 21, height: 21, borderRadius: 10.5 },
 });

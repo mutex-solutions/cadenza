@@ -13,7 +13,7 @@ describe("ServerMode", () => {
     });
     renderWith(<ServerMode />, services);
     expect(await screen.findByText(/You sign in with the password on this server/)).toBeTruthy();
-    expect(screen.getByText(/approve them under Settings → Clients/)).toBeTruthy();
+    expect(screen.getByText(/approve them under Settings → Devices/)).toBeTruthy();
     expect(screen.queryByText(/No login|share host/)).toBeNull();
     expect(screen.getByRole("radio", { name: "Local" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Public" }));

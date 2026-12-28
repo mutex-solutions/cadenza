@@ -2,8 +2,9 @@ import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import { askLibrary } from "./askLibrary.ts";
 import { BrowserRows, offlineCounts, type LibraryKeeper } from "./keptRows.ts";
-import { BOX_ROWS, boxKey } from "./boxKeys.ts";
+import { BOX_ROWS } from "./boxKeys.ts";
 import { boxTotal } from "./boxes.ts";
+import { toShow, rowsOfBox } from "./spots.ts";
 import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
 import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from "./fetchView.ts";
 import { hasBoxes, isFiltered, NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
@@ -286,9 +287,9 @@ export class LibraryStore {
 
   /** Makes the order new and shows the rows that waited; returns the newest of those. */
   sort(): LibraryItem | undefined {
-    const first = this.state.view.waiting[0];
+    const first = toShow(this.state.view, this.order())[0];
     const view = sortView(this.state.view, this.now());
-    this.show(first ? revealRow(view, first.id, this.state.groupBy) : view, { brought: undefined });
+    this.show(first ? revealRow(view, first.id, this.state.groupBy, this.now()) : view, { brought: undefined });
     void this.fill();
     return first;
   }
@@ -327,12 +328,11 @@ export class LibraryStore {
 
   /** Opens a box to `rows` rows, and fetches those that aren't here yet. */
   async openBox(key: string, rows: number): Promise<void> {
-    const by = this.state.groupBy;
     const { life } = this;
-    const { turn } = this.state.view;
+    const { groupBy: by, view: { turn } } = this.state; // prettier-ignore
     this.show(openBox(this.state.view, key, rows));
     const v = this.state.view;
-    const have = v.items.filter((i) => boxKey(i, by) === key && !i.starred).length;
+    const have = rowsOfBox(v, key, by, this.now()).length;
     if (key.startsWith("old:") || have >= Math.min(rows, boxTotal(v, key, by))) return;
     try {
       if (await bringRest(this.shown(), key, rows)) this.set({ error: undefined });
@@ -362,7 +362,7 @@ export class LibraryStore {
 
   /** Closes a box to five rows, or to as many as show the artifact that is open. */
   closeBox(key: string, keep?: string): void {
-    this.show(openBox(this.state.view, key, Math.max(BOX_ROWS, rowsFor(this.state.view, key, keep, this.state.groupBy))));
+    this.show(openBox(this.state.view, key, Math.max(BOX_ROWS, rowsFor(this.state.view, key, keep, this.state.groupBy, this.now()))));
   }
 
   /** Folds or opens an old session, or a CLI's "Older sessions" line. */
@@ -376,7 +376,7 @@ export class LibraryStore {
     this.current = id;
     const { view } = this.state;
     const left = view.open && view.open.id !== id;
-    this.show(revealRow(left ? { ...view, open: undefined } : view, id, this.state.groupBy));
+    this.show(revealRow(left ? { ...view, open: undefined } : view, id, this.state.groupBy, this.now()));
     if (id && !isFiltered(this.state.filters) && !this.has(id)) void this.fetchOpen(id);
   }
 

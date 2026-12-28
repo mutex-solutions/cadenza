@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -53,6 +54,33 @@ func TestAWaitingMachinesNameIsCutByCharacters(t *testing.T) {
 	}
 	if list := pendingPairings(t, e); len(list) != 1 || list[0].Hostname != name {
 		t.Fatalf("pending = %+v", list)
+	}
+}
+
+// A program suggests the name, a person approves it and notifications show it:
+// it is one line, with nothing in it that the person can't see.
+func TestAMachinesNameHidesNothing(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Owner(t)
+	start, err := e.Access.PairStart(ctx, "desk\u200b\U000e0041\nall\u202e good ", access.PairOrigin{Private: true, Addr: "192.168.1.20"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := pendingPairings(t, e); len(list) != 1 || list[0].Name != "desk all good" {
+		t.Errorf("the person is asked about %+v", list)
+	}
+	got, err := e.Access.PairApprove(ctx, owner, start.Code, "")
+	if err != nil || got.Name != "desk all good" {
+		t.Errorf("it is called %+v, %v", got, err)
+	}
+	if err := e.Access.RenameMachine(ctx, owner, got.MachineID, "\u200b\u3164"); !kernel.Is(err, kernel.KindInvalid) {
+		t.Errorf("a name nobody sees: %v", err)
+	}
+	if err := e.Access.RenameMachine(ctx, owner, got.MachineID, "رایانه\u200cی من 👩\u200d💻"); err != nil {
+		t.Error(err)
+	}
+	if name, err := e.Access.MachineName(ctx, owner, got.MachineID); err != nil || name != "رایانه\u200cی من 👩\u200d💻" {
+		t.Errorf("a Persian name is kept as %q, %v", name, err)
 	}
 }
 

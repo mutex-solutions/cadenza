@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { PlainError } from "@cadenza/app-transport";
 import { keyPins } from "./pin.ts";
 import type { Pin, PinStore } from "./types.ts";
 
@@ -162,7 +163,10 @@ describe("two writes of one pin", () => {
     vi.stubGlobal("navigator", {});
     vi.stubGlobal("document", {});
     const { store, held } = memory();
-    await expect(savePin(store, row, pin(), "compared")).rejects.toThrow("no locks");
+    const error = await savePin(store, row, pin(), "compared").catch((e: unknown) => e);
+    // A sentence for the person, not only a line for the log.
+    expect(error).toBeInstanceOf(PlainError);
+    expect(error).toMatchObject({ message: "This browser can't keep this safely. Update the browser, then try again." });
     expect(held.size).toBe(0);
   });
 });

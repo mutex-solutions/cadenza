@@ -1,15 +1,16 @@
-import type { ReactNode } from "react";
 import { describe, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { PlainError, type Client } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
 import { anAccessRequest, fakeShell, renderInApp } from "../../test/artifact";
 import { shellOf } from "../../test/shellSources";
-import { fakeClient, InSource } from "../../test/source";
+import { textAt } from "../../test/textSize";
+import { showPage } from "../../test/settingsPage";
+import { fakeClient } from "../../test/source";
+import { tap, withClock } from "../../test/tap";
 import { AccessCard } from "../artifact/AccessCard";
 import { AgentPublishNotices } from "../library/AgentPublishNotice";
-import { AccessSection } from "../settings/AccessSection";
-import { PublicCopiesSection } from "../settings/PublicCopiesSection";
+import { SharingPage } from "../settings/SharingPage";
 
 const PLACE = { id: "h1", name: "Mutex", url: "https://mutex.test", agents_may_publish: true };
 const HOST = { ...PLACE, publishes: true, copies: [], created_at: 0 };
@@ -100,56 +101,47 @@ describe("the line beside Allow", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("agent-publishing"));
     expect(screen.queryByText(LINE)).toBeNull();
   });
-
-  it("is with the access levels too", async () => {
-    const { client } = fakeClient(newer({ access: { level: 2 } }));
-    const { Wrapper } = shellOf([]);
-    await render(
-      <Wrapper>
-        <InSource client={client}>
-          <AccessSection title="Access" />
-        </InSource>
-      </Wrapper>,
-    );
-    expect(await screen.findByText("Agents that can read something can also publish it.")).toBeTruthy();
-  });
 });
 
 describe("Settings → Sharing", () => {
-  async function show(answers: Record<string, unknown>, beside: ReactNode = null) {
-    const { client, call } = fakeClient({ "share-hosts": { hosts: [HOST] }, ...answers });
-    const { Wrapper } = shellOf([]);
-    await render(
-      <Wrapper>
-        <InSource client={client}>
-          <PublicCopiesSection title="Sharing" source="Home" />
-          {beside}
-        </InSource>
-      </Wrapper>,
-    );
-    return call;
-  }
+  const show = (answers: Record<string, unknown>) => showPage(<SharingPage />, { "share-hosts": { hosts: [HOST] }, ...answers });
 
-  it("lists the pages agents published and unpublishes one after asking", async () => {
+  it("counts the pages agents published, lists them and unpublishes one after asking", async () => {
+    textAt(1);
     let copies: unknown[] = [LINK];
-    const call = await show(
+    const { call } = await show(
       newer({
         "agent-links": () => ({ copies }),
         machines: { machines: [{ id: "m1", name: "laptop" }] },
         "copy-remove": () => void (copies = []),
       }),
     );
-    expect(await screen.findByText(/Codex on laptop · Mutex · version 7/)).toBeTruthy();
-    expect(screen.getByText(/anything they can open online/)).toBeTruthy();
+    await fireEvent.press(await screen.findByRole("button", { name: "Agent links, 1" }));
+    expect(screen.getByText("Codex · laptop · version 7")).toBeTruthy();
+    // The link has a line of its own, cut at its end.
+    expect(screen.getByText(/^mutex\.test\//).props.numberOfLines).toBe(1);
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: "Unpublish Plan" }));
     expect(call).not.toHaveBeenCalledWith("copy-remove", expect.anything());
-    await fireEvent.press(screen.getByTestId("confirm-action"));
-    expect(await screen.findByText("No agent has published anything.")).toBeTruthy();
-    expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } });
+    await fireEvent.press(screen.getByTestId("agent-link-remove"));
+    await waitFor(() => expect(call).toHaveBeenCalledWith("copy-remove", { params: { id: "sc1" } }));
+    expect(await screen.findByRole("button", { name: "Agent links, None" })).toBeTruthy();
   });
 
-  it("drops a link removed under its place from the list too", async () => {
+  it("asks before it unpublishes also after a double tap", () =>
+    withClock(async (later) => {
+      const { call } = await show(newer({ "agent-links": { copies: [LINK] }, machines: { machines: [] }, "copy-remove": undefined }));
+      const row = await screen.findByTestId("agent-links");
+      later(1000);
+      await tap(row);
+      later(1000);
+      await tap(screen.getByRole("button", { name: "Unpublish Plan" }));
+      later(200);
+      await tap(screen.getByTestId("agent-link-remove"));
+      expect(call).not.toHaveBeenCalledWith("copy-remove", expect.anything());
+    }));
+
+  it("drops a link removed under its place from the count too", async () => {
     let copies: unknown[] = [LINK];
     await show(
       newer({
@@ -159,34 +151,16 @@ describe("Settings → Sharing", () => {
         "copy-remove": () => void (copies = []),
       }),
     );
-    await screen.findByRole("button", { name: "Unpublish Plan" });
-    await fireEvent.press(screen.getByRole("button", { name: "Copies on Mutex" }));
+    await screen.findByRole("button", { name: "Agent links, 1" });
+    await fireEvent.press(screen.getByTestId("host-h1"));
     await fireEvent.press(screen.getByRole("button", { name: "Unpublish: Plan" }));
     await fireEvent.press(screen.getByTestId("host-copy-remove"));
-    expect(await screen.findByText("No agent has published anything.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Agent links, None" })).toBeTruthy();
   });
 
-  it("takes the line under Access away when the last switch goes off", async () => {
-    let on = true;
-    await show(
-      newer({
-        access: { level: 2 },
-        "agent-publishing": () => ({ on, notice: false, hosts: [PLACE] }),
-        "share-hosts": () => ({ hosts: [{ ...HOST, agents_may_publish: on }] }),
-        "agent-links": { copies: [] },
-        machines: { machines: [] },
-        "share-host-set": () => void (on = false),
-      }),
-      <AccessSection title="Access" />,
-    );
-    await screen.findByText(LINE);
-    await fireEvent.press(await screen.findByRole("switch", { name: /^Agents can publish to Mutex/ }));
-    await waitFor(() => expect(screen.queryByText(LINE)).toBeNull());
-  });
-
-  it("keeps the old words and no list on an older server", async () => {
+  it("has no list on an older server", async () => {
     await show({ version: {} });
-    expect(await screen.findByText(/Agents can publish what they made/)).toBeTruthy();
-    expect(screen.queryByText("Links agents made")).toBeNull();
+    expect(await screen.findByRole("switch", { name: "Agents can publish" })).toBeTruthy();
+    expect(screen.queryByTestId("agent-links")).toBeNull();
   });
 });

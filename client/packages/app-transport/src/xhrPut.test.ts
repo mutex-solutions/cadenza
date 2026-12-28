@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createClient } from "./client.ts";
+import { createClient } from "./everyCall.ts";
 import { fakeFetch } from "./test/fakes.ts";
 import { uploadFiles } from "./upload.ts";
 import { xhrPut } from "./xhrPut.ts";

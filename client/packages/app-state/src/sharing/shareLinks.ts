@@ -1,7 +1,7 @@
 /** The links that let people into an artifact itself: what each does now, its words, and one link for each press. */
 import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { ShareLink, ShareLinkSetInput, SharedWith } from "@cadenza/app-transport/api";
-import { dayText, unbroken } from "../format.ts";
+import { dayText, unbroken } from "../exactFormat.ts";
 import { newId } from "../artifact/newId.ts";
 import { endLine, offLine, unanswered } from "./publicPages.ts";
 import { endsAfter, type PageDays } from "./publish.ts";

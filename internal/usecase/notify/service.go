@@ -274,6 +274,13 @@ func (s *Service) sendTo(ctx context.Context, owner kernel.OwnerID, devices []no
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
+			// One device's fault must not end the server, nor keep the others
+			// from hearing.
+			defer func() {
+				if recover() != nil {
+					errs[i] = kernel.Internal(nil, "sending a notification panicked")
+				}
+			}()
 			results[i], errs[i] = s.sendDevice(ctx, owner, devices[i].ID, msg)
 		})
 	}
@@ -328,7 +335,7 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	}
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
-		Title: msg.Title, Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
+		Title: msg.Title, Body: msg.logBody(), ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
 	if msg.activity != "" {
 		entry.Kind = msg.activity
 	}

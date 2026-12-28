@@ -1,10 +1,23 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import { parseNotifyAnswer, type NotifyAnswer, type NotifyKept } from "./notifyAsk";
+import { parseTests, TESTS_KEPT, type TestDone } from "./recentNotifications";
+import { parseKeptNotify, type KeptNotify } from "./keptNotify";
 import type { PushRoute } from "./push";
 import type { DeviceRegistration, DeviceRegistrations } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
-import { STORE_KEYS, accountKey, deviceKey, notifyKey, shareDestKey, signInKey, syncNewCopiesKey, tokenKey, WORDS_KEYS } from "./storeKeys";
+import {
+  STORE_KEYS,
+  accountKey,
+  deviceKey,
+  notifyKey,
+  notifySettingsKey,
+  shareDestKey,
+  signInKey,
+  syncNewCopiesKey,
+  tokenKey,
+  WORDS_KEYS,
+} from "./storeKeys";
 
 /**
  * How the phone is signed in to one source: a browser sign-in's rotating
@@ -213,6 +226,18 @@ function notifyRecords(store: SecureStoreLike) {
       await store.setItemAsync(notifyKey(id), "off" satisfies NotifyAnswer).catch(() => undefined);
       await store.deleteItemAsync(deviceKey(id));
     },
+    /** Allow notifications is off: the server no longer has this phone, and it is registered again once they are allowed. */
+    pauseDevice: (id: string) => store.setItemAsync(deviceKey(id), WANTED),
+    /** Whether Allow notifications is off on this phone, whatever each source has. Off stays off until the person says on. */
+    notificationsOff: () => store.getItemAsync(STORE_KEYS.notificationsOff).then((v) => v === "1"),
+    setNotificationsOff: (off: boolean) =>
+      off ? store.setItemAsync(STORE_KEYS.notificationsOff, "1") : store.deleteItemAsync(STORE_KEYS.notificationsOff),
+    notificationTests: () => store.getItemAsync(STORE_KEYS.notificationTests).then(parseTests),
+    addNotificationTests: async (tests: TestDone[]) =>
+      store.setItemAsync(
+        STORE_KEYS.notificationTests,
+        JSON.stringify([...tests, ...parseTests(await store.getItemAsync(STORE_KEYS.notificationTests))].slice(0, TESTS_KEPT)),
+      ),
     /** The registration is no longer good and nobody can say why: not taken for the person's own Off. */
     forgetDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),
     async notifyKept(id: string): Promise<NotifyKept> {
@@ -224,14 +249,54 @@ function notifyRecords(store: SecureStoreLike) {
   };
 }
 
+/** The notification settings each source had when last seen, and what it hasn't taken yet. One change at a time. */
+function notifySettingsKept(store: SecureStoreLike, signInOf: (id: string) => number) {
+  const listeners = new Set<(id: string) => void>();
+  const queues = new Map<string, Promise<unknown>>();
+  const inOrder = <T>(id: string, work: () => Promise<T>): Promise<T> => {
+    const done = (queues.get(id) ?? Promise.resolve()).then(work, work);
+    queues.set(id, done);
+    return done;
+  };
+  const notifySettings = (id: string) => store.getItemAsync(notifySettingsKey(id)).then(parseKeptNotify);
+  return {
+    records: {
+      notifySettings,
+      /** signIn: whose settings these are (signInOf); after that sign-in ended nothing is written. */
+      changeNotifySettings: (id: string, signIn: number, change: (kept: KeptNotify) => KeptNotify): Promise<KeptNotify> =>
+        inOrder(id, async () => {
+          const was = await notifySettings(id);
+          const next = change(was);
+          if (signInOf(id) !== signIn || JSON.stringify(next) === JSON.stringify(was)) return next;
+          await store.setItemAsync(notifySettingsKey(id), JSON.stringify(next));
+          listeners.forEach((f) => f(id));
+          return next;
+        }),
+      /** Calls f with each source whose kept settings changed; returns the unsubscribe. */
+      onNotifySettings(f: (id: string) => void): () => void {
+        listeners.add(f);
+        return () => void listeners.delete(f);
+      },
+    },
+    forget: (id: string) => inOrder(id, () => store.deleteItemAsync(notifySettingsKey(id))),
+  };
+}
+
+/** Counts the sign-ins and sign-outs of each source, so what belongs to an ended one is known. */
+function signInTurns() {
+  const turns = new Map<string, number>();
+  const signInOf = (id: string) => turns.get(id) ?? 0;
+  return { signInOf, nextTurn: (id: string) => void turns.set(id, signInOf(id) + 1) };
+}
+
 /** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
 export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
   const leftListeners = new Set<OnLeft>();
   const left = (id: string, ended = false, replaced = false) => Promise.all([...leftListeners].map((f) => f(id, ended, replaced)));
 
   const { setToken, dropToken } = tokenWrites(store);
-  const turns = new Map<string, number>();
-  const nextTurn = (id: string) => turns.set(id, (turns.get(id) ?? 0) + 1);
+  const { signInOf, nextTurn } = signInTurns();
+  const settings = notifySettingsKept(store, signInOf);
 
   const read = () => readSources(store, now, setToken);
   let ahead: Promise<SavedSources> | undefined;
@@ -257,7 +322,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       const device = store
         .getItemAsync(deviceKey(id))
         .then((d) => (parseDevice(d) ? store.setItemAsync(deviceKey(id), WANTED) : undefined));
-      await allDone([left(id, ended), dropToken(id), device, ...(ended ? [] : [store.deleteItemAsync(signInKey(id))])]);
+      const person = ended ? [] : [store.deleteItemAsync(signInKey(id)), settings.forget(id)];
+      await allDone([left(id, ended), dropToken(id), device, ...person]);
     },
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
@@ -282,7 +348,7 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       else await store.deleteItemAsync(accountKey(id));
       if (!someoneElse) return false;
       const theirs = [shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
-      await Promise.all(theirs.map((k) => store.deleteItemAsync(k)));
+      await Promise.all([...theirs.map((k) => store.deleteItemAsync(k)), settings.forget(id)]);
       // The last person sent new things here: the next one is asked.
       if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);
       return true;
@@ -297,8 +363,9 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     },
     ...owedList(store),
     ...notifyRecords(store),
+    ...settings.records,
     /** Changes with every sign-in and sign-out of a source. */
-    signInOf: (id: string) => turns.get(id) ?? 0,
+    signInOf,
   };
 }
 export type SourceStore = ReturnType<typeof createSourceStore>;
@@ -306,7 +373,10 @@ export type SourceStore = ReturnType<typeof createSourceStore>;
 /** What stands for each source's push registration in a store. */
 const registrations = new WeakMap<object, Map<string, object>>();
 
-export type DeviceStore = Pick<SourceStore, "getDevice" | "setDevice" | "clearDevice" | "forgetDevice" | "wantsDevice" | "signInOf">;
+export type DeviceStore = Pick<
+  SourceStore,
+  "getDevice" | "setDevice" | "clearDevice" | "forgetDevice" | "wantsDevice" | "pauseDevice" | "notificationsOff" | "signInOf"
+>;
 
 /**
  * A source's push registration, for the sign-in it has now: what is written after that one ended is dropped, or it would
@@ -327,6 +397,8 @@ export function devicesOf(store: DeviceStore, id: string): DeviceRegistrations {
     clear: () => ifStill(() => store.clearDevice(id)),
     forget: () => ifStill(() => store.forgetDevice(id)),
     wanted: () => store.wantsDevice(id),
+    paused: () => store.notificationsOff(),
+    pause: () => ifStill(() => store.pauseDevice(id)),
     queue,
   };
 }

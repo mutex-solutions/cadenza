@@ -1,4 +1,5 @@
-import { agentLabel, agoText, fileSize, repoName } from "../format.ts";
+import { agentLabel, agoText, repoName } from "../format.ts";
+import { fileSize } from "../fileSize.ts";
 import { templateLabel } from "../library/rowkind.ts";
 import type { ThreadSummary } from "@cadenza/app-transport/api";
 
@@ -66,7 +67,12 @@ export function olderPlace(shown: number, newest: number): string {
  * `shown`, the line says where it stands: "Note · version 1 of 3 · edited 2 h ago".
  */
 export function artifactMeta(
-  t: Kinded & Pick<ThreadSummary, "updated_at" | "posts"> & { template?: string; files?: { count: number; ext: string; size: number } },
+  t: Kinded &
+    Pick<ThreadSummary, "updated_at" | "posts"> & {
+      template?: string;
+      template_title?: string;
+      files?: { count: number; ext: string; size: number };
+    },
   now: number = Date.now(),
   shown: number = t.posts,
 ): string {
@@ -81,5 +87,5 @@ export function artifactMeta(
     const what = f.count > 1 ? `${f.count} files` : f.ext.toUpperCase();
     return line(what, fileSize(f.size), version, `uploaded ${when}`);
   }
-  return line(t.template ? templateLabel(t.template) : "", version, when);
+  return line(t.template ? t.template_title || templateLabel(t.template) : "", version, when);
 }

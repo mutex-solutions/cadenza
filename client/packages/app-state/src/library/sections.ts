@@ -1,6 +1,7 @@
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { boxKey, groupKey, olderKey } from "./boxKeys.ts";
 import { addWaits, boxPart, boxTotal, boxWaits, countRows, groupWaits, type BoxPart, type Waits } from "./boxes.ts";
+import { daySections } from "./days.ts";
 import type { GroupBy } from "./filters.ts";
 import { starredRows } from "./starred.ts";
 import type { LibraryView } from "./view.ts";
@@ -39,7 +40,7 @@ export interface OlderSessions extends Omit<BoxPart<SessionBlock>, "shown"> {
 /** A heading and what sits under it: Starred, Yours, a client, Agents, Shared with you, or the one flat list. */
 export interface Section {
   key: string;
-  /** "starred", "yours", "agents", "shared", "c:<phone or browser name>", "m:<CLI id>", or "all" for one flat list. */
+  /** "starred", "yours", "agents", "shared", "c:<phone or browser name>", "m:<CLI id>", "d:<day or month>", or "all" for one flat list. */
   kind: string;
   /** The heading; empty for the one flat list. */
   title: string;
@@ -67,6 +68,8 @@ export interface SectionOptions {
   always?: LibraryItem[];
   /** Five rows per box, and old sessions under one line; needs the view. */
   boxes?: boolean;
+  /** By date: the time the headings go by. */
+  now?: number;
 }
 
 const TITLES: Record<string, string> = { yours: "Yours", agents: "From agents", shared: "Shared with you" };
@@ -149,7 +152,7 @@ function order(keys: Iterable<string>, counts: LibraryCounts | undefined, by: Gr
   return all.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (a < b ? -1 : a > b ? 1 : 0) : 0));
 }
 
-/** A client's name: a CLI's from its machine, a phone's or browser's as Settings → Clients shows it. */
+/** A client's name: a CLI's from its machine, a phone's or browser's as Settings → Devices shows it. */
 function clientName(key: string, items: LibraryItem[], counts: LibraryCounts | undefined): string {
   const own = key.startsWith("m:") ? items[0]?.machine : items[0]?.client_name;
   return counts?.clients.find((g) => g.key === key)?.name || own || key.slice(2);
@@ -205,10 +208,11 @@ function starredSection(items: LibraryItem[], o: SectionOptions): Section | unde
   return { key: "starred", kind: "starred", title: "Starred", note: "", blocks: [all] };
 }
 
-/** The library as headings and rows; while searching, one list. */
+/** The library as headings and rows; while searching, and by date while anything narrows it, one list. */
 export function buildSections(loaded: LibraryItem[], by: GroupBy, o: SectionOptions = {}): Section[] {
   const items = [...loaded, ...(o.always ?? []).filter((i) => !loaded.includes(i))];
-  if (o.searching || by === "none") {
+  if (by === "date" && o.boxes && o.view) return daySections(o.view, o.now ?? Date.now(), o);
+  if (o.searching || by === "none" || by === "date") {
     const all = { key: "all", items, more: 0, fewer: false };
     return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [all] }] : [];
   }

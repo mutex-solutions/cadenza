@@ -63,7 +63,7 @@ func TestBlockOverANewLimitStillShowsAndItsPagesAreEdited(t *testing.T) {
 			}
 			// The name stays taken while nobody sees the block.
 			small := `{"name":"old-wide","fields":[{"name":"title","type":"text"}],"html":"<b>{{title}}</b>","sample":{}}`
-			check := s.CheckPaste(ctx, "o_1", small, "")
+			check := s.CheckPaste(ctx, "o_1", small, "", nil)
 			t.Logf("a paste under the same name: version %d, warnings %q, problems %q", check.Entry.Version, check.Warnings, check.Problems)
 			if err := s.Change(ctx, "o_1", "block", "old-wide", "delete", 0); err != nil {
 				t.Errorf("removing the block: %v", err)

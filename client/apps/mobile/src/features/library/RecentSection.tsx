@@ -20,8 +20,9 @@ import { LinkButton } from "../../ui/LinkButton";
 import { MenuSheet } from "../../ui/MenuSheet";
 import { useShape } from "../../ui/shape";
 import { Text } from "../../ui/Text";
+import { useLargeText } from "../../ui/useLargeText";
 import { EmptyState } from "./EmptyState";
-import { NewDot } from "./ItemRow";
+import { NewDot } from "./RowFactLines";
 
 const KIND_ICON: Record<RecentEntry["kind"], IconName> = { artifact: "canvas", public: "globe", shared: "users" };
 
@@ -40,6 +41,7 @@ export function RecentSection(props: {
   const { colors } = useTheme();
   const [held, setHeld] = useState<RecentEntry | null>(null);
   const shape = useShape();
+  const large = useLargeText();
   const shown = recentMatching(props.entries, props.query);
   const q = props.query.trim();
   const r = shape.groupRadius;
@@ -49,13 +51,13 @@ export function RecentSection(props: {
         <Text accessibilityRole="header" style={[styles.heading, { color: colors.text }]}>
           {S.library.recent}
         </Text>
-        {props.entries.length ? <LinkButton label={S.library.recentClearAll} onPress={props.onClear} /> : null}
+        {props.entries.length ? <LinkButton label={S.libraryLater.recentClearAll} onPress={props.onClear} /> : null}
       </View>
       {shown.length === 0 ? (
         <EmptyState
           testID="recent-empty"
-          title={q ? `${S.library.recentNoMatch(q)}.` : `${S.library.recentEmpty}.`}
-          body={q ? "" : S.library.recentEmptyHint}
+          title={q ? `${S.libraryLater.recentNoMatch(q)}.` : `${S.libraryLater.recentEmpty}.`}
+          body={q ? "" : S.libraryLater.recentEmptyHint}
         />
       ) : (
         shown.map((e, i) => {
@@ -92,7 +94,7 @@ export function RecentSection(props: {
                 <View style={styles.text}>
                   <View style={styles.titleRow}>
                     {newLabel ? <NewDot /> : null}
-                    <Text numberOfLines={2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
+                    <Text numberOfLines={large ? undefined : 2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
                       {recentTitle(e)}
                     </Text>
                   </View>
@@ -102,7 +104,7 @@ export function RecentSection(props: {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={S.library.recentRemove(recentTitle(e))}
+                accessibilityLabel={S.libraryLater.recentRemove(recentTitle(e))}
                 onPress={() => props.onRemove(e)}
                 hitSlop={4}
                 style={({ pressed }) => [styles.remove, { opacity: pressed ? 0.6 : 1 }]}

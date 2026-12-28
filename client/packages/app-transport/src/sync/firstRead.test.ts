@@ -1,7 +1,7 @@
 /** SyncEngine and an artifact whose first read has not answered yet: a change made meanwhile is not lost. */
 import { describe, expect, it } from "vitest";
 import type { ThreadView } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

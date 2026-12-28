@@ -57,7 +57,7 @@ print(max(found)[2])' >"$dir/udid"
 }
 
 # The app was built since the simulator started. Meanwhile it may have shut down, and macOS may have tidied up its copies
-# of iOS, after which the simulator service knows none until it is started again.
+# of iOS and mounted none of them again.
 still_running() {
   for try in 1 2 3; do
     if [ "$try" = 1 ]; then
@@ -66,6 +66,7 @@ still_running() {
       start_simulator && return
     fi
     xcrun simctl runtime list || true
+    xcrun simctl runtime scan-and-mount || true
     killall -9 com.apple.CoreSimulator.CoreSimulatorService || true
     sleep 10
   done >>"$dir/keep/start-simulator.log" 2>&1
@@ -123,7 +124,7 @@ for path in pathlib.Path(sys.argv[1]).rglob("*"):
 PY
   fi
   if [ "$failed" = 0 ]; then
-    echo "PASS: the app started, signed in, and opened a question and a note."
+    echo "PASS: the app started, signed in, and opened a question, a web page and a note."
   fi
   exit "$failed"
 }

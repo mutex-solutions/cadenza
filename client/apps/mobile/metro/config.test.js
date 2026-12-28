@@ -122,3 +122,25 @@ it.each([
   const resolve = config.resolver.resolveRequest ?? context.resolveRequest;
   expect(resolve(context, target, "android").filePath).toBe(path.join(app, "metro/empty", replacement));
 });
+
+// Each step has tests of its own. This holds the build to calling them, in releases only.
+it.each([
+  ["parts of React Native nobody uses", () => load.resolve("react-native"), /get TouchableOpacity/],
+  ["large letter patterns", () => path.join(app, "../../packages/app-state/src/artifact/cadenzaFileName.ts"), /\/\[\\p\{L\}/],
+  ["comments of the viewer page's scripts", () => path.join(app, "src/lib/hostLook.ts"), /\/\/ The app's light or/],
+])("leaves %s out of a release, and keeps them while developing", async (_, find, what) => {
+  const file = find();
+  const build = async (dev) => {
+    const options = { type: "module", dev, platform: "android", customTransformOptions: { engine: "hermes" } };
+    const { output } = await load(config.transformerPath).transform(
+      config.transformer,
+      app,
+      path.relative(app, file),
+      readFileSync(file),
+      options,
+    );
+    return output[0].data.code;
+  };
+  expect(await build(true)).toMatch(what);
+  expect(await build(false)).not.toMatch(what);
+});

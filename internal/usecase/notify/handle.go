@@ -43,7 +43,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 	if err != nil || !first {
 		return err
 	}
-	msg := n.messageOf(e, set.PrivateTitles)
+	msg := n.messageOf(e, set.Shows)
 	// A new sign-in may be someone else: it is never held back.
 	if set.QuietAt(s.clock.Now()) && n.kind != notifydomain.KindDevice {
 		return s.hold(ctx, e.Owner, msg)
@@ -53,8 +53,8 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 }
 
 // messageOf is the note's message, with what e refers to.
-func (n note) messageOf(e eventlogdomain.Event, private bool) Message {
-	msg := n.message(private)
+func (n note) messageOf(e eventlogdomain.Event, shows string) Message {
+	msg := n.message(shows)
 	msg.activity = activityKind(n.info.Did)
 	if e.Kind == eventlogdomain.EventQuestionAsked {
 		msg.question = e.RefID
@@ -119,17 +119,13 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 	case eventlogdomain.EventSharingChanged:
 		return note{kind: notifydomain.KindShared, info: info, came: true}, true, nil
 	case eventlogdomain.EventAccessRequested, eventlogdomain.EventPublishRequested:
-		return note{kind: notifydomain.KindRequest, info: info, phrase: phraseRequest, body: bodyRequest}, true, nil
+		return requestNote(e.Kind, info), true, nil
 	case eventlogdomain.EventQuestionAsked:
 		return questionNote(info), true, nil
 	case eventlogdomain.EventThreadReady:
-		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReady, body: bodyReady}, info.ThreadStatus == librarydomain.ThreadReady, nil
+		return note{kind: notifydomain.KindReview, info: info, says: saysReady}, info.ThreadStatus == librarydomain.ThreadReady, nil
 	case eventlogdomain.EventCopyPublished:
-		n := note{kind: notifydomain.KindPublish, info: info, phrase: phrasePublish, body: bodyPublish}
-		if info.Synced {
-			n.phrase, n.body = phraseSynced, bodySynced
-		}
-		return n, true, nil
+		return publishNote(info), true, nil
 	case eventlogdomain.EventCopyShared:
 		return note{kind: notifydomain.KindShared, info: info}, true, nil
 	case eventlogdomain.EventCopyTakenDown:
@@ -141,7 +137,7 @@ func (s *Service) compose(ctx context.Context, e eventlogdomain.Event) (note, bo
 // posted is the note of a new version; false when its question notifies for
 // it, or it comes too soon after the last.
 func (s *Service) posted(ctx context.Context, e eventlogdomain.Event, info library.EventInfo) (note, bool, error) {
-	posted := note{kind: notifydomain.KindReview, info: info, phrase: phrasePosted, body: bodyPosted}
+	posted := note{kind: notifydomain.KindReview, info: info, says: saysPosted}
 	if info.Asks {
 		// One post never buzzes twice: its question notifies for it. A post
 		// that is only a question says nothing itself, so the question's

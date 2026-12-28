@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // tellMember appends the event that has a person's apps read again what they
@@ -19,13 +20,13 @@ func tellMember(ctx context.Context, rec *recorder, p SharePerson, now time.Time
 	return rec.add(ctx, p.Person, eventlogdomain.EventSharedChanged, "", p.ArtifactID, now)
 }
 
-// CameIn is the name of a person who came to the artifact at the time of an
+// CameIn is the person who came to the artifact at the time of an
 // event and whether they used a link; not found when that is not what the event says (they left, or their
 // role changed) or they can't open it now.
-func (s *Service) CameIn(ctx context.Context, owner kernel.OwnerID, artifactID string, person kernel.OwnerID, at time.Time) (string, bool, error) {
+func (s *Service) CameIn(ctx context.Context, owner kernel.OwnerID, artifactID string, person kernel.OwnerID, at time.Time) (library.Who, bool, error) {
 	rows, err := s.d.Store.ListSharePeople(ctx, owner, artifactID)
 	if err != nil {
-		return "", false, err
+		return library.Who{}, false, err
 	}
 	for i := range rows {
 		p := &rows[i]
@@ -34,11 +35,11 @@ func (s *Service) CameIn(ctx context.Context, owner kernel.OwnerID, artifactID s
 			return name, p.CameBy == CameByLink, err
 		}
 	}
-	return "", false, kernel.NotFound("nobody came in")
+	return library.Who{}, false, kernel.NotFound("nobody came in")
 }
 
-// NameOf is a person's name, or their handle when they have none.
-func (s *Service) NameOf(ctx context.Context, person kernel.OwnerID) (string, error) {
+// NameOf is how a notification names a person.
+func (s *Service) NameOf(ctx context.Context, person kernel.OwnerID) (library.Who, error) {
 	p, err := s.d.Store.GetProfile(ctx, person)
-	return p.Label(), err
+	return library.PersonWho(p.Label(), p.Handle), err
 }
