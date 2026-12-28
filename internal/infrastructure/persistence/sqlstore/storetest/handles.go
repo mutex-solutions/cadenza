@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -188,11 +189,24 @@ func testMovedAway(t *testing.T, s Store) {
 	if len(away) != 1 || away["bao"] != "bao.old" {
 		t.Fatalf("moved away from ana: %v", away)
 	}
+	handles := func(viewer kernel.OwnerID, want map[kernel.OwnerID]string) {
+		t.Helper()
+		got, err := st.HandlesFor(ctx, viewer, []kernel.OwnerID{"bao", "chi", "dung", "eve", "nobody", "bao"})
+		if err != nil || !maps.Equal(got, want) {
+			t.Fatalf("the handles %s knows: %v, %v; want %v", viewer, got, err, want)
+		}
+	}
+	now := map[kernel.OwnerID]string{"bao": "bao.now", "chi": "chi.now", "dung": "dung.now", "eve": "eve.now", "nobody": ""}
+	handles("chi", now)
+	now["bao"] = "bao.old"
+	handles("ana", now)
 	must(t, st.PurgeOldHandles(ctx, at.Add(3*sharingdomain.UsedBeforeFor)))
 	must(t, st.DropOldHandle(ctx, "bao", "bao.old"))
 	if away, err = st.MovedAway(ctx, "ana"); err != nil || len(away) != 1 {
 		t.Fatalf("once the old handle is forgotten: %v, %v", away, err)
 	}
+	now["bao"] = away["bao"]
+	handles("ana", now)
 	if away, err = st.MovedAway(ctx, "chi"); err != nil || len(away) != 0 {
 		t.Fatalf("from chi: %v, %v", away, err)
 	}

@@ -82,7 +82,8 @@ test("words that wait for the owner go out after a reload, once the owner left",
   await expect(notSaved(page)).toHaveCount(0);
   expect(await versions(people, id)).toEqual(["Two bags"]);
   await long.page.getByRole("button", { name: /Back/ }).click();
-  await expect.poll(() => versions(people, id)).toHaveLength(2);
+  // The owner's version comes first, and the words that waited may follow before anybody looks.
+  await expect.poll(async () => (await versions(people, id))[1]).toBe("Two bags\n\nTen days");
   await expect
     .poll(async () => {
       await backOnline(page);

@@ -249,6 +249,9 @@ type Received struct {
 type PeopleRepo interface {
 	// Profiles returns one profile per requested account, defaulting like GetProfile.
 	Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error)
+	// HandlesFor returns one handle per requested account, as viewer knows it
+	// (see MovedAway), "" for who has none.
+	HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kernel.OwnerID) (map[kernel.OwnerID]string, error)
 	// GetProfile returns the owner's profile, or DefaultProfile when unset.
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
 	// SaveProfile stores p; a Conflict error if another account has its handle.

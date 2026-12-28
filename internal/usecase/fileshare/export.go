@@ -50,7 +50,7 @@ func (s *Service) Export(ctx context.Context, owner kernel.OwnerID, id string, i
 	if err := s.adoptOne(ctx, owner, ref); err != nil {
 		return ExportFileOutput{}, err
 	}
-	link, err := s.d.Files.DownloadURL(ctx, owner, ref.SHA256, ref.Name)
+	link, err := s.d.Files.AdoptedURL(ctx, ref)
 	if err != nil {
 		return ExportFileOutput{}, err
 	}

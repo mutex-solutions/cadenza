@@ -76,20 +76,13 @@ func (s *Service) participants(ctx context.Context, viewer, owner kernel.OwnerID
 			out = append(out, Participant{Role: row.Role})
 		}
 	}
-	profiles, err := s.d.Store.Profiles(ctx, ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	away, err := s.d.Store.MovedAway(ctx, viewer)
+	handles, err := s.d.Store.HandlesFor(ctx, viewer, ids)
 	if err != nil {
 		return nil, nil, err
 	}
 	named := make(map[kernel.OwnerID]*Person, len(ids))
 	for i, who := range ids {
-		out[i].Handle = profiles[who].Handle
-		if was, moved := away[who]; moved {
-			out[i].Handle = was
-		}
+		out[i].Handle = handles[who]
 		named[who] = &Person{Handle: out[i].Handle}
 	}
 	return out, named, nil

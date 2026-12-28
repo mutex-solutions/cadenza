@@ -74,6 +74,16 @@ func TestArrowGoesAroundOverlap(t *testing.T) {
 	}
 }
 
+// Two boxes a gap's double apart leave no line between the arrow's ends: it
+// goes around them as when they touch.
+func TestArrowGoesAroundWhenNothingIsLeftBetween(t *testing.T) {
+	for between, points := range map[float64]int{2 * arrowGap: 5, arrowGap: 5, 2*arrowGap + 1: 2} {
+		if p := arrowPath(t, arrowScene(t, "rectangle", 80+between, 0)); len(p) != points {
+			t.Errorf("%g px apart: %v, want %d points", between, p, points)
+		}
+	}
+}
+
 func TestArrowAndLabelFollowSet(t *testing.T) {
 	scene := arrowScene(t, "rectangle", 30, 0)
 	out, err := Apply(scene, nil, []object{{"id": "b", "x": -40., "y": 120.}}, nil)
