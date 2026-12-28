@@ -1231,22 +1231,32 @@ SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
-  AND (CAST(?1 AS TEXT) = '' OR sc.updated_at > ?2
-    OR (sc.updated_at = ?2 AND sc.id > ?1))
-ORDER BY sc.updated_at, sc.id LIMIT CAST(?3 AS BIGINT)
+  AND sc.owner_id = ?1 AND sc.host_id = ?2
+  AND (CAST(?3 AS TEXT) = '' OR sc.updated_at > ?4
+    OR (sc.updated_at = ?4 AND sc.id > ?3))
+ORDER BY sc.updated_at, sc.id LIMIT CAST(?5 AS BIGINT)
 `
 
 type ListAutoSyncParams struct {
+	OwnerID        string
+	HostID         string
 	AfterID        string
 	AfterUpdatedAt int64
 	RowLimit       int64
 }
 
-// Copies kept in sync whose original exists and has a newer published
-// version, after (updated_at, id) for paging. Up-to-date copies never take
-// a slot, and failing ones cannot starve the rest.
+// One account's copies on one host that are kept in sync and whose original
+// exists and has a newer published version, after (updated_at, id) for
+// paging. Up-to-date copies never take a slot, and failing ones cannot starve
+// the rest.
 func (q *Queries) ListAutoSync(ctx context.Context, arg ListAutoSyncParams) ([]SentCopy, error) {
-	rows, err := q.db.QueryContext(ctx, listAutoSync, arg.AfterID, arg.AfterUpdatedAt, arg.RowLimit)
+	rows, err := q.db.QueryContext(ctx, listAutoSync,
+		arg.OwnerID,
+		arg.HostID,
+		arg.AfterID,
+		arg.AfterUpdatedAt,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1941,6 +1951,43 @@ func (q *Queries) ListShareHosts(ctx context.Context, ownerID string) ([]ShareHo
 			&i.CreatedAt,
 			&i.PublishNotice,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSyncLanes = `-- name: ListSyncLanes :many
+SELECT DISTINCT sc.owner_id, sc.host_id
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+ORDER BY sc.owner_id, sc.host_id
+`
+
+type ListSyncLanesRow struct {
+	OwnerID string
+	HostID  string
+}
+
+// The accounts and hosts that ListAutoSync has copies for.
+func (q *Queries) ListSyncLanes(ctx context.Context) ([]ListSyncLanesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSyncLanes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSyncLanesRow{}
+	for rows.Next() {
+		var i ListSyncLanesRow
+		if err := rows.Scan(&i.OwnerID, &i.HostID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

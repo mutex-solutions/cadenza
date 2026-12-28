@@ -138,9 +138,11 @@ type CopyRepo interface {
 	ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
 	// ListSentTo lists the copies an owner sent to one person here.
 	ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error)
-	// ListAutoSync lists copies kept in sync, not removed and behind their
-	// original, after the (updated_at, id) cursor, oldest first.
-	ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
+	// ListSyncLanes lists the accounts and hosts that have copies for ListAutoSync.
+	ListSyncLanes(ctx context.Context) ([]SyncLane, error)
+	// ListAutoSync lists a lane's copies kept in sync, not removed and behind
+	// their original, after the (updated_at, id) cursor, oldest first.
+	ListAutoSync(ctx context.Context, lane SyncLane, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
 	// CountSendsSince counts each address reached since a time.
 	CountSendsSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (SendCounts, error)
 

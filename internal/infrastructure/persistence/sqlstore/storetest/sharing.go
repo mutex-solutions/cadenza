@@ -178,17 +178,6 @@ func createDueSent(t *testing.T, s Store, c *sharing.Copy) *sharingdomain.Sent {
 	return sent
 }
 
-func checkDueCursor(t *testing.T, st sharing.Store, sent *sharingdomain.Sent) {
-	t.Helper()
-	auto, err := st.ListAutoSync(ctx, time.Time{}, "", 10)
-	if err != nil || len(auto) != 1 || auto[0].ID != sent.ID {
-		t.Fatalf("auto sync: %+v %v", auto, err)
-	}
-	if page, err := st.ListAutoSync(ctx, sent.UpdatedAt, sent.ID, 10); err != nil || len(page) != 0 {
-		t.Fatalf("after the cursor: %+v %v", page, err)
-	}
-}
-
 // removeCopy removes a held copy and what was sent: neither is shared nor
 // synced again, and the copy is still found by its slug as removed.
 func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdomain.Sent) {
@@ -203,8 +192,12 @@ func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdo
 	sent.Remove(at)
 	must(t, st.RemoveSent(ctx, sent.Owner, sent.ID, at))
 	checkSent(t, st, sent, 0)
-	if auto, _ := st.ListAutoSync(ctx, time.Time{}, "", 10); len(auto) != 0 {
-		t.Fatalf("a removed copy still syncs: %+v", auto)
+	lane := sharing.SyncLane{Owner: sent.Owner, HostID: sent.HostID}
+	if auto, err := st.ListAutoSync(ctx, lane, time.Time{}, "", 10); err != nil || len(auto) != 0 {
+		t.Fatalf("a removed copy still syncs: %+v %v", auto, err)
+	}
+	if lanes, err := st.ListSyncLanes(ctx); err != nil || len(lanes) != 0 {
+		t.Fatalf("a removed copy still has a lane: %+v %v", lanes, err)
 	}
 	bySlug, err := st.GetCopyBySlug(ctx, c.Slug)
 	if err != nil || !bySlug.Removed() {

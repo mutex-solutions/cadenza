@@ -98,17 +98,20 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 	}
 	secret := kernel.NewSecret("")
 	now := s.d.Clock.Now()
-	r := &connRequest{id: kernel.NewID("cr"), code: accessdomain.NewPairingCode(), secretHash: kernel.HashSecret(secret),
+	r := &connRequest{id: kernel.NewID("cr"), code: accessdomain.NewCode(accessdomain.LongCode), secretHash: kernel.HashSecret(secret),
 		name: name, from: from, created: now, status: ConnPending}
 	c := s.conns()
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.prune(now)
+	if !c.roomForRequest(now) {
+		return ConnectionRequestOutput{}, errTooManyConnecting()
+	}
 	for c.byCode[r.code] != nil {
-		r.code = accessdomain.NewPairingCode()
+		r.code = accessdomain.NewCode(accessdomain.LongCode)
 	}
 	c.byCode[r.code] = r
 	c.requests[r.id] = r
-	c.mu.Unlock()
 	return ConnectionRequestOutput{ID: r.id, Code: r.code, Secret: secret, Expires: now.Add(ConnectionTTL),
 		ConfirmURL: strings.TrimRight(s.d.WebURL(), "/") + "/connect?code=" + r.code}, nil
 }
@@ -245,6 +248,10 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	if err != nil {
 		return StartConnectionOutput{}, err
 	}
+	c := s.conns()
+	if !c.mayStart(string(owner), s.d.Clock.Now()) { // before the source is asked for nothing
+		return StartConnectionOutput{}, errTooManyConnecting()
+	}
 	req, err := s.d.Connector.RequestConnection(ctx, api, name)
 	if err != nil {
 		return StartConnectionOutput{}, err
@@ -258,7 +265,6 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 		req.Expires = end
 	}
 	// The request landed here: the address, whatever it is called, is this server.
-	c := s.conns()
 	c.mu.Lock()
 	local, self := c.requests[req.ID]
 	if self {
@@ -278,9 +284,13 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 		secret: req.Secret, code: req.Code, confirmURL: req.ConfirmURL, name: hostName(webURL), expires: req.Expires,
 		status: ConnPending}
 	c.mu.Lock()
-	c.prune(s.d.Clock.Now())
+	defer c.mu.Unlock()
+	now := s.d.Clock.Now()
+	c.prune(now)
+	if !c.roomForStart(st.owner, now) {
+		return StartConnectionOutput{}, errTooManyConnecting()
+	}
 	c.starts[st.id] = st
-	c.mu.Unlock()
 	return st.view(), nil
 }
 

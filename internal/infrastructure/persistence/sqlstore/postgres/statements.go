@@ -1651,9 +1651,10 @@ SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
-  AND (CAST($1 AS TEXT) = '' OR sc.updated_at > $2
-    OR (sc.updated_at = $2 AND sc.id > $1))
-ORDER BY sc.updated_at, sc.id LIMIT CAST($3 AS BIGINT)
+  AND sc.owner_id = $1 AND sc.host_id = $2
+  AND (CAST($3 AS TEXT) = '' OR sc.updated_at > $4
+    OR (sc.updated_at = $4 AND sc.id > $3))
+ORDER BY sc.updated_at, sc.id LIMIT CAST($5 AS BIGINT)
 `
 	case "ListBlocked":
 		return `-- name: ListBlocked :many
@@ -1948,6 +1949,14 @@ SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_
 	case "ListSuspendedAccounts":
 		return `-- name: ListSuspendedAccounts :many
 SELECT id FROM accounts WHERE suspended_at IS NOT NULL
+`
+	case "ListSyncLanes":
+		return `-- name: ListSyncLanes :many
+SELECT DISTINCT sc.owner_id, sc.host_id
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+ORDER BY sc.owner_id, sc.host_id
 `
 	case "ListThreadAttachments":
 		return `-- name: ListThreadAttachments :many

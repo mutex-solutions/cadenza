@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -23,9 +24,30 @@ type pagingStore struct {
 	rows []sharingdomain.Sent
 }
 
-func (s *pagingStore) ListAutoSync(_ context.Context, after time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
+func (s *pagingStore) ListSyncLanes(context.Context) ([]sharing.SyncLane, error) {
+	return lanesOf(s.rows), nil
+}
+
+func laneOf(c sharingdomain.Sent) sharing.SyncLane {
+	return sharing.SyncLane{Owner: c.Owner, HostID: c.HostID}
+}
+
+func lanesOf(rows []sharingdomain.Sent) []sharing.SyncLane {
+	var out []sharing.SyncLane
+	for _, r := range rows {
+		if !slices.Contains(out, laneOf(r)) {
+			out = append(out, laneOf(r))
+		}
+	}
+	return out
+}
+
+func (s *pagingStore) ListAutoSync(_ context.Context, lane sharing.SyncLane, after time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
 	var out []sharingdomain.Sent
 	for _, r := range s.rows {
+		if laneOf(r) != lane {
+			continue
+		}
 		if afterID != "" && (r.UpdatedAt.Before(after) || (r.UpdatedAt.Equal(after) && r.ID <= afterID)) {
 			continue
 		}
@@ -133,12 +155,18 @@ type mutatingStore struct {
 	nextSeq int64
 }
 
-func (s *mutatingStore) ListAutoSync(_ context.Context, after time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
+func (s *mutatingStore) ListSyncLanes(context.Context) ([]sharing.SyncLane, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return lanesOf(slices.DeleteFunc(slices.Clone(s.rows), func(r sharingdomain.Sent) bool { return r.Version >= 2 })), nil
+}
+
+func (s *mutatingStore) ListAutoSync(_ context.Context, lane sharing.SyncLane, after time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]sharingdomain.Sent, 0, limit)
 	for _, r := range s.rows {
-		if r.Sync != sharingdomain.SyncAuto || r.Removed() || r.Version >= 2 {
+		if laneOf(r) != lane || r.Sync != sharingdomain.SyncAuto || r.Removed() || r.Version >= 2 {
 			continue
 		}
 		if afterID != "" && (r.UpdatedAt.Before(after) || (r.UpdatedAt.Equal(after) && r.ID <= afterID)) {
