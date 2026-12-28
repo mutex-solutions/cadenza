@@ -12,12 +12,21 @@ appId: solutions.mutex.cadenza
       id: "artifact-title"
     timeout: 10000
     optional: true
-# A tap while the library still moves is lost: once more, when it is still there.
+# A tap while the library still moves is lost, and so is one on a row at the very bottom: it counts as visible, but its
+# middle is below the list. Once more, after moving the list up a little, when it is still there.
 - runFlow:
     when:
       notVisible:
         id: "artifact-title"
     commands:
+      - swipe:
+          start: "50%, 65%"
+          end: "50%, 45%"
+          duration: 600
+      - scrollUntilVisible:
+          element: ".*${TITLE}.*"
+          direction: UP
+          timeout: 10000
       - tapOn: ".*${TITLE}.*"
 - extendedWaitUntil:
     visible:

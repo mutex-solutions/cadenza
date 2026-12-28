@@ -15,6 +15,18 @@ appId: solutions.mutex.cadenza
 - tapOn:
     id: "server-url"
 - inputText: ${SERVER_URL}
+# A busy Mac loses letters while it types: what arrived counts, and it is typed again when some are missing.
+- repeat:
+    times: 3
+    while:
+      notVisible:
+        id: "server-url"
+        text: "${SERVER_URL}"
+    commands:
+      - tapOn:
+          id: "server-url"
+      - eraseText: 60
+      - inputText: ${SERVER_URL}
 # No hideKeyboard as on Android: the buttons are in reach above an iPhone's keyboard.
 - tapOn:
     id: "connect-continue"
