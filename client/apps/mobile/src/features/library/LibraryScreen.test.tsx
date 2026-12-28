@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { FlatList, StyleSheet } from "react-native";
-import { EMPTY_FILTER, type Grouping, type Source, type SourcesLibraryState } from "@cadenza/app-state";
+import { EMPTY_FILTER, readVersion, type Grouping, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
@@ -283,6 +283,26 @@ describe("LibraryScreen", () => {
     expect(screen.queryByRole("menuitem", { name: /^Star/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Copy link" })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /Copy id/ })).toBeTruthy();
+  });
+  it("leaves a shared row as text when its link is no page of its source", async () => {
+    const copy = (id: string, shared_url: string) => libItem(id, { title: id, author: "shared", shared_url });
+    const rows = [copy("c_its", "https://pages.test/s/slug-1"), copy("c_other", "https://other.test/s/slug-1"), copy("c_none", "tel:1")];
+    const library = fakeLibrary({ libs: [sourceLib("home", rows, { counts })] });
+    const links_at = { files: [], pages: ["https://pages.test"] };
+    const { client } = fakeClient({ version: { features: [], links_at }, shared: { items: [] }, drafts: { drafts: [] } });
+    Object.assign(client, { baseUrl: "https://home.example" });
+    await readVersion(client);
+    const { Wrapper } = shellWith(library, undefined, { home: { signedIn: true, client } });
+    const [onOpen, onOpenLink] = [jest.fn(), jest.fn()];
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={onOpen} onOpenLink={onOpenLink} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    for (const id of ["c_other", "c_none"]) {
+      expect(screen.getByTestId(`row-${id}`).props.accessibilityRole).toBe("text");
+      await fireEvent.press(screen.getByTestId(`row-${id}`));
+    }
+    expect([onOpen.mock.calls, onOpenLink.mock.calls]).toEqual([[], []]);
+    await fireEvent.press(screen.getByTestId("row-c_its"));
+    expect(onOpenLink).toHaveBeenCalledWith("https://pages.test/s/slug-1");
   });
   it("Copy link and Who can read go to the screen around it", async () => {
     const { props } = await setup();

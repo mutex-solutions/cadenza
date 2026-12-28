@@ -85,6 +85,17 @@ describe("ExportSheet", () => {
     expect(downloadToShare).not.toHaveBeenCalled();
   });
 
+  it("fetches nothing from a place the source says it has no files at", async () => {
+    const client = fakeClient({
+      version: () => ({ links_at: { files: ["https://files.test"], pages: [] } }),
+      "artifact-export": () => ({ file: REF, url: "https://other.test/x", version: 1 }),
+    });
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    expect(await screen.findByText(/Couldn't download the file/)).toBeTruthy();
+    expect(downloadToShare).not.toHaveBeenCalled();
+  });
+
   it("says why when the file can't be downloaded", async () => {
     jest.mocked(downloadToShare).mockRejectedValueOnce(new PlainError("Download failed"));
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
@@ -251,7 +262,7 @@ describe("SaveCopySheet", () => {
     await fireEvent.press(screen.getByTestId("save-copy"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "other", id: "c1" }));
     expect(returned).toHaveBeenCalledWith("other", "c1");
-    expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x", { signal: expect.anything() });
+    expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x", { redirect: "manual", signal: expect.anything() });
     expect(uploadFiles).toHaveBeenCalledWith(dest, [expect.objectContaining({ name: "plan.cadenza" })]);
     expect(dest.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true, source: "http://cz.test" } });
   });

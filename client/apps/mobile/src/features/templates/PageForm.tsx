@@ -1,7 +1,7 @@
 // Preview and Create use the same fields. Ignore answers for an earlier edit, even when they arrive last.
 import { useEffect, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { entryName, onlyYouAudience, pageProblem, sharpChoice } from "@cadenza/app-state";
+import { entryName, onlyYouAudience, ownFileLink, pageProblem, sharpChoice } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { uploadFiles } from "@cadenza/app-transport";
 import type { CatalogEntry, PagePreview } from "@cadenza/app-transport/api";
@@ -129,7 +129,7 @@ export function PageForm(props: { entry: CatalogEntry; source?: string; onClose:
   async function resolveFile(sha256: string) {
     const html = preview?.html?.[sha256];
     if (typeof html === "string") return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
-    return unsavedLink(sha256, preview?.view, async () => (await client.call("file-url", { params: { sha256 } })).url);
+    return unsavedLink(sha256, preview?.view, async () => ownFileLink(client, (await client.call("file-url", { params: { sha256 } })).url));
   }
   return (
     <Sheet

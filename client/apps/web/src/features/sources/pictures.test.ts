@@ -14,11 +14,12 @@ const OTHER = `cadenza_sources_${Number(location.port) + 1}`;
 const cookie = (name = NAME) => new RegExp(`(?:^|; )${name}=([^;]*)`).exec(document.cookie)?.[1];
 
 /** A registry with these servers, and the thumbnail each one's first row shows. */
-function registry(urls: string[], enabled = true, thumb?: string, homeMode = "local") {
+function registry(urls: string[], enabled = true, thumb?: string, homeMode = "local", links_at?: object) {
+  const client = { call: async () => ({ links_at }) };
   const items = [{}, { thumb_url: thumb }];
   return {
     getState: () => ({ enabled, homeMode, sources: urls.map((url) => ({ source: { id: url, url } })) }),
-    scope: () => ({ library: { getState: () => ({ items }) } }),
+    scope: () => ({ client, library: { getState: () => ({ items }) } }),
   } as unknown as Parameters<typeof followSources>[0];
 }
 
@@ -47,9 +48,18 @@ describe("pictures of added servers", () => {
     expect(cookie()).toBeFalsy();
   });
 
-  it("learns where files are from the library's thumbnails", () => {
+  it("learns where files are from the library's thumbnails", async () => {
     followSources(registry([A], true, `${FILES}/thumb?sig=1`));
-    expect(cookie()).toBe(`${A}+${FILES}`);
+    await vi.waitFor(() => expect(cookie()).toBe(`${A}+${FILES}`));
+  });
+
+  it("names no place that a server says it has no files at", async () => {
+    const says = (files: string[]) => registry([A], true, `${FILES}/thumb?sig=1`, "local", { files, pages: [] });
+    followSources(says(["https://other.example"]));
+    await new Promise((done) => setTimeout(done, 0));
+    expect(cookie()).toBe(A);
+    followSources(says([FILES]));
+    await vi.waitFor(() => expect(cookie()).toBe(`${A}+${FILES}`));
   });
 
   it("changes nothing while it is not known that this server allows other sources", () => {

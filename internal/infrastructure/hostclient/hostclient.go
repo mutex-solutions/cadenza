@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -122,6 +120,9 @@ func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharin
 	if len(out.Uploads) > len(refs) {
 		return false, kernel.Unavailable("the source asked for more files than were offered")
 	}
+	if err := c.checkUploads(ctx, conn.URL, out.Uploads); err != nil {
+		return false, err
+	}
 	for _, u := range out.Uploads {
 		from, ok := src[u.SHA256]
 		if !ok {
@@ -177,26 +178,11 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 	return nil
 }
 
-// pagePath is the path of a copy's page (sharing.copyPath).
-var pagePath = regexp.MustCompile(`^/[ps]/[A-Za-z0-9_-]+$`)
-
-// pageLink is link when it is the web address of a copy's page, else "". The
-// apps show a copy's link and agents are given it, so a host can't put
-// anything else there. Its host may differ from the one that was called:
-// a server's API can have an address of its own.
-func pageLink(link string) string {
-	u, err := url.Parse(link)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || !pagePath.MatchString(u.Path) {
-		return ""
-	}
-	return link
-}
-
 // Create publishes a copy on the host.
 func (c *Client) Create(ctx context.Context, conn sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies, in, &out)
-	out.Link = pageLink(out.Link)
+	out.Link = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 
@@ -204,7 +190,7 @@ func (c *Client) Create(ctx context.Context, conn sharing.Conn, in sharing.Incom
 func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id, in, &out)
-	out.Link = pageLink(out.Link)
+	out.Link = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 
@@ -223,7 +209,7 @@ func (c *Client) Can(ctx context.Context, conn sharing.Conn) (sharing.ShareHostC
 func (c *Client) SetPage(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id+"/set", in, &out)
-	out.Link = pageLink(out.Link)
+	out.Link = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 

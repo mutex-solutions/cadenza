@@ -1,10 +1,10 @@
 // Moving a canvas that was never published to another source while it is being written: the text and its files are
 // saved there first, and only then is the draft here dropped, so there is never a moment without a copy.
-import { uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
+import { fetchFile, uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { DRAFT_REQUEST_WAIT_MS, DraftHold } from "./drafts.ts";
 import type { DraftText } from "./draftTexts.ts";
-import { isLoopbackHost } from "../sources/hosts.ts";
+import { fileFrom } from "../sources/linkPlaces.ts";
 
 interface MoveDraft {
   /** The editor's hold on the draft here. */
@@ -109,15 +109,14 @@ async function carry(m: MoveDraft, f: FileRef): Promise<FileRef> {
 }
 
 /**
- * Whether a file of the source may be read at link: from the source itself or its file storage. A source reached over
- * https has its files on https too, and only one on this device has them here.
+ * Whether a file of the source may be read at link (fileFrom). A source reached over https has its files on https too,
+ * unless they are on its own host, as behind a proxy it doesn't know of, or it says that they are there.
  */
-function isFileLink(link: string, source: string): boolean {
-  if (!/^https?:\/\/[^/?#\\@]+([/?#]|$)/i.test(link)) return false;
-  if (!source) return true;
-  const [at, from] = [new URL(link), new URL(source)];
-  if (at.origin === from.origin) return true;
-  return (at.protocol === "https:" || from.protocol === "http:") && (!isLoopbackHost(at.hostname) || isLoopbackHost(from.hostname));
+async function isFileLink(client: Client, link: string): Promise<boolean> {
+  const how = await fileFrom(client, link);
+  if (how !== "likely") return !!how;
+  const [at, source] = [new URL(link), new URL(client.baseUrl)];
+  return at.protocol === "https:" || source.protocol === "http:" || at.hostname === source.hostname;
 }
 
 /** The file and its preview go as they are, checked: the text may name them by their hash. */
@@ -125,11 +124,9 @@ async function copy(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<File
   const doFetch: typeof fetch = (input, init) => (m.fetch ?? globalThis.fetch)(input, { ...init, signal });
   const read = async (sha256: string): Promise<Blob> => {
     const { url } = await m.from.call("file-url", { params: { sha256 }, signal });
-    const unread = new PlainError(`Couldn't read ${f.name}. Try again.`);
-    if (!isFileLink(url, m.from.baseUrl)) throw unread;
-    const res = await doFetch(url);
-    // The link may have been sent on to somewhere else.
-    if (!res.ok || (res.url && !isFileLink(res.url, m.from.baseUrl))) throw unread;
+    const res = await fetchFile(url, (at) => isFileLink(m.from, at), {}, doFetch).catch((cause: unknown) => {
+      throw new PlainError(`Couldn't read ${f.name}. Try again.`, { cause });
+    });
     return res.blob();
   };
   const data = await read(f.sha256);
