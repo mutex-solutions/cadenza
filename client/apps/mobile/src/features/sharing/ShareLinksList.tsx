@@ -8,7 +8,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
-import type { OriginalStep } from "./originalSteps";
+import type { OriginalStep } from "./originalTrail";
 import { StateWord } from "./StateWord";
 import { useAct } from "./useAct";
 import { useBeginCopy } from "./useCopyLink";

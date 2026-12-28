@@ -134,7 +134,7 @@ When you add a context, add it to the `agent-side` deny list and give it a `no-i
 | `internal/testkit`, `internal/e2e` | tests | Test wiring; the whole system in one process. |
 | `internal/bench` | tooling | Server benchmarks: data set, harness, statistics, budgets, PR comparison ([docs/maintainers/benchmarks.md](docs/maintainers/benchmarks.md)). |
 | `internal/updates` | program | The phone app's over-the-air update service and publisher (`cmd/cadenza-updates`, Expo Updates protocol 1, [docs/maintainers/ota-updates.md](docs/maintainers/ota-updates.md)); `updates/s3store` keeps its bucket. |
-| `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
+| `internal/devtools` | tooling | The checks behind `cmd/cadenza-check`: sizes, file names, baselines, licences, and CI's job selection, test shards, flaky-test quarantine and CI time (CONTRIBUTING.md "CI"). |
 
 `library` was called `review` in v0.1.
 
