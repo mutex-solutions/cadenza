@@ -233,7 +233,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           <SharedNoteHeading
             owner={owner}
             closed={!!state.closed}
-            title={state.text.title.trim() || S.library.untitledCanvas}
+            title={state.text.title.trim() || S.libraryLater.untitledCanvas}
             place={place}
             id={state.artifactId}
           />

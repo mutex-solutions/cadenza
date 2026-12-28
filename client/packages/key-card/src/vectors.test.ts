@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { Answer, Approve, KeyRequestRow } from "@cadenza/app-transport/keysApi";
-import type { KeyRequest } from "./index.ts";
+import type { KeyRequest } from "./types.ts";
 import vectors from "./testdata/vectors.json";
 
 // The Go side reads the same file (internal/pkg/keywire, internal/spec). Each value here is typed, so a field that is

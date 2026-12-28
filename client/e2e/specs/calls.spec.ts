@@ -44,7 +44,7 @@ function record(page: Page, app: App) {
   const check = async (...expected: string[]) => expect(await settle()).toEqual(expected.sort());
   return { idle, check, settle };
 }
-const list = "GET library?sessions=true&limit=50&originals=true";
+const list = "GET library?limit=50&originals=true";
 const result = "GET library?q=queue&limit=50&originals=true";
 const row = (app: App) => app.row(/Pick a job queue/).first();
 async function searched(app: App) {
@@ -87,7 +87,6 @@ test("calls: signed-in library, scroll and search", async ({ app, page }) => {
     "GET version",
     "GET me",
     "GET people",
-    "GET machines",
     "GET drafts",
     list,
     "GET trusted-devices/requests",

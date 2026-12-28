@@ -1,11 +1,12 @@
 // The library as one flat list of headings and rows: Starred, then a band per source when there are several,
-// and inside each source the Group by choice.
+// and inside each source the Group by choice. By date, what needs you on any source stands before all of it.
 import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
 import { groupKey } from "./boxKeys.ts";
 import { agentLabel, repoName } from "../format.ts";
 import { shortAgo, shortSession } from "./wording.ts";
 import type { Waits } from "./boxes.ts";
 import type { GroupBy } from "./filters.ts";
+import { dayTitle } from "./spots.ts";
 import { buildSections, starredInOrder, type Section, type SessionBlock } from "./sections.ts";
 import type { LibraryView } from "./view.ts";
 
@@ -38,6 +39,8 @@ export interface SourceLibrary {
 /** One line of the library list. */
 export type LibraryRow =
   | { kind: "starred"; key: string }
+  /** By date: "Needs you", "Today", "November 2026". */
+  | { kind: "day"; key: string; title: string; need: boolean }
   | { kind: "band"; key: string; sourceId: string; name: string; detail: string; signedOut: boolean }
   | {
       kind: "group";
@@ -70,7 +73,8 @@ export type LibraryRow =
     }
   | { kind: "older"; key: string; sourceId: string; box: string; count: string; waits: Waits; open: boolean }
   | { kind: "more"; key: string; sourceId: string; box: string; what: "rows" | "sessions"; more: number; fewer: boolean }
-  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean; done?: boolean };
+  /** `said`: what the headings above it say (rowFacts). */
+  | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean; done?: boolean; said?: string };
 
 export interface LibraryRowOptions {
   now: number;
@@ -214,7 +218,59 @@ function starredOf(lib: SourceLibrary): LibraryItem[] {
   return starredInOrder(lib.items, lib.starred, lib.view);
 }
 
+/** The library by date: needs you and Starred from every source, then the days of each. */
+function dateRows(all: readonly Ctx[]): void {
+  const lists = all.map((c) => {
+    const { view } = c.lib;
+    return c.lib.signedIn && view ? buildSections(c.lib.items, "date", { view, boxes: true, now: c.now, always: c.always }) : [];
+  });
+  const out = all[0]?.out;
+  const put = (c: Ctx, sec: Section, prefix = "") => {
+    for (const b of sec.blocks) {
+      for (const i of [...b.items, ...(b.pins ?? [])]) c.out.push(itemRow(c, i, prefix));
+      pushMore(c, c.lib.source.id, b.key, "rows", b);
+    }
+  };
+  for (const key of ["d:need", "starred"]) {
+    const parts = lists.map((l) => l.find((s) => s.key === key));
+    if (!parts.some(Boolean)) continue;
+    out?.push(key === "starred" ? { kind: "starred", key } : { kind: "day", key, title: dayTitle(key), need: true });
+    all.forEach((c, n) => parts[n] && put(c, parts[n], key === "starred" ? "star/" : "need/"));
+  }
+  all.forEach((c, n) => {
+    pushBand(c);
+    for (const sec of lists[n] ?? []) {
+      if (sec.key === "d:need" || sec.key === "starred") continue;
+      c.out.push({ kind: "day", key: `${c.lib.source.id}/${sec.key}`, title: sec.title, need: false });
+      put(c, sec);
+    }
+  });
+}
+
+function pushBand({ lib, many, out }: Ctx): void {
+  if (!many) return;
+  const { id, name } = lib.source;
+  out.push({ kind: "band", key: `band/${id}`, sourceId: id, name, detail: bandDetail(lib), signedOut: !lib.signedIn });
+}
+
+/** Gives each row what the headings above it say. */
+function withSaid(rows: LibraryRow[]): LibraryRow[] {
+  let group = "";
+  let said = "";
+  return rows.map((r) => {
+    if (r.kind === "item") return said ? { ...r, said } : r;
+    if (r.kind === "session") said = [group, r.repo].filter(Boolean).join("\n");
+    else if (r.kind !== "more")
+      said = group = r.kind === "group" ? r.title : r.kind === "starred" ? "Starred" : r.kind === "older" ? group : "";
+    return r;
+  });
+}
+
 export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions): LibraryRow[] {
+  return withSaid(rowsOf(libs, groupBy, opts));
+}
+
+function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions): LibraryRow[] {
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];
   const ctx = (lib: SourceLibrary): Ctx => ({ lib, now: opts.now, many, out, opts, always: alwaysOf(lib, opts) });
@@ -225,6 +281,11 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
       view: lib.view,
       boxes: opts.limited && !!lib.view,
     });
+  if (groupBy === "date" && opts.limited && libs.every((l) => l.view || !l.signedIn)) {
+    dateRows(libs.map(ctx));
+    return out;
+  }
+  const flat = groupBy === "none" || groupBy === "date";
   // Starred stands above every source, also in the one flat list.
   const stars = libs.map((lib) => (lib.signedIn ? starredOf(lib) : []));
   if (stars.some((rows) => rows.length)) {
@@ -233,18 +294,10 @@ export function libraryRows(libs: SourceLibrary[], groupBy: GroupBy, opts: Libra
   }
   for (const lib of libs) {
     const c = ctx(lib);
-    if (many)
-      out.push({
-        kind: "band",
-        key: `band/${lib.source.id}`,
-        sourceId: lib.source.id,
-        name: lib.source.name,
-        detail: bandDetail(lib),
-        signedOut: !lib.signedIn,
-      });
+    pushBand(c);
     if (!lib.signedIn) continue;
     const items = [...lib.items, ...c.always.filter((i) => !lib.items.includes(i))];
-    if (groupBy === "none") for (const i of items.filter((x) => !x.starred)) out.push(itemRow(c, i));
+    if (flat) for (const i of items.filter((x) => !x.starred)) out.push(itemRow(c, i));
     else
       for (const sec of sectionsOf(lib, items)) {
         if (sec.key === "starred") continue;

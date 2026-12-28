@@ -1,7 +1,7 @@
 /** SyncEngine over server-sent events. */
 import { describe, expect, it, vi } from "vitest";
 import type { EventList } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

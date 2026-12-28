@@ -81,7 +81,7 @@ type Option func(*options)
 type options struct {
 	exporter   sdk.SpanExporter
 	wrapDriver sqlstore.DriverWrapper
-	keys       keyParts
+	keys       *keyParts // a test's, in place of the real ones
 }
 
 // WithDriverWrapper wraps the database driver, so the benchmarks can count
@@ -114,7 +114,11 @@ func New(ctx context.Context, cfg Config, version string, log *slog.Logger, opts
 		return nil, errors.Join(err, stopTraces(ctx, provider))
 	}
 	s.requests.Work = monitor
-	s.connectKeys(o.keys)
+	keys := s.newKeyParts()
+	if o.keys != nil {
+		keys = *o.keys
+	}
+	s.connectKeys(keys)
 	s.closeTraces = func() error { return stopTraces(ctx, provider) }
 	if err := cfg.SaveListen(); err != nil {
 		s.Close()
@@ -312,8 +316,8 @@ func (s *Server) Run(ctx context.Context) error {
 	listening := make(chan struct{})
 	start(func(ctx context.Context) { s.checkForUpdates(ctx, listening) })
 	start(s.keepCanvases)
-	if s.purgesKeys() {
-		start(s.keys.Purge)
+	for _, loop := range s.keyLoops() {
+		start(loop)
 	}
 	if s.discovery != nil {
 		start(s.discovery.Run)

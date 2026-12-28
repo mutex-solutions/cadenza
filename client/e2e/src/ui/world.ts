@@ -15,7 +15,7 @@ export interface World {
   ids: Record<string, string>;
 }
 
-// Signs in as a browser does, so Settings → Clients lists it by name ("Chrome on macOS").
+// Signs in as a browser does, so Settings → Devices lists it by name ("Chrome on macOS").
 const asBrowser: typeof fetch = (input, init) => {
   const headers = new Headers(init?.headers);
   headers.set(

@@ -14,9 +14,12 @@ func TestFailedCertificateFileLeavesNoFolder(t *testing.T) {
 		t.Skip("root writes everywhere")
 	}
 	issuer := exampleIssuer(t)
-	left := certFolder(t)
+	left, a := certFolder(t), certApp(t)
+	if _, err := a.keyFolder(); err != nil {
+		t.Fatal(err)
+	}
 	old := syscall.Umask(0o200) // the new folder takes no file
-	file, remove, err := (&App{}).keyCertFile(issuer)
+	file, remove, err := a.keyCertFile(issuer)
 	syscall.Umask(old)
 	if !isUnavailable(err) || file != "" || remove != nil {
 		t.Errorf("%q, %v", file, err)

@@ -78,7 +78,7 @@ contexts at each width (1280 and 412 px), both at 4× CPU slowdown. This measure
 The browser clock starts at navigation for the first library row, the first keystroke for `header`
 (including the search debounce), or the click for the other actions. It stops one animation frame after
 the result appears: the filtered row, the artifact body, version 1's replies, the loaded Share destinations
-or the CLI list in Settings → Clients. The log shows nearest-rank p50, p95 and p99 in milliseconds.
+or the CLI list in Settings → Devices. The log shows nearest-rank p50, p95 and p99 in milliseconds.
 Either tail above its [budget](../../client/e2e/src/perf/interaction.spec.ts) fails the job.
 
 ### Android
@@ -161,7 +161,7 @@ their server ids.
 | Who can read (per artifact) | default | u4 owner only, u3 all agents, u2 macbook, u1 vm0, u6 hidden; grant on u3 to vm0 |
 | Settings → Machines and sessions | default, dense | vm0, macbook; dense has five machines, a revoked session (s10) |
 | Settings → Access level, requests, grants, mutes | default, dense | level 2; three requests (one allowed); dense level 1, seven requests, a grant, mutes on pi and s8 |
-| Settings → Notifications (kinds, private titles, quiet hours) | default | quiet hours 22:00–07:00 |
+| Settings → Notifications (kinds, what they show, quiet hours) | default | quiet hours 22:00–07:00 |
 | Settings → Notification log | default, dense | two devices (three in dense), test notifications, each tried and failed (the devices are fake) |
 | Settings → Devices / phones waiting to connect | dense | three device requests (Local mode) |
 | Settings → People (handle, who can send) | default | owner `@long`; Mai always accepted, Sam blocked |

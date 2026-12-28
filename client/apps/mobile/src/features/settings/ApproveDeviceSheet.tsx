@@ -7,7 +7,7 @@ import { errorText, useApp } from "../../context";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
-import { Sheet } from "../../ui/Sheet";
+import { SettingSheet } from "../../ui/SettingSheet";
 
 /** Approve a phone or browser into your own account: type the code it shows, check what the server saw ask, then approve or deny. */
 export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => void; onDone: (message: string) => void }) {
@@ -47,12 +47,30 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
     });
 
   return (
-    <Sheet
+    <SettingSheet
       visible={props.visible}
-      title={found ? "Approve this device?" : "Approve a phone or browser"}
+      title={found ? "Approve this device?" : "Approve device"}
+      close={S.phoneSettings.cancel}
       onClose={props.onClose}
       step={found?.id}
       testID="approve-device-sheet"
+      act={
+        found ? (
+          <View style={styles.row}>
+            <Button title="Deny" grow disabled={busy} onPress={() => void deny(found)} testID="approve-device-deny" />
+            <Button title="Approve" kind="primary" grow disabled={busy} onPress={() => void approve(found)} testID="approve-device-ok" />
+          </View>
+        ) : (
+          <Button
+            title="Continue"
+            kind="primary"
+            busy={busy}
+            disabled={!code.trim()}
+            onPress={() => void look()}
+            testID="approve-device-look"
+          />
+        )
+      }
     >
       {found ? (
         <>
@@ -62,17 +80,10 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
           </Note>
           <Note tone="strong">{S.settings.approveWarning}</Note>
           {error ? <Note tone="error">{error}</Note> : null}
-          <View style={styles.row}>
-            <Button title="Deny" grow disabled={busy} onPress={() => void deny(found)} testID="approve-device-deny" />
-            <Button title="Approve" kind="primary" grow disabled={busy} onPress={() => void approve(found)} testID="approve-device-ok" />
-          </View>
         </>
       ) : (
         <>
-          <Note>
-            On the new phone or browser, open Cadenza, choose this source and &quot;Use a code from a signed-in device&quot;. It shows a
-            code.
-          </Note>
+          <Note>{S.settings.approveHow}</Note>
           <Field
             label="Code on the new device"
             value={code}
@@ -83,17 +94,9 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
             testID="approve-device-code"
           />
           {error ? <Note tone="error">{error}</Note> : null}
-          <Button
-            title="Continue"
-            kind="primary"
-            busy={busy}
-            disabled={!code.trim()}
-            onPress={() => void look()}
-            testID="approve-device-look"
-          />
         </>
       )}
-    </Sheet>
+    </SettingSheet>
   );
 }
 

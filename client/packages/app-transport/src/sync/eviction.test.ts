@@ -1,6 +1,6 @@
 /** SyncEngine removes threads the server says are gone from its cache and saved copy. */
 import { describe, expect, it } from "vitest";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

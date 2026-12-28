@@ -4,7 +4,7 @@ import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transp
 import { askLibrary } from "./askLibrary.ts";
 import { boxKey, boxQuery } from "./boxKeys.ts";
 import type { GroupBy } from "./filters.ts";
-import { indexWords } from "./searchWords.ts";
+import { hasWords } from "./hasWords.ts";
 import { MAX_LIMIT, starredBeyond } from "./starred.ts";
 import { olderThan, withSessions, type Fresh, type LibraryView } from "./view.ts";
 
@@ -158,7 +158,7 @@ export async function fetchRow(client: Lists, id: string): Promise<LibraryItem |
   const { thread } = await client.call("thread-view", { params: { id }, query: { view: "summary" } });
   if (!thread.title) return undefined;
   // A search for signs only ("???") finds nothing: such a title is looked for in the whole library.
-  const q = indexWords(thread.title).length ? [...thread.title].slice(0, TITLE_MAX).join("") : undefined;
+  const q = hasWords(thread.title) ? [...thread.title].slice(0, TITLE_MAX).join("") : undefined;
   // Many can share a title: every page is looked through.
   for (let cursor: string | undefined, more = true; more;) {
     const page: LibraryPage = await askLibrary(client, { ...(q && { q }), limit: MAX_LIMIT, ...(cursor && { cursor }) });

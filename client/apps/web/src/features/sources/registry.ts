@@ -25,6 +25,8 @@ import { homeIds, readList } from "./sourceList.ts";
 import { dropPending, forgetKept, HOME_NAME_KEY, keep, LIST_KEY, PENDING_KEY, read, takeList } from "./sourcesKept.ts";
 import { CALLBACK_PATH, emptySources, homeNameOf, registryLoaded, type Known } from "./sourcesStart.ts";
 import { reachSource, type Reached } from "./reachSource.ts";
+import { notifyNeedsYou } from "./notifyNeedsYou.ts";
+import { followSources } from "./pictures.ts";
 import { refuseAddress } from "./refuseAddress.ts";
 import {
   isAway,
@@ -62,7 +64,7 @@ export class SourceRegistry {
   /** The signed-in home account (Me.owner_id), "" while unknown or signed out. */
   private account = "";
   private session = "";
-  private groupBy: GroupBy = "client";
+  private groupBy: GroupBy = "date";
   private adding = false;
   private addingUrl = "";
   private state: SourcesState;
@@ -88,6 +90,7 @@ export class SourceRegistry {
 
   /** Starts with what was said before this had loaded. What that ended is gone already (sourcesKept.ts). */
   begin({ enabled, homeMode, hostedOff, account }: Known): void {
+    this.subscribe(() => followSources(this));
     this.enabled = enabled;
     this.homeMode = homeMode;
     this.hostedOff = hostedOff;
@@ -216,7 +219,7 @@ export class SourceRegistry {
     }
   }
 
-  /** setAdding opens or closes Add a source, with its address filled in when one is given. */
+  /** setAdding opens or closes Add server, with its address filled in when one is given. */
   setAdding(on: boolean, url = ""): void {
     this.adding = on && this.enabled;
     this.addingUrl = url;
@@ -441,7 +444,7 @@ export class SourceRegistry {
     if (n !== undefined && !st.error) {
       const was = this.needs.get(id);
       this.needs.set(id, n);
-      if (was !== undefined && n > was) this.d.onNeedsYou?.(this.source(id)?.name ?? sc.source.name, n);
+      if (this.d.toaster && was !== undefined && n > was) notifyNeedsYou(this.d.toaster, this.source(id)?.name ?? sc.source.name, n);
     }
     this.publish();
   }

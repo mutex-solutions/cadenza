@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTrouble, keepPage } from "../../app/staleChunks.ts";
-import { followSources, sawFile, watchBlockedPictures } from "./pictures.ts";
+import { followSources, sawFile } from "./pictures.ts";
+import { watchBlockedPictures } from "./blockedPictures.ts";
 
 const A = "https://a.example";
 const B = "https://b.example";

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,7 +37,7 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 		"thread_id?: string;",
 		"data?: unknown;",
 		"headers: Record<string, string>;",
-		`"post": { method: "POST", path: "/api/v1/posts", auth: "session"`,
+		`"library": { method: "GET", path: "/api/v1/library", auth: "owner"`,
 		`"post": { input: ShowInput; output: ShowOutput };`,
 		`"logout": { input: void; output: void };`,
 		`"library": LibraryQuery;`,
@@ -50,8 +52,24 @@ func TestTypeScriptCoversTheSpec(t *testing.T) {
 	// The web app loads the endpoint table before its first screen: descriptions stay in comments.
 	_, table, _ := strings.Cut(ts, "export const endpoints = {")
 	table, _, _ = strings.Cut(table, "} as const")
-	if !strings.Contains(table, "/** "+spec.Endpoints[0].Summary+" */") || strings.Contains(table, "summary:") {
+	if !strings.Contains(table, "/** Log out. */") || strings.Contains(table, "summary:") {
 		t.Error("the endpoint table should carry each summary as a comment, not as data")
+	}
+}
+
+// Every call is in one of the two tables, and in one only.
+func TestTypeScriptTablesHoldEveryCallOnce(t *testing.T) {
+	first, later := TypeScript(), LaterTypeScript()
+	for _, name := range startCalls {
+		if !slices.ContainsFunc(spec.Endpoints, func(e spec.Endpoint) bool { return e.Name == name }) {
+			t.Errorf("startCalls names %q, which the spec does not define", name)
+		}
+	}
+	for _, e := range spec.Endpoints {
+		row := fmt.Sprintf("  %q: { method: %q, path: %q, auth: %q },\n", e.Name, e.Method, e.Path, e.Auth)
+		if n := strings.Count(first, row) + strings.Count(later, row); n != 1 {
+			t.Errorf("%s is in the tables %d times", e.Name, n)
+		}
 	}
 }
 

@@ -2045,7 +2045,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Which kinds notify, private titles and quiet hours.",
+      "summary": "Which kinds notify, what a notification shows and quiet hours.",
       "output": "NotificationSettings"
     },
     {
@@ -2055,7 +2055,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Change which kinds notify, private titles and quiet hours.",
+      "summary": "Change which kinds notify, what a notification shows and quiet hours.",
       "input": "NotificationSettings",
       "output": "NotificationSettings"
     },
@@ -4223,7 +4223,7 @@
         "default": "https://push.mutex.solutions",
         "mode": "Both",
         "group": "Notifications",
-        "description": "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, and a title only when the owner turns private titles off; never the work. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it."
+        "description": "The push relay for the official iOS and Android apps. It carries a kind, an id and a count, and a title and body unless the owner chose \"No names\"; never the work. `off` turns it off. The official apps use only the default relay and ignore any other address; another relay works only with an app build made for it."
       },
       {
         "name": "CADENZA_EXPO",

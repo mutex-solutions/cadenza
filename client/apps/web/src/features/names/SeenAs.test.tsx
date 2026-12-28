@@ -292,3 +292,18 @@ it("asks for a name when the one kept was made up, and sends nothing until there
   await waitFor(() => expect(done).toHaveBeenCalled());
   expect(bodies()).toEqual([{ to: "@thu.le", as: "mai" }]);
 });
+
+it("says which server the name is for when it goes through another one, also while you type it", async () => {
+  send(
+    {
+      "GET /api/v1/people": () => ({ body: oldOwn() }),
+      "GET /api/v1/share-hosts/h1/handle": () => ({ body: { suggested: "reader.8339", suggested_from: "nothing", server: "mutex.test" } }),
+    },
+    [host()],
+    "local",
+  );
+  const field = await screen.findByLabelText("They will see you as");
+  expect(screen.getByText(/^Choose the @name people on mutex\.test see/)).toBeTruthy();
+  fireEvent.change(field, { target: { value: "mai" } });
+  expect(screen.getByText("@mai on mutex.test")).toBeTruthy();
+});

@@ -49,7 +49,7 @@ func testAgentsEdit(t *testing.T, s Store) {
 	}
 	inPolicy := func(v permissiondomain.Viewer) permissiondomain.PolicyData {
 		t.Helper()
-		d, err := r.PolicyFor(ctx, v, "")
+		d, err := r.PolicyFor(ctx, v)
 		must(t, err)
 		return d
 	}
@@ -99,9 +99,9 @@ func testEditRefusals(t *testing.T, s Store) {
 	waiting, err := permission.NewRequest(pv2, "t_1", "", true, t0)
 	must(t, err)
 	must(t, r.CreateRequest(ctx, waiting))
-	refused := func(what string, v permissiondomain.Viewer, artifact string, want ...permissiondomain.Refusal) {
+	refused := func(what string, v permissiondomain.Viewer, artifacts []string, want ...permissiondomain.Refusal) {
 		t.Helper()
-		d, err := r.PolicyFor(ctx, v, artifact)
+		d, err := r.PolicyFor(ctx, v, artifacts...)
 		must(t, err)
 		if !slices.Equal(d.Refused, want) {
 			t.Fatalf("%s: the policy has the refusals %+v, want %+v", what, d.Refused, want)
@@ -117,11 +117,11 @@ func testEditRefusals(t *testing.T, s Store) {
 	}
 	no1 := permissiondomain.Refusal{ArtifactID: "t_1", SessionID: pv1.SessionID}
 	no2 := permissiondomain.Refusal{ArtifactID: "t_2", SessionID: pv2.SessionID}
-	refused("every artifact", pv1, "", no1)
-	refused("the artifact", pv1, "t_1", no1)
-	refused("a no to reading is none to editing", pv1, "t_2")
-	refused("a waiting request, or another session's no", pv2, "t_1")
-	refused("another account", permissiondomain.Viewer{Owner: "o_2", MachineID: pv1.MachineID, SessionID: pv1.SessionID}, "")
+	refused("every artifact", pv1, []string{"t_1", "t_2"}, no1)
+	refused("the artifact", pv1, []string{"t_1"}, no1)
+	refused("a no to reading is none to editing", pv1, []string{"t_2"})
+	refused("a waiting request, or another session's no", pv2, []string{"t_1"})
+	refused("another account", permissiondomain.Viewer{Owner: "o_2", MachineID: pv1.MachineID, SessionID: pv1.SessionID}, []string{"t_1", "t_2"})
 	listed("the artifact", owner, "t_1", no1)
 	listed("the other artifact", owner, "t_2", no2)
 	listed("another account", "o_2", "t_1")
@@ -131,7 +131,7 @@ func testEditRefusals(t *testing.T, s Store) {
 	if _, err := r.DeniedRequest(ctx, owner, pv1.SessionID, "t_2", false); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("the no to reading after a change of the level: %v", err)
 	}
-	refused("after a change of the level", pv1, "t_1", no1)
+	refused("after a change of the level", pv1, []string{"t_1"}, no1)
 	listed("after a change of the level", owner, "t_2", no2)
 	// Nor does a change of the artifact's access end it, but the session may
 	// ask to read again.
@@ -143,7 +143,7 @@ func testEditRefusals(t *testing.T, s Store) {
 	}
 	deny(pv2, "t_3", true)
 	must(t, r.ForgetDenials(ctx, owner, "t_2"))
-	refused("after a change of the artifact's access", pv2, "t_2", no2)
+	refused("after a change of the artifact's access", pv2, []string{"t_2"}, no2)
 	listed("after a change of the artifact's access", owner, "t_2", no2)
 	answers("asking to edit again", true, true)
 	answers("asking to read again", false, false)

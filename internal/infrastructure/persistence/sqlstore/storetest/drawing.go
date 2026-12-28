@@ -25,7 +25,7 @@ func testDrawingPictures(t *testing.T, s Store) {
 	if len(posts) != 1 || len(posts[0].Attachments) != 2 || posts[0].Attachments[1].File.Drawing.SVG != sha('b') {
 		t.Fatal("pictures did not join the same version")
 	}
-	ts, err := r.FileThreads(ctx, owner, sha('b'), "", 100)
+	ts, err := r.FileThreads(ctx, pv1, sha('b'), "", 100)
 	must(t, err)
 	if len(ts) != 1 {
 		t.Fatal("missing SVG index")

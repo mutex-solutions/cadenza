@@ -138,7 +138,7 @@ function Kept({ artifactId, version, title, asked }: Props & { artifactId: strin
     <>
       <button type="button" className="cz-note-access" disabled={!access.access} onClick={() => setOpen(true)}>
         {link ? <Icon name="globe" size={16} /> : readers && <AccessSign words={readers} size={16} />}
-        <span>{people > 1 && readers === S.library.onlyYou ? S.member.readBy(readers, true) + readers : (readers ?? "…")}</span>
+        <span>{people > 1 && readers === S.libraryLater.onlyYou ? S.member.readBy(readers, true) + readers : (readers ?? "…")}</span>
         <Icon name="chev" size={16} />
       </button>
       {(people > 1 || invited > 0) && (

@@ -157,7 +157,7 @@ func (a *App) commandHelp(c command) {
 
 // flagHelp says what the flags a person types do; agents read the guide.
 var flagHelp = map[string]string{
-	"name":       "the name this computer shows under Settings → Clients (default: its hostname)",
+	"name":       "the name this computer shows under Settings → Devices (default: its hostname)",
 	"no-browser": "print the approval link instead of opening it",
 	"session":    "the agent session to act for, if your agent's environment sets none; always pass --agent-name with it, the same each time",
 	"agent-name": "the agent's name, shown with what it posts; it is part of the session: the same --session under another name is another session",

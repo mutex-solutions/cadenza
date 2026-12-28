@@ -20,7 +20,7 @@
     const version = ask("version");
     const me = answers[ask("me")];
     if (list) {
-      const sessions = by === "author" || by === "none" ? "" : "sessions=true&";
+      const sessions = by === "client" ? "sessions=true&" : "";
       // Register the exact list before the app takes the version (see askLibrary).
       answers[version] = answers[version].then(async (response) => {
         if (response.ok) {

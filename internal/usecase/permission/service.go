@@ -36,16 +36,16 @@ func NewService(d Deps) *Service {
 	return &Service{store: d.Store, artifacts: d.Artifacts, sessions: d.Sessions, clock: d.Clock, pub: d.Publisher}
 }
 
-// Policy loads what decides v's reads, in one query: for one artifact, or
-// for every artifact when artifactID is "".
-func (s *Service) Policy(ctx context.Context, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error) {
-	return policyFrom(ctx, s.store, v, artifactID)
+// Policy loads what decides v's reads of the artifacts, in one query. It
+// knows nothing of others and calls them unseen.
+func (s *Service) Policy(ctx context.Context, v permissiondomain.Viewer, artifactIDs ...string) (*permissiondomain.Policy, error) {
+	return policyFrom(ctx, s.store, v, artifactIDs...)
 }
 
-func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error) {
+func policyFrom(ctx context.Context, r Repo, v permissiondomain.Viewer, artifactIDs ...string) (*permissiondomain.Policy, error) {
 	ctx, endSpan := tracework.Start(ctx, "permission.policy")
 	defer endSpan()
-	d, err := r.PolicyFor(ctx, v, artifactID)
+	d, err := r.PolicyFor(ctx, v, artifactIDs...)
 	if err != nil {
 		return nil, err
 	}

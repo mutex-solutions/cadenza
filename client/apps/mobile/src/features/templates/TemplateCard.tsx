@@ -9,11 +9,18 @@ import { Sketch } from "./Sketch";
 import { useTurn } from "./useTurn";
 
 /** A template or block to start from: a small picture of it filled, its name and what it is for. */
-export const TemplateCard = memo(function TemplateCard(props: { entry: CatalogEntry; wide: boolean; onPick: (e: CatalogEntry) => void }) {
+export const TemplateCard = memo(function TemplateCard(props: {
+  entry: CatalogEntry;
+  wide: boolean;
+  /** Another one is called the same. */ alike?: boolean;
+  onPick: (e: CatalogEntry) => void;
+}) {
   const { entry, wide } = props;
   const { colors } = useTheme();
   const title = entryName(entry);
-  const kind = entry.kind === "block" ? "Block" : "Template";
+  const kind = [entry.kind === "block" ? "Block" : "Template", props.alike && entry.source !== "builtin" && entry.name]
+    .filter(Boolean)
+    .join(" · ");
   const gone = entry.missing === entry.name ? S.templates.addedAgain : `${plainName(entry.missing ?? "")} is missing`;
   const hint = entry.missing ? gone : entry.use_for;
   return (

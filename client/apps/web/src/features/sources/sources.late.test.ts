@@ -64,6 +64,20 @@ describe("before what talks to other servers has loaded", () => {
     expect(s.getState().sources.map((v) => v.source.name)).toEqual(["Work"]);
   });
 
+  it("names the servers in the list for the page's policy, so that their pictures load, and forgets them with it", async () => {
+    const named = () => decodeURIComponent(document.cookie).includes(WORK.url);
+    localStorage.setItem("cadenza.sources", JSON.stringify([WORK]));
+    const { Sources } = await newPage();
+    const s = new Sources(deps());
+    arrive();
+    await s.ready();
+    s.setAccount("mine");
+    s.setEnabled(true, "public");
+    expect(named()).toBe(true);
+    s.setAccount("theirs");
+    expect(named()).toBe(false);
+  });
+
   it("loads it for a sign-out another server has not heard of", async () => {
     localStorage.setItem("cadenza.source-signouts", JSON.stringify([{ url: WORK.url, refresh: "r", since: 1 }]));
     const { Sources } = await newPage();

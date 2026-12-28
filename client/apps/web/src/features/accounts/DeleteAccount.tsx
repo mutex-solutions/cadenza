@@ -63,7 +63,7 @@ export function DeleteAccount({
         </span>
       </button>
       {open && (
-        <Dialog title="Delete your account?" onClose={close}>
+        <Dialog title="Delete account?" onClose={close}>
           <p className="dlg-hint">
             This deletes everything in your account: artifacts, files, devices, access you gave and contacts. Agents lose access right away.
           </p>

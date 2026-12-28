@@ -16,6 +16,13 @@ it("keeps tokens and what a person wrote out of backups that another phone can r
   expect(native.setItemAsync).toHaveBeenLastCalledWith(STORE_KEYS.look, "light", {});
 });
 
+it("keeps what it remembers of computers out of those backups too", async () => {
+  for (const key of [STORE_KEYS.keyPins, `${"cadenza.key-pin."}o_1.m_1`]) {
+    await secureStore.setItemAsync(key, "x");
+    expect(native.setItemAsync).toHaveBeenLastCalledWith(key, "x", { keychainAccessible: 1 });
+  }
+});
+
 it("says that the phone's secure storage failed, not how the system puts it", async () => {
   const raw = new Error("Calling the 'getValueWithKeyAsync' function has failed\n→ Caused by: A required entitlement is not present.");
   native.getItemAsync.mockRejectedValue(raw);

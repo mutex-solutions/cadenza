@@ -7,8 +7,8 @@ guideCase("lib-land", "Landing on the web", ["library"], async ({ app }) => {
   await expect(app.heading(/^Library/)).toBeVisible();
   await expect(app.search).toBeVisible();
   await expect(app.filter).toBeVisible();
-  await expect(app.heading("vm0")).toBeVisible();
-  await expect(app.heading("macbook")).toBeVisible();
+  await expect(app.heading("Needs you")).toBeVisible();
+  await expect(app.heading("Today")).toBeVisible();
   await expect(app.row(/Checkout redesign/)).toBeVisible();
 });
 
@@ -53,13 +53,13 @@ guideCase("lib-groupby", "Group by and From agents", ["library"], async ({ app, 
   await app.menu.getByRole("menuitemradio", { name: "Author" }).click();
   await expect(app.heading("From agents")).toBeVisible();
   await app.groupBy.click();
-  await app.menu.getByRole("menuitemradio", { name: "None" }).click();
+  await app.menu.getByRole("menuitemradio", { name: "Date" }).click();
   await expect(app.heading("vm0")).toBeHidden();
   await app.pickFilter("From agents");
   await page.keyboard.press("Escape");
   await expect(app.resultLine).toContainText("From agents");
   await page.reload();
-  await expect(app.groupBy).toHaveAccessibleName(/None/);
+  await expect(app.groupBy).toHaveAccessibleName(/Date/);
   await app.groupBy.click();
   await app.menu.getByRole("menuitemradio", { name: "Client" }).click();
   // Your uploads sit under the browser they came from, agents' work under their CLI.
@@ -68,6 +68,7 @@ guideCase("lib-groupby", "Group by and From agents", ["library"], async ({ app, 
 });
 
 guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }) => {
+  await app.groupedBy("client");
   await app.gotoLibrary();
   // What arrives before the library is there shows at once, with no button.
   await expect(app.row(/Checkout tests/).first()).toBeVisible();
@@ -82,6 +83,7 @@ guideCase("lib-order", "Groups stay in place", ["library"], async ({ app, page }
 });
 
 guideCase("lib-star", "Star and fold", ["library", "artifact"], async ({ app, page }) => {
+  await app.groupedBy("client");
   await app.open("a1");
   await app.moreMenu("Star");
   await expect(app.sidebar.getByRole("heading", { name: /Starred/ })).toBeVisible();
@@ -117,7 +119,7 @@ guideCase("lib-arrive", "A new artifact arrives", ["library"], async ({ app, pag
   const before = await shown();
   await page.mouse.wheel(0, 2000);
   await app.arrive("lib-arrive", { session: "extra", title: "Promo field A/B test", template: "experiment" });
-  await expect(app.newArtifacts).toContainText(/^\d+ new · Show$/, { timeout: 15_000 });
+  await expect(app.newArtifacts).toContainText(/^\d+ new.* · Show$/, { timeout: 15_000 });
   // Nothing moves until you ask.
   expect(await shown()).toEqual(before);
   await app.newArtifacts.click();

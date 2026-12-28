@@ -106,7 +106,7 @@ func testPolicyFor(t *testing.T, s Store) {
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_1", permissiondomain.ScopeSession, pv1.SessionID)))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, pv1.MachineID)))
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_3", permissiondomain.ScopeSession, "s_other")))
-	d, err := r.PolicyFor(ctx, pv1, "")
+	d, err := r.PolicyFor(ctx, pv1, "t_1", "t_2", "t_3")
 	must(t, err)
 	if d.Level != permissiondomain.LevelOwnWork || len(d.Settings) != 2 || len(d.Grants) != 2 {
 		t.Fatalf("all: level %d, %d settings, %d grants", d.Level, len(d.Settings), len(d.Grants))
@@ -120,7 +120,7 @@ func testPolicyFor(t *testing.T, s Store) {
 	if len(d.Grants) != 1 || d.Grants[0].Scope != permissiondomain.ScopeMachine || d.Grants[0].Owner != owner {
 		t.Fatalf("s_2 shares vm0's machine grant on t_2: %+v", d.Grants)
 	}
-	d, _ = r.PolicyFor(ctx, permissiondomain.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "")
+	d, _ = r.PolicyFor(ctx, permissiondomain.Viewer{Owner: "o_2", MachineID: "m_vm0", SessionID: "s_1"}, "t_1", "t_2")
 	if d.Level != permissiondomain.DefaultLevel || len(d.Settings) != 0 || len(d.Grants) != 0 {
 		t.Fatal("another owner sees nothing of these")
 	}
@@ -128,8 +128,12 @@ func testPolicyFor(t *testing.T, s Store) {
 
 func checkSinglePolicies(t *testing.T, r permission.Repo, d permissiondomain.PolicyData) {
 	t.Helper()
+	two, err := r.PolicyFor(ctx, pv1, "t_2", "t_3")
+	if err != nil || len(two.Settings) != 1 || two.Settings[0].ArtifactID != "t_2" || len(two.Grants) != 1 {
+		t.Fatalf("only what was asked for: %+v %v", two, err)
+	}
 	for _, id := range []string{"t_1", "t_2", "t_3"} {
-		want := permissiondomain.PolicyData{Level: d.Level, AgentsEdit: d.AgentsEdit}
+		want := permissiondomain.PolicyData{For: []string{id}, Level: d.Level, AgentsEdit: d.AgentsEdit}
 		for _, setting := range d.Settings {
 			if setting.ArtifactID == id {
 				want.Settings = append(want.Settings, setting)
@@ -298,7 +302,7 @@ func testArtifactFiles(t *testing.T, s Store) {
 	must(t, r.CreateReply(ctx, &library.Reply{ID: "r_1", Owner: owner, ThreadID: th.ID, SessionID: sID, Kind: librarydomain.ReplyNote,
 		Files: []media.FileRef{{SHA256: shaC, PreviewSHA256: shaA, Size: 1, Type: media.TypeWebP, Name: "c.webp"}}, CreatedAt: t0}))
 	for _, h := range []string{shaA, shaB, shaC} {
-		ts, err := r.FileThreads(ctx, owner, h, "", 100)
+		ts, err := r.FileThreads(ctx, pv1, h, "", 100)
 		must(t, err)
 		if len(ts) != 1 || ts[0].ID != th.ID || ts[0].MachineID != mID || ts[0].SessionID != sID || ts[0].Author != permissiondomain.AuthorAgent {
 			t.Fatalf("%s: %+v", h[:4], ts)
@@ -308,16 +312,16 @@ func testArtifactFiles(t *testing.T, s Store) {
 	must(t, r.CreateThread(ctx, th2))
 	must(t, r.CreatePost(ctx, &library.Post{ID: "p_2", Owner: owner, ThreadID: th2.ID, Seq: 1, Title: "t", SessionID: sID,
 		RetryID: "r2", CreatedAt: t0, Files: []string{shaA}}))
-	ts, err := r.FileThreads(ctx, owner, shaA, "", 100)
+	ts, err := r.FileThreads(ctx, pv1, shaA, "", 100)
 	must(t, err)
 	if len(ts) != 2 || ts[0].ID > ts[1].ID {
 		t.Fatalf("a file's threads come in a fixed order (by id): %+v", ts)
 	}
 	fileThreadPages(t, r, shaA, ts)
-	if ts, _ := r.FileThreads(ctx, "o_2", shaA, "", 100); len(ts) != 0 {
+	if ts, _ := r.FileThreads(ctx, permissiondomain.Viewer{Owner: "o_2", MachineID: pv1.MachineID, SessionID: pv1.SessionID}, shaA, "", 100); len(ts) != 0 {
 		t.Fatal("files are per owner")
 	}
-	if ts, _ := r.FileThreads(ctx, owner, sha('d'), "", 100); len(ts) != 0 {
+	if ts, _ := r.FileThreads(ctx, pv1, sha('d'), "", 100); len(ts) != 0 {
 		t.Fatal("an unknown file belongs to no thread")
 	}
 }
@@ -328,14 +332,14 @@ func fileThreadPages(t *testing.T, r library.Store, sha string, want []library.T
 	t.Helper()
 	after := ""
 	for _, w := range want {
-		page, err := r.FileThreads(ctx, owner, sha, after, 1)
+		page, err := r.FileThreads(ctx, pv1, sha, after, 1)
 		must(t, err)
 		if len(page) != 1 || page[0].ID != w.ID {
 			t.Fatalf("page after %q: %+v, want %s", after, page, w.ID)
 		}
 		after = page[0].ID
 	}
-	if last, _ := r.FileThreads(ctx, owner, sha, after, 1); len(last) != 0 {
+	if last, _ := r.FileThreads(ctx, pv1, sha, after, 1); len(last) != 0 {
 		t.Fatalf("nothing after the last thread: %+v", last)
 	}
 }
@@ -410,38 +414,6 @@ func testSessionAfterRevoke(t *testing.T, s Store, mID string, old *accessdomain
 	}
 	if rows, _ := r.ListOpenRequests(ctx, owner, t0); len(rows) != 0 {
 		t.Fatalf("its open requests close: %+v", rows)
-	}
-}
-
-// ListThreadsPage pages through every thread, archived too, newest first.
-func testThreadPages(t *testing.T, s Store) {
-	r := s.Library()
-	mID, sID := seed(t, s)
-	a := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
-	var ids []string
-	for i := range 3 {
-		th := library.NewThread(a, "x", t0.Add(time.Duration(i)*time.Minute))
-		if i == 0 {
-			must(t, th.SetStatus(librarydomain.ThreadArchived, th.UpdatedAt))
-		}
-		must(t, r.CreateThread(ctx, th))
-		ids = append([]string{th.ID}, ids...)
-	}
-	for offset, want := range ids {
-		page, err := r.ListThreadsPage(ctx, owner, offset, 1)
-		must(t, err)
-		if len(page) != 1 || page[0].ID != want {
-			t.Fatalf("page at %d: %+v, want %s", offset, page, want)
-		}
-	}
-	if page, _ := r.ListThreadsPage(ctx, owner, 3, 1); len(page) != 0 {
-		t.Fatal("past the end is empty")
-	}
-	// A machine's list names each thread's agent.
-	onMachine, err := r.ListThreads(ctx, owner, mID, false, 10)
-	must(t, err)
-	if len(onMachine) != 2 || onMachine[0].Agent != "claude-code" {
-		t.Fatalf("the machine's list %+v", onMachine)
 	}
 }
 

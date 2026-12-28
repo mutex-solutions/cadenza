@@ -1,7 +1,8 @@
-import { agentInitials, agentLabel, repoName, shortAgo, shortSession, type SessionBlock } from "@cadenza/app-state";
+import { agentLabel, agentMark, repoName, shortAgo, shortSession, type SessionBlock } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { Icon } from "@cadenza/ui-web";
+import { StartIcon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { Mark } from "./RowText.tsx";
 import { WaitLine } from "./WaitLine.tsx";
 
 export interface SessionHeadProps {
@@ -11,7 +12,7 @@ export interface SessionHeadProps {
 }
 
 /**
- * An agent session's heading: badge, agent, repo, short id and when, then what waits inside. The repo shows only that
+ * An agent session's heading: its mark, agent, repo, short id and when, then what waits inside. The repo shows only that
  * session; an old session's heading opens and folds its rows instead.
  */
 export function SessionHead({ block, head, now }: SessionHeadProps) {
@@ -19,9 +20,7 @@ export function SessionHead({ block, head, now }: SessionHeadProps) {
   const repo = head.repo && repoName(head.repo);
   const line = (
     <>
-      <span className="agent" data-agent={head.agent} aria-hidden="true">
-        {agentInitials(head.agent)}
-      </span>
+      <Mark of={agentMark(head.agent)} />
       <b>{agentLabel(head.agent)}</b>
       {repo &&
         (block.old ? (
@@ -37,7 +36,8 @@ export function SessionHead({ block, head, now }: SessionHeadProps) {
           </button>
         ))}
       <span className="when">
-        {shortSession(head.sessionId)} · {shortAgo(head.at, now)}
+        <span aria-hidden="true">{shortSession(head.sessionId)} · </span>
+        {shortAgo(head.at, now)}
       </span>
     </>
   );
@@ -52,7 +52,7 @@ export function SessionHead({ block, head, now }: SessionHeadProps) {
   return (
     <button type="button" className="sess-fold" aria-expanded={!!block.open} onClick={() => library.toggleBox(block.key)}>
       <span className="sess-h">
-        <Icon name="chev" size={14} />
+        <StartIcon name="chev" size={14} />
         {line}
       </span>
       {waits}

@@ -21,3 +21,13 @@ it("no screen may import the phone that always unlocks; a test may", () => {
   expect(refusing("apps/mobile/src/features/keys/phone.test.tsx", "apps/mobile/src/test/keyPhone.ts")).toEqual([]);
   expect(refusing(screen, "apps/mobile/src/test/keyPhone.ts")).not.toEqual([]);
 });
+
+it("no screen may import what seals a key, and the rule says why; a test may", () => {
+  const seal = "packages/key-card/src/seal.ts";
+  expect(refusing(screen, seal)).toEqual(["phone-imports-sealing"]);
+  expect(refusing("apps/web/src/features/keys/KeySettings.tsx", seal)).toEqual([]);
+  expect(refusing("apps/mobile/src/features/keys/realParts.test.tsx", seal)).toEqual([]);
+  const rule = forbidden.find((r) => r.name === "phone-imports-sealing");
+  // Through another file too, as when the package's index names it.
+  expect([rule.severity, rule.to.reachable, rule.comment]).toEqual(["error", true, expect.stringContaining("only make its code larger")]);
+});

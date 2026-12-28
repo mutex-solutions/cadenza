@@ -54,7 +54,7 @@ pnpm format <files>   # Prettier --write
 
 ## Traps
 
-- Generated, never edit: `packages/app-transport/src/api.gen.ts` (`make gen`
+- Generated, never edit: `packages/app-transport/src/api.gen.ts` and `api.later.gen.ts` (`make gen`
   from the repo root) and `apps/web/src/theme/tokens.gen.css`
   (`pnpm --filter @cadenza/web gen:tokens`).
 - `pnpm-workspace.yaml` refuses packages younger than 14 days; pin exact versions.

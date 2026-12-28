@@ -33,14 +33,14 @@ func (a *API) catalogRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return ok(w, specmap.CatalogCheckToSpec(a.d.Catalog.CheckPaste(r.Context(), p.Owner, in.Text, in.Name)))
+			return ok(w, specmap.CatalogCheckToSpec(a.d.Catalog.CheckPaste(r.Context(), p.Owner, in.Text, in.Name, in.Title)))
 		},
 		"catalog-save": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.CatalogPasteInput
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return created(w)(specmap.Result(specmap.MakeTemplateOutputToSpec)(a.d.Catalog.Save(r.Context(), p.Owner, "pasted", []byte(in.Text), in.Name)))
+			return created(w)(specmap.Result(specmap.MakeTemplateOutputToSpec)(a.d.Catalog.Save(r.Context(), p.Owner, "pasted", []byte(in.Text), in.Name, in.Title)))
 		},
 		"page-preview": a.previewPage,
 

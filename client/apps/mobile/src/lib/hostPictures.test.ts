@@ -35,8 +35,8 @@ let openFiles: ReturnType<typeof vi.fn>;
 
 /** Runs the host page's bridge in this DOM with a viewer that remembers what it is given. */
 function boot(viewer: object = {}): Bridge {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" });
+  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = '<div id="posts"></div>';
   const w = window as unknown as Record<string, unknown>;
   w.ReactNativeWebView = { postMessage: (m: string) => sent.push(JSON.parse(m) as Sent) };

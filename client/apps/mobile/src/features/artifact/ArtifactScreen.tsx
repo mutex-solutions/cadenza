@@ -79,7 +79,7 @@ function useArtifactPeople(id: string, view: ThreadView | undefined) {
   // Its agents are its owner's: who can edit is not yours to ask.
   const editors = useEditors(received ? undefined : view, !!member);
   const bar = {
-    agentAccess: row ? accessLabel(row, "agents") || undefined : undefined,
+    agentAccess: row ? accessLabel(row) || undefined : undefined,
     closePeople: !received && dialog === "people" ? () => setDialog(null) : undefined,
     received: member
       ? { edits: !viewsOnly, onPeople: openPeople, onLeave: () => setDialog("leave") }

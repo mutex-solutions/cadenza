@@ -6,7 +6,7 @@
  */
 import type { FontPairId, StyleId } from "@cadenza/tokens";
 
-/** Each pair's family names, as the bundled files name themselves. */
+/** Each pair's family names, as the bundled files name themselves. @internal Exported for its tests. */
 export const FONT_FAMILIES: Record<FontPairId, { mono: string; sans: string }> = {
   geist: { mono: "Geist Mono", sans: "Geist" },
   plex: { mono: "IBM Plex Mono", sans: "IBM Plex Sans" },

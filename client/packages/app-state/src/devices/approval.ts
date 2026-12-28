@@ -1,5 +1,5 @@
 // Connecting a phone or browser with a code: the new device shows a code and waits until a signed-in one approves or denies it.
-import type { DeviceRequestOutput, PendingDevice, TrustedDevice } from "@cadenza/app-transport/api";
+import type { DeviceRequestOutput, PendingDevice } from "@cadenza/app-transport/api";
 import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import { timeAgo } from "../format.ts";
 
@@ -83,7 +83,7 @@ export async function cancelApproval(client: Client, req: Pick<DeviceRequestOutp
   }
 }
 
-/** The groups a source's phones and browsers are listed in, under Clients. */
+/** The groups a source's phones and browsers are listed in, under Devices. */
 export type ClientKind = "phone" | "browser";
 
 /**
@@ -163,10 +163,4 @@ function ago(ms: number, now: number): string {
   const t = timeAgo(ms, now);
   if (t === "now") return "just now";
   return /^\d{4}-/.test(t) ? `on ${t}` : `${t} ago`;
-}
-
-/** The detail under an approved device's name. */
-export function trustedLine(d: Pick<TrustedDevice, "created_at" | "last_seen_at">, now: number = Date.now()): string {
-  const added = `approved ${ago(d.created_at, now)}`;
-  return d.last_seen_at ? `${added} · last seen ${ago(d.last_seen_at, now)}` : added;
 }

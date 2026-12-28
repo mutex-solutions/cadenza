@@ -6,7 +6,7 @@ import { hashes, verify } from "@noble/ed25519";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { fromBase64, isPlain, isReadable, toBase64, utf8 } from "./text.ts";
-import type { Checked, CheckedPair, Expected, KeyPair, KeyRequest, Pin, Row } from "./types.ts";
+import type { Checked, CheckedPair, Expected, KeyCrypto, KeyPair, KeyRequest, Pin, Row } from "./types.ts";
 
 hashes.sha512 = sha512;
 
@@ -164,7 +164,7 @@ export function readRequest(body: string): KeyRequest | Refusal {
   return typeof raw === "string" ? raw : (parseRequest(raw, body) ?? "malformed");
 }
 
-/** The order matters: what is said about a request depends on the first thing that is wrong with it. */
+/** @internal Exported for its tests. The order matters: what is said about a request depends on the first thing that is wrong with it. */
 export function checkRequest(body: string, sig: string, pin: Pin | undefined, expected: Expected, nowSeconds: number): Checked {
   const raw = lookAtRequest(body);
   if (typeof raw === "string") return { ok: false, why: raw };
@@ -183,6 +183,7 @@ export function checkRequest(body: string, sig: string, pin: Pin | undefined, ex
   return inTime ? { ok: true, request } : { ok: false, why: "late", request };
 }
 
+/** @internal Exported for its tests. */
 export function checkPair(body: string, sig: string, expected: Row): CheckedPair {
   const raw = look(body, { v: 1, op: "pair" });
   if (typeof raw === "string") return { ok: false, why: raw };
@@ -192,3 +193,6 @@ export function checkPair(body: string, sig: string, expected: Row): CheckedPair
   if (pair.account !== expected.account || pair.machine !== expected.machine) return { ok: false, why: "changed" };
   return { ok: true, pair };
 }
+
+/** Only the checks, for an app that seals nothing: the sealing library is not in its code then. */
+export const keyChecks: Omit<KeyCrypto, "sealAnswer"> = { checkRequest, checkPair };

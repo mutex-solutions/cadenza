@@ -101,6 +101,35 @@ describe("the bar", () => {
     }
   });
 
+  it("doesn't pass the question that moved up when you skipped the one before", async () => {
+    const page = laidOut({ q_1: 200, q_2: 700, q_3: 2800 });
+    const block = (name: string) => ({ at: { attachment: 0, block: name } });
+    const three = (first: Partial<QuestionView> = {}) => view([ask(1, first), ask(2, block("goal")), ask(3, block("risks"))]);
+    try {
+      const made = openArtifact(three(), {
+        ...withQueue,
+        "POST /api/v1/questions/q_1/answer": () => {
+          made.update(three({ status: "answered" }));
+          return { body: { reply: "rp_1", session: "s", queued: false } };
+        },
+      });
+      const top = await bar();
+      await screen.findByText("Question 3?");
+      const skip = await within(screen.getByText("Question 1?").closest("[data-question]") as HTMLElement).findByRole("button", {
+        name: "Skip",
+      });
+      skip.focus();
+      fireEvent.click(skip);
+      await waitFor(() => expect(top.textContent).toContain("2 left"));
+      page.scrolled({ q_1: -400, q_2: 150, q_3: 2200 });
+      await waitFor(() => expect(top.textContent).toContain("2 of 3"));
+      fireEvent.click(within(top).getByRole("button", { name: "Next open question" }));
+      expect(document.activeElement?.closest("[data-question]")?.getAttribute("data-question")).toBe("q_2");
+    } finally {
+      page.restore();
+    }
+  });
+
   it("goes to the first question when that is further down", async () => {
     openArtifact(view([ask(1, { at: { attachment: 0, block: "goal" } }), ask(2, { at: { attachment: 0, block: "risks" } })]));
     const top = await bar();

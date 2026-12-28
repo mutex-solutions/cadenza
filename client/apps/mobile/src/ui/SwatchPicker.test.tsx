@@ -14,15 +14,15 @@ describe("SwatchPicker", () => {
   it("makes its tiles wider with large text, so a name isn't broken inside a word", async () => {
     const size = jest.spyOn(ReactNative, "useWindowDimensions").mockReturnValue({ width: 360, height: 800, scale: 3, fontScale: 2 });
     await render(<SwatchPicker testID="style" options={OPTIONS} value="a" onChange={() => undefined} />);
-    expect(StyleSheet.flatten(screen.getByTestId("style-a").props.style).flexBasis).toBe(208);
+    expect(StyleSheet.flatten(screen.getByTestId("style-a").props.style).flexBasis).toBe(192);
     size.mockRestore();
   });
   it("names each tile, says which is chosen and picks another, with names that wrap in large text", async () => {
     const onChange = jest.fn();
     await render(<SwatchPicker options={OPTIONS} value="a" onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "Solarized", selected: true })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Solarized", checked: true })).toBeTruthy();
     expect(screen.getByText("Tokyo Night").props.numberOfLines).toBeUndefined();
-    await fireEvent.press(screen.getByRole("button", { name: "Tokyo Night", selected: false }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Tokyo Night", checked: false }));
     expect(onChange).toHaveBeenCalledWith("b");
     expect(screenReaderProblems()).toEqual([]);
   });

@@ -34,6 +34,7 @@ func originalTests() map[string]func(*testing.T, Store) {
 		"OriginalRowKeys":        testOriginalRowKeys,
 		"OriginalSharedWith":     testOriginalSharedWith,
 		"OriginalInvited":        testOriginalInvited,
+		"CopiesSentToPeople":     testCopiesSentToPeople,
 		"OriginalMarks":          testOriginalMarks,
 		"OriginalTraceHow":       testOriginalTraceHow,
 		"OriginalEvents":         testOriginalEvents,

@@ -4,6 +4,7 @@
  */
 import { ApiError, PlainError, type Client } from "@cadenza/app-transport";
 import type { Admin, KeyRequestRow } from "@cadenza/app-transport/keysApi";
+import { hostOf } from "./address.ts";
 import { keyCalls, type KeyCall } from "./calls.ts";
 
 /** What this device keeps of the computer. The card is handed how to read and check it (@cadenza/key-card). */
@@ -30,7 +31,7 @@ interface CardPlace {
   machine: string;
 }
 
-/** The part of KeyTools a card needs. S: where the pins are kept, which the card only passes on. */
+/** @internal Exported for its tests. The part of KeyTools a card needs. S: where the pins are kept, which the card only passes on. */
 export interface CardTools<S> {
   crypto: {
     checkRequest(
@@ -136,10 +137,6 @@ class Stopped extends Error {
     super(stop);
   }
 }
-
-/** The server the key goes to. Undefined for anything but a plain HTTPS address. */
-const hostOf = (address: string): string | undefined =>
-  /^https:\/\/([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?)$/.exec(address)?.[1]?.replace(/:443$/, "");
 
 const timeOfDay = (seconds: number): string => {
   const at = new Date(seconds * 1000);

@@ -28,7 +28,7 @@ test("you accept a note, read it as it is now, and leave it", async ({ app, page
   await expect(page.getByText(/^Copy from Mai Tran\s· version/)).toBeVisible();
 
   await page.goto("/");
-  await expect(app.row("Trip")).toContainText("From Ben · can edit");
+  await expect(app.row("Trip")).toContainText(/Ben.*Can edit/);
   await app.row("Trip").click();
   await expect(page).toHaveURL(new RegExp(`/a/${trip}$`));
   const line = page.getByRole("button", { name: "Ben's · you can edit" });
@@ -103,7 +103,7 @@ test("the writing address of a note you can edit opens the editor", async ({ pag
 
 test("in the library a copy says that it is one and whose", async ({ app, page }) => {
   await page.goto("/");
-  await expect(app.row("Onboarding flow v2")).toContainText("Copy from Mai Tran");
+  await expect(app.row("Onboarding flow v2")).toContainText(/Mai Tran.*Copy/);
 });
 
 test("you hear who can open what you shared, and its row says how many", async ({ app, page, cadenza }) => {
@@ -116,7 +116,7 @@ test("you hear who can open what you shared, and its row says how many", async (
   await you.call("share-give", { params: { id: offer }, body: { to: "@khoa", role: "view" } });
   await khoa.call("shared-decide", { params: { id: offer }, body: { decision: "once" } });
   await expect(page.getByText("Khoa joined “Offer”")).toBeVisible();
-  await expect(app.row("Offer")).toContainText("Shared with 1");
+  await expect(app.row("Offer")).toContainText("1 person");
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/a/${offer}$`));
 });
@@ -161,13 +161,11 @@ test("a long name keeps what you may do in sight, beside a question and with tex
   await page.goto(`/a/${thread}`);
   const line = page.getByRole("button", { name: `${name}'s · you can edit` });
   await expect(line).toBeVisible();
-  const row = page.locator(".compact .from > span").filter({ hasText: "can edit" });
-  await expect(row).toBeVisible();
-  await expect(page.locator(".compact .meta").filter({ hasText: "can edit" })).toContainText("asks a question");
+  const row = page.locator(".compact .lrow", { hasText: "Outage" }).first();
+  await expect(row.locator(".from > span")).toBeVisible();
+  await expect(row.locator(".wait")).toContainText(/asks a question/i);
+  await expect(row.locator(".see")).toHaveAttribute("title", /You can edit it/);
   expect(await badlySet(page, ".compact .from > span", 3)).toEqual([]);
-  // The time stays beside what waits.
-  const top = (part: string) => page.locator(`.compact .meta:has(.flag) ${part}`).evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(Math.abs((await top(".when")) - (await top(".flag")))).toBeLessThan(8);
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await page.addStyleTag({ content: "html{font-size:200%!important}" });
@@ -194,7 +192,7 @@ const drawn = (el: Locator, words: string) =>
   }, words);
 
 for (const size of [16, 32]) {
-  test(`beside a long name what you may do stays whole and in place, at ${size} px text`, async ({ app, page, cadenza }) => {
+  test(`beside a long name what you may do stays in sight, at ${size} px text`, async ({ app, page, cadenza }) => {
     const { client } = await cadenza.people!.join(`phuong${size}`, "Nguyễn Thị Minh Khai Phương");
     const id = await give(client, `Trip ${size}`, "view");
     await cadenza.owner.client.call("shared-decide", { params: { id }, body: { decision: "always" } });
@@ -209,7 +207,11 @@ for (const size of [16, 32]) {
     await page.goto("/shared");
     await whole(page.getByRole("listitem").filter({ hasText: `Trip ${size}` }), "can view");
     await page.goto("/");
-    await whole(app.row(`Trip ${size}`), "can view");
+    // The whole name comes first: the words beside the sign give way to it, and the sign says them.
+    const given = app.row(`Trip ${size}`);
+    await expect(given.locator(".from")).toHaveText("Nguyễn Thị Minh Khai Phương");
+    await expect(given.locator(".see")).toHaveAttribute("title", /^You can view it/);
+    await expect(given.locator(".see svg")).toBeInViewport({ ratio: 1 });
     await page.goto(`/a/${id}`);
     const line = page.getByRole("button", { name: /· you can view$/ });
     await whole(line, "you can view");

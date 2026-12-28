@@ -167,7 +167,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
       </header>
       <div className="cz-col">
         {/* The title is the text's first line, which the editor doesn't make a heading. Somebody else's isn't yours to change. */}
-        {ready && <h1 className={owner ? undefined : "sr-only"}>{note.title.trim() || S.library.untitledCanvas}</h1>}
+        {ready && <h1 className={owner ? undefined : "sr-only"}>{note.title.trim() || S.libraryLater.untitledCanvas}</h1>}
         {note.phase === "loading" && <p className="cz-hint">Loading…</p>}
         {note.phase === "load-error" && (
           <p className="cz-hint" role="alert">
@@ -190,7 +190,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         )}
         {ready && view && !owner && !view.deleted && (
           <NoteAccess
-            title={note.title.trim() || S.library.untitledCanvas}
+            title={note.title.trim() || S.libraryLater.untitledCanvas}
             artifactId={artifactId}
             version={view.version}
             session={session}

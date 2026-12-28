@@ -16,7 +16,7 @@ import "../sources/registry.ts";
 
 const WHAT: { category: SyncCategory; label: string; hint: string }[] = [
   { category: "appearance", label: "Appearance", hint: "Theme, style, colours, font and text size." },
-  { category: "notifications", label: "Notifications", hint: "Which kinds notify you, private titles and quiet hours." },
+  { category: "notifications", label: "Notifications", hint: "Which kinds notify you, what they show and quiet hours." },
   { category: "notes", label: "Notes", hint: "Who can read a new note. Needs a server on 0.3.7 or newer." },
 ];
 
@@ -134,19 +134,19 @@ export function SettingsSyncSection({ say }: { say: Say }) {
       )}
       {asking && (
         <Dialog
-          title="Which settings should this browser use?"
+          title="Which settings?"
           onClose={() => {
             setAsking(false);
             setSyncChoice({ ...choice, on: false, joined: false });
           }}
         >
-          <p className="dlg-hint">{where} already has settings from your other devices.</p>
+          <p className="dlg-hint">{where} has settings from another device.</p>
           <div className="dlg-actions stack">
             <Button busy={answer.busy} onClick={() => void answer.run("mine")}>
-              Use this device's settings
+              Use this browser's
             </Button>
             <Button variant="pri" busy={answer.busy} onClick={() => void answer.run("theirs")}>
-              Use the settings from your other devices
+              Use synced settings
             </Button>
           </div>
         </Dialog>

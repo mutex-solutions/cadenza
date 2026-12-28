@@ -6,6 +6,8 @@ import type { GroupBy } from "./filters.ts";
 export const BOX_ROWS = 5;
 
 export function groupKey(it: LibraryItem, by: GroupBy): string {
+  // By date a row's place is its view's to say (spots.ts): here all of them are one list.
+  if (by === "date") return "";
   return by === "author" ? it.groups.author : it.groups.client;
 }
 

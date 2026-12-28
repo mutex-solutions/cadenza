@@ -33,7 +33,7 @@ export function PermissionsDialog({
           ? "Lowering your access level doesn't remove access you gave. Open one to change it."
           : `What agents can read beyond your access level (${levelTitle(state.level)}), because you allowed it.`}
       </p>
-      {groups.length === 0 && <p className="set-hint">Nothing beyond your access level.</p>}
+      {state.loaded && !state.error && groups.length === 0 && <p className="set-hint">Nothing beyond your access level.</p>}
       {groups.map((g) => (
         <div key={g.who}>
           <h3 className="set-lbl">{g.who}</h3>

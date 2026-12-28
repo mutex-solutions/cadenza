@@ -76,7 +76,7 @@ func (s *Service) waitAnswer(ctx context.Context, a Actor, q *Question, question
 	}
 	n := named{what: "question", id: questionID, threadID: q.threadOf(), loadErr: loadErr, holderOnly: true,
 		asker: q != nil && q.SessionID == a.SessionID}
-	if err := s.checked(ctx, a, q.threadOf(), func(g *gate) error {
+	if err := s.checked(ctx, a, func(g *gate) error {
 		return s.inThread(ctx, s.store, a, g, n)
 	}); err != nil {
 		return nil, false, err

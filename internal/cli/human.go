@@ -326,6 +326,8 @@ func writeAttachments(w io.Writer, indent string, list []any) {
 		name := a.Template
 		if name == template.LayoutName {
 			name = "pages"
+		} else if title := template.ViewTitle(a.Data); title != "" {
+			name = title + " (" + name + ")"
 		}
 		fmt.Fprintf(w, "%s- %s\n", indent, name)
 		writeLines(w, indent+"  ", template.ViewText(a.Data))

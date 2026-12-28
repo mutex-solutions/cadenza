@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { FlatList, StyleSheet } from "react-native";
-import { EMPTY_FILTER, type Source, type SourcesLibraryState } from "@cadenza/app-state";
+import { EMPTY_FILTER, type Grouping, type Source, type SourcesLibraryState } from "@cadenza/app-state";
 import { EMPTY_VIEW } from "@cadenza/app-state/test/library";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { secureStore } from "../../native/secureStore";
@@ -37,8 +37,9 @@ async function setup(
   state: Partial<SourcesLibraryState> = { libs: [sourceLib("home", items, { counts })] },
   extra: Partial<LibraryScreenProps> = {},
   list?: Source[],
+  by?: Grouping,
 ) {
-  const library = fakeLibrary(state);
+  const library = Object.assign(fakeLibrary(state), { grouping: by });
   const { Wrapper, toast } = shellWith(library, list);
   const props = {
     onOpen: jest.fn(),
@@ -77,11 +78,11 @@ describe("LibraryScreen", () => {
   });
 
   it("shows the title with the server's totals, headings and rows", async () => {
-    await setup();
+    await setup(undefined, {}, undefined, "client");
     expect(screen.getByRole("header", { name: "Library, 9, 1 needs you" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Yours, notes and uploads you added" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "vm0, online · 1 session" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /^Checkout, Claude Code asks a question/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Checkout, .*Claude Code asks a question/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
@@ -113,7 +114,7 @@ describe("LibraryScreen", () => {
       client_name: "Pixel 9",
       groups: { client: "c:Pixel 9", author: "yours" },
     });
-    await setup({ libs: [sourceLib("home", [...items, upload], { counts })] });
+    await setup({ libs: [sourceLib("home", [...items, upload], { counts })] }, {}, undefined, "client");
     expect(screen.getByRole("header", { name: "Pixel 9, what you added there" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Yours, notes and uploads you added" })).toBeTruthy();
     expect(screen.getByTestId("row-u1")).toBeTruthy();
@@ -224,10 +225,11 @@ describe("LibraryScreen", () => {
   });
   it("regroups from Group by", async () => {
     await setup();
-    await fireEvent.press(screen.getByRole("button", { name: "Group by: Client" }));
-    await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
-    expect(screen.getByRole("button", { name: "Group by: None" })).toBeTruthy();
     expect(screen.queryByRole("header", { name: /^vm0/ })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Date" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^Client/ }));
+    expect(screen.getByRole("button", { name: "Group by: Client" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: /^vm0/ })).toBeTruthy();
     expect(screen.getByTestId("row-a1")).toBeTruthy();
   });
   it("long-press opens the row's menu, which stars it in its source", async () => {
@@ -333,13 +335,18 @@ describe("LibraryScreen", () => {
     const { Wrapper } = shellWith(library);
     const props = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
     const first = await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByRole("button", { name: "Group by: Client" }));
-    await fireEvent.press(screen.getByRole("radio", { name: /^None/ }));
-    await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith("cadenza.library.groupBy", "none"));
+    await fireEvent.press(screen.getByRole("button", { name: "Group by: Date" }));
+    await fireEvent.press(screen.getByRole("radio", { name: /^Author/ }));
+    await waitFor(() => expect(secureStore.setItemAsync).toHaveBeenCalledWith("cadenza.library.groupBy", "author"));
     await first.unmount();
     await render(<LibraryScreen {...props} />, { wrapper: Wrapper });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Group by: None" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Group by: Author" })).toBeTruthy());
     expect(screen.queryByRole("header", { name: /^vm0/ })).toBeNull();
+  });
+  it("shows the library by date to who chose None before", async () => {
+    await secureStore.setItemAsync("cadenza.library.groupBy", "none");
+    await setup();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Group by: Date" })).toBeTruthy());
   });
 });
 
@@ -418,8 +425,8 @@ describe("LibraryScreen share requests", () => {
     const { library } = await withRequests({ shared: () => ({ items: [accepted] }) });
     const libs = [sourceLib("home", [libItem("c1", { title: "Team trip", author: "shared" }), yourItem("c2")], { counts })];
     await act(() => library.emit({ libs, allLibs: libs }));
-    expect(await screen.findByRole("button", { name: /^Team trip.*From Alex Le/ })).toBeTruthy();
-    expect(screen.getAllByText(/From Alex Le/)).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: /^Team trip, from Alex Le, / })).toBeTruthy();
+    expect(screen.getAllByText("Alex Le")).toHaveLength(1);
     expect(screen.queryByTestId("share-row-c1")).toBeNull();
   });
 
@@ -592,7 +599,7 @@ it("opens the right source settings from the 80% notice", async () => {
   const link = screen.getByRole("link", { name: "Artifacts: 80% used · Settings" });
   expect(link).toHaveStyle({ minHeight: 44, paddingHorizontal: 16 });
   await fireEvent.press(link);
-  expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: "home" } });
+  expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-setting", source: "home", page: "server" } });
 });
 
 it("reads usage after reconnect if the library opened offline", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { keyEndpoints, type KeyEndpointName, type KeyEndpointTypes, type KeyRequestRow } from "@cadenza/app-transport/keysApi";
-import type { Pin } from "../index.ts";
+import type { Pin } from "../types.ts";
 import limits from "../testdata/limits.json";
 import vectors from "../testdata/vectors.json";
 import { ownerSteps, playSteps, screenSteps, storyNames, storyValues } from "./stories.ts";

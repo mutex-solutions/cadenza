@@ -15,6 +15,7 @@ interface Props {
   selected: boolean;
   newLabel: string;
   done?: boolean;
+  said?: string;
   first: boolean;
   last: boolean;
   now: number;

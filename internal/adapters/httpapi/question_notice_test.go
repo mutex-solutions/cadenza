@@ -98,8 +98,8 @@ func checkQuestionNotice(t *testing.T, got []notify.Message, thread, kind string
 		t.Fatalf("got %d notices, want one", len(got))
 	}
 	m := got[0]
-	if m.Kind != kind || m.ThreadID != thread || m.Badge != 1 || m.Titled || strings.Contains(m.Title+m.Body, "Private") {
-		t.Errorf("private notice: %+v", m)
+	if m.Kind != kind || m.ThreadID != thread || m.Badge != 1 || !m.Titled || strings.Contains(m.Title+m.Body, "Private") {
+		t.Errorf("a notice that names who asks and no title: %+v", m)
 	}
 	if kind == notifydomain.KindQuestion && !strings.Contains(m.Title+" "+m.Body, "60 questions") {
 		t.Errorf("missing count: %+v", m)

@@ -4,7 +4,8 @@
  */
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Admin, KeyRequestRow } from "@cadenza/app-transport/keysApi";
-import { momentText } from "../format.ts";
+import { momentText } from "../exactFormat.ts";
+import { hostOf } from "./address.ts";
 import { keyCalls, type KeyCall } from "./calls.ts";
 
 interface ReceiptPin {
@@ -33,7 +34,7 @@ type CheckedRequest =
   | { ok: false; why: "late"; request: SignedRequest }
   | { ok: false; why: "update" | "not-paired" | "changed" | "signature" | "malformed" };
 
-/** The part of KeyTools a receipt needs. S: where the pins are kept, which is only passed on. */
+/** @internal Exported for its tests. The part of KeyTools a receipt needs. S: where the pins are kept, which is only passed on. */
 export interface ReceiptTools<S> {
   crypto: {
     checkRequest(
@@ -134,7 +135,7 @@ const AFTER_SENDING = ["stop", "admin", "echo", "lost", "unconfirmed"];
 const wasSent = (r: KeyRequestRow) =>
   r.mine || ["sent", "live", "stopping"].includes(r.state) || r.uses > 0 || r.last_report_missing || AFTER_SENDING.includes(r.result);
 
-/** How a request stands, in a few words. */
+/** @internal Exported for its tests. How a request stands, in a few words. */
 export function outcome(r: KeyRequestRow): string {
   if (r.state !== "closed") return said(receiptWords.states, r.state) ?? receiptWords.unknownState;
   return (wasSent(r) ? said(receiptWords.notFetched, r.result) : undefined) ?? said(receiptWords.results, r.result) ?? "Ended";
@@ -199,10 +200,6 @@ export function historyFace(r: KeyRequestRow, checked: KnownRequest | undefined)
     toComputer: receiptWords.goTo(known?.name ?? receiptWords.theComputer),
   };
 }
-
-/** The server a key went to. Undefined for anything but a plain HTTPS address, as on the card. */
-const hostOf = (address: string): string | undefined =>
-  /^https:\/\/([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?)$/.exec(address)?.[1]?.replace(/:443$/, "");
 
 /**
  * Checks a request against what this device keeps of its computer, and keeps a stronger warning. known is missing when no

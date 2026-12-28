@@ -391,6 +391,33 @@ it("opens signed in when the phone can't say whether the sign-ins were protected
   expect(mem.data.get(STORE_KEYS.tokensLocal)).toBe("1");
 });
 
+describe("Allow notifications", () => {
+  it("off keeps what each source had, through a sign-out and a restart, until the person says on", async () => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    await store.setDevice("a", { deviceId: "d1" });
+    await store.setNotifyAnswer("b", "off");
+    await store.setNotificationsOff(true);
+    await devicesOf(store, "a").pause();
+    await store.signOut("a");
+    const again = createSourceStore(mem);
+    expect(await devicesOf(again, "a").paused()).toBe(true);
+    expect(await again.getDevice("a")).toBeNull();
+    expect(await again.notifyKept("a")).toEqual({ record: "wanted", answer: null });
+    expect(await again.notifyKept("b")).toEqual({ record: null, answer: "off" });
+    await again.setNotificationsOff(false);
+    expect(await again.notificationsOff()).toBe(false);
+  });
+
+  it("keeps the last tests, the newest first", async () => {
+    const store = createSourceStore(memStore());
+    for (let at = 1; at <= 20; at++) await store.addNotificationTests([{ source: "a", name: "Home", at, is: "arrived" }]);
+    const kept = await store.notificationTests();
+    expect(kept[0]?.at).toBe(20);
+    expect(kept.length).toBeLessThan(20);
+  });
+});
+
 describe("reading ahead, before anything shows", () => {
   async function phone() {
     const mem = memStore();
@@ -423,5 +450,35 @@ describe("reading ahead, before anything shows", () => {
     store.readAhead();
     await vi.waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect((await store.load()).tokens[id]).toEqual({ kind: "password", token: "a" });
+  });
+});
+
+describe("the notification settings a server hasn't taken", () => {
+  const owing = async () => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    await store.signedInAs("a", "ana", false);
+    await store.changeNotifySettings("a", store.signInOf("a"), () => ({ owed: { quiet: { on: false } } }));
+    return { mem, store };
+  };
+
+  it("wait through a restart and a sign-in that only ran out", async () => {
+    const { mem, store } = await owing();
+    await store.signOut("a", true);
+    await store.signedInAs("a", "ana", true);
+    expect(await createSourceStore(mem).notifySettings("a")).toEqual({ owed: { quiet: { on: false } } });
+  });
+
+  it("go with the person: when they sign out, and before somebody else signs in", async () => {
+    const left = await owing();
+    await left.store.signOut("a");
+    expect(await left.store.notifySettings("a")).toEqual({});
+    const { store } = await owing();
+    const anas = store.signInOf("a");
+    await store.signOut("a", true);
+    await store.signedInAs("a", "ben", true);
+    // An answer still on its way for the one before.
+    await store.changeNotifySettings("a", anas, () => ({ owed: { question: false } }));
+    expect(await store.notifySettings("a")).toEqual({});
   });
 });

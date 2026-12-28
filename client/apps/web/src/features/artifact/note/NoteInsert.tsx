@@ -42,7 +42,7 @@ export function NoteInsert({
       </button>
       {drawings && (
         <button type="button" disabled={busy} onClick={draw}>
-          {S.library.newDrawing}
+          {S.libraryLater.newDrawing}
         </button>
       )}
       <button type="button" className="cz-ed-tick" onClick={() => (note.task ? editor?.toggleTick() : step("insertChecklist"))}>

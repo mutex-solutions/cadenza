@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/filelock"
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
@@ -136,7 +137,8 @@ func joinKeyConns(program, helper net.Conn) {
 // person can read: the certificate of the grant's issuer, and those the system
 // trusts. remove deletes the folder. A signal that ends the command deletes it
 // too, and is then sent once more to do what it does without this: whoever
-// listens for it as well hears it twice.
+// listens for it as well hears it twice. What a killed command left goes with
+// a later one.
 func (a *App) keyCertFile(issuerPEM []byte) (file string, remove func(), err error) {
 	issuer, ok := oneIssuer(issuerPEM)
 	if !ok {
@@ -146,34 +148,43 @@ func (a *App) keyCertFile(issuerPEM []byte) (file string, remove func(), err err
 	if err != nil {
 		return "", nil, err
 	}
+	folder, err := a.keyFolder()
+	if err != nil {
+		return "", nil, err
+	}
+	sweepKeyRuns(folder)
 	signals := make(chan os.Signal, 1)
 	for _, s := range []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		if !signal.Ignored(s) { // as under nohup
 			signal.Notify(signals, s)
 		}
 	}
-	dir, err := os.MkdirTemp("", "cadenza-key-*")
+	dir, err := os.MkdirTemp(folder, keyRunPrefix+"*")
 	if err != nil {
 		signal.Stop(signals)
 		return "", nil, kernel.Unavailable("can't make a folder for the program's certificates")
 	}
-	remove = removeOnSignal(dir, signals)
+	lock, err := filelock.Try(filepath.Join(dir, keyRunLock))
+	remove = removeOnSignal(signals, func() {
+		lock.Close()
+		_ = os.RemoveAll(dir)
+	})
 	file = filepath.Join(dir, "certificates.pem")
-	if os.WriteFile(file, append(issuer, roots...), 0o600) != nil { //nolint:gosec // G703: in the folder just made
+	if err != nil || os.WriteFile(file, append(issuer, roots...), 0o600) != nil { //nolint:gosec // G703: in the folder just made
 		remove()
 		return "", nil, kernel.Unavailable("can't write the program's certificates")
 	}
 	return file, remove, nil
 }
 
-// removeOnSignal deletes dir when a signal comes or remove is called.
-func removeOnSignal(dir string, signals chan os.Signal) (remove func()) {
-	gone := make(chan struct{})
+// removeOnSignal calls gone when a signal comes, and when remove is called:
+// then also after a signal, for what came into the folder meanwhile.
+func removeOnSignal(signals chan os.Signal, gone func()) (remove func()) {
+	over := make(chan struct{})
 	go func() {
-		defer close(gone)
-		s, ended := <-signals
-		_ = os.RemoveAll(dir)
-		if ended {
+		defer close(over)
+		if s, came := <-signals; came {
+			gone()
 			signal.Stop(signals)
 			endBy(s)
 		}
@@ -181,7 +192,8 @@ func removeOnSignal(dir string, signals chan os.Signal) (remove func()) {
 	return sync.OnceFunc(func() {
 		signal.Stop(signals) // nothing is sent to it any more
 		close(signals)
-		<-gone
+		<-over
+		gone()
 	})
 }
 

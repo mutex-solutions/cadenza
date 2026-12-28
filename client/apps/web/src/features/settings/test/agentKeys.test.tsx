@@ -156,7 +156,7 @@ describe("keys for agents in Settings", () => {
     renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
     expect(await screen.findByRole("link", { name: /Keys for agents/ })).toBeTruthy();
     features = [];
-    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve device" }));
     expect(await screen.findByText(/LAN discovery is on/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(row()).toBeNull();

@@ -11,7 +11,6 @@ import {
   pairFromLink,
   sessionLine,
   sessionsOn,
-  shortPath,
 } from "./machines.ts";
 import { grantedArtifacts, groupGrants, muteName, requestLine, subjectName } from "./permissions.ts";
 
@@ -92,11 +91,6 @@ describe("pairing codes", () => {
 });
 
 describe("machines and sessions", () => {
-  it("cuts long paths to their last two folders", () => {
-    expect(shortPath("/srv/api")).toBe("/srv/api");
-    expect(shortPath("/home/someone/projects/cadenza/web/", 20)).toBe("…/cadenza/web");
-  });
-
   it("describes a machine", () => {
     expect(machineLine(machine("m1", "vm0"), 2, NOW)).toBe("2 sessions · seen 5 min ago");
     expect(machineLine(machine("m1", "vm0", { last_seen_at: NOW - 30 * 86_400_000 }), 2, NOW)).toMatch(/seen \d{4}-\d{2}-\d{2}$/);

@@ -1,9 +1,10 @@
 // Count each row's render (one accessible label) as well as commits of the whole mounted screen.
 import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import * as state from "@cadenza/app-state";
 import { libItem, libPage, makeServices, threadView } from "../../app/test/helpers.tsx";
 import { renderCounts } from "../../app/test/renderCounts.tsx";
+import { groupByPref } from "../../app/prefs.ts";
 import { loadLate } from "./lazy.tsx";
 import { useAboveRows } from "./aboveRows.ts";
 import { Sidebar } from "./Sidebar.tsx";
@@ -27,7 +28,7 @@ async function mount(next?: string) {
   });
   const { library, recent, sync } = made.services;
   await library.reload();
-  const label = vi.spyOn(state, "rowLabel");
+  const label = vi.spyOn(state, "rowFacts");
   const measure = renderCounts(<Sidebar />, made);
   await act(async () => {});
   expect(label.mock.calls.map(([item]) => item.id)).toEqual(["a", "b", "c"]);
@@ -55,7 +56,7 @@ it("keeps unchanged rows through pagination, fresh server objects and time chang
   await check("next page", () => library.loadMore(), ["d"], 2, [libraryCall]);
   expect(row("d")).toBeTruthy();
   await check("read", () => library.markSeen("a"), ["a"], 1);
-  expect(row("a").getAttribute("aria-label")).not.toContain("new activity");
+  expect(row("a").getAttribute("aria-label")).not.toMatch(/, new$/);
   items[0]!.unread = false;
   items[1]!.title = "Changed";
   await check("rename", () => library.reload(), ["b"], 2, [libraryCall, libraryCall]);
@@ -80,7 +81,7 @@ async function mountBeyondPage() {
   });
   const { library } = made.services;
   await library.reload();
-  const label = vi.spyOn(state, "rowLabel");
+  const label = vi.spyOn(state, "rowFacts");
   const measure = renderCounts(<Sidebar currentId="star" />, made);
   await act(async () => {});
   expect(row("star").getAttribute("aria-current")).toBe("page");
@@ -99,7 +100,7 @@ it("redraws only changed rows, including Starred and Needs you below the page", 
   star.access = { mode: "all", grants: 2 };
   need.title = "New question";
   await measure(() => library.reload());
-  expect(label.mock.calls.map(([item]) => item.id)).toEqual(["star", "need"]);
+  expect(label.mock.calls.map(([item]) => item.id)).toEqual(["need", "star"]);
   expect(row("need").textContent).toContain("New question");
   expect(library.getState().starred[0]?.access?.grants).toBe(2);
 });
@@ -125,7 +126,7 @@ it("drops only the previous content hit's link while typing", async () => {
   const { library } = made.services;
   library.setFilters((f) => ({ ...f, q: "plan" }));
   await library.reload();
-  const label = vi.spyOn(state, "rowLabel");
+  const label = vi.spyOn(state, "rowFacts");
   renderCounts(<Sidebar />, made);
   await act(async () => {});
   expect(label.mock.calls.map(([item]) => item.id)).toEqual(["body", "plan", "planner"]);
@@ -143,12 +144,14 @@ it("keeps other openings and sync traffic out of the rows", async () => {
 });
 
 it("keeps the rows while typing and asks once after the last key", async () => {
+  groupByPref.set("client");
+  onTestFinished(() => groupByPref.set("date"));
   const { check } = await mount();
   const input = screen.getByRole("searchbox");
   for (const value of ["a", "ar"]) await check(value, () => void fireEvent.change(input, { target: { value } }), [], 1);
-  expect.soft(row("a").closest("section")?.textContent).toContain("Codex");
+  expect.soft(row("a").closest("section")?.querySelector(".sess-h")?.textContent).toContain("Codex");
   await check("results", async () => void (await vi.advanceTimersByTimeAsync(0)), ["a", "b", "c"], 1, [libraryCall]);
-  expect(row("a").closest("section")?.textContent).not.toContain("Codex");
+  expect(row("a").closest("section")?.querySelector(".sess-h")).toBeNull();
 });
 
 it("hides the pending requests for Recent in the same commit", async () => {
@@ -172,7 +175,7 @@ it("takes the globe off a row when its last open page ends, without a word from 
   await made.services.library.reload();
   renderCounts(<Sidebar />, made);
   await act(async () => {});
-  const globes = () => ["page", "open"].map((id) => !!row(id).querySelector(".pub"));
+  const globes = () => ["page", "open"].map((id) => row(id).querySelector(".see")?.textContent === "Public");
   expect(globes()).toEqual([true, true]);
   await act(() => vi.advanceTimersByTimeAsync(180_000));
   expect(globes()).toEqual([false, true]);

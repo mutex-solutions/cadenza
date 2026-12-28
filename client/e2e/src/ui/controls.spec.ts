@@ -7,6 +7,8 @@ import { test } from "./world.ts";
 test("library headings and access rules stay on one line", async ({ page, world }) => {
   const { url, token, ids } = world;
   await page.context().addCookies([{ name: sessionCookie, value: token, url }]);
+  // The headings of computers stand by client only; by date the library has days.
+  await page.addInitScript(() => localStorage.setItem("cadenza.groupBy", "client"));
   await page.setViewportSize({ width: 412, height: 915 });
   await page.clock.setFixedTime(Date.now() + 3 * 60 * 60_000);
   await page.goto(url);

@@ -4,11 +4,12 @@ import (
 	"context"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // PostGrace gives an agent time to finish or ask about the version it just
@@ -20,7 +21,7 @@ const PostGrace = 2 * time.Second
 type EventInfo struct {
 	ThreadID     string
 	ThreadStatus string
-	Agent        string // display name, e.g. "Claude Code"
+	Agent        Who // or the person who did it
 	Machine      string
 	Title        string // the agent's notify title, post title or thread title
 	Waiting      bool   // a question the agent is blocked on
@@ -29,12 +30,16 @@ type EventInfo struct {
 	Asks         bool // a post that asks a question, which notifies too
 	Questions    int  // how many questions were sent together with the post
 	OnlyAsks     bool // a post that is only its question
-	Synced       bool // a public link that keeps up to date
+	// Question is the text of the question asked, on one line and without its
+	// Markdown signs; the first still open of several. Empty for somebody
+	// else's artifact.
+	Question string
+	Synced   bool // a public link that keeps up to date
 
 	// Owner is whose artifact it is when it is somebody else's, and SharedBy
-	// their name, which stands where a notification names your computer.
+	// they, who stand where a notification names your computer.
 	Owner    kernel.OwnerID
-	SharedBy string
+	SharedBy Who
 	// ViewOnly: the person can't answer, so a question asks them nothing.
 	ViewOnly bool
 	ByLink   bool // the person came in by a share link
@@ -84,7 +89,7 @@ func (s *Service) describeShared(ctx context.Context, x Reach, e eventlogdomain.
 		if err != nil {
 			return EventInfo{}, err
 		}
-		info.Title = t.Title
+		info.Title, info.Question = t.Title, ""
 	}
 	info.Machine, info.Owner = "", x.owner
 	info.ViewOnly = !librarydomain.RoleMay(x.role, librarydomain.RoleEdit)
@@ -109,7 +114,7 @@ func (s *Service) describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 	if err != nil {
 		return EventInfo{}, err
 	}
-	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: accessdomain.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
+	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: AgentWho(row.Agent), Machine: row.MachineName, Title: row.Title}
 	switch e.Kind {
 	case eventlogdomain.EventPublishRequested:
 		// Any agent that can read the artifact may ask, not only its author.
@@ -141,7 +146,7 @@ func (s *Service) describePost(ctx context.Context, e eventlogdomain.Event, row 
 	info.FirstPost = p.Seq == 1
 	if p.ByGrant {
 		// Another agent than the one that made the artifact added it.
-		info.Agent, info.Machine = accessdomain.AgentLabel(p.ByAgent), p.ByMachine
+		info.Agent, info.Machine = AgentWho(p.ByAgent), p.ByMachine
 	}
 	if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
 		return info, err
@@ -161,7 +166,7 @@ func (s *Service) describeQuestion(ctx context.Context, e eventlogdomain.Event, 
 	if q.Ordinal == 0 && !q.Open() {
 		return kernel.NotFound("the question is closed")
 	}
-	info.Waiting, info.Review = q.Waiting, q.Review
+	info.Waiting, info.Review, info.Question = q.Waiting, q.Review, shownQuestion(q.Text)
 	if q.ByGrant {
 		// Another agent than the one that made the artifact asks.
 		if info.Agent, info.Machine, err = s.sessionLabel(ctx, e.Owner, q.SessionID); err != nil {
@@ -172,11 +177,19 @@ func (s *Service) describeQuestion(ctx context.Context, e eventlogdomain.Event, 
 		info.Title = q.NotifyTitle
 	}
 	if q.Ordinal > 0 {
-		if info.Questions, err = s.sentWith(ctx, q); err != nil {
+		open, err := s.sentWith(ctx, q)
+		if err != nil {
 			return err
 		}
+		info.Questions, info.Question = len(open), shownQuestion(open[0].Text)
 	}
 	return nil
+}
+
+// shownQuestion is a question as a lock screen shows it. The CLI hides secrets
+// before it sends a text; another client may not have.
+func shownQuestion(text string) string {
+	return mention.Plain(media.Redact(text))
 }
 
 // describeAsk fills in the question a post asks: a question post (a
@@ -205,19 +218,19 @@ func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post
 }
 
 // One event speaks for the group. Even if its first question has closed,
-// notify for the others that still need an answer.
-func (s *Service) sentWith(ctx context.Context, q *Question) (int, error) {
+// notify for the others that still need an answer: it returns those.
+func (s *Service) sentWith(ctx context.Context, q *Question) ([]Question, error) {
 	qs, err := s.store.ListPostQuestions(ctx, q.Owner, q.PostID)
-	n := 0
+	var open []Question
 	for i := range qs {
 		if qs[i].Ordinal > 0 && qs[i].SessionID == q.SessionID && qs[i].Open() {
-			n++
+			open = append(open, qs[i])
 		}
 	}
-	if err == nil && n == 0 {
-		return 0, kernel.NotFound("the questions are closed")
+	if err == nil && len(open) == 0 {
+		return nil, kernel.NotFound("the questions are closed")
 	}
-	return n, err
+	return open, err
 }
 
 // MachineName is what the owner calls one of their computers.
@@ -242,15 +255,15 @@ func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event)
 		}
 	}
 	machine, err := s.sessions.MachineName(ctx, e.Owner, as.MachineID)
-	return EventInfo{ThreadID: e.ThreadID, Agent: accessdomain.AgentLabel(as.Agent), Machine: machine}, err
+	return EventInfo{ThreadID: e.ThreadID, Agent: AgentWho(as.Agent), Machine: machine}, err
 }
 
-// sessionLabel is an agent session's display name and its machine's name.
-func (s *Service) sessionLabel(ctx context.Context, owner kernel.OwnerID, id string) (agent, machine string, err error) {
+// sessionLabel is an agent session's agent and its machine's name.
+func (s *Service) sessionLabel(ctx context.Context, owner kernel.OwnerID, id string) (agent Who, machine string, err error) {
 	as, err := s.sessions.Session(ctx, owner, id)
 	if err != nil {
-		return "", "", err
+		return Who{}, "", err
 	}
 	machine, err = s.sessions.MachineName(ctx, owner, as.MachineID)
-	return accessdomain.AgentLabel(as.Agent), machine, err
+	return AgentWho(as.Agent), machine, err
 }

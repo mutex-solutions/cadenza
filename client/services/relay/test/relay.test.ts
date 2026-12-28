@@ -86,7 +86,7 @@ describe("push", () => {
     expect(r.sent[1]).toMatchObject({ kind: "something-new", id: "t_1" });
   });
 
-  it("forwards a title and body when the owner turned private titles off", async () => {
+  it("forwards a title and body when the owner lets notifications show more", async () => {
     const pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
     const pub = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
     const r = await relay();

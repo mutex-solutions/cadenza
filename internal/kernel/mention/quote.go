@@ -159,6 +159,9 @@ var (
 	signs    = regexp.MustCompile("`+|[*_]+|~~+")
 )
 
+// Plain is a Markdown text as one line to read, without its signs.
+func Plain(text string) string { return plain(text) }
+
 // plain takes the Markdown signs off a piece of a text. The piece may begin or
 // end inside bold text or a link, so a sign counts by itself.
 func plain(s string) string {

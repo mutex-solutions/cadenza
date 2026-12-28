@@ -210,6 +210,33 @@ describe("webpage attachments", () => {
     expect(el.querySelector("iframe")).toBeNull();
   });
 
+  it("asks a page that loads again whether it is still there, and drops the frame of one that doesn't answer", async () => {
+    const el = renderAttachment({ index: 0, file: ref("report.html", "text/html") }, options());
+    await flush();
+    const frame = el.querySelector("iframe")!;
+    Object.defineProperty(frame, "contentWindow", { value: window });
+    const port = { onmessage: null as ((e: MessageEvent) => void) | null, close: vi.fn(), postMessage: vi.fn() };
+    const ports = [port as unknown as MessagePort];
+    window.dispatchEvent(new MessageEvent("message", { source: window, origin: "null", data: "cz-page-links", ports }));
+    vi.useFakeTimers();
+    try {
+      frame.dispatchEvent(new Event("load"));
+      for (let turn = 0; turn < 2; turn++) {
+        port.postMessage.mockReset();
+        frame.dispatchEvent(new Event("load"));
+        expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({ here: true });
+        port.onmessage!(new MessageEvent("message", { data: { here: true } }));
+        vi.runAllTimers();
+        expect(el.querySelector("iframe")).toBe(frame);
+      }
+      frame.dispatchEvent(new Event("load"));
+      vi.runAllTimers();
+      expect(el.querySelector("iframe")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("places unseen blocks for printing without page controls", async () => {
     installIO(false);
     const file = { ...ref("part.html", "text/html"), block: { name: "week", version: 1, data: {} } };

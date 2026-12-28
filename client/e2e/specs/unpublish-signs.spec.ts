@@ -16,8 +16,8 @@ test("Unpublish, Undo and Publish again are said in two windows at once", async 
   const library = await second.newPage();
   await library.goto("/");
   const row = library.getByRole("listitem").filter({ hasText: "Offer for Lan" });
-  await expect(row.getByTitle("Public")).toBeVisible();
-  await expect(row).toContainText("Agents see the title");
+  await expect(row.getByTitle(/, anyone with the link$/)).toBeVisible();
+  await expect(row.getByTitle(/^Who can see it: you, agents see only the title/)).toBeVisible();
 
   await page.goto(`/a/${id}`);
   const chip = (name: string) => page.getByRole("button", { name, exact: true });
@@ -26,16 +26,16 @@ test("Unpublish, Undo and Publish again are said in two windows at once", async 
   await expect(app.toast(/^Unpublished\. Its 2 public pages are off/)).toBeVisible();
   await expect(chip("Hidden from agents")).toBeVisible();
   await expect(app.artifact.getByText("Agents see the title")).toHaveCount(0);
-  await expect(row).toContainText("Hidden from agents");
-  await expect(row.getByTitle("Public")).toHaveCount(0);
+  await expect(row.getByTitle("Who can see it: you", { exact: true })).toBeVisible();
+  await expect(row.getByTitle(/, anyone with the link$/)).toHaveCount(0);
   await library.reload();
-  await expect(row).toContainText("Hidden from agents");
-  await expect(row.getByTitle("Public")).toHaveCount(0);
+  await expect(row.getByTitle("Who can see it: you", { exact: true })).toBeVisible();
+  await expect(row.getByTitle(/, anyone with the link$/)).toHaveCount(0);
 
   await app.undo();
   await expect(chip("Agents see the title")).toBeVisible();
-  await expect(row.getByTitle("Public")).toBeVisible();
-  await expect(row).toContainText("Agents see the title");
+  await expect(row.getByTitle(/, anyone with the link$/)).toBeVisible();
+  await expect(row.getByTitle(/^Who can see it: you, agents see only the title/)).toBeVisible();
 
   // Written on, it says the same.
   await page.goto(`/a/${id}/edit`);
@@ -44,8 +44,8 @@ test("Unpublish, Undo and Publish again are said in two windows at once", async 
   await expect(chip("Hidden from agents")).toBeVisible();
   await client.call("artifact-publish", { params: { id }, body: {} });
   await expect(chip("Agents see the title")).toBeVisible();
-  await expect(row).toContainText("Agents see the title");
-  await expect(row.getByTitle("Public")).toHaveCount(0);
+  await expect(row.getByTitle(/^Who can see it: you, agents see only the title/)).toBeVisible();
+  await expect(row.getByTitle(/, anyone with the link$/)).toHaveCount(0);
 
   const stranger = await browser.newContext();
   const closed = await stranger.newPage();

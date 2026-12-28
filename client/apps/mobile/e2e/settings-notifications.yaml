@@ -1,55 +1,55 @@
-# Settings → Notifications (test guide v6-notify): which kinds notify, Private
-# titles on by default, Quiet hours 22:00 to 07:00 with a summary, and a note
-# that share requests never notify. Each switch is turned back at the end, as
-# the server keeps them. Inputs: SERVER_URL, PASSWORD.
+# Settings → Notifications (test guide v6-notify): which kinds notify, who and
+# where shown by default, and Quiet hours 22:00 to 07:00. Each choice is turned
+# back at the end, as the server keeps them. They can be changed only while the server notifies this phone, so
+# notifications are turned on first. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
 - tapOn:
     id: "library-more"
 - tapOn:
-    id: "menu-settings"
-# A source's notifications are on that source's own page.
-- scrollUntilVisible:
-    element:
-      id: "source-.*"
-    direction: DOWN
-    centerElement: true
+    id: "menu-notifications"
+- extendedWaitUntil:
+    visible: "Preview, Who and where"
+    timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "allow-notifications"
+        checked: false
+    commands:
+      - tapOn:
+          id: "allow-notifications"
+      - tapOn:
+          text: "Allow"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "allow-notifications"
+      checked: true
+    timeout: 20000
+- assertVisible: "When an agent asks a question"
 - tapOn:
-    id: "source-.*"
-    index: 0
-- scrollUntilVisible:
-    element: "When an agent asks a question"
-    direction: DOWN
-# Centred, so a message at the bottom never covers the switches.
-- scrollUntilVisible:
-    element: "Quiet hours, .*"
-    direction: DOWN
-    centerElement: true
+    id: "preview"
 - assertVisible:
-    text: "Private titles, .*"
+    text: "Who and where.*"
     checked: true
-- tapOn: "Private titles, .*"
-- extendedWaitUntil:
-    visible: "Titles show on the lock screen"
-    timeout: 10000
+- tapOn: "Everything.*"
 - assertVisible:
-    text: "Private titles, .*"
-    checked: false
-- tapOn: "Private titles, .*"
+    text: "Everything.*"
+    checked: true
+- tapOn: "Who and where.*"
+- tapOn: "Done"
 - extendedWaitUntil:
-    visible: "Private titles on"
+    visible: "Preview, Who and where"
     timeout: 10000
-- tapOn: "Quiet hours, .*"
+- tapOn:
+    id: "quiet"
 - extendedWaitUntil:
-    visible: "Quiet hours on: 22:00 to 07:00"
+    visible: "Quiet hours, 22:00–07:00"
     timeout: 10000
-- assertVisible: "Quiet hours, 22:00 to 07:00. You get one summary when they end."
-- tapOn: "Quiet hours, .*"
+- tapOn:
+    id: "quiet"
 - extendedWaitUntil:
-    visible: "Quiet hours off"
+    notVisible: "Quiet hours, 22:00–07:00"
     timeout: 10000
-# The note sits under the switches, below the fold on a phone.
-- scrollUntilVisible:
-    element: "Share requests from people you haven't accepted never notify."
-    direction: DOWN

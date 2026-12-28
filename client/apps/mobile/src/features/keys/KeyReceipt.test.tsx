@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { heardFeatures } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { Admin } from "@cadenza/key-card";
+import type { Admin } from "@cadenza/app-transport/keysApi";
 import { playSteps, screenSteps, storyValues, type StoryStep } from "@cadenza/key-card/test/stories";
 import { trustingTools } from "@cadenza/key-card/test/trusting";
 import { fakeKeyPhone } from "../../test/keyPhone";

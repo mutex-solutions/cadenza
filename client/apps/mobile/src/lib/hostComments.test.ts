@@ -34,8 +34,8 @@ const commentHeadings = vi.fn((_text: HTMLElement, _host: Given, _whole: boolean
 let parts: Given | undefined;
 
 function boot(viewer: object = { commentHeadings }): Bridge {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" });
+  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = '<main id="posts"></main>';
   sent = [];
   const w = window as unknown as Record<string, unknown>;

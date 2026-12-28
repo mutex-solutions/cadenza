@@ -1,7 +1,7 @@
 /** SyncEngine without a live stream: polling, resets and back-off. */
 import { describe, expect, it } from "vitest";
 import type { EventList } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

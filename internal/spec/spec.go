@@ -245,7 +245,9 @@ const (
 	// draft-publish); the server keeps their versions.
 	FeatureNotes     = "notes"
 	FeatureTemplates = "templates"
-	FeatureDrawings  = "drawings"
+	// FeatureTemplateTitles: catalog-check and catalog-save take a title.
+	FeatureTemplateTitles = "template-titles"
+	FeatureDrawings       = "drawings"
 	// FeaturePictureSizes: a file in a template's data may say its width and
 	// height; an older server refuses such a file.
 	FeaturePictureSizes = "picture-sizes"
@@ -281,7 +283,7 @@ func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
-		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare, FeatureTemplates}
+		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
 }
 
 // Discovery is whether the server announces itself on the local network.

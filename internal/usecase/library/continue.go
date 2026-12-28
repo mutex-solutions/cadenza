@@ -1,7 +1,6 @@
 package library
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -22,7 +21,7 @@ func (s *Service) AgentReply(ctx context.Context, a Actor, replyID, text string)
 		return err
 	}
 	now := s.clock.Now()
-	return s.checked(ctx, a, "", func(g *gate) error {
+	return s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			return s.agentReplyIn(ctx, r, rec, a, g, replyText{replyID, text, now})
 		})
@@ -65,7 +64,7 @@ func (s *Service) Done(ctx context.Context, a Actor, threadID, summary string) (
 	}
 	now := s.clock.Now()
 	var out DoneOutput
-	err := s.checked(ctx, a, threadID, func(g *gate) error {
+	err := s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			t, err := s.doneThread(ctx, r, a, g, threadID)
 			if err != nil {
@@ -160,38 +159,25 @@ func (s *Service) doneThread(ctx context.Context, r Repo, a Actor, g *gate, thre
 
 // AgentThreads lists the open threads the agent may continue: its session's
 // own, and those a grant lets it edit, newest first. Threads it can only read
-// are in `artifacts`. It always makes the same two reads, the list and the policy,
-// so its cost doesn't depend on how many of the rows are other sessions'.
+// are in `artifacts`. Neither other sessions' work nor what is hidden is read,
+// and the policy decides only what isn't the session's own.
 func (s *Service) AgentThreads(ctx context.Context, a Actor) (ThreadList, error) {
-	rows, err := s.store.ListThreads(ctx, a.Owner, a.MachineID, false, maxAgentThreads)
+	rows, err := s.store.Continuable(ctx, a.viewer(), maxAgentThreads)
 	if err != nil {
 		return ThreadList{}, err
 	}
-	p, err := s.policy(ctx, a, "")
-	if err != nil {
-		return ThreadList{}, err
-	}
-	kept, listed := rows[:0], map[string]bool{}
+	var others []string
 	for i := range rows {
-		if t := &rows[i].Thread; t.owns(a) {
-			kept, listed[t.ID] = append(kept, rows[i]), true
+		if !rows[i].owns(a) {
+			others = append(others, rows[i].ID)
 		}
 	}
-	// What the owner lets this session edit, on any machine.
-	for _, id := range p.Editable() {
-		row, err := s.store.GetThreadRow(ctx, a.Owner, id)
-		if kernel.Is(err, kernel.KindNotFound) {
-			continue
-		}
-		if err != nil {
-			return ThreadList{}, err
-		}
-		if row.Open() && !listed[id] && p.MayEdit(row.Artifact()) {
-			kept = append(kept, *row)
-		}
+	if len(others) == 0 {
+		return toList(rows), nil
 	}
-	slices.SortStableFunc(kept, func(x, y ThreadRow) int {
-		return cmp.Or(y.UpdatedAt.Compare(x.UpdatedAt), cmp.Compare(x.ID, y.ID))
-	})
-	return toList(kept), nil
+	p, err := s.policy(ctx, a, others...)
+	if err != nil {
+		return ThreadList{}, err
+	}
+	return toList(slices.DeleteFunc(rows, func(r ThreadRow) bool { return !r.owns(a) && !p.MayEdit(r.Artifact()) })), nil
 }

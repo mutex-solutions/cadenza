@@ -25,32 +25,6 @@ func (r *repo) RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID s
 		Version: int64(v.Version), UpdatedAt: ms(at)}), "record read")
 }
 
-func (r *repo) InboxState(ctx context.Context, owner kernel.OwnerID, sessionID string) (int64, bool, error) {
-	st, err := r.q.InboxState(ctx, db.InboxStateParams{OwnerID: string(owner), SessionID: sessionID})
-	return st.AckedSeq, st.Updates != 0, wrap(err, "read inbox state")
-}
-
-func (r *repo) ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]library.UpdateRow, error) {
-	return r.ArtifactUpdatesPage(ctx, owner, sessionID, 0, limit)
-}
-
-func (r *repo) ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]library.UpdateRow, error) {
-	rs, err := r.q.ArtifactUpdates(ctx, db.ArtifactUpdatesParams{OwnerID: string(owner), SessionID: sessionID, RowOffset: int64(offset), RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "list artifact updates")
-	}
-	out := make([]library.UpdateRow, 0, len(rs))
-	for _, x := range rs {
-		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
-			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
-		row.LatestVersion = int(x.LatestVersion)
-		out = append(out, library.UpdateRow{ThreadRow: row, Known: int(x.KnownVersion), VersionAuthor: kernel.OwnerID(x.AuthorID),
-			AuthorHandle: x.Handle, ByAgent: x.AuthorAgent != "", RestoredFrom: int(x.RestoredFrom)})
-	}
-	return out, nil
-}
-
 func (a libraryStore) InboxQuestions(ctx context.Context, owner kernel.OwnerID, ids []string) (map[string]library.InboxQuestion, error) {
 	if len(ids) == 0 {
 		return nil, nil

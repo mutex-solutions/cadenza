@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { forgetPerson } from "./forgetPerson.ts";
-import { artifactOpened, linkOpened, serializeRecent, type RecentEntry, type RecentOpen } from "./recent.ts";
+import { serializeRecent, type RecentEntry, type RecentOpen } from "./recent.ts";
+import { artifactOpened } from "./opened.ts";
+import { linkOpened } from "./recent.ts";
 import { RecentStore } from "./store.ts";
 
 const on = (source: string): RecentOpen => artifactOpened({ source, origin: `https://${source}`, where: source, id: "t1", title: source });

@@ -1,5 +1,5 @@
 // What the Attach row says, the same on the web and the phone.
-import { fileSize } from "../format.ts";
+import { fileSize } from "../fileSize.ts";
 import { countFiles, MAX_FILES, type AttachedFile } from "./keptFiles.ts";
 
 export const attachWords = {

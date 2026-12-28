@@ -1,10 +1,8 @@
-/** Settings → Notifications: which kinds notify, private titles and quiet hours. */
+/** Settings → Notifications: which kinds notify, what they show and quiet hours. */
 import { useCallback, useEffect, useState } from "react";
 import {
   changeNotificationSettings,
   KIND_SWITCHES,
-  privateTitlesLine,
-  privateTitlesWait,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -12,23 +10,21 @@ import {
   type TypedTimes,
   withQuietHours,
 } from "@cadenza/app-state";
-import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { ErrorText, Switch, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import type { Say } from "./Notice.tsx";
+import { NotificationShows } from "./NotificationShows.tsx";
 
 /** The owner's choices, saved on the server so every device follows them. */
 export function NotificationPrefs({ say }: { say: Say }) {
   const { client } = useServices();
   const [times, setTimes] = useState<TypedTimes | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
-  const [push, setPush] = useState<PushConfig | null>();
   const [loadError, setLoadError] = useState<unknown>(null);
   const load = useCallback(() => {
     setLoadError(null);
     client.call("notification-settings").then(setPrefs, setLoadError);
-    // A server that can't say gets the words for the usual route.
-    client.call("push-config").then(setPush, () => setPush(null));
   }, [client]);
   useEffect(load, [load]);
 
@@ -61,19 +57,8 @@ export function NotificationPrefs({ say }: { say: Say }) {
           </li>
         ))}
       </ul>
-      <ul className="set-cells">
-        <li className="set-cell">
-          <span className="set-tx">
-            Private titles
-            <small>{privateTitlesLine(prefs, push)}</small>
-          </span>
-          <Switch
-            on={prefs.private_titles}
-            label="Private titles"
-            disabled={save.busy || privateTitlesWait(prefs, push)}
-            onToggle={() => void save.run((now) => ({ ...now, private_titles: !prefs.private_titles }))}
-          />
-        </li>
+      <NotificationShows prefs={prefs} busy={save.busy} onChange={(change) => void save.run(change)} />
+      <ul className="set-cells set-after">
         <li className="set-cell">
           <span className="set-tx">
             Quiet hours
@@ -90,7 +75,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
       {prefs.quiet.on && (
         <div className="set-quiet">
           <label>
-            Start time
+            From
             <input
               className="field"
               type="time"
@@ -100,7 +85,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
             />
           </label>
           <label>
-            End time
+            Until
             <input
               className="field"
               type="time"

@@ -1,5 +1,6 @@
 // The registry's model: what a source looks like to the screens, what it needs from the browser, and pure helpers.
-import { stillReading, type LibraryFilters, type RecentStore, type Source } from "@cadenza/app-state";
+import type { Toaster } from "@cadenza/ui-web";
+import { newsIn, stillReading, type LibraryFilters, type News, type RecentStore, type Source } from "@cadenza/app-state";
 import { type LibraryState, type LibraryStore, type TokenShelf } from "@cadenza/app-state/web";
 import type { Client, SyncEngine, SyncState } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
@@ -19,8 +20,8 @@ export interface SourceView {
   /** A search there may miss text: it still reads older artifacts. */
   reading?: boolean;
   starred: number;
-  /** New rows behind the New button. */
-  waiting: number;
+  /** What waits behind the New button. */
+  waiting: News;
   /** When the source last answered (ms), while it can't be reached. */
   lastOk?: number;
   /** The server's mode, from its /api/v1/version: "local", "public". */
@@ -40,7 +41,7 @@ export interface SourcesState {
   /** The one source shown, "home" for this server, or null for all. */
   only: string | null;
   adding: boolean;
-  /** The address Add a source opens with. */
+  /** The address Add server opens with. */
   addingUrl: string;
   session: string;
 }
@@ -69,8 +70,8 @@ export interface RegistryDeps {
   crypto?: { random(n: number): Uint8Array; sha256(d: Uint8Array): Promise<Uint8Array> };
   /** Called for every change on a source, with its client and the source's id. */
   onEvent?: (client: Client, e: ChangeEvent, id: string) => void;
-  /** Called when something needs you on a source, with the source's name. */
-  onNeedsYou?: (name: string, needs: number) => void;
+  /** Says when more needs you on a source. */
+  toaster?: Toaster;
 }
 
 /**
@@ -136,7 +137,7 @@ export function viewOf(
     // A count is of the search it answered.
     matching: (library?.searched === library?.filters.q && library?.counts?.matching) || 0,
     starred: library?.counts?.starred ?? 0,
-    waiting: library?.view.waiting.length ?? 0,
+    waiting: library ? newsIn(library) : { fresh: 0, changed: 0 },
     ...(library && stillReading(library.filters.q, [library.view]) ? { reading: true } : {}),
     ...(mode ? { mode } : {}),
     ...(status === "offline" && lastOk ? { lastOk } : {}),

@@ -39,7 +39,7 @@ func TestRealProgramsReadThroughAdapter(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer stop()
-			file, remove, err := (&App{}).keyCertFile(issuer)
+			file, remove, err := certApp(t).keyCertFile(issuer)
 			if err != nil {
 				t.Fatal(err)
 			}

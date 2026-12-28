@@ -27,7 +27,7 @@ var memberGets = map[string]string{
 	"artifact posts.made_by":                         "kind from",
 	"artifact posts.attachments":                     "index template version data file",
 	"artifact posts.attachments.file":                "sha256 size type name preview_sha256 width height drawing block",
-	"artifact posts.attachments.file.block":          "name version",
+	"artifact posts.attachments.file.block":          "name title version",
 	"artifact posts.attachments.file.drawing":        "svg svg_dark png inside box shapes",
 	"artifact posts.attachments.file.drawing.inside": "sha256 size type name preview_sha256 width height",
 	"artifact-request":                               "status request_id wants",
@@ -38,7 +38,7 @@ var memberGets = map[string]string{
 	"thread-view posts.author":                          "handle name server looks_like was was_until used_before used_before_until you",
 	"thread-view posts.attachments":                     "index template version data file",
 	"thread-view posts.attachments.file":                "sha256 size type name preview_sha256 width height drawing block",
-	"thread-view posts.attachments.file.block":          "name version",
+	"thread-view posts.attachments.file.block":          "name title version",
 	"thread-view posts.attachments.file.drawing":        "svg svg_dark png inside box shapes",
 	"thread-view posts.attachments.file.drawing.inside": "sha256 size type name preview_sha256 width height",
 	"thread-view posts.made_by":                         "kind agent ended",
@@ -50,7 +50,7 @@ var memberGets = map[string]string{
 	"thread-view replies.author":                        "handle name server looks_like was was_until used_before used_before_until you",
 	"thread-view replies.spot":                          "attachment block line side x y w h time_ms quote",
 	"thread-view replies.files":                         "sha256 size type name preview_sha256 width height drawing block",
-	"thread-view replies.files.block":                   "name version",
+	"thread-view replies.files.block":                   "name title version",
 	"thread-view replies.files.drawing":                 "svg svg_dark png inside box shapes",
 	"thread-view replies.files.drawing.inside":          "sha256 size type name preview_sha256 width height",
 	"thread-view replies.to":                            "agent ended",
@@ -74,7 +74,7 @@ var memberGets = map[string]string{
 	"drawing-save":                                      "artifact_id post_id version", "drawing-pictures": "",
 	"note-save":                      "artifact_id post_id version",
 	"note-text files":                "sha256 size type name preview_sha256 width height drawing block",
-	"note-text files.block":          "name version",
+	"note-text files.block":          "name title version",
 	"note-text files.drawing":        "svg svg_dark png inside box shapes",
 	"note-text files.drawing.inside": "sha256 size type name preview_sha256 width height",
 }
@@ -107,7 +107,7 @@ var memberNever = map[string]string{
 	"sharing people.person":                 "id",
 }
 
-// A person who can edit can reopen the form. Can view gets only its name
+// A person who can edit can reopen the form. Can view gets only its name, title
 // and version, plus the same filled file. Invited agents can only read.
 var memberEditOnly = map[string]string{
 	"thread-view posts.attachments.file.block": "data pictures",

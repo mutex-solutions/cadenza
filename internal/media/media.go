@@ -108,6 +108,7 @@ type FileRef struct {
 // BlockUse records the exact inputs of a filled web page.
 type BlockUse struct {
 	Name     string          `json:"name"`
+	Title    string          `json:"title,omitempty"` // the block's title in that version
 	Version  int             `json:"version"`
 	Data     json.RawMessage `json:"data,omitempty"`
 	Pictures []DrawingImage  `json:"pictures,omitempty"`
@@ -116,7 +117,7 @@ type BlockUse struct {
 // ForViewer keeps the filled page but not the inputs to the form.
 func (f FileRef) ForViewer() FileRef {
 	if b := f.Block; b != nil {
-		f.Block = &BlockUse{Name: b.Name, Version: b.Version}
+		f.Block = &BlockUse{Name: b.Name, Title: b.Title, Version: b.Version}
 	}
 	return f
 }
@@ -178,10 +179,19 @@ func (f FileRef) Validate() error {
 	return nil
 }
 
+// storedTitle accepts what a block filled earlier may hold: a title from before
+// today's rule for one.
+func storedTitle(title string) bool {
+	return title == "" || strings.TrimSpace(title) == title && kernel.StoredCatalogTitle(title) != ""
+}
+
 func (f FileRef) validateBlock() error {
 	if b := f.Block; b != nil {
 		if f.Type != TypeHTML || b.Version < 1 || len(b.Name) < 2 || len(b.Name) > 40 || len(b.Pictures) > 10 || len(b.Data) > 256<<10 || !json.Valid(b.Data) || bytes.TrimSpace(b.Data)[0] != '{' {
 			return kernel.Invalid("invalid filled block")
+		}
+		if !storedTitle(b.Title) {
+			return kernel.Invalid("invalid block title")
 		}
 		for _, p := range b.Pictures {
 			if KindOf(p.Type) != KindImage || p.Ref().Validate() != nil {

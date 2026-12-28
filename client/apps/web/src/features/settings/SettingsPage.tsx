@@ -47,7 +47,7 @@ export default function SettingsPage({ params }: RouteProps) {
   const { client } = useServices();
   const { logout, accountDeleted } = useSession();
   const { store, state } = useSettings();
-  const { me } = useMe();
+  const { me, error: meError } = useMe();
   const { version, show } = useServerCaps(me?.role);
   const st = useSources();
   const { narrow, page } = useSettingsLayout();
@@ -110,7 +110,7 @@ export default function SettingsPage({ params }: RouteProps) {
         return <SourcesSettings />;
       case "clients":
         return (
-          <section className="set-section set-group" aria-label="Clients">
+          <section className="set-section set-group" aria-label="Devices">
             <p className="set-note set-before">What has access to {name}: phones, browsers and CLIs.</p>
             {show?.trustedDevices && <DevicesSection say={notice.say} />}
             {show?.signin && <DevicesPanel say={notice.say} />}
@@ -136,7 +136,8 @@ export default function SettingsPage({ params }: RouteProps) {
         return keys.screens && <keys.screens.KeySettings key={part} part={part} />;
       case "server":
       case "account": {
-        const details = (
+        // Not before it is known what stands above them: they would be drawn anew, and lose the keyboard's place.
+        const details = !!show && (!!me || !!meError) && (
           <>
             {isAdmin(me) && <AdminLink />}
             <AboutSection version={version} onLogout={logout} />
@@ -181,7 +182,8 @@ export default function SettingsPage({ params }: RouteProps) {
             <PaneTitle title={shown.label} />
             <ErrorText error={state.error} />
             {!state.loaded && <p className="set-hint loading">Loading…</p>}
-            <div key={shown.key} className="set-pane-body">
+            {/* Server becomes Account once the mode is known: the same section, so what is in it stays. */}
+            <div key={shown.key === "account" ? "server" : shown.key} className="set-pane-body">
               {body(shown.key)}
             </div>
           </div>

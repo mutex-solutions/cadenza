@@ -12,11 +12,11 @@ describe("Settings → Text size", () => {
   it("picks Small, Default or Large and puts it on the page at once", () => {
     render(<TextSizeSection />);
     const group = screen.getByRole("radiogroup", { name: "Text size" });
-    expect(screen.getByRole("radio", { name: "Default" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "Normal" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "Large" }));
     expect(document.documentElement.dataset.textSize).toBe("l");
     expect(screen.getByRole("radio", { name: "Large" }).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(screen.getByRole("radio", { name: "Default" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Normal" }));
     expect(document.documentElement.dataset.textSize).toBeUndefined();
     expect(group).toBeTruthy();
   });

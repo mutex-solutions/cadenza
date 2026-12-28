@@ -1,9 +1,8 @@
 // What a library row says about the artifact itself (its kind line, thumbnail and access line),
 // from the artifact's kind and template rather than its thread state.
 import type { LibraryItem } from "@cadenza/app-transport/api";
-import { agentLabel, fileSize } from "../format.ts";
-import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "../artifact/access.ts";
-import { drawingNotice } from "./drawingNotice.ts";
+import { agentLabel } from "../format.ts";
+import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "../artifact/accessSign.ts";
 import { isOriginal } from "../sharing/theirRow.ts";
 
 /** Your own upload or canvas (the server says author "owner"; groups.author "yours"). */
@@ -42,28 +41,8 @@ export function templateLabel(id: string): string {
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
 }
 
-/** Files as a row names them: "PDF · 12 pages · 2.4 MB", "3 files · 8 MB". */
-function filesText(f: NonNullable<RowItem["files"]>): string {
-  if (f.count > 1) return `${f.count} files · ${fileSize(f.size)}`;
-  return [f.ext.toUpperCase(), f.meta, fileSize(f.size)].filter(Boolean).join(" · ");
-}
-
-/** The line under the title: "Before & after · version 2", "PDF · 12 pages · 2.4 MB", "Note · version 3". */
-export function rowKind(it: RowItem): string {
-  if (it.kind === "drawing") return `Drawing · version ${it.posts - (it.question_posts ?? 0)}`;
-  if (it.kind === "upload") return it.files ? filesText(it.files) : "File";
-  if (it.kind === "canvas") {
-    if (it.canvas_version === undefined) return "Note";
-    return `Note · ${it.canvas_version > 0 ? `version ${it.canvas_version}` : "not published"}`;
-  }
-  // Files an agent posted as they are ("cadenza post shot.png") are named like an upload.
-  const parts = [it.template ? templateLabel(it.template) : it.files ? filesText(it.files) : ""];
-  // As the version tabs count; a server that doesn't tell the questions apart counts them too.
-  const versions = it.posts - (it.question_posts ?? 0);
-  if (versions > 1) parts.push(`version ${versions}`);
-  if (it.status === "changes_requested") parts.push("changes requested");
-  return parts.filter(Boolean).join(" · ");
-}
+/** Which version it is: as published for a canvas, else as the version tabs count. */
+export const versionOf = (it: RowItem): number => (it.kind === "canvas" && it.canvas_version) || it.posts - (it.question_posts ?? 0);
 
 const FOUND_IN: Record<string, string> = {
   text: "Found in the text",
@@ -91,12 +70,6 @@ export function foundVersion(it: Pick<LibraryItem, "found">): string | undefined
   return it.found?.in === "text" ? it.found.post : undefined;
 }
 
-/** The line under a row's title: where a search found its words, then what the artifact is. */
-export function rowLine(it: RowItem, web = false): string {
-  const notice = !web && it.kind === "drawing" && it.files?.count === 1 ? drawingNotice(it.from ? undefined : it.agent) : "";
-  return [rowFound(it), rowKind(it), notice].filter(Boolean).join(" · ");
-}
-
 /** What a row's thumbnail shows. */
 type RowThumb = { kind: "image"; url: string } | { kind: "ext"; label: string } | { kind: "bars" } | { kind: "canvas" } | { kind: "text" };
 
@@ -112,10 +85,6 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
   return it.template && BAR_TEMPLATES.has(it.template) ? { kind: "bars" } : { kind: "text" };
 }
 
-/** Nobody reads your own artifact but you, and somebody was invited to it: its row says both in one line. */
-export const onlyInvited = (it: RowItem): boolean =>
-  !!it.invited && !it.shared_with && it.access?.mode === "only_you" && !(it.access.grants && it.access.first_grant);
-
 /**
  * The public sign of a row now: open while anybody can open a page of it, and the agent that made the page, if one did.
  * A page ends without a word from the server, so the row looks at the clock.
@@ -128,13 +97,12 @@ export function publicSign(
   return { open: !!it.public || !!it.published_by, by: it.published_by };
 }
 
-/** Which agents can read your own artifact, for the row's access line: "Only you" while no person can either ("Only you · 1 invited"), "Agents on vm0 + 2 more". */
-export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): string {
+/** Which agents can read an artifact: "Only you", "Agents on vm0 + 2 more". */
+export function accessLabel(it: RowItem): string {
   const a = it.access;
   if (!a) return "";
   // A canvas without a version was never published: it is only yours.
-  if (it.unpublished && it.canvas_version !== 0)
-    return context === "row" && onlyInvited(it) ? `${NO_AGENT} · ${it.invited} invited` : NO_AGENT;
+  if (it.unpublished && it.canvas_version !== 0) return NO_AGENT;
   const extra = a.grants ? ` + ${a.grants} more` : "";
   if (a.mode === "all") return ALL_AGENTS;
   if (a.mode === "level") return `Access level${extra}`;
@@ -143,8 +111,7 @@ export function accessLabel(it: RowItem, context: "row" | "agents" = "row"): str
   // Older servers say who reads the text, but not whether the title appears in agents' lists.
   const unknown = it.kind === "canvas" && it.canvas_version && a.title_only === undefined;
   const alone = a.title_only ? TITLE_ONLY : unknown ? "No agent can read the text" : "Only you";
-  if (context === "row" && onlyInvited(it)) return `${alone} · ${it.invited} invited`;
-  if (!a.grants || !a.first_grant) return context === "row" && it.shared_with && alone === "Only you" ? "" : alone;
+  if (!a.grants || !a.first_grant) return alone;
   const first = a.first_grant.charAt(0).toUpperCase() + a.first_grant.slice(1);
   return a.grants > 1 ? `${first} + ${a.grants - 1} more` : first;
 }
@@ -175,7 +142,7 @@ export function rowNeed(it: RowItem): { text: string; icon: "needs" | "key" | "s
   return null;
 }
 
-/** Your verdict on a row nothing waits on: "Approved", or "". ("Changes requested" is in the kind line.) */
+/** Your verdict on a row nothing waits on: "Approved", or "".  */
 export function rowVerdict(it: RowItem): string {
   return it.status === "approved" && !rowNeed(it) ? "Approved" : "";
 }

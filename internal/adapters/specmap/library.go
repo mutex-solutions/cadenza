@@ -190,11 +190,11 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 		From:           (*spec.LibrarySharedBy)(v.From),
 		Groups:         LibraryGroupsToSpec(v.Groups),
 		Found:          (*spec.LibraryFound)(v.Found),
-		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, QuestionPosts: v.QuestionPosts, Template: v.Template,
+		LibraryRowExtras: spec.LibraryRowExtras{QuestionOnly: v.QuestionOnly, QuestionPosts: v.QuestionPosts, Template: v.Template, TemplateTitle: v.TemplateTitle,
 			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public, PublicUntil: v.PublicUntil,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
 			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy,
-			SharedWith: v.SharedWith, Invited: v.Invited},
+			SharedWith: v.SharedWith, Invited: v.Invited, Sent: v.Sent},
 	}
 }
 

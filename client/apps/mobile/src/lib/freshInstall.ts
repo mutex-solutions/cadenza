@@ -5,7 +5,7 @@
 // tells a fresh install from an update; only a fresh install wipes.
 import { parseSources } from "@cadenza/app-state";
 import type { SecureStoreLike } from "./session";
-import { PER_SOURCE_KEYS, STORE_KEYS } from "./storeKeys";
+import { keyPinNames, PER_SOURCE_KEYS, STORE_KEYS } from "./storeKeys";
 
 /** Whether this install has run before, kept somewhere uninstalling clears. */
 export interface InstallMarker {
@@ -16,7 +16,8 @@ export interface InstallMarker {
 async function everyKey(store: SecureStoreLike): Promise<string[]> {
   const listed = await store.getItemAsync(STORE_KEYS.sources).catch(() => null);
   const ids = listed ? parseSources(listed).map((s) => s.id) : [];
-  return [...Object.values(STORE_KEYS), ...ids.flatMap((id) => PER_SOURCE_KEYS.map((k) => k(id)))];
+  const pins = keyPinNames(await store.getItemAsync(STORE_KEYS.keyPins).catch(() => null));
+  return [...Object.values(STORE_KEYS), ...pins, ...ids.flatMap((id) => PER_SOURCE_KEYS.map((k) => k(id)))];
 }
 
 /**
@@ -27,7 +28,10 @@ async function everyKey(store: SecureStoreLike): Promise<string[]> {
 export async function forgetEarlierInstall(store: SecureStoreLike, marker: InstallMarker): Promise<boolean> {
   if (await marker.has()) return false;
   const keys = await everyKey(store);
-  await Promise.all(keys.map((k) => store.deleteItemAsync(k)));
+  // The lists go last: a wipe that was cut short finds the rest by them.
+  const lists: string[] = [STORE_KEYS.sources, STORE_KEYS.keyPins];
+  await Promise.all(keys.filter((k) => !lists.includes(k)).map((k) => store.deleteItemAsync(k)));
+  await Promise.all(lists.map((k) => store.deleteItemAsync(k)));
   await marker.set();
   return true;
 }

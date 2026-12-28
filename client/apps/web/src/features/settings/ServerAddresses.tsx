@@ -56,7 +56,7 @@ export function ServerAddresses() {
             </li>
           ))}
         </ul>
-        <p className="set-hint">Choose an address, then scan the QR code or type the address under Add a source on your phone.</p>
+        <p className="set-hint">Choose an address, then scan the QR code or type the address under Add server on your phone.</p>
       </div>
     </div>
   );

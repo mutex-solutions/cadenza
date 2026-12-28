@@ -34,7 +34,7 @@ guideCase("look-schemes", "Every scheme, light and dark", ["library", "look"], a
 
 guideCase("look-text", "Text size", ["settings", "look", "library"], async ({ app, page }) => {
   const sizes: number[] = [];
-  for (const size of ["Small", "Default", "Large"]) {
+  for (const size of ["Small", "Normal", "Large"]) {
     await app.settings("text-size");
     await page.getByRole("radio", { name: size }).check();
     await app.gotoLibrary();
@@ -45,7 +45,7 @@ guideCase("look-text", "Text size", ["settings", "look", "library"], async ({ ap
   expect(sizes[0]).toBeLessThan(sizes[1]!);
   expect(sizes[1]).toBeLessThan(sizes[2]!);
   await app.settings("text-size");
-  await page.getByRole("radio", { name: "Default" }).check();
+  await page.getByRole("radio", { name: "Normal" }).check();
 });
 
 guideCase("look-fonts", "Fonts", ["artifact", "canvas", "look"], async ({ app, page }) => {

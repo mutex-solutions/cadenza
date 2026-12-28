@@ -8,7 +8,7 @@ export function boxName(rows: readonly LibraryRow[], i: number): string {
   for (let n = i - 1; n >= 0; n--) {
     const r = rows[n];
     if (r?.kind === "session") return [r.agent, r.repo].filter(Boolean).join(" ");
-    if (r?.kind === "group") return r.title;
+    if (r?.kind === "group" || r?.kind === "day") return r.title;
     if (r?.kind === "band") return r.name;
   }
   return "";

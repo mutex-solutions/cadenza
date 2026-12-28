@@ -168,12 +168,17 @@ func asciiOnly(s string) string {
 
 func htmlPage(title string) string {
 	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>` + title + `</title>
-<style>:root{color-scheme:light dark;background:Canvas;color:CanvasText}body{font:16px system-ui;margin:24px;max-width:640px}h1{font-size:24px}section{min-height:100vh}td,th{padding:4px 12px;border-bottom:1px solid #ddd}</style>
+<style>:root{color-scheme:light dark;background:Canvas;color:CanvasText}body{font:16px system-ui;margin:24px;max-width:640px}h1{font-size:24px}section{min-height:100vh}.here{display:none}:target .here{display:block}td,th{padding:4px 12px;border-bottom:1px solid #ddd}</style>
 </head><body><section id="summary"><h1>` + title + `</h1><p>951 orders this quarter across three countries.</p>
+<p><button type="button" id="count">Count the orders</button> <output id="counted"></output></p>
 <a href="#countries"><strong>Orders by country</strong></a></section>
-<section id="countries"><h2>Orders by country</h2>
+<section id="countries"><h2>Orders by country</h2><p class="here">You opened the countries.</p>
 <table><tr><th>Country</th><th>Orders</th></tr><tr><td>DE</td><td>412</td></tr><tr><td>VN</td><td>288</td></tr><tr><td>BR</td><td>251</td></tr></table>
 <p><a href="#summary">Back to summary</a> · <a href="https://example.org/">Data source</a></p></section>
+<script>document.getElementById("count").onclick = () => {
+  const cells = [...document.querySelectorAll("td:last-child")];
+  document.getElementById("counted").textContent = cells.reduce((sum, cell) => sum + Number(cell.textContent), 0) + " orders counted";
+};</script>
 </body></html>`
 }
 

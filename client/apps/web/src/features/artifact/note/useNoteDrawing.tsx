@@ -48,7 +48,7 @@ export function useNoteDrawing(note: Note, artifactId: string | undefined, writa
     setShown({ key, insert: (file) => insert(file).then(close) });
   };
 
-  const start = { title: S.library.newDrawing, resolve: app.resolveFile };
+  const start = { title: S.libraryLater.newDrawing, resolve: app.resolveFile };
   const putIn = useAction(async (key: string) => {
     const { putKept } = await import("../drawing/putKept.ts");
     await putKept(app, { ...start, inline: key, insert: begin(() => isKept(key)) });

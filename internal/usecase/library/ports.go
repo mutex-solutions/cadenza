@@ -41,13 +41,17 @@ type Repo interface {
 	// LatestOpenThread is the session's most recently updated open thread.
 	LatestOpenThread(ctx context.Context, owner kernel.OwnerID, sessionID string) (*Thread, error)
 	GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string) (*ThreadRow, error)
-	// ListThreads lists threads, newest change first. An empty machineID means
-	// all machines; archived threads are included only when asked.
-	ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]ThreadRow, error)
-	// ListThreadsPage lists all published threads, archived too, newest
-	// change first, skipping offset of them. Unpublished ones are left out:
-	// no agent may see them.
-	ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]ThreadRow, error)
+	// ListThreads lists threads, newest change first; archived ones are
+	// included only when asked.
+	ListThreads(ctx context.Context, owner kernel.OwnerID, includeArchived bool, limit int) ([]ThreadRow, error)
+	// AgentList lists the artifacts v may know exist, archived too, newest
+	// change first. Those hidden from v are never read, so neither the list
+	// nor its time says there are any.
+	AgentList(ctx context.Context, v permissiondomain.Viewer, limit int) ([]ThreadRow, error)
+	// Continuable lists the open artifacts v's session may add versions to,
+	// newest change first: the latest limit it made, and those the owner lets
+	// it edit.
+	Continuable(ctx context.Context, v permissiondomain.Viewer, limit int) ([]ThreadRow, error)
 
 	AddDrawingPictures(ctx context.Context, p *Post) error
 	MarkCatalogUsed(ctx context.Context, owner kernel.OwnerID, kind, name string, at time.Time) error
@@ -120,6 +124,8 @@ type Repo interface {
 	// one artifact; nil, which allows nothing, when the session is revoked,
 	// its machine removed, or it was not used after usedSince.
 	SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error)
+	// SessionPolicies is SessionPolicy for many artifacts, in as many reads.
+	SessionPolicies(ctx context.Context, owner kernel.OwnerID, sessionID string, artifactIDs []string, usedSince time.Time) (*permissiondomain.Policy, error)
 	// SessionLiveSince is whether SessionPolicy would give a policy at all: all
 	// that matters for the session that made an artifact.
 	SessionLiveSince(ctx context.Context, owner kernel.OwnerID, sessionID string, usedSince time.Time) (bool, error)
@@ -154,12 +160,11 @@ type Repo interface {
 	RecordRead(ctx context.Context, owner kernel.OwnerID, sessionID string, v ReadVersion, at time.Time) error
 	// InboxState is the session's acknowledged cursor (0 when unset) and
 	// whether ArtifactUpdates has anything, in one read: the inbox's first.
-	InboxState(ctx context.Context, owner kernel.OwnerID, sessionID string) (cursor int64, updates bool, err error)
-	// ArtifactUpdates lists the artifacts the session read that have a newer
-	// version since, newest change first.
-	ArtifactUpdates(ctx context.Context, owner kernel.OwnerID, sessionID string, limit int) ([]UpdateRow, error)
-	// ArtifactUpdatesPage is ArtifactUpdates skipping offset rows.
-	ArtifactUpdatesPage(ctx context.Context, owner kernel.OwnerID, sessionID string, offset, limit int) ([]UpdateRow, error)
+	InboxState(ctx context.Context, v permissiondomain.Viewer) (cursor int64, updates bool, err error)
+	// ArtifactUpdates lists the artifacts v's session read that have a newer
+	// version since, newest change first: only those it can still read, and
+	// not its own work.
+	ArtifactUpdates(ctx context.Context, v permissiondomain.Viewer, limit int) ([]UpdateRow, error)
 
 	// KeepFiles holds the owner's records of the files until the transaction
 	// ends, so no purge forgets them before the use being stored shows, and
@@ -168,10 +173,10 @@ type Repo interface {
 	KeepFiles(ctx context.Context, owner kernel.OwnerID, sha256s []string) (missing []string, err error)
 	// Recorder writes the records of files the change uses for the first time.
 	files.Recorder
-	// FileThreads lists the threads a stored file belongs to (with what the
-	// permission check needs of each), by id: at most limit of them after the
-	// thread id after ("" for the first page).
-	FileThreads(ctx context.Context, owner kernel.OwnerID, sha256, after string, limit int) ([]Thread, error)
+	// FileThreads lists the threads a stored file belongs to that v may know
+	// exist (with what the permission check needs of each), by id: at most
+	// limit of them after the thread id after ("" for the first page).
+	FileThreads(ctx context.Context, v permissiondomain.Viewer, sha256, after string, limit int) ([]Thread, error)
 	// SentToOthers is whether the thread has the file, or picture preview, only
 	// from replies to sessions other than f's: no version shows it.
 	SentToOthers(ctx context.Context, owner kernel.OwnerID, f FileFor) (bool, error)
@@ -325,8 +330,9 @@ type Files interface {
 // Permissions decides what agents may read: the permission context's
 // service, wired in by the server.
 type Permissions interface {
-	// Policy loads what decides v's reads, for one artifact or, with "", all.
-	Policy(ctx context.Context, v permissiondomain.Viewer, artifactID string) (*permissiondomain.Policy, error)
+	// Policy loads what decides v's reads of the artifacts; any other is
+	// unseen to it.
+	Policy(ctx context.Context, v permissiondomain.Viewer, artifactIDs ...string) (*permissiondomain.Policy, error)
 	// Request is v asking the owner to read a, or with edit to edit it.
 	Request(ctx context.Context, v permissiondomain.Viewer, a permissiondomain.Artifact, reason string, edit bool) (permission.OpenRequestOutput, error)
 	// RequestState is where v's own access request stands.

@@ -47,6 +47,12 @@ export const STORE_KEYS = {
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
   signOutsOwed: "cadenza.signout-owed",
+  /** The names of what is kept for each computer that may ask for a key (JSON). */
+  keyPins: "cadenza.key-pins",
+  /** "1" while Allow notifications is off: no source sends to this phone, and each keeps its own choice. */
+  notificationsOff: "cadenza.notifications.off",
+  /** The last tests of notifications: which source, when, and whether they came (JSON). */
+  notificationTests: "cadenza.notifications.tests",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;
@@ -71,6 +77,9 @@ export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceI
 /** What the person last answered about notifications from one source on this phone (lib/notifyAsk.ts); none: nothing yet. */
 export const notifyKey = (sourceId: string) => `cadenza.notify.${keyPart(sourceId)}`;
 
+/** The notification settings one source had when last seen, and what it hasn't taken yet (JSON; lib/notifySettings.ts). */
+export const notifySettingsKey = (sourceId: string) => `cadenza.notify-settings.${keyPart(sourceId)}`;
+
 /** One source's Settings → Sharing → Keep new public copies up to date ("1") or not. */
 export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.${keyPart(sourceId)}`;
 
@@ -86,11 +95,26 @@ export const unsavedCanvasKey = (sourceId: string) => `cadenza.unsaved-canvas.${
 /** What a person wrote for one source: only for them, and only on this phone. */
 export const WORDS_KEYS: readonly ((sourceId: string) => string)[] = [unsentKey, unsavedCanvasKey];
 
+/** One computer whose words were compared here. @cadenza/key-card names the rest: the account and the computer. */
+const KEY_PIN = "cadenza.key-pin.";
+
+/** The names in the list of those, as it was read. */
+export function keyPinNames(raw: string | null): string[] {
+  try {
+    const names = JSON.parse(raw ?? "[]") as unknown;
+    return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string" && n.startsWith(KEY_PIN)) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Whether a key must not move to another phone with a backup. */
 export const staysHere = (key: string): boolean =>
   key.startsWith(tokenKey("")) ||
   key === STORE_KEYS.signOutsOwed ||
   key === STORE_KEYS.tokensLocal ||
+  key === STORE_KEYS.keyPins ||
+  key.startsWith(KEY_PIN) ||
   WORDS_KEYS.some((k) => key.startsWith(k("")));
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
@@ -102,6 +126,7 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   signInKey,
   deviceKey,
   notifyKey,
+  notifySettingsKey,
   syncNewCopiesKey,
   shareDestKey,
   ...WORDS_KEYS,

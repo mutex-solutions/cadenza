@@ -25,10 +25,10 @@ describe("Settings → Pictures", () => {
       "POST /api/v1/pictures": (c) => ({ body: c.body }),
     });
     await screen.findByText(/Small text can get blurry/);
-    expect((await choice("Smaller files")).getAttribute("aria-checked")).toBe("true");
-    fireEvent.click(await choice("Keep sharp"));
+    expect((await choice("Smaller")).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(await choice("Sharper"));
     expect(await screen.findByText("New PNG pictures stay sharp")).toBeTruthy();
-    expect((await choice("Keep sharp")).getAttribute("aria-checked")).toBe("true");
+    expect((await choice("Sharper")).getAttribute("aria-checked")).toBe("true");
     expect(f.of("POST", "/api/v1/pictures")[0]?.body).toEqual({ keep_sharp: true });
   });
 
@@ -38,7 +38,7 @@ describe("Settings → Pictures", () => {
     const shot = () => new File([pngBytes(pngChunk("IHDR"), pngChunk("IDAT"), pngChunk("IEND"))], "a.png", { type: "image/png" });
     expect((await toUploadItems([shot()], fakeConverter, client))[0]!.type).toBe("image/webp");
     await screen.findByText(/Small text can get blurry/);
-    fireEvent.click(await choice("Keep sharp"));
+    fireEvent.click(await choice("Sharper"));
     await screen.findByText("New PNG pictures stay sharp");
     answer = () => ({ status: 503, body: { error: { kind: "unavailable", message: "busy" } } });
     expect((await toUploadItems([shot()], fakeConverter, client))[0]!.type).toBe("image/png");
@@ -51,7 +51,7 @@ describe("Settings → Pictures", () => {
     keep_sharp = true;
     fireEvent.focus(window);
     await screen.findByText(/stay as sharp as they are/);
-    expect((await choice("Keep sharp")).getAttribute("aria-checked")).toBe("true");
+    expect((await choice("Sharper")).getAttribute("aria-checked")).toBe("true");
   });
 
   it("keeps the old choice when saving fails, and says why", async () => {
@@ -60,9 +60,9 @@ describe("Settings → Pictures", () => {
       "POST /api/v1/pictures": () => ({ status: 503, body: { error: { kind: "unavailable", message: "The database is busy" } } }),
     });
     await screen.findByText(/stay as sharp as they are/);
-    fireEvent.click(await choice("Smaller files"));
+    fireEvent.click(await choice("Smaller"));
     expect(await screen.findByText(/The database is busy/)).toBeTruthy();
-    expect((await choice("Keep sharp")).getAttribute("aria-checked")).toBe("true");
+    expect((await choice("Sharper")).getAttribute("aria-checked")).toBe("true");
   });
 
   it("isn't listed on a server from before the choice", async () => {

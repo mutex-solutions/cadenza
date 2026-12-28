@@ -3,7 +3,7 @@ import type { Client, SyncEngine } from "@cadenza/app-transport";
 import type { ArtifactSharing, SentCopy, ShareLink, SharedWith, SharePersonChanged } from "@cadenza/app-transport/api";
 import type { NameLine } from "../names/nameLine.ts";
 import type { PeopleList } from "../people/peopleList.ts";
-import { unbroken } from "../format.ts";
+import { unbroken } from "../exactFormat.ts";
 import { endsAfter } from "./publish.ts";
 import { personCopies } from "./destinations.ts";
 import { publicPages } from "./publicPages.ts";

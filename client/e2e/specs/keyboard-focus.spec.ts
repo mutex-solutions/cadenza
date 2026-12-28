@@ -37,17 +37,17 @@ test("a Settings dialog gives focus back, and a switch keeps it while it saves",
   await expect(review).toBeFocused();
 
   await app.settings("notifications");
-  const titles = page.getByRole("switch", { name: "Private titles" });
-  const before = await titles.getAttribute("aria-checked");
-  await titles.focus();
+  const quiet = page.getByRole("switch", { name: "Quiet hours" });
+  const before = await quiet.getAttribute("aria-checked");
+  await quiet.focus();
   const saved = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("notification"));
   await page.keyboard.press("Space");
   await saved;
-  await expect(titles).not.toHaveAttribute("aria-checked", before!);
-  await expect(titles).toBeEnabled();
-  await expect(titles).toBeFocused();
+  await expect(quiet).not.toHaveAttribute("aria-checked", before!);
+  await expect(quiet).toBeEnabled();
+  await expect(quiet).toBeFocused();
   await page.keyboard.press("Space");
-  await expect(titles).toHaveAttribute("aria-checked", before!);
+  await expect(quiet).toHaveAttribute("aria-checked", before!);
 });
 
 test("the ring around the last row of a group follows its round corners", async ({ app, page }) => {

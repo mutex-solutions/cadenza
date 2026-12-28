@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
+import { KeepRoom } from "./KeepRoom";
 import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
 import { useKeyboardTop } from "./useKeyboardHeight";
@@ -35,11 +36,17 @@ export function Sheet(props: {
   screen?: string;
   /** The least height of what scrolls, for a sheet whose words come later: it does not jump up when they do. */
   minBody?: number;
+  /** A sheet of the settings: no grip and no ×, for a button in the footer closes it. */
+  plain?: boolean;
+  /** Every title it can have while it is open: the tallest keeps its room, so nothing under it moves. */
+  titleRoom?: string[];
   testID?: string;
 }) {
   const { colors } = useTheme();
   // A step's title can be the question its button answers: large text shows it whole.
-  const lines = useLargeText() && props.onBack ? 5 : 2;
+  const large = useLargeText();
+  const lines = props.plain ? undefined : large && props.onBack ? 5 : 2;
+  const titleStyle = [styles.title, props.plain && styles.plainTitle];
   const insets = useSafeAreaInsets();
   // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own,
   // so a tall sheet stops below the status bar.
@@ -76,14 +83,16 @@ export function Sheet(props: {
           accessibilityViewIsModal
           style={[
             styles.sheet,
-            { backgroundColor: colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 },
+            { backgroundColor: props.plain ? colors.bg : colors.sheet, paddingBottom: keyboard ? 8 : insets.bottom + 8 },
             props.clear && { borderColor: colors.line, borderTopWidth: 1, borderLeftWidth: 1, borderRightWidth: 1 },
           ]}
         >
-          <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
-          </View>
-          <View style={styles.head}>
+          {props.plain ? null : (
+            <View style={styles.grab} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <View style={[styles.bar, { backgroundColor: colors.lineStrong }]} />
+            </View>
+          )}
+          <View style={[styles.head, props.plain && styles.plainHead]}>
             {props.onBack ? (
               <Pressable
                 testID="sheet-back"
@@ -95,18 +104,35 @@ export function Sheet(props: {
                 <Icon name="back" size={22} color={colors.text} />
               </Pressable>
             ) : null}
-            <Text nativeID={props.titleId} accessibilityRole="header" numberOfLines={lines} style={[styles.title, { color: colors.text }]}>
-              {props.title}
-            </Text>
-            <Pressable
-              testID="sheet-close"
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              onPress={props.onClose}
-              style={({ pressed }) => [styles.x, { backgroundColor: pressed ? colors.surface : "transparent" }]}
-            >
-              <Icon name="close" size={22} color={colors.text} />
-            </Pressable>
+            <View style={styles.titleBox}>
+              <KeepRoom
+                ghosts={(props.titleRoom ?? []).map((t) => (
+                  <Text key={t} style={titleStyle}>
+                    {t}
+                  </Text>
+                ))}
+              >
+                <Text
+                  nativeID={props.titleId}
+                  accessibilityRole="header"
+                  numberOfLines={lines}
+                  style={[titleStyle, { color: colors.text }]}
+                >
+                  {props.title}
+                </Text>
+              </KeepRoom>
+            </View>
+            {props.plain ? null : (
+              <Pressable
+                testID="sheet-close"
+                accessibilityRole="button"
+                accessibilityLabel="Close"
+                onPress={props.onClose}
+                style={({ pressed }) => [styles.x, { backgroundColor: pressed ? colors.surface : "transparent" }]}
+              >
+                <Icon name="close" size={22} color={colors.text} />
+              </Pressable>
+            )}
           </View>
           <ScrollView
             key={props.screen}
@@ -118,12 +144,12 @@ export function Sheet(props: {
               ref={content}
               testID={props.testID ? `${props.testID}-body` : undefined}
               collapsable={false}
-              style={[styles.body, { minHeight: props.minBody }]}
+              style={[styles.body, props.plain && styles.plainBody, { minHeight: props.minBody }]}
             >
               <SheetScroll.Provider value={show}>{props.children}</SheetScroll.Provider>
             </View>
           </ScrollView>
-          {props.footer ? <View style={styles.footer}>{props.footer}</View> : null}
+          {props.footer ? <View style={[styles.footer, props.plain && styles.plainFooter]}>{props.footer}</View> : null}
         </View>
       </View>
     </Modal>
@@ -148,9 +174,14 @@ const styles = StyleSheet.create({
   grab: { height: 26, alignItems: "center", justifyContent: "center" },
   bar: { width: 38, height: 5, borderRadius: 3 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 16, paddingBottom: 10 },
-  title: { flex: 1, fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2 },
+  titleBox: { flex: 1 },
+  title: { fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2 },
   x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   back: { marginLeft: -12 },
+  plainHead: { paddingLeft: 20, paddingRight: 20, paddingTop: 18, paddingBottom: 12 },
+  plainTitle: { fontSize: 17, lineHeight: 23, letterSpacing: 0 },
+  plainBody: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 0, gap: 12 },
+  plainFooter: { paddingHorizontal: 16, paddingTop: 14 },
   footer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, gap: 10 },
   body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 14 },
 });

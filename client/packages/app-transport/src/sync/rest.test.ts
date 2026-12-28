@@ -1,7 +1,7 @@
 /** SyncEngine in a tab nobody looks at: it lets go of its connection and still hears of changes now and then. */
 import { describe, expect, it, vi } from "vitest";
 import type { EventList } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

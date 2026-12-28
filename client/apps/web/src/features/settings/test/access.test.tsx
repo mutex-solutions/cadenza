@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
@@ -96,10 +96,12 @@ describe("Settings → Access", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    const own = (await screen.findByRole("radio", { name: /Only their own work/ })) as HTMLInputElement;
+    const edit = await screen.findByRole("heading", { name: "Edit without asking" });
+    const [, own] = screen.getAllByRole<HTMLInputElement>("radio", { name: /Own work/ });
+    if (!own) throw new Error("no choice of editing");
     expect(own.checked).toBe(true);
-    expect(screen.getByRole("heading", { name: "Agents can edit" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /Each other's work too/ }));
+    expect(edit).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /Each other's work/ }));
     await waitFor(() => expect(f.of("POST", "/api/v1/access/agents-edit")[0]?.body).toEqual({ agents_edit: "each_other" }));
     expect(await screen.findByText("Agents edit each other's work too")).toBeTruthy();
     await waitFor(() => expect(own.checked).toBe(false));
@@ -121,7 +123,7 @@ describe("Settings → Access", () => {
       }),
     );
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
-    const other = (await screen.findByRole("radio", { name: /Each other's work too/ })) as HTMLInputElement;
+    const other = (await screen.findByRole("radio", { name: /Each other's work/ })) as HTMLInputElement;
     other.focus();
     fireEvent.click(other);
     await waitFor(() => expect(f.of("POST", "/api/v1/access/agents-edit")).toHaveLength(1));
@@ -138,8 +140,8 @@ describe("Settings → Access", () => {
     const { services } = makeServices(settingsRoutes({ "GET /api/v1/access": () => ({ body: { level: 2 } }) }));
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     await screen.findByRole("radio", { name: /2\. Same computer/ });
-    expect(screen.queryByText("Agents can edit")).toBeNull();
-    expect(screen.queryByRole("radio", { name: /Each other's work too/ })).toBeNull();
+    expect(screen.queryByText("Edit without asking")).toBeNull();
+    expect(screen.queryByRole("radio", { name: /Each other's work/ })).toBeNull();
   });
 
   it("reviews every permission grouped by who has it, and removes one", async () => {
@@ -176,11 +178,20 @@ describe("Settings → Access", () => {
     );
   });
 
+  it("doesn't say that nothing is readable when it couldn't be read", async () => {
+    const { services } = makeServices({ ...settingsRoutes(), "GET /api/v1/grants": () => ({ status: 500, body: {} }) });
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
+    await act(async () => undefined);
+    expect(screen.getByRole("dialog", { name: "Access you gave" })).toBeTruthy();
+    expect(screen.queryByText("Nothing beyond your access level.")).toBeNull();
+  });
+
   it("says when nothing is readable beyond the level", async () => {
     const { services } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
-    expect(screen.getByText("Nothing beyond your access level.")).toBeTruthy();
+    expect(await screen.findByText("Nothing beyond your access level.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });

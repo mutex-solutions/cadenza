@@ -1,6 +1,6 @@
 /** A reconnect, a quiet minute and a busy second with a saved copy. */
 import { expect, it, vi } from "vitest";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, threadView } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

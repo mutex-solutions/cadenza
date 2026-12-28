@@ -16,7 +16,7 @@ test("a takedown and its undo are said in the owner's library, Share and editor 
   const [library, share, editor] = [await windows.newPage(), await windows.newPage(), await windows.newPage()];
   await library.goto("/");
   const row = library.getByRole("listitem").filter({ hasText: "Offer for Lan" });
-  await expect(row.getByTitle("Public")).toBeVisible();
+  await expect(row.getByTitle(/, anyone with the link$/)).toBeVisible();
   await editor.goto(`/a/${id}/edit`);
   const published = editor.getByRole("button", { name: "Published", exact: true });
   await expect(published).toBeVisible();
@@ -35,12 +35,12 @@ test("a takedown and its undo are said in the owner's library, Share and editor 
   const decide = (action: string) => admin.call("report-decide", { params: { id: report.id }, body: { action } });
   await decide("disable");
   await expect.soft(sheet).toContainText("An admin took it down after a report.");
-  await expect.soft(row.getByTitle("Public")).toHaveCount(0);
+  await expect.soft(row.getByTitle(/, anyone with the link$/)).toHaveCount(0);
   await expect.soft(published).toHaveCount(0);
 
   await decide("restore");
   await expect.soft(sheet).toContainText("Anyone with the link can view");
-  await expect.soft(row.getByTitle("Public")).toBeVisible();
+  await expect.soft(row.getByTitle(/, anyone with the link$/)).toBeVisible();
   await expect.soft(published).toBeVisible();
   await windows.close();
 });

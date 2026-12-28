@@ -189,7 +189,7 @@ func keptRows(t *testing.T, name string, was, is []map[string]string) {
 			if had && row[col] != before {
 				t.Errorf("%s.%s: %q became %q in %v", name, col, before, row[col], was[i])
 			}
-			if !had && row[col] != "0" && row[col] != "" {
+			if !had && row[col] != "0" && row[col] != "false" && row[col] != "" {
 				t.Errorf("%s: the new %s says %q for a row from before", name, col, row[col])
 			}
 		}

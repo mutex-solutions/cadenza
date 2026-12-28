@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createClient } from "./client.ts";
+import { createClient } from "./everyCall.ts";
 
 it("leaves trace ids to the server even when requests share a signal", async () => {
   const sent: boolean[] = [];

@@ -998,6 +998,7 @@ type Thread struct {
 	ClientName    string
 	TitleWords    string
 	BlockWords    string
+	AgentsHidden  bool
 }
 
 type Trace struct {

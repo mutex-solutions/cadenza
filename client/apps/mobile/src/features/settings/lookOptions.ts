@@ -4,11 +4,6 @@ import type { Swatch } from "../../ui/SwatchPicker";
 /** The Style picker's tiles: the six styles with their four swatches. */
 export const STYLE_SWATCHES: readonly Swatch<StyleId>[] = STYLES.map((s) => ({ id: s.id, name: s.name, colors: s.swatches }));
 
-/** The Colours picker's tiles in one mode, each scheme named for that mode (Alucard in light, Dracula in dark). */
-export function schemeSwatches(mode: "light" | "dark"): Swatch<SchemeId>[] {
-  return SCHEMES.map((s) => {
-    const m = s[mode];
-    const c = m.colors;
-    return { id: s.id, name: m.name, colors: [mode === "dark" ? c.sheet : c.bg, c.pencil, c.a1, c.a2, c.a3] };
-  });
-}
+/** The names of the colours of Terminal in one mode (Alucard in light, Dracula in dark). */
+export const schemeNames = (mode: "light" | "dark"): { value: SchemeId; label: string }[] =>
+  SCHEMES.map((s) => ({ value: s.id, label: s[mode].name }));

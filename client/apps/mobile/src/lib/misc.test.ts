@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { FileUrlCache, URL_MARGIN_MS } from "./fileUrls";
-import { deviceRows, shouldMarkRead } from "./inbox";
+import { shouldMarkRead } from "./inbox";
 import { findNotificationSource, navReducer, notificationTarget, sourceForNotification, type Screen } from "./nav";
 import { photoName, photoSizes, preparePhoto } from "./photo";
 import { htmlToText, textRuns } from "./text";
@@ -143,7 +143,7 @@ describe("navigation", () => {
     s = navReducer(s, { type: "pop" });
     expect(s).toEqual([library]);
     expect(navReducer(s, { type: "pop" })).toBe(s);
-    expect(navReducer(s, { type: "reset", screen: { name: "sources" } })).toEqual([{ name: "sources" }]);
+    expect(navReducer(s, { type: "reset", screen: { name: "settings" } })).toEqual([{ name: "settings" }]);
   });
   it("replaces the screen on top, so Back goes where it went before", () => {
     const canvas: Screen = { name: "canvas", source: "home" };
@@ -310,7 +310,7 @@ describe("navigation", () => {
   });
 });
 
-describe("reading and devices", () => {
+describe("reading", () => {
   it("marks a thread read once on open, then on each change, only while on screen", () => {
     const base = { loaded: true, unread: false, active: true, markedThisOpen: false };
     expect(shouldMarkRead(base)).toBe(true);
@@ -318,20 +318,5 @@ describe("reading and devices", () => {
     expect(shouldMarkRead({ ...base, markedThisOpen: true, unread: true })).toBe(true);
     expect(shouldMarkRead({ ...base, unread: true, active: false })).toBe(false);
     expect(shouldMarkRead({ ...base, loaded: false })).toBe(false);
-  });
-  it("lists devices with this phone marked", () => {
-    const now = 10_000_000_000;
-    const rows = deviceRows(
-      [
-        { id: "d_1", provider: "expo", name: "Pixel 6a", created_at: now - 2 * 86_400_000, last_ok_at: now - 300_000 },
-        { id: "d_2", provider: "webpush", name: "", created_at: now, last_ok_at: 0 },
-      ],
-      "d_1",
-      now,
-    );
-    expect(rows).toEqual([
-      { id: "d_1", name: "Pixel 6a", detail: "Phone app · added 2 d ago · last delivered 5 min ago", thisPhone: true },
-      { id: "d_2", name: "webpush", detail: "Browser · added just now · nothing delivered yet", thisPhone: false },
-    ]);
   });
 });

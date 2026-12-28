@@ -31,7 +31,7 @@ export function fakeClient(answers: Answers) {
   return { client: { call } as unknown as Client, calls };
 }
 
-function memDevices(initial: DeviceRegistration | null, wanted = false) {
+function memDevices(initial: DeviceRegistration | null, wanted = false, paused = false) {
   let saved = initial;
   const get = vi.fn(async () => saved);
   const set = vi.fn(async (registration: DeviceRegistration) => {
@@ -43,7 +43,18 @@ function memDevices(initial: DeviceRegistration | null, wanted = false) {
   const forget = vi.fn(async () => {
     saved = null;
   });
-  return { devices: { get, set, clear, forget, wanted: async () => wanted, queue: {} }, get, set, clear, forget, current: () => saved };
+  const pause = vi.fn(async () => {
+    saved = null;
+  });
+  return {
+    devices: { get, set, clear, forget, wanted: async () => wanted, paused: async () => paused, pause, queue: {} },
+    get,
+    set,
+    clear,
+    forget,
+    pause,
+    current: () => saved,
+  };
 }
 
 function mockFetch(handle = "handle-new", status = 200) {
@@ -60,9 +71,10 @@ export function setup(opts: {
   permission?: boolean;
   handle?: string;
   wanted?: boolean;
+  paused?: boolean;
 }) {
   const { client, calls } = fakeClient(opts.answers);
-  const mem = memDevices(opts.saved ?? null, opts.wanted);
+  const mem = memDevices(opts.saved ?? null, opts.wanted, opts.paused);
   const fetchMock = mockFetch(opts.handle);
   const nativeToken = vi.fn(async () => "native-token");
   const d: PushRegistrationDeps = {

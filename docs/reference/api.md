@@ -124,8 +124,8 @@ A signed-in person: the web and phone apps.
 | `device-badge` | `POST /api/v1/devices/{id}/badge` | owner-only | Tell this source what needs you on the phone's other sources, so its pushes badge the app icon with the total. | `DeviceBadgeInput` |  |
 | `notification-test` | `POST /api/v1/notifications/test` | owner-only | Send a test notification to every device. |  |  |
 | `notifications` | `GET /api/v1/notifications` | owner-only | The log of sent notifications. |  | `NotificationLog` |
-| `notification-settings` | `GET /api/v1/notifications/settings` | owner-only | Which kinds notify, private titles and quiet hours. |  | `NotificationSettings` |
-| `notification-settings-set` | `POST /api/v1/notifications/settings` | owner-only | Change which kinds notify, private titles and quiet hours. | `NotificationSettings` | `NotificationSettings` |
+| `notification-settings` | `GET /api/v1/notifications/settings` | owner-only | Which kinds notify, what a notification shows and quiet hours. |  | `NotificationSettings` |
+| `notification-settings-set` | `POST /api/v1/notifications/settings` | owner-only | Change which kinds notify, what a notification shows and quiet hours. | `NotificationSettings` | `NotificationSettings` |
 | `notification-settings-change` | `POST /api/v1/notifications/settings/change` | owner-only | Change only the notification settings named; the others stay as they are. | `NotificationSettingsChange` | `NotificationSettings` |
 | `artifact-upload` | `POST /api/v1/artifacts/uploads` | owner-only | Add one or more uploaded files as one artifact, published as version 1, with who can read it. | `UploadArtifactInput` | `PublishOutput` |
 | `drafts` | `GET /api/v1/drafts` | owner-only | Your canvas drafts, newest change first. Only you ever see drafts. | `DraftsQuery` (query) | `DraftList` |

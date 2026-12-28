@@ -1,213 +1,259 @@
-import { describe, expect, it, jest } from "@jest/globals";
-import * as Clipboard from "expo-clipboard";
-import { fireEvent, render, screen } from "@testing-library/react-native";
-import { Linking, ScrollView } from "react-native";
-import { PRIVACY_URL } from "../../lib/privacy";
-import { aSource, shellOf } from "../../test/shellSources";
-import { screenReaderOn } from "../../test/reader";
-import { SettingsScreen } from "./SettingsScreen";
-import { SourceSettingsScreen } from "./SourceSettingsScreen";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
+import { SYNC_OFF } from "@cadenza/app-state";
+import type { Shell } from "../../app/shell";
+import { placeOfSource } from "../../lib/newPlace";
+import { colorsFor } from "../../lib/palette";
+import { systemLimit } from "../../native/notifications";
 import { screenReaderProblems } from "../../test/a11y";
+import { noteMocks } from "../../test/noteMocks";
+import { screenReaderOn } from "../../test/reader";
+import { aSource, shellOf } from "../../test/shellSources";
+import { serverOf } from "../../test/source";
+import { SettingsScreen } from "./SettingsScreen";
 
-// The per-source sections have their own tests; here they only show which source they're for.
-type Stub = typeof import("../../test/sectionStub");
-jest.mock("./NotificationsSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  const { useApp } = jest.requireActual<typeof import("../../context")>("../../context");
-  return {
-    NotificationsSection: (p: { title: string }) => <Text>{`${p.title} for ${useApp().sourceId}`}</Text>,
-  };
+type Mocks = typeof import("../../test/noteMocks");
+jest.mock("../../native/notifications", () => ({ systemLimit: jest.fn() }));
+jest.mock("../../native/secureStore", () => jest.requireActual<Mocks>("../../test/noteMocks").secureStoreModule);
+jest.mock("../note/notes", () => jest.requireActual<Mocks>("../../test/noteMocks").notesModule);
+jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.3.16", nativeBuildVersion: "1000032" }));
+
+const HOME = aSource("http://cz.local", "homelab");
+const WORK = aSource("https://work.example", "Work");
+const offline = new ApiError("offline", "Can't reach the server", 0);
+
+/** Many artifacts, and no limit on what they take. */
+const NEARLY = { artifacts: 480, max_artifacts: 500, bytes: 1024 ** 3, max_bytes: 0 };
+
+/** What a server on this version answers. */
+const server = (mode: "local" | "public", level: number) => ({
+  version: { mode, server: "0.3.16", share_hosts: true, legal: {} },
+  access: { level },
+  me: { owner_id: "o", role: "owner", email: "mai@example.com" },
+  "trusted-devices": { devices: [{ id: "d1" }, { id: "d2" }] },
+  "signin-devices": { devices: [{ id: "d1" }, { id: "d2" }] },
+  machines: { machines: [{ id: "m1" }] },
+  "share-hosts": { hosts: [{ name: "Mutex" }] },
+  usage: { artifacts: 1, max_artifacts: 0, bytes: 1_288_490_189, max_bytes: 0 },
 });
-jest.mock("../../native/notifications", () => ({ systemLimit: async () => null }));
-jest.mock("./NotificationPrefs", () => ({ NotificationPrefs: () => null }));
-jest.mock("./MutedRequestsSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  const { useApp } = jest.requireActual<typeof import("../../context")>("../../context");
-  return {
-    MutedRequestsSection: (p: { title: string }) => <Text>{`${p.title} for ${useApp().sourceId}`}</Text>,
-  };
+
+async function show(
+  list: (typeof HOME)[],
+  signedIn: (typeof HOME)[],
+  o: { answers?: Record<string, Record<string, unknown>>; over?: Partial<Shell>; at?: number; notifies?: (typeof HOME)[] } = {},
+) {
+  const s = shellOf(list, { signedIn: signedIn.map((x) => x.id), over: o.over });
+  Object.assign(s.sources, { modes: { [HOME.id]: "Local", [WORK.id]: "Public" } });
+  Object.assign(s.shell.store, {
+    notifyKept: async (id: string) => ({ record: o.notifies?.some((x) => x.id === id) ? "registered" : null, answer: null }),
+  });
+  for (const x of list) {
+    const answers = o.answers?.[x.id] ?? server(x === WORK ? "public" : "local", 2);
+    Object.assign(s.sources.conns[x.id]!, { client: serverOf(answers).client });
+  }
+  await render(<SettingsScreen at={o.at} />, { wrapper: s.Wrapper });
+  await act(async () => undefined);
+  return s;
+}
+const names = () => screen.getAllByRole("button").map((b) => b.props.accessibilityLabel as string);
+const moves = (shell: { nav: unknown }) => jest.mocked(shell.nav as Shell["nav"]).mock.calls.map(([a]) => a);
+
+beforeEach(() => {
+  noteMocks.reset();
+  jest.mocked(systemLimit).mockResolvedValue(null);
 });
-jest.mock("../../native/newPlace", () => ({ useSavedPlace: () => "", savePlace: jest.fn() }));
-jest.mock("./DevicesSection", () => {
-  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { DevicesSection: () => <Text>Approved phones and browsers</Text> };
-});
-jest.mock("./SignedInDevices", () => ({ SignedInDevices: () => null }));
 
-jest.mock("./ServerSection", () => ({ ServerSection: () => null }));
-jest.mock("./AccountEmailSection", () => ({ AccountEmailSection: () => null }));
-jest.mock("./MachinesSection", () => ({ MachinesSection: () => null }));
-jest.mock("./AccessSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("AccessSection"));
-jest.mock("./DataSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("DataSection"));
-jest.mock("./PicturesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PicturesSection"));
-jest.mock("./SignInSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("SignInSection"));
-jest.mock("./PeopleSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PeopleSection"));
-jest.mock("./PublicCopiesSection", () => jest.requireActual<Stub>("../../test/sectionStub").sectionStub("PublicCopiesSection"));
-
-jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
-jest.mock("expo-application", () => ({ nativeApplicationVersion: "0.3.1", nativeBuildVersion: "1000032" }));
-
-const HOME = aSource("http://cz.local", "Home");
-const WORK = aSource("https://cadenza.work.example", "Work");
-
-describe("SettingsScreen", () => {
-  it("wraps Show the welcome again under Sources instead of running off the edge with large text", async () => {
-    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByTestId("show-welcome").parent).toHaveStyle({ flexDirection: "row", flexWrap: "wrap" });
-  });
-  it("says Style, Colours and Font once: the heading, not the choices under it as well", async () => {
-    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    for (const name of ["Style", "Colours", "Font"]) {
-      expect(screen.getByRole("header", { name })).toBeTruthy();
-      expect(screen.queryAllByLabelText(name)).toEqual([]);
-    }
-  });
-  it("moves a screen reader to its title when it opens, and to a source's name on its page", async () => {
-    const reader = screenReaderOn();
-    const { Wrapper } = shellOf([HOME, WORK], { signedIn: [WORK.id] });
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(await reader.focused()).toEqual(["Settings"]);
-    await screen.unmount();
-    await render(<SourceSettingsScreen sourceId={WORK.id} />, { wrapper: Wrapper });
-    expect(await reader.focused()).toEqual(["Settings", "Work"]);
-    reader.off();
-  });
-
-  it("opens the privacy policy from About", async () => {
-    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    const { Wrapper } = shellOf([HOME]);
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByTestId("privacy-policy"));
-    expect(open).toHaveBeenCalledWith(PRIVACY_URL);
-    open.mockRestore();
-  });
-
-  it("copies the version, the commit and the update for a bug report", async () => {
-    const { shell, Wrapper } = shellOf([HOME]);
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByRole("button", { name: /^Copy version/ }));
-    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
-      expect.stringMatching(/^Cadenza .*0\.3\.1 \(1000032\)\n(Commit \w+\n)?Update none, as installed$/),
-    );
-    expect(shell.toast).toHaveBeenCalledWith("Copied");
-  });
-
-  it("opens the open-source licences from About", async () => {
-    const { shell, Wrapper } = shellOf([HOME]);
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    await fireEvent.press(screen.getByRole("button", { name: /^Open-source licences/ }));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "licences" } });
-  });
-
-  it("keeps the place for Back when a row leads on, and spells Licence one way", async () => {
-    const { shell, Wrapper } = shellOf([HOME]);
-    await render(<SettingsScreen at={420} />, { wrapper: Wrapper });
-    const list = screen.getByTestId("settings");
-    expect(list.props.contentOffset).toEqual({ x: 0, y: 420 });
-    expect(screen.getByText("Licence")).toBeTruthy();
-    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 610 } } });
-    await fireEvent.press(screen.getByRole("button", { name: /^Open-source licences/ }));
-    expect(jest.mocked(shell.nav).mock.calls.map(([a]) => a)).toEqual([
-      { type: "replace", screen: { name: "settings", at: 610 } },
-      { type: "push", screen: { name: "licences" } },
+describe("Settings", () => {
+  it("shows the rows of the only server in its place, and nothing to choose a server by", async () => {
+    await show([HOME], [HOME], { notifies: [HOME] });
+    expect(names()).toEqual([
+      "Back",
+      "Notifications, On",
+      "Appearance, System",
+      "New notes, Only you",
+      "Agent access, Same computer",
+      "Devices, 3",
+      "Sharing, Mutex",
+      expect.stringMatching(/^Server, 1\.2\sGB$/),
+      "Settings sync, Off",
+      "Add server",
+      "About, 0.3.16",
+      "Sign out",
+      "Remove from this phone",
     ]);
-  });
-
-  it("picks a Style, and shows Colours only under Terminal", async () => {
-    const { shell, Wrapper } = shellOf([HOME]);
-    const { rerender } = await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByRole("button", { name: "Terminal" }).props.accessibilityState).toEqual({ selected: true });
-    expect(screen.getByRole("header", { name: "Colours" })).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("scheme-nord"));
-    expect(shell.setLook).toHaveBeenCalledWith({ scheme: "nord" });
-    await fireEvent.press(screen.getByTestId("font-jetbrains"));
-    expect(shell.setLook).toHaveBeenCalledWith({ font: "jetbrains" });
-    await fireEvent.press(screen.getByRole("button", { name: "Slate" }));
-    expect(shell.setLook).toHaveBeenCalledWith({ style: "slate" });
-    expect(shell.toast).toHaveBeenCalledWith("Style: Slate");
-    shell.look = { style: "slate", scheme: "cadenza", font: "geist", textSize: "m" };
-    await rerender(<SettingsScreen />);
-    expect(screen.queryByRole("header", { name: "Colours" })).toBeNull();
+    expect(screen.getByRole("header", { name: "homelab" })).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("says which version and build of the app this is", async () => {
-    const { Wrapper } = shellOf([HOME]);
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByTestId("app-version")).toHaveTextContent(/Version.*0\.3\.1 \(1000032\)/);
+  it("warns on the first page: a device waits, the publishing server is gone, a limit is nearly used up", async () => {
+    const answers = {
+      ...server("local", 2),
+      "trusted-device-requests": { requests: [{ id: "r1" }] },
+      "share-hosts": { hosts: [{ name: "Mutex", disconnected: true }] },
+      usage: NEARLY,
+    };
+    await show([HOME], [HOME], { answers: { [HOME.id]: answers } });
+    const red = { color: colorsFor("light", null).colors.danger };
+    for (const said of ["1 waiting", "Disconnected", "Almost full"]) expect(screen.getByText(said)).toHaveStyle(red);
   });
 
-  it("picks an appearance, and goes back and to sources", async () => {
-    const { shell, Wrapper } = shellOf([HOME]);
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByRole("header", { name: "Appearance" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Auto" }).props.accessibilityState).toEqual({ selected: true });
-    await fireEvent.press(screen.getByRole("tab", { name: "Dark" }));
-    expect(shell.setAppearance).toHaveBeenCalledWith("dark");
-    await fireEvent.press(screen.getByTestId(`source-${HOME.id}`));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
-    await fireEvent.press(screen.getByRole("button", { name: /^Add a source/ }));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source" } });
-    await fireEvent.press(screen.getByRole("button", { name: "Show the welcome again" }));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "welcome" } });
-    await fireEvent.press(screen.getByRole("button", { name: "Back to Library" }));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
-    expect(screen.getByText(/Apache 2.0/)).toBeTruthy();
+  it.each([
+    ["Almost full", NEARLY],
+    ["Almost full", { artifacts: 1, max_artifacts: 500, bytes: 9 * 1024 ** 3, max_bytes: 10 * 1024 ** 3 }],
+    ["Almost full", { artifacts: 480, max_artifacts: 500, bytes: 9 * 1024 ** 3, max_bytes: 10 * 1024 ** 3 }],
+    ["Full", { artifacts: 1, max_artifacts: 500, bytes: 10 * 1024 ** 3, max_bytes: 10 * 1024 ** 3 }],
+    ["Full", { artifacts: 500, max_artifacts: 500, bytes: 1024 ** 3, max_bytes: 0 }],
+  ])("says %s of a limit in words, not with the size of the files: %j", async (says, usage) => {
+    await show([HOME], [HOME], { answers: { [HOME.id]: { ...server("local", 2), usage } } });
+    expect(screen.getByRole("button", { name: `Server, ${says}` })).toBeTruthy();
+    expect(screen.queryByText(/GB/)).toBeNull();
   });
 
-  it("keeps this phone's settings apart, and opens a signed-in source's own page", async () => {
-    const OTHER = aSource("https://other.example", "Other");
-    const { shell, Wrapper } = shellOf([HOME, OTHER], { signedIn: [HOME.id] });
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    expect(screen.getByRole("header", { name: "This phone" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "New notes and uploads" })).toBeTruthy();
-    // The source's own notifications are on its page; here is only the row that leads there.
-    expect(screen.queryByText(/^Notifications for/)).toBeNull();
-    await fireEvent.press(screen.getByTestId(`source-${HOME.id}`));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: HOME.id } });
-    await fireEvent.press(screen.getByTestId(`source-${OTHER.id}`));
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
+  it.each([
+    ["1 waiting", {}],
+    ["Disconnected", { "trusted-device-requests": { requests: [] } }],
+    ["Almost full", { "trusted-device-requests": { requests: [] }, "share-hosts": { hosts: [] } }],
+  ])("warns beside the server's name when there are several: %s", async (says, over) => {
+    const troubled = {
+      ...server("local", 2),
+      "trusted-device-requests": { requests: [{ id: "r1" }] },
+      "share-hosts": { hosts: [{ name: "Mutex", disconnected: true }] },
+      usage: NEARLY,
+      ...over,
+    };
+    await show([HOME, WORK], [HOME, WORK], { answers: { [HOME.id]: troubled } });
+    expect(names().slice(4, 6)).toEqual([`homelab, ${says}`, "Work, Public"]);
+    expect(screen.getByText(says)).toHaveStyle({ color: colorsFor("light", null).colors.danger });
   });
 
-  it("opens a source's notifications in one press, and comes back to the row", async () => {
-    const { shell, Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
-    await render(<SettingsScreen />, { wrapper: Wrapper });
-    await fireEvent.press(await screen.findByRole("button", { name: "Notifications, Off" }));
-    expect(jest.mocked(shell.nav).mock.calls.map(([a]) => a)).toEqual([
-      { type: "replace", screen: { name: "settings", at: 0 } },
-      { type: "push", screen: { name: "source-settings", source: HOME.id, at: "notifications" } },
+  it("has the account of the only server when it is public", async () => {
+    await show([WORK], [WORK]);
+    expect(names().slice(4, 6)).toEqual(["Account, mai@example.com", "Agent access, Same computer"]);
+  });
+
+  it("lists several servers, each with what it is or that it is signed out", async () => {
+    const { shell } = await show([HOME, WORK], [HOME]);
+    expect(names().slice(1)).toEqual([
+      "Notifications, Off",
+      "Appearance, System",
+      "New notes, Only you",
+      "homelab, Local",
+      "Work, Signed out",
+      "Settings sync, Off",
+      "Add server",
+      "About, 0.3.16",
+    ]);
+    expect(screen.getByRole("header", { name: "Servers" })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`source-${WORK.id}`));
+    expect(moves(shell).at(-1)).toEqual({ type: "push", screen: { name: "source-settings", source: WORK.id } });
+  });
+
+  it("lists the only server too once it is signed out: its page signs in and removes it", async () => {
+    await show([HOME], []);
+    expect(names().slice(4, 5)).toEqual(["homelab, Signed out"]);
+    expect(screen.queryByTestId("source-sign-out")).toBeNull();
+  });
+
+  it("works without any server", async () => {
+    await show([], []);
+    expect(names().slice(1)).toEqual([
+      "Notifications, Off",
+      "Appearance, System",
+      "New notes, Only you",
+      "Settings sync, Off",
+      "Add server",
+      "About, 0.3.16",
     ]);
   });
 
-  it("stays at the notifications while the sections above load, until the person touches the page", async () => {
-    const reader = screenReaderOn();
-    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id] });
-    await render(<SourceSettingsScreen sourceId={HOME.id} at="notifications" />, { wrapper: Wrapper });
-    // The page's title would pull the reader, and the page, back to the top.
-    expect(await reader.focused()).not.toContain("Home");
-    const list = screen.getByTestId("source-settings");
-    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo" as never).mockImplementation((() => undefined) as never);
-    const section = screen.getByTestId("source-notifications");
-    const movedTo = (y: number) => fireEvent(section, "layout", { nativeEvent: { layout: { x: 0, y, width: 400, height: 300 } } });
-    await movedTo(300);
-    await movedTo(900);
-    expect(scrollTo.mock.calls).toEqual([[{ y: 300, animated: false }], [{ y: 900, animated: false }]]);
-    await fireEvent(list, "touchStart");
-    await movedTo(1200);
-    expect(scrollTo).toHaveBeenCalledTimes(2);
-    scrollTo.mockRestore();
-    reader.off();
+  it.each([
+    [2, "Agents see titles"],
+    [4, "Agents read them"],
+  ])("says at level %i what agents get of a note", async (level, says) => {
+    noteMocks.flags.set("cadenza.notes.start", "level");
+    await show([HOME], [HOME], { answers: { [HOME.id]: server("local", level) } });
+    expect(screen.getByRole("button", { name: `New notes, ${says}` })).toBeTruthy();
   });
 
-  it("shows a source's own sections on its page, without its name on each", async () => {
-    const { Wrapper } = shellOf([HOME, WORK], { signedIn: [HOME.id, WORK.id] });
-    await render(<SourceSettingsScreen sourceId={WORK.id} />, { wrapper: Wrapper });
-    expect(screen.getByRole("header", { name: "Work" })).toBeTruthy();
-    expect(screen.getByText("Notifications for cadenza.work.example")).toBeTruthy();
-    expect(screen.getByText("Clients")).toBeTruthy();
-    expect(screen.getByText("Approved phones and browsers")).toBeTruthy();
-    expect(screen.queryByText(/for cz\.local/)).toBeNull();
+  it("says Varies by server, the chosen server's answer, and Only you for notes on this phone only", async () => {
+    noteMocks.flags.set("cadenza.notes.start", "level");
+    const answers = { [HOME.id]: server("local", 2), [WORK.id]: server("public", 4) };
+    await show([HOME, WORK], [HOME, WORK], { answers });
+    expect(screen.getByRole("button", { name: "New notes, Varies by server" })).toBeTruthy();
+    await screen.unmount();
+    noteMocks.flags.set("cadenza.new.place", placeOfSource(WORK.id));
+    await show([HOME, WORK], [HOME, WORK], { answers });
+    expect(screen.getByRole("button", { name: "New notes, Agents read them" })).toBeTruthy();
+    await screen.unmount();
+    noteMocks.flags.set("cadenza.notes.onPhone", "1");
+    await show([HOME, WORK], [HOME, WORK], { answers });
+    expect(screen.getByRole("button", { name: "New notes, Only you" })).toBeTruthy();
+  });
+
+  it("says whether settings sync is on, and that it is paused while its server is signed out", async () => {
+    const sync = (through: string) => ({ settingsSync: { choice: { ...SYNC_OFF, on: true, through, joined: true } } }) as Partial<Shell>;
+    await show([HOME, WORK], [HOME], { over: sync(HOME.url) });
+    expect(screen.getByRole("button", { name: "Settings sync, On" })).toBeTruthy();
+    await screen.unmount();
+    await show([HOME, WORK], [HOME], { over: sync(WORK.url) });
+    expect(screen.getByRole("button", { name: "Settings sync, Paused" })).toBeTruthy();
+  });
+
+  it("keeps every row, without a value, while the server can't be reached", async () => {
+    const down = Object.fromEntries(Object.keys(server("local", 2)).map((k) => [k, offline]));
+    await show([HOME], [HOME], { answers: { [HOME.id]: down } });
+    expect(names().slice(4, 8)).toEqual(["Agent access", "Devices", "Sharing", "Server"]);
+    expect(screen.queryByText(/Can't reach/)).toBeNull();
+  });
+
+  it("keeps the rows of an older server that doesn't answer all", async () => {
+    const old = {
+      version: { mode: "local" },
+      access: { level: 3 },
+      me: {},
+      machines: { machines: [] },
+      "trusted-devices": { devices: [] },
+    };
+    const gone = new ApiError("not_found", "no such API call", 404);
+    await show([HOME], [HOME], { answers: { [HOME.id]: { ...old, "share-hosts": gone, usage: gone } } });
+    expect(names().slice(4, 8)).toEqual(["Agent access, Agents' work", "Devices, 0", "Sharing", "Server"]);
+  });
+
+  it("keeps the place for Back when a row leads on", async () => {
+    const { shell } = await show([HOME], [HOME], { at: 420 });
+    const list = screen.getByTestId("settings");
+    expect(list.props.contentOffset).toEqual({ x: 0, y: 420 });
+    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 610 } } });
+    await fireEvent.press(screen.getByTestId("row-about"));
+    expect(moves(shell)).toEqual([
+      { type: "replace", screen: { name: "settings", at: 610 } },
+      { type: "push", screen: { name: "setting", page: "about" } },
+    ]);
+  });
+
+  it.each([
+    ["row-notifications", { name: "notifications" }],
+    ["row-appearance", { name: "setting", page: "appearance" }],
+    ["row-notes", { name: "setting", page: "notes" }],
+    ["row-access", { name: "source-setting", source: HOME.id, page: "access" }],
+    ["row-devices", { name: "source-setting", source: HOME.id, page: "devices" }],
+    ["row-sharing", { name: "source-setting", source: HOME.id, page: "sharing" }],
+    ["row-server", { name: "source-setting", source: HOME.id, page: "server" }],
+    ["row-sync", { name: "setting", page: "sync" }],
+    ["row-add-source", { name: "add-source" }],
+  ])("opens %s", async (id, to) => {
+    const { shell } = await show([HOME], [HOME]);
+    await fireEvent.press(screen.getByTestId(id));
+    expect(moves(shell).at(-1)).toEqual({ type: "push", screen: to });
+  });
+
+  it("moves a screen reader to its title, and goes back", async () => {
+    const reader = screenReaderOn();
+    const { shell } = await show([HOME], [HOME]);
+    expect(await reader.focused()).toEqual(["Settings"]);
+    reader.off();
+    await fireEvent.press(screen.getByTestId("back"));
+    expect(moves(shell)).toEqual([{ type: "pop" }]);
   });
 });

@@ -29,6 +29,7 @@ const newestFirst = "newest first"
 // equal differences are counted together.
 type difference struct {
 	where, kind string
+	asked       string // who asked and for what, with their ids, for rules only, never shown
 	itemID      string // enclosing list item, used for comparisons only, never shown
 	was, is     string
 	row         row // the old database row or the object the value is in, for rules that look at more of it
@@ -60,7 +61,11 @@ func compareAnswers(before, after map[string][]byte) differences {
 		if json.Unmarshal(before[k], &a) != nil || json.Unmarshal(is, &b) != nil {
 			a, b = string(before[k]), string(is)
 		}
+		start := len(out)
 		out.compare(namelessPath(k), a, b)
+		for i := start; i < len(out); i++ {
+			out[i].asked = k
+		}
 	}
 	for _, k := range slices.Sorted(maps.Keys(after)) {
 		if _, ok := before[k]; !ok {

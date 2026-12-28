@@ -156,6 +156,7 @@ test("/ finds, ↓ goes to the results, esc clears then leaves, and f opens the 
 });
 
 test("g then a letter goes to every screen, with focus on what the next key is for", async ({ app, page }) => {
+  await app.groupedBy("client");
   await app.open("a8");
   await press(page, "g", "i");
   await expect.poll(() => path(page)).toBe("/");
@@ -178,7 +179,7 @@ test("g then a letter goes to every screen, with focus on what the next key is f
   await expectRing(page);
   await press(page, "g", "c");
   await expect.poll(() => path(page)).toBe("/settings/clients");
-  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Devices" })).toBeFocused();
   await press(page, "g", "a");
   await expect.poll(() => path(page)).toBe("/admin");
   await expect(focused(page)).toHaveAttribute("href", /^\/admin\//);
@@ -263,7 +264,7 @@ test(": opens the command bar and ? the list of every key", async ({ app, page }
     "Library and lists",
     "Artifact",
     "When an agent asks",
-    "Settings, Clients and Admin",
+    "Settings, Devices and Admin",
     "Menus and dialogs",
   ]);
   await expect(keys).toContainText("Next or previous section");

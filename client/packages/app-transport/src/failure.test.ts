@@ -1,6 +1,6 @@
 // Losing an answer is different from a refusal, and a busy source tells us when to ask again.
 import { expect, it, vi } from "vitest";
-import { createClient } from "./client.ts";
+import { createClient } from "./everyCall.ts";
 import { memoryStorage } from "./storage.ts";
 import { SyncEngine } from "./sync/SyncEngine.ts";
 import { flush, installSyncTestClock } from "./sync/test/fakeEventSource.ts";

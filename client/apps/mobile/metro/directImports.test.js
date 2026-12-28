@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as index from "@cadenza/app-state";
-import { PACKAGE, direct, directImports, homes } from "./directImports.js";
+import { PACKAGE, direct, directImports, homes, steps } from "./directImports.js";
 
 const known = homes();
 const here = path.join(import.meta.dirname, "../src/app/Any.tsx");
@@ -81,5 +82,27 @@ describe("imports pointed at the files that hold the names", () => {
     expect(config.cacheVersion).toMatch(/^1\.0:[0-9a-f]{64}$/);
     expect(path.basename(config.transformerPath)).toBe("worker.js");
     expect(readFileSync(config.transformerPath, "utf8")).toContain("homes()");
+  });
+});
+
+// Expo's command line asks only the settings what Metro may keep, not worker.js. Without this a build could take React
+// Native's index as an older list of names left it, and an app would miss a part it uses.
+describe("what Metro kept is made again", () => {
+  const fs = createRequire(import.meta.url)("node:fs");
+  const version = () => directImports({ cacheVersion: "1" }).cacheVersion;
+
+  it("when any step of the build changes", () => {
+    const names = steps().map((file) => path.relative(import.meta.dirname, file));
+    expect(names).toEqual(expect.arrayContaining(["worker.js", "unusedNames.js", "leaveOut.js", "lazyNativeViews.js", "empty/streams.js"]));
+    const [read, before] = [fs.readFileSync, version()];
+    expect(version()).toBe(before);
+    for (const changed of steps()) {
+      fs.readFileSync = (file, ...rest) => (file === changed ? `${read(file, "utf8")} ` : read(file, ...rest));
+      try {
+        expect(version(), changed).not.toBe(before);
+      } finally {
+        fs.readFileSync = read;
+      }
+    }
   });
 });

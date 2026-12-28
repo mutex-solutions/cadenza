@@ -56,7 +56,7 @@ func TestTheListsNameWhatOpens(t *testing.T) {
 // somebody else's artifact, like memberGets and memberNever for one artifact.
 var originalRowGets = map[string]string{
 	"library items": "id title status agent posts open_questions unread updated_at kind summary author starred needs_you role from groups found " +
-		"question_only question_posts template files canvas_version thumb_url wants_ok asked_by",
+		"question_only question_posts template template_title files canvas_version thumb_url wants_ok asked_by",
 	"library items.from":   "id handle name",
 	"library items.groups": "client author",
 	"library items.found":  "in post page page_title",
@@ -66,7 +66,7 @@ var originalRowGets = map[string]string{
 }
 
 var originalRowNever = map[string]string{
-	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public public_until published_by wants_read wants_publish review_mentions archived_by shared_with invited",
+	"library items": "machine machine_id session_id client_id client_name repo shared_url unpublished access public public_until published_by wants_read wants_publish review_mentions archived_by shared_with invited sent",
 	"shared items":  "version link link_role", // an artifact is always the newest, and opens by its id; link_role is an answer about a link
 }
 

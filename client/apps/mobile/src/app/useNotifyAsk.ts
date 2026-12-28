@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { S } from "@cadenza/strings";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import { errorText } from "../context";
-import { NotAllowed, pickNotifyCard, stoppedBy, type NotifyCard, type Stopped } from "../lib/notifyAsk";
+import { NotAllowed, pickNotifyCard, stoppedBy, type NotifyCard, type NotifyFault, type Stopped } from "../lib/notifyAsk";
 import { missingPushSetup } from "../lib/push";
 import { devicesOf, type DeviceStore, type SourceStore } from "../lib/sourceStore";
-import { canNotify, enableNotifications, openPhoneSettings, systemLimit } from "../native/notifications";
+import { canNotify, enableNotifications, ensureNotifications, openPhoneSettings, pushProblem, systemLimit } from "../native/notifications";
+import { PHONE_SYSTEM } from "../native/phoneSystem";
 import type { SourceConn } from "./connections";
 import type { Sources } from "./useSources";
 
@@ -73,14 +74,32 @@ class NotifyAsker {
   private async find(): Promise<void> {
     if (this.said.busy) return;
     const mine = ++this.turn;
+    if (await this.store.notificationsOff()) return mine === this.turn ? this.say(NOTHING) : undefined;
     const blocked = await isBlocked();
     const next = await pickNotifyCard(await Promise.all(this.signedIn.map((c) => this.known(c, blocked))), blocked);
     if (mine !== this.turn) return;
+    if (next?.kind === "fault") return this.say({ card: next, ...this.named(next.source) });
     if (next?.kind !== "ask") return this.say({ card: next });
     if (next.source === this.refusedFor) return;
     if (this.answered) return this.say(NOTHING);
-    const conn = this.signedIn[1] && this.signedIn.find((c) => c.source.id === next.source);
-    this.say({ card: next, ...(conn ? { name: conn.source.name } : {}) });
+    this.say({ card: next, ...this.named(next.source) });
+  }
+
+  /** A source's name, when there are several. */
+  private named(id: string): Pick<Said, "name"> {
+    const conn = this.signedIn[1] && this.signedIn.find((c) => c.source.id === id);
+    return conn ? { name: conn.source.name } : {};
+  }
+
+  /** Waits for the renewal that starts with the app, and says why this phone still isn't registered. */
+  private async fault(id: string, client: Client): Promise<NotifyFault | null> {
+    const failed = await ensureNotifications(client, devicesOf(this.store, id)).then(
+      () => null,
+      (e: unknown) => ({ answered: e instanceof ApiError && e.status > 0 }),
+    );
+    if ((await this.store.notifyKept(id)).record !== "wanted") return null;
+    // A server out of reach for the moment says so itself in the library.
+    return (await pushProblem(client)) ?? (failed?.answered ? "disconnected" : null);
   }
 
   private async known({ source: { id }, client }: SourceConn, blocked: Stopped) {
@@ -92,14 +111,14 @@ class NotifyAsker {
       this.sends.set(client, said);
       return said;
     };
-    return { ...kept, id, canSend };
+    return { ...kept, id, canSend, fault: () => this.fault(id, client) };
   }
 
   readonly turnOn = () => void this.enable().catch(() => undefined);
 
   private async enable(): Promise<void> {
     const { card, name, busy } = this.said;
-    const conn = card?.kind === "ask" ? this.signedIn.find((c) => c.source.id === card.source) : undefined;
+    const conn = card?.kind === "ask" || card?.kind === "fault" ? this.signedIn.find((c) => c.source.id === card.source) : undefined;
     if (!conn || busy) return;
     const { id } = conn.source;
     const asking = { card, ...(name ? { name } : {}) };
@@ -109,6 +128,7 @@ class NotifyAsker {
     try {
       await enableNotifications(conn.client, devicesOf(this.store, id));
       this.answered = true;
+      if (card?.kind === "fault") return this.say({ card: { kind: "mended", source: id }, ...(name ? { name } : {}) });
       this.say(NOTHING);
       this.toast(name ? S.notifications.onFor(name) : S.notifications.on);
     } catch (e) {
@@ -131,7 +151,7 @@ class NotifyAsker {
 
   readonly notNow = () => {
     const { card, busy } = this.said;
-    if (!card || busy) return;
+    if (!card || card.kind === "fault" || card.kind === "mended" || busy) return;
     this.turn++;
     this.answered = true;
     this.refusedFor = null;
@@ -143,7 +163,7 @@ class NotifyAsker {
   readonly openSettings = () => {
     // Told once. A refusal while turning on stays, to go on from when they come back.
     if (this.said.card?.kind === "blocked") this.notNow();
-    void openPhoneSettings().catch(() => this.toast(S.notifications.cantOpenSettings));
+    void openPhoneSettings().catch(() => this.toast(S.notifications.cantOpenSettings(PHONE_SYSTEM)));
   };
 }
 

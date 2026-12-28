@@ -1,6 +1,9 @@
 import { sharedOriginal, sourceId, type AddressPlace, type PagePlace } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 
+/** The pages of one source's settings. */
+export type SourcePage = "account" | "access" | "devices" | "sharing" | "server";
+
 /** The app's screens. An artifact is named by its source and id. */
 export type Screen =
   | { name: "library" }
@@ -13,9 +16,13 @@ export type Screen =
   /** at: how far down it was when one of its rows led on, for Back. */
   | { name: "settings"; at?: number }
   | { name: "licences" }
-  | { name: "sources" }
-  /** One source's own settings: its clients, sharing, access, notifications and server. at: opens scrolled to that part. */
-  | { name: "source-settings"; source: string; at?: "notifications" }
+  /** A page of this phone's settings. */
+  | { name: "setting"; page: "appearance" | "notes" | "sync" | "about" }
+  /** Notifications on this phone, from every server. */
+  | { name: "notifications" }
+  /** One source: its name, its settings, and the ways to leave it. */
+  | { name: "source-settings"; source: string }
+  | { name: "source-setting"; source: string; page: SourcePage }
   /**
    * Keys for agents on one source that offers them. client: that of the sign-in it was opened with; it closes when
    * another takes its place. machine: at this computer. request: the one a notification is about.
@@ -50,7 +57,15 @@ export type NavAction =
 /** Whether a screen shows something of a source. */
 export const isOf = (s: Screen, source: string): boolean => "source" in s && s.source === source;
 
-const RESTING: readonly Screen["name"][] = ["library", "sources", "settings", "source-settings", "licences"];
+const RESTING: readonly Screen["name"][] = [
+  "library",
+  "settings",
+  "setting",
+  "notifications",
+  "source-settings",
+  "source-setting",
+  "licences",
+];
 
 /** A tiny screen stack. The bottom screen is never popped. */
 export function navReducer(stack: Screen[], a: NavAction): Screen[] {

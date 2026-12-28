@@ -44,9 +44,9 @@ describe("Share, Send a copy", () => {
     await open();
     await fireEvent.changeText(screen.getByTestId("share-to"), "@bao,");
     await tab("Publish");
-    expect(screen.queryByText("@bao")).toBeNull();
+    expect(screen.queryByText("@bao on Work")).toBeNull();
     await tab("Send a copy");
-    expect(screen.getByText("@bao")).toBeTruthy();
+    expect(screen.getByText("@bao on Work")).toBeTruthy();
   });
 
   it("opens the copies people have from one row, and Back returns", async () => {

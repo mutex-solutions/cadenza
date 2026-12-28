@@ -20,15 +20,11 @@
 ^internal/app/traces\.go:[0-9]+:[0-9]+: unreachable func: WithSpanExporter$
 # Cross-package MCP and wait tests measure all SQL, including work outside a single call.
 ^internal/bench/sqlcount/counter\.go:[0-9]+:[0-9]+: unreachable func: Counter\.Statements$
+# Who opened a connection on a Mac: only the Mac's build asks, and a test on
+# every system reads the answer.
+^internal/keyhelper/control/xucred\.go:[0-9]+:[0-9]+: unreachable func: userOfXucred$
 # Letting an agent's program use a key is unfinished and switched off. Its
 # parts are written side by side and call each other only once all are there:
 # until then nothing reaches them. Remove these lines when they are connected.
-^internal/keyhelper/
 ^internal/pkg/keywire/
-^internal/domain/keydomain/
-^internal/usecase/keyuse/
-^internal/adapters/httpapi/handlers_keys\.go:
-^internal/adapters/specmap/keys\.go:
-^internal/cli/(keysocket|keyadapter|cmd_key)\.go:
-^internal/infrastructure/persistence/sqlstore/(keys_sql|keyhelpers_sql|keys_purge)\.go:
-^internal/usecase/notify/keys\.go:
+^internal/cli/(keysocket|keyadapter|cmd_key|keyenv|keyfolder|keyfolder_unix)\.go:

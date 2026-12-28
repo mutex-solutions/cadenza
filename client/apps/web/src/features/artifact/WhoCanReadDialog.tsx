@@ -3,7 +3,7 @@ import type { ArtifactAccess } from "@cadenza/app-transport/api";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { AlsoLinks } from "../sharing/AlsoLinks.tsx";
-import { useSourceHere } from "../sources/useSources.ts";
+import { useSourceHere } from "../sources/useSourceHere.ts";
 import { GrantList } from "./GrantList.tsx";
 import { Dialog } from "./ui/Dialog.tsx";
 import { Radio } from "./ui/Radio.tsx";

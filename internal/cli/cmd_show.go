@@ -302,7 +302,7 @@ func (c *client) definition(ctx context.Context, name string) (template.Definiti
 			kept[b.Name] = &block
 		}
 	}
-	d, err := template.ParseDefinitionWith(info.Definition, func(name string) (*template.CustomBlock, int, bool) {
+	d, err := template.StoredDefinition(info.Definition, func(name string) (*template.CustomBlock, int, bool) {
 		if b := kept[name]; b != nil {
 			return b, 0, true
 		}

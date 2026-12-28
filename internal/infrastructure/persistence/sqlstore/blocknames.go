@@ -16,7 +16,7 @@ const MaxBlockNames = 64 << 10
 
 // AttachmentNames is what one attachment adds to its thread's block names:
 // its template, the template's slot names (the keys of its data, in order),
-// the titles of its pages and its file's name. Pages laid out with no
+// the title of the template, the titles of its pages and its file's name. Pages laid out with no
 // template add "pages", their titles and their parts' names. Migration 4
 // back-fills the same in SQL for the posts from before pages.
 func AttachmentNames(a library.Attachment) string {
@@ -30,6 +30,7 @@ func AttachmentNames(a library.Attachment) string {
 	} else {
 		parts = append(parts, objectKeys(a.Data)...)
 	}
+	parts = append(parts, template.ViewTitle(a.View))
 	for _, p := range view.Pages {
 		parts = append(parts, p.Title)
 	}

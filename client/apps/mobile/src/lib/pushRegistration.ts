@@ -43,6 +43,10 @@ export interface DeviceRegistrations {
   forget(): Promise<void>;
   /** Whether notifications were on when the sign-in ended and the same person is back: they are registered again. */
   wanted(): Promise<boolean>;
+  /** Allow notifications is off on this phone: nothing is registered, whatever the person chose for this source. */
+  paused(): Promise<boolean>;
+  /** The server no longer has this phone; it is registered again once notifications are allowed. */
+  pause(): Promise<void>;
   /** What stands for the stored record: whoever works with it waits in one line, also when the source's client was replaced. */
   readonly queue: object;
 }
@@ -91,6 +95,9 @@ function serialize<T>(key: object, work: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/** Waits for what is under way with this phone's registration, such as the renewal when the app comes back. */
+export const registrationRests = (devices: DeviceRegistrations): Promise<void> => serialize(devices.queue, async () => undefined);
+
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export function enablePushNotifications(d: PushRegistrationDeps): Promise<DeviceRegistration> {
   return serialize(d.devices.queue, () => enablePushNotificationsNow(d));
@@ -107,7 +114,8 @@ async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<Devi
 /**
  * Renews a saved registration without prompting when the relay handle is due, the phone's push token changed, the server
  * reported it gone, the same person signed in again, or the server began or stopped to offer keys for agents since; a
- * phone the owner removed elsewhere counts as turned off, and one the server lost is registered again.
+ * phone the owner removed elsewhere counts as turned off, and one the server lost is registered again. While
+ * notifications are not allowed on this phone, the server is told to stop instead.
  */
 export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   return serialize(d.devices.queue, () => ensurePushRegistrationNow(d));
@@ -115,6 +123,13 @@ export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceR
 
 async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
   const saved = await d.devices.get();
+  if (await d.devices.paused()) {
+    if (saved) {
+      await goneIsDone(d.client.call("device-remove", { params: { id: saved.deviceId } }));
+      await d.devices.pause();
+    }
+    return null;
+  }
   if (!(saved || (await d.devices.wanted())) || !(await d.hasPermission())) return null;
   if (!saved) return registerAgain(d, null);
   if (saved.earlier) return registerAgain(d, saved);
@@ -321,13 +336,13 @@ async function removeDevice(client: Client, deviceId: string): Promise<void> {
   await client.call("device-remove", { params: { id: deviceId } }).catch(() => undefined);
 }
 
-/**
- * Why this phone can't get notifications from a source, or null when it can: the server has no way to reach this kind
- * of phone, or the official relay can't be reached. Settings says it instead of offering a switch that fails.
- */
+/** nopush: the server has no way to reach this kind of phone. relay: the official relay can't be reached from here. */
+export type PushProblem = "nopush" | "relay";
+
+/** Why this phone can't be registered for notifications with a source, or null when it can. */
 export async function phonePushProblem(
   d: Pick<PushRegistrationDeps, "client" | "fetch" | "os" | "hasExpoProject">,
-): Promise<string | null> {
+): Promise<PushProblem | null> {
   let cfg: PushConfig;
   try {
     cfg = await d.client.call("push-config");
@@ -335,12 +350,12 @@ export async function phonePushProblem(
     return null;
   }
   const pick = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
-  if (pick.route === null) return pick.reason;
+  if (pick.route === null) return "nopush";
   const url = relayProbeUrl(cfg);
   if (!url) return null;
   const ok = await withTimeLimit(RELAY_LIMIT_MS, (signal) => d.fetch(url, { method: "GET", signal })).then(
     (res) => res.ok,
     () => false,
   );
-  return ok ? null : S.notifications.relayUnreachable;
+  return ok ? null : "relay";
 }

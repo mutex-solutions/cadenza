@@ -175,7 +175,7 @@ func TestAKeyRequestSaysOnlyThatThereIsOne(t *testing.T) {
 	in := k.signIn(t)
 	k.register(t, in, "phone", true)
 	set := notifydomain.DefaultPreferences()
-	set.PrivateTitles = false
+	set.Shows, set.PrivateTitles = notifydomain.ShowsEverything, false
 	if _, err := k.svc.SaveSettings(ctx, k.owner, set); err != nil {
 		t.Fatal(err)
 	}
@@ -210,5 +210,33 @@ func TestAKeyRequestKeepsQuietHours(t *testing.T) {
 	}
 	if held, err := k.Store.Notify().CountHeld(ctx, k.owner); err != nil || held != 0 {
 		t.Errorf("%d held, %v", held, err)
+	}
+}
+
+// broken is a push provider with a fault for one phone.
+type broken struct{ *phones }
+
+func (b broken) Send(ctx context.Context, token json.RawMessage, m notify.Message) (notify.Result, error) {
+	if string(token) == `"broken"` {
+		panic("the token of a phone")
+	}
+	return b.phones.Send(ctx, token, m)
+}
+
+// A fault in one phone's send ends neither the server nor the other sends, and
+// what it says goes no further.
+func TestAFaultInOneSendKeepsTheOthers(t *testing.T) {
+	k := newKeyPush(t)
+	k.svc = notify.NewService(notify.Deps{Repo: k.Store.Notify(), Senders: []notify.Sender{broken{k.phones}}, Describe: usecase.Describer(k.Library, k.Sharing),
+		Counter: k.before, Events: k.Store.Events(), Clock: k.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), SignIns: k.Access})
+	one, two := k.signIn(t), k.signIn(t)
+	k.register(t, one, "broken", true)
+	k.register(t, two, "works", true)
+	n, err := k.svc.KeyRequested(ctx, k.owner, "kr_1", []string{one, two})
+	if got := k.phones.reached(); n != 1 || !slices.Equal(got, []string{"works"}) {
+		t.Errorf("%d told, reached %v, want the phone that works", n, got)
+	}
+	if err == nil || strings.Contains(err.Error(), "token of a phone") {
+		t.Errorf("the error is %v, want one that repeats nothing", err)
 	}
 }

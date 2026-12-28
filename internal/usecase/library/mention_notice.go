@@ -3,7 +3,6 @@ package library
 import (
 	"context"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -12,13 +11,13 @@ const MentionRef = "mention"
 
 // MentionAgent names the session that mentioned somebody. It need not be
 // the session that made the artifact, and may since have gone away.
-func (s *Service) MentionAgent(ctx context.Context, owner kernel.OwnerID, id string) (string, error) {
+func (s *Service) MentionAgent(ctx context.Context, owner kernel.OwnerID, id string) (Who, error) {
 	a, err := s.sessions.Session(ctx, owner, id)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return "An agent", nil
+		return Who{Name: anAgent, Known: anAgent}, nil
 	}
 	if err != nil {
-		return "", err
+		return Who{}, err
 	}
-	return accessdomain.AgentLabel(a.Agent), nil
+	return AgentWho(a.Agent), nil
 }

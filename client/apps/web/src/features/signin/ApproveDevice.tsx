@@ -48,10 +48,8 @@ export function ApproveDevice({ onClose, onDone }: { onClose: () => void; onDone
     );
   }
   return (
-    <Dialog title="Approve a phone or browser" onClose={onClose}>
-      <p className="dlg-hint">
-        On the new phone or browser, open Cadenza, choose this server and "Use a code from a signed-in device". It shows a code.
-      </p>
+    <Dialog title="Approve device" onClose={onClose}>
+      <p className="dlg-hint">{S.settings.approveHow}</p>
       <form className="form" onSubmit={submit} noValidate>
         <TextField
           id="approve-code"

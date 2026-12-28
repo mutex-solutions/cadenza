@@ -56,7 +56,8 @@ type Grantee struct {
 // thread, as the store reads them.
 type RowFacts struct {
 	// Template is the template of the latest post's first templated attachment.
-	Template string
+	// TemplateTitle is the title it had when the post was made.
+	Template, TemplateTitle string
 	// Files are the latest post's files, in order.
 	Files []media.FileRef
 	// Rule, RuleMachine and Hidden are the owner's Who can read this choice
@@ -89,6 +90,8 @@ type RowFacts struct {
 	SharedWith int
 	// Invited is how many invitations to it its owner sees waiting.
 	Invited int
+	// Sent is how many copies of it went to people and still stand.
+	Sent int
 }
 
 // Stars are the owner's marks on artifacts.

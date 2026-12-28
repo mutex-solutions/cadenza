@@ -376,6 +376,8 @@ describe("a change made while the source is known to be away", () => {
           clear: async () => undefined,
           forget: async () => undefined,
           wanted: async () => false,
+          paused: async () => false,
+          pause: async () => undefined,
           queue: {},
         },
         now: () => 1,

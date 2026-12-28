@@ -51,6 +51,8 @@ export default defineConfig({
               "narrow-reading.spec.ts",
               "pages.spec.ts",
               "engines.spec.ts",
+              // The iPhone draws an artifact with this engine.
+              "own-scripts.spec.ts",
               "templates-closed.spec.ts",
               "templates-look.spec.ts",
               "templates.spec.ts",

@@ -23,13 +23,14 @@ func main() {
 
 func generated() map[string]string {
 	files := map[string]string{
-		"client/packages/app-transport/src/api.gen.ts":      TypeScript(),
-		"client/packages/app-transport/src/api.keys.gen.ts": KeyTypeScript(),
-		"internal/guide/cadenza.md":                         Guide(),
-		"internal/guide/SKILL.md":                           Skill(),
-		"skills/cadenza/SKILL.md":                           Skill(),
-		"docs/cadenza.md":                                   Guide(),
-		"docs/reference/reference.json":                     ReferenceJSON(),
+		"client/packages/app-transport/src/api.gen.ts":       TypeScript(),
+		"client/packages/app-transport/src/api.later.gen.ts": LaterTypeScript(),
+		"client/packages/app-transport/src/api.keys.gen.ts":  KeyTypeScript(),
+		"internal/guide/cadenza.md":                          Guide(),
+		"internal/guide/SKILL.md":                            Skill(),
+		"skills/cadenza/SKILL.md":                            Skill(),
+		"docs/cadenza.md":                                    Guide(),
+		"docs/reference/reference.json":                      ReferenceJSON(),
 	}
 	for path, body := range referencePages() {
 		files[path] = body

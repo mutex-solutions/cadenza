@@ -88,7 +88,7 @@ func TestSendCarriesKindIDAndBadgeOnly(t *testing.T) {
 	}
 }
 
-// With private titles off the push carries the title and body too, cut to
+// When the owner lets notifications show more the push carries the title and body too, cut to
 // the protocol's limit; nothing else of the message leaves the server.
 func TestTitledSendCarriesTitleAndBody(t *testing.T) {
 	relay, s, srv := world(t)
@@ -285,32 +285,40 @@ func TestRelayRefusesTextAndBadSignatures(t *testing.T) {
 }
 
 // TestNotificationsThroughTheRelay runs the notification service against the
-// relay stand-in: an agent's question reaches the phone as kind and id only
-// with private titles on, and with its title once the owner turns them off.
+// relay stand-in: what an agent's question sends for somebody who never chose
+// what shows, and for each choice.
 func TestNotificationsThroughTheRelay(t *testing.T) {
-	d := askThroughRelay(t, true)
-	if bytes.Contains(d.Body, []byte("launch")) || bytes.Contains(d.Body, []byte("Plan")) {
-		t.Fatalf("the relay saw agent text with private titles on: %s", d.Body)
-	}
-	d = askThroughRelay(t, false)
-	if d.Title != "Claude Code · vm-03 — launch codes?" || d.Text != "Has a question for you." {
-		t.Fatalf("with private titles off the phone shows the title: %+v", d)
+	for shows, want := range map[string][2]string{
+		"":                           {"Claude Code asks a question", "On vm-03."},
+		notifydomain.ShowsNothing:    {"", ""},
+		notifydomain.ShowsWho:        {"Claude Code asks a question", "On vm-03."},
+		notifydomain.ShowsEverything: {"Claude Code asks on vm-03", "q? · launch codes?"},
+	} {
+		d := askThroughRelay(t, shows)
+		if d.Title != want[0] || d.Text != want[1] {
+			t.Errorf("showing %q the relay got %q, %q", shows, d.Title, d.Text)
+		}
+		for _, word := range []string{"launch", "Plan", "q?"} {
+			if shows != notifydomain.ShowsEverything && bytes.Contains(d.Body, []byte(word)) {
+				t.Errorf("showing %q the relay saw %q: %s", shows, word, d.Body)
+			}
+		}
 	}
 }
 
 // askThroughRelay has an agent ask a question and returns the one push the
-// relay delivered for it.
-func askThroughRelay(t *testing.T, private bool) relaytest.Delivery {
+// relay delivered for it. shows is the owner's choice, "" for none.
+func askThroughRelay(t *testing.T, shows string) relaytest.Delivery {
 	t.Helper()
 	relay, s, srv := world(t)
 	e := testkit.New(t)
 	svc := notify.NewService(notify.Deps{Repo: e.Store.Notify(), Senders: []notify.Sender{s}, Describe: e.Library, Counter: e.Library,
 		Clock: e.Clock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	owner, _ := e.Owner(t)
-	set := notifydomain.DefaultPreferences()
-	set.PrivateTitles = private
-	if _, err := svc.SaveSettings(ctx, owner, set); err != nil {
-		t.Fatal(err)
+	if shows != "" {
+		if _, err := svc.ChangeSettings(ctx, owner, notifydomain.PreferencesChange{Shows: &shows}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := svc.Register(ctx, owner, "", notify.DeviceInput{Provider: relaypush.Provider, Token: register(t, srv, s.ServerID(), "phone")}); err != nil {
 		t.Fatal(err)

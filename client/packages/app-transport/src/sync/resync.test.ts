@@ -1,7 +1,7 @@
 /** SyncEngine telling the app when it caught up by reloading, so changes it never saw one by one are not lost. */
 import { describe, expect, it, vi } from "vitest";
 import type { EventList } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
 import { fakeFetch, thread } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";

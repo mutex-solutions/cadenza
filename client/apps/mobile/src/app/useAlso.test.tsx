@@ -63,11 +63,11 @@ describe("useAlso", () => {
     expect(t.homeCall).toHaveBeenCalledTimes(2);
   });
 
-  it("opens Settings when the source already holds other settings, so the person says whose to keep", async () => {
+  it("opens Settings sync when the source already holds other settings, so the person says whose to keep", async () => {
     const t = setup({ asks: true });
     await render(t.tree(t.after));
     await act(async () => t.ref.current?.(ACME, { sync: true, publish: false }));
-    await waitFor(() => expect(t.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "settings" } }));
+    await waitFor(() => expect(t.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "setting", page: "sync" } }));
     expect(t.homeCall).not.toHaveBeenCalled();
   });
 

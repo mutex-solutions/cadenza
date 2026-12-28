@@ -1,11 +1,11 @@
 // What a server says it can do. The apps talk to servers older than themselves, so what only newer ones do is asked first.
 import type { Client } from "@cadenza/app-transport";
 import type { Version } from "@cadenza/app-transport/api";
-import { retryDelay } from "./retry.ts";
 
 /** Not agent-keys: an answer about keys can be taken back while it is on its way, so only keysKnown (keys/switch.ts) says it. */
-type Feature =
+export type Feature =
   | "templates"
+  | "template-titles"
   | "drawings"
   | "delete-with-copies"
   | "editing"
@@ -142,26 +142,6 @@ export function lastAnswer(client: object): readonly string[] | undefined {
  */
 export function lastHeard(client: object): readonly string[] | null | undefined {
   return heard.get(client)?.latest?.features;
-}
-
-/**
- * For what a screen offers: tells whether the server names the feature once it has said so, and asks again while it
- * can't be asked, so a server that restarts is never taken for an older one. Returns how to stop.
- */
-export function whenServerSays(client: Pick<Client, "call">, feature: Feature, tell: (yes: boolean) => void): () => void {
-  let live = true;
-  let later: ReturnType<typeof setTimeout> | undefined;
-  const ask = async (tries: number) => {
-    const yes = await askServer(client, feature);
-    if (!live) return;
-    if (yes === undefined) later = setTimeout(() => void ask(tries + 1), retryDelay(tries));
-    else tell(yes);
-  };
-  void ask(0);
-  return () => {
-    live = false;
-    clearTimeout(later);
-  };
 }
 
 /** Whether the server names the feature. One that can't be asked counts as no, and is asked again the next time. */

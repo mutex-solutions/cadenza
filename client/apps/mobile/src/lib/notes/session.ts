@@ -62,9 +62,9 @@ export class NoteSession {
   }
 
   /** How far words are that the source doesn't have: "Saved on this phone" only when the phone has them all. */
-  private here(error?: string): Pick<SessionState, "status" | "error"> {
+  private here(error?: string, text = this.state.text): Pick<SessionState, "status" | "error"> {
     if (this.refusal !== undefined) return { status: "failed", error: this.refusal };
-    return { status: this.filed && sameNote(this.filed, this.state.text) ? "onPhone" : "saving", error };
+    return { status: this.filed && sameNote(this.filed, text) ? "onPhone" : "saving", error };
   }
 
   private set(patch: Partial<SessionState>): void {
@@ -81,7 +81,7 @@ export class NoteSession {
         loaded: true,
         text: record.text,
         status: "saved",
-        ...((this.local || record.unsent) && this.here()),
+        ...((this.local || record.unsent) && this.here(undefined, record.text)),
         artifactId: record.artifactId,
         owner: this.d.link?.owner,
         closed: record.closed,

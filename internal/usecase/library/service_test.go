@@ -429,7 +429,7 @@ func TestDescribe(t *testing.T) {
 	show, _ := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Checkout redesign", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
 	ask, _ := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Keep promo?", Notify: "keep promo field visible?", Waiting: true, RetryID: "q1"})
 	info, err := f.Library.Describe(ctx, eventlogdomain.Event{Owner: f.owner, Kind: eventlogdomain.EventQuestionAsked, ThreadID: ask.ThreadID, RefID: ask.QuestionID})
-	if err != nil || info.Agent != "Claude Code" || info.Machine != "vm-03" || info.Title != "keep promo field visible?" || !info.Waiting {
+	if err != nil || info.Agent != library.AgentWho("claude-code") || info.Machine != "vm-03" || info.Title != "keep promo field visible?" || !info.Waiting {
 		t.Fatalf("describe question %+v %v", info, err)
 	}
 	info, _ = f.Library.Describe(ctx, eventlogdomain.Event{Owner: f.owner, Kind: eventlogdomain.EventPostAdded, ThreadID: show.ThreadID, RefID: show.PostID})

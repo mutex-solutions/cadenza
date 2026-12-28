@@ -4,7 +4,6 @@ import { noWayTo, offlineNow } from "./noWayTo.ts";
 import { ownWork, RecentStore, type Source, type ImageConverter } from "@cadenza/app-state";
 import { LibraryStore } from "@cadenza/app-state/web";
 import {
-  createClient,
   csrfFromCookies,
   deviceChange,
   indexedDBStorage,
@@ -13,6 +12,7 @@ import {
   type KV,
   type SyncState,
 } from "@cadenza/app-transport";
+import { createClient } from "@cadenza/app-transport/startClient";
 import type { Event as ChangeEvent, FileRef } from "@cadenza/app-transport/api";
 import { Toaster } from "@cadenza/ui-web";
 import { forgetMarks } from "./activeMarks.ts";
@@ -25,9 +25,8 @@ import { keptLibrary } from "./keptLibrary.ts";
 import { groupByPref } from "./prefs.ts";
 import { browserRecent } from "./recent.ts";
 import { quietly, untilLoaded } from "./staleChunks.ts";
-import { followSources } from "../features/sources/pictures.ts";
 import { Sources } from "../features/sources/sources.ts";
-import { browserShelf, notifyNeedsYou } from "../features/sources/browser.ts";
+import { browserShelf } from "../features/sources/browser.ts";
 
 /** How far an upload is, from 0 to 1, and a way to stop it. */
 interface UploadHow {
@@ -161,10 +160,9 @@ export function createServices(o: ServiceOptions = {}): Services {
     pollMs: o.pollMs,
     onEvent: arrived,
     recent,
-    onNeedsYou: (name, n) => notifyNeedsYou(toaster, name, n),
+    toaster,
   });
   library.subscribe((s) => sources.follow(s.filters, s.groupBy));
-  sources.subscribe(() => followSources(sources));
   const uploadTo = uploader(o);
   return {
     client,

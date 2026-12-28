@@ -15,10 +15,10 @@ import (
 type Repo interface {
 	// PolicyFor loads, in one query, the level, what agents may edit, the
 	// owner's settings, the grants naming v's session or machine and the
-	// owner's no to v's requests to edit; with an artifactID, only those for
-	// that artifact (a single check), else all of them (a list). The level is
-	// DefaultLevel and agents edit their own work when none was set.
-	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error)
+	// owner's no to v's requests to edit, all for the artifacts named only:
+	// what else the owner has is never read. The level is DefaultLevel and
+	// agents edit their own work when none was set.
+	PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactIDs ...string) (permissiondomain.PolicyData, error)
 	// Choices is the access level and what the owner's agents may edit
 	// without asking, in one read: DefaultLevel and their own work when unset.
 	Choices(ctx context.Context, owner kernel.OwnerID) (permissiondomain.Level, permissiondomain.AgentsEdit, error)

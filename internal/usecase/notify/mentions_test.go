@@ -22,7 +22,7 @@ func TestMentionNotices(t *testing.T) {
 	drain(t, w.Env, w.sub)
 	got := w.anasPhone(t, false, func(library.Reach) { noErr(t, w.Sharing.ProcessMentions(ctx)) })
 	titles := strings.Join(got, " / ")
-	if len(got) != 2 || !strings.Contains(titles, "wants to share “Plan” with @bao") || !strings.Contains(titles, "shared “Plan” with @chi") {
+	if len(got) != 2 || !strings.Contains(titles, "wants to share something with @bao: Plan") || !strings.Contains(titles, "shared something with @chi: Plan") {
 		t.Errorf("owner: %q", titles)
 	}
 	had := len(w.Push.Messages())

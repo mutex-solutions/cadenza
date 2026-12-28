@@ -147,7 +147,7 @@ func (s *Service) checkBlockEchoes(ctx context.Context, r catalogdomain.BlockRea
 			return kernel.Invalid("choose a filled block")
 		}
 		want := checked.Files[0]
-		if want.Block == nil || want.Block.Name != b.Name || want.Block.Version != b.Version || want.SHA256 != f.SHA256 || want.Size != f.Size || !slices.Equal(want.Block.Pictures, b.Pictures) {
+		if want.Block == nil || want.Block.Name != b.Name || want.Block.Version != b.Version || b.Title != "" && kernel.StoredCatalogTitle(b.Title) != want.Block.Title || want.SHA256 != f.SHA256 || want.Size != f.Size || !slices.Equal(want.Block.Pictures, b.Pictures) {
 			return kernel.Invalid("the block has changed; fill it again")
 		}
 	}
@@ -177,7 +177,9 @@ func (s *Service) NewPage(ctx context.Context, owner kernel.OwnerID, up UploadAr
 	}
 	up.Files = template.ViewFiles(at.View)
 	if up.Title == "" {
-		up.Title = name
+		if up.Title = template.ViewTitle(at.View); up.Title == "" {
+			up.Title = name
+		}
 	}
 	out, err := s.upload(ctx, owner, s.asNewNote(ctx, owner, up), nil, &at)
 	if err == nil {

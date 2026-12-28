@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // What the parts of a page are called where a person reads them. The names
@@ -48,7 +50,7 @@ func BlockTitle(name string) string {
 
 // PartTitle is what a part of a page is called: its label, else the name its
 // template gives it. One this server named is called as the block in it; own
-// is the name of that block when it is one of somebody's own. The key a part
+// is what that block is called when it is one of somebody's own (OwnTitle). The key a part
 // is stored under stays as it is.
 func PartTitle(name, label string, block Block, own string) string {
 	switch {
@@ -57,10 +59,19 @@ func PartTitle(name, label string, block Block, own string) string {
 	case !serverName.MatchString(name):
 		return name
 	case own != "":
-		return BlockTitle(own)
+		return own
 	default:
 		return BlockTitle(string(block))
 	}
+}
+
+// OwnTitle is what a block of somebody's own is called: its title, else its
+// name as words.
+func OwnTitle(b media.BlockUse) string {
+	if t := cleanTitle(b.Title); t != "" {
+		return t
+	}
+	return plainName(b.Name)
 }
 
 // title is PartTitle of a slot in a view.
@@ -68,7 +79,11 @@ func (s ViewSlot) title() string {
 	value, _ := s.Value.(map[string]any)
 	file, _ := value["file"].(map[string]any)
 	use, _ := file["block"].(map[string]any)
-	own, _ := use["name"].(string)
+	own := ""
+	if name, _ := use["name"].(string); name != "" {
+		title, _ := use["title"].(string)
+		own = OwnTitle(media.BlockUse{Name: name, Title: title})
+	}
 	return PartTitle(s.Name, s.Label, s.Block, own)
 }
 

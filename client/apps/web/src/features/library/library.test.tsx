@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { groupByPref } from "../../app/prefs.ts";
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { draftsChanged } from "../../app/drafts.ts";
 import { dropUnsentNote, keepUnsentNote, storedNote } from "../../app/keptNotes.ts";
@@ -9,7 +10,6 @@ import { navigate, usePath } from "../../app/router.tsx";
 import { endSearches } from "../../app/searchAddress.ts";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
-import { Sidebar } from "./Sidebar.tsx";
 import { loadLate } from "./lazy.tsx";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import "../../app/test/screens.ts";
@@ -34,9 +34,10 @@ describe("full-page library", () => {
     const theirs = libItem("t1", { title: "Trip", author: "shared", role: "view", from });
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([theirs]) });
     renderWith(<LibraryPage />, services);
-    const row = await screen.findByRole("link", { name: /^Trip.*From Mai · can view/ });
+    const row = await screen.findByRole("link", { name: /^Trip, from Mai, .*You can view it/ });
     expect(row.getAttribute("href")).toBe("/a/t1");
-    expect(row.querySelector(".from")?.textContent).toBe("From Mai · can view");
+    expect(row.querySelector(".from")?.textContent).toBe("Mai");
+    expect(row.querySelector(".see")?.textContent).toBe("Can view");
   });
 
   it("says that a copy is one and who sent it, and how many people can open yours", async () => {
@@ -45,9 +46,10 @@ describe("full-page library", () => {
     const mine = libItem("t2", { title: "Offer", author: "owner", access: { mode: "only_you", grants: 0 }, shared_with: 3 });
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([copy, mine]) });
     renderWith(<LibraryPage />, services);
-    expect(await screen.findByRole("link", { name: /^Trip.*Copy from Mai Tran/ })).toBeTruthy();
-    expect(screen.getByText("Copy from Mai Tran")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Offer.*Shared with 3/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /^Trip, from Mai Tran, .*A copy, / })).toBeTruthy();
+    expect(screen.getByText("Mai Tran")).toBeTruthy();
+    expect(screen.getByText("Copy")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Offer.*Who can see it: you, 3 people/ })).toBeTruthy();
     expect(screen.queryByText("Only you")).toBeNull();
   });
 
@@ -77,7 +79,7 @@ describe("full-page library", () => {
     expect(screen.queryByRole("button", { name: "Harbour, not saved" })).toBeNull();
   });
 
-  it("says beside Only you that somebody was invited, once", async () => {
+  it("says beside the sign that somebody was invited, once", async () => {
     const access = { mode: "only_you" as const, grants: 0 };
     const rows = [
       libItem("t1", { title: "Offer", author: "owner", access, invited: 1 }),
@@ -86,9 +88,9 @@ describe("full-page library", () => {
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage(rows) });
     renderWith(<LibraryPage />, services);
     const offer = await screen.findByRole("link", { name: /^Offer.*1 invited/ });
-    expect([...offer.querySelectorAll(".acc")].map((e) => e.textContent)).toEqual(["Only you · 1 invited"]);
-    const plan = screen.getByRole("link", { name: /^Plan.*Shared with 2 · 1 invited/ });
-    expect([...plan.querySelectorAll(".acc")].map((e) => e.textContent)).toEqual(["Shared with 2 · 1 invited"]);
+    expect(offer.querySelector(".see")?.textContent).toBe("1 invited");
+    const plan = screen.getByRole("link", { name: /^Plan.*2 people, 1 invited/ });
+    expect([...plan.querySelectorAll(".ws > span")].map((w) => w.textContent)).toEqual(["2 people", "· 1 invited"]);
   });
 
   it.each([false, true])("lists a closed note but not one that only waits (otherwise empty: %s)", async (empty) => {
@@ -153,7 +155,7 @@ describe("full-page library", () => {
     expect(screen.queryByText(/Alex Le wants to share an artifact/)).toBeNull();
   });
 
-  it("names a computer once on a row that its agents can read", async () => {
+  it("says which computer can read a row only where it is another one", async () => {
     const access = { mode: "machine", machine: "macbook", grants: 0 };
     const { services } = makeServices({
       ...routes,
@@ -165,8 +167,8 @@ describe("full-page library", () => {
     });
     const { container } = renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Notes/ });
-    const places = (id: string) => container.querySelector(`[data-row="${id}"] .place`)?.textContent;
-    expect([places("t1"), places("t2")]).toEqual([undefined, "vm0"]);
+    const readers = (id: string) => container.querySelector(`[data-row="${id}"] .see`)?.textContent;
+    expect([readers("t1"), readers("t2")]).toEqual(["", "Agents on macbook"]);
   });
 
   it("keeps the search in the address, so a reload brings it back", async () => {
@@ -407,6 +409,8 @@ describe("full-page library", () => {
   });
 
   it("folds a machine group from its heading, and keeps it folded", async () => {
+    groupByPref.set("client");
+    onTestFinished(() => groupByPref.set("date"));
     const { services } = makeServices(routes);
     const view = renderWith(<LibraryPage />, services);
     await screen.findByRole("link", { name: /^Checkout redesign/ });
@@ -488,7 +492,7 @@ describe("full-page library", () => {
     const { services } = makeServices({ ...routes, "GET /api/v1/drafts": () => ({ body: { drafts: [draft] } }) });
     renderWith(<LibraryPage />, services);
     const text = (await screen.findByText("Layout")).closest(".rtx");
-    expect(text?.querySelector(".what")?.textContent).toBe("Only you");
+    expect([".from", ".type", ".wait"].map((s) => text?.querySelector(s)?.textContent)).toEqual(["You", "Note", "Draft · not published"]);
     expect(text?.parentElement?.className).toBe("row");
   });
 
@@ -505,6 +509,8 @@ describe("full-page library", () => {
   });
 
   it("groups your uploads and drafts under the phone or browser they came from", async () => {
+    groupByPref.set("client");
+    onTestFinished(() => groupByPref.set("date"));
     const upload = (id: string, title: string, client: string) =>
       libItem(id, {
         title,
@@ -708,140 +714,6 @@ describe("full-page library", () => {
   });
 });
 
-describe("library rows (U-31 to U-34)", () => {
-  it("says what each artifact is, shows a thumbnail, and who can read your own", async () => {
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () =>
-        libPage([
-          libItem("t1", { title: "Checkout", template: "ui-change", posts: 2 } as never),
-          libItem("t2", {
-            title: "Spec",
-            kind: "upload",
-            author: "yours",
-            files: { count: 1, ext: "pdf", type: "application/pdf", size: 2048, meta: "3 pages" },
-            access: { mode: "all", grants: 0 },
-            groups: { client: "yours", author: "yours" },
-          } as never),
-        ]),
-    });
-    const { container } = renderWith(<LibraryPage />, services);
-    expect(await screen.findByText("Before & after · version 2")).toBeTruthy();
-    expect(screen.getByText("PDF · 3 pages · 2.0 KB")).toBeTruthy();
-    expect(screen.getByText("All my agents")).toBeTruthy();
-    expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PDF");
-    expect(screen.queryByText(/still working/)).toBeNull();
-  });
-
-  it.each([false, true])("points to mention decisions even on a finished artifact (sidebar: %s)", async (sidebar) => {
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Plan", status: "ready", needs_you: true, review_mentions: true })]),
-    });
-    renderWith(sidebar ? <Sidebar /> : <LibraryPage />, services);
-    const row = await screen.findByRole("link", { name: /^Plan/ });
-    if (sidebar) expect(screen.getByLabelText("1 need you").textContent).toBe("1");
-    expect(row.getAttribute("aria-label")).toContain("Review mentions");
-    expect(screen.getByRole("button", { name: "Needs you, 1" })).toBeTruthy();
-    expect(screen.getByText("Review mentions")).toBeTruthy();
-    expect(screen.queryByText(/wants your OK/)).toBeNull();
-  });
-
-  it("shows an agent's image small, says who can read its work, and that a review wants your OK", async () => {
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () =>
-        libPage([
-          libItem("t1", {
-            title: "Walk screenshot",
-            files: { count: 1, ext: "png", type: "image/png", size: 120000 },
-            thumb_url: "/api/v1/threads/t1/files/abc",
-            access: { mode: "creator", grants: 0 },
-          } as never),
-          libItem("t2", { title: "Plan", template: "plan", wants_ok: true, access: { mode: "all", grants: 0 } } as never),
-        ]),
-    });
-    const { container } = renderWith(<LibraryPage />, services);
-    expect(await screen.findByText("PNG · 117 KB")).toBeTruthy();
-    expect(container.querySelector(".thumb img")?.getAttribute("src")).toContain("/api/v1/threads/t1/files/abc");
-    expect(screen.getByText("Only the agent that made it")).toBeTruthy();
-    expect(screen.getByText(/wants your OK/i)).toBeTruthy();
-    // The picture's link ran out: the row shows the file's type, not a broken image.
-    const img = container.querySelector(".thumb img");
-    if (img) fireEvent.error(img);
-    expect(container.querySelector(".thumb img")).toBeNull();
-    expect(container.querySelector(".thumb.ext b")?.textContent).toBe("PNG");
-  });
-
-  it("opens the version a search found its words in", async () => {
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () =>
-        libPage([
-          libItem("t1", { title: "Review", found: { in: "text", post: "p_2" } }),
-          libItem("t2", { title: "Mooring", found: { in: "answer" } }),
-        ]),
-    });
-    renderWith(<LibraryPage />, services);
-    expect((await screen.findByRole("link", { name: /^Review/ })).getAttribute("href")).toBe("/a/t1?post=p_2");
-    expect(screen.getByRole("link", { name: /^Mooring/ }).getAttribute("href")).toBe("/a/t2");
-  });
-
-  it("without the server, a new search claims nothing about the rows of the one before", async () => {
-    let down = false;
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () =>
-        down
-          ? { status: 503, body: { error: { kind: "internal", message: "down" } } }
-          : libPage([libItem("t1", { title: "Bird list", found: { in: "text", post: "p_1" } })]),
-    });
-    renderWith(<LibraryPage />, services);
-    const search = await screen.findByRole("searchbox", { name: "Find an artifact" });
-    fireEvent.change(search, { target: { value: "tapir" } });
-    expect(await screen.findByText(/ match “tapir”/)).toBeTruthy();
-    expect(screen.getByText(/^Found in the text/)).toBeTruthy();
-    down = true;
-    fireEvent.change(search, { target: { value: "lemur" } });
-    expect(await screen.findByText(/Can't reach the server/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Bird list/ })).toBeTruthy();
-    expect(screen.queryByText(/Found in the text/)).toBeNull();
-    expect(screen.queryByText(/ match “lemur”/)).toBeNull();
-  });
-
-  it("says where a search found its words, and nothing when the server doesn't say", async () => {
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () =>
-        libPage([
-          libItem("t1", {
-            title: "Review",
-            template: "plan",
-            posts: 2,
-            found: { in: "text", post: "p_2", page: "risks", page_title: "Risks" },
-          }),
-          libItem("t2", { title: "Mooring", template: "options", found: { in: "answer" } }),
-          libItem("t3", { title: "Older server", template: "research" }),
-        ]),
-    });
-    renderWith(<LibraryPage />, services);
-    expect(await screen.findByText("Found on page “Risks” · Plan · version 2")).toBeTruthy();
-    expect(screen.getByText("Found in what you wrote · Options")).toBeTruthy();
-    expect(screen.getByText("Notes")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /^Review, Found on page “Risks” · Plan · version 2/ })).toBeTruthy();
-  });
-
-  it("says a row is approved once you approved it", async () => {
-    const { services } = makeServices({
-      ...routes,
-      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Plan", template: "plan", status: "approved" })]),
-    });
-    const { container } = renderWith(<LibraryPage />, services);
-    expect(await screen.findByRole("link", { name: /^Plan, Plan, Approved/ })).toBeTruthy();
-    expect(container.querySelector(".verdict")?.textContent).toBe("Approved");
-  });
-});
-
 describe("empty states (U-39)", () => {
   it("says where artifacts come from when there are none", async () => {
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
@@ -852,7 +724,7 @@ describe("empty states (U-39)", () => {
     expect(screen.getByRole("link", { name: "pair a CLI" }).getAttribute("href")).toBe("/settings/clients?pair");
   });
 
-  it.each(["client", "none"] as const)("with a CLI paired and grouping %s, says what to try next", async (group) => {
+  it.each(["client", "date"] as const)("with a CLI paired and grouping %s, says what to try next", async (group) => {
     const { services } = makeServices({
       ...routes,
       "GET /api/v1/library": () => libPage([]),

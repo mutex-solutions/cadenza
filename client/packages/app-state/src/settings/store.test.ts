@@ -106,7 +106,7 @@ describe("SettingsStore", () => {
     expect(f.calls.at(-1)?.body).toEqual({ level: 1 });
   });
 
-  it("sets Agents can edit and returns the old choice; an older server has none", async () => {
+  it("sets Edit without asking and returns the old choice; an older server has none", async () => {
     const { s, f } = store({
       "GET /api/v1/access": () => ({ body: { level: 2, agents_edit: "own" } }),
       "POST /api/v1/access/agents-edit": () => ({ body: { level: 2, agents_edit: "each_other", grants: [] } }),

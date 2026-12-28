@@ -67,7 +67,7 @@ export function Login({ setup, tokenNeeded = false, local = false, legal, onDone
             ? "For now, your password works only on the server's own computer. With Docker it usually works nowhere, so stay signed in."
             : "For now, your password works only on this computer."}
           <br />
-          Approve by code: <span>Settings → Clients</span>
+          Approve by code: <span>Settings → Devices</span>
           <br />
           Home network: <span>Settings → Server → Security</span>
         </p>

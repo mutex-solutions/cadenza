@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, createClient } from "./client.ts";
+import { ApiError } from "./client.ts";
+import { createClient } from "./everyCall.ts";
 import { fakeFetch } from "./test/fakes.ts";
 import { withTimeLimit } from "./timeLimit.ts";
 import { uploadFiles } from "./upload.ts";

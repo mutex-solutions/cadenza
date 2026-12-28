@@ -21,6 +21,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/keyuse"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -42,6 +43,7 @@ type Store interface {
 	Settings() sqlstore.Settings
 	Legal() legal.Repo
 	Sharing() sharing.Store
+	Keys() keyuse.Store
 	// SearchFill reads the artifacts search can't look inside yet, while the
 	// server runs.
 	SearchFill() *sqlstore.SearchFill

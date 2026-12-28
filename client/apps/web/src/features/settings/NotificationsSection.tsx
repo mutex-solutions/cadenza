@@ -96,7 +96,7 @@ export function NotificationsSection({ say }: { say: Say }) {
         ))}
         <li>
           <button type="button" className="set-cell set-add" disabled={test.busy} onClick={() => void test.run()}>
-            Send a test
+            Test all devices
           </button>
         </li>
       </ul>

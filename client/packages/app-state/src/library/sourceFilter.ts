@@ -1,6 +1,7 @@
 // The filter line across several sources, where each source gets its own query; filters.ts has the one-source rules.
 import type { LibraryQuery } from "@cadenza/app-transport/api";
-import { ALSO_OPTIONS, cutSearch, WHO_OPTIONS, type Also, type Who } from "./filters.ts";
+import { cutSearch, type Also, type Who } from "./filters.ts";
+import { ALSO_OPTIONS, WHO_OPTIONS } from "./filterOptions.ts";
 
 /** A source, or one machine on it. */
 export type Where = { source: string; machine?: string };

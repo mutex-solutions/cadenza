@@ -24,7 +24,7 @@ export function SeenAs({ line, where, busy }: { line: NameLine | undefined; wher
           label={words}
           typed={state.typed}
           refusal={state}
-          hint={state.asks && !state.typed && !state.look ? S.names.choose : undefined}
+          hint={hintOf(state)}
           disabled={busy}
           onType={(t) => line.type(t)}
           onPick={(n) => line.pick(n)}
@@ -47,6 +47,12 @@ export function SeenAs({ line, where, busy }: { line: NameLine | undefined; wher
       {state.look ? <LiveText style={[styles.text, { color: colors.danger }]}>{state.look}</LiveText> : null}
     </View>
   );
+}
+
+/** Which server the name is for, when it is another one: also while you type it. */
+function hintOf({ asks, typed, look, server }: NonNullable<ReturnType<typeof useNameLineState>>): string | undefined {
+  if (typed) return server ? S.names.on(typed.replace(/^@/, ""), server) : undefined;
+  return asks && !look ? S.names.choose(server) : undefined;
 }
 
 const styles = StyleSheet.create({

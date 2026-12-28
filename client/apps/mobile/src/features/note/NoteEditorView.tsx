@@ -50,6 +50,7 @@ export function NoteEditorView(props: Props) {
   const web = useRef<Web>(null);
   const [shown, setShown] = useState(false);
   const [page, setPage] = useState<string>();
+  const [generation, restart] = useState(0);
   const events = useRef<EditorEvents>(props);
   events.current = props;
   const fresh = useRef(props.text.trim() === "" && !props.readOnly);
@@ -122,9 +123,14 @@ export function NoteEditorView(props: Props) {
   // Android subscribes again when any one of these changes. The link already forwards to the latest handlers.
   const bridge = useMemo(
     () => ({
-      originWhitelist: ["about:*"],
+      // Every address comes to the app, which decides.
+      originWhitelist: ["*"],
       onMessage: (e: WebViewMessageEvent) => link.receive(e.nativeEvent.data),
       onShouldStartLoadWithRequest: (req: { url: string }) => req.url === "about:blank",
+      // It went to another page all the same: a new one takes its place, and the app's copy of the text goes in.
+      onLoadStart: (e: { nativeEvent: { url: string } }) => {
+        if (/^https?:/i.test(e.nativeEvent.url)) restart((n) => n + 1);
+      },
     }),
     [link],
   );
@@ -134,6 +140,7 @@ export function NoteEditorView(props: Props) {
       {!shown ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.muted} /> : null}
       {page === undefined ? null : (
         <Web
+          key={generation}
           ref={web}
           style={[styles.fill, { backgroundColor: colors.bg, opacity: shown ? 1 : 0 }]}
           source={{ html: page, baseUrl: "about:blank" }}

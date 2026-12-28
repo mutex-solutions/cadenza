@@ -344,6 +344,7 @@ type TemplateSummary struct {
 	Group string `json:"group,omitempty"`
 
 	Name    string `json:"name"`
+	Title   string `json:"title,omitempty"` // what people call it
 	Version int    `json:"version"`
 	UseFor  string `json:"use_for"`
 	Source  string `json:"source"` // builtin, agent, owner
@@ -354,7 +355,10 @@ type TemplateInfo struct {
 	Kind  string `json:"kind,omitempty"`
 	Group string `json:"group,omitempty"`
 
-	Name       string          `json:"name"`
+	Name string `json:"name"`
+	// Title is what people call it. A definition may set "title"; one that
+	// doesn't keeps the title in use, and an empty one takes it away.
+	Title      string          `json:"title,omitempty"`
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`
 	Definition json.RawMessage `json:"definition"`

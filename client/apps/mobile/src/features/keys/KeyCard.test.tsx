@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState } from "react-native";
 import { heardFeatures } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
-import type { Admin } from "@cadenza/key-card";
+import type { Admin } from "@cadenza/app-transport/keysApi";
 import { playSteps, screenSteps, storyValues, type StoryStep } from "@cadenza/key-card/test/stories";
 import { trustingTools } from "@cadenza/key-card/test/trusting";
 import { fakeKeyPhone } from "../../test/keyPhone";
@@ -159,4 +159,19 @@ it("another request is another card with an empty field", async () => {
   await act(async () => undefined);
   expect(JSON.stringify(screen.toJSON()) ?? "").not.toContain(KEY);
   expect(field()).toBeNull();
+});
+
+it("shows the card when the app came to the front while it was drawn", async () => {
+  const { currentState } = AppState;
+  AppState.currentState = "background";
+  jest.spyOn(AppState, "addEventListener").mockImplementation(() => {
+    AppState.currentState = "active";
+    return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
+  });
+  try {
+    const { fake } = await show(opening);
+    expect([screen.queryByTestId("key-cover"), !!field(), fake.asked.length]).toEqual([null, true, 1]);
+  } finally {
+    AppState.currentState = currentState;
+  }
 });

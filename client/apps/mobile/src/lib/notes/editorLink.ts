@@ -14,16 +14,34 @@ import {
 /** Largest message the app takes from the page, in characters: a whole note of 100,000 characters fits, escaped. */
 const MAX_MESSAGE = 700_000;
 
-const HOST_KINDS = ["mention", "ready", "text", "change", "selection", "applied", "vimMode", "vimCommand", "hardwareKeyboard"];
+type Fields = Record<string, unknown>;
+const isObject = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v);
+const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
+
+/** What each message must carry: one that carries something else is dropped. */
+const HOST_KINDS: Record<ToHost["type"], (m: Fields) => boolean> = {
+  ready: () => true,
+  text: (m) => isCount(m.count) && typeof m.text === "string",
+  change: (m) =>
+    isCount(m.count) &&
+    isCount(m.length) &&
+    Array.isArray(m.changes) &&
+    m.changes.every((c: unknown) => isObject(c) && isCount(c.from) && isCount(c.to) && typeof c.insert === "string"),
+  mention: (m) => typeof m.handle === "string" && /^[a-z0-9][a-z0-9_.-]{1,31}$/.test(m.handle),
+  selection: (m) => isObject(m.selection),
+  applied: (m) => isCount(m.id),
+  vimMode: () => true,
+  vimCommand: () => true,
+  hardwareKeyboard: () => true,
+};
 
 /** A message from the page, or null for anything else. */
 function readToHost(raw: string): ToHost | null {
   if (raw.length > MAX_MESSAGE) return null;
   try {
     const v: unknown = JSON.parse(raw);
-    if (typeof v !== "object" || v === null) return null;
-    const type = (v as { type?: unknown }).type;
-    return typeof type === "string" && HOST_KINDS.includes(type) ? (v as ToHost) : null;
+    if (!isObject(v) || typeof v.type !== "string" || !Object.hasOwn(HOST_KINDS, v.type)) return null;
+    return HOST_KINDS[v.type as ToHost["type"]](v) ? (v as unknown as ToHost) : null;
   } catch {
     return null;
   }

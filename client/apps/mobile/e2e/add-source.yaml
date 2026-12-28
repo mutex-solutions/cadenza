@@ -1,5 +1,5 @@
-# Add a second source (test guide src-bands, src-filter, pl-signin): Sources →
-# Add a source signs in to another server; the library shows a band per
+# Add a second source (test guide src-bands, src-filter, pl-signin): ⋯ →
+# Add server signs in to another server; the library shows a band per
 # source, Filter → Where lists both, and Remove takes the second one off.
 # Inputs: SERVER_URL, PASSWORD, SECOND_URL, SECOND_PASSWORD (a second, empty
 # Local server android.sh starts).
@@ -8,10 +8,8 @@ appId: solutions.mutex.cadenza
 - runFlow: steps/sign-in.yaml
 - tapOn:
     id: "library-more"
-# A source in the menu opens Sources.
-- tapOn: "10.0.2.2:.* · Local"
-- assertVisible: ".* · Signed in"
-- tapOn: "Add a source"
+- tapOn:
+    id: "menu-add"
 - extendedWaitUntil:
     visible: "Connect your server"
     timeout: 5000
@@ -36,10 +34,6 @@ appId: solutions.mutex.cadenza
 - extendedWaitUntil:
     visible: "Signed in to .*"
     timeout: 20000
-# Back on Sources: two cards, both signed in.
-- assertVisible: "10.0.2.2:.* · Signed in"
-- tapOn:
-    id: "back"
 # The library has a band for each source: the first with its work, the second still empty.
 - extendedWaitUntil:
     visible: "10.0.2.2.* · Local · \\d+ needs? you"
@@ -62,19 +56,19 @@ appId: solutions.mutex.cadenza
 - tapOn:
     id: "library-more"
 - tapOn:
-    text: "10.0.2.2:.* · Local"
-    index: 0
+    id: "menu-source-.*"
+    index: 1
 - scrollUntilVisible:
-    element: "Remove"
+    element:
+      id: "source-remove"
     direction: DOWN
 - tapOn:
-    text: "Remove"
-    index: 1
+    id: "source-remove"
 - extendedWaitUntil:
     visible: "Remove .* from this phone.*"
     timeout: 5000
 - tapOn:
-    id: "confirm-action"
+    id: "ask-yes"
 - extendedWaitUntil:
     visible: "Removed from this phone"
     timeout: 10000

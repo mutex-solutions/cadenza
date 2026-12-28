@@ -13,7 +13,7 @@ import (
 
 func TestBlockAddressContext(t *testing.T) {
 	s := newService(t)
-	check := s.CheckPaste(ctx, "o_1", `{"name":"my-card","fields":[],"html":"<p>a//b.c</p><img src='//intranet/x.png'><img src='//[::1]/x.png'>","script":"//utils.js: helpers","sample":{}}`, "")
+	check := s.CheckPaste(ctx, "o_1", `{"name":"my-card","fields":[],"html":"<p>a//b.c</p><img src='//intranet/x.png'><img src='//[::1]/x.png'>","script":"//utils.js: helpers","sample":{}}`, "", nil)
 	if len(check.Problems) > 0 || strings.Join(check.Warnings, ",") != "Would not load: //intranet/x.png,Would not load: //[::1]/x.png" {
 		t.Fatalf("addresses: %v %v", check.Warnings, check.Problems)
 	}

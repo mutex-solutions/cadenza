@@ -19,6 +19,19 @@ const LEFT_OUT = [
     instead: "svgTransform.js",
   },
 
+  // Every shape gets a set of functions for being pressed. Our icons never are: the buttons around them are.
+  {
+    file: "react-native-svg/src/lib/SvgTouchableMixin.ts",
+    from: "react-native-svg/src/elements/Shape.tsx",
+    instead: "svgTouch.js",
+  },
+  // Lists with headings between their rows. Ours are FlatLists. The list library offers both behind getters.
+  {
+    file: "@react-native/virtualized-lists/Lists/VirtualizedSectionList.js",
+    from: "@react-native/virtualized-lists/index.js",
+    instead: "sectionList.js",
+  },
+
   // -- What the engine has itself --
   // For engines without promises or generators. Hermes has both, and React Native asks the engine before it loads these.
   {
@@ -31,6 +44,27 @@ const LEFT_OUT = [
     from: "react-native/Libraries/Core/setUpRegeneratorRuntime.js",
     instead: "engineHasIt.js",
   },
+
+  // -- What another part of the app does --
+  // React Native's URL loads when somebody first asks for one. Expo has put its own in that place before the app starts.
+  {
+    file: "react-native/Libraries/Blob/URL.js",
+    from: "react-native/Libraries/Core/setUpXHR.js",
+    instead: "expoHasIt.js",
+  },
+  // For systems without AbortController. React Native has one, and this library looks before it adds its own.
+  {
+    file: "abort-controller/polyfill.mjs",
+    from: "expo-notifications/build/DevicePushTokenAutoRegistration.fx.js",
+    instead: "abortController.js",
+  },
+  // The browser's observers of views. React Native offers them only when a setting of the native app is on, which is off,
+  // and neither the app nor a library in it asks for one. (The pages in our WebViews have the browser's own.)
+  ...["IntersectionObserver", "MutationObserver", "ResizeObserver"].map((name) => ({
+    file: `react-native/src/private/setup/setUp${name}.js`,
+    from: "react-native/src/private/setup/setUpDefaultReactNativeEnvironment.js",
+    instead: "observers.js",
+  })),
 ];
 
 /**
@@ -92,13 +126,20 @@ function leaveOut(config) {
   };
 }
 
+/** What Babel has to know to read a file. */
+const parserPlugins = (file) => (/\.[cm]?ts$/.test(file) ? ["typescript"] : /\.tsx$/.test(file) ? ["typescript", "jsx"] : ["flow", "jsx"]);
+
 /** withoutComments gives the code without its comments, or all of it when it can't be read. */
 function withoutComments(file, code) {
   const from = (name, by) => require.resolve(name, { paths: [path.dirname(by)] });
   const { parseSync } = require(from("@babel/core", from("@expo/metro-config/package.json", require.resolve("expo/package.json"))));
-  const plugins = /\.[cm]?ts$/.test(file) ? ["typescript"] : /\.tsx$/.test(file) ? ["typescript", "jsx"] : ["flow", "jsx"];
   try {
-    const { comments } = parseSync(code, { configFile: false, babelrc: false, sourceType: "unambiguous", parserOpts: { plugins } });
+    const { comments } = parseSync(code, {
+      configFile: false,
+      babelrc: false,
+      sourceType: "unambiguous",
+      parserOpts: { plugins: parserPlugins(file) },
+    });
     return comments.reduceRight((left, { start, end }) => `${left.slice(0, start)} ${left.slice(end)}`, code);
   } catch {
     return code;
@@ -118,4 +159,4 @@ function withoutStreams(file, code) {
   );
 }
 
-module.exports = { LEFT_OUT, STREAMS, STREAM_USE, isFile, leaveOut, withoutComments, withoutStreams };
+module.exports = { LEFT_OUT, STREAMS, STREAM_USE, isFile, leaveOut, parserPlugins, withoutComments, withoutStreams };

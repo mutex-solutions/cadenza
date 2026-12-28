@@ -6,8 +6,11 @@ import { useShell } from "../../app/shell";
 import { PHONE_SYSTEM } from "../../native/phoneSystem";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
+import { CellGroup } from "../../ui/CellGroup";
+import { FaultRow } from "../../ui/FaultRow";
 import { Note } from "../../ui/Note";
 import { Text } from "../../ui/Text";
+import { TROUBLE } from "../settings/notifications/trouble";
 
 const words = S.notifications;
 
@@ -19,17 +22,37 @@ export function NotifyCard() {
   useEffect(() => look?.(), [look]);
   if (!notify?.card) return null;
   const { problem, busy } = notify;
-  const blocked = notify.card.kind === "blocked";
-  const sub = blocked ? words.allowThere : notify.name ? words.from(notify.name) : "";
+  const { card } = notify;
+  if (card.kind !== "ask") {
+    const [said, fix, onFix] =
+      card.kind === "blocked"
+        ? [words.blocked(PHONE_SYSTEM), words.openSettings, notify.openSettings]
+        : card.kind === "mended"
+          ? [words.reconnected]
+          : [TROUBLE[card.fault].words, TROUBLE[card.fault].fix, notify.turnOn];
+    return (
+      <View testID="notify-card" style={styles.fault}>
+        <CellGroup>
+          <FaultRow
+            head={words.title}
+            words={notify.name ? `${notify.name} · ${said}` : said}
+            fix={fix && onFix ? { label: fix, disabled: busy, onPress: onFix } : undefined}
+            done={card.kind === "mended"}
+          />
+        </CellGroup>
+      </View>
+    );
+  }
+  const sub = notify.name ? words.askFrom(notify.name) : "";
   return (
     <View testID="notify-card" style={[styles.box, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-        {blocked ? words.blocked(PHONE_SYSTEM) : words.ask}
+        {words.ask}
       </Text>
       {sub ? <Text style={[styles.sub, { color: colors.muted }]}>{sub}</Text> : null}
       {problem ? <Note tone="error">{problem.text}</Note> : null}
       <View style={styles.actions}>
-        {blocked || problem?.refused ? (
+        {problem?.refused ? (
           <Button size="small" kind="primary" title={words.openSettings} onPress={notify.openSettings} testID="notify-settings" />
         ) : (
           <Button size="small" kind="primary" title={words.turnOn} busy={busy} onPress={notify.turnOn} testID="notify-on" />
@@ -42,6 +65,7 @@ export function NotifyCard() {
 
 const styles = StyleSheet.create({
   box: { marginHorizontal: 16, marginTop: 12, padding: 14, borderWidth: StyleSheet.hairlineWidth, borderRadius: 16 },
+  fault: { marginHorizontal: 16, marginTop: 12 },
   title: { fontFamily: MONO, fontSize: 15, lineHeight: 22, fontWeight: "600" },
   sub: { fontFamily: MONO, fontSize: 13, lineHeight: 19, marginTop: 2 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 12 },

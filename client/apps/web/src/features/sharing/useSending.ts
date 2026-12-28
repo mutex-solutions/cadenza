@@ -45,6 +45,8 @@ export function useSending(
     people,
     line,
     host: server.host,
+    /** The name of that source, when it is another one. */
+    on: server.at && server.name,
     typed,
     boxes,
     busy,

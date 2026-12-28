@@ -11,7 +11,7 @@ export interface SettingsState {
   loaded: boolean;
   error: unknown;
   level: number;
-  /** "Agents can edit": own or each_other; nothing on a server that doesn't know it. */
+  /** "Edit without asking": own or each_other; nothing on a server that doesn't know it. */
   agentsEdit?: string;
   machines: Machine[];
   sessions: Session[];
@@ -83,7 +83,7 @@ export class SettingsStore {
     return was;
   }
 
-  /** Sets "Agents can edit"; returns the choice it had before, for Undo. */
+  /** Sets "Edit without asking"; returns the choice it had before, for Undo. */
   async setAgentsEdit(agents_edit: string): Promise<string | undefined> {
     const was = this.state.agentsEdit;
     const out = await this.client.call("access-agents-edit", { body: { agents_edit } });

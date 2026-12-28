@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import appJson from "../app.json";
-import { FLAG, leaveNamesOut } from "./functionNames.js";
+import { FLAGS, leaveNamesOut } from "./functionNames.js";
 
 const app = path.join(import.meta.dirname, "..");
 const load = createRequire(import.meta.url);
@@ -34,6 +34,16 @@ describe.skipIf(process.platform === "win32")("an export for updates over the ai
     expect(hbc.includes("shownWord")).toBe(true);
   });
 
+  it("doesn't copy a small function into every place that calls it", async () => {
+    const calls = Array.from({ length: 40 }, (_, i) => `globalThis.a${i} = sum(globalThis.b${i}, globalThis.c${i});`).join("\n");
+    const module = (body) => `(function () { ${body} })();`;
+    const sum = "function sum(a, b) { return a.one * b.two + a.three * b.four - a.five * b.six; }";
+    const { hbc } = await compile(module(`${sum}\n${calls}`));
+    const { hbc: alone } = await compile(module(calls));
+    // Forty calls, one body: hardly more than the calls alone.
+    expect(hbc.length - alone.length).toBeLessThan(400);
+  });
+
   it("stops with the compiler's own message when the code is broken", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "names-"));
     try {
@@ -57,8 +67,10 @@ it("leaves a compiler folder someone chose, and Windows, as they are", () => {
 });
 
 describe("the Android build", () => {
-  it("gets the same flag from outside, and nothing of it is in the native project", () => {
-    expect(readFileSync(path.join(import.meta.dirname, "function-names.gradle"), "utf8")).toContain(`def flag = "${FLAG}"`);
+  it("gets the same flags from outside, and nothing of it is in the native project", () => {
+    expect(readFileSync(path.join(import.meta.dirname, "function-names.gradle"), "utf8")).toContain(
+      `def added = ${JSON.stringify(FLAGS).replace(",", ", ")}`,
+    );
     expect(JSON.stringify(appJson.expo.plugins)).not.toContain("function-names");
   });
 });

@@ -15,7 +15,7 @@ func (s *Service) nowWaiting(ctx context.Context, a Actor, in AskInput, prev *Qu
 	if !in.Waiting || prev.Waiting || !prev.Open() {
 		return nil
 	}
-	err := s.checked(ctx, a, prev.ThreadID, func(g *gate) error {
+	err := s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			t, err := getThreadForUpdate(ctx, r, a, prev.ThreadID)
 			if err != nil {

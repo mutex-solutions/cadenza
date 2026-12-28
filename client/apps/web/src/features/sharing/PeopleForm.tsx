@@ -53,6 +53,7 @@ export function PeopleForm({
     <form className="share-give" onSubmit={(e) => void submit(e)}>
       <PeopleField
         people={people}
+        on={sending.on}
         label={tell ? S.names.tell : S.names.recipient}
         tell={tell}
         input={input}

@@ -323,7 +323,7 @@ commands. If the list cannot check sign-ins or machines, save a fresh list from 
    - Takedowns: `close` removes the page, so it answers as removed and not with `451`, and its owner can't send a
      counter-notice. Reports that came in after the backup are gone from the list; they are in `after.tar.gz`. Tell their
      senders and the owners.
-   - Check agent permissions and blocks by hand. Ask people to review **Settings → Clients**.
+   - Check agent permissions and blocks by hand. Ask people to review **Settings → Devices**.
    - Withdrawn invites work again and people have their earlier roles, admins too. Compare **Admin → Invites** and **Admin → Users** with
      the admin log in `after.tar.gz`.
 9. Keep `after.tar.gz` only as long as you need it: it holds what people deleted.

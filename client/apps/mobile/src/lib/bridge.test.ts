@@ -10,7 +10,16 @@ describe("fromHost", () => {
     expect(fromHost(JSON.stringify(open), "s3cret")).toBeNull();
     expect(fromHost(JSON.stringify({ ...open, k: "guess" }), "s3cret")).toBeNull();
     expect(fromHost(JSON.stringify({ ...open, k: "" }), "")).toBeNull();
+    expect(fromHost(JSON.stringify({ ...open, title: "s3cret" }), "s3cret")).toBeNull();
     expect(fromHost("not json", "s3cret")).toBeNull();
+  });
+  it("takes a message as long as the longest, and not one letter more", () => {
+    const long = (letters: number) => {
+      const bare = JSON.stringify({ type: "error", message: "m", pad: "", k: "s3cret" });
+      return bare.replace('"pad":""', `"pad":"${"x".repeat(letters - bare.length)}"`);
+    };
+    expect(fromHost(long(64 * 1024), "s3cret")).toEqual({ type: "error", message: "m" });
+    expect(fromHost(long(64 * 1024 + 1), "s3cret")).toBeNull();
   });
 });
 
@@ -109,6 +118,7 @@ describe("parseBridgeMessage", () => {
       JSON.stringify({ type: "resolve", id: 1.5, sha256: SHA }),
       JSON.stringify({ type: "open", url: "javascript:alert(1)" }),
       JSON.stringify({ type: "open", url: "intent://x" }),
+      JSON.stringify({ type: "open", url: "cadenza://open" }),
       JSON.stringify({ type: "marker", id: "<script>" }),
       JSON.stringify({ type: "comment", postId: "p 1", label: "x" }),
       JSON.stringify({ type: "comment", postId: "p_1" }),

@@ -44,7 +44,7 @@ func (a *API) notifyRoutes() map[string]handler {
 			}
 			if n == 0 {
 				return kernel.Unavailable("no device received the test notification").
-					WithFix("turn notifications off and on, then send another test; in the phone app, check Settings → Notifications → Delivery log")
+					WithFix("turn notifications off and on, then send another test; in the phone app, check Settings → Notifications")
 			}
 			return ok(w, nil)
 		},

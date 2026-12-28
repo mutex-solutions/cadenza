@@ -70,7 +70,7 @@ describe("the app opened while its server is away", () => {
       "GET /api/v1/shared": () => ({ body: { items: [shared()] } }),
     };
     b.at.away = false;
-    const show = await screen.findByRole("button", { name: /1 new artifact\. Show/ });
+    const show = await screen.findByRole("button", { name: /1 new (or changed )?artifact\. Show/ });
     expect(screen.queryByRole("link", { name: /^New plan/ })).toBeNull();
     fireEvent.click(show);
     expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();
@@ -139,7 +139,7 @@ describe("the app opened while its server is away", () => {
     const pending = app.reconnect();
     await waitFor(() => expect(started).toBe(true));
     app.answer(() => ({ body: { mode: "local", features: [], discovery: { on: true } } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve device" }));
     expect(await screen.findByText(/LAN discovery is on/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     const row = () => screen.queryByRole("link", { name: /Keys for agents/ });

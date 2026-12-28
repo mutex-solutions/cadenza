@@ -38,7 +38,7 @@ for (const [from, to] of [
           body: '<body style="margin:0"><iframe id="web" src="/" style="display:block;width:100%;height:160px;border:0"></iframe>',
         });
       if (pathname === "/viewer/viewer.js") return r.fulfill({ contentType: "text/javascript", body: viewerJs });
-      return r.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme, key: "k" }) });
+      return r.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme, key: "k", nonce: "n1" }) });
     });
     const summary_html = Array.from({ length: 80 }, (_, i) => `<p>Bước ${i + 1}: việc phải làm trước Tết</p>`).join("");
     const posts: HostPost[] = [{ id: "p1", title: "Kế hoạch", summary_html, attachments: [] }];
@@ -54,10 +54,8 @@ for (const [from, to] of [
     await page.evaluate(() => window.scrollTo(0, 1200));
     expect(await page.evaluate(() => window.scrollY), "the reader's place before the switch").toBe(1200);
     theme = to;
-    await page
-      .locator("#web")
-      .evaluate((el) => (el as HTMLIFrameElement).contentWindow!.location.reload())
-      .catch(() => undefined);
+    // The app loads it anew: the page itself goes nowhere, not even to its own address.
+    await page.locator("#web").evaluate((el) => el.replaceWith(el.cloneNode()));
     await expect.poll(() => readies).toBe(2);
     height = 0;
     await call(jsCall("render", posts));

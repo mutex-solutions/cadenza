@@ -24,8 +24,8 @@ let asked: string[] = [];
 let loaders: Record<string, () => Promise<Part>> = {};
 let kept = true;
 function boot(): Bridge {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" });
+  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.documentElement.setAttribute("data-theme", "light");
   document.head.innerHTML = '<style id="look"></style>';
   document.body.innerHTML = '<main id="posts"></main>';

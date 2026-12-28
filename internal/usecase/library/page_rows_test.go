@@ -2,6 +2,7 @@ package library_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -178,7 +179,41 @@ func TestLibraryRowOfUnpublishedArtifact(t *testing.T) {
 		t.Errorf("before %+v, unpublished %+v", before, got)
 	}
 	must(t, f.Library.SetPublished(ctx, f.owner, f.canvasID, true))
-	if got := f.items(t)[f.canvasID].Access; *got != *before {
+	if got := f.items(t)[f.canvasID].Access; !reflect.DeepEqual(got, before) {
 		t.Errorf("published again %+v, want %+v", got, before)
 	}
+}
+
+// Usual is what nobody chose: the level's answer, whatever the level is, and
+// your own work that only you read. A choice that changes it, or a permission
+// you gave, is not.
+func TestLibraryRowSaysWhetherItsAccessIsTheUsual(t *testing.T) {
+	f := newRowsFixture(t)
+	set := func(id string, in permission.ArtifactAccessInput) {
+		t.Helper()
+		must(t, f.Permission.SetArtifactAccess(ctx, f.owner, id, in))
+	}
+	usual := func(when, id string, want bool) {
+		t.Helper()
+		a := f.items(t)[id].Access
+		if a.Usual == nil || *a.Usual != want {
+			t.Errorf("%s: %+v, want usual %t", when, a, want)
+		}
+	}
+	own := f.canvas(t, "Mine", "words").ArtifactID
+	usual("an agent's work at Same computer", f.postID, true)
+	usual("a note with a permission", f.canvasID, false)
+	usual("a note of your own", own, true)
+	set(own, permission.ArtifactAccessInput{Rule: permissiondomain.RuleOwnerOnly, Hidden: true})
+	usual("a note only you read", own, true)
+	set(own, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents})
+	usual("a note every agent reads", own, false)
+	set(f.postID, permission.ArtifactAccessInput{Rule: permissiondomain.RuleOwnerOnly})
+	usual("an agent's work only you read", f.postID, false)
+
+	other := f.post(t, "Other")
+	f.setLevel(t, permissiondomain.LevelOwnWork)
+	usual("an agent's work at Own work", other, true)
+	set(other, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents})
+	usual("one that every agent reads, at Own work", other, false)
 }

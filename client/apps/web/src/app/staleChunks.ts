@@ -204,6 +204,15 @@ async function readScript(file: string): Promise<void> {
 const notLoaded = (e: unknown): e is Error => e instanceof Error && NOT_LOADED.test(e.message);
 
 /**
+ * A later file, and beside it the addresses of the calls that only later files make: they are there before its code runs.
+ * After the first time that costs nothing.
+ */
+export async function withLaterCalls<T>(load: () => Promise<T>): Promise<T> {
+  const [file] = await Promise.all([load(), import("./laterCalls.ts").then((m) => m.addLaterCalls())]);
+  return file;
+}
+
+/**
  * Loads a file, again when the server is back if it was away. Rejects with the file's own error, or when nothing helped.
  * With `part`, for one that loads by itself, it waits without a word.
  */
@@ -212,7 +221,7 @@ export async function untilLoaded<T>(load: () => Promise<T>, part?: Part): Promi
   try {
     for (let tries = 0; ; tries++) {
       try {
-        return await load();
+        return await withLaterCalls(load);
       } catch (e) {
         if (!notLoaded(e)) throw e;
         if (part) quiet.add(e);

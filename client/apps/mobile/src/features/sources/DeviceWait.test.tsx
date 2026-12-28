@@ -45,7 +45,7 @@ describe("DeviceWait", () => {
     mockFake.current = fakeClient({ "trusted-device-request": REQ, "trusted-device-poll": { status: "pending" } });
     await render(<DeviceWait url="https://cz.work" name="Pixel" account onApproved={noop} onCancel={() => undefined} />);
     expect(screen.getByRole("header", { name: "Sign in with a code" })).toBeTruthy();
-    expect(screen.getByText(/choose Approve a phone or browser and type this code/)).toBeTruthy();
+    expect(screen.getByText(/choose Approve device and type this code/)).toBeTruthy();
     expect(await screen.findByLabelText("Code K Q 7, 4 X M")).toBeTruthy();
   });
 
