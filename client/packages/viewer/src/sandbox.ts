@@ -1,4 +1,4 @@
-import { frameDocument } from "./frameDocument.ts";
+import { frameText } from "./frameDocument.ts";
 // Keep agent pages in an opaque frame. A srcdoc inherits the host CSP, so a host that pins its scripts gives the page its own frame document.
 
 export const WEBPAGE_CSP =
@@ -172,7 +172,13 @@ const LINK_SCRIPT = `(() => {
 
 /** Parse before prepending the policy so a comment or quoted attribute cannot swallow it. `look` is the text of the style our script keeps up to date: the reader's theme as variables. */
 export function sandboxSrcdoc(html: string, look = "", staticBlock = false): string {
-  const doc = frameDocument(html, staticBlock);
+  const text = frameText(html, staticBlock, staticBlock ? 4 : 3, (doc) => dressed(doc, look, staticBlock));
+  if (text === undefined) throw new Error("the page reads differently each time");
+  return text;
+}
+
+/** The page's text with our policy, style and script first in its head. */
+function dressed(doc: Document, look: string, staticBlock: boolean): string {
   const meta = doc.createElement("meta");
   meta.setAttribute("http-equiv", "Content-Security-Policy");
   meta.setAttribute("content", WEBPAGE_CSP);

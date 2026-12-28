@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
+import { linkCases } from "@cadenza/app-state/test/links";
 import { mentionCases } from "@cadenza/app-state/test/mentions";
 import { buildHostHtml } from "./hostHtml";
 
@@ -35,26 +36,18 @@ describe("the host page's HTML", () => {
     expect(out).toContain("Hi ");
   });
 
-  it("keeps links to the web, mail and a place in the text, and none into the server's app", () => {
+  // The web's reading page has the same test (packages/viewer/src/markdown.test.ts).
+  it.each(linkCases)("keeps $address as a link: $link, as a picture: $picture", ({ address, link, picture }) => {
     const { cz } = boot();
-    const keep = ["https://a.test/b", "mailto:mai@a.test", "#part"];
-    const drop = ["/settings/clients?name=a", "?page=plan", "../library", "x.md", "notes/plan.md", "//a.test", "java\nscript:x"];
-    const pictures = '<img src="beside.png"><img src="//a.test/x.png"><img src="/\\a.test/x.png">';
-    const summary_html = [...keep, ...drop].map((href) => `<a href="${href}">x</a>`).join("") + pictures;
-    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
+    const [a, img] = [document.createElement("a"), document.createElement("img")];
+    a.setAttribute("href", address);
+    a.textContent = "here";
+    img.setAttribute("src", address);
+    cz.render([{ id: "p1", title: "t", attachments: [], summary_html: a.outerHTML + img.outerHTML }]);
     const box = document.querySelector(".cz-host-summary")!;
-    expect([...box.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([...keep, ...drop.map(() => null)]);
-    expect([...box.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual(["beside.png", null, null]);
-  });
-
-  it("reads an address as the browser does, which passes over control characters", () => {
-    const { cz } = boot();
-    const bad = ["java&#9;script:x()", "java&#10;script:x()", "&#1;javascript:x()", "/&#9;/other.test/x", "/\\other.test/x"];
-    const good = ["https://ok.test/a b", "mailto:a@ok.test", "#top"];
-    const summary_html = [...bad, ...good].map((href) => `<a href="${href}">a</a>`).join("");
-    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
-    const links = [...document.querySelectorAll(".cz-host-summary a")].map((a) => a.getAttribute("href"));
-    expect(links).toEqual([...bad.map(() => null), ...good]);
+    expect(box.querySelector("a")?.textContent).toBe("here");
+    expect(box.querySelector("a")?.getAttribute("href")).toBe(link ? address : null);
+    expect(box.querySelector("img")?.getAttribute("src")).toBe(picture ? address : null);
   });
 
   it("adds no empty line under a picture on a line of its own", () => {

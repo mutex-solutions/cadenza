@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Secret scanning: the CLI hides secret-looking text in what it
@@ -32,6 +34,9 @@ type secretRule struct {
 	may func(text string) bool
 }
 
+// is stands between the name and the value of the rule "assignment".
+const is = `["']?\s*[:=]\s*`
+
 var secretRules = []secretRule{
 	{"private-key", regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)`), 0, hasAny("PRIVATE KEY-----")},
 	{"aws-access-key", regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`), 0, hasAny("AKIA", "ASIA")},
@@ -41,8 +46,10 @@ var secretRules = []secretRule{
 	// Keys and sign-in tokens. Not cz_in_, cz_inv_ and cz_join_: people pass invitations on.
 	{"cadenza-key", regexp.MustCompile(`\bcz_(?:mk|sk|hk|ws|at|rt|ck|setup)_[A-Za-z0-9_-]{32,}`), 0, hasAny("cz_")},
 	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), 0, hasAny("eyJ")},
-	{"assignment", regexp.MustCompile(`(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?token)["']?\s*[:=]\s*` +
-		`(?:"([^"\r\n]{8,})"|'([^'\r\n]{8,})'|["']?(\[redacted [^\]\r\n]+\]|[^\s"',;<>]{8,}))`), 1, mayAssign},
+	// Only a password can be a phrase. After the other names a quoted sentence is one to read.
+	{"assignment", regexp.MustCompile(`(?i)(?:(?:password|passwd|pwd)` + is + `(?:"([^"\r\n]{8,})"|'([^'\r\n]{8,})')|` +
+		`(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?token)` + is +
+		`(?:"([^"\s]{8,})"|'([^'\s]{8,})'|["']?(\[redacted [^\]\r\n]+\][^\s"',;<>]*|[^\s"',;<>]{8,})))`), 1, mayAssign},
 }
 
 func hasAny(parts ...string) func(string) bool {
@@ -99,9 +106,13 @@ func ScanText(text string) []Finding {
 	return mergeFindings(found)
 }
 
-// Only the exact replacement for a known rule is already hidden.
+// hiddenMarker reports whether text is the exact replacement for a known rule,
+// at the most with the end of a sentence behind it: only that is hidden already.
 func hiddenMarker(text string) bool {
-	return slices.ContainsFunc(secretRules, func(r secretRule) bool { return text == hidden(r.name) })
+	return slices.ContainsFunc(secretRules, func(r secretRule) bool {
+		rest, ok := strings.CutPrefix(text, hidden(r.name))
+		return ok && strings.Trim(rest, ".:!?)]}*_`") == ""
+	})
 }
 
 func hidden(rule string) string { return "[redacted " + rule + "]" }
@@ -235,14 +246,31 @@ func firstRule(found []Finding) string {
 	return found[0].Rule
 }
 
+// passwordName matches a name whose value is a password, which can be a phrase.
+var passwordName = regexp.MustCompile(`(?i)(?:password|passwd|pwd)["']?\s*$`)
+
+// firstLine is the first line of value that has words, if it is long enough
+// for a secret and not hidden already.
+func firstLine(value string) (Finding, bool) {
+	start := len(value) - len(strings.TrimLeftFunc(value, unicode.IsSpace))
+	line, _, _ := strings.Cut(value[start:], "\n")
+	line = strings.TrimSpace(line)
+	return Finding{Rule: "assignment", Start: start, End: start + len(line)}, utf8.RuneCountInString(line) >= 8 && !hiddenMarker(line)
+}
+
 // scanNamed returns the secret-looking spans of value when read as
-// "name: value".
+// "name: value": of a password its whole first line.
 func scanNamed(name, value string) []Finding {
 	prefix := name + ": "
 	if len(ScanText(prefix+"xxxxxxxx")) == 0 {
 		return nil // most names mark nothing; don't scan a long value twice
 	}
 	var out []Finding
+	if passwordName.MatchString(name) {
+		if line, ok := firstLine(value); ok {
+			out = append(out, line)
+		}
+	}
 	for _, f := range ScanText(prefix + value) {
 		if f.End > len(prefix) {
 			out = append(out, Finding{Rule: f.Rule, Start: max(f.Start-len(prefix), 0), End: f.End - len(prefix)})

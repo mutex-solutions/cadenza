@@ -27,9 +27,9 @@ function targets(body: string): Set<string> {
   return out;
 }
 
-/** The browser need not know a drawing file’s MIME type. */
-export function isDrawingFile(file: Pick<FileRef, "name">): boolean {
-  return /\.excalidraw$/i.test(file.name);
+/** A file with a drawing's shapes. The browser need not know its MIME type, but a picture with such a name is none. */
+export function isDrawingFile(file: Pick<FileRef, "name" | "type">): boolean {
+  return /\.excalidraw$/i.test(file.name) && !file.type.startsWith("image/");
 }
 
 /** A note keeps its drawing and an ordinary picture named after the source bytes. */

@@ -172,7 +172,7 @@ func madeRows(spec map[string]any) []mistake {
 	for _, one := range transforms {
 		if t, _ := one.(map[string]any); t["density"] != nil {
 			steps, _ := t["steps"].(float64)
-			most("a density", steps)
+			most("a density", steps+1) // a row at each end of every step
 		}
 	}
 	return out

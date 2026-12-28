@@ -76,6 +76,7 @@ func New(d Deps) http.Handler {
 			return
 		}
 		ctx := r.Context()
+		size := 0
 		if r.Method == http.MethodPost {
 			raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 			if err != nil {
@@ -97,11 +98,12 @@ func New(d Deps) http.Handler {
 				return
 			}
 			r.Body = io.NopCloser(bytes.NewReader(raw))
+			size = len(raw)
 			var end func()
 			ctx, end = calls.track(ctx, p.SessionID, raw)
 			defer end()
 		}
-		b := counted{&backend{d: d, p: p, key: token, client: ctx, decoding: decoding}}
+		b := counted{&backend{d: d, p: p, key: token, client: ctx, size: size, decoding: decoding}}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(ctx, callerKey{}, b)))
 	})
 }
@@ -124,7 +126,9 @@ type backend struct {
 	key string
 	// client ends when the client hangs up or cancels the call; the library
 	// ends a tool's own context for neither.
-	client   context.Context //nolint:containedctx // a backend serves one request
+	client context.Context //nolint:containedctx // a backend serves one request
+	// size is the request's, in bytes.
+	size     int
 	decoding *decoding
 }
 

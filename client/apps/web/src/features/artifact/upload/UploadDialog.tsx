@@ -1,5 +1,5 @@
 import { useId, useEffect, useMemo, useState } from "react";
-import { fileSize, onlyYouAudience, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { isDrawingFile, fileSize, onlyYouAudience, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useFeature } from "../../../app/useFeature.ts";
 import { ApiError } from "@cadenza/app-transport";
@@ -38,7 +38,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   const { client, library, upload } = useServices();
   const checked = useMemo(() => files.map((f) => ({ file: f, problem: uploadProblem(f) })), [files]);
   const ok = checked.filter((c) => !c.problem).map((c) => c.file);
-  const canDraw = useFeature("drawings", ok.length === 1 && /\.excalidraw$/i.test(ok[0]?.name ?? ""));
+  const canDraw = useFeature("drawings", ok.length === 1 && ok.every(isDrawingFile));
   const box = useId();
   const [editable, setEditable] = useState(true);
   const [title, setTitle] = useState(uploadTitle(ok.map((f) => f.name)));

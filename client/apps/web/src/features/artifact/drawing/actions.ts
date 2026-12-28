@@ -1,7 +1,7 @@
 // Operations offered by the artifact around this version, not by the viewer itself.
 import { S } from "@cadenza/strings";
 import { useServices } from "../../../app/services.tsx";
-import { versionOnScreen } from "@cadenza/app-state";
+import { isDrawingFile, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef, ThreadView } from "@cadenza/app-transport/api";
 import { useFeature } from "../../../app/useFeature.ts";
 import { createContext, useState } from "react";
@@ -23,19 +23,17 @@ export const DrawingActions = createContext<{
   fresh: (name?: string) => Start["fresh"];
 } | null>(null);
 
-const isScene = (name: string) => name.toLowerCase().endsWith(".excalidraw");
-
 /** Whether these are what an exported drawing holds: its picture, its shapes, then the photos inside. */
 export function isExported(attachments: { file?: FileRef }[]): boolean {
   const [picture, shapes, ...photos] = attachments.map((a) => a.file);
   const isPicture = (f?: FileRef) => !!f?.type.startsWith("image/");
-  return isPicture(picture) && !!shapes && isScene(shapes.name) && photos.every(isPicture);
+  return isPicture(picture) && !!shapes && isDrawingFile(shapes) && photos.every(isPicture);
 }
 
 /** The newest version with a drawing in it. */
 function newestDrawing(view: ThreadView | undefined, name?: string) {
   for (const { id, attachments } of view?.posts.toReversed() ?? []) {
-    const file = attachments.find((a) => a.file && isScene(a.file.name) && (!name || a.file.name === name))?.file;
+    const file = attachments.find((a) => a.file && isDrawingFile(a.file) && (!name || a.file.name === name))?.file;
     if (file) return { file, version: Math.max(1, versionOnScreen(view?.posts ?? [], id)) };
   }
 }
@@ -45,7 +43,7 @@ export function useDrawingActions(view: ThreadView | undefined, round: number, e
   const [start, open] = useState<Start>();
   const post = view?.posts[round];
   const t = view?.thread;
-  const file = post?.attachments.find((a) => a.file && isScene(a.file.name))?.file;
+  const file = post?.attachments.find((a) => a.file && isDrawingFile(a.file))?.file;
   const convert = useFeature("drawings", (t?.kind === "upload" && !!file) || !!post?.attachments.some((a) => a.template));
   const newest = Math.max(1, versionOnScreen(view?.posts ?? []));
   const shownVersion = Math.max(1, versionOnScreen(view?.posts ?? [], post?.id));
