@@ -21,8 +21,8 @@ type Finding struct {
 	End   int
 }
 
-// secretRule finds one kind of secret. When group is set, only that
-// capture group is the secret (the rest is context such as "password=").
+// secretRule finds one kind of secret. When group is set, only the first matched
+// capture group from there is the secret (the rest is context such as "password=").
 type secretRule struct {
 	name  string
 	re    *regexp.Regexp
@@ -41,7 +41,8 @@ var secretRules = []secretRule{
 	// Keys and sign-in tokens. Not cz_in_, cz_inv_ and cz_join_: people pass invitations on.
 	{"cadenza-key", regexp.MustCompile(`\bcz_(?:mk|sk|hk|ws|at|rt|ck|setup)_[A-Za-z0-9_-]{32,}`), 0, hasAny("cz_")},
 	{"jwt", regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`), 0, hasAny("eyJ")},
-	{"assignment", regexp.MustCompile(`(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?token)["']?\s*[:=]\s*["']?([^\s"',;<>]{8,})`), 1, mayAssign},
+	{"assignment", regexp.MustCompile(`(?i)(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|secret[_-]?key|client[_-]?secret|auth[_-]?token)["']?\s*[:=]\s*` +
+		`(?:"([^"\r\n]{8,})"|'([^'\r\n]{8,})'|["']?(\[redacted [^\]\r\n]+\]|[^\s"',;<>]{8,}))`), 1, mayAssign},
 }
 
 func hasAny(parts ...string) func(string) bool {
@@ -65,10 +66,7 @@ func mayAssign(text string) bool {
 			return false
 		}
 		i += n
-		name := strings.TrimRight(text[:i], " \t\n\f\r")
-		if q := len(name) - 1; q >= 0 && (name[q] == '"' || name[q] == '\'') {
-			name = name[:q]
-		}
+		name := strings.TrimRight(text[:i], " \t\n\f\r\"'")
 		for _, w := range secretWords {
 			if len(name) >= len(w) && strings.EqualFold(name[len(name)-len(w):], w) {
 				return true
@@ -86,20 +84,24 @@ func ScanText(text string) []Finding {
 			continue
 		}
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
-			s, e := m[2*r.group], m[2*r.group+1]
-			if s >= 0 && e > s && !hiddenAt(text[s:]) {
-				found = append(found, Finding{Rule: r.name, Start: s, End: e})
+			for i := 2 * r.group; i < len(m); i += 2 {
+				s, e := m[i], m[i+1]
+				if s < 0 {
+					continue
+				}
+				if e > s && !hiddenMarker(text[s:e]) {
+					found = append(found, Finding{Rule: r.name, Start: s, End: e})
+				}
+				break
 			}
 		}
 	}
 	return mergeFindings(found)
 }
 
-// hiddenAt says whether text starts with what redactSpans puts in place of a
-// secret, which itself looks like the password of "password=[redacted …]".
-// Only its exact words count: anything else may still be a secret.
-func hiddenAt(text string) bool {
-	return slices.ContainsFunc(secretRules, func(r secretRule) bool { return strings.HasPrefix(text, hidden(r.name)) })
+// Only the exact replacement for a known rule is already hidden.
+func hiddenMarker(text string) bool {
+	return slices.ContainsFunc(secretRules, func(r secretRule) bool { return text == hidden(r.name) })
 }
 
 func hidden(rule string) string { return "[redacted " + rule + "]" }
@@ -210,7 +212,7 @@ func eachSecretString(data json.RawMessage, fn func(start, end int, text string,
 
 // FirstSecret is the rule of the first secret-looking span in text, "" for
 // none. What Redact put in place of a secret is none.
-func FirstSecret(text string) string { return firstShown(text, ScanText(text)) }
+func FirstSecret(text string) string { return firstRule(ScanText(text)) }
 
 // FirstSecretInJSON is FirstSecret for the strings of a JSON document, read as
 // RedactJSON does.
@@ -219,22 +221,18 @@ func FirstSecretInJSON(data json.RawMessage) string {
 		return FirstSecret(string(data))
 	}
 	rule := ""
-	eachSecretString(data, func(_, _ int, text string, found []Finding) bool {
-		rule = firstShown(text, found)
-		return rule == ""
+	eachSecretString(data, func(_, _ int, _ string, found []Finding) bool {
+		rule = firstRule(found)
+		return false
 	})
 	return rule
 }
 
-// firstShown is the rule of the first span that isn't hidden already: the
-// "[redacted" of "password=[redacted assignment]" looks like a password.
-func firstShown(text string, found []Finding) string {
-	for _, f := range found {
-		if !strings.HasPrefix(text[f.Start:], "[redacted ") {
-			return f.Rule
-		}
+func firstRule(found []Finding) string {
+	if len(found) == 0 {
+		return ""
 	}
-	return ""
+	return found[0].Rule
 }
 
 // scanNamed returns the secret-looking spans of value when read as

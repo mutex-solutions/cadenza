@@ -48,8 +48,19 @@ func (s Service) Instance() string {
 // Responder runs until ctx ends; tests replace it.
 type Responder func(ctx context.Context, s Service, ifaces []string) error
 
-// Advertise runs the real responder on ifaces (all when empty).
+// Advertise runs the real responder only on the listed LAN interfaces.
 func Advertise(ctx context.Context, s Service, ifaces []string) error {
+	return advertise(ctx, s, ifaces, respond)
+}
+
+func advertise(ctx context.Context, s Service, ifaces []string, run Responder) error {
+	if len(ifaces) == 0 {
+		return nil
+	} // dnssd treats an empty list as all interfaces.
+	return run(ctx, s, ifaces)
+}
+
+func respond(ctx context.Context, s Service, ifaces []string) error {
 	sv, err := dnssd.NewService(dnssd.Config{Name: s.Instance(), Type: ServiceType, Domain: "local", Host: HostName(s.Name),
 		Port: s.Port, Text: s.Text(), Ifaces: ifaces})
 	if err != nil {

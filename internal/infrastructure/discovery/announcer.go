@@ -251,7 +251,13 @@ func (a *Announcer) advertise(ctx context.Context, mdns *sync.WaitGroup) {
 	if a.cfg.Advertise == nil {
 		return
 	}
-	_, portStr, err := net.SplitHostPort(a.cfg.Addr)
+	host, portStr, err := net.SplitHostPort(a.cfg.Addr)
+	if host != "" {
+		ip, parseErr := netip.ParseAddr(host)
+		if parseErr != nil || (!ip.Unmap().IsUnspecified() && !isLANAddr(ip)) {
+			return
+		}
+	}
 	port, perr := strconv.Atoi(portStr)
 	if err != nil || perr != nil || port <= 0 {
 		return

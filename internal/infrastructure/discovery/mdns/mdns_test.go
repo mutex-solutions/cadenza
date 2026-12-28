@@ -1,6 +1,7 @@
 package mdns
 
 import (
+	"context"
 	"net"
 	"testing"
 )
@@ -43,6 +44,16 @@ func TestHostNameIsTheFirstLabelAsAHostName(t *testing.T) {
 	} {
 		if got := HostName(in); got != want {
 			t.Errorf("HostName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestAdvertiseNeedsLANInterfaces(t *testing.T) {
+	for _, names := range [][]string{nil, {}, {"eth0"}} {
+		called := false
+		err := advertise(t.Context(), Service{}, names, func(context.Context, Service, []string) error { called = true; return nil })
+		if err != nil || called != (len(names) > 0) {
+			t.Errorf("%v: responder called = %v, err = %v", names, called, err)
 		}
 	}
 }
