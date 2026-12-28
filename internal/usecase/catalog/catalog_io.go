@@ -35,7 +35,9 @@ type Item struct {
 	Definition json.RawMessage `json:"definition"`
 	Versions   []Version       `json:"versions"`
 	UsedIn     []Thread        `json:"used_in"`
-	Blocks     []Block         `json:"blocks,omitempty"`
+	// UsedInMore says that UsedIn holds only the newest uses.
+	UsedInMore bool    `json:"used_in_more,omitempty"`
+	Blocks     []Block `json:"blocks,omitempty"`
 	// Titles are the titles of the owner's blocks a template uses, by name.
 	Titles map[string]string `json:"titles,omitempty"`
 }

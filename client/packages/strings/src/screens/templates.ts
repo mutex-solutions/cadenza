@@ -82,6 +82,7 @@ export const templates = {
   paste: "Paste a template",
   empty: "Nothing used yet",
   unused: "Not used yet",
+  newest: "Only the 100 used last are listed.",
   notTemplate: "This isn't a template. Paste all of its text (up to 256 KB).",
   recent: "Recent",
   older: "Templates need a newer server.",

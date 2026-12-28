@@ -40,7 +40,7 @@ func CatalogListToSpec(v catalog.List) spec.CatalogList {
 
 // CatalogItemToSpec maps a definition, its history and the threads that use it.
 func CatalogItemToSpec(v catalog.Item) spec.CatalogItem {
-	return spec.CatalogItem{Entry: catalogEntry(v.Entry), Definition: v.Definition, Versions: mapSlice(v.Versions, func(a catalog.Version) spec.CatalogVersion { return spec.CatalogVersion(a) }), UsedIn: mapSlice(v.UsedIn, func(a catalog.Thread) spec.CatalogThread { return spec.CatalogThread(a) }), Blocks: mapSlice(v.Blocks, func(a catalog.Block) spec.CatalogBlock { return spec.CatalogBlock(a) }), Titles: v.Titles}
+	return spec.CatalogItem{Entry: catalogEntry(v.Entry), Definition: v.Definition, Versions: mapSlice(v.Versions, func(a catalog.Version) spec.CatalogVersion { return spec.CatalogVersion(a) }), UsedIn: mapSlice(v.UsedIn, func(a catalog.Thread) spec.CatalogThread { return spec.CatalogThread(a) }), UsedInMore: v.UsedInMore, Blocks: mapSlice(v.Blocks, func(a catalog.Block) spec.CatalogBlock { return spec.CatalogBlock(a) }), Titles: v.Titles}
 }
 
 // CatalogCheckToSpec maps the result of checking a paste before storage.

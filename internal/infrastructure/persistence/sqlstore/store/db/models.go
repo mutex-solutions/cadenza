@@ -159,6 +159,13 @@ type CatalogHead struct {
 	CreatedAt      int64
 }
 
+type CatalogUse struct {
+	OwnerID  string
+	Name     string
+	ThreadID string
+	UsedAt   int64
+}
+
 type Copy struct {
 	ID            string
 	OwnerID       string

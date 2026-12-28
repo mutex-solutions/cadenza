@@ -395,6 +395,7 @@ export interface CatalogItem {
   definition: unknown;
   versions: CatalogVersion[];
   used_in: CatalogThread[];
+  used_in_more?: boolean;
   blocks?: CatalogBlock[];
   titles?: Record<string, string>;
 }

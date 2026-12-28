@@ -110,14 +110,14 @@ func (q *Queries) CatalogHeads(ctx context.Context, ownerID string) ([]CatalogHe
 }
 
 const catalogThreads = `-- name: CatalogThreads :many
-SELECT DISTINCT t.id, t.title FROM threads t JOIN posts p ON p.thread_id=t.id JOIN attachments a ON a.post_id=p.id
-WHERE t.owner_id=?1 AND (a.template=?2 OR a.view LIKE ?3 OR a.file LIKE ?3) ORDER BY t.title,t.id
+SELECT t.id, t.title FROM catalog_uses u JOIN threads t ON t.id = u.thread_id AND t.owner_id = u.owner_id
+WHERE u.owner_id = ?1 AND u.name = ?2 ORDER BY u.used_at DESC, u.thread_id LIMIT CAST(?3 AS BIGINT)
 `
 
 type CatalogThreadsParams struct {
 	OwnerID string
 	Name    string
-	Pattern string
+	MaxRows int64
 }
 
 type CatalogThreadsRow struct {
@@ -125,8 +125,9 @@ type CatalogThreadsRow struct {
 	Title string
 }
 
+// The artifacts that use a template or block, the newest use first.
 func (q *Queries) CatalogThreads(ctx context.Context, arg CatalogThreadsParams) ([]CatalogThreadsRow, error) {
-	rows, err := q.db.QueryContext(ctx, catalogThreads, arg.OwnerID, arg.Name, arg.Pattern)
+	rows, err := q.db.QueryContext(ctx, catalogThreads, arg.OwnerID, arg.Name, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

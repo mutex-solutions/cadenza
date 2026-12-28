@@ -5,6 +5,10 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.18
 
+### What got better
+
+- Web, Phone: a template's page and its form open at once, also with thousands of artifacts. The page lists the 100 artifacts that used the template last.
+
 ### Repairs
 
 - Phone: under **Settings → Notifications**, "Disconnected" and "Couldn't save" no longer come back after the server took your change, and no longer go away before it did.
@@ -13,6 +17,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### If you run your own server
 
+- **Back up before updating.** This version changes the database, and v0.3.17 doesn't start on it afterwards. Back up the bucket too if your files are in S3.
 - With PostgreSQL and more than about 10,000 artifacts, the library's **Public** filter opens about four times faster.
 - With PostgreSQL, `cadenza-server unused-files` no longer lists files that are in use when the database's search path names several schemas.
 
