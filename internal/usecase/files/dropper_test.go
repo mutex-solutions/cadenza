@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 func TestDropUnusedRechecksHoldersAndContinuesPastRefusedDelete(t *testing.T) {
@@ -102,4 +105,23 @@ func (b *deleteHookBlobs) Delete(ctx context.Context, sha string) error {
 		return err
 	}
 	return b.fakeBlobs.Delete(ctx, sha)
+}
+
+func TestEarlierDirectUploadRespectsImportPin(t *testing.T) {
+	s, repo, b := newSvc()
+	b.anyHash = true
+	r := ref(hashOf([]byte("page")), 4)
+	g := Grant{Size: r.Size, UploadID: "earlier"}
+	if err := repo.GrantUpload(t.Context(), "o_1", r.SHA256, g, s.clock.Now(), s.clock.Now().Add(-UploadGrantTTL)); err != nil {
+		t.Fatal(err)
+	}
+	b.lastUpload = map[string]string{r.SHA256: g.UploadID}
+	b.putBytes(r.SHA256, []byte("old!"))
+	defer s.dropper.LockFiles([]string{r.SHA256})()
+	if err := s.Confirm(t.Context(), "o_1", []media.FileRef{r}); !kernel.Is(err, kernel.KindInvalid) {
+		t.Fatalf("unexpected confirmation: %v", err)
+	}
+	if _, ok := b.objects[r.SHA256]; !ok {
+		t.Fatal("deleted a pinned file")
+	}
 }

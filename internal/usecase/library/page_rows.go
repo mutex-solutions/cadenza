@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"path"
 	"regexp"
 	"strings"
@@ -166,4 +167,25 @@ func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
 		return media.FileRef{SHA256: f.Files[0].PreviewSHA256, Type: media.TypeWebP, Name: "preview-" + f.Files[0].Name}, true
 	}
 	return f.Files[0], true
+}
+
+func (s *Service) thumbnail(ctx context.Context, r PageRow, f RowFacts) string {
+	ref, ok := thumbable(r, f)
+	if !ok || s.files == nil {
+		return ""
+	}
+	// A copy can arrive without its preview. Only the main picture is required.
+	if picture := r.SharedPicture; picture != nil && picture.PreviewSHA256 != "" {
+		if r.From != nil {
+			if u, err := s.files.DownloadURL(ctx, kernel.OwnerID(r.From.ID), picture.PreviewSHA256, ref.Name); err == nil {
+				return u.URL
+			}
+		}
+		ref = *picture
+	}
+	u, err := s.files.RowURL(ctx, ref)
+	if err != nil {
+		return ""
+	}
+	return u.URL
 }

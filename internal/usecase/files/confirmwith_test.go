@@ -97,11 +97,16 @@ func TestConfirmWithKeepsTheProofForTheNextTry(t *testing.T) {
 	blobs.anyHash = true
 	want := []byte("the report")
 	r := media.FileRef{SHA256: hashOf(want), Size: int64(len(want)), Type: media.TypePDF, Name: "r.pdf"}
-	for _, owner := range []kernel.OwnerID{"o_1", "o_2"} { // the second one's goes to a spare key
+	for _, owner := range []kernel.OwnerID{"o_1", "o_2"} {
 		if _, err := s.PrepareUpload(t.Context(), owner, []media.FileRef{r}); err != nil {
 			t.Fatal(err)
 		}
 		blobs.putBytes(r.SHA256, want)
+		if owner == "o_1" {
+			if err := s.Confirm(t.Context(), owner, []media.FileRef{r}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	refuse := func(RecordFiles) error { return errChange }
 	if err := s.ConfirmWith(t.Context(), "o_2", []media.FileRef{r}, refuse); !errors.Is(err, errChange) {

@@ -50,8 +50,8 @@ func (s *Store) PresignPut(ctx context.Context, uploadID string, ref media.FileR
 }
 
 // PresignStagedPut is PresignPut to uploadID's spare key (stagedKey), for
-// bytes already stored when the store can't check hashes: the server reads
-// them back and drops the spare key when the upload is confirmed.
+// stores that can't check hashes: the server reads the bytes
+// back and drops the spare key when the upload is confirmed.
 func (s *Store) PresignStagedPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (files.Upload, error) {
 	if !validUploadID(uploadID) {
 		return files.Upload{}, kernel.Invalid("s3: upload id is missing or malformed")
@@ -59,7 +59,7 @@ func (s *Store) PresignStagedPut(ctx context.Context, uploadID string, ref media
 	return s.presignPut(ctx, stagedKey(uploadID), uploadID, ref, ttl)
 }
 
-// stagedKey is where an upload of bytes already stored goes. Uploads that
+// stagedKey is where an upload without a checksum goes. Uploads that
 // are never confirmed stay there; a lifecycle rule on the prefix can expire
 // them.
 func stagedKey(uploadID string) string { return "staged/" + uploadID }

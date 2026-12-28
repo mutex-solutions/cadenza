@@ -4194,7 +4194,7 @@
         "default": "sha256",
         "mode": "Both",
         "group": "Database and files",
-        "description": "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` the server reads each upload back once to check its hash, and uploads of files already stored go under `staged/` until they are confirmed; a lifecycle rule that expires `staged/` after a day cleans up ones never confirmed."
+        "description": "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` every upload goes under `staged/` first: the server reads it back, checks its hash and stores the file itself. Meanwhile it waits in the temporary folder (`TMPDIR`), two uploads at a time: allow room there for two of the largest files, 500 MB each. A lifecycle rule that expires `staged/` after a day cleans up uploads never confirmed."
       },
       {
         "name": "CADENZA_S3_CORS",

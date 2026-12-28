@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 
@@ -55,22 +56,37 @@ func (s *Service) WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref 
 			return err
 		}
 	}
+	created, err := s.writeGenerated(ctx, ref, b)
+	if err != nil {
+		return err
+	}
+	err = store(func(ctx context.Context, r Recorder) error { return r.SaveFile(ctx, s.newRecord(owner, ref, ref.Size)) })
+	if err != nil && created {
+		if cleanup := s.dropper.dropUnheld(context.WithoutCancel(ctx), ref.SHA256); cleanup != nil {
+			return errors.Join(err, cleanup)
+		}
+	}
+	return err
+}
+
+func (s *Service) writeGenerated(ctx context.Context, ref media.FileRef, b []byte) (created bool, err error) {
+	_, exists, err := s.blobs.Stat(ctx, ref.SHA256)
+	if err != nil {
+		return false, err
+	}
+	if exists {
+		_, err = s.ReadConfirmed(ctx, ref, ref.Size)
+		return false, err
+	}
+
 	w, ok := s.blobs.(interface {
 		WriteBlob(context.Context, string, int64, io.Reader) error
 	})
 	if !ok {
-		return kernel.Unavailable("cannot store drawing")
+		return false, kernel.Unavailable("cannot store drawing")
 	}
-	if _, exists, err := s.blobs.Stat(ctx, ref.SHA256); err != nil {
-		return err
-	} else if !exists {
-		if err = w.WriteBlob(ctx, ref.SHA256, ref.Size, bytes.NewReader(b)); err != nil {
-			return err
-		}
-	} else if _, err = s.ReadConfirmed(ctx, ref, ref.Size); err != nil {
-		return err
-	}
-	return store(func(ctx context.Context, r Recorder) error { return r.SaveFile(ctx, s.newRecord(owner, ref, ref.Size)) })
+	err = w.WriteBlob(ctx, ref.SHA256, ref.Size, bytes.NewReader(b))
+	return err == nil, err
 }
 
 // ReadAgentUpload checks the grant on bytes not yet recorded. For known files

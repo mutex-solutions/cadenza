@@ -57,3 +57,16 @@ func sha(b []byte) string {
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
+
+func TestOpenRestoresStoredBytesFromCheckedFile(t *testing.T) {
+	a, b := newSide(t, 1), newSide(t, 2)
+	file := a.exportPage(t, "Sender")
+	page := []byte("<p>launch</p>")
+	b.Blobs.Put(sha(page), bytes.Repeat([]byte("x"), len(page)))
+	if _, err := b.open(t, file, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := b.Blobs.Get(sha(page)); !bytes.Equal(got, page) {
+		t.Fatal("opened different stored bytes")
+	}
+}

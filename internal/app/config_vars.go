@@ -94,7 +94,9 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_S3_SECRET_KEY", Mode: InAnyMode, Group: GroupStorage,
 		About: "The secret key. Required with `CADENZA_S3_BUCKET`."},
 	{Name: "CADENZA_S3_CHECKSUM", Default: "sha256", Mode: InAnyMode, Group: GroupStorage,
-		About: "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` the server reads each upload back once to check its hash, and uploads of files already stored go under `staged/` until they are confirmed; a lifecycle rule that expires `staged/` after a day cleans up ones never confirmed."},
+		About: "`sha256` or `none`. Use `none` for stores that reject checksum headers, such as Backblaze B2. With `none` every upload goes under `staged/` first: the server reads it back, checks its hash and stores the file itself. " +
+			"Meanwhile it waits in the temporary folder (`TMPDIR`), two uploads at a time: allow room there for two of the largest files, 500 MB each. " +
+			"A lifecycle rule that expires `staged/` after a day cleans up uploads never confirmed."},
 	{Name: "CADENZA_S3_CORS", Mode: InAnyMode, Group: GroupStorage,
 		About: "`1` makes the server replace the bucket's CORS rules at each start with one that lets the web app's origins (`CADENZA_PUBLIC_URL`, `CADENZA_WEB_URL`, `CADENZA_CORS_ORIGINS`) upload and download through signed links. Browsers reach the store directly, so a bucket without such a rule refuses uploads from the web app. The Docker Compose stacks with RustFS set it; leave it unset when you manage the bucket's CORS rules yourself."},
 

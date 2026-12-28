@@ -55,6 +55,14 @@ func (f *fakeS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.serveObject(w, r)
 }
 
+// The server signs its own writes in the header. Client uploads use the query.
+func verifyPut(r *http.Request) string {
+	if strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") && r.Header.Get("X-Amz-Meta-Upload-Id") == "" && r.URL.Query().Get("X-Amz-Signature") == "" {
+		return ""
+	}
+	return verifyPresigned(r)
+}
+
 func (f *fakeS3) serveObject(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodHead:
@@ -73,7 +81,7 @@ func (f *fakeS3) serveObject(w http.ResponseWriter, r *http.Request) {
 		}
 		w.WriteHeader(http.StatusOK)
 	case http.MethodPut:
-		if msg := verifyPresigned(r); msg != "" {
+		if msg := verifyPut(r); msg != "" {
 			http.Error(w, msg, http.StatusForbidden)
 			return
 		}

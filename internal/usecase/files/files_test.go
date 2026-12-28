@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -182,6 +183,7 @@ type fakeBlobs struct {
 	data       map[string][]byte // bytes under a hash, when a test put them (putBytes)
 	staged     map[string][]byte // bytes at an upload's spare key
 	stagedFor  map[string]string // sha -> upload id of the latest upload signed to a spare key
+	readBreaks bool              // reading a spare key back fails halfway
 }
 
 func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
@@ -220,6 +222,9 @@ func (f *fakeBlobs) ReadStaged(_ context.Context, uploadID string) (io.ReadClose
 	b, ok := f.staged[uploadID]
 	if !ok {
 		return nil, kernel.NotFound("not stored")
+	}
+	if f.readBreaks {
+		return io.NopCloser(io.MultiReader(bytes.NewReader(b[:len(b)/2]), iotest.ErrReader(errors.New("connection reset")))), nil
 	}
 	return io.NopCloser(bytes.NewReader(b)), nil
 }
@@ -854,4 +859,21 @@ func TestUploadsNeverFinishedAreLimited(t *testing.T) {
 	if err := ask(3); err != nil {
 		t.Fatalf("a day later: %v", err)
 	}
+}
+
+func (f *fakeBlobs) WriteBlob(_ context.Context, sha string, size int64, r io.Reader) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		// As the S3 store does: it can't tell bytes it failed to read from a damaged file.
+		return kernel.Invalid("the file is damaged or cannot be read")
+	}
+	if int64(len(b)) != size || hashOf(b) != sha {
+		return kernel.Invalid("wrong file hash")
+	}
+	if f.data == nil {
+		f.data = map[string][]byte{}
+	}
+	f.data[sha], f.objects[sha] = b, size
+	delete(f.proofs, sha)
+	return nil
 }
