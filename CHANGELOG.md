@@ -3,6 +3,13 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.18
+
+### Repairs
+
+- Phone: under **Settings → Notifications**, "Disconnected" and "Couldn't save" no longer come back after the server took your change, and no longer go away before it did.
+- Phone: **Quiet hours** stays on one line on narrow phones, and when your servers have different times.
+
 ## v0.3.17
 
 ### What you notice

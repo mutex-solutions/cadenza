@@ -21,18 +21,20 @@ export function ValueSwitchRow(props: {
   const scale = useTextScale();
   // Leave room for the switch and spacing, then at least one whole word beside the times and chevron.
   const large = useLargeText() || width < 145 + 165 * scale;
-  const says = props.on && !props.noValue;
-  const value = (
+  // On a phone 360 wide the whole title fits once the times take 12 less. Phones from 390 on stay as they are.
+  const whole = 145 + 223 * scale;
+  const tight = width < Math.min(390, whole) && width >= whole - 12;
+  const value = props.noValue ? null : (
     <Pressable
       testID="quiet-times"
       accessibilityRole="button"
       accessibilityLabel={`${props.title}, ${props.value}`}
       // It keeps its place while the switch is off.
-      accessibilityElementsHidden={!says}
-      importantForAccessibility={says ? "auto" : "no-hide-descendants"}
-      disabled={!says || props.disabled}
+      accessibilityElementsHidden={!props.on}
+      importantForAccessibility={props.on ? "auto" : "no-hide-descendants"}
+      disabled={!props.on || props.disabled}
       onPress={props.onOpen}
-      style={[styles.value, large && styles.ownLine, { opacity: says ? 1 : 0 }]}
+      style={[styles.value, large && styles.ownLine, tight && styles.tight, { opacity: props.on ? 1 : 0 }]}
     >
       <Text style={[styles.valueText, { color: colors.muted }]}>{props.value}</Text>
       <Icon name="chev" size={18 * scale} color={colors.muted} />
@@ -68,6 +70,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1, flexBasis: "auto" },
   value: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 4 },
   ownLine: { flexBasis: "100%", justifyContent: "flex-end" },
+  tight: { gap: 2, paddingHorizontal: 0 },
   valueText: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
   switch: { minHeight: 44, minWidth: 51, justifyContent: "center", alignItems: "flex-end" },
 });
