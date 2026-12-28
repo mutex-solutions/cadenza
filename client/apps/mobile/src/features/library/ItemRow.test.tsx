@@ -144,6 +144,30 @@ describe("ItemRow", () => {
       screen.getByRole("button", { name: /^Receipts, from you, .*you, agents on vm0 \+ 2 more, anyone with the link, 1 hour ago$/ }),
     ).toBeTruthy();
   });
+  it("has the sign of people as soon as somebody can let themselves in, and no more words", async () => {
+    const access = { mode: "only_you", grants: 0, title_only: false };
+    const own = libItem("u3", { title: "Offer", author: "yours", kind: "canvas", canvas_version: 1, updated_at: now, access } as never);
+    const drawn = async (more: object) => {
+      const view = await render(setup({ ...own, ...more } as never).ui);
+      const see = screen.getByTestId("row-see");
+      const got = {
+        sign: JSON.stringify(see.children.at(-1)),
+        words: see.children.length,
+        label: view.getByRole("button").props.accessibilityLabel,
+      };
+      await view.unmount();
+      return got;
+    };
+    const [alone, shared, invited, linked] = [
+      await drawn({}),
+      await drawn({ shared_with: 1 }),
+      await drawn({ invited: 1 }),
+      await drawn({ links: 1 }),
+    ];
+    expect([invited.sign, linked.sign]).toEqual([shared.sign, shared.sign]);
+    expect(alone.sign).not.toBe(shared.sign);
+    expect(linked.label).toContain("Who can see it: you, 1 open link");
+  });
   it("says an unpublished artifact is only yours, and nothing of Public once its page ended", async () => {
     const own = libItem("u2", { title: "Offer", author: "yours", kind: "canvas", canvas_version: 1, unpublished: true, updated_at: now });
     const access = { mode: "only_you", grants: 0, title_only: false };

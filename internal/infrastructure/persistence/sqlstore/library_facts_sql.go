@@ -4,6 +4,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // The library facts that need arguments (see the fact constants in
@@ -86,10 +87,32 @@ AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND
 // that still stands.
 const CopyStandsSQL = `sc.audience <> '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL AND sc.taken_down = 0`
 
-// onlyYou is whether nobody but the owner can open the artifact, which is
-// what its sign of one person says (rowAccess in usecase/library and seeOf in
-// the apps): no agent, nobody it is opened to, no copy that stands, no open
-// page. The owner's own work whose title agents see is not it. No subquery
+// InvitedSQL is whether the row sp of share_people is an invitation that waits
+// at now, as the owner's list has it: a decline too, which the owner is never
+// told of. An address is counted by its link alone (InvitedLinkSQL).
+func InvitedSQL(now string) string {
+	return `sp.state IN ('` + librarydomain.ShareInvited + `', '` + librarydomain.ShareDeclined + `') AND (sp.ends_at = 0 OR sp.ends_at > ` + now + `)
+AND NOT (sp.came_by = '` + sharing.CameByEmail + `' AND sp.link_id <> '')`
+}
+
+// InvitedLinkSQL is whether the row l of share_links went to an address that
+// can still come in by it at now.
+func InvitedLinkSQL(now string) string {
+	return `l.sent_to_sealed <> '' AND l.deleted_at = 0 AND l.used_at = 0 AND (l.ends_at = 0 OR l.ends_at > ` + now + `)`
+}
+
+// OpenLinkSQL is whether the row l of share_links is a link the owner made
+// that lets somebody new in at now (ShareLink.State), and that no admin took
+// down.
+func OpenLinkSQL(now string) string {
+	return `l.sent_to_sealed = '' AND l.deleted_at = 0 AND l.off_at = 0 AND (l.one_person = 0 OR l.used_at = 0)
+AND (l.ends_at = 0 OR l.ends_at > ` + now + `) AND l.id NOT IN (` + slugsDownSQL("/l/") + `)`
+}
+
+// onlyYou is whether nobody but the owner can open the artifact or let
+// themselves in, which is what its sign of one person says (rowAccess in
+// usecase/library and seeOf in the apps): no agent, nobody it is opened to or
+// who is invited, no open link, no copy that stands, no open page. The owner's own work whose title agents see is not it. No subquery
 // names a column of t: SQLite would run it once a row.
 func (b *sqlBuilder) onlyYou(owner string, now int64) string {
 	of := func(alias string) string { return alias + ".owner_id = " + b.same(owner) }
@@ -97,6 +120,9 @@ func (b *sqlBuilder) onlyYou(owner string, now int64) string {
 		" AND t.id NOT IN (SELECT sc.artifact_id FROM sent_copies sc WHERE " + of("sc") + " AND " + OpenPageSQL(b.same(now)) + ")" +
 		" AND t.id NOT IN (SELECT sc.artifact_id FROM sent_copies sc WHERE " + of("sc") + " AND " + CopyStandsSQL + ")" +
 		" AND t.id NOT IN (SELECT sp.artifact_id FROM " + PeopleInSQL + " AND " + of("sp") + ")" +
+		" AND t.id NOT IN (SELECT sp.artifact_id FROM share_people sp WHERE " + of("sp") + " AND " + InvitedSQL(b.same(now)) + ")" +
+		" AND t.id NOT IN (SELECT l.artifact_id FROM share_links l WHERE " + of("l") +
+		" AND (" + InvitedLinkSQL(b.same(now)) + " OR " + OpenLinkSQL(b.same(now)) + "))" +
 		" AND (t.unpublished OR (t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +
 		" AND aa.hidden <> 0 AND aa.rule NOT IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "'))" +
 		" OR " + factAuthor + " = '" + permissiondomain.AuthorAgent + "' AND t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +

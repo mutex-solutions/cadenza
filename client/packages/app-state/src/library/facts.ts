@@ -8,7 +8,7 @@ import { NEW } from "../recent/wording.ts";
 import { accessLabel, isOwn, publicSign, rowFound, rowNeed, rowVerdict, templateLabel, versionOf, type RowItem } from "./rowkind.ts";
 import { shortAgo, shortSession, spokenAgo } from "./wording.ts";
 
-/** Who can see it: a person, a person with an agent, people, anybody. It names the widest circle. */
+/** Who can see it: a person, a person with an agent, people, anybody. It names the widest circle, with who can let themselves in. */
 type SeeIcon = "me" | "agents" | "people" | "globe";
 type WaitIcon = NonNullable<ReturnType<typeof rowNeed>>["icon"] | "check" | "pen" | "dot";
 
@@ -104,18 +104,19 @@ function seeOf(it: RowItem, o: FactsOptions): RowFacts["see"] {
     it.sent && `${plural(it.sent, "copy", "copies")} sent`,
   ].filter((w) => !!w) as string[];
   const access = accessLabel(it);
-  if (!access && !open && !people.length) return undefined;
+  // Whoever has an open link can let themselves in. Only the tip says it: it is nobody yet.
+  const links = it.links && plural(it.links, "open link", "open links");
+  if (!access && !open && !people.length && !links) return undefined;
   const { icon, name = "" } = accessSign(access);
   const agents = icon === "agents" && access ? access : "";
   const readers = agents === TITLE_ONLY ? "agents see only the title" : lower(agents && name ? `${agents}, ${name}` : agents);
   const link = open ? "anyone with the link" : "";
-  const tip = `Who can see it: ${["you", readers, ...people, link].filter(Boolean).join(", ")}`;
+  const tip = `Who can see it: ${["you", readers, ...people, links, link].filter(Boolean).join(", ")}`;
   if (open) {
     return { icon: "globe", words: ["Public", ...(o.wide ? [...(by ? [`by ${agentLabel(by.agent)}`] : []), ...people] : [])], tip };
   }
-  if (it.shared_with || it.sent) return { icon: "people", words: people, tip };
-  const words = isUsual(it) || !access ? people : [agentWords(it), ...people];
-  return { icon: agents ? "agents" : "me", words, tip };
+  if (people.length || links) return { icon: "people", words: people, tip };
+  return { icon: agents ? "agents" : "me", words: isUsual(it) || !access ? [] : [agentWords(it)], tip };
 }
 
 /** What needs you first, then what is not saved, new, a draft, then your verdict. */

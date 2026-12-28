@@ -1241,6 +1241,7 @@ export interface LibraryRowExtras {
   asked_by?: string;
   shared_with?: number;
   invited?: number;
+  links?: number;
   sent?: number;
 }
 

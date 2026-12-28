@@ -20,6 +20,9 @@ type thing struct {
 	// out also when nobody has it yet, or when who got it doesn't want it:
 	// Long isn't told that.
 	sent bool
+	// waits: an invitation or a link to it is open, so somebody can still let
+	// themselves in. Long isn't told of a decline, so that one waits as well.
+	waits bool
 	// theirs: somebody else's, in Long's library because they shared it.
 	theirs            bool
 	archived, deleted bool
@@ -229,8 +232,18 @@ func (o *onlyYouWorld) everyGrant() {
 func (o *onlyYouWorld) everyPerson() {
 	o.t.Helper()
 	long, mai, lan := o.long, o.people[0], o.people[1]
-	link := func(path, press string) string {
-		return str(long.ok("POST", path+"/links", obj{"role": "view", "send_id": press}), "address")
+	link := func(path string, onePerson bool) (address, id string) {
+		l := long.ok("POST", path+"/links", obj{"role": "view", "one_person": onePerson, "send_id": "press-0001"})
+		return str(l, "address"), "/api/v1/share-links/" + str(l, "id")
+	}
+	use := func(address string) { lan.ok("POST", "/api/v1/share-links/accept", obj{"token": address}) }
+	invite := func(x *thing, path, to string) (person string) {
+		x.waits = true
+		got, _ := long.ok("POST", path+"/people", obj{"to": to, "role": "view"})["with"].(obj)
+		if of, ok := got["person"].(obj); ok {
+			return path + "/people/" + str(of, "id")
+		}
+		return path + "/people/" + str(got, "link_id")
 	}
 	o.closed("Mai can view", func(x *thing, _ string) { long.lets(mai, x.id, "view") })
 	o.closed("Mai can edit", func(x *thing, _ string) { long.lets(mai, x.id, "edit") })
@@ -238,11 +251,18 @@ func (o *onlyYouWorld) everyPerson() {
 		long.ok("POST", path+"/access", obj{"rule": spec.RuleAllAgents})
 		long.lets(mai, x.id, "view")
 	})
-	o.closed("Mai is invited", func(_ *thing, path string) { long.ok("POST", path+"/people", obj{"to": "@mai", "role": "edit"}) })
+	o.closed("Mai is invited", func(x *thing, path string) { invite(x, path, "@mai") })
 	o.closed("Mai declined", func(x *thing, path string) {
-		long.ok("POST", path+"/people", obj{"to": "@mai", "role": "view"})
+		invite(x, path, "@mai")
 		mai.ok("POST", "/api/v1/shared/"+x.id+"/decide", obj{"decision": "decline"})
 	})
+	o.closed("an address is invited", func(x *thing, path string) { invite(x, path, "nobody@acme.dev") })
+	for how, to := range map[string]string{"Mai": "@mai", "an address": "nobody@acme.dev"} {
+		o.closed(how+" was invited, taken back", func(x *thing, path string) {
+			long.ok("POST", invite(x, path, to), obj{"removed": true})
+			x.waits = false
+		})
+	}
 	o.closed("Mai left", func(x *thing, _ string) {
 		long.lets(mai, x.id, "edit")
 		mai.ok("DELETE", "/api/v1/shared-artifacts/"+x.id, nil)
@@ -251,9 +271,27 @@ func (o *onlyYouWorld) everyPerson() {
 		long.lets(mai, x.id, "edit")
 		long.ok("POST", long.on(x.id, mai), obj{"removed": true})
 	})
-	o.closed("a link nobody used", func(_ *thing, path string) { link(path, "press-0001") })
-	o.closed("Lan came by a link", func(_ *thing, path string) {
-		lan.ok("POST", "/api/v1/share-links/accept", obj{"token": link(path, "press-0001")})
+	o.closed("a link nobody used", func(x *thing, path string) {
+		link(path, false)
+		x.waits = true
+	})
+	o.closed("a link that is off", func(_ *thing, path string) {
+		_, id := link(path, false)
+		long.ok("POST", id, obj{"on": false})
+	})
+	o.closed("a link that was deleted", func(_ *thing, path string) {
+		_, id := link(path, false)
+		long.ok("DELETE", id, nil)
+	})
+	o.closed("Lan came by a link", func(x *thing, path string) {
+		address, _ := link(path, false)
+		use(address)
+		x.waits = true
+	})
+	o.closed("a link for one person, used by Lan, who was removed", func(x *thing, path string) {
+		address, _ := link(path, true)
+		use(address)
+		long.ok("POST", long.on(x.id, lan), obj{"removed": true})
 	})
 	o.closedOf("note", "Mai can view, taken back from agents", func(x *thing, path string) {
 		long.lets(mai, x.id, "view")

@@ -195,7 +195,7 @@ func LibraryItemToSpec(v library.Item) spec.LibraryItem {
 			Files: (*spec.LibraryRowFiles)(v.Files), CanvasVersion: v.CanvasVersion, Access: (*spec.LibraryRowAccess)(v.Access), Public: v.Public, PublicUntil: v.PublicUntil,
 			PublishedBy: (*spec.LibraryRowPublished)(v.PublishedBy), ThumbURL: v.ThumbURL, WantsRead: v.WantsRead,
 			WantsPublish: v.WantsPublish, WantsOK: v.WantsOK, ArchivedBy: (*spec.ArchivedBy)(v.ArchivedBy), AskedBy: v.AskedBy,
-			SharedWith: v.SharedWith, Invited: v.Invited, Sent: v.Sent},
+			SharedWith: v.SharedWith, Invited: v.Invited, Links: v.Links, Sent: v.Sent},
 	}
 }
 

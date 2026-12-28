@@ -93,6 +93,8 @@ type RowFacts struct {
 	SharedWith int
 	// Invited is how many invitations to it its owner sees waiting.
 	Invited int
+	// Links is how many of its share links still let somebody new in.
+	Links int
 	// Sent is how many copies of it went to people and still stand.
 	Sent int
 }

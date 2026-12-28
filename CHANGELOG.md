@@ -8,7 +8,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### What you notice
 
 - **Filter by one agent.** Web, Phone: **Filter** in the library names each of your agents. Choose Codex, and you see only what Codex made, from all its sessions and computers. The names appear once you have work from two agents or more.
-- **Only you.** Web, Phone: a new switch in **Filter** shows only what nobody else can open. It stands under **Access**, together with **Agents can read** and **Public**.
+- **Only you.** Web, Phone: a new switch in **Filter** shows only what nobody else can open. It stands under **Access**, together with **Agents can read** and **Public**. Something with an open invitation or share link isn't in it, and its row shows the sign for people.
 
 ### What got better
 

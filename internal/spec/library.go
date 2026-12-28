@@ -183,6 +183,8 @@ type LibraryRowExtras struct {
 	SharedWith int `json:"shared_with,omitempty"`
 	// Invited is how many more you invited who haven't accepted yet.
 	Invited int `json:"invited,omitempty"`
+	// Links is how many of your share links to it still let somebody new in.
+	Links int `json:"links,omitempty"`
 	// Sent is how many copies of it you sent to people that still stand.
 	Sent int `json:"sent,omitempty"`
 }
