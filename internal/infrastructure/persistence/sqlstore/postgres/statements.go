@@ -1938,6 +1938,10 @@ FROM (
 ) p JOIN reports r ON r.id = p.id
 ORDER BY p.place, r.created_at DESC, r.id DESC
 `
+	case "ListSSOIssuers":
+		return `-- name: ListSSOIssuers :many
+SELECT DISTINCT issuer FROM sso_identities WHERE owner_id = $1 ORDER BY issuer
+`
 	case "ListSecurityLog":
 		return `-- name: ListSecurityLog :many
 SELECT id, owner_id, at, kind, method, device, location, detail FROM security_log WHERE owner_id = $1 ORDER BY at DESC, id DESC LIMIT CAST($2 AS BIGINT)

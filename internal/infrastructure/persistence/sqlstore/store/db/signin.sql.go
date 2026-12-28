@@ -311,6 +311,33 @@ func (q *Queries) ListPasskeys(ctx context.Context, ownerID string) ([]Passkey, 
 	return items, nil
 }
 
+const listSSOIssuers = `-- name: ListSSOIssuers :many
+SELECT DISTINCT issuer FROM sso_identities WHERE owner_id = ?1 ORDER BY issuer
+`
+
+func (q *Queries) ListSSOIssuers(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listSSOIssuers, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var issuer string
+		if err := rows.Scan(&issuer); err != nil {
+			return nil, err
+		}
+		items = append(items, issuer)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSecurityLog = `-- name: ListSecurityLog :many
 SELECT id, owner_id, at, kind, method, device, location, detail FROM security_log WHERE owner_id = ?1 ORDER BY at DESC, id DESC LIMIT CAST(?2 AS BIGINT)
 `

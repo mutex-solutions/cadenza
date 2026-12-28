@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/brutella/dnssd"
 )
@@ -48,16 +49,38 @@ func (s Service) Instance() string {
 // Responder runs until ctx ends; tests replace it.
 type Responder func(ctx context.Context, s Service, ifaces []string) error
 
-// Advertise runs the real responder only on the listed LAN interfaces.
-func Advertise(ctx context.Context, s Service, ifaces []string) error {
-	return advertise(ctx, s, ifaces, respond)
+// Advertise runs the real responder only on the LAN interfaces. While there
+// are none, as on a computer still starting its network, it looks again every
+// interval.
+func Advertise(ctx context.Context, s Service, every time.Duration) error {
+	return advertise(ctx, s, every, LANInterfaces, respond)
 }
 
-func advertise(ctx context.Context, s Service, ifaces []string, run Responder) error {
+func advertise(ctx context.Context, s Service, every time.Duration, lan func() []string, run Responder) error {
+	ifaces := waitForLAN(ctx, every, lan)
 	if len(ifaces) == 0 {
-		return nil
-	} // dnssd treats an empty list as all interfaces.
+		return nil // dnssd treats an empty list as all interfaces
+	}
 	return run(ctx, s, ifaces)
+}
+
+// waitForLAN is lan's first answer that isn't empty, or nil when ctx ends.
+func waitForLAN(ctx context.Context, every time.Duration, lan func() []string) []string {
+	if ifaces := lan(); len(ifaces) > 0 {
+		return ifaces
+	}
+	again := time.NewTicker(every)
+	defer again.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-again.C:
+			if ifaces := lan(); len(ifaces) > 0 {
+				return ifaces
+			}
+		}
+	}
 }
 
 func respond(ctx context.Context, s Service, ifaces []string) error {

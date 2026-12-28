@@ -3,7 +3,11 @@ package mdns
 import (
 	"context"
 	"net"
+	"slices"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
 func TestTextCarriesWhatAnAppNeeds(t *testing.T) {
@@ -48,12 +52,57 @@ func TestHostNameIsTheFirstLabelAsAHostName(t *testing.T) {
 	}
 }
 
-func TestAdvertiseNeedsLANInterfaces(t *testing.T) {
-	for _, names := range [][]string{nil, {}, {"eth0"}} {
-		called := false
-		err := advertise(t.Context(), Service{}, names, func(context.Context, Service, []string) error { called = true; return nil })
-		if err != nil || called != (len(names) > 0) {
-			t.Errorf("%v: responder called = %v, err = %v", names, called, err)
+// A server started before its network has an address advertises once it has
+// one, only there, and not before.
+func TestAdvertiseWaitsForALANInterface(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		var up atomic.Bool
+		look := func() []string {
+			if up.Load() {
+				return []string{"eth0"}
+			}
+			return nil
 		}
+		on := make(chan []string, 1)
+		ended := make(chan error, 1)
+		go func() {
+			ended <- advertise(ctx, Service{}, 10*time.Second, look, func(ctx context.Context, _ Service, ifaces []string) error {
+				on <- ifaces
+				<-ctx.Done()
+				return nil
+			})
+		}()
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if len(on) != 0 || len(ended) != 0 {
+			t.Fatalf("with no interface: advertises %t, ended %t", len(on) != 0, len(ended) != 0)
+		}
+		up.Store(true)
+		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		if len(on) != 1 {
+			t.Fatal("does not advertise once there is an interface")
+		}
+		if got := <-on; !slices.Equal(got, []string{"eth0"}) {
+			t.Fatalf("advertises on %v", got)
+		}
+		cancel()
+		if err := <-ended; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestAdvertiseStopsWhileItWaits(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	none := func() []string { return nil }
+	err := advertise(ctx, Service{}, time.Hour, none, func(context.Context, Service, []string) error {
+		t.Error("the responder ran with no interface")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

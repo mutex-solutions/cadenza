@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // secretPrefixes are the starts of the secrets the server makes, as its code
@@ -51,5 +53,21 @@ func TestTheSecretScanKnowsEverySecretWeMake(t *testing.T) {
 	}
 	if secret.MatchString("cz_mk_short cz_setup_token_needed") {
 		t.Error("the secret scan finds what is no secret")
+	}
+}
+
+// Posts hide every kind of secret the server makes, except the invitations,
+// which people pass on.
+func TestPostsHideEverySecretWeMake(t *testing.T) {
+	passedOn := map[string]bool{"cz_in_": true, "cz_inv_": true, "cz_join_": true}
+	for prefix := range secretPrefixes(t) {
+		text := "it is " + prefix + strings.Repeat("aB3-_xY", 6) + "Z here" // as long as kernel.NewSecret's
+		want := "it is [redacted cadenza-key] here"
+		if passedOn[prefix] {
+			want = text
+		}
+		if got := media.Redact(text); got != want {
+			t.Errorf("%s… in a post shows as %q, want %q", prefix, got, want)
+		}
 	}
 }

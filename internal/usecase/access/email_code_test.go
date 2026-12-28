@@ -243,3 +243,19 @@ func TestCleanStepsDeletesOldEmailCodes(t *testing.T) {
 		t.Fatalf("cleaned %d after expiry, %v", n, err)
 	}
 }
+
+// An app that a browser hands its sign-in to is told of by email, however the
+// browser signed in.
+func TestHandedOffAppIsToldByEmail(t *testing.T) {
+	e := codeEnv(t)
+	attempt, code := e.ask(t, browser())
+	g, err := e.sg.EmailCodeSignin(ctx, browser(), attempt, code)
+	must(t, err)
+	e.owner = e.auth(t, g.Token)
+	before := len(e.SigninMail.Sent())
+	appSignIn(t, e)
+	sent := e.SigninMail.Sent()[before:]
+	if len(sent) != 1 || sent[0].To != codeAddr || !strings.HasPrefix(sent[0].Text, "Pixel 9 was signed in to your Cadenza account") {
+		t.Fatalf("emails after the handoff: %+v", sent)
+	}
+}

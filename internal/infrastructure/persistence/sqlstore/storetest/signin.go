@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -264,6 +265,11 @@ func testSSOAndLog(t *testing.T, a access.Store) {
 	}
 	_, err = a.SSOAccount(ctx, "https://other.example.com", "sub-1")
 	wantNotFound(t, err)
+	must(t, a.LinkSSO(ctx, "https://id.example.com", "sub-2", owner, t0))
+	must(t, a.LinkSSO(ctx, "https://more.example.com", "sub-3", "o_other", t0))
+	if got, err := a.SSOIssuers(ctx, owner); err != nil || !slices.Equal(got, []string{"https://id.example.com"}) {
+		t.Fatalf("issuers = %q %v", got, err)
+	}
 	for i := range 3 {
 		must(t, a.AppendSecurity(ctx, &access.SecurityEntry{ID: kernel.NewID("sl"), Account: owner, At: t0.Add(time.Duration(i) * time.Minute),
 			Kind: "signin", Where: "203.0.113.7"}))

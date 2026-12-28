@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { issuerProblem, parseDomains } from "@cadenza/app-state";
+import { issuerProblem, needsFreshSignIn, parseDomains, signInAgain } from "@cadenza/app-state";
 import type { SigninSettings } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
@@ -27,6 +27,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     only: !!cur?.only,
   });
   const [problem, setProblem] = useState<string>();
+  const [stale, setStale] = useState(false);
   const [presses, setPresses] = useState(0);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const save = useAction(async () => {
@@ -43,7 +44,18 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     };
     onSaved(await changeSigninSettings(client, { sso }));
   });
-  const test = useAction(async () => go((await client.call("sso-start", { body: { return: "/settings" } })).url));
+  const test = useAction(async () => {
+    setStale(false);
+    try {
+      go((await client.call("sso-start", { body: { return: "/settings" } })).url);
+    } catch (e) {
+      // With SSO only on, signing out could be for good: the server's words say what to do first.
+      setStale(needsFreshSignIn(e) && !cur?.only);
+      throw e;
+    }
+  });
+  const issuer = (s = "") => s.trim().replace(/\/+$/, "");
+  const newIssuer = !!cur?.issuer && issuer(f.issuer) !== issuer(cur.issuer);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const p = issuerProblem(f.issuer);
@@ -86,7 +98,8 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           autoComplete="off"
           value={f.secret}
           onChange={(e) => set("secret")(e.target.value)}
-          placeholder={cur?.on ? "Saved. Type to replace it" : ""}
+          placeholder={cur?.on && !newIssuer ? "Saved. Type to replace it" : ""}
+          hint={newIssuer ? "Another issuer needs its own secret. Type it again even if it is the same." : undefined}
         />
         <TextField
           id="sso-dom"
@@ -115,6 +128,11 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
           />
         </div>
         <ErrorText error={save.error ?? test.error} />
+        {stale && (
+          <Button variant="link" onClick={() => void signInAgain(client, go, "/admin/signin")}>
+            Sign in again
+          </Button>
+        )}
         <div className="dlg-actions">
           <Button onClick={onClose}>Cancel</Button>
           <Button onClick={() => void test.run()} disabled={!cur?.on} busy={test.busy}>
