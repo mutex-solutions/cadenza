@@ -19,7 +19,7 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { Text } from "../../ui/Text";
-import type { OriginalStep } from "./originalSteps";
+import type { OriginalStep } from "./originalTrail";
 import { useSay } from "./said";
 import { useAct } from "./useAct";
 

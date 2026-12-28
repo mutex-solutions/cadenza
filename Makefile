@@ -52,10 +52,11 @@ lint-go: lint-dead
 lint-dead:
 	./scripts/deadcode.sh
 
-# File and function sizes, baselines that only shrink (compared with
+# File and function sizes, file names, baselines that only shrink (compared with
 # origin/main), dependency licences and the file that passes them on.
 lint-repo:
 	go run ./cmd/cadenza-check size
+	go run ./cmd/cadenza-check names
 	go run ./cmd/cadenza-check baselines -against origin/main
 	go run ./cmd/cadenza-check licenses
 	go run ./cmd/cadenza-check notices

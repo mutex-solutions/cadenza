@@ -94,3 +94,20 @@ func TestLicensesNeedsAPolicy(t *testing.T) {
 		t.Fatalf("code %d, %s", code, out.String())
 	}
 }
+
+func TestNames(t *testing.T) {
+	const folder = "client/apps/mobile/src/"
+	repo(t, map[string]string{folder + "Steps.tsx": "", folder + "steps.ts": ""})
+	var out bytes.Buffer
+	want := folder + "steps.ts: clashes with " + folder + "Steps.tsx when imported without extensions"
+	if code := run([]string{"names"}, &out, &out); code != 1 || !strings.Contains(out.String(), want) {
+		t.Fatalf("two names that differ by capitals: code %d, %s", code, out.String())
+	}
+	if err := os.Rename(folder+"steps.ts", folder+"trail.ts"); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if code := run([]string{"names"}, &out, &out); code != 0 {
+		t.Fatalf("after the rename: code %d, %s", code, out.String())
+	}
+}

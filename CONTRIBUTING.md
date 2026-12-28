@@ -13,7 +13,7 @@ cd client && pnpm -r test
 ```
 
 `make lint` runs the checks alone: gofmt, go vet, `wire check`, golangci-lint and dead code (`lint-go`, which
-runs `lint-dead`); file and function sizes and dependency licences (`lint-repo`); ESLint, import boundaries,
+runs `lint-dead`); file and function sizes, file names and dependency licences (`lint-repo`); ESLint, import boundaries,
 duplicates and Prettier (`lint-web`). CI runs
 the same checks in its first jobs, so the first failure shows in about a minute (see [CI](#ci)).
 

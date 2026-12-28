@@ -37,7 +37,7 @@ import type { GiveProps } from "./give";
 import { NewPageChoices } from "./NewPageChoices";
 import { OnePage } from "./OnePage";
 import { OriginalSteps } from "./OriginalSteps";
-import { standing, stepTitle, type OriginalStep } from "./originalSteps";
+import { standing, stepTitle, type OriginalStep } from "./originalTrail";
 import { OwnLink } from "./OwnLink";
 import { PublicPages } from "./PublicPages";
 import { PublishTab } from "./PublishTab";

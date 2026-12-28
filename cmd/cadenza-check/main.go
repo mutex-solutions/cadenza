@@ -12,6 +12,7 @@ func main() {
 
 // usage is printed for a missing or unknown command.
 const usage = `usage: cadenza-check size [-update] [-seed] [-v] [-baseline file]
+       cadenza-check names
        cadenza-check licenses [-policy file]
        cadenza-check notices [-update]
        cadenza-check contents <release archive or exported image>...
@@ -29,6 +30,7 @@ const usage = `usage: cadenza-check size [-update] [-seed] [-v] [-baseline file]
 // arguments, standard output and standard error.
 var commands = map[string]func(args []string, stdout, stderr io.Writer) error{
 	"size":       func(a []string, o, _ io.Writer) error { return runSize(a, o) },
+	"names":      func(a []string, o, _ io.Writer) error { return runNames(a, o) },
 	"licenses":   func(a []string, o, _ io.Writer) error { return runLicenses(a, o) },
 	"notices":    func(a []string, o, _ io.Writer) error { return runNotices(a, o) },
 	"contents":   func(a []string, o, _ io.Writer) error { return runContents(a, o) },
