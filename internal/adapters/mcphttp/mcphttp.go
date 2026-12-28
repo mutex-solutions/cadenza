@@ -92,6 +92,10 @@ func New(d Deps) http.Handler {
 				http.Error(w, "invalid or oversized batch; send one call per request", http.StatusBadRequest)
 				return
 			}
+			if longID(raw) {
+				http.Error(w, "a request id is longer than 1 KB; use a short one, such as a number", http.StatusBadRequest)
+				return
+			}
 			r.Body = io.NopCloser(bytes.NewReader(raw))
 			var end func()
 			ctx, end = calls.track(ctx, p.SessionID, raw)

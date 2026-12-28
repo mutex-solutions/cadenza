@@ -304,7 +304,8 @@ func metricsHTML(b *strings.Builder, raw json.RawMessage) {
 	b.WriteString("</dl>")
 }
 
-// chartHTML shows a chart's inline data as a table until the viewer draws it.
+// chartHTML shows a chart's inline data until the viewer draws it: as a table,
+// or above template.MaxChartCells as a list of each row's named values.
 func chartHTML(b *strings.Builder, raw json.RawMessage) {
 	var spec struct {
 		Title any `json:"title"`
@@ -326,6 +327,12 @@ func chartHTML(b *strings.Builder, raw json.RawMessage) {
 			}
 		}
 	}
+	if len(spec.Data.Values)*len(cols) > template.MaxChartCells {
+		b.WriteString(`<div class="chart">`)
+		writeRows(b, spec.Data.Values)
+		b.WriteString("</div>")
+		return
+	}
 	rows := make([][]any, 0, len(spec.Data.Values))
 	for _, row := range spec.Data.Values {
 		r := make([]any, len(cols))
@@ -339,6 +346,22 @@ func chartHTML(b *strings.Builder, raw json.RawMessage) {
 		writeTable(b, cols, rows)
 	}
 	b.WriteString("</div>")
+}
+
+// writeRows lists rows with the values they have, each with its name.
+func writeRows(b *strings.Builder, rows []map[string]any) {
+	b.WriteString("<ul>")
+	for _, row := range rows {
+		b.WriteString("<li>")
+		for i, name := range sortedKeys(row) {
+			if i > 0 {
+				b.WriteString(" | ")
+			}
+			fmt.Fprintf(b, "%s: %s", esc(name), esc(cell(row[name])))
+		}
+		b.WriteString("</li>")
+	}
+	b.WriteString("</ul>")
 }
 
 func writeTable(b *strings.Builder, cols []string, rows [][]any) {
