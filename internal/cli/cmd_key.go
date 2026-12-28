@@ -28,7 +28,7 @@ const (
 // again.
 var keyPostPauses = []time.Duration{time.Second, 3 * time.Second}
 
-const keyHelp = `cadenza key: let a program use a key that your human sends from their phone or browser.
+const keyHelp = `cadenza key: let a program use a key that your human sends from their browser.
 
 Usage:
   cadenza key use <profile> [--task TEXT] [--why TEXT] -- <program> [args]

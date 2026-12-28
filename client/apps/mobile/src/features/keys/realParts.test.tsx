@@ -44,7 +44,7 @@ const { deadline } = JSON.parse(request) as { deadline: number };
 const KEY = "npm_made_up_for_this_test";
 const place = { account, machine };
 const NAME = `cadenza.key-pin.${account}.${machine}`;
-const HIDING = /can't keep the screen out of screenshots/;
+const HIDING = "This app can't take a key. Answer on a computer.";
 
 const compared = (over: Partial<ReturnType<typeof examplePin>> = {}) =>
   keyPins.savePin(phonePins, place, { ...examplePin(), ...over }, "compared");

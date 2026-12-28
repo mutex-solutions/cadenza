@@ -25,7 +25,7 @@ export const agentKeys = {
   /** On every request. until: a time of day. */
   use: (computer: string, address: string, until: string) =>
     `Programs and agents on ${computer} can use this key at ${address} until ${until} and see the replies. A reply could contain the key. Use a read-only key.`,
-  webOnly: "A changed page can read what you type here. The phone app is safer.",
+  webOnly: "A changed page can read what you type here.",
   admin: {
     title: (computer: string) => `An agent on ${computer} can take this key.`,
     text: "Agents there run as an administrator, so the helper cannot keep the key from them. Send only a key you would give the agent itself.",

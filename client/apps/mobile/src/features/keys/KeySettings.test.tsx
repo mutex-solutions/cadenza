@@ -63,6 +63,13 @@ it("opens at a computer, and a request from the history", async () => {
   expect(mockShown.slot).toBe("card");
 });
 
+it("says before any words are compared that this app can't take a key", async () => {
+  await open({});
+  expect(screen.getByText("This app can't take a key. Answer on a computer.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "History" }));
+  expect(screen.queryByText(/Answer on a computer/)).toBeNull();
+});
+
 it("closes a missing request's card even when the server still offers keys", async () => {
   const { becomes } = await open({ request: "kr_1" });
   expect(screen.getByTestId("card")).toBeTruthy();

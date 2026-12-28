@@ -111,7 +111,7 @@ func (c commands) allowUser(name string, out io.Writer) error {
 // every start, and be started again until the system gives up.
 func (c commands) pairedForAnother(name string) error {
 	if before, _, err := c.words(); err == nil && before != name {
-		return fmt.Errorf("it is paired for the user %s; for %s, run cadenza-keyhelper reset and then cadenza-keyhelper allow %s", before, name, name)
+		return fmt.Errorf("it is paired for the user %s; for %s, an admin of this computer runs cadenza-keyhelper reset and then cadenza-keyhelper allow %s", before, name, name)
 	}
 	return nil
 }

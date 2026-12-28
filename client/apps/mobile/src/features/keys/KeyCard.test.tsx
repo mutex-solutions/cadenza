@@ -112,7 +112,12 @@ it("empties the field when the warning grew, and sends only after another press"
 it("shows no field on a phone that can't hide its screen, or is not unlocked", async () => {
   await show(opening, { phone: phoneWithoutParts });
   expect(field()).toBeNull();
-  expect(screen.getByText(/can't keep the screen out of screenshots/)).toBeTruthy();
+  for (const words of ["Studio asks to use a key", "registry.npmjs.org", "This app can't take a key. Answer on a computer."])
+    expect(screen.getByText(words)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Refuse" })).toBeTruthy();
+  await screen.unmount();
+  await show(opening.slice(0, 1), { phone: phoneWithoutParts, paired: false });
+  expect(screen.getByText("This app can't take a key. Answer on a computer.")).toBeTruthy();
   await screen.unmount();
   await show([...opening, ...opening.slice(1)], { phone: fakeKeyPhone({ unlock: "cancelled" }).phone });
   expect(field()).toBeNull();

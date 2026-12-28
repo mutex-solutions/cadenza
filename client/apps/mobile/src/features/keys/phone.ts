@@ -12,6 +12,8 @@ export interface KeyPhone {
    * or this phone can't, so no key may be typed.
    */
   hideScreen(): Promise<(() => void) | undefined>;
+  /** False: this app has no part for either, so its screens say from the start that a key is sent elsewhere. */
+  takesKeys?: false;
 }
 
 /**
@@ -21,6 +23,7 @@ export interface KeyPhone {
 export const phoneWithoutParts: KeyPhone = {
   unlock: async () => "unavailable",
   hideScreen: async () => undefined,
+  takesKeys: false,
 };
 
 /**
