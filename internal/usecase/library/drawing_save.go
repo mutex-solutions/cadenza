@@ -116,15 +116,8 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 	if err != nil {
 		return out, err
 	}
-	t, err := s.store.GetThread(ctx, x.owner, x.id)
-	if err != nil {
+	if err := s.staleDrawingBefore(ctx, x, in); err != nil {
 		return out, err
-	}
-	// Refuse a stale save before its files are read; it is decided again below.
-	if t.Kind == librarydomain.KindDrawing {
-		if _, err := in.sameVersion(ctx, s.store, t); err != nil {
-			return out, err
-		}
 	}
 	added, err := s.newDrawingFiles(ctx, x, refs)
 	if err != nil {
@@ -172,6 +165,21 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 		return w.wrote(ctx, r, now)
 	})
 	return out, err
+}
+
+// staleDrawingBefore refuses a stale save before its files are read; it is
+// decided again when the save is stored. One made from the version the caller
+// was let in to needs no other read.
+func (s *Service) staleDrawingBefore(ctx context.Context, x Reach, in DrawingInput) error {
+	if x.readThread != nil && in.BaseVersion == x.readThread.Version() {
+		return nil
+	}
+	t, err := s.store.GetThread(ctx, x.owner, x.id)
+	if err != nil || t.Kind != librarydomain.KindDrawing || in.BaseVersion == t.Version() {
+		return err
+	}
+	_, err = in.sameVersion(ctx, s.store, t)
+	return err
 }
 
 // DrawingPictures fills in missing pictures once, with the artifact locked.

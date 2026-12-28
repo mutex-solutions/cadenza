@@ -59,6 +59,43 @@ FROM share_profiles WHERE owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	return out, wrap(rows.Err(), "read profiles")
 }
 
+// HandlesFor is one statement, so an agent's reads don't ask for who moved away
+// besides. The rule is that of the query MovedAway.
+func (r *repo) HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kernel.OwnerID) (map[kernel.OwnerID]string, error) {
+	out := make(map[kernel.OwnerID]string, len(ids))
+	args := []any{string(viewer)}
+	var marks []string
+	for _, id := range ids {
+		if _, ok := out[id]; ok {
+			continue
+		}
+		out[id] = ""
+		args = append(args, string(id))
+		marks = append(marks, arg(r.dialect, len(args)))
+	}
+	if len(marks) == 0 {
+		return out, nil
+	}
+	rows, err := r.read.QueryContext(ctx, `SELECT p.owner_id, CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
+    SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
+  THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
+    ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE p.handle END
+FROM share_profiles p LEFT JOIN share_blocks b ON b.owner_id = p.owner_id AND b.person_id = `+arg(r.dialect, 1)+`
+WHERE p.owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
+	if err != nil {
+		return nil, wrap(err, "read handles")
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, handle string
+		if err := rows.Scan(&id, &handle); err != nil {
+			return nil, wrap(err, "read handle")
+		}
+		out[kernel.OwnerID(id)] = handle
+	}
+	return out, wrap(rows.Err(), "read handles")
+}
+
 func (r *repo) SaveProfile(ctx context.Context, p sharingdomain.Profile) error {
 	err := r.q.SaveProfile(ctx, db.SaveProfileParams{OwnerID: string(p.Owner), Handle: p.Handle, Name: p.Name, Email: p.Email,
 		WhoCanSend: p.WhoCanSend, Kept: p.Kept, KeptFrom: p.KeptFrom, HandleKey: sharingdomain.Skeleton(cmp.Or(p.Handle, p.Kept)),

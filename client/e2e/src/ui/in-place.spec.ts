@@ -48,6 +48,8 @@ test("a row's sign of who can read it is 16 px, and its agent has a face at one 
       await page.setViewportSize({ width, height: 850 });
       await open(page, world, "/");
       const sign = page.locator(".lib-main .see", { hasText: "Agents on vm0" }).first().locator("svg");
+      // The rows are hidden, and 0 px wide, until the share requests above them are answered.
+      await expect(sign).toBeVisible();
       expect.soft(await sign.evaluate((el) => el.getBoundingClientRect().width), `size, ${colorScheme}, ${width}px`).toBe(16);
       // Drawn alone on whole pixels: a line through its eyes meets the head's side, both eyes and the other side.
       const strokes = await sign.evaluate(async (el) => {

@@ -21,9 +21,9 @@ const MARKUP: Record<string, string> = {
 /** Scripts added as elements. */
 const ADDED = ["added script", "added address"];
 
-/** All that run in a page without rules. WebKit doesn't tell a drawing put in this way that it loaded. */
+/** All that run in a page without rules. Only Chromium tells a drawing put in this way that it loaded. */
 export const ways = (browser: string) =>
-  [...Object.keys(MARKUP), ...ADDED].filter((name) => browser !== "webkit" || name !== "drawing").sort();
+  [...Object.keys(MARKUP), ...ADDED].filter((name) => browser === "chromium" || name !== "drawing").sort();
 
 /**
  * Leaves all of it in each of the places, one place after the other, and gives the names of what ran. Nothing is waited

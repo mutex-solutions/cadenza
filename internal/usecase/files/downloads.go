@@ -27,6 +27,12 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256,
 	return s.signDownload(ctx, rec, name)
 }
 
+// AdoptedURL signs a link to a file Adopt recorded just now, without reading
+// its record again.
+func (s *Service) AdoptedURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
+	return s.signDownload(ctx, &Record{SHA256: ref.SHA256, Type: ref.Type}, ref.Name)
+}
+
 // LinkOrigin is the address, as scheme://host[:port], that the links to files
 // and the uploads this request gets point to. It signs a link that is given to
 // nobody, so it is always the one the store really uses.

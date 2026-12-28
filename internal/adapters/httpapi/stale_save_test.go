@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -115,5 +116,30 @@ func TestAStaleDrawingSaveReadsNoFiles(t *testing.T) {
 	// The same drawing again still answers with the version it made.
 	if out, err := lib.SaveDrawing(t.Context(), x, second); err != nil || out.Version != 2 {
 		t.Errorf("the same save again: %+v %v", out, err)
+	}
+}
+
+// The owner is let in with the drawing already read. A save from the version
+// read then needs no other look; one from an older version is still refused
+// before its files are read.
+func TestTheOwnersStaleDrawingSaveReadsNoFiles(t *testing.T) {
+	w := newTogether(t)
+	id, _ := w.reviewDrawing(t)
+	f := &fileReads{Files: w.Files}
+	lib := w.overWithFiles(w.Store.Library(), f)
+	save := func(word string) error {
+		x, err := w.Library.Resolve(t.Context(), library.Caller{Account: w.ana}, id, librarydomain.RoleEdit)
+		w.must(t, err)
+		in := specmap.DrawingFromSpec(w.reviewScene(t, w.anaToken, word))
+		in.BaseVersion = 1
+		f.n = 0
+		_, err = lib.SaveDrawing(t.Context(), x, in)
+		return err
+	}
+	if err := save("second"); err != nil || f.n == 0 {
+		t.Fatalf("a save from the latest version: %v, %d files read", err, f.n)
+	}
+	if err := save("third"); !kernel.HasReason(err, kernel.ReasonStale) || f.n != 0 {
+		t.Errorf("a stale save: %v, %d files read", err, f.n)
 	}
 }
