@@ -55,10 +55,8 @@ describe("Account", () => {
     await fireEvent.press(await screen.findByTestId("email"));
     const sheet = within(screen.getByTestId("change-email-sheet"));
     await fireEvent.changeText(sheet.getByLabelText("New email"), " new@acme.dev ");
-    await fireEvent.press(sheet.getByRole("button", { name: "Send verification email" }));
-    await waitFor(() =>
-      expect(shell.toast).toHaveBeenCalledWith("Verification email sent to new@acme.dev. Open the link in it to finish."),
-    );
+    await fireEvent.press(sheet.getByRole("button", { name: "Send link" }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Link sent to new@acme.dev. Open it to finish."));
     expect(call).toHaveBeenCalledWith("email-address", { body: { email: "new@acme.dev" } });
     await act(async () => undefined);
     await fireEvent.press(screen.getByTestId("email"));
@@ -74,9 +72,9 @@ describe("Account", () => {
   it("resends the link", async () => {
     const { call, shell } = await show({ me: WAITS, "email-verify-resend": {} });
     await fireEvent.press(await screen.findByTestId("email"));
-    await fireEvent.press(screen.getByRole("button", { name: "Resend verification email" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Resend link" }));
     expect(call).toHaveBeenCalledWith("email-verify-resend");
-    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Verification email sent to new@acme.dev"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Link sent to new@acme.dev"));
     expect(screenReaderProblems()).toEqual([]);
   });
 

@@ -15,7 +15,7 @@ const stale = {
 
 function open() {
   fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
-  return screen.getByRole("dialog", { name: "Delete your account?" });
+  return screen.getByRole("dialog", { name: "Delete account?" });
 }
 
 describe("Settings → Data → Delete account", () => {

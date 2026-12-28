@@ -14,6 +14,7 @@ export const settings = {
   thisPhone: "This phone",
   removeDeviceQuestion: (name: string) => `Remove ${name}?`,
   removeDeviceNote: "It will be signed out. To use it again, approve it again.",
+  approveHow: 'On the new device, choose "Use a code from a signed-in device".',
   approveWarning: "Only approve a device you have in your hand. It gets the same access you have.",
   callsItself: (name: string) => `It calls itself “${name}”.`,
 } as const;

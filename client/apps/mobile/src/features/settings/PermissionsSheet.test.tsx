@@ -1,11 +1,43 @@
 import { describe, expect, it } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { ApiError } from "@cadenza/app-transport";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { PermissionsSheet } from "./PermissionsSheet";
 import { screenReaderProblems } from "../../test/a11y";
 
 describe("PermissionsSheet", () => {
+  it("says None only once the server said so, not when it couldn't be read", async () => {
+    let down = true;
+    const { client } = fakeClient({
+      access: () => {
+        if (down) throw new ApiError("offline", "Can't reach the server", 0);
+        return { level: 2 };
+      },
+      machines: { machines: [] },
+      sessions: { sessions: [] },
+      grants: { grants: [] },
+      mutes: { mutes: [] },
+      "access-requests": { requests: [] },
+    });
+    const { Wrapper } = shellOf([]);
+    const sheet = (visible: boolean) => (
+      <Wrapper>
+        <InSource client={client}>
+          <PermissionsSheet visible={visible} onClose={() => undefined} />
+        </InSource>
+      </Wrapper>
+    );
+    const { rerender } = await render(sheet(true));
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy();
+    expect(screen.queryByText("None")).toBeNull();
+    down = false;
+    await rerender(sheet(false));
+    await rerender(sheet(true));
+    expect(await screen.findByText("None")).toBeTruthy();
+    expect(screen.queryByText("Can't reach the server.")).toBeNull();
+  });
+
   it("lists what agents read beyond the level by who, and removes one", async () => {
     const grant = { id: "g1", artifact_id: "t1", scope: "machine", subject_id: "m1", origin: "owner", created_at: 1 };
     const { client, call } = fakeClient({

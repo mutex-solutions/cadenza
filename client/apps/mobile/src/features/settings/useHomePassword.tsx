@@ -7,7 +7,7 @@ import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { SettingSwitch } from "../../ui/SettingChoice";
-import { Sheet } from "../../ui/Sheet";
+import { SettingSheet } from "../../ui/SettingSheet";
 import { useSectionData } from "./useSectionData";
 
 /**
@@ -50,15 +50,16 @@ export function useHomePassword(offered: boolean) {
         onChange={setTarget}
         testID="home-password"
       />
-      <Sheet
+      <SettingSheet
         visible={target !== null}
         title={S.settings.homeConfirm}
+        close={S.phoneSettings.cancel}
         onClose={close}
-        footer={<Button kind="primary" title={target ? "Turn on" : "Turn off"} busy={busy} disabled={!password} onPress={save} />}
+        act={<Button kind="primary" title={target ? "Turn on" : "Turn off"} busy={busy} disabled={!password} onPress={save} />}
       >
         {target && <Note tone="strong">{S.settings.homeWarning}</Note>}
         <Field label="Current password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" error={error} />
-      </Sheet>
+      </SettingSheet>
     </>
   );
 }

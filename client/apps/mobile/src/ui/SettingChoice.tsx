@@ -23,6 +23,8 @@ function ChoiceRow(props: Choice & { role: "radio" | "switch"; checked: boolean;
   const { colors } = useTheme();
   const large = useLargeText();
   const disabled = !!props.disabled;
+  // Why it is locked stays as readable as any line.
+  const dim = disabled && styles.dim;
   return (
     <Pressable
       testID={props.testID}
@@ -31,14 +33,14 @@ function ChoiceRow(props: Choice & { role: "radio" | "switch"; checked: boolean;
       accessibilityState={{ checked: props.checked, disabled }}
       disabled={disabled}
       onPress={props.onPress}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: disabled ? 0.5 : 1 }]}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
     >
-      {props.icon && !large ? <Icon name={props.icon} color={colors.text2} /> : null}
+      {props.icon && !large ? <Icon name={props.icon} color={disabled ? colors.muted : colors.text2} /> : null}
       <View style={styles.words}>
-        <Text style={[styles.title, { color: colors.text }]}>{props.title}</Text>
+        <Text style={[styles.title, { color: colors.text }, dim]}>{props.title}</Text>
         {props.sub ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : null}
       </View>
-      {props.children}
+      <View style={dim}>{props.children}</View>
     </Pressable>
   );
 }
@@ -78,6 +80,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   title: { fontFamily: MONO, fontSize: 16, lineHeight: 22 },
   sub: { fontFamily: MONO, fontSize: 13, lineHeight: 18, marginTop: 1 },
+  dim: { opacity: 0.5 },
   ring: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   dot: { width: 12, height: 12, borderRadius: 6 },
 });

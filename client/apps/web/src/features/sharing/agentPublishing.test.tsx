@@ -130,7 +130,7 @@ describe("Settings → Sharing", () => {
       ),
     );
     renderWith(<SourcesSection name="Home" publicMode={false} />, services);
-    expect(await screen.findByText("Codex on laptop · Mutex · version 7")).toBeTruthy();
+    expect(await screen.findByText("Codex · laptop · version 7")).toBeTruthy();
     expect(screen.getByText(/anything they can open online/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Unpublish Plan" }));
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(0);

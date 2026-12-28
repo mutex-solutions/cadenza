@@ -103,9 +103,9 @@ describe("SettingsSyncSection", () => {
     const { services, f } = server({ appearance: { textSize: { v: "l", t: 5 } } }, { appearance: { textSize: { v: "l", t: 5 } } });
     renderWith(<SettingsSyncSection say={say} />, services);
     turnOn();
-    const ask = await screen.findByRole("dialog", { name: "Which settings should this browser use?" });
+    const ask = await screen.findByRole("dialog", { name: "Which settings?" });
     expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(0);
-    fireEvent.click(within(ask).getByRole("button", { name: "Use the settings from your other devices" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Use synced settings" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
     const sent = f.of("POST", "/api/v1/settings-sync/appearance")[0]?.body as { settings: Record<string, { t: number }> };
     expect(sent.settings.textSize?.t).toBe(0);
@@ -117,10 +117,10 @@ describe("SettingsSyncSection", () => {
     const { services, f } = server({ appearance: { textSize: { v: "m", t: 5, by: "phone" } } });
     renderWith(<SettingsSyncSection say={() => {}} />, services);
     turnOn();
-    const ask = await screen.findByRole("dialog", { name: "Which settings should this browser use?" });
-    expect(ask.textContent).toContain("already has settings from your other devices");
+    const ask = await screen.findByRole("dialog", { name: "Which settings?" });
+    expect(ask.textContent).toContain("has settings from another device");
     expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(0);
-    fireEvent.click(within(ask).getByRole("button", { name: "Use the settings from your other devices" }));
+    fireEvent.click(within(ask).getByRole("button", { name: "Use synced settings" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
     const sw = screen.getByRole("switch", { name: "Sync this browser's settings" });
     turnOn();
@@ -134,7 +134,7 @@ describe("SettingsSyncSection", () => {
     const { services, f } = server({ appearance: { textSize: { v: "l", t: 5 } } });
     renderWith(<SettingsSyncSection say={() => {}} />, services);
     turnOn();
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Use this device's settings" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Use this browser's" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/settings-sync/appearance")).toHaveLength(1));
     const sent = f.of("POST", "/api/v1/settings-sync/appearance")[0]?.body as { settings: Record<string, { v: unknown; t: number }> };
     expect(sent.settings.textSize).toMatchObject({ v: "m" });
@@ -317,7 +317,7 @@ describe("SettingsSyncSection: how notes start", () => {
     const second = server({ notes: kept }, { notes: kept });
     renderWith(<SettingsSyncSection say={() => {}} />, second.services);
     turnOn();
-    fireEvent.click(await screen.findByRole("button", { name: "Use the settings from your other devices" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Use synced settings" }));
     await waitFor(() => expect(notesStartPref.get()).toBe("owner"));
     expect(everythingSeenPref.get()).toBe(true);
   });

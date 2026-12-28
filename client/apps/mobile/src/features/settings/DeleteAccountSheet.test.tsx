@@ -36,7 +36,15 @@ describe("DeleteAccountSheet", () => {
   it("says that the export opens in the browser and leaves out notes on this phone only", async () => {
     await show();
     expect(screen.getByRole("button", { name: "Open export in browser" })).toBeTruthy();
-    expect(screen.getByText("Export this server there first. Notes on this phone only aren't included.")).toBeTruthy();
+    expect(screen.getByText("Export first. Notes saved only on this phone aren't included.")).toBeTruthy();
+  });
+
+  it("is a sheet of the settings, with a question short enough for large text", async () => {
+    const { onClose } = await show();
+    expect(screen.getByRole("header", { name: "Delete account?" }).props.numberOfLines).toBeUndefined();
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("requires a matching email ignoring case, deletes the account and returns to the library without the source", async () => {

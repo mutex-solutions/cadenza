@@ -21,7 +21,7 @@ appId: solutions.mutex.cadenza
 - tapOn:
     id: "row-devices"
 - extendedWaitUntil:
-    visible: "${output.name}.*Waits for approval.*"
+    visible: "${output.name}.*Waiting for approval.*"
     timeout: 60000
 - tapOn:
     id: "waits-.*-fix"

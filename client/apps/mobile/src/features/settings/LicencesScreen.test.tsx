@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 describe("LicencesScreen", () => {
-  it("shows the text and goes back to Settings", async () => {
+  it("shows the text under the bar of the other pages, and goes back", async () => {
     mockRead.mockResolvedValue("Third-party software and fonts in the Cadenza phone app\n\nnpm react@19.3.1");
     const { shell, Wrapper } = shellOf([]);
     await render(<LicencesScreen />, { wrapper: Wrapper });
@@ -24,7 +24,10 @@ describe("LicencesScreen", () => {
     expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
     expect(screen.queryByText(/not in it yet/)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
-    await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+    // Opened from About, it goes back there: its name stands in the bar, once.
+    expect(screen.queryByText("Settings")).toBeNull();
+    expect(screen.getAllByText("Open-source licences")).toHaveLength(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Back" }));
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
   });
 

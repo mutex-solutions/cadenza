@@ -134,19 +134,19 @@ export function SettingsSyncSection({ say }: { say: Say }) {
       )}
       {asking && (
         <Dialog
-          title="Which settings should this browser use?"
+          title="Which settings?"
           onClose={() => {
             setAsking(false);
             setSyncChoice({ ...choice, on: false, joined: false });
           }}
         >
-          <p className="dlg-hint">{where} already has settings from your other devices.</p>
+          <p className="dlg-hint">{where} has settings from another device.</p>
           <div className="dlg-actions stack">
             <Button busy={answer.busy} onClick={() => void answer.run("mine")}>
-              Use this device's settings
+              Use this browser's
             </Button>
             <Button variant="pri" busy={answer.busy} onClick={() => void answer.run("theirs")}>
-              Use the settings from your other devices
+              Use synced settings
             </Button>
           </div>
         </Dialog>

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
+import { StyleSheet } from "react-native";
 import { agentLinkLine, agentLinks, agentPublishWords as words, removeAgentLinkAsk } from "@cadenza/app-state";
 import type { Machine, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
+import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
@@ -10,6 +12,8 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SettingRow } from "../../ui/SettingRow";
 import { SettingSheet } from "../../ui/SettingSheet";
+import { Text } from "../../ui/Text";
+import { useLargeText } from "../../ui/useLargeText";
 import { useAct } from "../sharing/useAct";
 
 const W = S.phoneSettings;
@@ -78,14 +82,7 @@ export function useAgentLinks(listed: boolean, hosts: ShareHost[] | undefined, o
           <CellGroup>
             {links?.length === 0 ? <SettingRow title={W.none} /> : null}
             {links?.map((c) => (
-              <Cell
-                key={c.id}
-                title={c.title}
-                sub={[agentLinkLine(c, machines), c.link].filter(Boolean).join("\n")}
-                right={
-                  <LinkButton label={words.linkRemove} danger accessibilityLabel={`Unpublish ${c.title}`} onPress={() => setAsking(c)} />
-                }
-              />
+              <AgentLink key={c.id} copy={c} machines={machines} onRemove={() => setAsking(c)} />
             ))}
           </CellGroup>
         )}
@@ -95,3 +92,27 @@ export function useAgentLinks(listed: boolean, hosts: ShareHost[] | undefined, o
     </>
   );
 }
+
+/** One page: who made it and where it is, and Unpublish. */
+function AgentLink({ copy: c, machines, onRemove }: { copy: SentCopy; machines: Machine[]; onRemove: () => void }) {
+  const { colors } = useTheme();
+  const large = useLargeText();
+  return (
+    <Cell
+      title={c.title}
+      sub={
+        <>
+          <Text style={[styles.sub, { color: colors.muted }]}>{agentLinkLine(c, machines)}</Text>
+          {c.link ? (
+            <Text numberOfLines={large ? undefined : 1} style={[styles.sub, { color: colors.muted }]}>
+              {c.link.replace(/^https?:\/\//, "")}
+            </Text>
+          ) : null}
+        </>
+      }
+      right={<LinkButton label={words.linkRemove} danger accessibilityLabel={`Unpublish ${c.title}`} onPress={onRemove} />}
+    />
+  );
+}
+
+const styles = StyleSheet.create({ sub: { fontFamily: MONO, fontSize: 13, lineHeight: 18, marginTop: 1 } });

@@ -26,8 +26,9 @@ describe("YourName", () => {
   it("says what a change does before it happens, and Cancel changes nothing", async () => {
     const s = await show(LIVE);
     // Nothing to say first: the row that opened it shows the name.
-    const d = S.names.dialog;
-    for (const words of [d.atOnce, d.old("long.dinh"), d.again]) expect(screen.getByText(words)).toBeTruthy();
+    expect(screen.getByText("@long.dinh stays yours for 90 days. You can change again in 30 days.")).toBeTruthy();
+    expect(screen.queryByText(/right away|Others won't/)).toBeNull();
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
     expect(screen.getByTestId("change-name-save")).toBeDisabled();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.changeText(screen.getByLabelText("New @name"), "long");

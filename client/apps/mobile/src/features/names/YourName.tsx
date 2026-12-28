@@ -16,7 +16,6 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SettingRow } from "../../ui/SettingRow";
 import { SettingSheet } from "../../ui/SettingSheet";
-import { Sheet } from "../../ui/Sheet";
 import { Text } from "../../ui/Text";
 import { NameField } from "./NameField";
 
@@ -95,7 +94,7 @@ function ChangeName(props: { people: PeopleSettings; title: string; onClose: () 
   const state = useSyncExternalStore(choice.subscribe, choice.getState);
   const known = knowsNames(people);
   const change = !!people.handle;
-  const words = !known ? [] : change ? [D.atOnce, D.old(people.handle), D.again] : [D.first];
+  const words = !known ? [] : change ? [D.old(people.handle)] : [D.first];
   const save = async () => {
     const saved = await choice.save();
     if (!saved) return;
@@ -104,7 +103,23 @@ function ChangeName(props: { people: PeopleSettings; title: string; onClose: () 
     if (choice.getState().done) props.onClose();
   };
   return (
-    <Sheet visible title={!known ? props.title : change ? D.title : D.firstTitle} onClose={props.onClose} testID="change-name-sheet">
+    <SettingSheet
+      visible
+      title={!known ? props.title : change ? D.title : D.firstTitle}
+      close={S.phoneSettings.cancel}
+      onClose={props.onClose}
+      testID="change-name-sheet"
+      act={
+        <Button
+          testID="change-name-save"
+          title={!known ? "Save" : change ? D.save : D.firstSave}
+          kind="primary"
+          busy={state.busy}
+          disabled={!state.typed.trim() || state.typed === people.handle}
+          onPress={() => void save()}
+        />
+      }
+    >
       <NameField
         label={!known ? props.title : change ? D.label : T.label}
         typed={state.typed}
@@ -120,16 +135,7 @@ function ChangeName(props: { people: PeopleSettings; title: string; onClose: () 
           {w}
         </Text>
       ))}
-      <Button
-        testID="change-name-save"
-        title={!known ? "Save" : change ? D.save : D.firstSave}
-        kind="primary"
-        busy={state.busy}
-        disabled={!state.typed.trim() || state.typed === people.handle}
-        onPress={() => void save()}
-      />
-      <Button title="Cancel" onPress={props.onClose} />
-    </Sheet>
+    </SettingSheet>
   );
 }
 

@@ -56,13 +56,11 @@ function placeOf(c: SentCopy): string {
   return c.host || addressOf(c.link ?? "");
 }
 
-/** Who made a link, where it is and what it shows: "Codex on laptop · Mutex · version 2 · keeps up to date". */
+/** Who made a link, on which computer, and what it shows: "Codex · laptop · version 2". Its place only without a link to read it from. */
 export function agentLinkLine(c: SentCopy, machines: readonly { id: string; name: string }[]): string {
   const machine = machines.find((m) => m.id === c.machine_id)?.name;
   const who = agentLabel(c.sent_by ?? "") || "An agent";
-  // Nothing reaches a place that is gone, so its link can't keep up.
-  const synced = c.sync === "auto" && c.host ? "keeps up to date" : "";
-  return [machine ? `${who} on ${machine}` : who, placeOf(c), `version ${c.version}`, synced].filter(Boolean).join(" · ");
+  return [who, machine, c.link ? "" : placeOf(c), `version ${c.version}`].filter(Boolean).join(" · ");
 }
 
 /** What Unpublish asks. hosts are the places this server publishes to now; undefined while they aren't known. */

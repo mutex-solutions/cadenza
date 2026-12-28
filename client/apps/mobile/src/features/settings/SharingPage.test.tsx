@@ -67,21 +67,23 @@ describe("Sharing", () => {
     await fireEvent.press(await screen.findByTestId("host-h1"));
     await press("host-remove");
     expect(screen.getByText("Remove Mutex?")).toBeTruthy();
-    await press("confirm-cancel");
+    await press("ask-no");
     expect(call).not.toHaveBeenCalledWith("share-host-remove", expect.anything());
     await press("host-h1");
     await press("host-remove");
-    await press("confirm-action");
+    await press("ask-yes");
     expect(call).toHaveBeenCalledWith("share-host-remove", { params: { id: "h1" } });
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Removed Mutex. Its copies stay there"));
-    expect(screen.queryByTestId("confirm-sheet")).toBeNull();
+    expect(screen.queryByTestId("ask-sheet")).toBeNull();
   });
 
   it("says that a server ended the connection, and connects it again by a code", async () => {
     const { call } = await show([{ ...HOST, disconnected: true }], { "connection-start": PENDING, "connection-status": PENDING });
-    await fireEvent.press(await screen.findByRole("button", { name: "Connect, Mutex, It disconnected you" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Connect, Mutex, Disconnected" }));
     expect(call).toHaveBeenCalledWith("connection-start", { body: { url: "https://mutex.test" } });
     expect(await screen.findByRole("header", { name: "Confirm on the server" })).toBeTruthy();
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open the server" })).toBeTruthy();
     expect(screen.getByText(/^Open the server, signed in.*confirm code KQ7-4XM/)).toBeTruthy();
     expect(screen.queryByText(/source/i)).toBeNull();
     expect(screenReaderProblems()).toEqual([]);

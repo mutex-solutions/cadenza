@@ -85,7 +85,7 @@ guideCase(
     await app.choose(keep.getByRole("radio", { name: "Forever" }));
     await expect(page.getByText("Public pages on other sources stay.")).toBeVisible();
     await page.getByRole("button", { name: "Delete account" }).click();
-    const dialog = app.dialog("Delete your account?");
+    const dialog = app.dialog("Delete account?");
     const remove = dialog.getByRole("button", { name: "Delete account" });
     await expect(dialog.getByRole("link", { name: "Export everything first" })).toBeVisible();
     await expect(remove).toBeDisabled();

@@ -19,7 +19,7 @@ describe("ConnectSourceForm", () => {
     expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
     expect(screen.getByText("K Q 7, 4 X M")).toBeTruthy();
     expect(screen.getByText(/on Cadenza Hosted, signed in/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open Cadenza Hosted to confirm" }).getAttribute("href")).toBe(pending.confirm_url);
+    expect(screen.getByRole("link", { name: "Open Cadenza Hosted" }).getAttribute("href")).toBe(pending.confirm_url);
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://cadenza.mutex.solutions" });
     await waitFor(() => expect(connected).toHaveBeenCalled());
     expect(screen.getByText(/Connected/)).toBeTruthy();

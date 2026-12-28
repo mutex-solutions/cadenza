@@ -74,7 +74,7 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
           <LinkButton label="Undo" accessibilityLabel={`Undo removing ${removed.title}`} onPress={() => void undo()} />
         </View>
       ) : null}
-      {state.loaded && !groups.length ? (
+      {state.loaded && !state.error && !groups.length ? (
         <CellGroup>
           <SettingRow title={S.phoneSettings.none} />
         </CellGroup>

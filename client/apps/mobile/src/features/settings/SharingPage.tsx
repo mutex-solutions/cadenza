@@ -7,14 +7,12 @@ import { errorText, useApp } from "../../context";
 import { useSyncNewCopies } from "../../native/syncNewCopies";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
-import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { FaultRow } from "../../ui/FaultRow";
 import { Note } from "../../ui/Note";
 import { SettingSwitch } from "../../ui/SettingChoice";
 import { SettingLabel } from "../../ui/SettingPage";
 import { SettingRow } from "../../ui/SettingRow";
-import { SettingSheet } from "../../ui/SettingSheet";
-import { Sheet } from "../../ui/Sheet";
+import { AskSheet, SettingSheet } from "../../ui/SettingSheet";
 import { ConnectAddress } from "../sharing/ConnectAddress";
 import { ConnectSteps } from "../sharing/ConnectSteps";
 import { HOSTED_WEB_URL, useConnect } from "../sharing/useConnect";
@@ -115,7 +113,7 @@ export function SharingPage({ pollMs = 2000 }: { pollMs?: number }) {
                 <FaultRow
                   key={`${h.id}/fault`}
                   who={h.name}
-                  words={W.disconnectedYou}
+                  words={W.disconnected}
                   fix={{
                     label: W.connect,
                     disabled: connect.busy,
@@ -165,23 +163,22 @@ export function SharingPage({ pollMs = 2000 }: { pollMs?: number }) {
         onChanged={load}
         onClose={() => setOpenId(undefined)}
       />
-      <ConfirmSheet
+      <AskSheet
         visible={!!removing}
         title={ask?.title ?? ""}
-        message={ask?.message ?? ""}
-        confirmLabel={W.remove}
-        cancelLabel={W.keepIt}
-        danger
+        line={ask?.message}
+        yes={W.remove}
+        no={W.keepIt}
         busy={busy}
         error={error}
-        onConfirm={() =>
+        onYes={() =>
           removing &&
           void act(
             () => client.call("share-host-remove", { params: { id: removing.id } }),
             `Removed ${removing.name}. Its copies stay there`,
           ).then((ok) => ok && setRemoving(undefined))
         }
-        onCancel={() => setRemoving(undefined)}
+        onNo={() => setRemoving(undefined)}
       />
       <SettingSheet visible={adding} title={W.addPublishing} onClose={() => setAdding(false)} testID="add-host-sheet">
         {/* Cadenza Hosted never offers to connect to itself. */}
@@ -198,13 +195,13 @@ export function SharingPage({ pollMs = 2000 }: { pollMs?: number }) {
         )}
         <ConnectAddress busy={connect.busy} error={connect.error} onStart={start} />
       </SettingSheet>
-      <Sheet visible={!!conn} title="Confirm on the server" onClose={connect.reset} testID="connect-sheet">
+      <SettingSheet visible={!!conn} title="Confirm on the server" close={W.cancel} onClose={connect.reset} testID="connect-sheet">
         {conn && !connect.ended ? (
           <ConnectSteps server conn={conn} hosted={connect.hosted} failed={connect.failed} onCheck={connect.checkAgain} />
         ) : null}
         {conn && connect.error ? <Note tone="error">{connect.error}</Note> : null}
         {connect.ended ? <Button title="Start again" onPress={connect.reset} testID="connect-again" /> : null}
-      </Sheet>
+      </SettingSheet>
     </>
   );
 }

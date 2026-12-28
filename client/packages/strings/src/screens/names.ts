@@ -30,9 +30,7 @@ export const names = {
   dialog: {
     title: "Change your @name",
     label: "New @name",
-    atOnce: "People you share with see the new name right away.",
-    old: (name: string) => `@${name} stays yours for 90 days. You can switch back. Others won't find you by that name.`,
-    again: "You can change again in 30 days.",
+    old: (name: string) => `@${name} stays yours for 90 days. You can change again in 30 days.`,
     save: "Change name",
     firstTitle: "Choose your @name",
     first: "People here can share with you by this name right away. They see it when you share with them.",

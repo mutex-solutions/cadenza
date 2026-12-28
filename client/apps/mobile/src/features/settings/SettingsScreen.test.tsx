@@ -23,6 +23,9 @@ const HOME = aSource("http://cz.local", "homelab");
 const WORK = aSource("https://work.example", "Work");
 const offline = new ApiError("offline", "Can't reach the server", 0);
 
+/** Many artifacts, and no limit on what they take. */
+const NEARLY = { artifacts: 480, max_artifacts: 500, bytes: 1024 ** 3, max_bytes: 0 };
+
 /** What a server on this version answers. */
 const server = (mode: "local" | "public", level: number) => ({
   version: { mode, server: "0.3.16", share_hosts: true, legal: {} },
@@ -88,11 +91,40 @@ describe("Settings", () => {
       ...server("local", 2),
       "trusted-device-requests": { requests: [{ id: "r1" }] },
       "share-hosts": { hosts: [{ name: "Mutex", disconnected: true }] },
-      usage: { artifacts: 480, max_artifacts: 500, bytes: 1024 ** 3, max_bytes: 0 },
+      usage: NEARLY,
     };
     await show([HOME], [HOME], { answers: { [HOME.id]: answers } });
     const red = { color: colorsFor("light", null).colors.danger };
-    for (const said of ["1 waiting", "Disconnected", /^1.GB$/]) expect(screen.getByText(said)).toHaveStyle(red);
+    for (const said of ["1 waiting", "Disconnected", "Almost full"]) expect(screen.getByText(said)).toHaveStyle(red);
+  });
+
+  it.each([
+    ["Almost full", NEARLY],
+    ["Almost full", { artifacts: 1, max_artifacts: 500, bytes: 9 * 1024 ** 3, max_bytes: 10 * 1024 ** 3 }],
+    ["Almost full", { artifacts: 480, max_artifacts: 500, bytes: 9 * 1024 ** 3, max_bytes: 10 * 1024 ** 3 }],
+    ["Full", { artifacts: 1, max_artifacts: 500, bytes: 10 * 1024 ** 3, max_bytes: 10 * 1024 ** 3 }],
+    ["Full", { artifacts: 500, max_artifacts: 500, bytes: 1024 ** 3, max_bytes: 0 }],
+  ])("says %s of a limit in words, not with the size of the files: %j", async (says, usage) => {
+    await show([HOME], [HOME], { answers: { [HOME.id]: { ...server("local", 2), usage } } });
+    expect(screen.getByRole("button", { name: `Server, ${says}` })).toBeTruthy();
+    expect(screen.queryByText(/GB/)).toBeNull();
+  });
+
+  it.each([
+    ["1 waiting", {}],
+    ["Disconnected", { "trusted-device-requests": { requests: [] } }],
+    ["Almost full", { "trusted-device-requests": { requests: [] }, "share-hosts": { hosts: [] } }],
+  ])("warns beside the server's name when there are several: %s", async (says, over) => {
+    const troubled = {
+      ...server("local", 2),
+      "trusted-device-requests": { requests: [{ id: "r1" }] },
+      "share-hosts": { hosts: [{ name: "Mutex", disconnected: true }] },
+      usage: NEARLY,
+      ...over,
+    };
+    await show([HOME, WORK], [HOME, WORK], { answers: { [HOME.id]: troubled } });
+    expect(names().slice(4, 6)).toEqual([`homelab, ${says}`, "Work, Public"]);
+    expect(screen.getByText(says)).toHaveStyle({ color: colorsFor("light", null).colors.danger });
   });
 
   it("has the account of the only server when it is public", async () => {
