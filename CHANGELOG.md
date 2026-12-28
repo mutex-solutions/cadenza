@@ -35,6 +35,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: with **Nothing personal**, browser notifications no longer name the agent and the computer. Before, only the phone apps left them out.
 - Web: in **Settings → Server**, the keyboard's place no longer gets lost when the server answers slowly.
 - Web: under **What a notification shows**, the last choice counts, also if you change your mind while the first is still being saved.
+- Phone: a note that is only on your phone says **Saved on this phone** when you open it again, no longer "Saving…".
 - Phone: after you install the app again, nothing of an earlier sign-in stays behind, also if the first start was cut short.
 
 ### For agents
