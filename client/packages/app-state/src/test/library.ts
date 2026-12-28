@@ -1,5 +1,5 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { LibraryItem, LibraryPage, LibraryQuery, Usage } from "@cadenza/app-transport/api";
+import type { LibraryCounts, LibraryItem, LibraryPage, LibraryQuery, Usage } from "@cadenza/app-transport/api";
 
 import { heardFeatures } from "../serverFeatures.ts";
 
@@ -57,9 +57,11 @@ export function yourItem(id: string, extra: Partial<LibraryItem> = {}): LibraryI
 }
 
 /** A server's library in memory: the rows by newest change, in pages, with the filters and counts a list asks for. */
-export function fakeLibrary(rows: LibraryItem[], { countsSessions = true } = {}) {
+export function fakeLibrary(rows: LibraryItem[], { countsSessions = true, older = false } = {}) {
   const lib = {
     rows,
+    /** A server before 0.3.18: it doesn't name its agents, nor know the filters that came with them. */
+    older,
     /** The query of each library request. */
     asked: [] as LibraryQuery[],
     fail: undefined as Error | undefined,
@@ -80,6 +82,7 @@ export function fakeLibrary(rows: LibraryItem[], { countsSessions = true } = {})
     (!q.star || !!r.starred) &&
     (!q.session || r.session_id === q.session) &&
     (!q.who || r.groups.author === q.who) &&
+    (!q.agent || lib.older || (r.groups.author === "agents" && r.agent === q.agent)) &&
     (!q.q || r.title.includes(q.q));
   const counted = (list: LibraryItem[]) => {
     const clients = [...new Set(lib.rows.map((r) => r.groups.client))].map((key) => {
@@ -94,7 +97,8 @@ export function fakeLibrary(rows: LibraryItem[], { countsSessions = true } = {})
       starred: some((r) => r.starred),
       clients,
       authors: [],
-    };
+      ...(!lib.older && { agents: [...new Set(lib.rows.flatMap((r) => (r.groups.author === "agents" ? r.agent : [])))].sort() }),
+    } as LibraryCounts;
   };
   const session = (id: string) => {
     const mine = lib.rows.filter((r) => r.session_id === id && !r.starred);

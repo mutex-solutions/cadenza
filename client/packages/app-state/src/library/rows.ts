@@ -27,6 +27,8 @@ export interface SourceLibrary {
   reachable: boolean;
   /** How old the shown items are when the source can't be reached, e.g. "2 h". */
   staleFor?: string;
+  /** The server is too old for the filter: it says so in place of rows. */
+  older?: boolean;
   items: LibraryItem[];
   /** Starred rows further down than `items` goes. */
   starred?: LibraryItem[];
@@ -72,6 +74,8 @@ export type LibraryRow =
       open?: boolean;
     }
   | { kind: "older"; key: string; sourceId: string; box: string; count: string; waits: Waits; open: boolean }
+  /** Why a source shows no rows: it is too old for the filter. */
+  | { kind: "newer"; key: string; sourceId: string }
   | { kind: "more"; key: string; sourceId: string; box: string; what: "rows" | "sessions"; more: number; fewer: boolean }
   /** `said`: what the headings above it say (rowFacts). */
   | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean; done?: boolean; said?: string };
@@ -286,8 +290,10 @@ function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions
     return out;
   }
   const flat = groupBy === "none" || groupBy === "date";
+  // What a filter or a search found is one list in its order, and a star stands beside its row, as on the web.
+  const found = flat && opts.limited === false;
   // Starred stands above every source, also in the one flat list.
-  const stars = libs.map((lib) => (lib.signedIn ? starredOf(lib) : []));
+  const stars = libs.map((lib) => (lib.signedIn && !found ? starredOf(lib) : []));
   if (stars.some((rows) => rows.length)) {
     out.push({ kind: "starred", key: "starred" });
     libs.forEach((lib, n) => stars[n]?.forEach((i) => out.push(itemRow(ctx(lib), i, "star/"))));
@@ -296,8 +302,9 @@ function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions
     const c = ctx(lib);
     pushBand(c);
     if (!lib.signedIn) continue;
+    if (lib.older) out.push({ kind: "newer", key: `newer/${lib.source.id}`, sourceId: lib.source.id });
     const items = [...lib.items, ...c.always.filter((i) => !lib.items.includes(i))];
-    if (flat) for (const i of items.filter((x) => !x.starred)) out.push(itemRow(c, i));
+    if (flat) for (const i of items.filter((x) => found || !x.starred)) out.push(itemRow(c, i));
     else
       for (const sec of sectionsOf(lib, items)) {
         if (sec.key === "starred") continue;

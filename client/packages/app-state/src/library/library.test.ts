@@ -19,6 +19,7 @@ const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
     { key: "m:m1", name: "vm0", total: 3, matching: 3, needs_you: 1 },
     { key: "m:m2", name: "macbook", total: 1, matching: 1, needs_you: 0 },
   ],
+  agents: [],
   authors: [],
   ...extra,
 });
@@ -90,7 +91,9 @@ describe("sections", () => {
   });
 
   it("groups by author without session heads", () => {
-    const s = buildSections(items, "author", { counts: counts({ authors: [{ key: "yours", total: 1, matching: 1, needs_you: 0 }] }) });
+    const s = buildSections(items, "author", {
+      counts: counts({ authors: [{ key: "yours", total: 1, matching: 1, needs_you: 0 }] }),
+    });
     expect(s.map((x) => x.title)).toEqual(["Starred", "Yours", "From agents"]);
     expect(s[2]!.blocks[0]!.head).toBeUndefined();
   });
@@ -218,9 +221,19 @@ describe("wording", () => {
   });
 
   it("says why the list is empty", () => {
-    expect(emptyText({ ...NO_FILTERS, star: true, who: "agents", machine: "m1", need: true }, () => "vm0")).toBe(
-      "Nothing starred from agents on vm0 needs you",
-    );
+    const vm0 = () => "vm0";
+    expect(emptyText({ ...NO_FILTERS, agent: "codex" }, vm0)).toBe("Nothing from Codex");
+    expect(emptyText({ ...NO_FILTERS, machine: "m1" }, vm0)).toBe("Nothing from vm0");
+    for (const more of [
+      { agent: "codex", machine: "m1" },
+      { agent: "codex", star: true },
+      { machine: "m1", need: true },
+      { agent: "codex", also: ["only_you" as const] },
+      { who: "agents" as const },
+      { session: "s1" },
+      { star: true },
+    ])
+      expect(emptyText({ ...NO_FILTERS, ...more }, vm0)).toBe("Nothing found");
     expect(emptyText({ ...NO_FILTERS, q: "zzz" }, () => "")).toBe("Nothing matches “zzz”");
   });
 

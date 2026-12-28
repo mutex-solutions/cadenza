@@ -2,10 +2,11 @@
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import type { LibraryCounts, LibraryItem, Machine } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
+import { OlderServer } from "./askLibrary.ts";
 import { HOSTED_URL, sourceId } from "../sources/address.ts";
 import type { Source } from "../sources/sources.ts";
 import type { LibraryMachine, SourceLibrary } from "./rows.ts";
-import { EMPTY_VIEW, type LibraryView } from "./view.ts";
+import { EMPTY_VIEW, olderView, type LibraryView } from "./view.ts";
 
 const ONLINE_WITHIN_MS = 5 * 60_000;
 
@@ -27,6 +28,8 @@ export interface Loaded {
   lastOk?: number;
   /** These rows are the kept ones from an earlier run: the server has not answered yet. */
   fromKept?: boolean;
+  /** The server is too old for the filter: it gave no rows. */
+  older?: boolean;
   /** The filter query these rows were loaded with, so a reload keeps the same rows. */
   query: string;
 }
@@ -76,6 +79,7 @@ export function sourceLibrary(conn: SourceConnection, l: Loaded, now: number): S
     signedIn: l.signedIn,
     reachable: l.reachable,
     ...(staleFor ? { staleFor } : {}),
+    ...(l.older ? { older: true } : {}),
     items: view.items,
     starred: view.starred,
     ...(view.counts ? { counts: view.counts } : {}),
@@ -85,10 +89,14 @@ export function sourceLibrary(conn: SourceConnection, l: Loaded, now: number): S
 }
 
 /** What stays of a source that gave no library: `loaded` when that changes, `error` when the person must read why. */
-export function whenFailed(had: Loaded | undefined, err: unknown): { loaded?: Loaded; error?: string } {
+export function whenFailed(had: Loaded | undefined, err: unknown, query: string): { loaded?: Loaded; error?: string } {
   const base: Loaded = had ?? { view: EMPTY_VIEW, machines: [], signedIn: true, reachable: true, query: "" };
   if (err instanceof ApiError && err.unauthorized) {
     return { loaded: { view: EMPTY_VIEW, machines: [], signedIn: false, reachable: base.reachable, query: base.query } };
+  }
+  // Too old for the filter: it keeps its heading and its computers, and says so in place of rows.
+  if (err instanceof OlderServer) {
+    return { loaded: { ...base, view: olderView(base.view), signedIn: true, reachable: true, fromKept: false, older: true, query } };
   }
   if (err instanceof ApiError && err.offline) return { loaded: { ...base, reachable: false } };
   // Rows kept from an earlier run are not today's: they show as saved until the server gives the library.

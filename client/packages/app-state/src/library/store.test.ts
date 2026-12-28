@@ -7,7 +7,7 @@ import { buildSections } from "./sections.ts";
 import { LibraryStore } from "./store.ts";
 import { stillReading } from "./view.ts";
 
-const counts = { total: 3, matching: 3, needs_you: 0, starred: 0, clients: [], authors: [] };
+const counts = { total: 3, matching: 3, needs_you: 0, starred: 0, clients: [], agents: [], authors: [] };
 
 function setup(pages: (q: URLSearchParams) => LibraryPage | { status: number; body: unknown }) {
   const f = fakeFetch({

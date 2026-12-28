@@ -1,7 +1,9 @@
 // The filter line across several sources, where each source gets its own query; filters.ts has the one-source rules.
 import type { LibraryQuery } from "@cadenza/app-transport/api";
 import { cutSearch, type Also, type Who } from "./filters.ts";
-import { ALSO_OPTIONS, WHO_OPTIONS } from "./filterOptions.ts";
+import { alsoOn, chooseWho, isAlso, toggleAlso, WHO_OPTIONS } from "./filterOptions.ts";
+import { nothingFound } from "./filterWords.ts";
+import { agentLabel } from "../format.ts";
 
 /** A source, or one machine on it. */
 export type Where = { source: string; machine?: string };
@@ -11,6 +13,8 @@ export interface LibraryFilter {
   need: boolean;
   star: boolean;
   who: Who;
+  /** One agent's work, in place of the other choices under Who; "" for none. */
+  agent: string;
   where: Where | null;
   also: Also[];
 }
@@ -28,19 +32,11 @@ export interface SourceFilterTag {
 }
 
 /** Nothing filtered. */
-export const EMPTY_FILTER: LibraryFilter = { q: "", need: false, star: false, who: "all", where: null, also: [] };
-
-const WHO_EMPTY: Record<Who, string> = { all: "", yours: "of yours", agents: "from agents", shared: "shared with you" };
-const ALSO_EMPTY: Record<Also, string> = {
-  public: "public",
-  readable: "readable by other agents",
-  approved: "approved",
-  archived: "archived",
-};
+export const EMPTY_FILTER: LibraryFilter = { q: "", need: false, star: false, who: "all", agent: "", where: null, also: [] };
 
 /** The number on Filter ▾: Who, Where and each Also that is set. */
 export function filterCount(f: LibraryFilter): number {
-  return (f.who !== "all" ? 1 : 0) + (f.where ? 1 : 0) + f.also.length;
+  return (f.who !== "all" || f.agent ? 1 : 0) + (f.where ? 1 : 0) + f.also.length;
 }
 
 /** True when the list shows less than everything. */
@@ -57,6 +53,7 @@ export function toLibraryQuery(f: LibraryFilter, sourceId: string): LibraryQuery
   if (f.need) q.need = true;
   if (f.star) q.star = true;
   if (f.who !== "all") q.who = f.who;
+  if (f.agent) q.agent = f.agent;
   if (f.where?.machine) q.machine = f.where.machine;
   if (f.also.length) q.also = f.also.join(",");
   return q;
@@ -71,17 +68,16 @@ function parseWhere(value: string): Where | null {
 }
 
 /** Applies a choice in the Filter sheet. Where values: "all", "src:<source>", "m:<source>:<machine>". */
-export function pick(f: LibraryFilter, key: "who" | "where" | "also", value: string): LibraryFilter {
+export function pick(f: LibraryFilter, key: "who" | "agent" | "where" | "also", value: string): LibraryFilter {
   if (key === "who") {
     const who = WHO_OPTIONS.find((o) => o.id === value)?.id ?? "all";
     // Yours has no machine: keep the source, drop the machine.
     const where = who === "yours" && f.where?.machine ? { source: f.where.source } : f.where;
-    return { ...f, who, where };
+    return { ...chooseWho(f, who), where };
   }
+  if (key === "agent") return chooseWho(f, "all", value);
   if (key === "where") return { ...f, where: parseWhere(value) };
-  const also = ALSO_OPTIONS.find((o) => o.id === value)?.id;
-  if (!also) return f;
-  return { ...f, also: f.also.includes(also) ? f.also.filter((a) => a !== also) : [...f.also, also] };
+  return isAlso(value) ? toggleAlso(f, value) : f;
 }
 
 function whereLabel(w: Where, names: FilterNames): string {
@@ -94,8 +90,9 @@ export function sourceFilterTags(f: LibraryFilter, names: FilterNames): SourceFi
   if (f.star) tags.push({ key: "star", label: "Starred" });
   if (f.need) tags.push({ key: "need", label: "Needs you" });
   if (f.who !== "all") tags.push({ key: "who", label: WHO_OPTIONS.find((o) => o.id === f.who)?.label ?? f.who });
+  if (f.agent) tags.push({ key: "who", label: agentLabel(f.agent) });
   if (f.where) tags.push({ key: "where", label: whereLabel(f.where, names) });
-  for (const a of f.also) tags.push({ key: `also:${a}`, label: ALSO_OPTIONS.find((o) => o.id === a)?.label ?? a });
+  for (const o of alsoOn(f)) tags.push({ key: `also:${o.id}`, label: o.label });
   return tags;
 }
 
@@ -107,7 +104,7 @@ export function removeSourceTag(f: LibraryFilter, key: string): LibraryFilter {
     case "need":
       return { ...f, need: false };
     case "who":
-      return { ...f, who: "all" };
+      return { ...f, who: "all", agent: "" };
     case "where":
       return { ...f, where: null };
     default:
@@ -122,11 +119,6 @@ export function resultLine(f: LibraryFilter, shown: number, total: number): stri
   return q ? `${shown} of ${total} match “${q}”` : `${shown} of ${total}`;
 }
 
-/** Names the active filters when nothing matches, e.g. "Nothing starred from agents on vm0 needs you". */
-export function sourceEmptyText(f: LibraryFilter, names: FilterNames): string {
-  const words = ["Nothing", f.star ? "starred" : "", f.also.map((a) => ALSO_EMPTY[a]).join(", "), WHO_EMPTY[f.who]];
-  let t = words.filter(Boolean).join(" ");
-  if (f.where) t += ` on ${whereLabel(f.where, names)}`;
-  if (f.need) t += " needs you";
-  return t;
-}
+/** What an empty library says while a filter is on: it names one agent alone or one place alone. */
+export const sourceEmptyText = (f: LibraryFilter, names: FilterNames): string =>
+  nothingFound(sourceFilterTags(f, names), !!f.agent || !!f.where);

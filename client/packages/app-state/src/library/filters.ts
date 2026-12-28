@@ -2,8 +2,8 @@ import type { LibraryQuery } from "@cadenza/app-transport/api";
 
 /** Who the artifact is from (Filter → Who). */
 export type Who = "all" | "yours" | "agents" | "shared";
-/** Filter → Also: public page, agents can read beyond the level, approved by you, archived (only archived ones). */
-export type Also = "public" | "readable" | "approved" | "archived";
+/** Filter → Access and Also: nobody else opens it, public page, agents can read beyond the level, approved by you, archived (only archived ones). */
+export type Also = "only_you" | "public" | "readable" | "approved" | "archived";
 /** Group by, as you choose it. */
 export type Grouping = "date" | "client" | "author";
 /** How the rows stand: "none" is one list, newest first, as by date while anything narrows the list. */
@@ -15,6 +15,8 @@ export interface LibraryFilters {
   need: boolean;
   star: boolean;
   who: Who;
+  /** One agent's work ("codex"), in place of the other choices under Who; "" for none. */
+  agent: string;
   /** A machine id (Where), or "" for all. */
   machine: string;
   /** One agent session, set by clicking a session in a path; "" for all. */
@@ -22,7 +24,7 @@ export interface LibraryFilters {
   also: Also[];
 }
 
-export const NO_FILTERS: LibraryFilters = { q: "", need: false, star: false, who: "all", machine: "", session: "", also: [] };
+export const NO_FILTERS: LibraryFilters = { q: "", need: false, star: false, who: "all", agent: "", machine: "", session: "", also: [] };
 
 export const GROUP_OPTIONS: readonly { id: Grouping; label: string; hint: string }[] = [
   { id: "date", label: "Date", hint: "Newest first, by day and month" },
@@ -49,6 +51,7 @@ export function toQuery(f: LibraryFilters, cursor?: string, limit?: number): Lib
   if (f.need) q.need = true;
   if (f.star) q.star = true;
   if (f.who !== "all") q.who = f.who;
+  if (f.agent) q.agent = f.agent;
   if (f.machine) q.machine = f.machine;
   if (f.session) q.session = f.session;
   if (f.also.length) q.also = [...f.also].sort().join(",");
@@ -57,7 +60,7 @@ export function toQuery(f: LibraryFilters, cursor?: string, limit?: number): Lib
 
 /** How many choices in the Filter menu are set (the number on the Filter button). */
 export function menuFilterCount(f: LibraryFilters): number {
-  return (f.who !== "all" ? 1 : 0) + (f.machine ? 1 : 0) + f.also.length;
+  return (f.who !== "all" || f.agent ? 1 : 0) + (f.machine ? 1 : 0) + f.also.length;
 }
 
 /** True when anything narrows the list: search, a chip or the Filter menu. */

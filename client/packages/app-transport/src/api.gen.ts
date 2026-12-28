@@ -1148,6 +1148,7 @@ export interface LibraryCounts {
   starred: number;
   clients: LibraryGroupCount[];
   authors: LibraryGroupCount[];
+  agents: string[];
 }
 
 export interface LibraryFound {
@@ -1205,6 +1206,7 @@ export interface LibraryQuery {
   who?: string;
   machine?: string;
   session?: string;
+  agent?: string;
   also?: string;
   archived?: boolean;
   sessions?: boolean;

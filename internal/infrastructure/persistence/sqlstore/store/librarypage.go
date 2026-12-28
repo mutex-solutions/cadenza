@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -130,6 +131,17 @@ func (a libraryStore) LibraryCounts(ctx context.Context, owner kernel.OwnerID, f
 		out = append(out, library.CountRow{Author: permissiondomain.AuthorShared, Total: shares.Total, Matching: shares.Matching})
 	}
 	return a.countOriginals(ctx, owner, f, out)
+}
+
+// LibraryAgents names the agents with work in the library, on the read pool.
+func (a libraryStore) LibraryAgents(ctx context.Context, owner kernel.OwnerID) ([]string, error) {
+	agents, err := a.s.q.LibraryAgents(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list the agents of the library")
+	}
+	out := append(make([]string, 0, len(agents)), agents...)
+	slices.Sort(out)
+	return out, nil
 }
 
 // LibrarySessionCounts counts each session's artifacts on the read pool.
@@ -273,7 +285,7 @@ func (a libraryStore) readShares(ctx context.Context, owner kernel.OwnerID, afte
 
 // couldHaveShares reports whether a filter can keep an accepted share.
 func couldHaveShares(f library.Filter) bool {
-	if f.NeedsYou || f.Starred || f.MachineID != "" || f.SessionID != "" || len(f.Also) > 0 {
+	if f.NeedsYou || f.Starred || f.MachineID != "" || f.SessionID != "" || f.Agent != "" || len(f.Also) > 0 {
 		return false
 	}
 	return f.Who == "" || f.Who == librarydomain.WhoAll || f.Who == librarydomain.WhoShared

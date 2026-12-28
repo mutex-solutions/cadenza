@@ -21,6 +21,10 @@ func (s besideStore) LibraryCounts(context.Context, kernel.OwnerID, Filter) ([]C
 	return []CountRow{{Author: "agent", Total: 3, Matching: 3}}, nil
 }
 
+func (besideStore) LibraryAgents(context.Context, kernel.OwnerID) ([]string, error) {
+	return []string{"codex"}, nil
+}
+
 func (s besideStore) LibraryPage(context.Context, kernel.OwnerID, PageQuery) ([]PageRow, error) {
 	<-s.counting
 	return nil, nil
@@ -49,7 +53,7 @@ func TestFirstPageCountsWhileItsRowsAreRead(t *testing.T) {
 		default:
 			t.Fatal("the rows waited for the counts to begin, and the counts were not begun beside them")
 		}
-		if err != nil || page.Counts == nil || page.Counts.Total != 3 {
+		if err != nil || page.Counts == nil || page.Counts.Total != 3 || len(page.Counts.Agents) != 1 {
 			t.Fatalf("got %+v, %v", page.Counts, err)
 		}
 	})
@@ -70,6 +74,8 @@ func (factsStore) SearchBehind(context.Context, kernel.OwnerID) (bool, error) { 
 func (factsStore) LibraryCounts(context.Context, kernel.OwnerID, Filter) ([]CountRow, error) {
 	return nil, nil
 }
+
+func (factsStore) LibraryAgents(context.Context, kernel.OwnerID) ([]string, error) { return nil, nil }
 
 func (factsStore) LibraryPage(context.Context, kernel.OwnerID, PageQuery) ([]PageRow, error) {
 	return []PageRow{{ThreadRow: ThreadRow{Thread: Thread{ID: "t"}}}}, nil

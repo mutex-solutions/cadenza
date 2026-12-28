@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import {
@@ -14,10 +15,28 @@ import { SidewaysArea } from "../../../modules/cadenza-sideways";
 import { Chip } from "../../ui/Chip";
 import { FermataIcon, Icon } from "../../ui/Icon";
 import { useSpokenOnIOS } from "../../ui/spoken";
+import { useLargeText } from "../../ui/useLargeText";
 import { MONO, useTheme } from "../../theme";
 
+/** One line that scrolls sideways; with large text the chips wrap, so none is out of sight. */
+function Chips({ children }: { children: ReactNode }) {
+  if (useLargeText())
+    return (
+      <View testID="chips-wrap" style={[styles.chips, styles.wrap]}>
+        {children}
+      </View>
+    );
+  return (
+    <SidewaysArea>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+        {children}
+      </ScrollView>
+    </SidewaysArea>
+  );
+}
+
 /**
- * The filter line (Needs you · ★ · Recent · Filter ▾, never wrapping) and, while filtering, what is shown with Clear.
+ * The filter line (Needs you · ★ · Recent · Filter ▾) and, while filtering, what is shown with Clear.
  * Recent shows Recently viewed in place of the library; it hides while nothing was opened.
  */
 export function FilterLine(props: {
@@ -39,50 +58,48 @@ export function FilterLine(props: {
   useSpokenOnIOS(props.total === undefined ? null : line);
   return (
     <View>
-      <SidewaysArea>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {props.needsYou || f.need ? (
-            <Chip
-              testID="chip-need"
-              icon={(c) => <FermataIcon size={15} color={c} />}
-              label={S.library.needsYou}
-              count={props.needsYou}
-              pressed={f.need}
-              accessibilityLabel={`Needs you, ${props.needsYou}`}
-              onPress={() => props.onChange({ ...f, need: !f.need })}
-            />
-          ) : null}
-          {props.starred || f.star ? (
-            <Chip
-              icon={(c) => <Icon name="star" size={16} color={c === colors.accent ? colors.text : c} />}
-              count={props.starred}
-              pressed={f.star}
-              accessibilityLabel={`Starred, ${props.starred}`}
-              onPress={() => props.onChange({ ...f, star: !f.star })}
-            />
-          ) : null}
-          {props.recent && (props.recent.count || props.recent.showing) ? (
-            <Chip
-              testID="chip-recent"
-              icon={(c) => <Icon name="clock" size={16} color={c} />}
-              label={S.library.recentChip}
-              count={props.recent.count}
-              pressed={props.recent.showing}
-              accessibilityLabel={`${S.library.recent}, ${props.recent.count}`}
-              onPress={props.recent.onToggle}
-            />
-          ) : null}
+      <Chips>
+        {props.needsYou || f.need ? (
           <Chip
-            testID="chip-filter"
-            label={n ? `${S.library.filter} ${n}` : S.library.filter}
-            trailing={(c) => <Icon name="down" size={16} color={c} />}
-            pressed={n > 0}
-            menu
-            accessibilityLabel={n ? `${S.library.filter}, ${n} set` : S.library.filter}
-            onPress={props.onOpenFilter}
+            testID="chip-need"
+            icon={(c) => <FermataIcon size={15} color={c} />}
+            label={S.library.needsYou}
+            count={props.needsYou}
+            pressed={f.need}
+            accessibilityLabel={`Needs you, ${props.needsYou}`}
+            onPress={() => props.onChange({ ...f, need: !f.need })}
           />
-        </ScrollView>
-      </SidewaysArea>
+        ) : null}
+        {props.starred || f.star ? (
+          <Chip
+            icon={(c) => <Icon name="star" size={16} color={c === colors.accent ? colors.text : c} />}
+            count={props.starred}
+            pressed={f.star}
+            accessibilityLabel={`Starred, ${props.starred}`}
+            onPress={() => props.onChange({ ...f, star: !f.star })}
+          />
+        ) : null}
+        {props.recent && (props.recent.count || props.recent.showing) ? (
+          <Chip
+            testID="chip-recent"
+            icon={(c) => <Icon name="clock" size={16} color={c} />}
+            label={S.library.recentChip}
+            count={props.recent.count}
+            pressed={props.recent.showing}
+            accessibilityLabel={`${S.library.recent}, ${props.recent.count}`}
+            onPress={props.recent.onToggle}
+          />
+        ) : null}
+        <Chip
+          testID="chip-filter"
+          label={n ? `${S.library.filter} ${n}` : S.library.filter}
+          trailing={(c) => <Icon name="down" size={16} color={c} />}
+          pressed={n > 0}
+          menu
+          accessibilityLabel={n ? `${S.library.filter}, ${n} set` : S.library.filter}
+          onPress={props.onOpenFilter}
+        />
+      </Chips>
       {line ? (
         <View style={styles.result} accessibilityLiveRegion="polite">
           {props.total === undefined ? null : <Text style={[styles.count, { color: colors.text2 }]}>{line}</Text>}
@@ -114,10 +131,12 @@ export function FilterLine(props: {
 
 const styles = StyleSheet.create({
   chips: { gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 },
-  result: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 6 },
+  wrap: { flexDirection: "row", flexWrap: "wrap" },
+  result: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", rowGap: 6, columnGap: 10, paddingHorizontal: 16, paddingTop: 6 },
   count: { fontFamily: MONO, fontSize: 13 },
   tag: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 8, minHeight: 32, justifyContent: "center" },
   tagText: { fontFamily: MONO, fontSize: 12 },
   clear: { fontFamily: MONO, fontSize: 13, fontWeight: "700" },
-  clearHit: { minHeight: 32, paddingHorizontal: 8, justifyContent: "center" },
+  // No room at its sides: on a line of its own it begins where the text above it does.
+  clearHit: { minHeight: 32, justifyContent: "center" },
 });

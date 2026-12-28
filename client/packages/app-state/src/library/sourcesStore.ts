@@ -1,7 +1,7 @@
 // The merged library of every source; it keeps what it had when a source can't be reached.
 import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
-import { askLibrary } from "./askLibrary.ts";
+import { askLibrary, OlderServer } from "./askLibrary.ts";
 import { BOX_ROWS } from "./boxKeys.ts";
 import { boxPart, boxTotal } from "./boxes.ts";
 import { toShow, rowsOfBox } from "./spots.ts";
@@ -410,7 +410,7 @@ export class SourcesLibraryStore {
       if (current) keepBrought(fresh, same?.view, current.view);
       const at = this.now();
       const by = isFiltering(this.state.filter) ? "none" : this.groupBy;
-      const hold = !!current && !current.fromKept && !sort;
+      const hold = !!current && !current.fromKept && !current.older && !sort;
       const mine = (set: Set<string>) => new Set([...set].filter((k) => k.startsWith(`${id}/`)).map((k) => k.slice(id.length + 1)));
       const gone = new Set([...mine(this.gone), ...left]);
       const open = current?.view.open && !gone.has(current.view.open.id) ? current.view.open : undefined;
@@ -430,8 +430,8 @@ export class SourcesLibraryStore {
       this.publish();
       return true;
     } catch (err) {
-      const answered = err instanceof ApiError && err.unauthorized;
       const current = () => gen === this.gen && seq === this.reloadSeq.get(id);
+      const answered = err instanceof OlderServer || (err instanceof ApiError && err.unauthorized);
       if (current()) await this.notLoaded(id, queryKey, err, current);
       return answered;
     } finally {
@@ -448,7 +448,7 @@ export class SourcesLibraryStore {
     // The rows on screen answer another filter: the saved library answers this one.
     const other = err instanceof ApiError && err.offline && shown?.query !== query;
     const base = other ? await this.fromSaved(id, shown, query) : shown;
-    if (current()) this.failed(id, base, err);
+    if (current()) this.failed(id, base, err, query);
   }
 
   /** What the current filter keeps of the saved library, or of the rows at hand when none is saved. */
@@ -472,9 +472,9 @@ export class SourcesLibraryStore {
     this.publish();
   }
 
-  private failed(id: string, had: Loaded | undefined, err: unknown): void {
+  private failed(id: string, had: Loaded | undefined, err: unknown, query = had?.query ?? ""): void {
     if (err instanceof ApiError && err.unauthorized) this.whole.delete(id);
-    const { loaded, error } = whenFailed(had, err);
+    const { loaded, error } = whenFailed(had, err, query);
     if (loaded) this.loaded.set(id, loaded);
     if (error !== undefined) this.state = { ...this.state, error };
     this.publish();

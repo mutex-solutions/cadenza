@@ -71,6 +71,36 @@ func TestLibraryFiltersAndStarsOverHTTP(t *testing.T) {
 	}
 }
 
+// The counts name the agents that have work here, and a server says so with
+// none too: by that an app knows it can filter by agent and by Only you.
+func TestLibraryByAgentAndOnlyYouOverHTTP(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	var none struct {
+		Counts map[string]any `json:"counts"`
+	}
+	h.mustCall(t, "GET", "/api/v1/library", owner, nil, &none)
+	if agents, ok := none.Counts["agents"].([]any); !ok || len(agents) != 0 {
+		t.Fatalf("agents of an empty library: %#v, want []", none.Counts["agents"])
+	}
+	h, owner, _, made := libraryHarness(t)
+	var all, mine, others spec.LibraryPage
+	h.mustCall(t, "GET", "/api/v1/library", owner, nil, &all)
+	if len(all.Counts.Agents) != 1 || all.Counts.Agents[0] != all.Items[0].Agent {
+		t.Fatalf("agents %q, want that of %+v", all.Counts.Agents, all.Items[0])
+	}
+	h.mustCall(t, "GET", "/api/v1/library?agent="+all.Counts.Agents[0], owner, nil, &mine)
+	h.mustCall(t, "GET", "/api/v1/library?agent=nobody", owner, nil, &others)
+	if len(mine.Items) != 3 || mine.Counts.Matching != 3 || len(others.Items) != 0 || len(others.Counts.Agents) != 1 {
+		t.Fatalf("by agent: %d of its own, %d of nobody's, agents %q", len(mine.Items), len(others.Items), others.Counts.Agents)
+	}
+	h.mustCall(t, "POST", "/api/v1/artifacts/"+made[1]+"/access", owner, spec.ArtifactAccessInput{Rule: "owner"}, nil)
+	h.mustCall(t, "GET", "/api/v1/library?also=only_you", owner, nil, &mine)
+	if len(mine.Items) != 1 || mine.Items[0].ID != made[1] || mine.Counts.Matching != 1 {
+		t.Fatalf("only you: %+v", mine.Items)
+	}
+}
+
 // Bad queries are invalid, missing artifacts not found, and agents can't
 // call any of it.
 func TestLibraryRefusalsOverHTTP(t *testing.T) {

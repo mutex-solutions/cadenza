@@ -127,17 +127,12 @@ WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `) AND status = '` +
 			`SELECT 7, artifact_id, CAST(agent AS TEXT), CAST(archived_at AS TEXT), ` + empty + `, ` + empty + `,
 CAST(archived_at AS BIGINT), ` + empty + ` FROM agent_archives
 WHERE owner_id = ` + owner + ` AND artifact_id IN (` + in + `)`,
-			// Who can open it now, as ListSharePeople tells with closed.
 			`SELECT 8, sp.artifact_id, CAST(COUNT(*) AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
-CAST(0 AS BIGINT), ` + empty + ` FROM share_people sp JOIN accounts m ON m.id = sp.person_id AND m.suspended_at IS NULL
-WHERE sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `) AND sp.state = '` + librarydomain.ShareIn + `'
-AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
-AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
+CAST(0 AS BIGINT), ` + empty + ` FROM ` + sqlstore.PeopleInSQL + ` AND sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `)
 GROUP BY sp.artifact_id`,
 			`SELECT 10, sc.artifact_id, CAST(COUNT(*) AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
 CAST(0 AS BIGINT), ` + empty + ` FROM sent_copies sc
-WHERE sc.owner_id = ` + owner + ` AND sc.artifact_id IN (` + in + `) AND sc.audience <> '` + sharingdomain.AudiencePublic + `'
-AND sc.removed_at IS NULL AND sc.taken_down = 0
+WHERE sc.owner_id = ` + owner + ` AND sc.artifact_id IN (` + in + `) AND ` + sqlstore.CopyStandsSQL + `
 GROUP BY sc.artifact_id`,
 		}
 		branches = append(branches, invitedFacts(owner, in, now)...)

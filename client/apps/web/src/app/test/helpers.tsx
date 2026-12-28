@@ -167,6 +167,7 @@ export function libPage(items: LibraryItem[], extra: Partial<LibraryCounts> = {}
       { key: "m:m1", name: "vm0", total: 0, matching: 0, needs_you: 0 },
       { key: "m:m2", name: "macbook", total: 0, matching: 0, needs_you: 0 },
     ],
+    agents: [],
     authors: [],
     ...extra,
   };

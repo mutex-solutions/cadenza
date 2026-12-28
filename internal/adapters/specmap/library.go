@@ -159,6 +159,7 @@ func LibraryCountsToSpec(v library.Counts) spec.LibraryCounts {
 		Starred:  v.Starred,
 		Clients:  mapSlice(v.Clients, LibraryGroupCountToSpec),
 		Authors:  mapSlice(v.Authors, LibraryGroupCountToSpec),
+		Agents:   v.Agents,
 	}
 }
 

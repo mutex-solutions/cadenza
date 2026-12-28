@@ -9,6 +9,7 @@ const guide: Record<string, string[]> = {
     "lib-land",
     "lib-filter",
     "lib-chips",
+    "lib-one-agent",
     "lib-search",
     "lib-groupby",
     "lib-order",

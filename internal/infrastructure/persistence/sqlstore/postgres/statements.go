@@ -1564,6 +1564,12 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 		return `-- name: LatestTemplate :one
 SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC LIMIT 1
 `
+	case "LibraryAgents":
+		return `-- name: LibraryAgents :many
+SELECT a.agent FROM (SELECT DISTINCT d.agent FROM agent_sessions d WHERE d.owner_id = $1 AND d.agent <> '') a
+WHERE EXISTS (SELECT 1 FROM agent_sessions s JOIN threads t ON t.session_id = s.id
+  WHERE s.owner_id = $1 AND s.agent = a.agent AND t.owner_id = s.owner_id AND t.author = 'agent' AND t.status <> 'archived')
+`
 	case "LibraryPlaces":
 		return `-- name: LibraryPlaces :many
 SELECT 'machine' AS kind, m.id AS value, m.name FROM machines m WHERE m.owner_id = $1

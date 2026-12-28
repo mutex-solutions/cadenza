@@ -5,12 +5,18 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ## v0.3.18
 
+### What you notice
+
+- **Filter by one agent.** Web, Phone: **Filter** in the library names each of your agents. Choose Codex, and you see only what Codex made, from all its sessions and computers. The names appear once you have work from two agents or more.
+- **Only you.** Web, Phone: a new switch in **Filter** shows only what nobody else can open. It stands under **Access**, together with **Agents can read** and **Public**.
+
 ### What got better
 
 - Web, Phone: a template's page and its form open at once, also with thousands of artifacts. The page lists the 100 artifacts that used the template last.
 
 ### Repairs
 
+- Phone: what a filter or a search finds no longer stands under **Starred**, as if all of it were starred. The star is beside its row.
 - Phone: under **Settings → Notifications**, "Disconnected" and "Couldn't save" no longer come back after the server took your change, and no longer go away before it did.
 - Phone: **Quiet hours** stays on one line on narrow phones, and when your servers have different times.
 - Phone: while no server notifies this phone, **Quiet hours** shows the times of each server and no longer offers a change that would not be saved.

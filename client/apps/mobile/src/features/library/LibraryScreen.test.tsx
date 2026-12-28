@@ -31,7 +31,7 @@ beforeEach(async () => {
 });
 
 const items = [libItem("a1", { title: "Checkout", open_questions: 1 }), yourItem("y1", { title: "Sketch" })];
-const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, clients: [], authors: [] };
+const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, clients: [], agents: [], authors: [] };
 
 async function setup(
   state: Partial<SourcesLibraryState> = { libs: [sourceLib("home", items, { counts })] },
@@ -188,7 +188,16 @@ describe("LibraryScreen", () => {
   });
   it("says what the filter found nothing for", async () => {
     await setup({ libs: [sourceLib("home", [])], filter: { ...EMPTY_FILTER, star: true } });
-    expect(screen.getByText(/^Nothing starred/)).toBeTruthy();
+    expect(screen.getByText("Nothing found.")).toBeTruthy();
+  });
+  it("keeps the heading of a server too old for the filter and says why it shows nothing", async () => {
+    const all = { ...counts, total: 9, matching: 1 };
+    const old = sourceLib("work", [], { older: true, counts: { ...counts, matching: 0, needs_you: 0 } });
+    await setup({ libs: [sourceLib("home", [items[0]!], { counts: all }), old], filter: { ...EMPTY_FILTER, agent: "codex" } });
+    expect(screen.getByRole("header", { name: /^work/ })).toBeTruthy();
+    expect(screen.getByText("This filter needs a newer server.")).toBeTruthy();
+    // Its library isn't counted.
+    expect(screen.getByText("1 of 9")).toBeTruthy();
   });
   it("shows no empty text while loading, and shows errors", async () => {
     await setup({ libs: [], loading: true, error: "can't reach home" });
@@ -318,7 +327,7 @@ describe("LibraryScreen", () => {
     const filter = { ...EMPTY_FILTER, where: { source: "work" } };
     await setup({ libs: [work], allLibs: [sourceLib("home", items), work], filter });
     expect(screen.queryByText(/signed out of/)).toBeNull();
-    expect(screen.getByText("Remove a filter above, or clear them all.")).toBeTruthy();
+    expect(screen.getByText("Try another filter.")).toBeTruthy();
   });
   it("says nothing of signing in to all while a source has not loaded yet", async () => {
     const source = (id: string) => ({ id, name: id, url: `http://${id}.local`, addedAt: 0 });
