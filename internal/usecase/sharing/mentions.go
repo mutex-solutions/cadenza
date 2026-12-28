@@ -73,7 +73,7 @@ func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *me
 	if err != nil {
 		return err
 	}
-	if !allowed || w.deciding && w.blocked {
+	if !allowed {
 		if w.deciding {
 			return w.record(ctx, r, rec, mentionRefused, now)
 		}
@@ -150,9 +150,6 @@ func (s *Service) newMention(ctx context.Context, r Repo, rec *recorder, w *ment
 	}
 	switch role {
 	case mentionAsked:
-		if w.blocked {
-			return nil
-		}
 		if counts.asked >= maxAsks {
 			available, err := s.makeQuestionRoom(ctx, r, m)
 			if err != nil {
@@ -177,8 +174,9 @@ func (s *Service) newMention(ctx context.Context, r Repo, rec *recorder, w *ment
 }
 
 // mentionAllowed is whether nothing the owner may know of stands against the
-// mention. That the person blocked them is in w.blocked: an invitation is then
-// stored as Give stores one, declined without a word to either.
+// mention. That the person blocked them is in w.blocked: the owner is asked as
+// about anybody, and an invitation is stored as Give stores one, declined
+// without a word to either.
 func (s *Service) mentionAllowed(ctx context.Context, r Repo, w *mentionWork) (bool, error) {
 	m := w.m
 	if !s.publicMode() || s.suspended(m.Owner) || s.suspended(m.Person) {

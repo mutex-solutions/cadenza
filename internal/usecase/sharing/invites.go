@@ -82,8 +82,9 @@ type InviteLook struct {
 }
 
 // LookInvite is an invite that can be collected by the one it is for, from a
-// sender who isn't suspended. The error of one that ran out has ReasonExpired,
-// unless its address stopped all invites: then nobody can send it again.
+// sender who isn't suspended, while neither blocked the other. The error of one
+// that ran out has ReasonExpired, unless its address stopped all invites: then
+// nobody can send it again.
 func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, error) {
 	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
@@ -111,6 +112,12 @@ func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now t
 	if err != nil {
 		return InviteLook{}, err
 	}
+	if there {
+		there, err = s.standsBetween(ctx, inv)
+	}
+	if err != nil {
+		return InviteLook{}, err
+	}
 	if !there || s.suspended(inv.Sender) {
 		return InviteLook{}, errInviteClosed()
 	}
@@ -121,6 +128,20 @@ func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now t
 	p.Name = p.MailName()
 	v := viewer{server: s.server()}
 	return InviteLook{From: v.person(p), Expires: inv.ExpiresAt}, nil
+}
+
+// standsBetween reports whether neither the sender of inv nor the account that
+// has its address blocked the other. An address without an account blocks nobody.
+func (s *Service) standsBetween(ctx context.Context, inv *sharingdomain.Invite) (bool, error) {
+	a, err := s.d.Accounts.ByEmail(ctx, inv.Email)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	blocked, err := eitherBlocks(ctx, s.d.Store, a.ID, inv.Sender)
+	return err == nil && !blocked, err
 }
 
 // brings reports whether an open invite still brings something: its copy was

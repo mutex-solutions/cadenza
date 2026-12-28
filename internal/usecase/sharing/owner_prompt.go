@@ -10,12 +10,10 @@ import (
 )
 
 // Keep only the latest prompt. Close a pending request without granting
-// agent permission. Leave completed decisions and their receipts alone.
+// agent permission. Leave completed decisions and their receipts alone. Who
+// blocked the owner is asked about as anybody is: ask then delivers nothing.
 func (w *mentionWork) askOwner(ctx context.Context, r Repo, rec *recorder, rows []Mention, now time.Time) error {
 	m := w.m
-	if w.blocked {
-		return nil
-	}
 	for _, row := range rows {
 		if row.Person == m.Person && row.State == mentionAsked {
 			row.State, row.Excerpt = mentionRefused, ""

@@ -29,11 +29,15 @@ func (b *sqlBuilder) opensFor(person string) string {
 }
 
 // shareChecks applies to a membership or a proposed invitation (sp).
-const shareChecks = `
+const shareChecks = ownerChecks + `
+  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)`
+
+// ownerChecks is shareChecks without what the owner may not learn: that the
+// person blocked them.
+const ownerChecks = `
   AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = sp.owner_id AND a.suspended_at IS NULL)
   AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = sp.person_id AND a.suspended_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
-  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
   AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = sp.artifact_id)`
 
 const letIn = " AND sp.state = '" + librarydomain.ShareIn + "'"

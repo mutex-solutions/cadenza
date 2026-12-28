@@ -134,6 +134,9 @@ describe("the words of the trace", () => {
     const kx = person("kx", "", "kx");
     const byName = line("page_told", { person: long, subject_kind: "person", subject_id: "kx", about: kx, link_id: "sc1" });
     expect(say(byName, { copies })).toBe("You told @kx about the public page “V”");
+    // The server names no account in it.
+    const noAccount = { ...byName, subject_id: undefined, about: { ...kx, id: "" } };
+    expect(say(noAccount, { copies })).toBe("You told @kx about the public page “V”");
     const onPage = { person: long, subject_kind: "copy", subject_id: "sc1" };
     expect(say(line("page_told", { ...onPage, change: "email" }), { copies })).toBe("You told someone by email about the public page “V”");
     expect(say(line("page_told", onPage))).toBe("You told someone about the public page");

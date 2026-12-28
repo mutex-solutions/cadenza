@@ -28,13 +28,14 @@ type target struct {
 // account context is read here, outside the transaction that stores the copy.
 // A sender who names handles nobody has too often has to wait, also for one
 // somebody has, or it would still tell which exist; an email still works.
+// Who blocked the sender and took a new handle since is nobody under it.
 func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to string) (target, error) {
 	if !sharingdomain.ByEmail(to) {
 		if err := s.nobody.take(sender); err != nil {
 			return target{}, err.WithReason(kernel.ReasonNobodyTooOften)
 		}
 		h := strings.TrimPrefix(to, "@")
-		p, err := s.d.Store.ProfileByHandle(ctx, strings.ToLower(h))
+		p, err := s.byHandle(ctx, sender, strings.ToLower(h))
 		if !kernel.Is(err, kernel.KindNotFound) {
 			s.nobody.giveBack(sender)
 		}
@@ -66,6 +67,24 @@ func (s *Service) findPerson(ctx context.Context, sender kernel.OwnerID, to stri
 		return target{}, err
 	}
 	return s.withMail(ctx, target{person: p, email: email, byEmail: true})
+}
+
+// byHandle is who has handle, for viewer: not found for nobody, and alike for
+// who blocked viewer and took it since. Both are asked for every handle, so an
+// answer takes the same time.
+func (s *Service) byHandle(ctx context.Context, viewer kernel.OwnerID, handle string) (sharingdomain.Profile, error) {
+	p, err := s.d.Store.ProfileByHandle(ctx, handle)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return p, err
+	}
+	away, awayErr := s.d.Store.MovedAway(ctx, viewer)
+	if awayErr != nil {
+		return sharingdomain.Profile{}, awayErr
+	}
+	if _, moved := away[p.Owner]; moved {
+		return sharingdomain.Profile{}, kernel.NotFound("nobody has this handle")
+	}
+	return p, err
 }
 
 func (s *Service) withMail(ctx context.Context, t target) (target, error) {
