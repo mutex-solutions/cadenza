@@ -226,15 +226,15 @@ describe("the phone's library", () => {
     const t = setup({ home: run(3, "a", { starred: true }) });
     await t.store.setFilter({ ...EMPTY_FILTER, star: true });
     await t.store.star("home", "a2", false);
-    expect(t.shown()).toEqual(["a1", "a3"]);
+    expect(t.shown()).toEqual(["> s:s1", "a1", "a3"]);
     const { client } = t.servers.home!;
     const { call } = client;
     client.call = ((name: string, o: never) =>
       name === "unstar" ? Promise.reject(new ApiError("internal", "No", 500)) : call(name as never, o)) as never;
     const refused = t.store.star("home", "a1", false);
-    expect(t.shown()).toEqual(["a3"]);
+    expect(t.shown()).toEqual(["> s:s1", "a3"]);
     await refused;
-    expect(t.shown()).toEqual(["a1", "a3"]);
+    expect(t.shown()).toEqual(["> s:s1", "a1", "a3"]);
     expect(t.store.getState().error).toBe("No.");
   });
 

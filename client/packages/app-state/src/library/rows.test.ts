@@ -186,6 +186,13 @@ describe("libraryRows with several sources", () => {
     }
     expect(show(libraryRows(libs, "none", { now: NOW, limited: true }))[0]).toBe("★ Starred");
   });
+  it.each(["client", "author"] as const)("keeps starred matches in their %s group under a filter", (by) => {
+    const rows = libraryRows([mutex], by, { now: NOW, limited: false });
+    expect(rows.map((r) => r.kind)).not.toContain("starred");
+    expect(rows[0]?.kind).toBe("group");
+    expect(rows.flatMap((r) => (r.kind === "item" ? [r.item.id] : []))).toEqual(["x1", "x2"]);
+    expect(rows.find((r) => r.kind === "item")?.item.starred).toBe(true);
+  });
   it("shows a signed-out source as a band with nothing under it", () => {
     const rows = show(libraryRows([lib("home", [libItem("a1")]), { ...mutex, signedIn: false }], "none", { now: NOW }));
     expect(rows).toEqual(["# Home — home.example · Local", "a1", "# Mutex — cadenza.mutex.solutions · Signed out [out]"]);
