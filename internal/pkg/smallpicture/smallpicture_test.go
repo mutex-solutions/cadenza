@@ -230,3 +230,13 @@ func TestALargeProgressiveJPEGIsRefused(t *testing.T) {
 		t.Errorf("a progressive one: %v", err)
 	}
 }
+
+func TestProgressiveFrameAfterPadding(t *testing.T) {
+	for _, pad := range [][]byte{{0}, {0xff, 0}, {0xff, 0xd0}, {0xff}} {
+		raw := append([]byte{0xff, 0xd8}, pad...)
+		raw = append(raw, 0xff, 0xc2, 0, 2)
+		if !marksOf(raw).progressive {
+			t.Errorf("missed progressive frame after %x", pad)
+		}
+	}
+}
