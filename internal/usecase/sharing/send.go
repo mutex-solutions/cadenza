@@ -410,7 +410,7 @@ func (c *Copy) reach(ctx context.Context, r Repo, rec *recorder, p sharingdomain
 func tellArrived(ctx context.Context, rec *recorder, c *Copy, rc *sharingdomain.Recipient, d sharingdomain.Delivery, now time.Time) error {
 	switch {
 	case d == sharingdomain.Accept:
-		return rec.add(ctx, rc.Person, eventlogdomain.EventCopyShared, c.Origin.ArtifactID, c.ID, now)
+		return rec.add(ctx, rc.Person, eventlogdomain.EventCopyShared, "", c.ID, now)
 	case rc.Visible():
 		return rec.add(ctx, rc.Person, sharingdomain.EventShareRequested, "", c.ID, now)
 	}
