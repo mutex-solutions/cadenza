@@ -113,6 +113,7 @@ export function NotificationsScreen() {
       {settings && sheet === "quiet" ? (
         <QuietSheet
           quiet={settings.quiet}
+          readOnly={!n.settable}
           each={varies.has("quiet") ? n.each : undefined}
           onClose={close}
           onSave={(times) => n.change({ quiet: { ...settings.quiet, ...times } })}

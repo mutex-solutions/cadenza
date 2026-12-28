@@ -61,6 +61,7 @@ export function KindSheet(props: { kind: Kind; each: readonly One[]; onClose: ()
  */
 export function QuietSheet(props: {
   quiet: Quiet;
+  readOnly: boolean;
   each?: readonly One[];
   onClose: () => void;
   onSave: (times: { start: string; end: string }) => void;
@@ -70,6 +71,13 @@ export function QuietSheet(props: {
   const [picked, setPicked] = useState<string>();
   const [start, setStart] = useState(props.quiet.start);
   const [end, setEnd] = useState(props.quiet.end);
+  if (props.readOnly) {
+    return (
+      <SettingSheet visible title={words.quiet} onClose={props.onClose} testID="quiet-sheet">
+        <EachSays each={each ?? []} say={({ quiet }) => (quiet.on ? `${quiet.start}–${quiet.end}` : onOff(false))} />
+      </SettingSheet>
+    );
+  }
   const times = { start: typedTime(start), end: typedTime(end) };
   const problem = quietTimeError(times.start, times.end);
   const typed = (was: string, set: (time: string) => void) => (time: string) => {
