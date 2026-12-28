@@ -765,15 +765,15 @@ jobs:
           retention-days: 7
 
   mock-ui:
-    name: ${{ matrix.target == 'ui' && 'Seeded UI (phone and desktop web)' || format('Web interaction budgets ({0})', matrix.target) }}
+    name: ${{ matrix.target == 'ui-chromium' && 'Seeded UI (phone and desktop web)' || matrix.target == 'ui-webkit' && 'Seeded UI (the iPhone engine)' || format('Web interaction budgets ({0})', matrix.target) }}
     needs: [changes, lint-repo, lint-go, lint-web]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && needs.changes.outputs.ui == 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(needs.changes.outputs.client == 'true' && '["ui","web-perf-desktop","web-perf-phone"]' || '["ui"]') }}
+        target: ${{ fromJSON(needs.changes.outputs.client == 'true' && '["ui-chromium","ui-webkit","web-perf-desktop","web-perf-phone"]' || '["ui-chromium","ui-webkit"]') }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.target == 'ui' && 12 || 20 }}
+    timeout-minutes: ${{ startsWith(matrix.target, 'ui') && 15 || 20 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -791,14 +791,14 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
       # The phone's page runs in the iPhone's engine too, which needs system libraries.
       - name: WebKit and its system libraries
-        if: matrix.target == 'ui'
+        if: matrix.target == 'ui-webkit'
         working-directory: client/e2e
         run: |
           pnpm install --frozen-lockfile
           ../../scripts/ci-browsers.sh webkit
       - run: make ${{ matrix.target }}
       - name: Screenshots from the mock worlds
-        if: always() && matrix.target == 'ui'
+        if: always() && matrix.target == 'ui-chromium'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mock-ui
