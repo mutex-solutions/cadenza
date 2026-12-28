@@ -2,10 +2,12 @@
 # everything else the row says. Input: TITLE.
 appId: solutions.mutex.cadenza
 ---
+# To the middle: a row at the very bottom counts as visible, but its middle is below the list and a tap there hits nothing.
 - scrollUntilVisible:
     element: ".*${TITLE}.*"
     direction: DOWN
     timeout: 20000
+    centerElement: true
 - tapOn: ".*${TITLE}.*"
 - extendedWaitUntil:
     visible:
