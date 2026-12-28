@@ -143,6 +143,7 @@ grep -q 'maestro --device GOOD test .*-e SERVER_URL=http://127.0.0.1:18480 .*/e2
 touch "$t/no-boot"
 try "the simulator service lost iOS during the build" run
 passed
+grep -q 'simctl runtime scan-and-mount' "$t/calls" || fail "iOS was not mounted again"
 grep -q 'killall -9 com.apple.CoreSimulator.CoreSimulatorService' "$t/calls" || fail "the service was not started again"
 touch "$t/no-boot" "$t/for-good"
 try "the simulator is gone for good" run
