@@ -18,6 +18,14 @@ const (
 	externalTarget = "_blank"
 )
 
+// An address and its title can stand once in a text and be used by name many
+// times. All uses together write at most maxTargetsPerByte times the text's
+// length, or minTargets in a short one; links past that keep only their words.
+const (
+	maxTargetsPerByte = 8
+	minTargets        = 16 << 10
+)
+
 // linkPolicy removes links and images whose target is not allowed and marks
 // external links. A removed link keeps its text; a removed image becomes its
 // alt text.
@@ -37,11 +45,20 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 		}
 		return ast.WalkContinue, nil
 	})
+	left := max(minTargets, maxTargetsPerByte*len(src))
 	for _, n := range links {
 		switch n := n.(type) {
 		case *ast.Link:
+			if left -= len(n.Destination) + len(n.Title); left < 0 {
+				unwrap(n)
+				continue
+			}
 			apply(n, string(n.Destination), func() { unwrap(n) })
 		case *ast.Image:
+			if left -= len(n.Destination) + len(n.Title); left < 0 {
+				replace(n, ast.NewString(textOf(n, src)))
+				continue
+			}
 			if sha, ok := attached(files, string(n.Destination)); ok {
 				n.Destination = []byte(library.FileScheme + sha)
 				continue

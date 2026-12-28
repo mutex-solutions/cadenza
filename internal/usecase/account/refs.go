@@ -1,9 +1,11 @@
 package account
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // refColumns name what each reference column points at: the table whose
@@ -59,6 +61,23 @@ func CheckRefs(tables []Table) error {
 				return kernel.Invalid("the export is damaged: %s row %d: %v", t.Name, i+1, err).
 					WithFix("export it again from the server it came from")
 			}
+		}
+	}
+	return nil
+}
+
+// checkAttached holds each reply to the artifacts one may attach: whoever opens
+// its artifact looks every one of them up.
+func checkAttached(tables []Table) error {
+	for i, r := range rowsOf(tables, "replies") {
+		raw, _ := r["artifacts"].(string)
+		if raw == "" {
+			continue
+		}
+		var ids []string
+		if json.Unmarshal([]byte(raw), &ids) != nil || len(ids) > library.MaxReplyArtifacts {
+			return kernel.Invalid("the export is damaged: replies row %d attaches more than %d artifacts, or unreadable ones", i+1, library.MaxReplyArtifacts).
+				WithFix("export it again from the server it came from")
 		}
 	}
 	return nil

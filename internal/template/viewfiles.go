@@ -55,6 +55,22 @@ func DataFiles(view, data json.RawMessage) []media.FileRef {
 	return fs.refs
 }
 
+// EachFile calls fn for every file the view shows and the data names, also for
+// one with the hash of another: they may differ in their pictures.
+func EachFile(view, data json.RawMessage, fn func(media.FileRef)) {
+	visit := fileVisitor(func(_ map[string]any, f media.FileRef) { fn(f) })
+	var v View
+	if json.Unmarshal(view, &v) == nil {
+		for _, s := range v.Slots {
+			visit.block(s.Block, s.Value)
+		}
+	}
+	var slots map[string]any
+	if json.Unmarshal(data, &slots) == nil {
+		visit.data(view, slots)
+	}
+}
+
 // StoredData is data with each file's stored type, as the View made from it
 // has: an agent may send the type it read (media.FileRef.Shown). Data that
 // needs no change stays as it was sent.

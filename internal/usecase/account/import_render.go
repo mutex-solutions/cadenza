@@ -21,7 +21,7 @@ import (
 // and it stops with ctx.
 func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 	defs := importedTemplateDefs(tables)
-	attached, notes := importedFiles(tables), importedNotes(tables)
+	attached, notes, brought := importedFiles(tables), importedNotes(tables), broughtFiles(tables)
 	left := int64(maxRenderedBytes)
 	for _, t := range tables {
 		if t.Name != "posts" && t.Name != "questions" && t.Name != "attachments" {
@@ -39,6 +39,7 @@ func (s *Service) renderImported(ctx context.Context, tables []Table) error {
 				n, err = s.renderImportedQuestion(r)
 			default:
 				s.renderImportedAttachment(r, defs)
+				s.leaveOutMissing(r, brought)
 				view, _ := r["view"].(string)
 				n = len(view)
 			}
@@ -206,6 +207,23 @@ func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]templa
 		}
 	}
 	r["view"] = s.renderShown(name, rowInt(r["version"]), json.RawMessage(shown))
+}
+
+// leaveOutMissing takes out of a filled template the files the export doesn't
+// bring that show only now: what its data points to depends on the blocks of
+// its template, and the archive's own view can name others.
+func (s *Service) leaveOutMissing(r Row, brought map[string]bool) {
+	missing := map[string]bool{}
+	for _, sha := range lacking("attachments", r, brought) {
+		missing[sha] = true
+	}
+	if len(missing) == 0 {
+		return
+	}
+	pruneAttachments([]Row{r}, missing)
+	name, _ := r["template"].(string)
+	view, _ := r["view"].(string)
+	r["view"] = s.renderShown(name, rowInt(r["version"]), json.RawMessage(view))
 }
 
 // renderShown makes the view of a filled template again from the archive's
