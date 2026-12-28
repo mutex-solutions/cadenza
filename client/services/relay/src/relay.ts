@@ -34,7 +34,7 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
   if (req.method === "POST" && path === "/v1/push") return push(req, d);
   if (req.method === "GET" && path === "/")
     return new Response(
-      "Cadenza push relay. It carries a title and text unless an owner chose to show nothing personal: https://github.com/mutex-solutions/cadenza\n",
+      'Cadenza push relay. It carries a title and text unless an owner chose "No names": https://github.com/mutex-solutions/cadenza\n',
     );
   return answer(404, { error: "not found" });
 }

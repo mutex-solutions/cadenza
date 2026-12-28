@@ -27,9 +27,9 @@ type Preferences struct {
 // What a notification shows. Lock screens show it, and whoever carries the
 // notification to a phone can read it.
 const (
-	ShowsNothing    = "nothing"    // nothing personal: "An agent asks a question"
-	ShowsWho        = "who"        // who and where: "Claude Code asks a question", "On vm2."
-	ShowsEverything = "everything" // the question or the title too
+	ShowsNothing    = "nothing"    // "No names" in the apps: "An agent asks a question"
+	ShowsWho        = "who"        // who and where, without a name somebody made up: "Claude Code asks a question", "On laptop."
+	ShowsEverything = "everything" // those names, and the question or the title too
 
 	// showsUnchosen is what notifications show somebody who never chose.
 	showsUnchosen = ShowsWho

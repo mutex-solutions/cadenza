@@ -156,11 +156,11 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 			return e, kernel.Invalid("invalid stored block")
 		}
 		e.UseFor = summary.UseFor
-		e.Title, _ = kernel.CatalogTitle(summary.Title)
+		e.Title = kernel.StoredCatalogTitle(summary.Title)
 	} else {
 		// Check the stored definition without loading each block. A removed
 		// block is still named below so the owner can repair the template.
-		d, err := template.ParseDefinitionWith(r.Definition, anyBlock)
+		d, err := template.StoredDefinition(r.Definition, anyBlock)
 		if err != nil {
 			return e, kernel.Invalid("invalid stored template")
 		}

@@ -8,12 +8,12 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### What you notice
 
 - **New settings on the phone.** Short pages of rows, each showing its value, where there was one long page. Every server has its own page with Account, Agent access, Devices, Sharing and Server, and the ways to leave it. All your choices stay as they were.
-- **Everything about notifications on one page.** Phone: **Allow notifications** pauses all your servers, and each keeps its own choice. Quiet hours are the same for all of them. If yours differed, opening the page sets one period that covers them all.
+- **Everything about notifications on one page.** Phone: **Allow notifications** pauses all your servers, and each keeps its own choice. What you set there goes to every server that notifies this phone, and one that is out of reach gets it when it is back. Until you set something, each server keeps its own.
 - **A test that tells the truth.** Phone: **Test all devices** says "Arrived in 2 s" only when the test reached this phone. If it doesn't, one button mends it.
 - **The library by date.** Web, Phone: what needs you comes first, then Starred, then Today, Yesterday, Last 7 days and the months. This is the new default. If you chose Client or Author, it stays. **Date** replaces None in **Group by**.
 - **Every row says the same things at the same places.** Web, Phone: from whom, always with the full name, what it is, who can see it, what waits for you, and when. One sign says who can see it: only you, your agents, people, or anybody with the link. Words stand beside it only when it is not the usual.
 - **New means new.** Web, Phone: the library's button says how many artifacts are new and how many have an update, "1 new, 1 update · Show". By date, an artifact that changed keeps its place until you press **Show**. A row that changed says "Updated".
-- **Notifications say who and where, unless you choose otherwise.** "Claude Code asks a question", "On vm2.", never a title or the question. Our relay and Apple or Google can read those names. For the general text as before, choose **No names**. If you had turned Private titles off, you now have **Everything**: a notification then also shows the words of the question.
+- **Notifications now say who and where, also if you had left Private titles on.** To go back to the general text, choose **No names** under **Settings → Notifications**. A notification says "Claude Code asks a question", "On laptop.", never a title or the question. It names agents Cadenza knows, people by their @name, and your computer. Any other agent is "An agent". Our relay and Apple or Google can read those names. If you had turned Private titles off, you now have **Everything**: a notification then also shows the words of the question.
 - **Choose what a notification shows.** Web, Phone: **Settings → Notifications** has one choice in place of "Private titles": **No names**, **Who and where** or **Everything**, each with an example of the real words.
 - **Templates and blocks can have a title.** Give your own a title in any language, with accents and up to 80 characters: "Báo cáo tuần" in place of "Bao cao tuan". Cards, the template's page, the library and public pages show it. Agents and links go on using the short name.
 
@@ -28,7 +28,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web: when you paste a new template, type the title and Cadenza makes the short name from it. You can change the name.
 - Web, Phone: searching in Templates finds the title and the name, with or without accents.
 - A title belongs to a version of a template: go back to an earlier version and its title comes back. Pages you already made keep the title they were made with.
-- Web, Phone: what is special about who can see an artifact, such as "Public" or "Agents on vm0", stays readable longer in a narrow row.
+- Web, Phone: what is special about who can see an artifact, such as "Public" or "Agents on laptop", stays readable longer in a narrow row.
 - Web, Phone: a row says nothing twice. Under **Needs you** it says "Wants your OK", since the agent's name already stands above it.
 - Web, Phone: a starred artifact shows its star under **Needs you** too, and dates of another year show the year.
 - Web, Phone: in large text, titles are no longer cut off, so you can tell two artifacts with similar names apart.
@@ -39,6 +39,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Repairs
 
+- A title for a template or block, and the name of a computer, can't hold signs nobody sees. Every language and emoji work as before.
 - Phone, and Safari on the web: a web page an agent made no longer disappears when you switch its tabs.
 - Web, Phone: the list of access you gave no longer says there is none when it couldn't be loaded.
 - Phone: a double tap on **Unpublish** no longer skips the question.
@@ -58,6 +59,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 ### If you run your own server
 
 - **Back up before updating.** This version changes the database, and v0.3.16 doesn't start on it afterwards. Back up the bucket too if your files are in S3.
+- **Templates with a title** can only be imported into v0.3.17 or later. Update that server first.
 - **To go back to v0.3.16**, restore that backup and follow [Go back to an earlier version](docs/reference/server-commands.md#go-back-to-an-earlier-version). What was done since is undone.
 
 ## v0.3.16

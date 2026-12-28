@@ -126,10 +126,10 @@ describe("the push relay", () => {
       kind: "question",
       id: "t_1",
       badge: "3",
-      title: "Claude Code asks on vm2",
+      title: "Claude Code asks on laptop",
       body: "Rename the table?",
     });
-    expect(n).toEqual({ title: "Claude Code asks on vm2", body: "Rename the table?", url: "/a/t_1", badge: 3 });
+    expect(n).toEqual({ title: "Claude Code asks on laptop", body: "Rename the table?", url: "/a/t_1", badge: 3 });
   });
 
   it("shows fixed wording for the kind unless the push carries a title and body", () => {

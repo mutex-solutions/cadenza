@@ -95,6 +95,9 @@ function serialize<T>(key: object, work: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/** Waits for what is under way with this phone's registration, such as the renewal when the app comes back. */
+export const registrationRests = (devices: DeviceRegistrations): Promise<void> => serialize(devices.queue, async () => undefined);
+
 /** Asks for permission, gets this phone's push token for the route the server offers, and registers it there. */
 export function enablePushNotifications(d: PushRegistrationDeps): Promise<DeviceRegistration> {
   return serialize(d.devices.queue, () => enablePushNotificationsNow(d));

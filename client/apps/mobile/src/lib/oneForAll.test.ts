@@ -1,51 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
-import { carriers, oneQuiet, shownFor, stepped, typedTime } from "./oneForAll";
+import { carriers, inOneZone, shownFor, stepped, typedTime, varying } from "./oneForAll";
 
 const NOW = new Date("2026-12-28T00:00:00Z");
 const quiet = (start: string, end: string, on = true, tz = "Asia/Ho_Chi_Minh") => ({ on, start, end, tz });
-const one = (...all: ReturnType<typeof quiet>[]) => {
-  const [first, ...rest] = all;
-  const q = oneQuiet([first!, ...rest], "Asia/Ho_Chi_Minh", NOW);
-  return q.on ? `${q.start}–${q.end}` : "off";
-};
+const HANOI = "Asia/Ho_Chi_Minh";
 
-describe("one set of quiet hours for all sources", () => {
-  it.each([
-    ["one source keeps its own", [quiet("22:00", "07:00")], "22:00–07:00"],
-    ["the same everywhere stays", [quiet("22:00", "07:00"), quiet("22:00", "07:00")], "22:00–07:00"],
-    ["on at one makes it quiet at all", [quiet("22:00", "07:00", false), quiet("23:15", "06:30")], "23:15–06:30"],
-    ["the first start and the last end", [quiet("22:00", "07:00"), quiet("23:00", "08:00")], "22:00–08:00"],
-    ["one inside the other", [quiet("23:00", "05:00"), quiet("21:00", "09:00")], "21:00–09:00"],
-    ["night and noon: the shorter way round", [quiet("22:00", "07:00"), quiet("12:00", "13:00")], "22:00–13:00"],
-    ["both halves of the day: all but a minute", [quiet("00:00", "12:00"), quiet("12:00", "00:00")], "00:00–23:59"],
-    ["off everywhere stays off", [quiet("22:00", "07:00", false), quiet("20:00", "06:00", false)], "off"],
-  ])("%s", (_, all, want) => expect(one(...all)).toBe(want));
-
-  it("wakes nobody: every minute that was quiet anywhere stays quiet", () => {
-    const minute = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
-    const holds = (q: { start: string; end: string }, m: number) =>
-      (m - minute(q.start) + 1440) % 1440 < (minute(q.end) - minute(q.start) + 1440) % 1440;
-    const times = ["00:00", "05:30", "07:00", "12:00", "18:45", "23:00"];
-    for (const a of times)
-      for (const b of times)
-        for (const c of times)
-          for (const d of times) {
-            if (a === b || c === d) continue;
-            const all = [quiet(a, b), quiet(c, d)] as const;
-            const q = oneQuiet([...all], "Asia/Ho_Chi_Minh", NOW);
-            for (let m = 0; m < 1440; m += 15)
-              if (all.some((x) => holds(x, m)) && !(m === 1425 && q.end === "23:59"))
-                expect([a, b, c, d, m, holds(q, m)]).toEqual([a, b, c, d, m, true]);
-          }
+describe("quiet hours of several sources beside each other", () => {
+  it("are as each server says them while they count in one time zone", () => {
+    const all = [quiet("22:00", "07:00", true, "Europe/Berlin"), quiet("20:00", "06:00", false)];
+    expect(inOneZone(all, HANOI, NOW)).toEqual(all);
   });
 
-  it("counts sources in other time zones in the phone's", () => {
+  it("are all in the phone's when they count in several", () => {
     // 22:00–07:00 in Berlin is 04:00–13:00 in Hanoi.
-    expect(oneQuiet([quiet("22:00", "07:00"), quiet("22:00", "07:00", true, "Europe/Berlin")], "Asia/Ho_Chi_Minh", NOW)).toEqual(
-      quiet("22:00", "13:00"),
-    );
-    expect(oneQuiet([quiet("22:00", "07:00", true, "Europe/Berlin")], "Asia/Ho_Chi_Minh", NOW).tz).toBe("Europe/Berlin");
+    expect(inOneZone([quiet("22:00", "07:00"), quiet("22:00", "07:00", true, "Europe/Berlin")], HANOI, NOW)).toEqual([
+      quiet("22:00", "07:00"),
+      quiet("04:00", "13:00"),
+    ]);
+    const unknown = quiet("22:00", "07:00", true, "Mars/Olympus");
+    expect(inOneZone([quiet("22:00", "07:00"), unknown], HANOI, NOW)[1]).toEqual(unknown);
   });
 });
 
@@ -69,6 +43,26 @@ describe("what one page shows for sources that differ", () => {
     expect(all).toMatchObject({ question: false, publish: true, shows: "everything" });
     expect(shownFor([settings({ shows: undefined }), settings({})]).shows).toBe("who");
     expect(shownFor([settings({ shows: undefined })]).shows).toBeUndefined();
+  });
+
+  it("shows the first quiet hours that are on, never a longer time made of several", () => {
+    const all = shownFor([
+      settings({ quiet: quiet("20:00", "05:00", false) }),
+      settings({ quiet: quiet("22:00", "07:00") }),
+      settings({ quiet: quiet("12:00", "13:00") }),
+    ]);
+    expect(all.quiet).toEqual(quiet("22:00", "07:00"));
+  });
+
+  it("knows what differs; times of quiet hours that are off don't", () => {
+    const off = settings({ quiet: quiet("20:00", "05:00", false) });
+    expect([...varying([settings({}), off])]).toEqual([]);
+    expect([...varying([])]).toEqual([]);
+    expect([...varying([settings({}), settings({ review: false, shows: "nothing", quiet: quiet("22:00", "07:00") })])]).toEqual([
+      "review",
+      "shows",
+      "quiet",
+    ]);
   });
 
   it("names everyone who carries the names, and the phone's own store", () => {

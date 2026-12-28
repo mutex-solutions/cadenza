@@ -9,7 +9,7 @@ const entry = (o: Partial<NotificationEntry>): NotificationEntry => ({
   provider: "relay",
   kind: "question",
   title: "Claude Code asks a question",
-  body: "On vm2.",
+  body: "On laptop.",
   status: "sent",
   created_at: T,
   ...o,

@@ -7,14 +7,17 @@ import { S } from "@cadenza/strings";
 import type { SourceConn } from "../../../app/connections";
 import { useShell } from "../../../app/shell";
 import { NotAllowed } from "../../../lib/notifyAsk";
-import { oneQuiet, shownFor } from "../../../lib/oneForAll";
+import type { NotifyChange } from "../../../lib/keptNotify";
+import { inOneZone, shownFor, varying, type OneSetting } from "../../../lib/oneForAll";
 import { missingPushSetup } from "../../../lib/push";
 import { DEV_APP } from "../../../native/devApp";
 import { systemLimit, type SystemLimit } from "../../../native/notifications";
-import { allowAll, mendOne, saveOne, turnOne, type Change, type Desk, type Failed } from "./changeSources";
-import { alignQuiet, kept, readSource, zone, type NotifySourceState, type Store } from "./readSources";
+import { allowAll, changeAll, mendOne, turnOne, type Desk, type Failed } from "./changeSources";
+import { kept, keptSettings, readSource, type NotifySourceState, type Store } from "./readSources";
 
 const words = S.notifications;
+
+export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export interface Notifications {
   /** Undefined until the phone has said what it keeps. */
@@ -27,16 +30,24 @@ export interface Notifications {
   /** Why no source can send to this app at all. */
   unavailable: string;
   busy: boolean;
+  /** What the page says of the sources that notify this phone; while none does, of all, and then nothing can be changed. */
   settings?: NotificationSettings;
+  /** Those settings that are not the same at all of these sources. */
+  varies: ReadonlySet<OneSetting>;
+  /** These sources, each with its own settings, their quiet hours in one time zone. */
+  each: { id: string; name: string; settings: NotificationSettings }[];
+  /** Whether any source would take a change. */
+  settable: boolean;
   allow: (on: boolean) => void;
   turn: (id: string, on: boolean) => void;
   mend: (id: string) => Promise<void>;
-  change: (change: Change) => void;
+  /** Sets it at every source that notifies this phone. */
+  change: (change: NotifyChange) => void;
   reload: () => void;
 }
 
 /** Reads what the phone keeps and what the servers say, again whenever the app comes back. */
-function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Failed>, align?: boolean) {
+function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Failed>) {
   const [sources, setSources] = useState<NotifySourceState[]>();
   const [allowed, setAllowed] = useState(true);
   const [limit, setLimit] = useState<SystemLimit | null>(null);
@@ -60,18 +71,16 @@ function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Fail
         return { ...before, ...s, log: before?.log ?? [] };
       }),
     );
-    let read = await Promise.all(signedIn.map((c) => readSource(store, c, off, !off && !now?.blocked)));
-    if (late()) return;
-    if (align) read = await alignQuiet(read, signedIn);
+    const read = await Promise.all(signedIn.map((c) => readSource(store, c, off, !off && !now?.blocked)));
     if (late()) return;
     setSources((was) =>
       read.map((s) => {
         const before = was?.find((w) => w.id === s.id);
         const trouble = s.trouble ?? (failed.current.has(s.id) ? ("unsaved" as const) : undefined);
-        return { ...s, settings: s.settings ?? before?.settings, trouble, mended: !!before?.mended && !trouble };
+        return { ...s, trouble, mended: !!before?.mended && !trouble };
       }),
     );
-  }, [signedIn, store, failed, align]);
+  }, [signedIn, store, failed]);
   const reload = useCallback(() => void load().catch(() => undefined), [load]);
   useEffect(() => {
     const readings = turn;
@@ -82,6 +91,18 @@ function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Fail
       sub.remove();
     };
   }, [reload]);
+  // A change set here shows at once, and what waited for a server is no longer called unsaved once it is there.
+  useEffect(
+    () =>
+      store.onNotifySettings((id) => {
+        const show = async () => {
+          const now = await keptSettings(store, id, (await store.notifyKept(id)).record !== null);
+          setSources((was) => was?.map((s) => (s.id === id ? { ...s, ...now } : s)));
+        };
+        void show().catch(() => undefined);
+      }),
+    [store],
+  );
   /** Drops the reading under way: a press is about to change what it reads. */
   const drop = useCallback(() => void turn.current++, []);
   return { sources, setSources, allowed, setAllowed, limit, reload, drop };
@@ -100,11 +121,11 @@ function useSignedIn(): SourceConn[] {
   );
 }
 
-export function useNotifications(o: { align?: boolean } = {}): Notifications {
-  const { store } = useShell();
+export function useNotifications(): Notifications {
+  const { store, toast } = useShell();
   const signedIn = useSignedIn();
   const failed = useRef<Failed>(new Map());
-  const { sources, setSources, allowed, setAllowed, limit, reload, drop } = useReading(signedIn, store, failed, o.align);
+  const { sources: read, setSources, allowed, setAllowed, limit, reload, drop } = useReading(signedIn, store, failed);
   // The person pressed a switch and Android or iOS, or they themselves, said no.
   const [refused, setRefused] = useState(false);
   const [noSetup, setNoSetup] = useState(false);
@@ -127,11 +148,19 @@ export function useNotifications(o: { align?: boolean } = {}): Notifications {
   };
   const connOf = (id: string) => signedIn.find((c) => c.source.id === id);
 
-  const settings = useMemo(() => {
-    const [first, ...rest] = (sources ?? []).flatMap((s) => (s.settings ? [s.settings] : []));
-    return first && { ...shownFor([first, ...rest]), quiet: oneQuiet([first.quiet, ...rest.map((s) => s.quiet)], zone()) };
-  }, [sources]);
+  // What isn't saved is said first: pressing Retry is what the person can do about it.
+  const sources = useMemo(() => read?.map((s) => (s.owed ? { ...s, trouble: "unsaved" as const } : s)), [read]);
   const on = !!sources?.some((s) => s.on);
+  const shown = useMemo(() => {
+    const some = (sources ?? []).filter((s) => s.on || !on).flatMap(({ id, name, settings }) => (settings ? [{ id, name, settings }] : []));
+    const quiet = inOneZone(
+      some.map((s) => s.settings.quiet),
+      zone(),
+    );
+    const each = some.map((s, i) => ({ ...s, settings: { ...s.settings, quiet: quiet[i] ?? s.settings.quiet } }));
+    const [first, ...rest] = each.map((s) => s.settings);
+    return { each, settings: first && shownFor([first, ...rest]), varies: varying(each.map((s) => s.settings)) };
+  }, [sources, on]);
   return {
     sources,
     allowed,
@@ -140,7 +169,8 @@ export function useNotifications(o: { align?: boolean } = {}): Notifications {
     blocked: !!limit?.blocked && !limit.untouched && ((on && allowed) || refused || !limit.canAsk),
     unavailable: DEV_APP ? words.devApp : noSetup ? words.noSetup : "",
     busy,
-    settings,
+    ...shown,
+    settable: on,
     allow: (next) => {
       setAllowed(next);
       void press((at) => allowAll(at, signedIn, next, allowed));
@@ -156,9 +186,9 @@ export function useNotifications(o: { align?: boolean } = {}): Notifications {
       if (conn && now) await press((at) => mendOne(at, conn, now, allowed));
     },
     change: (next) => {
-      // Shown at once; a server that didn't take it says so in its row.
-      setSources((was) => was?.map((s) => (s.settings ? { ...s, settings: next(s.settings) } : s)));
-      void press(async (at) => void (await Promise.all(signedIn.map((c) => saveOne(at, c, next)))));
+      const ids = new Set(sources?.flatMap((s) => (s.on ? [s.id] : [])));
+      const those = signedIn.filter((c) => ids.has(c.source.id));
+      void press((at) => changeAll(at, those, next).catch(() => toast(words.failed)));
     },
     reload,
   };

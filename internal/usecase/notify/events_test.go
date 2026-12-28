@@ -38,7 +38,7 @@ func TestSettingsRoundTripAndDefaults(t *testing.T) {
 	}
 }
 
-// hiding is nothing personal, or else everything.
+// hiding is "No names", or else everything.
 func hiding(private bool) string {
 	if private {
 		return notifydomain.ShowsNothing
@@ -245,7 +245,7 @@ func linkBy(t *testing.T, e *testkit.Env, a library.Actor, artifact string, sync
 }
 
 // A link's notification names the agent that made it, not the one that made
-// the artifact, and says when the link keeps up to date. Nothing personal names
+// the artifact, and says when the link keeps up to date. "No names" names
 // neither.
 func TestLinkNotificationNamesItsMaker(t *testing.T) {
 	for _, c := range []struct {
@@ -362,7 +362,7 @@ func TestAPostThatAsksNotifiesOnce(t *testing.T) {
 }
 
 // A message that names somebody or something says so, so the relay gets its
-// text; with nothing personal it never does.
+// text; with "No names" it never does.
 func TestTitledFollowsWhatShows(t *testing.T) {
 	for _, private := range []bool{true, false} {
 		e, owner, a := setup(t)

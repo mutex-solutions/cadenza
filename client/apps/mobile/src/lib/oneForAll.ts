@@ -15,36 +15,48 @@ function minutesIn(tz: string, at: Date): number {
 }
 
 /**
- * The one set of quiet hours for sources that had their own: on when any has them on, from the first start to the last
- * end, so nothing rings that was quiet before. Sources in several time zones are counted in the phone's.
+ * The quiet hours of several sources as one page can compare them: as each server says them, or in the phone's time
+ * zone where those that are on count in several.
  */
-export function oneQuiet(all: readonly [Quiet, ...Quiet[]], phoneZone: string, now = new Date()): Quiet {
-  const on = all.filter((q) => q.on);
-  const [first] = on;
-  if (!first) return all[0];
-  const tz = on.every((q) => q.tz === first.tz) ? first.tz : phoneZone;
-  const spans = on.map((q) => {
-    const start = turn(minutes(q.start) + (q.tz === tz ? 0 : minutesIn(tz, now) - minutesIn(q.tz, now)));
-    return { start, long: turn(minutes(q.end) - minutes(q.start)) };
+export function inOneZone(all: readonly Quiet[], phoneZone: string, now = new Date()): Quiet[] {
+  const zones = new Set(all.filter((q) => q.on).map((q) => q.tz));
+  if (zones.size < 2) return [...all];
+  return all.map((q) => {
+    if (!q.on || q.tz === phoneZone) return q;
+    try {
+      const by = minutesIn(phoneZone, now) - minutesIn(q.tz, now);
+      return { ...q, start: clock(turn(minutes(q.start) + by)), end: clock(turn(minutes(q.end) + by)), tz: phoneZone };
+    } catch {
+      return q;
+    }
   });
-  // The shortest stretch that holds them all; it begins where one of them does.
-  const best = spans
-    .map(({ start }) => ({ start, long: Math.max(...spans.map((s) => turn(s.start - start) + s.long)) }))
-    .reduce((a, b) => (b.long < a.long ? b : a));
-  return { on: true, start: clock(best.start), end: clock(turn(best.start + Math.min(best.long, DAY - 1))), tz };
 }
 
-export const sameQuiet = (a: Quiet, b: Quiet): boolean =>
-  a.on === b.on && (!a.on || (a.start === b.start && a.end === b.end && a.tz === b.tz));
+const sameQuiet = (a: Quiet, b: Quiet): boolean => a.on === b.on && (!a.on || (a.start === b.start && a.end === b.end && a.tz === b.tz));
+
+const KINDS = ["question", "review", "request", "publish"] as const;
+export type OneSetting = (typeof KINDS)[number] | "shows" | "quiet";
+
+/** The settings that are not the same at all these sources. */
+export function varying([first, ...rest]: readonly NotificationSettings[]): ReadonlySet<OneSetting> {
+  const out = new Set<OneSetting>();
+  if (!first) return out;
+  for (const s of rest) {
+    for (const k of KINDS) if (s[k] !== first[k]) out.add(k);
+    if (showsNow(s) !== showsNow(first)) out.add("shows");
+    if (!sameQuiet(s.quiet, first.quiet)) out.add("quiet");
+  }
+  return out;
+}
 
 const RANK: Shows[] = ["nothing", "who", "everything"];
 
 /**
- * What the page shows for kinds and Preview where sources differ: a kind is on when any source sends it, and Preview is
- * the most any of them shows. It only says so: each keeps its own until the person chooses.
+ * What the page shows where sources differ: a kind is on when any source sends it, Preview is the most any of them shows,
+ * and quiet hours are the first that are on. It only says so: each keeps its own until the person chooses.
  */
-export function shownFor(all: readonly [NotificationSettings, ...NotificationSettings[]]): Omit<NotificationSettings, "quiet"> {
-  const any = (k: "question" | "review" | "request" | "publish") => all.some((s) => s[k]);
+export function shownFor(all: readonly [NotificationSettings, ...NotificationSettings[]]): NotificationSettings {
+  const any = (k: (typeof KINDS)[number]) => all.some((s) => s[k]);
   const most = all.reduce((a, b) => (RANK.indexOf(showsNow(b)) > RANK.indexOf(showsNow(a)) ? b : a));
   return {
     question: any("question"),
@@ -54,6 +66,7 @@ export function shownFor(all: readonly [NotificationSettings, ...NotificationSet
     // A server that knows Who and where decides which choices there are.
     shows: all.some((s) => s.shows !== undefined) ? showsNow(most) : undefined,
     private_titles: most.private_titles,
+    quiet: (all.find((s) => s.quiet.on) ?? all[0]).quiet,
   };
 }
 

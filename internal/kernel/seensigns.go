@@ -1,0 +1,147 @@
+package kernel
+
+import (
+	"slices"
+	"unicode"
+)
+
+const (
+	zeroWidthSpace   = '\u200b'
+	nonJoiner        = '\u200c'
+	joiner           = '\u200d'
+	mongolianVowel   = '\u180e' // separates a last vowel from its word
+	brailleBlank     = '\u2800'
+	musicalBlank     = '\U0001d159'
+	emojiStyle       = '\ufe0f'
+	informationEmoji = '\u2139' // ℹ is a letter to Unicode, and an emoji with emojiStyle
+)
+
+// joining are the scripts whose letters take a joiner or a non-joiner to look
+// right, as in the Persian می‌خواهم and the Sinhala ශ්‍රී.
+var joining = []*unicode.RangeTable{
+	unicode.Arabic, unicode.Syriac, unicode.Mandaic, unicode.Nko, unicode.Adlam, unicode.Hanifi_Rohingya, unicode.Mongolian,
+	unicode.Phags_Pa, unicode.Devanagari, unicode.Bengali, unicode.Gurmukhi, unicode.Gujarati, unicode.Oriya, unicode.Tamil,
+	unicode.Telugu, unicode.Kannada, unicode.Malayalam, unicode.Sinhala, unicode.Tibetan, unicode.Myanmar, unicode.Khmer,
+	unicode.Balinese, unicode.Javanese, unicode.Sundanese, unicode.Meetei_Mayek, unicode.Chakma, unicode.Newa, unicode.Grantha,
+	unicode.Tirhuta, unicode.Brahmi, unicode.Sharada, unicode.Modi,
+}
+
+// spaceless are the scripts whose keyboards put a space of no width between words.
+var spaceless = []*unicode.RangeTable{unicode.Khmer, unicode.Lao, unicode.Myanmar, unicode.Thai}
+
+// styled are the scripts with letters that have a second shape, chosen by a variation selector.
+var styled = []*unicode.RangeTable{unicode.Han, unicode.Myanmar, unicode.Phags_Pa, unicode.Manichaean}
+
+// flags are the only emoji spelled with tag characters: England, Scotland and Wales.
+var flags = [][]rune{tagged("gbeng"), tagged("gbsct"), tagged("gbwls")}
+
+func tagged(region string) []rune {
+	out := []rune{'\U0001f3f4'}
+	for _, r := range region {
+		out = append(out, 0xe0000+r)
+	}
+	return append(out, '\U000e007f')
+}
+
+// SeenSigns is s without the characters nobody sees, and without the blanks
+// that are no spaces. What a language or an emoji needs stays where it needs it.
+func SeenSigns(s string) string {
+	if !slices.ContainsFunc([]rune(s), hides) {
+		return s
+	}
+	rs := []rune(s)
+	out := make([]rune, 0, len(rs))
+	for i := 0; i < len(rs); i++ {
+		if n := flagAt(rs[i:]); n > 0 {
+			out = append(out, rs[i:i+n]...)
+			i += n - 1
+			continue
+		}
+		next := rune(-1)
+		if i+1 < len(rs) {
+			next = rs[i+1]
+		}
+		if !hides(rs[i]) || needed(out, rs[i], next) {
+			out = append(out, rs[i])
+		}
+	}
+	return string(out)
+}
+
+func flagAt(rs []rune) int {
+	for _, f := range flags {
+		if len(rs) >= len(f) && slices.Equal(rs[:len(f)], f) {
+			return len(f)
+		}
+	}
+	return 0
+}
+
+// hides reports a character that shows nothing by itself.
+func hides(r rune) bool {
+	if unicode.Is(unicode.Prepended_Concatenation_Mark, r) {
+		return false // a number sign, drawn around its digits
+	}
+	return r == brailleBlank || r == musicalBlank ||
+		unicode.In(r, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+}
+
+// needed reports whether a language or an emoji needs r between before and next.
+func needed(before []rune, r, next rune) bool {
+	if len(before) == 0 {
+		return false
+	}
+	last := before[len(before)-1]
+	if unicode.Is(unicode.Variation_Selector, r) {
+		return takesStyle(last, r)
+	}
+	letter := baseOf(before)
+	switch r {
+	case joiner:
+		return unicode.In(letter, joining...) || isEmoji(last) && isEmoji(next)
+	case nonJoiner:
+		// A vowel sign cut off (क्‌) may end a word; other letters need a next one.
+		return between(letter, next, joining) || unicode.Is(unicode.Mn, last) && unicode.In(last, joining...)
+	case zeroWidthSpace:
+		return between(letter, next, spaceless)
+	case mongolianVowel:
+		return unicode.Is(unicode.Mongolian, letter) && unicode.Is(unicode.Mongolian, next)
+	}
+	return false
+}
+
+// between reports two parts of words, one of them in one of the scripts.
+func between(letter, next rune, scripts []*unicode.RangeTable) bool {
+	return unicode.In(letter, unicode.L, unicode.N) && unicode.In(next, unicode.L, unicode.M, unicode.N) &&
+		(unicode.In(letter, scripts...) || unicode.In(next, scripts...))
+}
+
+// takesStyle reports whether a variation selector straight after last changes how it looks.
+func takesStyle(last, selector rune) bool {
+	switch {
+	case hides(last):
+		return false
+	case selector < '\ufe00': // the Mongolian ones
+		return unicode.Is(unicode.Mongolian, last)
+	case selector > emojiStyle:
+		return unicode.Is(unicode.Han, last)
+	}
+	return last == informationEmoji || unicode.In(last, unicode.S, unicode.P, unicode.N) || unicode.In(last, styled...)
+}
+
+// baseOf is the letter the marks at the end of rs stand on; 0 straight after a
+// character nobody sees, so two never follow each other.
+func baseOf(rs []rune) rune {
+	for i := len(rs) - 1; i >= 0; i-- {
+		if hides(rs[i]) && !unicode.Is(unicode.Variation_Selector, rs[i]) {
+			return 0
+		}
+		if !unicode.Is(unicode.M, rs[i]) {
+			return rs[i]
+		}
+	}
+	return 0
+}
+
+// isEmoji reports a part an emoji sequence is joined from.
+func isEmoji(r rune) bool { return r == emojiStyle || unicode.In(r, unicode.So, unicode.Sk) }

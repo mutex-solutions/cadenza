@@ -21,6 +21,7 @@ import { connect, type SourceConn } from "./connections";
 import { endOnServer, removals, type SourceHooks } from "./leaveSource";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
+import { useOwedNotifySettings } from "./useOwedNotifySettings";
 import { useSourceModes, type SourceAbout } from "./useSourceModes";
 
 /** The sources, their connections and the merged library, and what changes them. */
@@ -71,6 +72,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
   useFollowChanges(conns, library, filterRef.current);
   useOfflineRetry(library);
   useNotificationRenewal(conns, store);
+  useOwedNotifySettings(conns, store);
   useBadgeShare(conns, library, store);
 
   const find = (id: string) => listNow.current.find((s) => s.id === id);

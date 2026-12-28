@@ -10,6 +10,8 @@ export function ValueSwitchRow(props: {
   title: string;
   value: string;
   on: boolean;
+  /** The value is not one that can be said here. */
+  noValue?: boolean;
   disabled?: boolean;
   onChange: (on: boolean) => void;
   onOpen: () => void;
@@ -17,17 +19,18 @@ export function ValueSwitchRow(props: {
   const { colors } = useTheme();
   const large = useLargeText();
   const scale = useTextScale();
+  const says = props.on && !props.noValue;
   const value = (
     <Pressable
       testID="quiet-times"
       accessibilityRole="button"
       accessibilityLabel={`${props.title}, ${props.value}`}
       // It keeps its place while the switch is off.
-      accessibilityElementsHidden={!props.on}
-      importantForAccessibility={props.on ? "auto" : "no-hide-descendants"}
-      disabled={!props.on || props.disabled}
+      accessibilityElementsHidden={!says}
+      importantForAccessibility={says ? "auto" : "no-hide-descendants"}
+      disabled={!says || props.disabled}
       onPress={props.onOpen}
-      style={[styles.value, large && styles.ownLine, { opacity: props.on ? 1 : 0 }]}
+      style={[styles.value, large && styles.ownLine, { opacity: says ? 1 : 0 }]}
     >
       <Text style={[styles.valueText, { color: colors.muted }]}>{props.value}</Text>
       <Icon name="chev" size={18 * scale} color={colors.muted} />

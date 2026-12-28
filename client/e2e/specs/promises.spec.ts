@@ -90,7 +90,7 @@ for (const s of setups) {
   });
 }
 
-test("a relay gets who and where by default, no name with nothing personal, and a title only with everything", async () => {
+test("a relay gets who and where by default, no name with No names, and a title only with everything", async () => {
   const got: string[] = [];
   const relay = createServer((req, res) => {
     let body = "";

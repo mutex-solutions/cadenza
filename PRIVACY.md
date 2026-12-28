@@ -1,6 +1,6 @@
 # Cadenza privacy policy
 
-Last updated: 2026-12-26
+Last updated: 2026-12-28
 
 Cadenza is software you can host yourself. The Cadenza apps (the Android and iOS apps and the web app) send your work
 only to the Cadenza servers that **you** add, which you or your organization run. If you use Cadenza Hosted at
@@ -61,10 +61,10 @@ update check off. The official phone apps check the update service each time the
     an opaque sealed handle, which the app registers with your server instead of the native token. When a
     notification is sent, your server sends the relay a signed message with that handle, the notification kind,
     an artifact id and a badge count; the relay unlocks the handle and forwards the wake-up through Apple or
-    Google. The server also sends what you let a notification show, by default which agent or person it is about and
-    from which computer; the relay passes that to Apple or Google and does not keep it. If you choose "Nothing
-    personal", the relay receives no titles, text or names and shows fixed wording for the kind. It never receives
-    your work; the phone fetches the details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or
+    Google. The server also sends what you let a notification show, by default "Who and where" (below); the relay
+    passes that to Apple or Google and does not keep it. If you choose "No names", the relay receives no titles, text
+    or names and shows fixed wording for the kind. Only with "Everything" does it receive words of your work: the
+    question or the title. The phone fetches the rest from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or
     point it at their own relay with their own app build.
   - **Browsers and installed web apps** use the browser vendor's Web Push service (for example Mozilla, Google or
     Apple). The notification content (what you let it show) is delivered through that
@@ -74,11 +74,17 @@ update check off. The official phone apps check the update service each time the
     `CADENZA_PUSH_RELAY=off`**. The app prefers the relay whenever the server offers it, even when it also has its
     own Firebase/Expo configuration; with the relay on, notifications use the relay route above.
 
-  You choose what a notification shows. By default it shows "Who and where": the name of the agent or person and of
-  your computer, as in "Claude Code asks a question", "On vm2.", never a title, a question or text of your work.
-  "No names" leaves the names out: "An agent asks a question". "Everything" adds the question or the
-  artifact's title, cut to a lock screen's length. What you let it show goes through the push route above, and appears on the
-  lock screen. A question's own words are not kept in the server's delivery log.
+  You choose what a notification shows, under **Settings → Notifications**. By default it shows "Who and where", as in
+  "Claude Code asks a question", "On laptop.": an agent by its name if Cadenza knows that agent, otherwise "An agent";
+  a person by their @name; and the name your computer has in Cadenza. It never holds a title, a question or text of your
+  work, nor a name an agent or a person wrote for themselves, other than the @name. "No names" leaves all names out:
+  "An agent asks a question". "Everything" adds the names agents and people gave themselves, and the question or the
+  artifact's title, cut to a lock screen's length. What you let it show goes through the push route above, and appears
+  on the lock screen. A question's own words are not kept in the server's delivery log.
+
+  Before v0.3.17 a notification sent through the relay held no names unless you had turned "Private titles" off. From v0.3.17
+  on, "Who and where" also holds for everybody who had left "Private titles" on: servers stored it the same whether
+  somebody had chosen it or not. To go back, choose "No names".
 
 - **App updates.** Each time they start, the official Android and iOS apps ask
   [updates.mutex.solutions](https://updates.mutex.solutions) for a newer version of the app's code. The request

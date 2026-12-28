@@ -11,8 +11,9 @@ import (
 )
 
 // Message is what a notification shows. Unless the owner chose everything,
-// Title and Body hold no title and no words of an artifact; with nothing
-// personal they name nobody either.
+// Title and Body hold no title and no words of an artifact, and no name an
+// agent or a person made up, other than an @name; with "No names" they name
+// nobody.
 type Message struct {
 	Kind     string            `json:"kind"` // notifydomain.Kind*: all a push relay carries, with ThreadID and Badge
 	Title    string            `json:"title"`

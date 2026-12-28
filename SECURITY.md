@@ -73,15 +73,18 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
 
 ## Notifications
 
-By default a notification names the agent or person and the machine ("Who and where"), never the artifact's title or the
-question. Its owner can choose that it names nobody ("Nothing personal"), or also the question or the title ("Everything"). It never carries the work itself. An access request's
-notification carries neither the artifact's title nor the agent's reason.
+By default a notification says who and where ("Who and where"): an agent by its name if Cadenza knows that agent, otherwise
+"An agent", a person by their @name, and the owner's computer by the name it has in Cadenza. It holds no title, no
+question and no name an agent or a person wrote for themselves, other than the @name. Its owner can choose that it
+names nobody ("No names"), or that it also shows those names and the question or the title ("Everything"). An access
+request's notification carries neither the artifact's title nor the agent's reason. From v0.3.17 on "Who and where" also
+holds for everybody who had left "Private titles" on in an earlier version; "No names" is the way back.
 
 - **Configured official iOS and Android app builds** use the Cadenza push relay at `https://push.mutex.solutions`,
   run by Mutex Solutions, unless the server turns it off. At registration the app sends the relay its native push
   token, platform and this server's relay id to obtain a sealed handle; the server sends the relay that
   handle, the notification kind, an artifact id, a badge count and what the owner lets the notification show, signed
-  with the server's key. With "Nothing personal" that is no text at all. The relay forwards the text and does not
+  with the server's key. With "No names" that is no text at all. The relay forwards the text and does not
   store it, and the phone fetches details from the server. The APK attached to
   releases is signed with the same key as the other official Android builds and uses the same relay.
   Self-hosters can set `CADENZA_PUSH_RELAY=off` or run their own relay with their own app build.

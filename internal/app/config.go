@@ -121,7 +121,7 @@ type Config struct {
 }
 
 // DefaultPushRelay is the push relay the official apps use. It carries a
-// kind, an id and a count, and a title and body unless the owner chose to show nothing personal.
+// kind, an id and a count, and a title and body unless the owner chose "No names".
 const DefaultPushRelay = "https://push.mutex.solutions"
 
 // minMetricsToken is the shortest accepted CADENZA_METRICS_TOKEN.
