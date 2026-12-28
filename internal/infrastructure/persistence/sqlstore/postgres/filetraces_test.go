@@ -50,3 +50,38 @@ func TestFileTracesReadOneMoment(t *testing.T) {
 		return sqlstore.Snapshot(ctx, db, dialect, "postgres", read)
 	})
 }
+
+// An empty schema can precede the server's tables on the search path.
+// The server still reads those tables, so their files must stay.
+func TestFileTracesSearchPath(t *testing.T) {
+	link := os.Getenv("CADENZA_TEST_POSTGRES")
+	if link == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, link)
+	ctx := t.Context()
+	s, err := Open(ctx, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	tx, err := s.p.Write.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`CREATE SCHEMA empty_first; SET LOCAL search_path = empty_first, public`); err != nil {
+		t.Fatal(err)
+	}
+	const sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if _, err := tx.Exec(`INSERT INTO artifact_files (owner_id,sha256,thread_id) VALUES ('o_1',$1,'t_1')`, sha); err != nil {
+		t.Fatal(err)
+	}
+	traces, err := sqlstore.FileTraces(ctx, tx, dialect, []string{sha})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !traces.Named[sha] {
+		t.Fatal("unused-files missed a file in artifact_files on the search path")
+	}
+}

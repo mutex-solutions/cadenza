@@ -150,7 +150,11 @@ func tableNames(ctx context.Context, q Querier, d Dialect) ([]string, error) {
 	query := `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'sqlite_*'
 AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name`
 	if d == Postgres {
-		query = `SELECT tablename FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename`
+		// Unqualified queries can read tables later on the search path,
+		// even when the first schema is empty. Scan the same visible tables.
+		query = `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY(current_schemas(false))
+AND pg_table_is_visible(c.oid) ORDER BY c.relname`
 	}
 	var out []string
 	err := eachRow(ctx, q, query, nil, func(rows *sql.Rows) error {
