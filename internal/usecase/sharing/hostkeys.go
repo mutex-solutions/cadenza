@@ -43,7 +43,22 @@ func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label st
 	if err != nil {
 		return HostKeyOutput{}, err
 	}
-	if err := s.d.Store.CreateHostKey(ctx, k); err != nil {
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
+		// Deleting an account takes its lock too: it is gone here, or finds
+		// this key and removes it.
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
+		there, err := r.HasAccount(ctx, owner)
+		if err != nil {
+			return err
+		}
+		if !there {
+			return kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
+		}
+		return r.CreateHostKey(ctx, k)
+	})
+	if err != nil {
 		return HostKeyOutput{}, err
 	}
 	return HostKeyOutput{ID: k.ID, Key: secret}, nil

@@ -908,6 +908,10 @@ DELETE FROM mutes WHERE owner_id = $1 AND id = $2
 		return `-- name: DeleteOldEmailCodes :execrows
 DELETE FROM email_codes WHERE expires_at <= $1 OR used_at IS NOT NULL
 `
+	case "DeleteOldPairings":
+		return `-- name: DeleteOldPairings :execrows
+DELETE FROM pairings WHERE expires_at < $1 AND status <> 'approved'
+`
 	case "DeleteOwnerWebSessions":
 		return `-- name: DeleteOwnerWebSessions :exec
 DELETE FROM web_sessions WHERE owner_id = $1
@@ -2190,6 +2194,12 @@ SELECT CAST(COALESCE((
     AND r.mention_seq <= $1
     AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
+`
+	case "MoveReports":
+		return `-- name: MoveReports :exec
+UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
+WHERE path = CAST($2 AS TEXT)
+  OR substr(path, 1, length(CAST($2 AS TEXT)) + 1) = CAST($2 AS TEXT) || '/'
 `
 	case "MovedAway":
 		return `-- name: MovedAway :many

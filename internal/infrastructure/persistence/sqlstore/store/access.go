@@ -154,6 +154,11 @@ func (r *repo) CountListedPairingsFrom(ctx context.Context, source string, now t
 	return int(n), wrap(err, "count listed pairings")
 }
 
+func (r *repo) DeleteOldPairings(ctx context.Context, before time.Time) (int, error) {
+	n, err := r.q.DeleteOldPairings(ctx, ms(before))
+	return int(n), wrap(err, "delete old pairings")
+}
+
 func (r *repo) GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error) {
 	p, err := r.q.GetPairing(ctx, id)
 	if err := notFound(err, "pairing"); err != nil {

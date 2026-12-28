@@ -16,6 +16,12 @@ UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), decided_at 
   restore_after = sqlc.narg(restore_after)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
+-- name: MoveReports :exec
+-- The reports about a page and its files follow it to its new address.
+UPDATE reports SET path = CAST(sqlc.arg(to_path) AS TEXT) || substr(path, length(CAST(sqlc.arg(from_path) AS TEXT)) + 1)
+WHERE path = CAST(sqlc.arg(from_path) AS TEXT)
+  OR substr(path, 1, length(CAST(sqlc.arg(from_path) AS TEXT)) + 1) = CAST(sqlc.arg(from_path) AS TEXT) || '/';
+
 -- name: ListReports :many
 SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
   counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,

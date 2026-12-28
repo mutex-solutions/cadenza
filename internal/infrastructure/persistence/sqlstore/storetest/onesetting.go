@@ -18,6 +18,8 @@ func signinTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"WrappedSecrets":       testWrappedSecrets,
 		"OneSetting":           testOneSetting,
+		"OldPairings":          testOldPairings,
+		"ReportsMove":          testReportsMove,
 		"OwnerPasskeysRemoved": testOwnerPasskeysRemoved,
 	}
 }
@@ -26,8 +28,10 @@ func testOneSetting(t *testing.T, s Store) {
 	t.Helper()
 	clock, on, off := kernel.NewFakeClock(t0), true, false
 	sg := access.NewSignin(access.SigninDeps{Store: s.Access(), Clock: clock, Pub: eventlog.NewBus(0)})
-	admin := &accessdomain.Principal{Owner: owner, Role: accessdomain.RoleOwner}
 	must(t, access.NewService(s.Access(), clock, eventlog.NewBus(0)).Setup(ctx, "correct horse battery"))
+	o, err := s.Access().GetOwner(ctx)
+	must(t, err)
+	admin := &accessdomain.Principal{Owner: o.ID, Role: accessdomain.RoleOwner}
 	signin := []access.SigninSettingsChange{{EmailLink: &off}, {Password: &on}, {SSO: &access.SSOSettingsView{Name: "Acme"}}}
 	errs := make([]error, len(signin))
 	concurrently(len(signin), func(i int) { _, errs[i] = sg.ChangeSettings(ctx, admin, signin[i]) })

@@ -139,8 +139,12 @@ var linkLike = regexp.MustCompile(`(?i)://|www\.|@|[\pL\pN][\pM\p{Cf}]*[.\x{3002
 
 // MailName is the sender's name as an email to a stranger may show it: none
 // when it could become a link there.
-func (p Profile) MailName() string {
-	name := kernel.CleanName(p.Name)
+func (p Profile) MailName() string { return MailName(p.Name) }
+
+// MailName is a person's name as an email to a stranger may show it: none
+// when it could become a link there.
+func MailName(name string) string {
+	name = kernel.CleanName(name)
 	if linkLike.MatchString(name) {
 		return ""
 	}

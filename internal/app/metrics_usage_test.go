@@ -25,7 +25,7 @@ func TestMetricsShowSignupsEmailsAndStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.accounts.Invite(ctx, a.ID, account.InviteInput{Email: "tom@acme.dev"}); err != nil {
+	if _, err := s.accounts.Invite(ctx, adminOf(t, s), account.InviteInput{Email: "tom@acme.dev"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.store.Files().SaveFile(ctx, &files.Record{Owner: a.ID, SHA256: strings.Repeat("a", 64), Size: 1000, CreatedAt: time.Now()}); err != nil {
@@ -34,7 +34,7 @@ func TestMetricsShowSignupsEmailsAndStorage(t *testing.T) {
 	_, body := fetch(t, srv.URL+"/metrics", "Authorization", "Bearer "+metricsToken)
 	for _, want := range []string{`cadenza_accounts_created_total{by="signup"} 1`, `cadenza_accounts_created_total{by="invite"} 0`,
 		`cadenza_accounts_created_total{by="sso"} 0`, `cadenza_emails_total{result="sent"} 0`, `cadenza_emails_total{result="failed"} 1`,
-		"cadenza_accounts 1", "cadenza_stored_bytes 1000"} {
+		"cadenza_accounts 2", "cadenza_stored_bytes 1000"} {
 		if !strings.Contains(body, "\n"+want+"\n") {
 			t.Errorf("metrics lack %s", want)
 		}

@@ -72,6 +72,9 @@ func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string
 	s.modeMu.Lock()
 	defer s.modeMu.Unlock()
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		if _, err := actingAdmin(ctx, r, actor); err != nil {
+			return err
+		}
 		if mode == ModeLocal {
 			n, err := r.CountAccounts(ctx)
 			if err != nil {

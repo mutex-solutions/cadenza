@@ -214,3 +214,28 @@ func TestAnAdminDoesNotDecideAboutTheirOwnPage(t *testing.T) {
 	}
 	h.mustCall(t, "POST", decide, admin, spec.DecideReportInput{Action: spec.ActionDisable}, nil)
 }
+
+// A decision can arrive while its sender is still an admin and be read after
+// they no longer are: what counts is the account when the report is decided.
+func TestAFormerAdminDecidesNoReport(t *testing.T) {
+	h := newHarness(t)
+	id, owner := h.Public(t)
+	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := h.Store.Sharing().CreateCopy(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+	var rep spec.ReportOutput
+	h.mustCall(t, "POST", "/api/v1/reports", "", phishing(), &rep)
+	admin, _ := h.Member(t, "mai@acme.dev", account.RoleAdmin)
+	if err := h.Accounts.SetRole(t.Context(), id, admin, account.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Legal.DecideAs(t.Context(), admin, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable}); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("a former admin decided: %v", err)
+	}
+	h.mustCall(t, "POST", "/api/v1/reports/"+rep.ID+"/decide", owner, spec.DecideReportInput{Action: spec.ActionDisable}, nil)
+}

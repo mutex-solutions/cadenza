@@ -10,7 +10,9 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -132,4 +134,116 @@ func FileDuringAccountDeletion(t *testing.T, s Store, pause func() (resume func(
 	must(t, <-deleted)
 	w.sweep(t, 0)
 	w.wantGone(t, late)
+}
+
+// readAccount runs then once, when a transaction over access has read an account.
+type readAccount struct {
+	access.Store
+	then func()
+}
+
+func (h *readAccount) InTx(c context.Context, fn func(access.Repo) error) error {
+	return h.Store.InTx(c, func(r access.Repo) error { return fn(readAccountRepo{r, h}) })
+}
+
+type readAccountRepo struct {
+	access.Repo
+	h *readAccount
+}
+
+func (r readAccountRepo) Account(c context.Context, id kernel.OwnerID) (*access.Account, error) {
+	a, err := r.Repo.Account(c, id)
+	if then := r.h.then; then != nil && err == nil {
+		r.h.then = nil
+		then()
+	}
+	return a, err
+}
+
+// everyone is a gate that lets every account in.
+type everyone struct{}
+
+func (everyone) Suspended(kernel.OwnerID) bool { return false }
+func (everyone) Public() bool                  { return true }
+func (everyone) Me(_ context.Context, id kernel.OwnerID) (account.Me, error) {
+	return account.Me{OwnerID: string(id), Role: account.RoleMember}, nil
+}
+
+// PairDuringAccountDeletion checks that the deletion of an account waits for
+// an approval of a pairing that found the account still there, and then takes
+// the machine with it. wait returns once the deletion waits.
+func PairDuringAccountDeletion(t *testing.T, s Store, remove func(context.Context, account.Deletion) error, wait func()) {
+	newFileWorld(s).member(t)
+	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	deleted := make(chan error, 1)
+	held := &readAccount{Store: s.Access(), then: func() {
+		go func() { deleted <- remove(limited, deletion) }()
+		wait()
+	}}
+	svc := access.NewService(held, kernel.NewFakeClock(t0), eventlog.NewBus(0))
+	svc.UseGate(everyone{})
+	start, err := svc.PairStart(limited, "vm", access.PairOrigin{})
+	must(t, err)
+	_, err = svc.PairApprove(limited, owner, start.Code, "")
+	if held.then != nil {
+		t.Fatalf("the approval never read the account: %v", err)
+	}
+	must(t, err)
+	must(t, <-deleted)
+	left, err := s.Access().ListMachines(ctx, owner)
+	must(t, err)
+	if len(left) != 0 {
+		t.Errorf("the deleted account keeps %d machine", len(left))
+	}
+}
+
+// askedAccount runs then once, when a transaction over sharing has asked
+// whether an account is there.
+type askedAccount struct {
+	sharing.Store
+	then func()
+}
+
+func (h *askedAccount) InTx(c context.Context, fn func(sharing.Repo) error) error {
+	return h.Store.InTx(c, func(r sharing.Repo) error { return fn(askedAccountRepo{r, h}) })
+}
+
+type askedAccountRepo struct {
+	sharing.Repo
+	h *askedAccount
+}
+
+func (r askedAccountRepo) HasAccount(c context.Context, id kernel.OwnerID) (bool, error) {
+	there, err := r.Repo.HasAccount(c, id)
+	if then := r.h.then; then != nil && err == nil {
+		r.h.then = nil
+		then()
+	}
+	return there, err
+}
+
+// HostKeyDuringAccountDeletion is the same for a key another server
+// publishes with.
+func HostKeyDuringAccountDeletion(t *testing.T, s Store, remove func(context.Context, account.Deletion) error, wait func()) {
+	w := &sentWorld{fileWorld: newFileWorld(s)}
+	w.member(t)
+	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	deleted := make(chan error, 1)
+	held := &askedAccount{Store: s.Sharing(), then: func() {
+		go func() { deleted <- remove(limited, deletion) }()
+		wait()
+	}}
+	_, err := w.sharing(held).AddHostKey(limited, owner, "Home")
+	if held.then != nil {
+		t.Fatalf("making the key never asked for the account: %v", err)
+	}
+	must(t, err)
+	must(t, <-deleted)
+	left, err := s.Sharing().ListHostKeys(ctx, owner)
+	must(t, err)
+	if len(left) != 0 {
+		t.Errorf("the deleted account keeps %d key", len(left))
+	}
 }

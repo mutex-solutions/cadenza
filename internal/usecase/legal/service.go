@@ -38,6 +38,9 @@ type Deps struct {
 	// With both, DecideAs keeps an admin from deciding about their own page.
 	PageOwner  func(ctx context.Context, path string) (kernel.OwnerID, error)
 	OtherAdmin func(ctx context.Context, admin kernel.OwnerID) (bool, error)
+	// CheckAdmin, when set, refuses an account that is not an admin who can act
+	// now: DecideAs asks, since the request may have come in while it was.
+	CheckAdmin func(ctx context.Context, admin kernel.OwnerID) error
 	// TraceTakedown, when set, writes that the content at the path went down, or
 	// is back, where its owner reads what was done on it.
 	TraceTakedown func(ctx context.Context, path string, down bool) error
@@ -139,6 +142,11 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 // DecideAs is Decide by one admin. A report about that admin's own page is
 // for another admin, if the server has one.
 func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string, in DecideReportInput) (OperatorReport, error) {
+	if s.d.CheckAdmin != nil {
+		if err := s.d.CheckAdmin(ctx, admin); err != nil {
+			return OperatorReport{}, err
+		}
+	}
 	r, err := s.get(ctx, id)
 	if err != nil {
 		return OperatorReport{}, err

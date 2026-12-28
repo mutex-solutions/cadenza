@@ -177,12 +177,15 @@ func (s *Signin) ChangeSettings(ctx context.Context, p *accessdomain.Principal, 
 
 func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, change func(Repo, Settings) (Settings, error)) (SigninSettings, error) {
 	if !p.Admin() {
-		return SigninSettings{}, kernel.Forbidden("only admins change how people sign in").WithFix("ask the server's owner or an admin")
+		return SigninSettings{}, errNotSigninAdmin()
 	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	var next Settings
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := checkStillAdmin(ctx, r, p.Owner); err != nil {
+			return err
+		}
 		cur, err := s.settings(ctx, r)
 		if err != nil {
 			return err
@@ -203,6 +206,23 @@ func (s *Signin) saveSettings(ctx context.Context, p *accessdomain.Principal, ch
 		return SigninSettings{}, err
 	}
 	return s.view(ctx, next)
+}
+
+// checkStillAdmin reads the account again: the request may have come in while
+// it was still an admin.
+func checkStillAdmin(ctx context.Context, r Repo, id kernel.OwnerID) error {
+	a, err := r.Account(ctx, id)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return err
+	}
+	if err != nil || a.Suspended || a.Role != AccountOwner && a.Role != AccountAdmin {
+		return errNotSigninAdmin()
+	}
+	return nil
+}
+
+func errNotSigninAdmin() error {
+	return kernel.Forbidden("only admins change how people sign in").WithFix("ask the server's owner or an admin")
 }
 
 // RequestMe describes the person just authenticated for this request. Unlike

@@ -209,9 +209,12 @@ func summary(r *Report, names map[kernel.OwnerID]string) ReportSummary {
 		CreatedAt: kernel.Millis(r.CreatedAt)}
 }
 
-// mayHandle refuses an admin the report about their own account while
-// another admin can handle it.
+// mayHandle refuses who is no admin any more, and an admin the report about
+// their own account while another admin can handle it.
 func mayHandle(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) error {
+	if _, err := actingAdmin(ctx, r, admin); err != nil {
+		return err
+	}
 	if rep.AccountID != admin {
 		return nil
 	}
