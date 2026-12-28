@@ -79,7 +79,7 @@ const BRIDGE = `
     // The WebView drops some control characters before it reads an address: with one, the scheme here isn't the one it finds.
     if (/[\\x00-\\x1f\\x7f]/.test(u)) return false;
     var m = /^([a-z][a-z0-9+.-]*):/i.exec(u);
-    if (!m) return !/^[\\\\/]{2}/.test(u);
+    if (!m) return img ? !/^[\\\\/]{2}/.test(u) : u.charAt(0) === "#";
     var scheme = m[1].toLowerCase();
     if (scheme === "https" || scheme === "http") return true;
     return img ? scheme === "cadenza-file" || scheme === "blob" || /^data:image\\/(png|gif|jpe?g|webp);/i.test(u) : scheme === "mailto";

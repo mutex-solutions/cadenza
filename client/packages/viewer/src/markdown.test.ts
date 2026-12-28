@@ -17,3 +17,12 @@ it("keeps a web address with a space before it", () => {
   const kept = markdownTemplate(document, '<a href=" https://example.test/a">here</a>').content.querySelector("a");
   expect(kept?.getAttribute("href")).toBe(" https://example.test/a");
 });
+
+it("keeps a link without a scheme only to a place in the text, and a picture beside it", () => {
+  const read = (html: string) => markdownTemplate(document, html).innerHTML;
+  expect(read('<a href="#part">here</a>')).toContain('href="#part"');
+  for (const href of ["/settings/clients?name=a", "?page=plan", "notes/plan.md", "", "//a.test", "/\\a.test"])
+    expect(read(`<a href="${href}">here</a>`), href).not.toContain("href");
+  expect(read('<img src="beside.png">')).toContain('src="beside.png"');
+  for (const src of ["//a.test/x.png", "/\\a.test/x.png"]) expect(read(`<img src="${src}">`), src).not.toContain("src");
+});

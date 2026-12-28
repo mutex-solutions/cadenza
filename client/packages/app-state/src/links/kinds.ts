@@ -4,6 +4,9 @@
 /** What a canonical address points at. */
 export type LinkKind = "artifact" | "public" | "shared";
 
+/** Whether a word every object knows, like "constructor". None is an id, and what is kept by id would answer to it. */
+export const everyObjectHas = (word: string): boolean => word in {};
+
 /** Path prefix → kind, including the old /t/. */
 export const KIND_OF_PREFIX: Record<string, LinkKind> = { a: "artifact", t: "artifact", p: "public", s: "shared" };
 

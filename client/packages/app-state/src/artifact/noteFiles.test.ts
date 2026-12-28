@@ -42,6 +42,22 @@ describe("the files of a note", () => {
     }
   });
 
+  it("reads a long text of unfinished links once", () => {
+    for (const body of ["](<".repeat(33_000), "](".repeat(50_000), `](<a>${"](<".repeat(33_000)}`]) {
+      const start = performance.now();
+      expect(names(new NoteFiles().of([file("a.png")], body))).toEqual(["a.png"]);
+      expect(performance.now() - start).toBeLessThan(250);
+    }
+  });
+
+  it("finds the name after an unfinished one", () => {
+    for (const body of ["](<b\n](a.png)", "](( ](a.png)", "]( <a.png>)"]) {
+      const files = new NoteFiles();
+      files.of([file("a.png")], body);
+      expect(files.of([file("a.png")], ""), body).toEqual([]);
+    }
+  });
+
   it("does not take a longer name for the one that was deleted", () => {
     const files = new NoteFiles();
     const all = [file("a.png"), file("data.png")];

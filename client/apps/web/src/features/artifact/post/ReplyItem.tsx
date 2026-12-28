@@ -46,8 +46,10 @@ export function ReplyItem({
 }) {
   const by = useContext(WritersContext).who(r);
   const author = by && isAnothers(by) ? by : undefined;
-  const kind = r.verdict ? verdictText(r.verdict) : !listed && (KIND[r.kind] ?? r.kind);
-  const labels = (r.extra as { labels?: unknown } | undefined)?.labels;
+  const kind = r.verdict ? verdictText(r.verdict) : !listed && (Object.hasOwn(KIND, r.kind) ? KIND[r.kind] : r.kind);
+  // The server keeps what an app sent beside a reply without reading it.
+  const sent = (r.extra as { labels?: unknown } | undefined)?.labels;
+  const labels = Array.isArray(sent) ? sent.filter((l) => typeof l === "string") : [];
   return (
     <div className="reply" id={listed ? undefined : `reply-${r.id}`}>
       <div className="reply-head">
@@ -84,7 +86,7 @@ export function ReplyItem({
           {replyWords(r, "text", listed ? wordsListed(r, listed) : r.text)}
         </div>
       )}
-      {Array.isArray(labels) && labels.length > 0 && <div className="muted small">Labels: {labels.map(String).join(", ")}</div>}
+      {labels.length > 0 && <div className="muted small">Labels: {labels.join(", ")}</div>}
       <SentFiles files={r.files} />
       {!!r.artifacts?.length && <div className="muted small">{attachArtifactWords.count(r.artifacts.length)}</div>}
       {r.agent_reply && (

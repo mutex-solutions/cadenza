@@ -23,6 +23,10 @@ describe("route registry", () => {
     expect(matchRoute(ROUTES, path)).toBeNull();
   });
 
+  it.each(["__proto__", "constructor", "toString", "%5F_proto__"])("finds no artifact called %s", (id) => {
+    for (const path of [`/a/${id}`, `/a/${id}/edit`, `/new/${id}`, `/sources/s1/a/${id}`]) expect(matchRoute(ROUTES, path)).toBeNull();
+  });
+
   it("matches patterns exactly", () => {
     expect(matchPattern("/x/:id", "/x/1/")).toEqual({ id: "1" });
     expect(matchPattern("/x/:id", "/y/1")).toBeNull();

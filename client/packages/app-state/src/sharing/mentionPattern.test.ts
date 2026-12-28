@@ -36,3 +36,11 @@ it.each(mentionCases)("keeps the server's names in raw reply prose for $why", ({
   const matches = [...mentionProse(text).matchAll(new RegExp(mentionPattern, "gu"))];
   expect(matches.flatMap((m) => (m[1] ? [`@${m[1]}`] : []))).toEqual(expected);
 });
+
+it("reads a long text of unfinished links without going to its end from each", () => {
+  const text = `${"[x](".repeat(25_000)} @mai`;
+  const start = performance.now();
+  const names = [...mentionProse(text).matchAll(new RegExp(mentionPattern, "gu"))].map((m) => m[1]).filter(Boolean);
+  expect(names).toEqual(["mai"]);
+  expect(performance.now() - start).toBeLessThan(1200);
+});
