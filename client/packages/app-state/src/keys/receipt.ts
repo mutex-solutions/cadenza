@@ -98,7 +98,7 @@ export const receiptWords = {
     deadline: "Ended: the time was over",
     stop: "Stopped",
     clock: "Ended: the computer's clock changed",
-    admin: "Not opened: the computer's check changed or failed",
+    admin: "Not opened: Cadenza couldn't check this computer",
     echo: "Ended: a reply contained the key",
     lost: "Lost on the way",
     refused: "Refused",
@@ -111,6 +111,8 @@ export const receiptWords = {
   } as Record<string, string>,
   /** The same, when a key was sent and the computer never fetched it. */
   notFetched: { refused: "Stopped before it was used", expired: "Never picked up" } as Record<string, string>,
+  /** Below a key that was never opened. */
+  askAgain: "The agent can ask again.",
   unknownState: "Update Cadenza to see how this stands.",
 } as const;
 
@@ -141,6 +143,9 @@ export function outcome(r: KeyRequestRow): string {
   return (wasSent(r) ? said(receiptWords.notFetched, r.result) : undefined) ?? said(receiptWords.results, r.result) ?? "Ended";
 }
 
+/** The computer was sent the key and didn't open it, so nobody there could take it. The next card warns. */
+const neverOpened = (r: KeyRequestRow) => r.state === "closed" && r.result === "admin";
+
 /** Stop ends it before the computer fetched the key, and while it is used. */
 export const canStop = (r: KeyRequestRow): boolean => r.state === "sent" || r.state === "live";
 
@@ -155,7 +160,7 @@ function usage(r: KeyRequestRow, words: SharedWords): string | undefined {
 function warningOf(r: KeyRequestRow, known: KnownRequest | undefined, strongest: Strongest, words: SharedWords): string | undefined {
   const warn = strongest(r.warned, known?.warn ?? "no");
   const name = known?.name ?? receiptWords.theComputer;
-  if (warn === "no") return undefined;
+  if (warn === "no" || neverOpened(r)) return undefined;
   if (wasSent(r)) return warn === "yes" ? words.sentAdmin(name) : words.sentUnknown(name);
   return warn === "yes" ? receiptWords.adminThere(name) : words.unknown.title(name);
 }
@@ -169,6 +174,8 @@ export interface ReceiptFace {
   address?: string;
   lines: { name: string; value: string }[];
   warning?: string;
+  /** What to do now. */
+  next?: string;
 }
 
 /** What a receipt says. checked: what this device knows of the request it checked last. */
@@ -187,6 +194,7 @@ export function receiptFace(r: KeyRequestRow, checked: KnownRequest | undefined,
     address: known?.address,
     lines: lines.flatMap(([name, value]) => (value ? [{ name, value }] : [])),
     warning: warningOf(r, known, strongest, words),
+    next: neverOpened(r) ? receiptWords.askAgain : undefined,
   };
 }
 
@@ -356,25 +364,37 @@ export class RequestHistory<S> extends Followed<HistoryState> {
   private account = "";
   /** Counts what makes an older list stale. */
   private turn = 0;
+  private away = false;
 
   constructor(private readonly source: Source<S>) {
     super({ shown: PAGE, known: new Map() });
     this.call = keyCalls(source.client);
   }
 
-  /** Reads the list, and again while it is on show. Returns how to stop. */
+  /** Reads the list, and again while it is on show and nobody left it. Returns how to stop. */
   start(): () => void {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const again = () => {
-      if (live) timer = setTimeout(() => void this.read(true).then(again), READ_AGAIN_MS);
+    const read = async (onlyNew: boolean) => {
+      if (!this.away) await this.read(onlyNew);
+      if (live) timer = setTimeout(() => void read(true), READ_AGAIN_MS);
     };
-    void this.load().then(again);
+    void read(false);
     return () => {
       live = false;
       clearTimeout(timer);
       this.turn += 1;
     };
+  }
+
+  /** The page is hidden, or the app left the front. */
+  leave(): void {
+    this.away = true;
+  }
+
+  back(): void {
+    this.away = false;
+    void this.load();
   }
 
   readonly load = (): Promise<void> => this.read(false);
@@ -389,7 +409,7 @@ export class RequestHistory<S> extends Followed<HistoryState> {
       const seen = new Set<string>();
       const rows = sorted.filter((r) => !seen.has(r.id) && seen.add(r.id));
       this.set({ rows });
-      this.account = (await this.source.client.call("me")).owner_id;
+      this.account ||= (await this.source.client.call("me")).owner_id;
       const { shown, known } = this.getState();
       const asBefore = (r: KeyRequestRow) => onlyNew && knownOf(r, known.get(r.id))?.row.warned === r.warned;
       const error = await this.check(

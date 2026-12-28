@@ -139,7 +139,7 @@ export const lies: readonly [name: string, row: Record<string, string>, why: Exc
   ["another method", swapped('"HEAD"', '"POST"'), "signature"],
   ["other words of the agent", swapped('"says_why":"', '"says_why":"Hurry. '), "signature"],
   ["another word on whether agents are administrators", swapped('"admin":"no"', '"admin":"unknown"'), "signature"],
-  ["another name for the key", swapped('"label":"npm key"', '"label":"Password"'), "signature"],
+  ["another name for the key", swapped('"label":"npm token"', '"label":"Password"'), "signature"],
   ["another server", swapped(vectors.request_fields.server, "https://other.example"), "signature"],
   ["another account", swapped(vectors.request_fields.account, "o_zzzzzzzzzzzzzzzzzzzzzzzzzz"), "signature"],
   ["the signature of another message", { sig: vectors.pair_sig }, "signature"],

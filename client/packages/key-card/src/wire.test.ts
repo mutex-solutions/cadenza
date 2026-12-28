@@ -91,7 +91,7 @@ describe("checking a request", () => {
       [`"deadline":${f.deadline}`, `"deadline":${f.deadline - 1}`],
       [`"asked":${f.asked}`, `"asked":${f.asked + 1}`],
       ['"admin":"no"', '"admin":"yes"'],
-      ['"label":"npm key"', '"label":"password"'],
+      ['"label":"npm token"', '"label":"password"'],
       [f.server, "https://other.example"],
       [f.machine, "m_other"],
       [f.account, "o_other"],

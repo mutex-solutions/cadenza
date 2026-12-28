@@ -59,6 +59,29 @@ it("closes a missing request's card even when the server still offers keys", asy
   await vi.waitFor(() => expect(screen.queryByText("card")).toBeNull());
 });
 
+it("offers another try when a request can't be read at first, and keeps a card when that happens later", async () => {
+  let status = 500;
+  const { services } = makeServices({
+    "GET /api/v1/key-requests/kr_1": () =>
+      status === 200
+        ? { body: { id: "kr_1", state: "sent" } }
+        : { status, body: { error: { kind: "internal", message: "Something went wrong." } } },
+  });
+  services.client = { ...services.client, baseUrl: "https://cadenza.example.com" };
+  heardFeatures(services.client, ["agent-keys"]);
+  renderWith(<KeySettings part="kr_1" />, services);
+  const again = await screen.findByRole("button", { name: "Try again" });
+  expect(shown.slot).toBe("");
+  status = 200;
+  fireEvent.click(again);
+  expect(await screen.findByText("receipt")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  status = 500;
+  await act(async () => (shown.props as RequestSlot).reload());
+  await act(async () => undefined);
+  expect([!!screen.queryByText("receipt"), screen.queryByRole("button", { name: "Try again" })]).toEqual([true, null]);
+});
+
 it("opens at the computer in the address, and a request from the history", async () => {
   await open("m_2");
   expect([shown.slot, (shown.props as ComputerSlot).machine]).toEqual(["computers", "m_2"]);

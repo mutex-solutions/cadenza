@@ -9,7 +9,7 @@ const EnvAdapter = "$adapter"
 func Profiles() []Profile {
 	return []Profile{{
 		Name:    "npm",
-		Label:   "npm key",
+		Label:   "npm token",
 		Address: "https://registry.npmjs.org:443",
 		Methods: []string{"GET", "HEAD"},
 		PassEnv: []string{"NPM_TOKEN", "npm_config_//registry.npmjs.org/:_authToken"},

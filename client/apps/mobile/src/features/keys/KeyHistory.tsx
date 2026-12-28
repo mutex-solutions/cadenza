@@ -16,11 +16,14 @@ export function KeyHistory({ onOpenRequest, onOpenComputer, crypto, pins, store 
   const { client } = useApp();
   const history = useMemo(() => new RequestHistory({ client, tools: { crypto, pins, store }, strongest }), [client, crypto, pins, store]);
   const { rows, shown, known, error } = useSyncExternalStore(history.subscribe, history.getState);
-  useEffect(() => history.start(), [history]);
   // A request may have come, or run out, while the app was away.
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => void (state === "active" && history.load()));
-    return () => sub.remove();
+    const sub = AppState.addEventListener("change", (state) => (state === "active" ? history.back() : history.leave()));
+    const stop = history.start();
+    return () => {
+      sub.remove();
+      stop();
+    };
   }, [history]);
   return (
     <View style={styles.list}>

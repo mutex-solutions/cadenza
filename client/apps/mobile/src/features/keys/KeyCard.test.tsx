@@ -54,7 +54,7 @@ async function show(steps: StoryStep[], how: { phone?: KeyPhone; warn?: Admin; p
   return { left, count, onOpenComputer, view, page, fake, network };
 }
 
-const field = () => screen.queryByLabelText("npm key");
+const field = () => screen.queryByLabelText("npm token");
 const type = (value: string) => fireEvent.changeText(field()!, value);
 const press = async (name: string) => {
   await fireEvent.press(screen.getByRole("button", { name }));
@@ -117,13 +117,13 @@ it("shows no field on a phone that can't hide its screen, or is not unlocked", a
   for (const words of [
     "Studio asks to use a key",
     "registry.npmjs.org",
-    "This app can't take a key. Answer in a browser on another computer.",
+    "This app can't take a key. Answer in a browser, but not on the computer that asks.",
   ])
     expect(screen.getByText(words)).toBeTruthy();
   expect(screen.getByRole("button", { name: "Refuse" })).toBeTruthy();
   await screen.unmount();
   await show(opening.slice(0, 1), { phone: phoneWithoutParts, paired: false });
-  expect(screen.getByText("This app can't take a key. Answer in a browser on another computer.")).toBeTruthy();
+  expect(screen.getByText("This app can't take a key. Answer in a browser, but not on the computer that asks.")).toBeTruthy();
   await screen.unmount();
   await show([...opening, ...opening.slice(1)], { phone: fakeKeyPhone({ unlock: "cancelled" }).phone });
   expect(field()).toBeNull();

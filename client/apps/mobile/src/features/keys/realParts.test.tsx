@@ -44,7 +44,7 @@ const { deadline } = JSON.parse(request) as { deadline: number };
 const KEY = "npm_made_up_for_this_test";
 const place = { account, machine };
 const NAME = `cadenza.key-pin.${account}.${machine}`;
-const HIDING = "This app can't take a key. Answer in a browser on another computer.";
+const HIDING = "This app can't take a key. Answer in a browser, but not on the computer that asks.";
 
 const compared = (over: Partial<ReturnType<typeof examplePin>> = {}) =>
   keyPins.savePin(phonePins, place, { ...examplePin(), ...over }, "compared");
@@ -90,7 +90,7 @@ const press = async (name: string | RegExp) => {
   await fireEvent.press(screen.getByRole("button", { name }));
   await settle();
 };
-const field = () => screen.queryByLabelText("npm key");
+const field = () => screen.queryByLabelText("npm token");
 const send = async () => {
   await fireEvent.changeText(field()!, KEY);
   await press("Send");

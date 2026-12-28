@@ -112,7 +112,7 @@ func TestABrowserTypesNoKeyForALie(t *testing.T) {
 	for name, lie := range map[string]func(r *spec.KeyRequestRow){
 		"another address":           body(registryURL, "https://evil.npmjs.org"),
 		"another method":            body(`"HEAD"`, `"POST"`),
-		"another label":             body(`"npm key"`, `"any key"`),
+		"another label":             body(`"npm token"`, `"any key"`),
 		"another task":              body("install the parts", "harmless"),
 		"a longer time":             body(`"deadline":1`, `"deadline":2`),
 		"no warning":                body(`"admin":"no"`, `"admin":"yes"`),

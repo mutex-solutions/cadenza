@@ -21,7 +21,7 @@ function gate() {
 const signed = () => ({
   id: "kr_1",
   address: "https://registry.npmjs.org:443",
-  fields: [{ label: "npm key" }],
+  fields: [{ label: "npm token" }],
   asked: NOW,
   deadline: NOW + 600,
   admin: "no" as Admin,
@@ -155,7 +155,7 @@ it("shows a field after this device's approval was repeated and the request was 
   const until = new Date((NOW + 600) * 1000).toTimeString().slice(0, 5);
   const says = ["Claude", "To read packages"];
   // The name is the person's own, not the server's.
-  const face = { name: "Studio", address: "registry.npmjs.org", until, warn: "no", label: "npm key", says };
+  const face = { name: "Studio", address: "registry.npmjs.org", until, warn: "no", label: "npm token", says };
   expect(w.now()).toEqual({ step: "open", face, typed: "", error: undefined });
 });
 
@@ -479,6 +479,15 @@ it("the field goes at the deadline, and a late Send sends nothing", async () => 
   expect([slept.w.count("key-answer"), w.count("key-answer")]).toEqual([0, 0]);
 });
 
+it("a Refuse after the deadline asks the server nothing", async () => {
+  const { w, card, opened } = world();
+  await opened();
+  await vi.advanceTimersByTimeAsync(600_000);
+  void card.refuse();
+  await flush();
+  expect([w.now().stop, w.count("key-refuse")]).toEqual(["late", 0]);
+});
+
 it("a computer whose clock is 12 hours ahead gets no field", async () => {
   const ahead = NOW + 12 * 3600;
   const { opened } = world({ request: { asked: ahead, deadline: ahead + 600 } });
@@ -598,12 +607,17 @@ it.each([
 });
 
 it.each([
-  ["hide its screen", { hides: false }, "cannot-hide", "This app can't take a key. Answer in a browser on another computer."],
+  [
+    "hide its screen",
+    { hides: false },
+    "cannot-hide",
+    "This app can't take a key. Answer in a browser, but not on the computer that asks.",
+  ],
   [
     "ask for its unlock",
     { unlock: "unavailable" as const },
     "cannot-unlock",
-    "This phone can't ask for its unlock. Answer in a browser on another computer.",
+    "This phone can't ask for its unlock. Answer in a browser, but not on the computer that asks.",
   ],
 ] as const)("a phone that can't %s says who asks and where to answer", async (_name, answer, stop, line) => {
   const { w, opened } = world({ phone: phoneOf(answer).phone });

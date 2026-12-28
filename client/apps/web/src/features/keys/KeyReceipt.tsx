@@ -18,7 +18,7 @@ export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }:
     latest.current = reload;
   });
   useEffect(() => receipt.show(row, () => latest.current()), [receipt, row]);
-  const { title, address, lines, warning } = receiptFace(row, known, strongest, agentKeys);
+  const { title, address, lines, warning, next } = receiptFace(row, known, strongest, agentKeys);
   return (
     <section className="key-card" aria-label={title}>
       <h2 aria-live="polite">{title}</h2>
@@ -38,6 +38,7 @@ export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }:
           {warning}
         </p>
       )}
+      {next && <p>{next}</p>}
       <ErrorText error={error ?? unchecked} />
       {canStop(row) && (
         <div className="key-buttons">

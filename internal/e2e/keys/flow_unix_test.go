@@ -20,7 +20,7 @@ func TestNpmInstallsAPrivatePackageWithAKey(t *testing.T) {
 		c.write("studio/work/.npmrc", "noproxy="+registryName+"\nignore-scripts=false\n")
 		u := c.use("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts=true")
 		s := d.do("card", does{"id": u.id})
-		if s.Step != "open" || s.Face == nil || s.Face.Name != "studio" || s.Face.Address != registryName || s.Face.Label != "npm key" || s.Warning != "" ||
+		if s.Step != "open" || s.Face == nil || s.Face.Name != "studio" || s.Face.Address != registryName || s.Face.Label != "npm token" || s.Warning != "" ||
 			strings.Join(s.Face.Says, ", ") != "claude-code, install the parts, read private packages" {
 			t.Fatalf("the card: %s", s.all())
 		}
