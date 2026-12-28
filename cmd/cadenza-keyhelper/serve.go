@@ -40,6 +40,7 @@ type system struct {
 	listener func() (net.Listener, error)
 	facts    func(ctx context.Context, uid uint32) keywire.Admin
 	dial     func(ctx context.Context, network, addr string) (net.Conn, error)
+	clock    keyhelper.Clock
 }
 
 // serve answers the control socket until ctx is over. Then it ends the
@@ -67,7 +68,7 @@ func serve(ctx context.Context, s system) error {
 	if err != nil {
 		return err
 	}
-	clock := grant.NewClock()
+	clock := s.clock
 	open := &openRequests{clock: clock, all: map[string]*openRequest{}}
 	id := signer{kept, open}
 	relay := teller{permit.New(id, serverClient()), open}

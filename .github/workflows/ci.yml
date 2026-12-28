@@ -396,6 +396,7 @@ jobs:
         run: |
           go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/persistence/sqlstore/postgres ./internal/infrastructure/backup/...
           go test -tags nodynamic,nopgxregisterdefaulttypes -race -count=1 -run '^TestSharedReadsBatchTheirQueriesPostgres$' ./internal/bench/harness
+          go test -tags nodynamic,nopgxregisterdefaulttypes -race -count=1 -run 'AgentKey|RemoteAgentsGetNoToolForKeys' ${FLAKY:+-skip "$FLAKY"} ./internal/app
 
   s3:
     name: Go S3 adapter on a real store (SeaweedFS)
@@ -470,6 +471,26 @@ jobs:
           CADENZA_PERF: "1"
           FLAKY: ${{ needs.changes.outputs.flaky }}
         run: go test -tags nodynamic -count=1 -v ${FLAKY:+-skip "$FLAKY"} ./internal/e2e
+      # Built programs and the web app's own code in Node, on both databases.
+      # After the budgets, so that nothing of it runs beside them.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: client/.nvmrc
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+      - run: pnpm -C client install --frozen-lockfile
+      - name: Keys for agents, the whole flow
+        env:
+          CADENZA_E2E_KEYS: "1"
+          CADENZA_TEST_POSTGRES: postgres://postgres:cadenza@localhost:5432/cadenza?sslmode=disable
+          FLAKY: ${{ needs.changes.outputs.flaky }}
+        run: |
+          docker run -d --name postgres -p 5432:5432 -e POSTGRES_PASSWORD=cadenza -e POSTGRES_DB=cadenza postgres:18
+          for i in $(seq 1 60); do docker exec postgres pg_isready -h 127.0.0.1 -U postgres && break; sleep 1; done
+          go test -tags nodynamic -count=1 -timeout 4m ${FLAKY:+-skip "$FLAKY"} ./internal/e2e/keys
 
   build:
     name: Cross-compile ${{ matrix.goos }} (amd64, arm64)

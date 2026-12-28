@@ -17,7 +17,14 @@ const systemctl = "/usr/bin/systemctl"
 type systemd struct {
 	places keyhelper.Places
 	dirs   []string
+	made   []string // folders of files that say what is made at every start of the computer
 	run    runner
+}
+
+func installedSystemd(places keyhelper.Places) systemd {
+	return systemd{places: places, run: run,
+		dirs: []string{"/etc/systemd/system", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system"},
+		made: []string{"/usr/local/lib/tmpfiles.d", "/usr/lib/tmpfiles.d", "/usr/local/lib/sysusers.d", "/usr/lib/sysusers.d"}}
 }
 
 // recheckPath is the unit that starts root's job when the helper asks.
@@ -58,6 +65,16 @@ func (s systemd) start(ctx context.Context) error {
 	for _, args := range [][]string{
 		{"daemon-reload"},
 		{"enable", s.recheckPath(), s.places.RecheckUnit, s.places.SocketUnit},
+	} {
+		if _, err := s.run(ctx, systemctl, args...); err != nil {
+			return err
+		}
+	}
+	// A helper that ended too often isn't started for a while. This forgets
+	// it. It fails for a unit systemd hasn't loaded, and then there is nothing
+	// to forget; whether the helper starts is what counts.
+	_, _ = s.run(ctx, systemctl, "reset-failed", s.recheckPath(), s.places.RecheckUnit, s.places.SocketUnit, s.places.Service)
+	for _, args := range [][]string{
 		{"start", s.places.RecheckUnit}, // waits: it makes the folders the helper asks in
 		{"start", s.recheckPath()},
 		{"start", s.places.SocketUnit},
@@ -81,6 +98,10 @@ func (s systemd) forget(ctx context.Context) error {
 			_, err := s.run(ctx, systemctl, "disable", unit)
 			failed = errors.Join(failed, err, os.RemoveAll(file))
 		}
+	}
+	name := strings.TrimSuffix(s.places.Service, ".service") + ".conf"
+	for _, dir := range s.made { // or the empty folder is back after the next start
+		failed = errors.Join(failed, os.RemoveAll(path.Join(dir, name)))
 	}
 	failed = errors.Join(failed, os.RemoveAll(s.dropIn()))
 	_, err := s.run(ctx, systemctl, "daemon-reload")

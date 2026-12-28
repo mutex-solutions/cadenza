@@ -55,7 +55,7 @@ func installed() (helper, error) {
 	if err != nil {
 		return helper{}, err
 	}
-	var m manager = systemd{places: places, run: run, dirs: []string{"/etc/systemd/system", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system"}}
+	var m manager = installedSystemd(places)
 	if runtime.GOOS == "darwin" {
 		m = launchd{places: places, run: run, dir: "/Library/LaunchDaemons"}
 	}

@@ -64,7 +64,7 @@ func newKeyHome(t *testing.T, server http.RoundTripper) *keyHome {
 	if err := h.saveSessionKey(keyTestServer, "claude-code", "sess-1", "session-key"); err != nil {
 		t.Fatal(err)
 	}
-	h.keys.on, h.keys.run = true, h.cmdKey
+	h.keys.on = true
 	return h
 }
 
