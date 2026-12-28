@@ -68,6 +68,61 @@ func TestTakedownDisablesThePathAndWhatIsUnderIt(t *testing.T) {
 	}
 }
 
+// Only a counter-notice can be set aside.
+func TestNothingToOpenAgainWithoutACounterNotice(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t, "")
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, next := range []string{ActionDisable, ActionUphold} {
+		if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionReopen}); !kernel.Is(err, kernel.KindConflict) {
+			t.Fatalf("before %s: %v", next, err)
+		}
+		if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: next}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// The operator sets aside a counter-notice that came from the wrong person: the
+// content stays down, takes another counter-notice, and waits from that one on.
+func TestACounterNoticeIsOpenedAgain(t *testing.T) {
+	ctx := context.Background()
+	s, _, clock := newService(t, "")
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopen := DecideReportInput{Action: ActionReopen}
+	if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable}); err != nil {
+		t.Fatal(err)
+	}
+	wrong := counter()
+	wrong.Name = "Mallory"
+	if _, err := s.Counter(ctx, out.ID, wrong); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second is another tab's
+		r, err := s.Decide(ctx, out.ID, reopen)
+		if err != nil || r.Status != ReportDisabled || r.Counter == nil || r.Counter.Name != "Mallory" {
+			t.Fatalf("opened again = %+v, %v", r, err)
+		}
+	}
+	if d, down := s.Disabled("/p/abc"); !down || !d.TakesCounter() {
+		t.Fatalf("down=%v takes a counter-notice=%v", down, d.TakesCounter())
+	}
+	clock.Advance(72 * time.Hour)
+	again, err := s.Counter(ctx, out.ID, counter())
+	if want := kernel.Millis(AddBusinessDays(monday.Add(72*time.Hour), WaitBusinessDays)); err != nil || again.RestoreAfter != want {
+		t.Fatalf("the second counter-notice = %+v, %v; want %d", again, err, want)
+	}
+	if r, err := s.get(ctx, out.ID); err != nil || r.Counter.Name != counter().Name {
+		t.Fatalf("kept %+v, %v", r.Counter, err)
+	}
+}
+
 // What is down says whether its report still takes a counter-notice: not
 // once one was sent, nor once the operator keeps it down for good. Of two
 // reports about one path, the one that still takes one counts.
@@ -137,7 +192,7 @@ func TestCountsAndList(t *testing.T) {
 	if open, due, _ := s.Counts(ctx); open != 1 || due != 1 {
 		t.Fatalf("counts after the wait = %d, %d", open, due)
 	}
-	list, _ := s.List(ctx)
+	list, _ := s.List(ctx, ReportsQuery{})
 	if len(list.Reports) != 2 {
 		t.Fatalf("list = %+v", list)
 	}

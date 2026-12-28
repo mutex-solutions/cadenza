@@ -26,6 +26,7 @@ const (
 	ActionReject  = "reject"  // received → rejected
 	ActionRestore = "restore" // disabled → restored at once; countered → restored after the waiting period
 	ActionUphold  = "uphold"  // disabled or countered → upheld
+	ActionReopen  = "reopen"  // countered → disabled: the counter-notice came from somebody else, a new one may be sent
 )
 
 // ReportInput is the public report form: a takedown notice or an abuse
@@ -66,6 +67,9 @@ type CounterInput struct {
 	// policy and service of process from the reporter.
 	ConsentJurisdiction bool   `json:"consent_jurisdiction"`
 	Signature           string `json:"signature"`
+	// Turnstile is the human check's token. The web app always sends it, empty
+	// when it found no check; a form from before the check has no such field, and passes.
+	Turnstile *string `json:"turnstile,omitempty"`
 }
 
 // CounterOutput says when the content may come back at the earliest.
@@ -94,11 +98,15 @@ type Report struct {
 	Note      string `json:"note,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	DecidedAt int64  `json:"decided_at,omitempty"`
-	// Counter is the counter-notice, once one arrives.
+	// Counter is the counter-notice, once one arrives. On a report that is
+	// disabled it was set aside (ActionReopen).
 	Counter *Counter `json:"counter,omitempty"`
 	// Shown is what the address showed when the report arrived; absent on
 	// reports from before v0.3.6.
 	Shown *ShownPage `json:"shown,omitempty"`
+	// More counts further reports about the same page that came while it had
+	// many undecided ones: their text isn't kept.
+	More int `json:"more,omitempty"`
 	// Own is a report about a page of the admin who asks, for another admin to decide:
 	// who sent it and their words are left out.
 	Own bool `json:"own,omitempty"`
@@ -126,9 +134,25 @@ type Counter struct {
 	RestoreAfter int64  `json:"restore_after"`
 }
 
-// ReportList is every report, newest first.
+// ReportsQuery is the query string of GET /api/v1/reports.
+type ReportsQuery struct {
+	// Cursor is the previous page's next; empty for the first page.
+	Cursor string `json:"cursor,omitempty"`
+	// Limit is the page size, 1 to 500; 500 when unset.
+	Limit int `json:"limit,omitempty"`
+}
+
+// ReportList is one page of reports: undecided ones first, then
+// counter-notices, then what else is down, then the decided ones, each newest
+// first.
 type ReportList struct {
 	Reports []Report `json:"reports"`
+	// Next is the cursor of the following page; empty on the last one.
+	Next string `json:"next,omitempty"`
+	// Pending counts the reports an admin can still decide and Decided the
+	// closed ones, on every page together.
+	Pending int `json:"pending"`
+	Decided int `json:"decided"`
 }
 
 // Legal is where a server's terms, privacy policy, support and status page

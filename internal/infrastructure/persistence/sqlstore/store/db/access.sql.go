@@ -199,6 +199,30 @@ func (q *Queries) CreateWebSession(ctx context.Context, arg CreateWebSessionPara
 	return err
 }
 
+const deleteHostKeysWithoutAccount = `-- name: DeleteHostKeysWithoutAccount :execrows
+DELETE FROM host_keys WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = host_keys.owner_id)
+`
+
+func (q *Queries) DeleteHostKeysWithoutAccount(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteHostKeysWithoutAccount)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteMachinesWithoutAccount = `-- name: DeleteMachinesWithoutAccount :execrows
+DELETE FROM machines WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = machines.owner_id)
+`
+
+func (q *Queries) DeleteMachinesWithoutAccount(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteMachinesWithoutAccount)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOldPairings = `-- name: DeleteOldPairings :execrows
 DELETE FROM pairings WHERE expires_at < ?1 AND status <> 'approved'
 `

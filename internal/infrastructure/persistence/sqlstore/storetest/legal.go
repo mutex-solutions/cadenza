@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,21 +63,86 @@ func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) 
 	}
 }
 
-// testReportList lists newest first and honours the limit.
+// testReportList pages through the reports: undecided ones first, however old,
+// then counter-notices, then what else is down, then the decided, each newest
+// first; the totals cover every page.
 func testReportList(t *testing.T, s Store) {
 	repo := s.Legal()
-	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	var ids []string
-	for i := range 3 {
-		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/p/x", Name: "A", Email: "a@example.com",
-			Details: "d", Status: legal.ReportReceived, CreatedAt: at.Add(time.Duration(i) * time.Minute)}
-		must(t, repo.CreateReport(ctx, r))
-		ids = append(ids, r.ID)
+	if page, err := repo.ListReports(ctx, legal.ReportCursor{}, 2); err != nil || len(page.Reports)+page.Pending+page.Decided != 0 || page.Next != nil {
+		t.Fatalf("no reports: %+v, %v", page, err)
 	}
-	list, err := repo.ListReports(ctx, 2)
-	if err != nil || len(list) != 2 || list[0].ID != ids[2] || list[1].ID != ids[1] || list[0].Counter != nil ||
-		list[0].Shown != (legal.Shown{}) {
-		t.Fatalf("list = %+v, %v", list, err)
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	add := func(minute int, status string) string {
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/p/x", Name: "A", Email: "a@example.com",
+			Details: "d", Status: status, CreatedAt: at.Add(time.Duration(minute) * time.Minute)}
+		must(t, repo.CreateReport(ctx, r))
+		return r.ID
+	}
+	oldest := add(0, legal.ReportReceived)
+	twins := []string{add(1, legal.ReportReceived), add(1, legal.ReportReceived)} // in the same millisecond
+	slices.Sort(twins)
+	down, countered := add(2, legal.ReportDisabled), add(3, legal.ReportCountered)
+	rejected, upheld, restored := add(4, legal.ReportRejected), add(5, legal.ReportUpheld), add(6, legal.ReportRestored)
+	want := []string{twins[1], twins[0], oldest, countered, down, restored, upheld, rejected}
+	for _, size := range []int{1, 2, 3, len(want), 500} {
+		var got []string
+		var after legal.ReportCursor
+		for {
+			page, err := repo.ListReports(ctx, after, size)
+			must(t, err)
+			if len(page.Reports) > size || page.Pending != 5 || page.Decided != 3 {
+				t.Fatalf("a page of %d has %d reports, %d pending, %d decided", size, len(page.Reports), page.Pending, page.Decided)
+			}
+			for _, r := range page.Reports {
+				got = append(got, r.ID)
+			}
+			if page.Next == nil {
+				break
+			}
+			after = *page.Next
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("in pages of %d: %v, want %v", size, got, want)
+		}
+	}
+}
+
+// testOpenReports finds the undecided reports about a page and its files, and
+// counts further ones on one of them until it is decided.
+func testOpenReports(t *testing.T, s Store) {
+	repo := s.Legal()
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	add := func(minute int, path, status string) *legal.Report {
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: path, Name: "A", Email: "a@example.com",
+			Details: "d", Status: status, CreatedAt: at.Add(time.Duration(minute) * time.Minute)}
+		must(t, repo.CreateReport(ctx, r))
+		return r
+	}
+	page, file := add(0, "/p/a_b", legal.ReportReceived), add(1, "/p/a_b/files/x", legal.ReportReceived)
+	add(2, "/p/a_b", legal.ReportRejected)
+	add(3, "/p/a_bc", legal.ReportReceived)
+	add(4, "/p/axb", legal.ReportReceived)
+	for limit, want := range map[int][]string{5: {file.ID, page.ID}, 1: {file.ID}} {
+		if got, err := repo.OpenReportsOf(ctx, "/p/a_b", limit); err != nil || !slices.Equal(got, want) {
+			t.Fatalf("at most %d open: %v, %v; want %v", limit, got, err, want)
+		}
+	}
+	for range 11 {
+		if ok, err := repo.CountOnReport(ctx, file.ID); !ok || err != nil {
+			t.Fatalf("counting: %v, %v", ok, err)
+		}
+	}
+	got, err := repo.GetReport(ctx, file.ID)
+	if err != nil || got.More != 11 || got.Note != "" {
+		t.Fatalf("counted %d, note %q, %v", got.More, got.Note, err)
+	}
+	got.Status, got.Note, got.DecidedAt = legal.ReportRejected, "7", at
+	must(t, repo.UpdateReport(ctx, got, legal.ReportReceived))
+	if ok, err := repo.CountOnReport(ctx, file.ID); ok || err != nil {
+		t.Fatalf("counting on a decided report: %v, %v", ok, err)
+	}
+	if got, err = repo.GetReport(ctx, file.ID); err != nil || got.More != 0 || got.Note != "7" {
+		t.Fatalf("decided: %d more, note %q, %v", got.More, got.Note, err)
 	}
 }
 
@@ -93,8 +159,9 @@ func testLongReport(t *testing.T, s Store) {
 	if got.Shown.Summary != r.Shown.Summary {
 		t.Fatalf("kept %d of %d bytes", len(got.Shown.Summary), len(r.Shown.Summary))
 	}
-	list, err := repo.ListReports(ctx, 5)
+	page, err := repo.ListReports(ctx, legal.ReportCursor{}, 5)
 	must(t, err)
+	list := page.Reports
 	if want := strings.Repeat("ế", legal.ListedText+1); len(list) != 1 || list[0].Shown.Summary != want {
 		t.Fatalf("listed %d reports, the first with %d bytes; want %d", len(list), len(list[0].Shown.Summary), len(want))
 	}

@@ -5,13 +5,11 @@ import (
 	"log/slog"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
-
-// listLimit is the most reports the operator's list shows.
-const listLimit = 500
 
 // Deps are what the service needs.
 type Deps struct {
@@ -60,6 +58,10 @@ type Service struct {
 	loading chan struct{}
 	// mails limits the emails about reports people make while signed in.
 	mails mailLimit
+	// keeping lets one report at a time find out whether its page has room.
+	keeping sync.Mutex
+	// reports gathers the emails about the public form's reports.
+	reports gathered
 }
 
 // NewService loads which content is down, so Disabled answers from memory.
@@ -89,19 +91,45 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 		return ReportOutput{}, err
 	}
 	r.keepShown(shown, in.Version)
-	if err := s.d.Store.CreateReport(ctx, r); err != nil {
+	on, err := s.keep(ctx, r)
+	if err != nil {
 		return ReportOutput{}, err
+	}
+	if on != "" {
+		s.d.Log.WarnContext(ctx, "content reported again; its page has many open reports, so this one is only counted", "report", on, "reason", r.Reason, "path", r.Path)
+		s.reports.add()
+		return ReportOutput{ID: on, Status: ReportReceived}, nil
 	}
 	s.d.Log.WarnContext(ctx, "content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
 	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
 }
 
-// notify tells the admins about a stored report. A failed email never fails
+// keep stores r, or counts it on the newest of its page's open reports when
+// there are maxOpen of them, and returns that one's id.
+func (s *Service) keep(ctx context.Context, r *Report) (on string, err error) {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	open, err := s.d.Store.OpenReportsOf(ctx, r.page(), maxOpen)
+	if err != nil {
+		return "", err
+	}
+	if len(open) == maxOpen {
+		counted, err := s.d.Store.CountOnReport(ctx, open[0])
+		if counted || err != nil {
+			return open[0], err
+		}
+		// Decided a moment ago, so there is room for this one.
+	}
+	return "", s.d.Store.CreateReport(ctx, r)
+}
+
+// notify tells the admins about a stored report, at once or together with
+// others (MailWaiting). A failed email never fails
 // the report: it is stored, the log says so, and Settings lists it. The
 // reporter hanging up must not cancel the email, so ctx's end is ignored.
 func (s *Service) notify(ctx context.Context, r Report) {
-	if s.d.Notify == nil {
+	if s.d.Notify == nil || !s.reports.first(s.d.Clock.Now()) {
 		return
 	}
 	s.logUnsent(ctx, r.ID, s.d.Notify.ReportReceived(context.WithoutCancel(ctx), r))
@@ -293,15 +321,26 @@ func (s *Service) Down(link string) bool {
 	return down
 }
 
-// List is every report, newest first, for the operator. Of a long page it has
-// only the beginning.
-func (s *Service) List(ctx context.Context) (ReportList, error) {
-	rs, err := s.d.Store.ListReports(ctx, listLimit)
+// List is one page of reports for the operator, the ones to decide first. Of
+// a long page it has only the beginning.
+func (s *Service) List(ctx context.Context, q ReportsQuery) (ReportList, error) {
+	after, err := parseReportCursor(q.Cursor)
 	if err != nil {
 		return ReportList{}, err
 	}
-	out := ReportList{Reports: make([]OperatorReport, 0, len(rs))}
-	for _, r := range rs {
+	limit, err := listed(q.Limit)
+	if err != nil {
+		return ReportList{}, err
+	}
+	page, err := s.d.Store.ListReports(ctx, after, limit)
+	if err != nil {
+		return ReportList{}, err
+	}
+	out := ReportList{Reports: make([]OperatorReport, 0, len(page.Reports)), Pending: page.Pending, Decided: page.Decided}
+	if page.Next != nil {
+		out.Next = page.Next.String()
+	}
+	for _, r := range page.Reports {
 		whole := r.Shown.Summary
 		r.Shown.Summary = kernel.ClipChars(whole, ListedText)
 		listed := toSpec(r)
@@ -316,8 +355,8 @@ func (s *Service) List(ctx context.Context) (ReportList, error) {
 // ListAs is List for one admin. Of a report about that admin's own page,
 // while another admin can decide it, it leaves out who sent it and their
 // words, which can say it too.
-func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID) (ReportList, error) {
-	out, err := s.List(ctx)
+func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID, q ReportsQuery) (ReportList, error) {
+	out, err := s.List(ctx, q)
 	if err != nil {
 		return ReportList{}, err
 	}
@@ -424,7 +463,7 @@ func (s *Service) reload(ctx context.Context) error {
 
 func toSpec(r Report) OperatorReport {
 	out := OperatorReport{ID: r.ID, Reason: r.Reason, Path: r.Path, Name: r.Name, Email: r.Email, Details: r.Details,
-		Signature: r.Signature, Status: r.Status, Note: r.Note, CreatedAt: kernel.Millis(r.CreatedAt)}
+		Signature: r.Signature, Status: r.Status, Note: r.Note, More: r.More, CreatedAt: kernel.Millis(r.CreatedAt)}
 	if !r.DecidedAt.IsZero() {
 		out.DecidedAt = kernel.Millis(r.DecidedAt)
 	}

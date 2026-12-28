@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
@@ -56,14 +57,37 @@ func (r *repo) MoveReports(ctx context.Context, from, to string) error {
 	return wrap(r.q.MoveReports(ctx, db.MoveReportsParams{FromPath: from, ToPath: to}), "move a page's reports")
 }
 
-func (r *repo) ListReports(ctx context.Context, limit int) ([]legal.Report, error) {
-	rs, err := r.q.ListReports(ctx, int64(limit))
+func (r *repo) OpenReportsOf(ctx context.Context, page string, limit int) ([]string, error) {
+	ids, err := r.q.OpenReportsOf(ctx, db.OpenReportsOfParams{Page: page, RowLimit: int64(limit)})
+	return ids, wrap(err, "list a page's open reports")
+}
+
+func (r *repo) CountOnReport(ctx context.Context, id string) (bool, error) {
+	n, err := r.q.CountOnReport(ctx, id)
+	return n > 0, wrap(err, "count a further report")
+}
+
+func (r *repo) ListReports(ctx context.Context, after legal.ReportCursor, limit int) (legal.ReportPage, error) {
+	rs, err := r.q.ListReports(ctx, db.ListReportsParams{AfterPlace: int64(after.Place), AfterAt: after.CreatedAt, AfterID: after.ID,
+		RowLimit: int64(limit) + 1})
 	if err != nil {
-		return nil, wrap(err, "list reports")
+		return legal.ReportPage{}, wrap(err, "list reports")
 	}
-	out := make([]legal.Report, 0, len(rs))
+	var out legal.ReportPage
+	if len(rs) > 0 {
+		out.Pending, out.Decided = int(rs[0].Pending), int(rs[0].Decided)
+	}
+	if len(rs) > limit {
+		rs = rs[:limit]
+		last := rs[limit-1]
+		out.Next = &legal.ReportCursor{Place: int(last.Place), CreatedAt: last.CreatedAt, ID: last.ID}
+	}
 	for _, x := range rs {
-		out = append(out, toReport(db.Report(x)))
+		out.Reports = append(out.Reports, toReport(db.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email,
+			Details: x.Details, Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: x.CreatedAt, DecidedAt: x.DecidedAt,
+			CounterName: x.CounterName, CounterEmail: x.CounterEmail, CounterAddress: x.CounterAddress, CounterDetails: x.CounterDetails,
+			CounterSignature: x.CounterSignature, CounterAt: x.CounterAt, RestoreAfter: x.RestoreAfter, ShownTitle: x.ShownTitle,
+			ShownSummary: x.ShownSummary, ShownVersion: x.ShownVersion, ShownAt: x.ShownAt, SeenVersion: x.SeenVersion}))
 	}
 	return out, nil
 }
@@ -120,6 +144,10 @@ func toReport(x db.Report) legal.Report {
 	out := legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name, Email: x.Email, Details: x.Details,
 		Signature: x.Signature, Status: x.Status, Note: x.Note, CreatedAt: tm(x.CreatedAt),
 		Shown: legal.Shown{Title: x.ShownTitle, Summary: x.ShownSummary, Version: int(x.ShownVersion), At: tmOrZero(x.ShownAt)}, SeenVersion: int(x.SeenVersion)}
+	if x.Status == legal.ReportReceived { // its note is a number, see CountOnReport
+		out.Note = ""
+		out.More, _ = strconv.Atoi(x.Note)
+	}
 	if t := nullTime(x.DecidedAt); t != nil {
 		out.DecidedAt = *t
 	}

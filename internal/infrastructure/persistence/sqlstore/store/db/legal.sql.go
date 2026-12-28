@@ -44,6 +44,21 @@ func (q *Queries) AcceptedTerms(ctx context.Context, subject string) (AcceptedTe
 	return i, err
 }
 
+const countOnReport = `-- name: CountOnReport :execrows
+UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END AS BIGINT) + 1 AS TEXT)
+WHERE id = ?1 AND status = 'received'
+`
+
+// An undecided report has no note of a decision: there the note holds how
+// many further reports were counted on it.
+func (q *Queries) CountOnReport(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, countOnReport, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const countReports = `-- name: CountReports :one
 SELECT
   CAST(COALESCE(SUM(CASE WHEN status = 'received' THEN 1 ELSE 0 END), 0) AS BIGINT) AS open,
@@ -177,11 +192,32 @@ func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
 }
 
 const listReports = `-- name: ListReports :many
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
-  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
-  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
-FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(?1 AS BIGINT)
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
+  r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
+  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(p.place AS BIGINT) AS place,
+  (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
+  (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
+FROM (
+  SELECT q.id, q.place FROM (
+    SELECT id, created_at,
+      CASE status WHEN 'received' THEN 1 WHEN 'countered' THEN 2 WHEN 'disabled' THEN 3 ELSE 4 END AS place
+    FROM reports
+  ) q
+  WHERE q.place > CAST(?1 AS BIGINT)
+    OR (q.place = CAST(?1 AS BIGINT) AND (q.created_at < CAST(?2 AS BIGINT)
+      OR (q.created_at = CAST(?2 AS BIGINT) AND q.id < CAST(?3 AS TEXT))))
+  ORDER BY q.place, q.created_at DESC, q.id DESC LIMIT CAST(?4 AS BIGINT)
+) p JOIN reports r ON r.id = p.id
+ORDER BY p.place, r.created_at DESC, r.id DESC
 `
+
+type ListReportsParams struct {
+	AfterPlace int64
+	AfterAt    int64
+	AfterID    string
+	RowLimit   int64
+}
 
 type ListReportsRow struct {
 	ID               string
@@ -207,10 +243,21 @@ type ListReportsRow struct {
 	ShownVersion     int64
 	ShownAt          int64
 	SeenVersion      int64
+	Place            int64
+	Pending          int64
+	Decided          int64
 }
 
-func (q *Queries) ListReports(ctx context.Context, rowLimit int64) ([]ListReportsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listReports, rowLimit)
+// One page: undecided reports first, then counter-notices, then what else is
+// down, then the decided ones, each newest first. The page is picked before
+// its texts are read. The totals cover every page.
+func (q *Queries) ListReports(ctx context.Context, arg ListReportsParams) ([]ListReportsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReports,
+		arg.AfterPlace,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -242,6 +289,9 @@ func (q *Queries) ListReports(ctx context.Context, rowLimit int64) ([]ListReport
 			&i.ShownVersion,
 			&i.ShownAt,
 			&i.SeenVersion,
+			&i.Place,
+			&i.Pending,
+			&i.Decided,
 		); err != nil {
 			return nil, err
 		}
@@ -271,6 +321,42 @@ type MoveReportsParams struct {
 func (q *Queries) MoveReports(ctx context.Context, arg MoveReportsParams) error {
 	_, err := q.db.ExecContext(ctx, moveReports, arg.ToPath, arg.FromPath)
 	return err
+}
+
+const openReportsOf = `-- name: OpenReportsOf :many
+SELECT id FROM reports
+WHERE status = 'received' AND (path = CAST(?1 AS TEXT)
+  OR substr(path, 1, length(CAST(?1 AS TEXT)) + 1) = CAST(?1 AS TEXT) || '/')
+ORDER BY created_at DESC, id DESC LIMIT CAST(?2 AS BIGINT)
+`
+
+type OpenReportsOfParams struct {
+	Page     string
+	RowLimit int64
+}
+
+// The undecided reports about a page and its files, newest first.
+func (q *Queries) OpenReportsOf(ctx context.Context, arg OpenReportsOfParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, openReportsOf, arg.Page, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateReport = `-- name: UpdateReport :execrows

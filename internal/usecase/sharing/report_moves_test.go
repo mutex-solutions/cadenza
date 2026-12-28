@@ -27,7 +27,7 @@ func TestAReportStaysWithThePageWhenItsLinkIsReset(t *testing.T) {
 		renewed, err := p.svc.RenewPage(ctx, p.ana, c.ID, c.Link)
 		must(t, err)
 
-		list, err := p.Legal.ListAs(ctx, p.ana)
+		list, err := p.Legal.ListAs(ctx, p.ana, legal.ReportsQuery{})
 		must(t, err)
 		for _, r := range list.Reports {
 			if !r.Own || r.Name != "" || r.Email != "" || r.Details != "" {

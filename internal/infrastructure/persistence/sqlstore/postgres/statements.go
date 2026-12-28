@@ -526,6 +526,11 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
 WHERE owner_id = $1
   AND ((scope = 'session' AND subject_id = $2) OR (scope = 'machine' AND subject_id = $3))
 `
+	case "CountOnReport":
+		return `-- name: CountOnReport :execrows
+UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END AS BIGINT) + 1 AS TEXT)
+WHERE id = $1 AND status = 'received'
+`
 	case "CountOpenAccessRequests":
 		return `-- name: CountOpenAccessRequests :one
 SELECT
@@ -893,12 +898,20 @@ DELETE FROM reply_grants WHERE owner_id = $1 AND grant_id = $2
 		return `-- name: DeleteHostKey :exec
 DELETE FROM host_keys WHERE owner_id = $1 AND id = $2
 `
+	case "DeleteHostKeysWithoutAccount":
+		return `-- name: DeleteHostKeysWithoutAccount :execrows
+DELETE FROM host_keys WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = host_keys.owner_id)
+`
 	case "DeleteMachineGrants":
 		return `-- name: DeleteMachineGrants :exec
 DELETE FROM grants
 WHERE grants.owner_id = $1 AND ((grants.scope = 'machine' AND grants.subject_id = $2)
   OR (grants.scope = 'session' AND grants.subject_id IN
     (SELECT s.id FROM agent_sessions s WHERE s.owner_id = $1 AND s.machine_id = $2)))
+`
+	case "DeleteMachinesWithoutAccount":
+		return `-- name: DeleteMachinesWithoutAccount :execrows
+DELETE FROM machines WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = machines.owner_id)
 `
 	case "DeleteMute":
 		return `-- name: DeleteMute :exec
@@ -1906,10 +1919,24 @@ SELECT kind, files FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY 
 `
 	case "ListReports":
 		return `-- name: ListReports :many
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
-  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
-  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
-FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST($1 AS BIGINT)
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
+  r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
+  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(p.place AS BIGINT) AS place,
+  (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
+  (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
+FROM (
+  SELECT q.id, q.place FROM (
+    SELECT id, created_at,
+      CASE status WHEN 'received' THEN 1 WHEN 'countered' THEN 2 WHEN 'disabled' THEN 3 ELSE 4 END AS place
+    FROM reports
+  ) q
+  WHERE q.place > CAST($1 AS BIGINT)
+    OR (q.place = CAST($1 AS BIGINT) AND (q.created_at < CAST($2 AS BIGINT)
+      OR (q.created_at = CAST($2 AS BIGINT) AND q.id < CAST($3 AS TEXT))))
+  ORDER BY q.place, q.created_at DESC, q.id DESC LIMIT CAST($4 AS BIGINT)
+) p JOIN reports r ON r.id = p.id
+ORDER BY p.place, r.created_at DESC, r.id DESC
 `
 	case "ListSecurityLog":
 		return `-- name: ListSecurityLog :many
@@ -2256,6 +2283,13 @@ SELECT q.id, q.owner_id, q.thread_id, q.post_id, q.session_id, q.text, q.text_ht
 WHERE q.owner_id = $1 AND q.thread_id = $2 AND q.status = 'open' AND NOT q.review
   AND p.seq < $3
 ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id
+`
+	case "OpenReportsOf":
+		return `-- name: OpenReportsOf :many
+SELECT id FROM reports
+WHERE status = 'received' AND (path = CAST($1 AS TEXT)
+  OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
+ORDER BY created_at DESC, id DESC LIMIT CAST($2 AS BIGINT)
 `
 	case "OpenReviewQuestions":
 		return `-- name: OpenReviewQuestions :many

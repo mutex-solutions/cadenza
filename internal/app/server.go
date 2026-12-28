@@ -74,6 +74,9 @@ type Server struct {
 	setupToken string
 	// serve is listenAndServe, or what a test puts in its place.
 	serve func(srv *http.Server, listening func()) error
+	// reportMailEvery is how often the server looks whether the gathered
+	// email about reports is due: a minute, unless a test sets it.
+	reportMailEvery time.Duration
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -291,6 +294,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.reconcileKeys(ctx); err != nil {
 		return err
 	}
+	s.removeLeftKeys(ctx)
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	requests := &requestDrain{handler: s.handler}
@@ -312,6 +316,7 @@ func (s *Server) Run(ctx context.Context) error {
 	start(s.pruneEvents)
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
 	start(s.sendMail)
+	start(s.mailReports)
 	start(s.sweep)
 	start(s.sharing.RunMentions)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
@@ -338,6 +343,7 @@ func (s *Server) Run(ctx context.Context) error {
 		requests.wait()
 		workers.Wait()
 		s.sharing.FinishMail()
+		s.finishReportMail(ctx)
 	}()
 	var failure error
 	select {

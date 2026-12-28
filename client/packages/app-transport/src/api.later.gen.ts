@@ -197,11 +197,11 @@ export const laterEndpoints = {
   "report": { method: "POST", path: "/api/v1/reports", auth: "none" },
   /** Send a counter-notice against content taken down by a report. */
   "report-counter": { method: "POST", path: "/api/v1/reports/{id}/counter", auth: "none" },
-  /** Every report, newest first. Of a long page it has only the beginning. */
+  /** The reports, undecided ones first. Of a long page it has only the beginning. */
   "reports": { method: "GET", path: "/api/v1/reports", auth: "owner" },
   /** One report, with all of the text the page showed. */
   "report-view": { method: "GET", path: "/api/v1/reports/{id}", auth: "owner" },
-  /** Decide a report: disable, reject, restore or uphold. */
+  /** Decide a report: disable, reject, restore, uphold, or reopen to take another counter-notice. */
   "report-decide": { method: "POST", path: "/api/v1/reports/{id}/decide", auth: "owner" },
   /** The access level: what agents can read without asking, and what they may edit without asking. */
   "access": { method: "GET", path: "/api/v1/access", auth: "owner" },
