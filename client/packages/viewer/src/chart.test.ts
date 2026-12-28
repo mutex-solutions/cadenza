@@ -7,6 +7,8 @@ const embed = vi.fn(async () => ({ finalize }));
 vi.mock("vega-embed", () => ({ default: embed }));
 const formats = vi.fn();
 vi.mock("vega", () => ({ loader: () => ({ load: null, sanitize: null }), formats }));
+// It counts inside Vega; chart-rows.test.ts draws with the real one.
+vi.mock("./lazy/chart-rows.ts", () => ({ madeTooMany: () => false }));
 
 const sized = { width: "container", autosize: { type: "fit-x", contains: "padding" }, height: 180 };
 

@@ -86,7 +86,8 @@ func slotLines(s ViewSlot) []string {
 			lines = append(lines, box+oneLine(m["text"]))
 		}
 	case BlockChart:
-		chartLines(s.Value, &lines)
+		var cells int
+		chartLines(s.Value, &lines, &cells)
 	default:
 		words(s.Value, &lines)
 	}
@@ -122,12 +123,13 @@ func metricLine(m map[string]any) string {
 }
 
 // chartLines adds what a chart says in words: its titles, those of its axes
-// too, and its data as a table. The rest is how to draw it.
-func chartLines(v any, lines *[]string) {
+// too, and its data as a table. The rest is how to draw it. cells counts the
+// table cells written so far.
+func chartLines(v any, lines *[]string, cells *int) {
 	switch x := v.(type) {
 	case []any:
 		for _, e := range x {
-			chartLines(e, lines)
+			chartLines(e, lines, cells)
 		}
 	case map[string]any:
 		for _, k := range []string{"title", "description"} {
@@ -144,21 +146,27 @@ func chartLines(v any, lines *[]string) {
 			case "title", "description":
 			case "data":
 				data, _ := x[k].(map[string]any)
-				dataLines(data["values"], lines)
+				dataLines(data["values"], lines, cells)
 			case "datasets":
 				sets, _ := x[k].(map[string]any)
 				for _, name := range sortedKeys(sets) {
-					dataLines(sets[name], lines)
+					dataLines(sets[name], lines, cells)
 				}
 			default:
-				chartLines(x[k], lines)
+				chartLines(x[k], lines, cells)
 			}
 		}
 	}
 }
 
-// dataLines adds a chart's data: the fields' names, then a line per row.
-func dataLines(v any, lines *[]string) {
+// MaxChartCells is the largest table a chart's data is written out as, as
+// large as a table block may be. The rows of a larger one are written with the
+// values they have, each with its name.
+const MaxChartCells = MaxTableRows * MaxTableColumns
+
+// dataLines adds a chart's data: the fields' names, then a line per row. Once
+// the chart's tables would pass MaxChartCells, a line per row with its names.
+func dataLines(v any, lines *[]string, cells *int) {
 	rows, ok := v.([]any)
 	if !ok {
 		words(v, lines)
@@ -172,6 +180,14 @@ func dataLines(v any, lines *[]string) {
 		}
 	}
 	names := sortedKeys(fields)
+	size := len(rows) * len(names)
+	if size > MaxChartCells-*cells {
+		for _, row := range rows {
+			*lines = append(*lines, namedLine(row))
+		}
+		return
+	}
+	*cells += size
 	if len(names) > 0 {
 		*lines = append(*lines, strings.Join(names, " | "))
 	}
@@ -187,6 +203,19 @@ func dataLines(v any, lines *[]string) {
 		}
 		*lines = append(*lines, rowLine(cells))
 	}
+}
+
+// namedLine is a row as the values it has, like "week: May | signups: 120".
+func namedLine(row any) string {
+	m, ok := row.(map[string]any)
+	if !ok {
+		return oneLine(row)
+	}
+	parts := make([]string, 0, len(m))
+	for _, name := range sortedKeys(m) {
+		parts = append(parts, name+": "+oneLine(m[name]))
+	}
+	return strings.Join(parts, " | ")
 }
 
 // oneLine is a value's words on one line.

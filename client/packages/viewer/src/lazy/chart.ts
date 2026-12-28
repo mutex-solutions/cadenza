@@ -1,6 +1,7 @@
 // Heavy: vega-embed, vega and vega-lite. Loaded only when a chart scrolls into view.
 import embed from "vega-embed";
 import * as vega from "vega";
+import { madeTooMany } from "./chart-rows.ts";
 import { delimitedReaders } from "./delimited.ts";
 
 // vega exports formats() (from vega-loader) but its types leave it out.
@@ -65,5 +66,10 @@ export async function renderChart(el: HTMLElement, spec: unknown, look?: () => R
     // The page's own background shows through: the dark theme's grey card looks like a hole in a dark page.
     config: look?.() ?? { background: "#fff" },
   });
+  // Vega only logs what stops a chart, and leaves it half drawn.
+  if (madeTooMany(drawn.view)) {
+    drawn.finalize();
+    throw new Error("the chart makes too many rows");
+  }
   takeDown.set(el, () => drawn.finalize());
 }

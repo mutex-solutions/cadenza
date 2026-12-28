@@ -122,3 +122,25 @@ func TestPageCallsABlockByItsTitle(t *testing.T) {
 		t.Errorf("the page shows %s", got)
 	}
 }
+
+// A chart whose table would be large, most of it empty, lists what each row has.
+func TestChartListsTheValuesOfALargeTable(t *testing.T) {
+	drawn := func(n int) string {
+		rows := make([]string, n)
+		for i := range rows {
+			rows[i] = fmt.Sprintf(`{"<k%d>":"<%d>","n":1.5}`, i, i)
+		}
+		return string(slotsHTML(json.RawMessage(`{"slots":[{"name":"s","block":"chart","value":{"title":"Orders","data":{"values":[`+strings.Join(rows, ",")+`]}}}]}`), "/p/s"))
+	}
+	got := drawn(4000)
+	if len(got) > 300_000 || strings.Contains(got, "<table>") || !strings.Contains(got, "Orders") ||
+		!strings.Contains(got, `<div class="chart"><ul><li>&lt;k0&gt;: &lt;0&gt; | n: 1.5</li>`) || !strings.Contains(got, "<li>&lt;k3999&gt;: &lt;3999&gt; | n: 1.5</li></ul></div>") {
+		t.Errorf("%d bytes: %.300s", len(got), got)
+	}
+	if got := drawn(121); !strings.Contains(got, "<table>") || strings.Contains(got, "<ul>") { // 121 rows of 122 names
+		t.Errorf("a table below the limit: %.300s", got)
+	}
+	if got := drawn(122); strings.Contains(got, "<table>") {
+		t.Errorf("a table above the limit: %.300s", got)
+	}
+}
