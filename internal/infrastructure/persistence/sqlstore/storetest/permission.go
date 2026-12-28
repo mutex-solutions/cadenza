@@ -435,7 +435,8 @@ func newGrant(t *testing.T, artifactID, scope, subject string) *permissiondomain
 
 // A file only a reply has went to that reply's session: for others it is not
 // the artifact's, previews included. One a version shows, or that went to both,
-// is theirs too.
+// is theirs too. One that nothing shows any more, as after a reply is taken
+// back, is nobody's.
 func testSentToOthers(t *testing.T, s Store) {
 	r := s.Library()
 	mID, sID := seed(t, s)
@@ -464,6 +465,7 @@ func testSentToOthers(t *testing.T, s Store) {
 		{"another's", sent, "s_other", true}, {"another's preview", preview, "s_other", true},
 		{"one a version shows", shown, "s_other", false}, {"one sent to both", both, "s_other", false},
 		{"one sent to two others", both, "s_third", true},
+		{"one no version or reply has now", sha('e'), sID, true},
 	} {
 		if got, err := r.SentToOthers(ctx, owner, library.FileFor{ThreadID: th.ID, SessionID: c.session, SHA256: c.sha}); err != nil || got != c.want {
 			t.Errorf("%s: %v, %v", c.name, got, err)
