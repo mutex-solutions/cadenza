@@ -119,7 +119,7 @@ describe("Settings page", () => {
     expect(await screen.findByText("Chrome on Android (this browser)")).toBeTruthy();
     expect(localStorage.getItem("cadenza.device")).toBe("d_1");
 
-    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all devices" }));
     expect(await screen.findByText("Sent to at least one device. Check this browser for the alert.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
 
@@ -146,7 +146,7 @@ describe("Settings page", () => {
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     expect(await screen.findByText("Phone app · nothing delivered yet")).toBeTruthy();
     expect(screen.queryByText(/Last one failed/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all devices" }));
     expect(await screen.findByText("Last one failed just now. The push service had a problem of its own.")).toBeTruthy();
     expect(screen.getByText("No device received the test notification.")).toBeTruthy();
   });
@@ -188,7 +188,7 @@ describe("Settings page", () => {
       }),
     );
     const { unmount } = renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
-    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Test all devices" }));
     expect(await screen.findByText(/No device has notifications on yet\./)).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(0);
     unmount();
@@ -196,7 +196,7 @@ describe("Settings page", () => {
     devices = [{ id: "d_9", provider: "expo", name: "Pixel 6a", created_at: 1, last_ok_at: 0 }];
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     await screen.findByText("Phone app · nothing delivered yet");
-    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test all devices" }));
     expect(await screen.findByText("Sent to your other devices. This browser has notifications off.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/notifications/test")).toHaveLength(1);
   });

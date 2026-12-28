@@ -76,7 +76,7 @@ update check off. The official phone apps check the update service each time the
 
   You choose what a notification shows. By default it shows "Who and where": the name of the agent or person and of
   your computer, as in "Claude Code asks a question", "On vm2.", never a title, a question or text of your work.
-  "Nothing personal" leaves the names out: "An agent asks a question". "Everything" adds the question or the
+  "No names" leaves the names out: "An agent asks a question". "Everything" adds the question or the
   artifact's title, cut to a lock screen's length. What you let it show goes through the push route above, and appears on the
   lock screen. A question's own words are not kept in the server's delivery log.
 

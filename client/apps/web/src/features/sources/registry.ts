@@ -219,7 +219,7 @@ export class SourceRegistry {
     }
   }
 
-  /** setAdding opens or closes Add a source, with its address filled in when one is given. */
+  /** setAdding opens or closes Add server, with its address filled in when one is given. */
   setAdding(on: boolean, url = ""): void {
     this.adding = on && this.enabled;
     this.addingUrl = url;

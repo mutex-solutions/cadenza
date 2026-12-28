@@ -29,6 +29,6 @@ export function choosePushRoute(
   if (providers.includes("expo") && hasExpoProject) return { route: "expo" };
   return {
     route: null,
-    reason: os === "ios" ? S.notifications.pushUnavailableIos : S.notifications.pushUnavailableAndroid,
+    reason: S.notifications.pushNotSetUp,
   };
 }

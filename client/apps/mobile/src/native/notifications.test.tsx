@@ -6,7 +6,7 @@ import { S } from "@cadenza/strings";
 import { NotAllowed } from "../lib/notifyAsk";
 import { memDeviceIds } from "../test/shellSources";
 import { fakeClient } from "../test/source";
-import { canNotify, enableNotifications, onNotificationTap, onRelayPush, systemLimit } from "./notifications";
+import { canNotify, enableNotifications, onNotificationTap, onRelayPush, onTestArrived, systemLimit, testsShown } from "./notifications";
 
 type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
 
@@ -19,6 +19,7 @@ jest.mock("expo-notifications", () => ({
   getNotificationChannelAsync: jest.fn(async () => null),
   setNotificationHandler: jest.fn(),
   addNotificationReceivedListener: jest.fn(),
+  getPresentedNotificationsAsync: jest.fn(async () => []),
   scheduleNotificationAsync: jest.fn(async () => "n1"),
   setBadgeCountAsync: jest.fn(async () => true),
   getLastNotificationResponse: jest.fn(() => null),
@@ -27,7 +28,7 @@ jest.mock("expo-notifications", () => ({
 }));
 
 /** The tests run as iOS unless they say Android; the name in the sentence is read once. */
-const BLOCKED = { blocked: true, why: "iOS doesn't let Cadenza notify you. Allow notifications in this phone's settings, then come back." };
+const BLOCKED = { blocked: true, why: "Blocked by iOS" };
 
 describe("what the phone's own settings let through", () => {
   const channel = (importance: number) =>
@@ -65,7 +66,7 @@ describe("what the phone's own settings let through", () => {
         .mocked(Notifications.getPermissionsAsync)
         .mockResolvedValueOnce({ granted: false, status, canAskAgain } as Awaited<ReturnType<typeof Notifications.getPermissionsAsync>>);
     says("undetermined", true);
-    expect(await systemLimit()).toEqual({ blocked: true, why: "Notifications are off on this phone.", canAsk: true, untouched: true });
+    expect(await systemLimit()).toEqual({ blocked: true, why: "", canAsk: true, untouched: true });
     says("denied", true);
     expect(await systemLimit()).toEqual({ ...BLOCKED, canAsk: true });
     says("denied", false);
@@ -130,6 +131,35 @@ describe("relay push display", () => {
     });
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
     stop();
+  });
+});
+
+describe("a test that reached this phone", () => {
+  const RELAY = { title: "Cadenza", data: { kind: "test", server: "srv" } };
+  const OWN = { title: "Cadenza", body: "Test notification from your server", data: { url: "/" } };
+  const QUESTION = { title: "An agent asks a question", data: { kind: "question", server: "srv" } };
+
+  it("is told from every other notification, with its server when it names one", () => {
+    let received: ((n: Received) => void) | undefined;
+    jest.mocked(Notifications.addNotificationReceivedListener).mockImplementation((fn) => {
+      received = fn as unknown as (n: Received) => void;
+      return { remove: jest.fn() } as ReturnType<typeof Notifications.addNotificationReceivedListener>;
+    });
+    const heard = jest.fn();
+    onTestArrived(heard);
+    for (const content of [QUESTION, RELAY, OWN]) received?.({ request: { content } });
+    expect(heard.mock.calls).toEqual([["srv"], [undefined]]);
+  });
+
+  it("is found among those that came while the app was away, in milliseconds on both systems", async () => {
+    const at = Date.UTC(2026, 11, 28);
+    const shown = [
+      { date: at / 1000, request: { content: RELAY } },
+      { date: at, request: { content: OWN } },
+      { date: at, request: { content: QUESTION } },
+    ];
+    jest.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValueOnce(shown as unknown as Notifications.Notification[]);
+    expect(await testsShown()).toEqual([{ server: "srv", at }, { at }]);
   });
 });
 

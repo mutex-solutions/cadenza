@@ -9,9 +9,9 @@ const ASK_MS = 5000;
 
 export const pictureWords = {
   title: "Pictures",
-  hint: "Smaller files, or sharp",
-  small: "Smaller files",
-  sharp: "Keep sharp",
+  hint: "Smaller or sharper",
+  small: "Smaller",
+  sharp: "Sharper",
   smallNote: "Screenshots and photos are made smaller. Small text can get blurry.",
   sharpNote:
     "Screenshots and other PNG pictures stay as sharp as they are, up to 25 MB each. They take more space. Photos are still made smaller.",

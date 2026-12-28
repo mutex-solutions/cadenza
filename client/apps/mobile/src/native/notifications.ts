@@ -13,6 +13,7 @@ import {
   getLastNotificationResponse,
   getNotificationChannelAsync,
   getPermissionsAsync,
+  getPresentedNotificationsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
   setBadgeCountAsync,
@@ -22,6 +23,7 @@ import {
 import { relayNotification, type PhoneOS } from "@cadenza/app-state";
 import { PlainError, type Client } from "@cadenza/app-transport";
 import { NotAllowed } from "../lib/notifyAsk";
+import { arrivedTest } from "../lib/notifyTest";
 import {
   canSendToPhone,
   disablePushRegistration,
@@ -29,6 +31,7 @@ import {
   ensurePushRegistration,
   phonePushProblem,
   type DeviceRegistrations,
+  type PushProblem,
   type PushRegistrationDeps,
 } from "../lib/pushRegistration";
 import type { PushRoute } from "../lib/push";
@@ -65,7 +68,7 @@ export interface SystemLimit {
   untouched?: boolean;
 }
 
-const BLOCKED: SystemLimit = { blocked: true, why: `${S.notifications.blocked(PHONE_SYSTEM)}. ${S.notifications.allowThere}` };
+const BLOCKED: SystemLimit = { blocked: true, why: S.notifications.blocked(PHONE_SYSTEM) };
 
 /**
  * What the phone's own settings do to notifications, or null when they arrive and ring. The one place that knows whether
@@ -74,7 +77,7 @@ const BLOCKED: SystemLimit = { blocked: true, why: `${S.notifications.blocked(PH
 export async function systemLimit(): Promise<SystemLimit | null> {
   const { granted, status, canAskAgain } = await getPermissionsAsync();
   if (!granted) {
-    if (status === PermissionStatus.UNDETERMINED) return { blocked: true, why: S.notifications.off, canAsk: true, untouched: true };
+    if (status === PermissionStatus.UNDETERMINED) return { blocked: true, why: "", canAsk: true, untouched: true };
     return canAskAgain ? { ...BLOCKED, canAsk: true } : BLOCKED;
   }
   const channel = Platform.OS === "android" ? await getNotificationChannelAsync(CHANNEL) : null;
@@ -125,9 +128,10 @@ export async function enableNotifications(client: Client, devices: DeviceRegistr
   await enablePushNotifications(deps(client, devices));
 }
 
-/** Why notifications can't reach this phone from this source, or null when they can. */
-export function pushProblem(client: Client): Promise<string | null> {
-  if (DEV_APP) return Promise.resolve(S.notifications.devApp);
+/** Why this phone can't be registered for notifications from this source, or null when it can. */
+export function pushProblem(client: Client): Promise<PushProblem | null> {
+  // The page says it for the whole app.
+  if (DEV_APP) return Promise.resolve(null);
   return phonePushProblem({ client, os: OS, hasExpoProject: projectId() !== "", fetch: (input, init) => globalThis.fetch(input, init) });
 }
 
@@ -159,6 +163,27 @@ export function onRelayPush(): () => void {
     if (shown.badge !== null) void setBadgeCountAsync(shown.badge);
   });
   return () => sub.remove();
+}
+
+/**
+ * Calls onTest when a test really reaches this phone while the app is open, with the relay's id of its server when it
+ * came through the relay. Nothing the server says about sending counts.
+ */
+export function onTestArrived(onTest: (server: string | undefined) => void): () => void {
+  const sub = addNotificationReceivedListener((n) => {
+    const test = arrivedTest(n.request.content);
+    if (test) onTest(test.server);
+  });
+  return () => sub.remove();
+}
+
+/** The tests that reached this phone while the app was away and still stand among its notifications. */
+export async function testsShown(): Promise<{ server?: string; at: number }[]> {
+  return (await getPresentedNotificationsAsync()).flatMap((n) => {
+    const test = arrivedTest(n.request.content);
+    // iOS says seconds, Android milliseconds.
+    return test ? [{ ...test, at: n.date < 1e11 ? n.date * 1000 : n.date }] : [];
+  });
 }
 
 /** Stops notifications to this phone from one source; a failed removal keeps the registration for a retry. */

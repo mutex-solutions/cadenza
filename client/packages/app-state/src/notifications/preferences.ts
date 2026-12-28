@@ -4,21 +4,23 @@ import type { NotificationSettings, NotificationSettingsChange } from "@cadenza/
 import { askServerHas } from "../serverFeatures.ts";
 import { SHOWS_TOAST, showsNow } from "./shows.ts";
 
-/** The switches for kinds of notification, in the order Settings shows them. */
+/** The switches for kinds of notification, in the order Settings shows them. what: under the words "When an agent". */
 export const KIND_SWITCHES = [
-  { key: "question", label: "When an agent asks a question" },
+  { key: "question", what: "asks a question", label: "When an agent asks a question" },
   {
     key: "review",
-    label: "When an agent wants your OK",
+    what: "posts or needs your OK",
+    label: "When an agent posts or needs your OK",
     note: "Also when an agent posts work for you to look at, or changes your note.",
   },
   {
     key: "request",
-    label: "When an agent wants to read, edit or publish something of yours",
+    what: "wants access",
+    label: "When an agent wants access",
     note: "The notification opens the request. It never approves it.",
   },
-  { key: "publish", label: "When an agent publishes something" },
-] as const satisfies readonly { key: keyof NotificationSettings; label: string; note?: string }[];
+  { key: "publish", what: "publishes a page", label: "When an agent publishes a page" },
+] as const satisfies readonly { key: keyof NotificationSettings; what: string; label: string; note?: string }[];
 
 /**
  * What the server answers before anything is saved: every kind, who and where shown, quiet hours off.
@@ -86,8 +88,8 @@ export function timesLeft(typed: TypedTimes | null, { quiet }: NotificationSetti
 
 export function quietTimeError(start: string, end: string): string {
   const time = /^([01]\d|2[0-3]):[0-5]\d$/;
-  if (!time.test(start) || !time.test(end)) return "Enter both times in 24-hour format, like 22:00.";
-  return start === end ? "Choose different start and end times." : "";
+  if (!time.test(start) || !time.test(end)) return "Use 24-hour time, like 22:00";
+  return start === end ? "Choose two different times" : "";
 }
 
 /** The toast after a setting changes. */

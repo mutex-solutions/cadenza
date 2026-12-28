@@ -599,7 +599,7 @@ it("opens the right source settings from the 80% notice", async () => {
   const link = screen.getByRole("link", { name: "Artifacts: 80% used · Settings" });
   expect(link).toHaveStyle({ minHeight: 44, paddingHorizontal: 16 });
   await fireEvent.press(link);
-  expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: "home" } });
+  expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-setting", source: "home", page: "server" } });
 });
 
 it("reads usage after reconnect if the library opened offline", async () => {

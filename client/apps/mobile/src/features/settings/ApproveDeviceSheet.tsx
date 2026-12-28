@@ -49,7 +49,7 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
   return (
     <Sheet
       visible={props.visible}
-      title={found ? "Approve this device?" : "Approve a phone or browser"}
+      title={found ? "Approve this device?" : "Approve device"}
       onClose={props.onClose}
       step={found?.id}
       testID="approve-device-sheet"
@@ -70,7 +70,7 @@ export function ApproveDeviceSheet(props: { visible: boolean; onClose: () => voi
       ) : (
         <>
           <Note>
-            On the new phone or browser, open Cadenza, choose this source and &quot;Use a code from a signed-in device&quot;. It shows a
+            On the new phone or browser, open Cadenza, choose this server and &quot;Use a code from a signed-in device&quot;. It shows a
             code.
           </Note>
           <Field

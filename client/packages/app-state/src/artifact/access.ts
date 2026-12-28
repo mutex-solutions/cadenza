@@ -6,7 +6,7 @@ import { ALL_AGENTS, NO_AGENT, ONLY_YOU, TITLE_ONLY } from "./accessSign.ts";
 export const LEVEL_NAMES: Record<number, string> = {
   1: "Own work",
   2: "Same computer",
-  3: "All agents' work",
+  3: "Agents' work",
   4: "Everything",
 };
 

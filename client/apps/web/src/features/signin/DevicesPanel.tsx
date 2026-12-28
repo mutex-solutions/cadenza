@@ -9,7 +9,7 @@ import { ApproveDevice } from "./ApproveDevice.tsx";
 const SHOWN = 6;
 
 /**
- * Settings → Clients on a source people sign in to: the phones and browsers signed in to your account, grouped, with
+ * Settings → Devices on a source people sign in to: the phones and browsers signed in to your account, grouped, with
  * sign-out and approving a new one by the code it shows.
  */
 export function DevicesPanel({ say }: { say: (message: string) => void }) {
@@ -107,7 +107,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
         <li>
           <button type="button" className="set-cell set-add" onClick={() => setApproving(true)}>
             <Icon name="plus" size={18} />
-            Approve a phone or browser
+            Approve device
           </button>
         </li>
         {others > 0 && !byCode && (

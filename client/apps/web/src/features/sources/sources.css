@@ -1,4 +1,4 @@
-/* Several sources: the bands in the library, the list in the sidebar, Add a source. */
+/* Several sources: the bands in the library, the list in the sidebar, Add server. */
 
 /* A source's band: "Work  cadenza.acme.dev · Public · 2 need you". */
 .src-sec + .src-sec {
@@ -145,7 +145,7 @@
   box-shadow: inset 0 0 0 1.5px var(--muted);
 }
 
-/* Add a source. */
+/* Add server. */
 .src-add-form {
   display: flex;
   flex-direction: column;

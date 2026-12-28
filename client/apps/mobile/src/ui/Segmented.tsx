@@ -17,6 +17,8 @@ export function Segmented<T extends string>(props: {
   label: string;
   disabled?: boolean;
   size?: "default" | "round";
+  /** With large text each stands under the other. */
+  stack?: boolean;
   testID?: string;
   /** Where each segment sits in the track, for a scrolling parent to bring the chosen one into view. */
   onItemLayout?: (value: T, x: number, width: number) => void;
@@ -27,13 +29,20 @@ export function Segmented<T extends string>(props: {
   const round = props.size === "round";
   // With large text a word would break in the middle: more than three stand two by two, and so do three with a long word.
   const long = props.options.some((o) => o.label.split(" ").some((word) => word.length > THIRD_FITS));
-  const pairs = useLargeText() && !round && (props.options.length > 3 || (props.options.length === 3 && long));
+  const large = useLargeText();
+  const column = large && !!props.stack;
+  const pairs = large && !column && !round && (props.options.length > 3 || (props.options.length === 3 && long));
   return (
     <View
       testID={props.testID}
       accessibilityRole="tablist"
       accessibilityLabel={props.label}
-      style={[round ? styles.roundTrack : styles.track, pairs && styles.pairs, { backgroundColor: colors.surface }]}
+      style={[
+        round ? styles.roundTrack : styles.track,
+        pairs && styles.pairs,
+        column && styles.column,
+        { backgroundColor: colors.surface },
+      ]}
     >
       {props.options.map((o) => {
         const on = o.value === props.value;
@@ -50,6 +59,7 @@ export function Segmented<T extends string>(props: {
             style={[
               round ? styles.roundItem : styles.item,
               pairs && styles.half,
+              column && styles.whole,
               on && [styles.on, { backgroundColor: colors.segment, borderColor: ring }],
             ]}
           >
@@ -81,7 +91,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   pairs: { flexWrap: "wrap" },
+  column: { flexDirection: "column" },
   half: { flexBasis: "40%" },
+  whole: { flex: 0, minHeight: 44 },
   text: { fontFamily: MONO, fontSize: 14, fontWeight: "600", textAlign: "center" },
   roundTrack: { flexDirection: "row", alignSelf: "flex-start", borderRadius: 10, padding: 3 },
   roundItem: {

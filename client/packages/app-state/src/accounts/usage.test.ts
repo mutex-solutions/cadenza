@@ -92,3 +92,14 @@ it("writes numbers as English does, without asking the system: a phone needs mil
   expect(said).toEqual(values.map((n) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 0 : 1 })));
   expect(sizes).toEqual(["256\u00a0KB", "1.3\u00a0MB", "100\u00a0MB", "1,024\u00a0MB"]);
 });
+
+it("says what is stored in one value, and never that all is used while some is left", () => {
+  const GB = 1024 ** 3;
+  const stored = (bytes: number, max_bytes: number) =>
+    accountUsage({ artifacts: 1, machines: 0, bytes, max_bytes }).storage?.replaceAll("\u00a0", " ");
+  expect(stored(1.2 * GB, 10 * GB)).toBe("1.2 GB of 10 GB");
+  expect(stored(1.2 * GB, 0)).toBe("1.2 GB");
+  expect(stored(300 * 1024 ** 2, 10 * GB)).toBe("300 MB of 10 GB");
+  expect(stored(10 * GB, 10 * GB)).toBe("10 GB of 10 GB");
+  expect(stored(10 * GB - 1, 10 * GB)).toBe("1 byte left of 10 GB");
+});

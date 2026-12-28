@@ -1,9 +1,9 @@
 /**
- * Settings → People: your @name on this source, the one kept for you, or the ones you had, and Change. A server from before
+ * Settings → Sharing: your @name on this source, the one kept for you, or the ones you had, and Change. A server from before
  * @names gets the same field under its old words.
  */
 import { useState, useSyncExternalStore } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import { dayOf, keptName, knowsNames, NameChoice } from "@cadenza/app-state";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -14,6 +14,8 @@ import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
+import { SettingRow } from "../../ui/SettingRow";
+import { SettingSheet } from "../../ui/SettingSheet";
 import { Sheet } from "../../ui/Sheet";
 import { Text } from "../../ui/Text";
 import { NameField } from "./NameField";
@@ -29,51 +31,58 @@ function standing(p: PeopleSettings, server: string): string {
   return p.handle_taken ? T.taken(p.handle_taken, kept) : T.kept(kept);
 }
 
-export function YourName(props: { people: PeopleSettings; onSaved: (p: PeopleSettings) => void; onTakeBack: (name: string) => void }) {
+/**
+ * Opened by the row "@name". A live name that can change now, with none kept from before, leads straight to Change; anything
+ * else is told first.
+ */
+export function YourName(props: {
+  visible: boolean;
+  onClose: () => void;
+  people: PeopleSettings;
+  error: string;
+  onSaved: (p: PeopleSettings) => void;
+  onTakeBack: (name: string) => void;
+}) {
   const { serverUrl } = useApp();
   const { people } = props;
-  const [changing, setChanging] = useState(false);
+  const [pressed, setChanging] = useState(false);
   const known = knowsNames(people);
   const title = known ? T.title : "Your @name";
   const waits = people.handle_change_at;
+  const old = people.old_handles ?? [];
+  const changing = pressed || !known || (!!people.handle && !waits && !old.length);
+  const close = () => {
+    setChanging(false);
+    props.onClose();
+  };
+  if (!props.visible) return null;
+  if (changing) return <ChangeName people={people} title={title} onClose={close} onSaved={props.onSaved} />;
   return (
-    <View style={styles.group}>
-      <CellGroup testID="your-name">
-        <Cell
-          title={title}
-          sub={standing(people, new URL(serverUrl).host)}
-          right={
-            waits ? undefined : (
-              <LinkButton
-                label={T.change}
-                accessibilityLabel={`${T.change} ${title.replace("Your", "your")}`}
-                onPress={() => setChanging(true)}
-                testID="your-name-change"
-              />
-            )
-          }
-        />
-        {(people.old_handles ?? []).map((old) => (
+    <SettingSheet visible title={S.phoneSettings.atName} onClose={close} testID="your-name">
+      <CellGroup>
+        <Cell title={standing(people, new URL(serverUrl).host)} />
+        {old.map((o) => (
           <Cell
-            key={old.handle}
-            title={`@${old.handle}`}
-            sub={T.keptUntil(dayOf(old.until))}
+            key={o.handle}
+            title={`@${o.handle}`}
+            sub={T.keptUntil(dayOf(o.until))}
             right={
               // Taking it back is a change too, so it waits as one.
               waits ? undefined : (
                 <LinkButton
                   label={T.takeBack}
-                  accessibilityLabel={`${T.takeBack}: @${old.handle}`}
-                  onPress={() => props.onTakeBack(old.handle)}
+                  accessibilityLabel={`${T.takeBack}: @${o.handle}`}
+                  onPress={() => props.onTakeBack(o.handle)}
                 />
               )
             }
           />
         ))}
+        {waits ? null : <SettingRow title={T.change} chevron onPress={() => setChanging(true)} testID="your-name-change" />}
       </CellGroup>
       {waits ? <Note>{T.changeAt(dayOf(waits))}</Note> : null}
-      {changing ? <ChangeName people={people} title={title} onClose={() => setChanging(false)} onSaved={props.onSaved} /> : null}
-    </View>
+      {props.error ? <Note tone="error">{props.error}</Note> : null}
+    </SettingSheet>
   );
 }
 
@@ -125,6 +134,5 @@ function ChangeName(props: { people: PeopleSettings; title: string; onClose: () 
 }
 
 const styles = StyleSheet.create({
-  group: { marginTop: 12 },
   hint: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
 });

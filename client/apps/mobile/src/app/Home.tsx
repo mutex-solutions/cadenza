@@ -202,20 +202,11 @@ export function Home(props: {
       <LibraryMenuSheet
         visible={sheet === "menu"}
         onClose={() => setSheet(null)}
-        appearance={shell.appearance}
-        onAppearance={shell.setAppearance}
-        look={shell.look}
-        onLook={shell.setLook}
         onSettings={() => nav({ type: "push", screen: { name: "settings" } })}
-        onSources={() => nav({ type: "push", screen: { name: "sources" } })}
-        sources={(sources.list ?? []).map((x) => ({
-          id: x.id,
-          name: x.name,
-          sub: [new URL(x.url).host, sources.modes?.[x.id], sources.conns[x.id]?.signedIn ? "" : "Signed out"].filter(Boolean).join(" · "),
-          signedIn: !!sources.conns[x.id]?.signedIn,
-        }))}
+        onSource={(id) => nav({ type: "push", screen: { name: "source-settings", source: id } })}
+        sources={(sources.list ?? []).map((x) => ({ id: x.id, name: x.name, signedIn: !!sources.conns[x.id]?.signedIn }))}
         onAddSource={() => nav({ type: "push", screen: { name: "add-source" } })}
-        onSignIn={(id) => nav({ type: "push", screen: { name: "add-source", url: sources.conns[id]?.source.url, trusted: true } })}
+        onNotifications={firstSignedIn ? () => nav({ type: "push", screen: { name: "notifications" } }) : undefined}
         onPair={firstSignedIn ? () => setPairing(true) : undefined}
         onArchived={() => void sources.library.setFilter({ ...EMPTY_FILTER, also: ["archived"] })}
       />

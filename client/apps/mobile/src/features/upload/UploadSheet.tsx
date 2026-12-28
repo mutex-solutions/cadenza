@@ -313,7 +313,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
         </Note>
       ) : null}
       {targets.length && saved !== undefined && !to ? <Note testID="upload-choose">Choose where it goes first.</Note> : null}
-      {!targets.length ? <Note tone="error">Sign in to a source first (⋯ → Sources).</Note> : null}
+      {!targets.length ? <Note tone="error">Sign in to a source first (⋯ in the library).</Note> : null}
       {ok.length ? (
         <Button testID="upload-done" title="Done" kind="primary" busy={busy} disabled={!to} onPress={() => void done()} />
       ) : (

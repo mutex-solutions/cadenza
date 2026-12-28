@@ -391,6 +391,33 @@ it("opens signed in when the phone can't say whether the sign-ins were protected
   expect(mem.data.get(STORE_KEYS.tokensLocal)).toBe("1");
 });
 
+describe("Allow notifications", () => {
+  it("off keeps what each source had, through a sign-out and a restart, until the person says on", async () => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    await store.setDevice("a", { deviceId: "d1" });
+    await store.setNotifyAnswer("b", "off");
+    await store.setNotificationsOff(true);
+    await devicesOf(store, "a").pause();
+    await store.signOut("a");
+    const again = createSourceStore(mem);
+    expect(await devicesOf(again, "a").paused()).toBe(true);
+    expect(await again.getDevice("a")).toBeNull();
+    expect(await again.notifyKept("a")).toEqual({ record: "wanted", answer: null });
+    expect(await again.notifyKept("b")).toEqual({ record: null, answer: "off" });
+    await again.setNotificationsOff(false);
+    expect(await again.notificationsOff()).toBe(false);
+  });
+
+  it("keeps the last tests, the newest first", async () => {
+    const store = createSourceStore(memStore());
+    for (let at = 1; at <= 20; at++) await store.addNotificationTests([{ source: "a", name: "Home", at, is: "arrived" }]);
+    const kept = await store.notificationTests();
+    expect(kept[0]?.at).toBe(20);
+    expect(kept.length).toBeLessThan(20);
+  });
+});
+
 describe("reading ahead, before anything shows", () => {
   async function phone() {
     const mem = memStore();

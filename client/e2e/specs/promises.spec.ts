@@ -16,8 +16,7 @@ import { startSplit } from "../src/split.ts";
 
 const VI = "Đề xuất chuyển hàng đợi công việc sang River: những rủi ro cần quyết định trước khi phát hành phiên bản mới";
 
-const choice = (page: Page, name: "Nothing personal" | "Who and where" | "Everything") =>
-  page.getByRole("radio", { name: new RegExp(`^${name}`) });
+const choice = (page: Page, name: "No names" | "Who and where" | "Everything") => page.getByRole("radio", { name: new RegExp(`^${name}`) });
 const readers = (page: Page) => page.getByText(/can read what a notification shows\.$/);
 
 async function signedIn(browser: Browser, server: RunningServer, token: string, options = {}): Promise<BrowserContext> {
@@ -29,7 +28,7 @@ async function signedIn(browser: Browser, server: RunningServer, token: string, 
 async function openSettings(ctx: BrowserContext, server: RunningServer): Promise<Page> {
   const page = await ctx.newPage();
   await page.goto(`${server.url}/settings/notifications`);
-  await expect(choice(page, "Nothing personal")).toBeVisible();
+  await expect(choice(page, "No names")).toBeVisible();
   return page;
 }
 
@@ -67,7 +66,7 @@ const setups: { name: string; env: () => Promise<Record<string, string>>; carrie
   },
 ];
 for (const s of setups) {
-  test(`What a notification shows names who can read it: ${s.name}`, async ({ browser }) => {
+  test(`Preview names who can read it: ${s.name}`, async ({ browser }) => {
     const server = await startServer(await s.env());
     try {
       const owner = await signInOwner(server.url);
@@ -180,8 +179,8 @@ test.describe("doing it wrong", () => {
     await owner.client.call("notification-settings-set", { body: { ...prefs, private_titles: false } });
     const behind = await openSettings(ctx, server);
     const ahead = await openSettings(ctx, server);
-    await choice(ahead, "Nothing personal").click();
-    await expect(choice(ahead, "Nothing personal")).toBeChecked();
+    await choice(ahead, "No names").click();
+    await expect(choice(ahead, "No names")).toBeChecked();
     await behind.getByRole("switch", { name: "Quiet hours" }).click();
     await expect(behind.getByRole("switch", { name: "Quiet hours" })).toBeChecked();
     expect((await owner.client.call("notification-settings")).private_titles).toBe(true);

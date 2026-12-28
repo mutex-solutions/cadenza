@@ -8,29 +8,25 @@ appId: solutions.mutex.cadenza
     id: "library-more"
 - tapOn:
     id: "menu-settings"
-- scrollUntilVisible:
-    element:
-      id: "appearance"
-    direction: DOWN
-    centerElement: true
-- assertVisible: "Appearance"
+- tapOn:
+    id: "row-appearance"
+- assertVisible: "Theme"
 - assertVisible:
-    text: "Auto"
+    text: "System"
     selected: true
 - tapOn: "Dark"
 - assertVisible:
     text: "Dark"
     selected: true
 - assertVisible:
-    text: "Auto"
+    text: "System"
     selected: false
+# Settings says it.
 - tapOn:
     id: "back"
-# The library menu's Theme shows the same choice and changes it too.
+- assertVisible: "Appearance, Dark"
 - tapOn:
-    id: "library-more"
-- assertVisible: "Theme, .* · Dark"
-- tapOn: "Theme, .* · Dark"
+    id: "row-appearance"
 - assertVisible:
     text: "Dark"
     selected: true
@@ -38,10 +34,16 @@ appId: solutions.mutex.cadenza
 - assertVisible:
     text: "Light"
     selected: true
-- tapOn: "Back"
-- assertVisible: "Theme, .* · Light"
-- tapOn: "Theme, .* · Light"
-- tapOn: "Auto"
+- tapOn:
+    id: "back"
+- assertVisible: "Appearance, Light"
+- tapOn:
+    id: "row-appearance"
+- tapOn: "System"
+- assertVisible:
+    text: "System"
+    selected: true
+- back
 - back
 - assertVisible:
     id: "library"

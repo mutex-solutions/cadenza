@@ -152,7 +152,7 @@ function order(keys: Iterable<string>, counts: LibraryCounts | undefined, by: Gr
   return all.sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? (a < b ? -1 : a > b ? 1 : 0) : 0));
 }
 
-/** A client's name: a CLI's from its machine, a phone's or browser's as Settings → Clients shows it. */
+/** A client's name: a CLI's from its machine, a phone's or browser's as Settings → Devices shows it. */
 function clientName(key: string, items: LibraryItem[], counts: LibraryCounts | undefined): string {
   const own = key.startsWith("m:") ? items[0]?.machine : items[0]?.client_name;
   return counts?.clients.find((g) => g.key === key)?.name || own || key.slice(2);

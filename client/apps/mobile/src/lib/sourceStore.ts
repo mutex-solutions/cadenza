@@ -1,6 +1,7 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import { parseNotifyAnswer, type NotifyAnswer, type NotifyKept } from "./notifyAsk";
+import { parseTests, TESTS_KEPT, type TestDone } from "./recentNotifications";
 import type { PushRoute } from "./push";
 import type { DeviceRegistration, DeviceRegistrations } from "./pushRegistration";
 import type { SecureStoreLike } from "./session";
@@ -213,6 +214,18 @@ function notifyRecords(store: SecureStoreLike) {
       await store.setItemAsync(notifyKey(id), "off" satisfies NotifyAnswer).catch(() => undefined);
       await store.deleteItemAsync(deviceKey(id));
     },
+    /** Allow notifications is off: the server no longer has this phone, and it is registered again once they are allowed. */
+    pauseDevice: (id: string) => store.setItemAsync(deviceKey(id), WANTED),
+    /** Whether Allow notifications is off on this phone, whatever each source has. Off stays off until the person says on. */
+    notificationsOff: () => store.getItemAsync(STORE_KEYS.notificationsOff).then((v) => v === "1"),
+    setNotificationsOff: (off: boolean) =>
+      off ? store.setItemAsync(STORE_KEYS.notificationsOff, "1") : store.deleteItemAsync(STORE_KEYS.notificationsOff),
+    notificationTests: () => store.getItemAsync(STORE_KEYS.notificationTests).then(parseTests),
+    addNotificationTests: async (tests: TestDone[]) =>
+      store.setItemAsync(
+        STORE_KEYS.notificationTests,
+        JSON.stringify([...tests, ...parseTests(await store.getItemAsync(STORE_KEYS.notificationTests))].slice(0, TESTS_KEPT)),
+      ),
     /** The registration is no longer good and nobody can say why: not taken for the person's own Off. */
     forgetDevice: (id: string) => store.deleteItemAsync(deviceKey(id)),
     async notifyKept(id: string): Promise<NotifyKept> {
@@ -306,7 +319,10 @@ export type SourceStore = ReturnType<typeof createSourceStore>;
 /** What stands for each source's push registration in a store. */
 const registrations = new WeakMap<object, Map<string, object>>();
 
-export type DeviceStore = Pick<SourceStore, "getDevice" | "setDevice" | "clearDevice" | "forgetDevice" | "wantsDevice" | "signInOf">;
+export type DeviceStore = Pick<
+  SourceStore,
+  "getDevice" | "setDevice" | "clearDevice" | "forgetDevice" | "wantsDevice" | "pauseDevice" | "notificationsOff" | "signInOf"
+>;
 
 /**
  * A source's push registration, for the sign-in it has now: what is written after that one ended is dropped, or it would
@@ -327,6 +343,8 @@ export function devicesOf(store: DeviceStore, id: string): DeviceRegistrations {
     clear: () => ifStill(() => store.clearDevice(id)),
     forget: () => ifStill(() => store.forgetDevice(id)),
     wanted: () => store.wantsDevice(id),
+    paused: () => store.notificationsOff(),
+    pause: () => ifStill(() => store.pauseDevice(id)),
     queue,
   };
 }

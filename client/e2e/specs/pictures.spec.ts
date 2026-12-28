@@ -46,13 +46,13 @@ for (const keep_sharp of [false, true]) {
 test("the arrow keys change the picture choice and back again", async ({ app, page }) => {
   await app.settings("pictures");
   const choices = page.getByRole("radiogroup", { name: "Pictures" });
-  await choices.getByRole("radio", { name: "Smaller files" }).focus();
+  await choices.getByRole("radio", { name: "Smaller" }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(app.toast("New PNG pictures stay sharp")).toBeVisible();
-  await expect(choices.getByRole("radio", { name: "Keep sharp" })).toBeFocused();
+  await expect(choices.getByRole("radio", { name: "Sharper" })).toBeFocused();
   await page.keyboard.press("ArrowLeft");
   await expect(app.toast("New pictures are made smaller")).toBeVisible();
-  await expect(choices.getByRole("radio", { name: "Smaller files" })).toBeFocused();
+  await expect(choices.getByRole("radio", { name: "Smaller" })).toBeFocused();
 });
 
 for (const width of ["normal", "full"])

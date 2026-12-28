@@ -7,19 +7,19 @@ appId: solutions.mutex.cadenza
 - runFlow: steps/sign-in.yaml
 - tapOn:
     id: "library-more"
-# A source in the menu opens Sources.
-- tapOn: "10.0.2.2:.* · Local"
+# A server in the menu opens its page.
+- tapOn:
+    id: "menu-source-.*"
 - tapOn:
     id: "source-sign-out"
-# Nothing waits to be sent, so it doesn't ask.
+- assertVisible: "Sign out of .*[?]"
+- tapOn:
+    id: "ask-yes"
 - extendedWaitUntil:
     visible: "Signed out"
     timeout: 10000
-- assertVisible: ".* · Signed out"
-- assertVisible: "Sign in"
-# Sign in again from the card: the app checks the known address straight
-# away; this Local server also takes its password.
-- tapOn: "Sign in"
+- tapOn:
+    id: "source-sign-in"
 - extendedWaitUntil:
     visible:
       id: "use-password"
@@ -35,14 +35,17 @@ appId: solutions.mutex.cadenza
 - extendedWaitUntil:
     visible: "Signed in to .*"
     timeout: 20000
-- assertVisible: ".* · Signed in"
-# Remove the only source: the app is back at the Welcome.
-- tapOn: "Remove"
+- extendedWaitUntil:
+    visible:
+      id: "source-sign-out"
+    timeout: 10000
+- tapOn:
+    id: "source-remove"
 - extendedWaitUntil:
     visible: "Remove .* from this phone.*"
     timeout: 5000
 - tapOn:
-    id: "confirm-action"
+    id: "ask-yes"
 - extendedWaitUntil:
     visible:
       id: "welcome-connect"

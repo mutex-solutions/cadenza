@@ -75,7 +75,7 @@ const queries = (f: Awaited<ReturnType<typeof app>>["f"]) =>
   f.of("GET", "/api/v1/library").map((c) => new URL(c.url, "http://x").searchParams);
 
 describe("g then a letter goes there, with focus on what the next key is for", () => {
-  it("gs Settings, gc Clients, gh Shared with you, gl the library", async () => {
+  it("gs Settings, gc Devices, gh Shared with you, gl the library", async () => {
     await app();
     press("g", "s");
     expect(location.pathname).toBe("/settings");

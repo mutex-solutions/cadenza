@@ -6,7 +6,7 @@ import { isVimKey, parseSequence, showKeys } from "./combo.ts";
 import { KEYS, type KeyId } from "./list.ts";
 
 type KeyGroup =
-  "Anywhere" | "Go to" | "Library and lists" | "Artifact" | "When an agent asks" | "Settings, Clients and Admin" | "Menus and dialogs";
+  "Anywhere" | "Go to" | "Library and lists" | "Artifact" | "When an agent asks" | "Settings, Devices and Admin" | "Menus and dialogs";
 
 const KEY_GROUPS: readonly KeyGroup[] = [
   "Anywhere",
@@ -14,7 +14,7 @@ const KEY_GROUPS: readonly KeyGroup[] = [
   "Library and lists",
   "Artifact",
   "When an agent asks",
-  "Settings, Clients and Admin",
+  "Settings, Devices and Admin",
   "Menus and dialogs",
 ];
 
@@ -49,7 +49,7 @@ const goTo = row("Go to");
 const lists = row("Library and lists");
 const art = row("Artifact");
 const asks = row("When an agent asks");
-const sets = row("Settings, Clients and Admin");
+const sets = row("Settings, Devices and Admin");
 const menus = row("Menus and dialogs");
 
 const MOVE = [lists("Move in the list"), sets("Move between sections")];
@@ -81,7 +81,7 @@ export const WORDS = {
   "go-recent": { help: goTo("Recently viewed"), command: "Go to Recently viewed" },
   "go-shared": { help: goTo("Shared with you"), command: "Go to Shared with you" },
   settings: { help: goTo("Settings"), command: "Go to Settings" },
-  "go-clients": { help: goTo("Clients"), command: "Go to Clients" },
+  "go-clients": { help: goTo("Devices"), command: "Go to Devices" },
   "go-admin": { help: goTo("Admin"), command: "Go to Admin" },
   "artifact-next": { help: ARTIFACTS, command: "Next artifact" },
   "artifact-prev": { help: ARTIFACTS, command: "Previous artifact" },

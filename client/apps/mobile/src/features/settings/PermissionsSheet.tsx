@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { grantRemovedMessage, groupGrants, levelTitle, settingsEvent, SettingsStore } from "@cadenza/app-state";
+import { grantRemovedMessage, groupGrants, settingsEvent, SettingsStore } from "@cadenza/app-state";
 import type { Grant } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Cell } from "../../ui/Cell";
@@ -10,8 +11,9 @@ import { CellGroup } from "../../ui/CellGroup";
 import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { useSourceChanges } from "../sources/useSourceChanges";
-import { SectionLabel } from "../../ui/SectionLabel";
-import { Sheet } from "../../ui/Sheet";
+import { SettingLabel } from "../../ui/SettingPage";
+import { SettingRow } from "../../ui/SettingRow";
+import { SettingSheet } from "../../ui/SettingSheet";
 import { LiveText } from "../../ui/spoken";
 
 /** Settings → Access → Review all access you gave: everything agents can read beyond the level, each with Remove. */
@@ -54,18 +56,18 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
 
   const groups = groupGrants(state.grants, state);
   return (
-    <Sheet
+    <SettingSheet
       visible={props.visible}
       title={props.title ?? "Access you gave"}
       onClose={props.onClose}
       step={state.grants.map((g) => g.id).join()}
       testID="permissions-sheet"
     >
-      <Text style={[styles.hint, { color: colors.text2 }]}>
-        {props.title
-          ? "Lowering your access level doesn't remove access you gave. You can remove it here."
-          : `What agents can read beyond your access level (${levelTitle(state.level)}), because you allowed it.`}
-      </Text>
+      {props.title ? (
+        <Text style={[styles.hint, { color: colors.text2 }]}>
+          Lowering your access level doesn't remove access you gave. You can remove it here.
+        </Text>
+      ) : null}
       {removed ? (
         <View testID="permission-removed" style={[styles.removed, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
           <LiveText style={[styles.removedText, { color: colors.text }]}>{grantRemovedMessage(removed.title, removed.still)}</LiveText>
@@ -73,11 +75,13 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
         </View>
       ) : null}
       {state.loaded && !groups.length ? (
-        <Text style={[styles.hint, { color: colors.muted }]}>Nothing beyond your access level.</Text>
+        <CellGroup>
+          <SettingRow title={S.phoneSettings.none} />
+        </CellGroup>
       ) : null}
       {groups.map((g) => (
         <View key={g.who}>
-          <SectionLabel inSheet>{g.who}</SectionLabel>
+          <SettingLabel>{g.who}</SettingLabel>
           <CellGroup>
             {g.rows.map((r) => (
               <Cell
@@ -98,7 +102,7 @@ export function PermissionsSheet(props: { visible: boolean; onClose: () => void;
         </View>
       ))}
       {error || state.error ? <Note tone="error">{error || errorText(state.error)}</Note> : null}
-    </Sheet>
+    </SettingSheet>
   );
 }
 

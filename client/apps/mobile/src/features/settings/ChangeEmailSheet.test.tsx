@@ -43,7 +43,7 @@ describe("ChangeEmailSheet", () => {
     expect(await screen.findByText("To change your email, sign in again first.")).toBeTruthy();
     expect(onSent).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Sign in again" }));
-    await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
+    await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: "home" } }));
     expect(sources.signOut).toHaveBeenCalledWith("home", true);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

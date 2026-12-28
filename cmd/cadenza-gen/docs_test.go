@@ -132,7 +132,7 @@ func adminDirections(text string, labels []string) (seen int, problems []string)
 
 var (
 	adminLabel = regexp.MustCompile(`key: "[a-z]+", label: "([^"]+)"`)
-	// "Settings → Clients", "Settings → Server admin → Server".
+	// "Settings → Devices", "Settings → Server admin → Server".
 	settingsPath = regexp.MustCompile(`Settings → ([A-Za-z][A-Za-z -]*[a-z])(?: → ([A-Za-z][A-Za-z -]*[a-z]))?`)
 )
 

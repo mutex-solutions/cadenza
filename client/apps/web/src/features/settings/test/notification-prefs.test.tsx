@@ -66,10 +66,10 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
     expect(await screen.findByText("22:00 to 07:00. You get one summary when they end.")).toBeTruthy();
     expect(saved[1]?.quiet.on).toBe(true);
 
-    fireEvent.click(screen.getByRole("switch", { name: "When an agent publishes something" }));
+    fireEvent.click(screen.getByRole("switch", { name: "When an agent publishes a page" }));
     await waitFor(() => expect(saved[2]?.publish).toBe(false));
-    fireEvent.change(screen.getByLabelText("Start time"), { target: { value: "21:30" } });
-    fireEvent.change(screen.getByLabelText("End time"), { target: { value: "06:45" } });
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "21:30" } });
+    fireEvent.change(screen.getByLabelText("Until"), { target: { value: "06:45" } });
     fireEvent.click(screen.getByRole("button", { name: "Save times" }));
     await waitFor(() => expect(saved[3]?.quiet).toMatchObject({ on: true, start: "21:30", end: "06:45" }));
   });
@@ -92,13 +92,13 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
     await screen.findByText("This server's relay and Apple or Google can read what a notification shows.");
     fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
-    await waitFor(() => expect(screen.getByRole("group", { name: "What a notification shows" }).getAttribute("aria-busy")).toBe("true"));
-    const nothing = screen.getByRole("radio", { name: /^Nothing personal/ }) as HTMLInputElement;
+    await waitFor(() => expect(screen.getByRole("group", { name: "Preview" }).getAttribute("aria-busy")).toBe("true"));
+    const nothing = screen.getByRole("radio", { name: /^No names/ }) as HTMLInputElement;
     fireEvent.click(nothing);
     expect(nothing.checked).toBe(true);
     answer();
     await waitFor(() => expect(saved.map((s) => s.shows)).toEqual(["everything", "nothing"]));
-    expect(await screen.findByText(/^Notifications show nothing personal/)).toBeTruthy();
+    expect(await screen.findByText(/^Notifications show no names/)).toBeTruthy();
     expect(nothing.checked).toBe(true);
   });
 
@@ -145,7 +145,7 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
     await screen.findByText(/^This server's relay/);
     expect(screen.getAllByRole("radio")).toHaveLength(2);
     // What that server really sends, not what a newer one starts with.
-    expect((screen.getByRole("radio", { name: /^Nothing personal An agent asks a question/ }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("radio", { name: /^No names An agent asks a question/ }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
     await waitFor(() => expect(server.kept).toEqual({ ...older, private_titles: false }));
   });
@@ -163,7 +163,7 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
   it("saving one quiet time keeps the other one that another device changed meanwhile", async () => {
     const quiet = { ...DEFAULTS.quiet, on: true };
     const server = open(() => ownRelay, { ...DEFAULTS, quiet });
-    const end = await screen.findByLabelText("End time");
+    const end = await screen.findByLabelText("Until");
     server.kept = { ...DEFAULTS, quiet: { ...quiet, start: "23:30" } };
     fireEvent.change(end, { target: { value: "06:15" } });
     fireEvent.click(screen.getByRole("button", { name: "Save times" }));

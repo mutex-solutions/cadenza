@@ -110,7 +110,7 @@ export default function SettingsPage({ params }: RouteProps) {
         return <SourcesSettings />;
       case "clients":
         return (
-          <section className="set-section set-group" aria-label="Clients">
+          <section className="set-section set-group" aria-label="Devices">
             <p className="set-note set-before">What has access to {name}: phones, browsers and CLIs.</p>
             {show?.trustedDevices && <DevicesSection say={notice.say} />}
             {show?.signin && <DevicesPanel say={notice.say} />}

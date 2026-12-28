@@ -38,21 +38,31 @@ function line(label: string, used: number, limit: number | undefined, files = fa
   return { label, value, percent };
 }
 
+/** From this share of a limit on, in percent, it is said. */
+const NEARLY = 80;
+
 const labels = ["Artifacts", "Stored files"] as const;
 export const pendingUsage = labels.map((label) => ({ label, value: "—", percent: null }));
 
-/** @internal Exported for its tests. */
+/** What an account stores and how near its limits it is, in words. */
 export function accountUsage(u: Totals) {
   const rows = [line(labels[0], u.artifacts, u.max_artifacts), line(labels[1], u.bytes, u.max_bytes, true)];
+  const near = (n: number) => (rows[n]?.percent ?? 0) >= NEARLY;
   const high = rows.reduce((a, b) => ((a.percent ?? 0) >= (b.percent ?? 0) ? a : b));
   const percent = high.percent ?? 0;
   const label = rows.every((r) => r.percent === 100) ? "Artifacts and stored files" : high.label;
-  const warning = percent < 80 ? "" : `${label}: ${percent >= 100 ? "limit reached" : `${Math.floor(percent)}% used`}`;
+  const [used, max] = [size(u.bytes), u.max_bytes ? size(u.max_bytes) : ""];
+  const warning = percent < NEARLY ? "" : `${label}: ${percent >= 100 ? "limit reached" : `${Math.floor(percent)}% used`}`;
   const hint =
     "Your artifacts, drafts and the files they use count here." +
     (u.max_artifacts || u.max_bytes ? " Delete artifacts you no longer need to make room." : "");
   return {
     rows,
+    used,
+    /** "1.2 GB of 10 GB"; what is used alone without a limit. Never "10 GB of 10 GB" while some is left. */
+    storage: !max ? used : used === max && u.bytes !== u.max_bytes ? rows[1]?.value : `${used} of ${max}`,
+    /** Which limits are nearly used up. */
+    near: { artifacts: near(0), bytes: near(1) },
     notice: warning && `${warning}.`,
     reminder: warning && `${warning} · Settings`,
     hint,

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AGENTS_EDIT, agentsEditChangedMessage, agentsEditOf } from "./agentsEdit.ts";
 
-describe("Agents can edit", () => {
+describe("Edit without asking", () => {
   it("offers only their own work first, then each other's work too", () => {
     expect(AGENTS_EDIT.map((c) => [c.value, c.title])).toEqual([
-      ["own", "Only their own work"],
-      ["each_other", "Each other's work too"],
+      ["own", "Own work"],
+      ["each_other", "Each other's work"],
     ]);
   });
   it("reads the server's choice, and nothing from a server that doesn't know it", () => {

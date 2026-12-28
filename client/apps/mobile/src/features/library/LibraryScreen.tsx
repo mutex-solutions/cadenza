@@ -1,4 +1,3 @@
-import { AccountUsage } from "../../ui/AccountUsage";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { LiveText } from "../../ui/spoken";
@@ -32,6 +31,7 @@ import { ShareRequestRow } from "./ShareRequestRow";
 import { SharedPages } from "./SharedPages";
 import { SignedOut } from "./SignedOut";
 import { StillReading } from "./StillReading";
+import { UsageReminder } from "./UsageReminder";
 import { useAlwaysShown } from "./useAlwaysShown";
 import { useArchived } from "./useArchived";
 import { useFolded } from "./useFolded";
@@ -330,12 +330,12 @@ function LibraryUsage({ refresh }: { refresh: number }) {
   return sources.list?.map((s, _index, list) => {
     const conn = sources.conns?.[s.id];
     return conn?.signedIn && conn.client ? (
-      <AccountUsage
+      <UsageReminder
         key={s.id}
         connection={conn}
         source={list.length > 1 ? s.name : undefined}
         refresh={refresh}
-        onSettings={() => nav({ type: "push", screen: { name: "source-settings", source: s.id } })}
+        onSettings={() => nav({ type: "push", screen: { name: "source-setting", source: s.id, page: "server" } })}
       />
     ) : null;
   });

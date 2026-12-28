@@ -1,4 +1,4 @@
-/** Settings → Notifications → What a notification shows: one choice of three, each with an example of its real words. */
+/** Settings → Notifications → Preview: one choice of three, each with an example of its real words. */
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
 import { titleCarriers } from "./relay.ts";
 
@@ -11,11 +11,11 @@ export interface ShowsChoice {
   example: { title: string; body: string };
 }
 
-export const SHOWS_TITLE = "What a notification shows";
+export const SHOWS_TITLE = "Preview";
 
 const NOTHING: ShowsChoice = {
   value: "nothing",
-  label: "Nothing personal",
+  label: "No names",
   example: { title: "An agent asks a question", body: "Open Cadenza to see it." },
 };
 const CHOICES: ShowsChoice[] = [
@@ -71,7 +71,7 @@ export function showsReaders(push: PushConfig | null | undefined): string {
 export const showsWaits = (shows: Shows, push: PushConfig | null | undefined): boolean => push === undefined && shows !== "nothing";
 
 export const SHOWS_TOAST: Record<Shows, string> = {
-  nothing: "Notifications show nothing personal",
+  nothing: "Notifications show no names",
   who: "Notifications show who and where",
   everything: "Notifications show everything",
 };
