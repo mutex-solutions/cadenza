@@ -114,6 +114,7 @@ func tablesOf(rows map[string][]account.Row) []account.Table {
 // the export carries everything between engines too.
 func RoundTrip(t *testing.T, from, to Store) {
 	fillAccount(t, from)
+	newContent(t, from, owner, "Weekly").version("", `{}`)
 	before := export(t, from, owner)
 	for _, tb := range sqlstore.ArchiveTables {
 		if tb.Name != "attachments" && len(before[tb.Name]) == 0 {
@@ -129,6 +130,7 @@ func RoundTrip(t *testing.T, from, to Store) {
 		}
 	}
 	wantEditing(t, after)
+	wantCatalogUses(t, to, mover, "notes", 9, "Weekly")
 	if mine := after["templates"][0]; mine["source"] != "custom" || mine["blocks"] != `{"card":1}` {
 		t.Errorf("the template after the round trip: source %v, blocks %v", mine["source"], mine["blocks"])
 	}

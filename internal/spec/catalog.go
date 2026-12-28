@@ -47,7 +47,9 @@ type CatalogItem struct {
 	Definition json.RawMessage  `json:"definition"`
 	Versions   []CatalogVersion `json:"versions"`
 	UsedIn     []CatalogThread  `json:"used_in"`
-	Blocks     []CatalogBlock   `json:"blocks,omitempty"`
+	// UsedInMore says that more artifacts use it: UsedIn holds the 100 newest.
+	UsedInMore bool           `json:"used_in_more,omitempty"`
+	Blocks     []CatalogBlock `json:"blocks,omitempty"`
 	// Titles are the titles of your own blocks a template uses, by name.
 	Titles map[string]string `json:"titles,omitempty"`
 }

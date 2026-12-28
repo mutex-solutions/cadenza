@@ -243,6 +243,9 @@ func listSample(e Entry, left *int) Entry {
 	return e
 }
 
+// maxUsedIn is how many of the artifacts that use an entry its page lists.
+const maxUsedIn = 100
+
 // Item opens a catalog entry with its history and uses.
 func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name string) (Item, error) {
 	out := Item{UsedIn: []Thread{}, Versions: []Version{}}
@@ -291,7 +294,15 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 			}
 		}
 	}
-	threads, err := s.repo.Threads(ctx, owner, name)
+	threads, err := s.repo.Threads(ctx, owner, name, maxUsedIn+1)
+	if len(threads) > maxUsedIn {
+		threads, out.UsedInMore = threads[:maxUsedIn], true
+	}
+	byTitle := make(map[string]string, len(threads))
+	for _, v := range threads {
+		byTitle[v.ID] = searchtext.Plain(v.Title)
+	}
+	slices.SortStableFunc(threads, func(a, b catalogdomain.Thread) int { return strings.Compare(byTitle[a.ID], byTitle[b.ID]) })
 	for _, v := range threads {
 		out.UsedIn = append(out.UsedIn, Thread(v))
 	}

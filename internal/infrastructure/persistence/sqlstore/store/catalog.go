@@ -111,8 +111,8 @@ func (r *repo) Versions(ctx context.Context, owner kernel.OwnerID, kind, name st
 	return out, nil
 }
 
-func (r *repo) Threads(ctx context.Context, owner kernel.OwnerID, name string) ([]catalogdomain.Thread, error) {
-	rows, err := r.q.CatalogThreads(ctx, db.CatalogThreadsParams{OwnerID: string(owner), Name: name, Pattern: `%"block":{"name":"` + name + `"%`})
+func (r *repo) Threads(ctx context.Context, owner kernel.OwnerID, name string, limit int) ([]catalogdomain.Thread, error) {
+	rows, err := r.q.CatalogThreads(ctx, db.CatalogThreadsParams{OwnerID: string(owner), Name: name, MaxRows: int64(limit)})
 	out := make([]catalogdomain.Thread, len(rows))
 	for i, row := range rows {
 		out[i] = catalogdomain.Thread(row)

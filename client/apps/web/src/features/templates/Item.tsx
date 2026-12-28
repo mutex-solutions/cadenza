@@ -166,6 +166,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
               ) : (
                 <p className="note">{words.unused}</p>
               )}
+              {item.used_in_more && <p className="note">{words.newest}</p>}
               {others.length > 0 && (
                 <Fold title={words.earlier}>
                   {others.map((v) => (

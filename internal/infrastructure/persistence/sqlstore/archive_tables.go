@@ -85,6 +85,7 @@ var NotArchived = map[string]string{
 	"artifact_reads":         "which versions agents read; sessions start again",
 	"unsent_marks":           "they name words kept on devices, which sign in again",
 	"session_cursors":        "agent inbox positions; sessions start again",
+	"catalog_uses":           "found again in the content on import",
 	"search_keys":            "the search index, rebuilt on import",
 	"search_parts":           "the search index, rebuilt on import",
 	"search_read":            "the search index, rebuilt on import",
