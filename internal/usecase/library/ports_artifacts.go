@@ -33,8 +33,10 @@ type Drafts interface {
 	// without their files, each with its client's name. Only one of a new
 	// canvas without a title has the start of its body.
 	ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)
-	// ListNewDraftTexts is the title and body of the drafts that have no canvas.
-	ListNewDraftTexts(ctx context.Context, owner kernel.OwnerID) ([]Draft, error)
+	// ListNewDraftTexts is the title and body of the drafts that have no
+	// canvas, by id: at most limit of them after the draft after ("": from
+	// the start).
+	ListNewDraftTexts(ctx context.Context, owner kernel.OwnerID, after string, limit int) ([]Draft, error)
 	CountDrafts(ctx context.Context, owner kernel.OwnerID) (int, error)
 }
 

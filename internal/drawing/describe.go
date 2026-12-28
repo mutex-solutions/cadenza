@@ -19,8 +19,11 @@ const (
 // IsScene reports whether a file of a drawing is its scene, and not one of
 // its pictures.
 func IsScene(f media.FileRef) bool {
-	return f.Size <= MaxScene && strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw")
+	return f.Size <= MaxScene && SceneName(f.Name) && media.KindOf(f.Type) != media.KindImage
 }
+
+// SceneName reports whether name is that of a scene.
+func SceneName(name string) bool { return strings.HasSuffix(strings.ToLower(name), ".excalidraw") }
 
 // Describe is version v of a drawing as an agent reads it: its size, then a
 // line for each shape. p has the picture's bounds, if there is a picture.

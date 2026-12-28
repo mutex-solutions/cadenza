@@ -337,6 +337,11 @@ func (r *repo) ListReplies(ctx context.Context, owner kernel.OwnerID, threadID s
 	return toReplies(xs)
 }
 
+func (r *repo) SendSpeaker(ctx context.Context, rep *library.Reply) (string, error) {
+	id, err := r.q.SendSpeaker(ctx, db.SendSpeakerParams{OwnerID: string(rep.Owner), ThreadID: rep.ThreadID, SendID: rep.SendID, AuthorID: string(rep.Author)})
+	return id, wrap(err, "find the reply that stands for a send")
+}
+
 // PickedUp lists the latest limit replies of an artifact their agent picked
 // up, oldest first, or of those before the reply with the id before.
 func (r *repo) PickedUp(ctx context.Context, owner kernel.OwnerID, threadID, before string, limit int) ([]library.PickedUp, error) {

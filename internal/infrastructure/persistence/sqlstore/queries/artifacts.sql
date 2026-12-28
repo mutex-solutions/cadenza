@@ -60,8 +60,10 @@ FROM drafts WHERE owner_id = sqlc.arg(owner_id)
 ORDER BY updated_at DESC, id DESC;
 
 -- name: ListNewDraftTexts :many
--- The words of the drafts with no canvas behind them, to search them.
-SELECT id, title, body FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = '';
+-- The words of the drafts with no canvas behind them, to search them: a few
+-- at a time, by id, after a given one.
+SELECT id, title, body FROM drafts WHERE owner_id = sqlc.arg(owner_id) AND artifact_id = '' AND id > sqlc.arg(after_id)
+ORDER BY id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CountDrafts :one
 -- Drafts with no canvas behind them: spec.MaxDrafts bounds these.
