@@ -496,12 +496,3 @@ func (s *Server) listening() []any {
 	}
 	return append(attrs, "mode", s.accounts.Mode())
 }
-
-// warnAppSignupsAddress says that people at one address get no sign-up code
-// from the phone app for now, and what makes a whole server look like one
-// address.
-func warnAppSignupsAddress(log *slog.Logger) {
-	log.Warn("one address used its hour's sign-ups from the phone app; more from it get no code until the hour is over. "+
-		"If a reverse proxy sits in front of this server, name it in CADENZA_TRUSTED_PROXIES, or everybody shares its address",
-		"per_address", access.AppSignupsPerAddress)
-}

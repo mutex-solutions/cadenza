@@ -49,9 +49,11 @@ func (s *Signin) byCode(ctx context.Context, p *accessdomain.Principal) (bool, e
 // noticeWindow is how long an emailed notice may wait in the outbox.
 const noticeWindow = time.Hour
 
-// Only after a new device commits, never on renewal or a failed attempt.
+// Only after a new device commits, never on renewal or a failed attempt. The
+// email with the code told of a sign-in by email already, but not of an app
+// that a browser handed it on to.
 func (s *Signin) notifySignin(ctx context.Context, d *accessdomain.Device) {
-	if d.Method == MethodEmail {
+	if d.Method == MethodEmail && d.Parent == "" {
 		return
 	}
 	_ = s.deviceMail(ctx, CodeApproval{Account: d.Account, Device: d.Name, Where: d.Where})

@@ -71,6 +71,8 @@ type SigninRepo interface {
 
 	// SSOAccount is the account linked to a provider's user; NotFound if none.
 	SSOAccount(ctx context.Context, issuer, subject string) (kernel.OwnerID, error)
+	// SSOIssuers are the providers account has a company account of connected.
+	SSOIssuers(ctx context.Context, account kernel.OwnerID) ([]string, error)
 	LinkSSO(ctx context.Context, issuer, subject string, account kernel.OwnerID, at time.Time) error
 
 	AppendSecurity(ctx context.Context, e *SecurityEntry) error

@@ -107,6 +107,9 @@ DELETE FROM signin_steps WHERE expires_at <= sqlc.arg(now);
 -- name: GetSSOIdentity :one
 SELECT owner_id FROM sso_identities WHERE issuer = sqlc.arg(issuer) AND subject = sqlc.arg(subject);
 
+-- name: ListSSOIssuers :many
+SELECT DISTINCT issuer FROM sso_identities WHERE owner_id = sqlc.arg(owner_id) ORDER BY issuer;
+
 -- name: CreateSSOIdentity :exec
 INSERT INTO sso_identities (issuer, subject, owner_id, created_at)
 VALUES (sqlc.arg(issuer), sqlc.arg(subject), sqlc.arg(owner_id), sqlc.arg(created_at));

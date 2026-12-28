@@ -541,10 +541,14 @@ func TestSSOSecretStaysWithItsIssuer(t *testing.T) {
 func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
 	refused := func(t *testing.T, e *signinEnv, p *accessdomain.Principal) {
 		t.Helper()
-		_, _, err := ssoRound(t, e, browser(), p, "good-code")
+		e.sso.lastReq = access.SSORequest{}
+		_, err := e.sg.SSOStart(ctx, browser(), p, access.SSOStartInput{Return: "/admin/signin"})
 		wantKind(t, err, kernel.KindForbidden)
-		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Sign in again") {
-			t.Errorf("the message alone doesn't say what to do: %v", err)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Fix, "Sign in again") {
+			t.Errorf("the refusal doesn't say what to do: %v", err)
+		}
+		if e.sso.lastReq.State != "" {
+			t.Error("the browser was sent to the provider")
 		}
 		if _, err := e.Store.Access().SSOAccount(ctx, issuer, "sub-mai"); !kernel.Is(err, kernel.KindNotFound) {
 			t.Fatalf("the company account was connected: %v", err)
@@ -572,6 +576,20 @@ func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
 		u, _ := url.Parse(out.URL)
 		_, _, err = e.sg.SSOFinish(ctx, browser(), u.Query().Get("state"), "good-code")
 		wantKind(t, err, kernel.KindForbidden)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Sign in again") {
+			t.Errorf("the message alone doesn't say what to do: %v", err)
+		}
+	})
+	t.Run("another company account than the one connected", func(t *testing.T) {
+		e := newSigninEnv(t)
+		withSSO(t, e)
+		e.sso.claims.Issuer = issuer + "/" // as some providers write it
+		_, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
+		must(t, err)
+		e.Clock.Advance(11 * time.Minute)
+		e.sso.claims.Subject = "sub-other"
+		_, _, err = ssoRound(t, e, browser(), e.owner, "good-code")
+		wantKind(t, err, kernel.KindForbidden)
 	})
 	t.Run("connected before", func(t *testing.T) {
 		e := newSigninEnv(t)
@@ -584,4 +602,26 @@ func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
 			t.Fatalf("signing in again with a connected company account: %+v %v", g, err)
 		}
 	})
+}
+
+// With SSO only on, an admin who signs out before connecting a company
+// account could not sign in again: they turn SSO only off first.
+func TestConnectingSSOWithSSOOnly(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	acct := &access.Account{ID: "o_admin", Email: "admin@acme.dev", Role: access.AccountAdmin, CreatedAt: e.Clock.Now()}
+	must(t, e.Store.Access().InTx(ctx, func(r access.Repo) error { return r.CreateSigninAccount(ctx, acct) }))
+	admin := &accessdomain.Principal{Owner: acct.ID, DeviceID: "d_old"}
+	for _, only := range []bool{false, true} {
+		s, err := e.sg.Settings(ctx)
+		must(t, err)
+		s.SSO.Only = only
+		_, err = e.sg.ChangeSettings(ctx, e.owner, access.SigninSettingsChange{SSO: s.SSO})
+		must(t, err)
+		_, err = e.sg.SSOStart(ctx, browser(), admin, access.SSOStartInput{})
+		refusal, ok := errors.AsType[*kernel.Error](err)
+		if !ok || strings.HasPrefix(refusal.Fix, "Turn SSO only off") != only {
+			t.Errorf("SSO only %t: %v", only, err)
+		}
+	}
 }

@@ -310,9 +310,13 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -tags=nodynamic,nopgxregisterdefaulttypes \
             -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME#v}" -o "$RUNNER_TEMP/cadenza-server" ./cmd/cadenza-server
 
-      # As for the image, in a step without the master key.
+      # As for the image, in a step without the master key and in a container:
+      # the one of the Dockerfile, with no network and nothing of this job.
       - name: Ask that build for its update check
-        run: '"$RUNNER_TEMP/cadenza-server" update-check > "$RUNNER_TEMP/update-check-said"'
+        run: |
+          base=$(grep '^FROM ' Dockerfile | tail -n 1 | cut -d ' ' -f 2)
+          docker run --rm --network none --read-only --cap-drop ALL -v "$RUNNER_TEMP/cadenza-server:/cadenza-server:ro" \
+            "$base" /cadenza-server update-check > "$RUNNER_TEMP/update-check-said"
 
       - name: Check the update check key of that build
         env:

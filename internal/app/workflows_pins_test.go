@@ -64,6 +64,18 @@ func TestEveryActionIsPinned(t *testing.T) {
 		`- "uses" : a/b@v1`:                          false,
 		`- {"uses":"a/b@v1"}`:                        false,
 		"- uses : a/b@" + commit:                     true,
+		"- ? uses\n        : a/b@v1":                 false,
+		"- ? 'uses' # x\n        : a/b@v1":           false,
+		"- ?\n          uses\n        : a/b@v1":      false,
+		"- {name: x, ? uses : a/b@v1}":               false,
+		"- name: what it uses":                       true,
+		"- ? !!str uses\n        : a/b@v1":           false,
+		"- ?\n          &k uses\n        : a/b@v1":   false,
+		`- "us\x65s": a/b@v1`:                        false,
+		`- {name: x, "\u0075ses" : a/b@v1}`:          false,
+		"- ? \"us\\x65s\"\n        : a/b@v1":         false,
+		"- ?\n         \"\\x75ses\"\n       : x@v1":  false,
+		`- run: test "$a" = "b\c" && echo "d: e"`:    true,
 	} {
 		if out, err := actionPins(t, "      "+step+"\n"); (err == nil) != ok {
 			t.Errorf("%s: %v, want ok %t\n%s", step, err, ok, out)

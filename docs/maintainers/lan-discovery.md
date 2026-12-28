@@ -11,7 +11,8 @@ still goes through the existing code and consent flow. Nothing is trusted automa
 Beside the UDP protocol below, the server advertises itself over multicast DNS as `_cadenza._tcp` on its LAN
 interfaces (not docker, bridge, VPN or loopback ones), with the TXT record `cadenza=1`, `id` (the same `server_id`),
 `mode` and `version` (`internal/infrastructure/discovery/mdns`, `github.com/brutella/dnssd`). It shares port 5353
-with avahi or the macOS responder. The same `CADENZA_DISCOVERY` switch turns both off.
+with avahi or the macOS responder. While there is no such interface yet, the server looks again every 10 seconds. The
+same `CADENZA_DISCOVERY` switch turns both off.
 
 The apps browse it with the platform's own service discovery: `NsdManager` on Android, Bonjour (`NWBrowser`) on
 iOS, which needs `NSBonjourServices` and the local network permission but not Apple's multicast entitlement. A

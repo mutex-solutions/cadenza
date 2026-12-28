@@ -67,7 +67,7 @@ func (b *budgetReaderAt) count(p []byte, off int64) uint64 {
 		b.tail, b.entries = nil, 0
 	}
 	across := append(b.tail, p[:min(len(p), len(entryMark)-1)]...)
-	b.entries += uint64(bytes.Count(across, entryMark) + bytes.Count(p, entryMark))
+	b.entries += uint64(bytes.Count(across, entryMark) + bytes.Count(p, entryMark)) //nolint:gosec // a count is never negative
 	if len(p) >= len(entryMark)-1 {
 		across = p
 	}
