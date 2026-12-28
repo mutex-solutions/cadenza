@@ -79,7 +79,7 @@ func (s *Service) applyMention(ctx context.Context, r Repo, rec *recorder, w *me
 		}
 		return nil
 	}
-	had, err := w.stands(ctx, r, now)
+	had, err := w.stands(ctx, s, r, now)
 	if err != nil {
 		return err
 	}
@@ -117,8 +117,8 @@ func (s *Service) mentionOutsider(ctx context.Context, r Repo, rec *recorder, w 
 
 // stands is where the person stands as the owner knows it by @name. w.previous
 // has the whole of it: an invitation still respects an earlier decline.
-func (w *mentionWork) stands(ctx context.Context, r Repo, now time.Time) (had SharePerson, err error) {
-	if w.previous, err = personOn(ctx, r, w.m.ArtifactID, w.m.Person, now); err != nil {
+func (w *mentionWork) stands(ctx context.Context, s *Service, r Repo, now time.Time) (had SharePerson, err error) {
+	if w.previous, err = s.personOn(ctx, r, w.m.ArtifactID, w.m.Person, now); err != nil {
 		return had, err
 	}
 	return byName(ctx, r, w.m.ArtifactID, w.m.Person)

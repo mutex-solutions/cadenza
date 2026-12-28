@@ -24,7 +24,7 @@ func (a sharingStore) ListSharedOriginals(ctx context.Context, person, from kern
 		var o sharing.SharedOriginal
 		var owner string
 		var received, updated int64
-		if err := rows.Scan(&o.ArtifactID, &owner, &o.Role, &o.State, &o.Title, &o.Kind, &received, &updated); err != nil {
+		if err := rows.Scan(&o.ArtifactID, &owner, &o.Role, &o.State, &o.Title, &o.Kind, &received, &updated, &o.LinkID); err != nil {
 			return nil, wrap(err, "read an artifact shared with you")
 		}
 		o.Owner, o.ReceivedAt, o.UpdatedAt = kernel.OwnerID(owner), tm(received), tm(updated)

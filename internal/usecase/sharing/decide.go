@@ -30,7 +30,7 @@ type Answer struct {
 
 // Answer is Decide with all that a person can say.
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, in Answer) (SharedItem, error) {
-	if had, err := personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
+	if had, err := s.personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
 		return SharedItem{}, err
 	} else if had.Person != "" {
 		return s.decideOriginal(ctx, had, in)
@@ -192,7 +192,7 @@ func (s *Service) RemoveShared(ctx context.Context, owner kernel.OwnerID, id str
 // Undo takes back the last answer to a share: a block is lifted and
 // what it hid comes back; always accept stops; a removed copy is back.
 func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (SharedItem, error) {
-	if had, err := personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
+	if had, err := s.personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
 		return SharedItem{}, err
 	} else if had.Person != "" {
 		return s.undoDecline(ctx, had)

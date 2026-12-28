@@ -11,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
@@ -38,6 +39,7 @@ const (
 // connRequest is a request B holds for A.
 type connRequest struct {
 	id, code, secretHash, name, from string
+	network                          string // ipkey.Network of from
 	created                          time.Time
 	status                           string
 	owner                            kernel.OwnerID
@@ -100,12 +102,12 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 	secret := kernel.NewSecret("")
 	now := s.d.Clock.Now()
 	r := &connRequest{id: kernel.NewID("cr"), code: accessdomain.NewCode(accessdomain.LongCode), secretHash: kernel.HashSecret(secret),
-		name: name, from: from, created: now, status: ConnPending}
+		name: name, from: from, network: ipkey.Network(from), created: now, status: ConnPending}
 	c := s.conns()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.prune(now)
-	if !c.roomForRequest(now) {
+	if !c.roomForRequest(r.network, now) {
 		return ConnectionRequestOutput{}, errTooManyConnecting()
 	}
 	for c.byCode[r.code] != nil {

@@ -108,7 +108,7 @@ func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, err
 }
 
 func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now time.Time) (InviteLook, error) {
-	there, err := brings(ctx, s.d.Store, inv, now)
+	there, err := s.brings(ctx, s.d.Store, inv, now)
 	if err != nil {
 		return InviteLook{}, err
 	}
@@ -145,18 +145,27 @@ func (s *Service) standsBetween(ctx context.Context, inv *sharingdomain.Invite) 
 }
 
 // brings reports whether an open invite still brings something: its copy was
-// not removed, or its artifact neither taken back nor closed by an admin. A
+// not removed, or its artifact neither taken back nor closed by an admin, and
+// no admin took down the copy or the link itself. A
 // link that was used leads only who used it to the artifact: while they are in,
 // also once Unpublish switched it off, and after they left while it is open.
-func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
+func (s *Service) brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
 	if !kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
 		c, err := r.GetCopy(ctx, inv.CopyID)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return false, nil
 		}
-		return err == nil && !c.Removed(), err
+		return err == nil && !c.Removed() && !s.TakenDown(c), err
 	}
-	l, err := r.GetMailedLink(ctx, inv.CopyID)
+	return s.linkBrings(ctx, r, inv.CopyID, now)
+}
+
+// linkBrings is brings for the link in an email about an artifact.
+func (s *Service) linkBrings(ctx context.Context, r Repo, id string, now time.Time) (bool, error) {
+	if s.linkIsDown(id) {
+		return false, nil
+	}
+	l, err := r.GetMailedLink(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
 	}
@@ -169,7 +178,7 @@ func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Tim
 	if l.waits(now) {
 		return true, nil
 	}
-	p, err := personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
+	p, err := s.personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
 	if err != nil || p.State == librarydomain.ShareIn {
 		return err == nil, err
 	}
@@ -207,6 +216,13 @@ func openInvite(ctx context.Context, r Repo, token, email string, now time.Time)
 func (s *Service) collectCopy(ctx context.Context, r Repo, rec *recorder, inv *sharingdomain.Invite, owner kernel.OwnerID, now time.Time) error {
 	if err := r.LockOwner(ctx, inv.Sender); err != nil {
 		return err
+	}
+	c, err := r.GetCopy(ctx, inv.CopyID)
+	if err != nil {
+		return err
+	}
+	if s.TakenDown(c) {
+		return takenBack()
 	}
 	inv.ClaimedAt = &now
 	if err := r.UpdateShareInvite(ctx, inv); err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
@@ -89,14 +90,35 @@ func (s *Service) isDown(path string) bool { return s.down != nil && s.down(s.d.
 // it from here, that an admin took it, or one of its files, down or restored
 // it, so what they have open is read again. It never notifies.
 func (s *Service) TellReaders(ctx context.Context, path string) error {
-	if l, err := s.linkAt(ctx, path); l != nil || err != nil {
-		return err // who came by a link keeps the artifact, whatever becomes of the link
+	if l, err := s.linkAt(ctx, path); err != nil {
+		return err
+	} else if l != nil {
+		return s.tellInvited(ctx, l)
 	}
 	c, err := s.copyAt(ctx, path)
 	if err != nil {
 		return err
 	}
 	return errors.Join(s.tellSender(ctx, c), s.TellReadersOfCopy(ctx, c.ID))
+}
+
+// tellInvited has the apps of who was mailed l and has not answered read their
+// list again. Who came by a link keeps the artifact, whatever becomes of it.
+func (s *Service) tellInvited(ctx context.Context, l *sharingdomain.ShareLink) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		people, err := r.ListSharePeople(ctx, l.Owner, l.ArtifactID)
+		if err != nil {
+			return err
+		}
+		for i := range people {
+			if people[i].LinkID == l.ID && people[i].State == librarydomain.ShareInvited {
+				if err := tellMember(ctx, rec, people[i], s.d.Clock.Now()); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // tellSender has the apps of c's owner read again what they say of it, when it

@@ -22,6 +22,33 @@ type SharedOriginal struct {
 	Title, Kind string
 	ReceivedAt  time.Time
 	UpdatedAt   time.Time
+	LinkID      string // SharePerson.LinkID
+}
+
+// listOriginals is the store's list as it stands with the links an admin took
+// down: an invitation that came by one is over, and one by handle as well keeps
+// its own role.
+func (s *Service) listOriginals(ctx context.Context, person, from kernel.OwnerID) ([]SharedOriginal, error) {
+	now := s.d.Clock.Now()
+	rows, err := s.d.Store.ListSharedOriginals(ctx, person, from, now, maxShared)
+	if err != nil {
+		return nil, err
+	}
+	out := rows[:0]
+	for _, o := range rows {
+		if o.State == librarydomain.ShareInvited && s.linkIsDown(o.LinkID) {
+			p, err := s.personOn(ctx, s.d.Store, o.ArtifactID, person, now)
+			if err != nil {
+				return nil, err
+			}
+			if !p.open(now) {
+				continue
+			}
+			o.Role = p.Role
+		}
+		out = append(out, o)
+	}
+	return out, nil
 }
 
 // SharedWhat is Shared with you with the kinds of rows what names, separated
@@ -71,7 +98,7 @@ func (s *Service) SharedWhat(ctx context.Context, person kernel.OwnerID, from, w
 // shows who, what kind and which role: not the title, nor when the artifact
 // last changed. One whose sender has no handle waits, as a request does.
 func (s *Service) sharedOriginals(ctx context.Context, person, from kernel.OwnerID, v *viewer) ([]SharedItem, error) {
-	rows, err := s.d.Store.ListSharedOriginals(ctx, person, from, s.d.Clock.Now(), maxShared)
+	rows, err := s.listOriginals(ctx, person, from)
 	if err != nil {
 		return nil, err
 	}

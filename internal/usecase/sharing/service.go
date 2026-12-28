@@ -115,7 +115,7 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(),
+	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
 		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
 }

@@ -41,7 +41,7 @@ func (s *Service) lets(ctx context.Context, r Repo, l *OpenLink, viewer kernel.O
 	if blocked, err := eitherBlocks(ctx, r, viewer, l.Owner); err != nil || blocked {
 		return row, false, cmp.Or(err, noSuchLink())
 	}
-	if row, err = personOn(ctx, r, l.ArtifactID, viewer, s.d.Clock.Now()); err != nil {
+	if row, err = s.personOn(ctx, r, l.ArtifactID, viewer, s.d.Clock.Now()); err != nil {
 		return row, false, err
 	}
 	switch row.State {
