@@ -19,8 +19,8 @@ test("an agent publishes what it can open, and you remove the link in Settings",
   expect(html).not.toMatch(/Gemini|Claude/);
 
   await app.settings("sources");
-  const row = page.getByRole("listitem").filter({ hasText: title }).filter({ hasText: "on vm0" });
-  await expect(row).toContainText("Mutex share · version 1");
+  const row = page.getByRole("listitem").filter({ hasText: title }).filter({ hasText: "vm0" });
+  await expect(row).toContainText("vm0 · version 1");
   await row.getByRole("button", { name: `Unpublish ${title}` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Unpublish" }).click();
   await expect(row).toHaveCount(0);

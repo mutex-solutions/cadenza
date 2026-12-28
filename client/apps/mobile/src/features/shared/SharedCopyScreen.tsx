@@ -5,7 +5,7 @@ import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText, useApp } from "../../context";
-import { hostPosts } from "../../lib/bridge";
+import { hostPosts } from "../../lib/hostPosts";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";

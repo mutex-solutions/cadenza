@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useSyncExternalStore } from "react";
 import { buildSections, hasBoxes, isFiltered, isOriginal, noAnswerText, rowOrder, type Section } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { LibraryItem } from "@cadenza/app-transport/api";
@@ -27,13 +27,25 @@ interface Sections {
   always: LibraryItem[];
 }
 
+/** When today began. Draws the list again at midnight, also when nothing else happens. */
+function useToday(): number {
+  const [, draw] = useReducer((n: number) => n + 1, 0);
+  const today = new Date().setHours(0, 0, 0, 0);
+  useEffect(() => {
+    // The calendar's own day, which can have 23 hours or 25; a second later, so it has surely begun.
+    const timer = setTimeout(draw, new Date(today).setHours(24, 0, 1, 0) - Date.now());
+    return () => clearTimeout(timer);
+  }, [today]);
+  return today;
+}
+
 /** The headings and rows to show; `also` names groups that show with no rows. */
 export function useSections(state: LibraryState, also = "", currentId?: string): Sections {
   const { items, groupBy, counts, filters, searched, starred, view, brought } = state;
   // One source alone is a filter too.
   const oneSource = useSources().only !== null;
   // By date the headings change at midnight.
-  const today = new Date().setHours(0, 0, 0, 0);
+  const today = useToday();
   return useMemo(() => {
     // Keep the current rows in their groups until the search results replace them.
     const answered = { ...filters, q: searched };
