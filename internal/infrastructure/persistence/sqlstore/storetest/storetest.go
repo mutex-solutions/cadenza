@@ -122,6 +122,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"NotifySettings":         testNotifySettings,
 		"NotifyShowsUpgrade":     testNotifyShowsUpgrade,
 		"NotifyChangedDevice":    testNotifyChangedDevice,
+		"NotifyKept":             testNotifyKept,
 		"Reports":                testReports,
 		"ReportList":             testReportList,
 		"LongReport":             testLongReport,
