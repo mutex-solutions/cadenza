@@ -23,8 +23,7 @@
 # Who opened a connection on a Mac: only the Mac's build asks, and a test on
 # every system reads the answer.
 ^internal/keyhelper/control/xucred\.go:[0-9]+:[0-9]+: unreachable func: userOfXucred$
-# Letting an agent's program use a key is unfinished and switched off. Its
-# parts are written side by side and call each other only once all are there:
-# until then nothing reaches them. Remove these lines when they are connected.
-^internal/pkg/keywire/
-^internal/cli/(keysocket|keyadapter|cmd_key|keyenv|keyfolder|keyfolder_unix)\.go:
+^internal/cli/keysockets\.go:[0-9]+:[0-9]+: unreachable func: (socketFinder\.(find|ask|run|look)|connectionOf)$
+# Sealing a key is the apps' work, in TypeScript. This is the same in Go, for the
+# tests of the helper and the server.
+^internal/pkg/keywire/seal\.go:[0-9]+:[0-9]+: unreachable func: Seal$

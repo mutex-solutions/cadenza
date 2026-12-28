@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -84,12 +85,19 @@ func TestSystemdLetInAndStart(t *testing.T) {
 	}
 	must(t, d.start(context.Background()))
 	want := []string{"daemon-reload", "enable cadenza-keyhelper-recheck.path cadenza-keyhelper-recheck.service cadenza-keyhelper.socket",
+		"reset-failed cadenza-keyhelper-recheck.path cadenza-keyhelper-recheck.service cadenza-keyhelper.socket cadenza-keyhelper.service",
 		"start cadenza-keyhelper-recheck.service", "start cadenza-keyhelper-recheck.path", "start cadenza-keyhelper.socket", "start cadenza-keyhelper.service"}
 	if strings.Join(s.calls, "\n") != strings.Join(want, "\n") {
 		t.Errorf("%q", s.calls)
 	}
+	// systemd forgot a unit that didn't fail, and says so: that is no failure.
 	s.calls, s.fails[want[2]] = nil, true
-	if d.start(context.Background()) == nil || len(s.calls) != 3 {
+	must(t, d.start(context.Background()))
+	if len(s.calls) != len(want) {
+		t.Errorf("%q", s.calls)
+	}
+	s.calls, s.fails[want[3]] = nil, true
+	if d.start(context.Background()) == nil || len(s.calls) != 4 {
 		t.Errorf("the check can't work, and the helper started: %q", s.calls)
 	}
 }
@@ -118,6 +126,45 @@ func TestSystemdForget(t *testing.T) {
 	s.fails["daemon-reload"] = true
 	if d.forget(context.Background()) == nil {
 		t.Error("the failure was not told")
+	}
+}
+
+// After the removal the next start of the computer makes neither the folder
+// nor the account again. Whatever else lies there stays.
+func TestSystemdForgetsWhatIsMadeAtEveryStart(t *testing.T) {
+	d, _ := newSystemd(t)
+	d.made = []string{t.TempDir(), t.TempDir()}
+	for _, dir := range d.made {
+		for _, name := range []string{"cadenza-keyhelper.conf", "other.conf"} {
+			must(t, os.WriteFile(path.Join(dir, name), nil, 0o600))
+		}
+	}
+	must(t, d.forget(context.Background()))
+	for _, dir := range d.made {
+		if left, err := os.ReadDir(dir); err != nil || len(left) != 1 || left[0].Name() != "other.conf" {
+			t.Errorf("left: %v, %v", left, err)
+		}
+	}
+	must(t, d.forget(context.Background())) // again, with nothing there
+}
+
+// The folders the installed helper looks in, beside each other: a package has
+// its files under /usr/lib, what was built by hand under /usr/local/lib.
+func TestInstalledSystemdKnowsItsFolders(t *testing.T) {
+	p, _ := keyhelper.PlacesOn("linux")
+	d := installedSystemd(p)
+	for _, lib := range []string{"/usr/lib", "/usr/local/lib"} {
+		for _, dir := range []string{lib + "/tmpfiles.d", lib + "/sysusers.d"} {
+			if !slices.Contains(d.made, dir) {
+				t.Errorf("%s is left out", dir)
+			}
+		}
+		if !slices.Contains(d.dirs, lib+"/systemd/system") {
+			t.Errorf("the units in %s are left out", lib)
+		}
+	}
+	if d.dirs[0] != "/etc/systemd/system" {
+		t.Errorf("the user is written into %s", d.dirs[0])
 	}
 }
 

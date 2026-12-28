@@ -22,7 +22,10 @@ import (
 )
 
 const (
-	keyConns     = 32                    // connections at one time; more wait to be taken
+	keyConns     = 32                    // connections of this user at one time
+	keyUnsure    = 24                    // beside them, of nobody known: npm opens 15; the helper has room for 16 more without the pass
+	keyLine      = 32                    // of nobody known, those that wait for their turn too
+	keyAsks      = 128                   // taken before it is known whose they are, or before there is a place; more wait to be taken
 	keyConnTime  = 11 * time.Minute      // the longest a connection lives; a grant has ten
 	keyCloseTime = 5 * time.Second       // for the other side, once one side is done
 	keyPauseTime = 50 * time.Millisecond // before taking connections again after a failure
@@ -40,11 +43,12 @@ var keyRootFiles = []string{
 }
 
 // keyAdapter opens a port on this computer that a program uses as its HTTPS
-// proxy, and hands every connection to the key helper as request id. Who
-// connects gets nothing without the pass: the helper asks for it. addr is the
-// port's address as a proxy setting has it, "http://127.0.0.1:…". stop closes
-// the port and every connection, and returns when all are closed; the end of
-// ctx closes them too.
+// proxy, and hands every connection to the key helper as request id. Another
+// user's connection is closed at once: only so many may wait at the helper, and
+// they would keep the program out. Nobody else gets anything without the pass
+// either: the helper asks for it. addr is the port's address as a proxy setting
+// has it, "http://127.0.0.1:…". stop closes the port and every connection, and
+// returns when all are closed; the end of ctx closes them too.
 func (a *App) keyAdapter(ctx context.Context, id string) (addr string, stop func(), err error) {
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -67,25 +71,77 @@ func (a *App) serveKeyConns(ctx context.Context, l net.Listener, id string) (sto
 }
 
 func (a *App) takeKeyConns(ctx context.Context, l net.Listener, id string, all *sync.WaitGroup) {
-	places := make(chan struct{}, keyConns)
+	asks := make(chan struct{}, keyAsks)
+	p := &keyPlaces{own: make(chan struct{}, keyConns), unsure: make(chan struct{}, keyUnsure), line: make(chan struct{}, keyLine)}
 	for {
 		select {
-		case places <- struct{}{}:
+		case asks <- struct{}{}:
 		case <-ctx.Done():
 			return
 		}
 		program, err := l.Accept()
 		if err != nil {
-			<-places
+			<-asks
 			if sleepCtx(ctx, keyPauseTime) != nil {
 				return
 			}
 			continue
 		}
 		all.Go(func() {
-			defer func() { <-places }()
+			leave, ok := p.enter(ctx, program, sync.OnceFunc(func() { <-asks }))
+			if !ok {
+				program.Close()
+				return
+			}
+			defer leave()
 			a.carryKeyConn(ctx, id, program)
 		})
+	}
+}
+
+// keyPlaces are the places at the helper. Whoever they belong to, connections
+// nobody knows the user of never fill those of this user's known ones.
+type keyPlaces struct{ own, unsure, line chan struct{} }
+
+// enter waits for the place program may have, if it may have one. It calls
+// asked once another connection may be taken in its stead: one of nobody known
+// holds up nobody while it waits.
+func (p *keyPlaces) enter(ctx context.Context, program net.Conn, asked func()) (leave func(), ok bool) {
+	defer asked()
+	switch keyPeerOf(program) {
+	case ownPeer:
+		return waitPlace(ctx, p.own)
+	case otherPeer:
+		return nil, false
+	}
+	if !takePlace(p.line) {
+		return nil, false
+	}
+	asked()
+	free, ok := waitPlace(ctx, p.unsure)
+	if !ok {
+		<-p.line
+		return nil, false
+	}
+	return func() { free(); <-p.line }, true
+}
+
+func waitPlace(ctx context.Context, places chan struct{}) (leave func(), ok bool) {
+	select {
+	case places <- struct{}{}:
+		return func() { <-places }, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
+// takePlace takes one of the places if one is free.
+func takePlace(places chan<- struct{}) bool {
+	select {
+	case places <- struct{}{}:
+		return true
+	default:
+		return false
 	}
 }
 
