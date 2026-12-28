@@ -4,6 +4,7 @@ import { uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { DRAFT_REQUEST_WAIT_MS, DraftHold } from "./drafts.ts";
 import type { DraftText } from "./draftTexts.ts";
+import { isLoopbackHost } from "../sources/hosts.ts";
 
 interface MoveDraft {
   /** The editor's hold on the draft here. */
@@ -107,13 +108,28 @@ async function carry(m: MoveDraft, f: FileRef): Promise<FileRef> {
   }
 }
 
+/**
+ * Whether a file of the source may be read at link: from the source itself or its file storage. A source reached over
+ * https has its files on https too, and only one on this device has them here.
+ */
+function isFileLink(link: string, source: string): boolean {
+  if (!/^https?:\/\/[^/?#\\@]+([/?#]|$)/i.test(link)) return false;
+  if (!source) return true;
+  const [at, from] = [new URL(link), new URL(source)];
+  if (at.origin === from.origin) return true;
+  return (at.protocol === "https:" || from.protocol === "http:") && (!isLoopbackHost(at.hostname) || isLoopbackHost(from.hostname));
+}
+
 /** The file and its preview go as they are, checked: the text may name them by their hash. */
 async function copy(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<FileRef> {
   const doFetch: typeof fetch = (input, init) => (m.fetch ?? globalThis.fetch)(input, { ...init, signal });
   const read = async (sha256: string): Promise<Blob> => {
     const { url } = await m.from.call("file-url", { params: { sha256 }, signal });
+    const unread = new PlainError(`Couldn't read ${f.name}. Try again.`);
+    if (!isFileLink(url, m.from.baseUrl)) throw unread;
     const res = await doFetch(url);
-    if (!res.ok) throw new PlainError(`Couldn't read ${f.name}. Try again.`);
+    // The link may have been sent on to somewhere else.
+    if (!res.ok || (res.url && !isFileLink(res.url, m.from.baseUrl))) throw unread;
     return res.blob();
   };
   const data = await read(f.sha256);

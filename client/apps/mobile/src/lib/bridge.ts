@@ -237,8 +237,11 @@ export function safeJson(v: unknown): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-/** JSON as a literal: there a plain "__proto__" key, such as a heading's words, would set the prototype and be lost. */
-const asLiteral = (v: unknown) => safeJson(v).replace(/"__proto__":/g, '["__proto__"]:');
+/**
+ * JSON as a literal: there a plain "__proto__" key, such as a heading's words, would set the prototype and be lost.
+ * Only a key has its quote right after { or a comma: inside words a quote follows a backslash.
+ */
+const asLiteral = (v: unknown) => safeJson(v).replace(/([{,])"__proto__":/g, '$1["__proto__"]:');
 
 /** Builds a call to one of the host page's window.__cz functions, for injectJavaScript. */
 export function jsCall(

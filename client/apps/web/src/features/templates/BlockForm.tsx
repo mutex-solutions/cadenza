@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import type { PostView, ThreadView } from "@cadenza/app-transport/api";
 import { useServices } from "../../app/services.tsx";
-import { complete, dataFor, type Field, type Values } from "./fields.ts";
+import { complete, dataFor, valueOf, type Field, type Values } from "./fields.ts";
 import type { KeptForm } from "./keptForm.ts";
 import { newId } from "./keptPlace.ts";
 import { FieldInput } from "./FieldInput.tsx";
@@ -177,7 +177,7 @@ export function BlockForm({
           <FieldInput
             key={field.name}
             field={field}
-            value={values[field.name]}
+            value={valueOf(values, field)}
             change={(v) => edit((prev) => ({ ...prev, [field.name]: v }))}
             busy={hold}
           />

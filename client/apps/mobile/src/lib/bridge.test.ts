@@ -164,6 +164,11 @@ describe("safeJson and jsCall", () => {
     new Function("window", jsCall("comments", { counts: Object.fromEntries([["__proto__", 1]]) }))(globalThis);
     vi.unstubAllGlobals();
     expect(Object.entries(comments.mock.calls[0]![0].counts)).toEqual([["__proto__", 1]]);
+    // Also words with quotes around such a name, or text that looks like one.
+    const quoted = { '"__proto__': 1, '{"__proto__': 2, a: '{"__proto__":1}', b: ',"__proto__":' };
+    const got: unknown[] = [];
+    new Function("window", jsCall("comments", quoted))({ __cz: { comments: (x: unknown) => got.push(x) } });
+    expect(got).toEqual([quoted]);
     const code = jsCall("render", [{ id: "p", title: "'); alert(1); ('" }]);
     // The argument is a JSON literal, so quotes in data can't break out.
     const calls: unknown[] = [];

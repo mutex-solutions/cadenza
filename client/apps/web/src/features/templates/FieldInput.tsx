@@ -6,7 +6,7 @@ import type { FileRef } from "@cadenza/app-transport/api";
 import { CellsInput } from "./CellsInput.tsx";
 import { FileField } from "./FileField.tsx";
 import { ListInput } from "./ListInput.tsx";
-import { wrong, type Field, type Values } from "./fields.ts";
+import { valueOf, wrong, type Field, type Values } from "./fields.ts";
 const words = S.templates;
 interface Props {
   field: Field;
@@ -31,7 +31,7 @@ export function FieldInput({ field: f, value, change, busy }: Props) {
       <FieldInput
         key={child.name}
         field={child}
-        value={values[child.name]}
+        value={valueOf(values, child)}
         busy={busy}
         change={(v) => update({ ...values, [child.name]: v })}
       />

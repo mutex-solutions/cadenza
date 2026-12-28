@@ -264,6 +264,20 @@ it("adds somebody chosen beside the field once, and keeps what is typed", () => 
   expect([names(p), p.getState().typed]).toEqual([["@mai"], "ch"]);
 });
 
+it("marks a typed @name too when asked, and leaves other words typed", () => {
+  const p = list();
+  p.type("@mai");
+  p.doubtHandles("Somebody else?", true);
+  expect(p.getState()).toMatchObject({ typed: "", boxes: [{ name: "@mai", wrong: "Somebody else?" }] });
+  expect(p.ready()).toEqual([]);
+  for (const typed of ["bao@x.com", "mai@", ""]) {
+    const other = list();
+    other.type(typed);
+    other.doubtHandles("Somebody else?", true);
+    expect(other.getState()).toMatchObject({ typed, boxes: [] });
+  }
+});
+
 it("marks every @name to be looked at again, and takes it back once it was", () => {
   const p = list();
   p.type("@mai, bao@x.com, ");

@@ -43,7 +43,9 @@ export async function handle(req: Request, d: Deps): Promise<Response> {
 async function handles(req: Request, d: Deps): Promise<Response> {
   const client = req.headers.get("cf-connecting-ip") ?? "local";
   if (!(await d.handleLimit.limit({ key: `h:${client}` })).success) return answer(429, { error: "too many requests" });
-  const body = (await req.json().catch(() => null)) as { platform?: string; token?: string; server?: string } | null;
+  const raw = await boundedBody(req, MAX_BODY);
+  if (!raw) return answer(413, { error: "request too large" });
+  const body = readJson(raw) as { platform?: string; token?: string; server?: string } | null;
   const platform = body?.platform as Platform | undefined;
   if (!platform || !d.send[platform])
     return answer(400, { error: "platform must be one this relay serves: " + Object.keys(d.send).join(", ") });
@@ -56,6 +58,14 @@ async function handles(req: Request, d: Deps): Promise<Response> {
   // Escaping or multi-byte tokens can seal past what push accepts; never issue a handle push would refuse.
   if (handle.length > MAX_HANDLE) return answer(400, { error: "token is too long" });
   return answer(200, { handle });
+}
+
+function readJson(raw: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder().decode(raw));
+  } catch {
+    return null;
+  }
 }
 
 /** Reads at most limit bytes, cancelling an oversized body so an unauthenticated caller can't make the relay read it. */
