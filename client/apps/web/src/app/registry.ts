@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { everyObjectHas } from "@cadenza/app-state";
 
 /** What a screen gets from its address: the `:name` parts, and the rest after a `*`. */
 export interface RouteProps {
@@ -73,7 +74,8 @@ export function matchPattern(pattern: string, path: string): Record<string, stri
     if (g === undefined) return null;
     if (w.startsWith(":")) {
       const v = decode(g);
-      if (v === null) return null;
+      // An artifact called "constructor" would be found in every list kept by id.
+      if (v === null || everyObjectHas(v)) return null;
       params[w.slice(1)] = v;
     } else if (w !== g) return null;
   }

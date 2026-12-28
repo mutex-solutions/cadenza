@@ -70,3 +70,18 @@ it("names the page a pin is on, and shows that part when its place is pressed", 
   fireEvent.click(screen.getByRole("button", { name: "on Link rules, page Sharing" }));
   expect(onShow).toHaveBeenCalledOnce();
 });
+
+it("shows a reply whose labels or kind are not the words they should be", () => {
+  const { services } = makeServices({});
+  const labels = [{ toString: null }, "Login", 3, null, "Pay"];
+  const { container } = renderWith(
+    <>
+      <ReplyItem reply={{ id: "r", thread: "t", kind: "sketch", delivered: false, created_at: 1, extra: { labels } }} />
+      <ReplyItem reply={{ id: "s", thread: "t", kind: "__proto__", delivered: false, created_at: 1, extra: { labels: [{}] } }} />
+    </>,
+    services,
+  );
+  expect(container.querySelector("#reply-r")!.textContent).toContain("Labels: Login, Pay");
+  expect(container.querySelector("#reply-s")!.textContent).toContain("__proto__");
+  expect(container.querySelector("#reply-s")!.textContent).not.toContain("Labels");
+});

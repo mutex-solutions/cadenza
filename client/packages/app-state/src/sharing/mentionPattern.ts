@@ -21,6 +21,9 @@ const boundary = /(?=\.*(?:$|\s(?![ \t]*\{)|:(?=\s|[*_]|$)|(?![.\-_:/\\@([{=+#$%
 const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))(?=[a-z0-9_.-]*[a-z])([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9_-])/.source;
 const name = /(?:^|\s)[([{*~]*@/.source + `(?!(?:${excluded})${boundary})${handle}${boundary}`;
 
+// What a link goes to ends somewhere near: many links with no end are not each read to the end of the text.
+const destination = /\([^)]{0,2048}\)/.source;
+
 // Replies may contain literal Markdown even when the post has already been rendered.
 // Consume markup without capturing a handle. Keep the pattern portable to the phone's WebView.
 const skip = [
@@ -31,7 +34,7 @@ const skip = [
   /(?:^|\n\n)(?: {4}|\t)[^\n]*(?:\n(?: {4}|\t)[^\n]*)*/,
   /(?:^|\n)\|[^\n]*/,
   // Links, pictures, references and their definitions, including a title on the next line.
-  /\s?\[(?!\^)[^[\]\n]*\](?:\([^)]*\)|\[[^\]\n]*\]|:[^\n]*(?:\n[ \t]+[^\n]*)?|(?=\n\n\[))/,
+  new RegExp(`\\s?\\[(?!\\^)[^[\\]\\n]*\\](?:${destination}|\\[[^\\]\\n]*\\]|:[^\\n]*(?:\\n[ \\t]+[^\\n]*)?|(?=\\n\\n\\[))`),
   /<!--[\s\S]*?(?:-->|$)/,
   /<(?:div|script|[cC][oO][dD][eE]|[aA])\b[\s\S]*?(?:<\/(?:div|script|[cC][oO][dD][eE]|[aA])>|$)/,
   /<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*')*>/,
@@ -39,6 +42,8 @@ const skip = [
   /(?:^|\s)_[^\n_]*_[^\n_]*@[a-z0-9.-]+_/,
 ];
 export const mentionPattern = [...skip.map((part) => part.source), name].join("|");
+
+const bracketed = new RegExp(`\\[([^\\][\\n]*)\\](?!:)(?:${destination}|\\[[^\\]\\n]*\\])?`, "g");
 
 const mask = (text: string) => "#".repeat(text.length);
 const label = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -70,7 +75,7 @@ export function mentionProse(text: string): string {
     return line;
   });
   // Leave backticks and definitions (including next-line titles) intact for the shared pattern.
-  return lines.join("\n").replace(/\[([^\][\n]*)\](?!:)(?:\([^)]*\)|\[[^\]\n]*\])?/g, (all: string, words: string) => {
+  return lines.join("\n").replace(bracketed, (all: string, words: string) => {
     if (all.length > words.length + 2 || labels.has(label(words))) return mask(all);
     return all;
   });

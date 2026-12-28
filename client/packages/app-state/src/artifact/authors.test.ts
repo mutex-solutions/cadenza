@@ -160,3 +160,55 @@ describe("answerersLine", () => {
     expect(answerersLine([long], 2)).toBe("You or 2 others can answer. The first answer counts.");
   });
 });
+
+describe("names that look like another", () => {
+  const says = (...names: string[]) => {
+    const v = view([reply("a"), ...names.map((name, i) => reply(`r${i}`, person(`p${i}`, name)))]);
+    return v.replies.slice(1).map(writersOf(v, long));
+  };
+
+  it("puts the handle beside a name that differs from another only in what nobody sees, or in how a letter is stored", () => {
+    for (const name of ["Long\u200b", "\u2060Long", "Lo\u00adng", "Ｌｏｎｇ", "L\u043eng", "Long\ufe0f"]) {
+      expect(says(name), JSON.stringify(name)).toEqual([`${name} (@p0)`]);
+      const v = view([reply("a"), reply("b", person("p0", name))]);
+      expect(writersOf(v, long)(v.replies[0])).toBe("Long (@long)");
+    }
+    expect(says("Yоu", "You\u200d", "Ｙｏｕ")).toEqual(["Yоu (@p0)", "You\u200d (@p1)", "Ｙｏｕ (@p2)"]);
+  });
+
+  it("puts the real handle beside a name with a handle written in it, and beside one that claims to be an agent", () => {
+    expect(says("Long (@long)", "@long", "Long （＠long）", "Codex, agent of @long", "Your agent", "Long's agent")).toEqual([
+      "Long (@long) (@p0)",
+      "@long (@p1)",
+      "Long （＠long） (@p2)",
+      "Codex, agent of @long (@p3)",
+      "Your agent (@p4)",
+      "Long's agent (@p5)",
+    ]);
+  });
+
+  it("leaves other names, and an agent the server says whose it is, as they are", () => {
+    expect(says("Lòng", "Agent Smith", "mai@acme.dev", "Helper, agent of @p3", "@p4", "Ольга")).toEqual([
+      "Lòng",
+      "Agent Smith",
+      "mai@acme.dev",
+      "Helper, agent of @p3",
+      "@p4",
+      "Ольга",
+    ]);
+    const v = view([reply("a", person("", "Helper, agent of an invited person"))]);
+    expect(v.replies.map(writersOf(v, long))).toEqual(["Helper, agent of an invited person"]);
+  });
+
+  it("calls somebody by handle when nothing of the name is seen, and Someone when a name like You has no handle", () => {
+    expect(says("\u200b", "\u2800")).toEqual(["@p0", "@p1"]);
+    const v = view([reply("a", person("", "You"))]);
+    expect(v.replies.map(writersOf(v, long))).toEqual(["Someone"]);
+  });
+
+  it("tells them apart under a question too", () => {
+    expect(answerersLine([long, person("eve", "Long\u200b")])).toBe(
+      "You, Long (@long) or Long\u200b (@eve) can answer. The first answer counts.",
+    );
+  });
+});

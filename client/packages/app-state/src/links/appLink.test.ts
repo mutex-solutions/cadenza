@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { looksLikeLink, parseAppLink, webUrl, type LinkTarget } from "./appLink.ts";
-import { openInAppUrl } from "./pastedLink.ts";
+import { openInAppUrl, parseLink } from "./pastedLink.ts";
 
 const O = "https://cadenza.mutex.solutions";
 
@@ -77,4 +77,14 @@ describe("looksLikeLink", () => {
   ])("%s → %s", (text, want) => {
     expect(looksLikeLink(text)).toBe(want);
   });
+});
+
+it("takes no word every object knows for an id or a kind of link", () => {
+  for (const word of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+    expect(parseAppLink(`https://cz.test/a/${word}`), word).toBeNull();
+    expect(parseAppLink(`cadenza://a/${word}?origin=https://cz.test`), word).toBeNull();
+    expect(parseAppLink(`https://cz.test/${word}/a_12345`), word).toBeNull();
+    expect(parseLink(`https://cz.test/a/${word}`), word).toBeNull();
+    expect(parseLink(`https://cz.test/${word}/a_12345`), word).toBeNull();
+  }
 });

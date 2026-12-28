@@ -1,6 +1,6 @@
 // Links the phone app opens: web links, cadenza:// links ("Open in Cadenza", the sign-in return) and pasted links.
 import { addressPlace, parsePlace, placeSearch, placeTarget, type PagePlace } from "../artifact/pages.ts";
-import { KIND_OF_PREFIX, PREFIX_OF_KIND } from "./kinds.ts";
+import { everyObjectHas, KIND_OF_PREFIX, PREFIX_OF_KIND } from "./kinds.ts";
 
 /** What a link points at. */
 export type LinkTarget =
@@ -40,6 +40,7 @@ function parseWeb(u: URL): LinkTarget | null {
   const parts = u.pathname.split("/").filter(Boolean);
   if (parts[0] === "app" && parts[1] === "signin" && parts.length === 2) return signinFrom(u);
   const [prefix, id, ...rest] = parts;
+  if (parts.some(everyObjectHas)) return null;
   if (prefix === "l") return id && !rest.length && ID.test(id) ? { kind: "door", origin: u.origin, token: id } : null;
   const kind = prefix ? KIND_OF_PREFIX[prefix] : undefined;
   if (!kind || !id || rest.length > 0 || !ID.test(id)) return null;

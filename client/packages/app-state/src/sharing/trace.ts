@@ -1,6 +1,7 @@
 /** The words of an artifact's trace: who did what and when, for its owner. The server sends ids and fixed words, never a text. */
 import type { ArtifactSharing, Person, PostView, SentCopy, TraceLine } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+import { tellApart } from "../names/tellApart.ts";
 import { versionTabs } from "../artifact/versions.ts";
 
 /** One line: "**who**, of, what". */
@@ -26,28 +27,15 @@ interface Around {
 const YOU = "You";
 const SERVER = "The server";
 const SYNC = "Keep up to date";
-/** Names somebody could take to pass for one of these. */
-const TAKEN = [YOU, SERVER, SYNC].map((n) => n.toLowerCase());
 const ROLES: Record<string, string> = { edit: "can edit", view: "can view" };
 
-const nameOf = (p: Person) => p.name.trim() || (p.handle ? `@${p.handle}` : "Someone");
 const join = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 /** The people by their names, with the @handle where a name alone could be somebody else's. */
 function namer(you: string, lines: readonly TraceLine[]): (p?: Person) => string {
-  const ids = new Map<string, Set<string>>();
-  for (const p of lines.flatMap((l) => [l.person, l.about])) {
-    if (!p || p.id === you) continue;
-    const name = nameOf(p).toLowerCase();
-    ids.set(name, (ids.get(name) ?? new Set()).add(p.id));
-  }
-  return (p) => {
-    if (!p) return "Someone";
-    if (p.id === you) return YOU;
-    const name = nameOf(p);
-    const unsure = TAKEN.includes(name.toLowerCase()) || (ids.get(name.toLowerCase())?.size ?? 0) > 1;
-    return unsure && p.handle && p.name.trim() ? `${name} (@${p.handle})` : name;
-  };
+  const names = tellApart();
+  for (const p of lines.flatMap((l) => [l.person, l.about])) if (p && p.id !== you) names.count(p, p.id);
+  return (p) => (!p ? "Someone" : p.id === you ? YOU : names.say(p));
 }
 
 /** What a line says after the name. */
