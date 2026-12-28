@@ -104,13 +104,12 @@ func TestOwnerMentionKeepsAgentReceiptAfterRemoval(t *testing.T) {
 	}
 	check()
 	must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
-	if len(f.mentionQuestions(t)) != 0 {
-		t.Fatal("showed a person who blocked the owner")
+	if len(f.mentionQuestions(t)) != 1 {
+		t.Fatal("the question went with the block, which the owner is not told of")
 	}
 	must(t, f.Sharing.DecideMention(ctx, c, f.artifact, string(f.bao), true))
-	if len(f.listed(t)) != 0 {
-		t.Fatal("invited after a block")
-	}
+	wants(t, "the owner reads", f.listed(t), []string{"@bao view invited"})
+	wants(t, "who blocked them has", f.originals(t, f.bao), []string{})
 	check()
 }
 

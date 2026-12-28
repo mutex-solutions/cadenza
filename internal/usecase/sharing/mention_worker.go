@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -81,7 +82,7 @@ func (s *Service) processMention(ctx context.Context, j PendingMention) error {
 	if wait := byPerson && s.nobody.take(writer) != nil; wait {
 		return nil
 	}
-	p, err := s.d.Store.ProfileByHandle(ctx, j.Handle)
+	p, err := s.byHandle(ctx, j.Owner, j.Handle)
 	nobody := kernel.Is(err, kernel.KindNotFound)
 	if byPerson && !nobody {
 		s.nobody.giveBack(writer)
@@ -189,7 +190,7 @@ func (s *Service) PostMentions(ctx context.Context, a library.Actor, post librar
 	if !s.publicMode() {
 		return nil
 	}
-	jobs, err := s.d.Store.AgentPostMentions(ctx, a, post)
+	jobs, err := s.postMentions(ctx, a, post)
 	if err != nil {
 		s.log.Error("reading post mentions", "error", err)
 		return nil
@@ -211,13 +212,32 @@ func (s *Service) PostMentions(ctx context.Context, a library.Actor, post librar
 	}
 	// A worker may have claimed the same word. Report only committed results.
 	if immediate != 0 {
-		if latest, err := s.d.Store.AgentPostMentions(ctx, a, post); err == nil {
+		if latest, err := s.postMentions(ctx, a, post); err == nil {
 			jobs = latest
 		} else {
 			s.log.Error("reading mention receipts", "error", err)
 		}
 	}
 	return mentionReceipts(jobs)
+}
+
+// postMentions are the words of an agent's post with whom they reach. Who
+// blocked the owner and took the handle since is nobody, as in byHandle.
+func (s *Service) postMentions(ctx context.Context, a library.Actor, post library.ShowOutput) ([]PostMention, error) {
+	jobs, err := s.d.Store.AgentPostMentions(ctx, a, post)
+	if err != nil || !slices.ContainsFunc(jobs, func(j PostMention) bool { return j.Recipient != "" }) {
+		return jobs, err
+	}
+	away, err := s.d.Store.MovedAway(ctx, a.Owner)
+	if err != nil {
+		return nil, err
+	}
+	for i := range jobs {
+		if _, moved := away[jobs[i].Recipient]; moved {
+			jobs[i].Recipient = ""
+		}
+	}
+	return jobs, nil
 }
 
 func mentionReceipts(jobs []PostMention) []MentionResult {

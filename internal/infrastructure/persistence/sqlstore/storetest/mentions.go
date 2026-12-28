@@ -43,8 +43,11 @@ func testLibraryMentions(t *testing.T, s Store) {
 	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
 	check(1)
 	must(t, r.AddBlock(ctx, guest, owner, t0))
-	check(0)
+	check(1) // the owner isn't told
 	must(t, r.RemoveBlock(ctx, guest, owner))
+	must(t, r.AddBlock(ctx, owner, guest, t0))
+	check(0)
+	must(t, r.RemoveBlock(ctx, owner, guest))
 	must(t, r.SaveProfile(ctx, handled("o_third", "chi")))
 	other := m
 	other.Person, other.Handle = "o_third", "chi"

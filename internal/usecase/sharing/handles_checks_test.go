@@ -315,8 +315,8 @@ func TestACopyOnASourceFollowsTheNewHandle(t *testing.T) {
 	}
 }
 
-// Somebody who blocked the sender and then changed their handle is not given
-// away by a source either.
+// Somebody who blocked the sender and then changed their handle is nobody on a
+// source either, for who types the new one. The copy they have goes on.
 func TestASourceDoesNotGiveAwayWhoMovedAway(t *testing.T) {
 	f, home, _, host := twoServers(t)
 	in := sharing.SendInput{To: "@bao", HostID: host.ID, As: "ana"}
@@ -326,9 +326,18 @@ func TestASourceDoesNotGiveAwayWhoMovedAway(t *testing.T) {
 	must(t, f.choose(f.bao, "quiet.place"))
 	up, err := home.UpdateCopy(ctx, f.ana, sent.ID)
 	must(t, err)
+	if up.To != "@bao" {
+		t.Fatalf("the update names %s", up.To)
+	}
 	in.To = "@quiet.place"
-	_, err = home.Send(ctx, f.ana, f.artifact, in)
-	if up.To != "@bao" || err != nil {
-		t.Fatalf("the update names %s, a send to the new handle says %v", up.To, err)
+	for _, artifact := range []string{f.artifact, f.publish(t, "")} {
+		_, err = home.Send(ctx, f.ana, artifact, in)
+		wantKind(t, err, kernel.KindNotFound, "a send to the new handle")
+		if !strings.Contains(err.Error(), "nobody is @quiet.place") {
+			t.Errorf("the source says %v", err)
+		}
+	}
+	if list := copiesOf(t, home, f); len(list) != 1 || list[0].To != "@bao" {
+		t.Errorf("listed %+v", list)
 	}
 }
