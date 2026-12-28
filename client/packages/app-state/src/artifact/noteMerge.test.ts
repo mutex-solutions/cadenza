@@ -6,6 +6,12 @@ const file = (name: string, sha256 = name) => ({ name, sha256, size: 1, type: "i
 const note = (title: string, body: string, files = [] as ReturnType<typeof file>[]): DraftText => ({ title, body, files });
 
 describe("mergeLines", () => {
+  it("keeps a line both texts have when its new place falls inside a clash", () => {
+    expect(mergeLines("a\nb\nword", "edited\nb\nword", "x\nword\nb")).toEqual({ text: "edited\nword\nb", clashes: 1 });
+    // A second occurrence at the clash isn't needed if another survived.
+    expect(mergeLines("a\nb\nword", "edited\nb\nword", "x\nword\nb\nword").text).toBe("edited\nb\nword");
+  });
+
   it("takes their text when I wrote nothing, and mine when they wrote nothing", () => {
     expect(mergeLines("a\nb", "a\nb", "a\nB")).toEqual({ text: "a\nB", clashes: 0 });
     expect(mergeLines("a\nb", "A\nb", "a\nb")).toEqual({ text: "A\nb", clashes: 0 });

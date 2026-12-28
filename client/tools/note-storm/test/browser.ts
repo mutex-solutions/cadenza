@@ -208,6 +208,8 @@ export class Browser implements Device {
   }
 
   private closed(): void {
+    // A second leave must not copy the dead page over changes received after it closed.
+    this.end = () => undefined;
     this.page = this.session = undefined;
     this.isOpen = false;
   }
