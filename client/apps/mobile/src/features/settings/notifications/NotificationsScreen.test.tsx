@@ -312,6 +312,17 @@ describe("one setting for every source", () => {
     expect(changesSent(work.call)).toEqual([]);
   });
 
+  it("shows differing quiet hours without offering edits when no server notifies this phone", async () => {
+    home.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK], { on: [] });
+    await press(varies("Quiet hours")!);
+    expect(screen.queryByLabelText("From")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(rows()).toEqual(["homelab, 22:00–07:00", "Work, Off"]);
+    await press(screen.getByTestId("sheet-done"));
+    expect([changesSent(home.call), changesSent(work.call)]).toEqual([[], []]);
+  });
+
   it("rests while no server notifies this phone", async () => {
     home.at.settings.quiet = { ...NIGHT };
     await show([HOME, WORK], { on: [] });
