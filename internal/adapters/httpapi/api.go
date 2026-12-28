@@ -94,6 +94,11 @@ type Checks interface {
 	Mail() error
 }
 
+// SetAddresses updates the address list after loading the startup mode, before serving.
+func (a *API) SetAddresses(addresses func(string) ([]spec.ServerAddress, *spec.Discovery)) {
+	a.d.Addresses = addresses
+}
+
 // SetChecks gives admin-status the server's health checks. Call it before serving.
 func (a *API) SetChecks(c Checks) { a.checks = c }
 

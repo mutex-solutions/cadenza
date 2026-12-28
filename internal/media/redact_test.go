@@ -129,3 +129,12 @@ func TestRedactAllAndJSON(t *testing.T) {
 		t.Fatal("invalid JSON must be returned unchanged")
 	}
 }
+
+func TestRedactJSONNameEndings(t *testing.T) {
+	for _, name := range []string{"password ", "password   ", "password'", "password'  "} {
+		raw := `{"` + name + `":"examplevalue"}`
+		if string(RedactJSON([]byte(raw))) != `{"`+name+`":"[redacted assignment]"}` {
+			t.Errorf("not hidden for %q", name)
+		}
+	}
+}

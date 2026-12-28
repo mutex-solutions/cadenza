@@ -33,3 +33,19 @@ func TestClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopbackRequiresDirectRequest(t *testing.T) {
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "127.0.0.1:8000"
+	if !loopback(r) {
+		t.Fatal("direct request not recognized")
+	}
+	for _, name := range []string{"Via", "X-Forwarded-Proto", "X-Forwarded-Host", "X-Originating-IP", "CF-Ray", "X-Envoy-External-Address", "X-Forwarded-For"} {
+		r.Header.Set(name, "")
+		r.Header.Add(name, "example")
+		if loopback(r) {
+			t.Errorf("%s treated as direct", name)
+		}
+		r.Header.Del(name)
+	}
+}

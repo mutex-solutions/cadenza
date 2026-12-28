@@ -144,6 +144,7 @@ type parts struct {
 // assemble routes the API, MCP, links, health, metrics and the web app, and
 // wraps them in the security, local-mode and logging layers.
 func assemble(p parts) *Server {
+	p.followStoredMode()
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
 	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
@@ -208,7 +209,7 @@ func assemble(p parts) *Server {
 func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var policy string
-		if !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
+		if !s.cfg.Trial() || !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
 			var added []string
 			if s.cfg.WebSources {
 				added = webapp.AddedServers(r)

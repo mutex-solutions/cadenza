@@ -29,3 +29,13 @@ func TestDisabledWebSourcesIgnoreCookieWithoutParsingIt(t *testing.T) {
 		t.Errorf("disabled web sources added %.0f allocations for an unused cookie", extra)
 	}
 }
+
+func TestObjectStorageKeepsAppPolicyOnBlobPath(t *testing.T) {
+	s := &Server{cfg: Config{S3: S3Config{Bucket: "files", PublicEndpoint: "https://files.example.com"}}}
+	h := s.secure(http.NotFoundHandler(), func() bool { return true })
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, diskblob.PathPrefix+"page", nil))
+	if w.Header().Get("Content-Security-Policy") != s.contentSecurityPolicy(true, nil) {
+		t.Error("missing app policy")
+	}
+}

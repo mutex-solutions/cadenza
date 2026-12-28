@@ -35,3 +35,25 @@ func TestHidingTwiceChangesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestAssignmentMarkerWords(t *testing.T) {
+	const text = "password=[redacted examplevalue]"
+	if FirstSecret(text) != "assignment" || FirstSecretInJSON([]byte(`{"password":"[redacted examplevalue]"}`)) != "assignment" {
+		t.Error("missing assignment warning")
+	}
+	if got := Redact(text); got != "password=[redacted assignment]" {
+		t.Errorf("unexpected replacement: %s", got)
+	}
+}
+
+func TestQuotedAssignmentWords(t *testing.T) {
+	for _, q := range []string{"'", `"`} {
+		for _, words := range []string{"two short words", "longerword another"} {
+			text := "password=" + q + words + q + " next"
+			want := "password=" + q + "[redacted assignment]" + q + " next"
+			if got := Redact(text); got != want || Redact(got) != want {
+				t.Errorf("got %s, want %s", got, want)
+			}
+		}
+	}
+}
