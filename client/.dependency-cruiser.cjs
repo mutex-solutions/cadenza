@@ -58,7 +58,8 @@ module.exports = {
           "^packages/app-state/src/library/drawingNotice\\.ts$",
           "^packages/app-state/src/keys/(calls|card|receipt|switch)\\.ts$",
           "^packages/app-state/src/test/library\\.ts$",
-          "^packages/key-card/src/test/(stories|trusting)\\.ts$",
+          "^packages/key-card/src/seal\\.ts$",
+          "^packages/key-card/src/test/(helper|stories|trusting)\\.ts$",
           "^packages/app-state/src/test/png\\.ts$",
           "^packages/app-state/src/test/noteServer\\.ts$",
           "^packages/app-state/src/test/nameServer\\.ts$",
@@ -146,6 +147,14 @@ module.exports = {
       severity: "error",
       from: { path: "^(apps|packages)/", pathNot: "(\\.(test|fake)\\.tsx?$|/test/)" },
       to: { path: "^(packages/key-card|apps/[^/]+)/src/test/" },
+    },
+    {
+      name: "phone-imports-sealing",
+      comment:
+        "The phone can't open the field for a key before a build of the app brings the parts for it (features/keys/phone.ts). Until then the sealing library would only make its code larger, past its limit. The build that brings them takes this rule out.",
+      severity: "error",
+      from: { path: "^apps/mobile/", pathNot: "(\\.test\\.tsx?$|/test/)" },
+      to: { path: "^packages/key-card/src/seal\\.ts$", reachable: true },
     },
     {
       name: "service-imports-workspace",

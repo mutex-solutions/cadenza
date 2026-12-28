@@ -421,7 +421,7 @@ func TestProgramReadsThroughAdapterWithItsCertificates(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer stop()
-	file, remove, err := (&App{}).keyCertFile(issuer)
+	file, remove, err := certApp(t).keyCertFile(issuer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,15 @@ func TestProgramReadsThroughAdapterWithItsCertificates(t *testing.T) {
 	}
 }
 
-// certFolder gives this test's own temporary folder, and what is in it.
+// certApp has a folder of its own for what a program with a key gets.
+func certApp(t *testing.T) *App {
+	t.Helper()
+	return &App{ConfigDir: filepath.Join(t.TempDir(), "config")}
+}
+
+// certFolder gives this test its own temporary folder and certificates of the
+// system. left counts what is in that folder, and what commands with a key
+// left in the folders of this test's Apps.
 func certFolder(t *testing.T, roots ...string) (left func() int) {
 	t.Helper()
 	dir, old := t.TempDir(), keyRootFiles
@@ -458,10 +466,11 @@ func certFolder(t *testing.T, roots ...string) (left func() int) {
 	keyRootFiles = roots
 	return func() int {
 		all, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
+		runs, bad := filepath.Glob(filepath.Join(filepath.Dir(dir), "*", "config", "key-use", fmt.Sprint(keyRunPrefix, "*")))
+		if err != nil || bad != nil {
+			t.Fatal(err, bad)
 		}
-		return len(all)
+		return len(all) + len(runs)
 	}
 }
 
@@ -488,7 +497,7 @@ func TestCertificateFolderIsPrivateAndRemoved(t *testing.T) {
 		"no file":                 {[]string{system + ".none"}, string(issuer)},
 	} {
 		left := certFolder(t, c.roots...)
-		file, remove, err := (&App{}).keyCertFile(append([]byte("words before it\n"), issuer...))
+		file, remove, err := certApp(t).keyCertFile(append([]byte("words before it\n"), issuer...))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -549,15 +558,14 @@ func TestRefusedCertificatesLeaveNothing(t *testing.T) {
 		"a name that is no path":  {issuer, "a\x00b"},
 	} {
 		left := certFolder(t, c.roots)
-		file, remove, err := (&App{}).keyCertFile(c.issuer)
+		file, remove, err := certApp(t).keyCertFile(c.issuer)
 		if !isUnavailable(err) || file != "" || remove != nil || left() != 0 {
 			t.Errorf("%s: %q, %v, %d left", about, file, err, left())
 		}
 	}
 	certFolder(t)
-	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "none"))
-	if _, _, err := (&App{}).keyCertFile(issuer); runtime.GOOS != "windows" && !isUnavailable(err) {
-		t.Errorf("without a temporary folder: %v", err)
+	if _, _, err := (&App{ConfigDir: filepath.Join(big, "none")}).keyCertFile(issuer); !isUnavailable(err) {
+		t.Errorf("without a folder: %v", err)
 	}
 }
 
@@ -580,11 +588,11 @@ func TestCertificateFolderGoesWithASignal(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT} {
 		t.Run(sig.String(), func(t *testing.T) {
 			t.Parallel()
-			dir := t.TempDir()
+			dir := certApp(t).ConfigDir
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], certFolderRun) //nolint:gosec // this test binary itself
-			cmd.Env = append(os.Environ(), "TMPDIR="+dir, certFolderEnv+"="+string(exampleIssuer(t)))
+			cmd.Env = append(os.Environ(), "CADENZA_CONFIG_DIR="+dir, certFolderEnv+"="+string(exampleIssuer(t)))
 			out, err := cmd.StdoutPipe()
 			if err != nil {
 				t.Fatal(err)
@@ -604,7 +612,7 @@ func TestCertificateFolderGoesWithASignal(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = cmd.Wait()
-			if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+			if left, err := os.ReadDir(filepath.Join(dir, "key-use")); err != nil || len(left) != 0 {
 				t.Errorf("%d folders are left: %v", len(left), err)
 			}
 			if s, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); sig != syscall.SIGQUIT && (!ok || !s.Signaled() || s.Signal() != sig) {
@@ -622,7 +630,7 @@ func TestCertificateFolderLeavesIgnoredSignalsAlone(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "sh", "-c", `trap "" HUP; exec "$0" "$1"`, os.Args[0], certFolderRun) //nolint:gosec // this test binary itself
-	cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir(), certFolderEnv+"="+string(exampleIssuer(t)))
+	cmd.Env = append(os.Environ(), "CADENZA_CONFIG_DIR="+certApp(t).ConfigDir, certFolderEnv+"="+string(exampleIssuer(t)))
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -645,10 +653,10 @@ func TestSignalsAreFreeAfterTheCertificateFolder(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no signals between programs")
 	}
-	for about, env := range map[string]string{"removed": certFolderGone + "=1", "not made": "TMPDIR=" + filepath.Join(t.TempDir(), "none")} {
+	for about, env := range map[string]string{"removed": certFolderGone + "=1", "not made": "CADENZA_CONFIG_DIR=" + filepath.Join(os.Args[0], "none")} {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		cmd := exec.CommandContext(ctx, os.Args[0], certFolderRun) //nolint:gosec // this test binary itself
-		cmd.Env = append(os.Environ(), "TMPDIR="+t.TempDir(), certFolderEnv+"="+string(exampleIssuer(t)), env)
+		cmd.Env = append(os.Environ(), "CADENZA_CONFIG_DIR="+certApp(t).ConfigDir, certFolderEnv+"="+string(exampleIssuer(t)), env)
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			t.Fatal(err)
@@ -672,7 +680,7 @@ func TestSignalsAreFreeAfterTheCertificateFolder(t *testing.T) {
 // holdCertFolder makes a folder, says where, and whether the end of the
 // terminal is still ignored, and waits for a signal.
 func holdCertFolder() {
-	file, remove, err := (&App{}).keyCertFile([]byte(os.Getenv(certFolderEnv)))
+	file, remove, err := (&App{Getenv: os.Getenv}).keyCertFile([]byte(os.Getenv(certFolderEnv)))
 	if err == nil && os.Getenv(certFolderGone) != "" {
 		remove()
 	}

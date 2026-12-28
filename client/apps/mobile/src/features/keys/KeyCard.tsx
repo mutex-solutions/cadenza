@@ -14,11 +14,14 @@ import { Message } from "../../ui/Message";
 import { Text } from "../../ui/Text";
 import type { RequestSlot } from "./slots";
 
+/** Whether the app left the front. A phone that can't say yet is starting the app, in front. */
+const isAway = () => AppState.currentState === "background" || AppState.currentState === "inactive";
+
 export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store, phone }: RequestSlot) {
   const { client } = useApp();
   const { colors } = useTheme();
   const [view, setView] = useState(firstCardView);
-  const [front, setFront] = useState(true);
+  const [front, setFront] = useState(() => !isAway());
   const card = useRef<RequestCard<typeof store>>(undefined);
   const latest = useRef({ row, reload });
   useEffect(() => {
@@ -36,12 +39,16 @@ export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store, phon
       tell: setView,
     });
     card.current = mine;
-    void mine.open();
     const sub = AppState.addEventListener("change", (state) => {
       setFront(state === "active");
       if (state === "active") mine.back();
       else mine.leave();
     });
+    // The app may have come to the front since this was drawn, before anybody listened.
+    setFront(!isAway());
+    // Opened behind another app, as from a notification: it covers itself, and asks for the unlock once it is in front.
+    if (isAway()) mine.leave();
+    void mine.open();
     return () => {
       sub.remove();
       mine.close();

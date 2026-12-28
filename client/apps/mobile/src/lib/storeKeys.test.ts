@@ -17,7 +17,7 @@ const FILES = import.meta.glob(["../**/*.ts", "../**/*.tsx", "../../App.tsx", "!
 });
 
 /** The store interface and the thin wrappers that pass a caller's key through. */
-const PASS_THROUGH = ["/secureStore.ts", "/prefs.ts", "/session.ts", "/keptMap.ts"];
+const PASS_THROUGH = ["/secureStore.ts", "/prefs.ts", "/session.ts", "/keptMap.ts", "/features/keys/pinStore.ts"];
 
 /** A key expression that comes from storeKeys.ts. */
 function fromList(arg: string, text: string): boolean {

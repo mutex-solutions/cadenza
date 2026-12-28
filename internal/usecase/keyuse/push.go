@@ -69,6 +69,13 @@ func (p *PhonePush) Run(ctx context.Context) {
 
 func (p *PhonePush) tell(ctx context.Context, r newRequest) {
 	defer p.leave(r.owner)
+	// Nobody waits for this answer: a fault here must not end the server. What
+	// it says may repeat what was sent, so it stays out of the log.
+	defer func() {
+		if recover() != nil {
+			p.log.ErrorContext(ctx, "telling phones of a request for a key panicked", "request", r.id)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(ctx, tellFor)
 	defer cancel()
 	if _, err := p.phones.KeyRequested(ctx, r.owner, r.id, r.signIns); err != nil {

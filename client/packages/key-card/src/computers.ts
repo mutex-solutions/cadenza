@@ -65,7 +65,7 @@ const UNSEEN = [
   [0xe0000, 0x10ffff],
 ] as const;
 
-export const NAME_LETTERS = 60;
+const NAME_LETTERS = 60;
 
 /** A computer's name as it may stand on a screen that asks for trust: a server or an agent may have made it up. */
 export function computerName(name: string): string {
@@ -78,7 +78,7 @@ export function computerName(name: string): string {
 }
 
 /** Checks what the server says of one computer against what this device keeps. */
-export async function readComputer({ crypto, pins, store }: KeyTools, account: string, row: KeyHelperRow): Promise<Computer> {
+async function readComputer({ crypto, pins, store }: KeyTools, account: string, row: KeyHelperRow): Promise<Computer> {
   const mine = { account, machine: row.machine };
   const checked = crypto.checkPair(row.statement, row.sig, mine);
   const pin = await pins.readPin(store, mine);

@@ -47,6 +47,8 @@ export const STORE_KEYS = {
   install: "cadenza.install",
   /** Sign-outs a server has not heard of yet, each with the token that ends it (JSON). */
   signOutsOwed: "cadenza.signout-owed",
+  /** The names of what is kept for each computer that may ask for a key (JSON). */
+  keyPins: "cadenza.key-pins",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;
@@ -86,11 +88,26 @@ export const unsavedCanvasKey = (sourceId: string) => `cadenza.unsaved-canvas.${
 /** What a person wrote for one source: only for them, and only on this phone. */
 export const WORDS_KEYS: readonly ((sourceId: string) => string)[] = [unsentKey, unsavedCanvasKey];
 
+/** One computer whose words were compared here. @cadenza/key-card names the rest: the account and the computer. */
+const KEY_PIN = "cadenza.key-pin.";
+
+/** The names in the list of those, as it was read. */
+export function keyPinNames(raw: string | null): string[] {
+  try {
+    const names = JSON.parse(raw ?? "[]") as unknown;
+    return Array.isArray(names) ? names.filter((n): n is string => typeof n === "string" && n.startsWith(KEY_PIN)) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Whether a key must not move to another phone with a backup. */
 export const staysHere = (key: string): boolean =>
   key.startsWith(tokenKey("")) ||
   key === STORE_KEYS.signOutsOwed ||
   key === STORE_KEYS.tokensLocal ||
+  key === STORE_KEYS.keyPins ||
+  key.startsWith(KEY_PIN) ||
   WORDS_KEYS.some((k) => key.startsWith(k("")));
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;

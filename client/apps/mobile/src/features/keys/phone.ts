@@ -1,4 +1,6 @@
 /** What a card about a key asks of the phone itself. */
+import { keyChecks, type KeyCrypto } from "@cadenza/key-card";
+
 export interface KeyPhone {
   /**
    * Asks the person to unlock the phone again, before a card shows its field. Only "unlocked" opens it. "unavailable":
@@ -19,4 +21,13 @@ export interface KeyPhone {
 export const phoneWithoutParts: KeyPhone = {
   unlock: async () => "unavailable",
   hideScreen: async () => undefined,
+};
+
+/**
+ * Checks what a computer's helper signed, and seals nothing: no card opens its field here (above), so the library for it
+ * would only make the app larger. It comes with those parts: keyCrypto of @cadenza/key-card/seal then takes this one's place.
+ */
+export const cryptoWithoutParts: KeyCrypto = {
+  ...keyChecks,
+  sealAnswer: () => Promise.reject(new Error("this phone seals no key")),
 };

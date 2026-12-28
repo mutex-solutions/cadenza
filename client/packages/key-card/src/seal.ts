@@ -7,7 +7,7 @@ import { concatBytes } from "@noble/hashes/utils.js";
 import { OwnHkdf } from "./subtle.ts";
 import { isBroken, toBase64, utf8 } from "./text.ts";
 import type { KeyCrypto } from "./types.ts";
-import { checkPair, checkRequest, readRequest } from "./wire.ts";
+import { keyChecks, readRequest } from "./wire.ts";
 
 /** Every answer is as long as every other, so its size says nothing about the key. */
 const plainSize = 1024;
@@ -50,4 +50,4 @@ async function sealAnswer(body: string, values: string[]): Promise<string> {
   }
 }
 
-export const keyCrypto: KeyCrypto = { checkRequest, checkPair, sealAnswer };
+export const keyCrypto: KeyCrypto = { ...keyChecks, sealAnswer };

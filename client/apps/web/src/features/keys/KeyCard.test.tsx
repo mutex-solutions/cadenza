@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { heardFeatures } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
-import type { Admin } from "@cadenza/key-card";
+import type { Admin } from "@cadenza/app-transport/keysApi";
 import { playSteps, screenSteps, storyValues, type StoryStep } from "@cadenza/key-card/test/stories";
 import { trustingTools } from "@cadenza/key-card/test/trusting";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";

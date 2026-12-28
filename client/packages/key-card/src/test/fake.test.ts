@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fakeKeyTools, strongest, type Pin } from "./index.ts";
+import { strongest } from "../strongest.ts";
+import type { Pin } from "../types.ts";
+import { fakeKeyTools } from "./fake.ts";
 
 const row = { account: "o_1", machine: "m_1" };
 const pin = (over: Partial<Pin> = {}): Pin => ({
@@ -59,7 +61,7 @@ describe("the stand-ins", () => {
     const { crypto } = fakeKeyTools();
     expect(crypto.checkRequest("{}", "", pin(), { ...row, id: "kr_1" }, 0).ok).toBe(false);
     expect(crypto.checkPair("{}", "", row).ok).toBe(false);
-    await expect(crypto.sealAnswer("{}", ["secret"])).rejects.toThrow("not finished");
+    await expect(crypto.sealAnswer("{}", ["secret"])).rejects.toThrow("seals nothing");
   });
 
   it("know the strongest warning", () => {

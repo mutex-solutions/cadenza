@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
@@ -48,10 +50,10 @@ func (s *keysSpy) parts() keyParts {
 				s.did = append(s.did, map[bool]string{true: "reconcile on", false: "reconcile off"}[on])
 				return s.reconcile
 			},
-			Purge: func(ctx context.Context) {
+			Loops: []func(context.Context){func(ctx context.Context) {
 				close(s.purging)
 				<-ctx.Done()
-			},
+			}},
 		},
 	}
 }
@@ -67,7 +69,7 @@ func keysServer(t *testing.T, settings map[string]string, spy *keysSpy) *Server 
 		t.Fatal(err)
 	}
 	migrated.File(t, filepath.Join(dir, "cadenza.db"))
-	s, err := New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)), func(o *options) { o.keys = spy.parts() })
+	s, err := New(context.Background(), cfg, "test", slog.New(slog.NewTextHandler(io.Discard, nil)), func(o *options) { parts := spy.parts(); o.keys = &parts })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +173,21 @@ func TestAgentKeysOffLeaveNoTrace(t *testing.T) {
 	}
 }
 
+// A helper has no sign-in, so its calls are counted for the address they come
+// from: enough for fifty keys in use there, and no more.
+func TestAgentKeysHelperCallsAreCounted(t *testing.T) {
+	s := keysServer(t, map[string]string{agentKeysVar: "on"}, &keysSpy{})
+	for name, limit := range map[string]int{"key-check": 3000, "key-end": 600} {
+		e, _ := spec.LookupKey(name)
+		for i := range limit + 1 {
+			got := askServer(t, s.Handler(), e.Method, keyCallPath(e))
+			if refused := got.code == http.StatusTooManyRequests; refused != (i == limit) {
+				t.Fatalf("%s, call %d in a minute: %d", name, i+1, got.code)
+			}
+		}
+	}
+}
+
 // A mistake in the setting stops the start; it never switches anything on.
 func TestAgentKeysSetting(t *testing.T) {
 	for set, want := range map[string]bool{"": false, " ": false, "off": false, "OFF": false, "on": true, " ON ": true} {
@@ -234,6 +251,61 @@ func TestAgentKeysJobs(t *testing.T) {
 				t.Errorf("did %v, want %s before serving", spy.did, want)
 			}
 		})
+	}
+}
+
+// Requests are purged at the start and every minute, also after a purge that
+// failed, and no more once the server stops.
+func TestAgentKeysPurgedEveryMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		s := &Server{log: slog.New(slog.NewTextHandler(&log, nil))}
+		ctx, stop := context.WithCancel(t.Context())
+		start, at, done := time.Now(), []time.Duration{}, make(chan struct{})
+		go func() {
+			defer close(done)
+			s.purgeKeys(ctx, func(ctx context.Context, now time.Time) (int, error) {
+				at = append(at, now.Sub(start))
+				switch len(at) {
+				case 1:
+					return 0, errors.New("disk full")
+				case 3:
+					<-ctx.Done()
+					return 0, ctx.Err()
+				}
+				return 4, nil
+			})
+		}()
+		time.Sleep(150 * time.Second)
+		stop()
+		<-done
+		if !slices.Equal(at, []time.Duration{0, time.Minute, 2 * time.Minute}) {
+			t.Errorf("purged at %v", at)
+		}
+		if said := log.String(); strings.Count(said, "\n") != 2 || !strings.Contains(said, "disk full") || !strings.Contains(said, "count=4") {
+			t.Errorf("the log says %s, want the failure and what was deleted, and nothing of the stop", said)
+		}
+	})
+}
+
+// A server told to stop while it starts settles what was open and stops
+// without an error, as one without requests for keys does.
+func TestAgentKeysSettledWhileStopping(t *testing.T) {
+	for _, set := range []string{"off", "on"} {
+		spy := &keysSpy{purging: make(chan struct{})}
+		s := keysServer(t, map[string]string{agentKeysVar: set}, spy)
+		s.keys.Reconcile = func(ctx context.Context, _ bool) error {
+			if _, ends := ctx.Deadline(); !ends {
+				t.Errorf("%s: settling may take for ever", set)
+			}
+			return ctx.Err()
+		}
+		s.serve = func(*http.Server, func()) error { return http.ErrServerClosed }
+		ctx, stop := context.WithCancel(t.Context())
+		stop()
+		if err := s.Run(ctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			t.Errorf("%s: %v", set, err)
+		}
 	}
 }
 
