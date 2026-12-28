@@ -71,10 +71,10 @@ appId: solutions.mutex.cadenza
     file: open-row.yaml
     env:
       TITLE: "pricing-prototype.html"
-- scrollUntilVisible:
-    element: "Count the orders"
-    direction: DOWN
-    timeout: 20000
+# It stands at the top. Scrolling for it before the page is there goes past it.
+- extendedWaitUntil:
+    visible: "Count the orders"
+    timeout: 30000
 - tapOn: "Count the orders"
 - extendedWaitUntil:
     visible: ".*951 orders counted.*"
