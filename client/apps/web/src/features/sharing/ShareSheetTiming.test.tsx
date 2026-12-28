@@ -371,6 +371,21 @@ describe("sending a copy", () => {
     expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Mutex this could be someone else. Press to check.");
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("has a typed @name looked at again when its server goes away, not when you choose another one", async () => {
+    const club = host({ id: "h2", name: "Club", url: "https://club.test" });
+    let hosts = [mutex, club];
+    const s = open({ [HOSTS]: () => ({ body: { hosts } }) });
+    type(await send(), "@mai");
+    type(screen.getByRole("combobox", { name: "Via" }), "h2");
+    expect(((await send()) as HTMLInputElement).value).toBe("@mai");
+    hosts = [mutex];
+    await s.changed();
+    expect((await screen.findByRole("button", { name: "Change @mai" })).parentElement?.textContent).toBe(
+      "@maiOn Mutex this could be someone else. Press to check.",
+    );
+    expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
+  });
 });
 
 describe("late and lost answers", () => {

@@ -15,7 +15,8 @@ import {
 import { createClient, deviceChange, PlainError } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
-import { unreached } from "../lib/owedSignOuts";
+import { endReplaced, unreached } from "../lib/owedSignOuts";
+import { bearerOf } from "../lib/sourceAuth";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
 import { connect, type SourceConn } from "./connections";
 import { endOnServer, removals, type SourceHooks } from "./leaveSource";
@@ -105,8 +106,14 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
           .catch(() => undefined);
         // What the last person searched for goes too.
         if (await store.signedInAs(source.id, account, !!existing)) void library.setFilter(EMPTY_FILTER);
+        const was = tokens.current[source.id];
         tokens.current[source.id] = token;
         await store.setToken(source.id, token);
+        // Its notifications would go on coming to this phone. The new sign-in doesn't wait for it.
+        if (was && bearerOf(was) !== bearerOf(token))
+          void endReplaced(store, source.url, was, { fetch: (input, init) => globalThis.fetch(input, init), now: Date.now }).catch(
+            () => undefined,
+          );
         // Signing in to one that another device removed takes it back.
         await change((now) => markRemovedElsewhere(now.some((s) => s.id === source.id) ? now : [...now, source], source.id, false));
       } finally {

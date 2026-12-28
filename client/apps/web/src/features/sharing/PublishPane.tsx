@@ -118,6 +118,7 @@ export function PublishPane({
     at: at?.here ? "" : (at?.address ?? ""),
     name: at?.name ?? here.name,
     host: hostId,
+    chosen: choices.hostId,
   });
 
   /** Unpublished meanwhile, there is nothing left to change. */

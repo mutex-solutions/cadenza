@@ -1,6 +1,7 @@
 /** Thread refreshes: applies fresh views under generations and evicts confirmed deletions. */
 import type { ThreadView } from "../api.gen.ts";
 import { ApiError, type Client } from "../client.ts";
+import { isNotFound } from "../gone.ts";
 import type { RefreshQueue, RefreshResult } from "./refreshQueue.ts";
 import type { SyncOptions, SyncState } from "./types.ts";
 
@@ -33,10 +34,6 @@ interface ThreadRefreshHost extends Pick<SyncOptions, "onGone"> {
   settle(): void;
   persist(): void;
   flushPersist(): void;
-}
-
-function isNotFound(err: unknown): boolean {
-  return err instanceof ApiError && (err.status === 404 || err.kind === "not_found");
 }
 
 /** Whether a failed refresh should stop retrying rather than keep trying. */
@@ -119,8 +116,9 @@ export class ThreadRefresh {
       return { result: "ok", view };
     } catch (err) {
       if (!this.h.isCurrent(id, request)) return { result: "stale", error: err };
-      if (isNotFound(err)) {
-        this.evict(id, err instanceof ApiError ? err : new ApiError("not_found", "Not found", 404));
+      // Any other 404 says nothing of this thread: a saved copy stays, and without one the screen says what is wrong.
+      if (err instanceof ApiError && (isNotFound(err) || (err.status === 404 && !this.h.getState().threads[id]))) {
+        this.evict(id, err);
         return { result: "ok", error: err };
       }
       if (err instanceof ApiError && err.reason === "needs_update") {

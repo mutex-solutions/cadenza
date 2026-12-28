@@ -140,9 +140,9 @@ export function GiveSheet(props: GiveSheetProps) {
   const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
   // The server that knows the @handles of each field.
   const at = inForce ? pagePlace(inForce, here, data.hosts) : place;
-  useDoubtHandles(toSend, via.gone ? undefined : { at: via.hostId, name: via.name });
-  useDoubtHandles(toTell, at && { at: at.here ? "" : at.address, name: at.name });
-  useDoubtHandles(toTellNew, place && { at: place.here ? "" : place.address, name: place.name });
+  useDoubtHandles(toSend, via.gone ? undefined : { at: via.hostId, name: via.name }, via.chosen);
+  useDoubtHandles(toTell, at && { at: at.here ? "" : at.address, name: at.name }, choices.hostId);
+  useDoubtHandles(toTellNew, place && { at: place.here ? "" : place.address, name: place.name }, choices.hostId);
   const give: GiveProps = { id, here, data, version, latest, onPut: put, onChanged };
   const page = step.at === "page" ? data.copies.find((c) => c.id === step.id && c.state !== "removed") : undefined;
   // The page on screen was unpublished, here or elsewhere: its step has nothing to show.

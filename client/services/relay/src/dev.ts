@@ -3,12 +3,13 @@
 //   node src/dev.ts                         # PORT=8787, a fresh HANDLE_KEY
 //   RELAY_FAKE_UPSTREAM=1 node src/dev.ts   # record pushes instead of calling Apple and Google
 //
-// With the fake upstream, GET /_dev/delivered lists what would have gone out.
+// Only this computer reaches it. With the fake upstream, GET /_dev/delivered lists what would have gone out.
 // Real credentials come from the same variables as the Worker's (index.ts Env).
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { encode } from "./b64.ts";
 import { depsFrom, type Env } from "./index.ts";
 import { memoryLimiter } from "./limits.ts";
+import { MAX_BODY } from "./push.ts";
 import { handle, type Deps } from "./relay.ts";
 import type { Delivery } from "./upstream.ts";
 
@@ -30,17 +31,23 @@ async function devDeps(): Promise<Deps> {
 
 async function toRequest(req: IncomingMessage): Promise<Request> {
   const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(c as Buffer);
+  let size = 0;
+  // A little over the limit is enough for the relay to refuse it.
+  for await (const c of req.iterator({ destroyOnReturn: false })) {
+    chunks.push(c as Buffer);
+    size += (c as Buffer).length;
+    if (size > MAX_BODY) break;
+  }
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
   const body = req.method === "GET" || req.method === "HEAD" ? null : Buffer.concat(chunks);
   return new Request(`http://localhost${req.url ?? "/"}`, { method: req.method ?? "GET", headers, body });
 }
 
-async function main() {
+/** Runs the relay on this computer's own address; port 0 is any free one. */
+export async function serve(port: number): Promise<Server> {
   const deps = await devDeps();
-  const port = Number(process.env.PORT ?? 8787);
-  createServer((req: IncomingMessage, res: ServerResponse) => {
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     void (async () => {
       if (req.url === "/_dev/delivered" && process.env.RELAY_FAKE_UPSTREAM === "1") {
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(delivered));
@@ -52,7 +59,13 @@ async function main() {
       console.error(err);
       res.writeHead(500).end();
     });
-  }).listen(port, () => console.log(`push relay on http://localhost:${port}`));
+  });
+  await new Promise<void>((up) => server.listen(port, "127.0.0.1", up));
+  return server;
 }
 
-void main();
+if (import.meta.main) {
+  const port = Number(process.env.PORT ?? 8787);
+  await serve(port);
+  console.log(`push relay on http://localhost:${port}`);
+}

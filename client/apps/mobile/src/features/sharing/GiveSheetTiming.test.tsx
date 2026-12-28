@@ -79,6 +79,24 @@ describe("a copy goes where it was meant to go", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("has a typed @handle looked at again when its server goes away", async () => {
+    const s = await openShare({ hosts: [CLUB, HOST] });
+    await type("@mai");
+    s.state.hosts = [HOST];
+    await s.changed();
+    expect(await screen.findByRole("button", { name: "@mai, On Work this could be someone else. Press to check." })).toBeTruthy();
+    expect(off("share-send")).toBe(true);
+    expect(s.calls("copy-send")).toEqual([]);
+  });
+
+  it("sends a typed @handle through the server you choose after it", async () => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    await type("@mai");
+    await fireEvent.press(await screen.findByRole("tab", { name: "Club" }));
+    await press("share-send");
+    await waitFor(() => expect(bodies(s.calls("copy-send"))).toEqual([expect.objectContaining({ to: "@mai", host_id: "h2" })]));
+  });
+
   it("waits with an email address until the server said who can open an invite, and warns when anybody can", async () => {
     const answer = held<object>();
     const s = await openShare({ over: { "share-host-can": () => answer.promise } });

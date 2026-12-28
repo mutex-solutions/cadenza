@@ -15,7 +15,7 @@ export interface SourceAuthDeps {
 /** What each refreshed token came from: a sign-in is its first token and all that followed it. */
 const cameFrom = new WeakMap<SourceToken, SourceToken>();
 
-const bearerOf = (t: SourceToken) => (t.kind === "app" ? t.access : t.token);
+export const bearerOf = (t: SourceToken) => (t.kind === "app" ? t.access : t.token);
 
 /** Whether a bearer token is of the sign-in `now` is of. */
 function isOf(bearer: string, now: SourceToken | null): boolean {

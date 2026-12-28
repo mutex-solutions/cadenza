@@ -197,6 +197,30 @@ describe("push body limit", () => {
   });
 });
 
+describe("handle body limit", () => {
+  it("refuses a body no phone sends, without reading all of it", async () => {
+    const r = await relay();
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (++pulled > 100) controller.close();
+        else controller.enqueue(new Uint8Array(1024).fill(32));
+      },
+    });
+    const res = await handle(new Request("http://relay/v1/handles", { method: "POST", body, duplex: "half" } as RequestInit), r.deps);
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it("takes the longest token however it is written, and refuses what is no JSON", async () => {
+    const r = await relay();
+    const server = await serverId(new Uint8Array(32));
+    const token = "\\u0061".repeat(MAX_TOKEN);
+    expect((await r.call("/v1/handles", `{"platform":"fcm","token":"${token}","server":"${server}"}`)).status).toBe(200);
+    expect((await r.call("/v1/handles", "{")).status).toBe(400);
+  });
+});
+
 describe("push limits", () => {
   it("limits each phone, however many handles and server keys point at it", async () => {
     const r = await relay();

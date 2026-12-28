@@ -30,6 +30,8 @@ export interface Definition {
 /** The kinds of field that hold a file. */
 const FILES = ["picture", "video", "webpage", "file"];
 export type Values = Record<string, unknown>;
+/** What was filled in for a field. A field may be called "constructor", which every object has. */
+export const valueOf = (values: Values, { name }: Pick<Field, "name">): unknown => (Object.hasOwn(values, name) ? values[name] : undefined);
 const field = (name: string, type = "text"): Field => ({ name, type });
 const file = (type: string): Field => ({ ...field("file", type), core: true });
 const picture: Field = { ...file("picture"), label: "Picture" };
@@ -96,7 +98,7 @@ export function fitting(fields: Field[], values: Values): Values {
   };
   return Object.fromEntries(
     fields.flatMap((f): [string, unknown][] => {
-      const v = values[f.name];
+      const v = valueOf(values, f);
       if (v === undefined || v === null || !fits(f, v)) return [];
       if (f.type === "record") return [[f.name, fitting(f.fields ?? [], v as Values)]];
       if (f.type === "list") return [[f.name, (v as Values[]).map((row) => fitting(f.fields ?? [], row))]];
@@ -110,14 +112,14 @@ const empty = (f: Field, v: unknown) =>
   v === undefined || v === "" || (Array.isArray(v) && !v.length) || (GRIDS.includes(f.type) && noCells(v as Cells));
 /** Something was filled in, but not what the field takes. */
 export const wrong = (f: Field, values: Values): boolean =>
-  !empty(f, values[f.name]) && [...GRIDS, "json"].includes(f.type) && !complete([f], values);
+  !empty(f, valueOf(values, f)) && [...GRIDS, "json"].includes(f.type) && !complete([f], values);
 const begun = (fields: Field[], values: Values): boolean =>
-  fields.some((f) => (f.type === "record" ? begun(f.fields ?? [], (values[f.name] ?? {}) as Values) : !empty(f, values[f.name])));
+  fields.some((f) => (f.type === "record" ? begun(f.fields ?? [], (valueOf(values, f) ?? {}) as Values) : !empty(f, valueOf(values, f))));
 /** A description without its picture. */
-const coreless = (fields: Field[], values: Values): boolean => fields.some((f) => f.core && empty(f, values[f.name]));
+const coreless = (fields: Field[], values: Values): boolean => fields.some((f) => f.core && empty(f, valueOf(values, f)));
 export function complete(fields: Field[], values: Values): boolean {
   return fields.every((f) => {
-    const v = values[f.name];
+    const v = valueOf(values, f);
     if (empty(f, v)) return !f.required;
     if (GRIDS.includes(f.type)) return !cellsProblem(v as Cells, f.max);
     const inside = f.fields ?? [];
@@ -138,7 +140,7 @@ export function shownWhileTyping(fields: Field[], values: Values): Values {
   const shown = { ...values };
   for (const f of fields) {
     if (!wrong(f, values)) continue;
-    if (GRIDS.includes(f.type)) shown[f.name] = drawableCells(values[f.name] as Cells);
+    if (GRIDS.includes(f.type)) shown[f.name] = drawableCells(valueOf(values, f) as Cells);
     if (wrong(f, shown)) delete shown[f.name];
   }
   return shown;
@@ -150,7 +152,7 @@ export const asText = (f: Field, data: unknown): Field =>
 export function valuesFor(fields: Field[], data: Values): Values {
   const values: Values = {};
   for (const f of fields) {
-    const v = data[f.name];
+    const v = valueOf(data, f);
     if (v === undefined || v === null) continue;
     switch (f.type) {
       case "table":
@@ -179,7 +181,7 @@ export function valuesFor(fields: Field[], data: Values): Values {
 export function dataFor(fields: Field[], values: Values): Values {
   const data: Values = {};
   for (const f of fields) {
-    const v = values[f.name];
+    const v = valueOf(values, f);
     if (empty(f, v)) continue;
     switch (f.type) {
       case "table":
@@ -214,7 +216,7 @@ export function dataFor(fields: Field[], values: Values): Values {
 export function asLines(fields: Field[], values: Values): string {
   return fields
     .flatMap((f) => {
-      const v = values[f.name];
+      const v = valueOf(values, f);
       if (empty(f, v) || v === null || v === false) return [];
       const name = f.label || plainName(f.name);
       if (f.type === "record") return [asLines(f.fields ?? [], v as Values)];
