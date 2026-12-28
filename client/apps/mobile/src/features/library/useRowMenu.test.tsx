@@ -1,11 +1,15 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
-import { calmLibrary, session } from "../../test/calmLibrary";
+import { calmLibrary, NOW, session } from "../../test/calmLibrary";
 
 jest.mock("../../native/secureStore", () => ({
   secureStore: { getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => undefined) },
 }));
+
+// Three days after its last news a session goes under "Older sessions".
+beforeEach(() => void jest.useFakeTimers({ now: NOW }));
+afterEach(() => void jest.useRealTimers());
 
 async function pick(name: RegExp) {
   await fireEvent(screen.getByTestId("row-s1-1"), "longPress");

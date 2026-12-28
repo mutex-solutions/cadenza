@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 import { MONO, useTheme } from "../../../theme";
 import { Icon } from "../../../ui/Icon";
 import { SwitchTrack } from "../../../ui/SwitchTrack";
@@ -17,8 +17,10 @@ export function ValueSwitchRow(props: {
   onOpen: () => void;
 }) {
   const { colors } = useTheme();
-  const large = useLargeText();
+  const { width } = useWindowDimensions();
   const scale = useTextScale();
+  // Leave room for the switch and spacing, then at least one whole word beside the times and chevron.
+  const large = useLargeText() || width < 145 + 165 * scale;
   const says = props.on && !props.noValue;
   const value = (
     <Pressable

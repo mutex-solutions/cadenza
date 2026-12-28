@@ -2,11 +2,12 @@
 // notification module is a fake, one that registers and pauses as the real one does.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
-import { AppState, StyleSheet } from "react-native";
+import { AppState, Dimensions, StyleSheet } from "react-native";
 import { ApiError } from "@cadenza/app-transport";
 import type { Sources } from "../../../app/useSources";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { NotAllowed } from "../../../lib/notifyAsk";
+import { sendNotifySettings } from "../../../lib/notifySettings";
 import type { SourceStore } from "../../../lib/sourceStore";
 import { enableNotifications, ensureNotifications, openPhoneSettings, pushProblem } from "../../../native/notifications";
 import { screenReaderProblems } from "../../../test/a11y";
@@ -341,6 +342,18 @@ describe("one setting for every source", () => {
     expect(screen.queryByText("Couldn't save")).toBeNull();
   });
 
+  it("clears Disconnected when a returning server takes the change while the page stays open", async () => {
+    await show([HOME, WORK]);
+    work.at.down = true;
+    await press(toggle("When an agent asks a question"));
+    expect(screen.getByRole("button", { name: "Retry, Work, Couldn't save" })).toBeTruthy();
+    work.at.down = false;
+    await act(async () => sendNotifySettings(store, WORK.id, work.client));
+    await settle();
+    expect(work.at.settings.question).toBe(false);
+    expect(screen.queryByText("Disconnected")).toBeNull();
+  });
+
   it("leaves what somebody changed at a server that was away, and says that it varies", async () => {
     for (const s of [home, work]) s.at.settings.quiet = { ...NIGHT };
     await show([HOME, WORK]);
@@ -581,6 +594,19 @@ describe("large text and Fold widths", () => {
     await show();
     const { contentContainerStyle } = screen.getByTestId("notifications").props;
     expect(StyleSheet.flatten(contentContainerStyle)).toMatchObject({ width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" });
+  });
+
+  it("keeps Quiet hours readable on a narrow phone before the large text cutoff", async () => {
+    const window = Dimensions.get("window");
+    Dimensions.set({ window: { ...window, width: 320, fontScale: 1.15 } });
+    try {
+      home.at.settings.quiet.on = true;
+      await show();
+      expect(screen.getByTestId("quiet-times")).toHaveStyle({ flexBasis: "100%" });
+    } finally {
+      await leave();
+      Dimensions.set({ window });
+    }
   });
 
   it("puts what doesn't fit under the words instead of beside them", async () => {
