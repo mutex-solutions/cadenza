@@ -367,16 +367,7 @@ func errTooBig(name string, limit int64) error {
 // safePathPart reports whether s is one safe directory name under .cadenza:
 // server ids are letters, digits, '_' and '-' only. No dots or separators.
 func safePathPart(s string) bool {
-	if s == "" || len(s) > 128 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
-			return false
-		}
-	}
-	return true
+	return kernel.PlainWord(s)
 }
 
 // outputDir is the folder for one server id under .cadenza/<kind>/, kept

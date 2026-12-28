@@ -30,6 +30,9 @@ func lostFix(name string, params map[string]string) string {
 	case "shared-comment":
 		return stored + "look with `cadenza trace` before you run it again"
 	case "draw":
+		if !hintID(params["id"]) {
+			return stored + "run `cadenza open <id>` to see whether it is there before you run it again"
+		}
 		return stored + "run `cadenza open " + params["id"] + "` to see whether it is there before you run it again"
 	}
 	return ""

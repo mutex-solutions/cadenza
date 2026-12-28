@@ -67,8 +67,8 @@ type posted struct {
 	Next string `json:"next,omitempty"`
 }
 
-// Only use single identifier words in command hints, including shorter ids from older servers.
-func hintID(id string) bool { return safePathPart(id) && id[0] != '-' }
+// hintID reports whether a hint may put id into a command.
+func hintID(id string) bool { return kernel.HintWord(id) }
 
 // postNext is waitNext for a post; an earlier post returned again, whose
 // question is closed, has nothing to wait for.

@@ -51,6 +51,25 @@ func HasPrefix(id, prefix string) bool {
 	return true
 }
 
+// PlainWord reports whether s is 1 to 128 ASCII letters, digits, _ and -, as
+// every id is, also the shorter ones of older servers.
+func PlainWord(s string) bool {
+	if s == "" || len(s) > 128 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '_' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// HintWord reports whether s is one word of a command as it stands: a shell
+// changes nothing in it, and it is no flag.
+func HintWord(s string) bool { return PlainWord(s) && s[0] != '-' }
+
 // OwnerID identifies the person who owns everything. Cadenza has one owner
 // today; every record carries it so more users can be added later.
 type OwnerID string
