@@ -170,7 +170,7 @@ test("arrows pressed fast choose the last one, and focus stays on it", async ({ 
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(levels.nth(3)).toBeFocused();
-  await expect(page.getByRole("group", { name: /without asking/ })).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByRole("group", { name: "What agents can read without asking" })).toHaveAttribute("aria-busy", "false");
   await expect(levels.nth(3)).toBeChecked();
   await expect(levels.nth(3)).toBeFocused();
   // Undo goes back to where it started, not to the one passed on the way.

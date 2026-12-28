@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hostPosts } from "./bridge";
+import { hostPosts } from "./hostPosts";
 import { buildHostHtml } from "./hostHtml";
 
 interface File {
