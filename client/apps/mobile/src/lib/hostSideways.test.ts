@@ -4,8 +4,8 @@ import { buildHostHtml } from "./hostHtml";
 
 /** Whether the page says that something at a point goes sideways, with the element under the finger as given. */
 function sideways(html: string, wide: string[] = []): boolean {
-  const page = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  const page = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" });
+  const script = [...page.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = `<main id="posts">${html}</main>`;
   for (const sel of wide) {
     const el = document.querySelector(sel)!;

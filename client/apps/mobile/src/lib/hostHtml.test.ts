@@ -1,30 +1,72 @@
 import { describe, expect, it } from "vitest";
-import { buildHostHtml, hostCsp, hostStyles } from "./hostHtml";
+import { EMPTY_PAGE, FRAMES_SCRIPT } from "./hostFrames";
+import { buildHostHtml, hostStyles } from "./hostHtml";
+import { hostCsp } from "./hostPolicy";
 
 describe("buildHostHtml", () => {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k3y" });
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k3y", nonce: "n1" });
 
-  it("puts the CSP meta first in head", () => {
+  const page = { serverUrl: "https://cz.example.com", nonce: "n1" };
+
+  it("sets the policy before everything but the helper that opens web pages", () => {
     const head = html.slice(html.indexOf("<head>") + 6).trimStart();
-    expect(head.startsWith('<meta http-equiv="Content-Security-Policy"')).toBe(true);
-    expect(html).toContain(hostCsp());
+    const helper = `<script>${FRAMES_SCRIPT}</script>`;
+    expect(head.startsWith(helper)).toBe(true);
+    expect(
+      head
+        .slice(helper.length)
+        .trimStart()
+        .startsWith(`<meta http-equiv="Content-Security-Policy" content="${hostCsp(page)}">`),
+    ).toBe(true);
   });
 
-  it("CSP blocks everything by default and allows only what agent pages and the viewer need", () => {
-    const csp = hostCsp();
-    expect(csp).toMatch(/^default-src 'none'/);
-    expect(csp).toContain("script-src 'self' 'unsafe-inline'");
-    expect(csp).not.toMatch(/nonce-|unsafe-eval/);
-    expect(csp).toContain("img-src 'self' data: blob:;");
-    expect(csp).toContain("media-src 'self' data: blob:;");
-    expect(csp).toContain("base-uri 'none'");
-    expect(csp).toContain("form-action 'none'");
+  it("gives web pages the same policy and the same empty document as the web app", () => {
+    const read = import.meta.glob(["../../../../packages/viewer/src/sandbox.ts"], { query: "?raw", import: "default", eager: true });
+    const policy = /WEBPAGE_CSP =\s*"([^"]+)"/.exec(Object.values(read)[0] ?? "")?.[1];
+    expect(policy).toMatch(/^default-src 'none'/);
+    expect(FRAMES_SCRIPT).toContain(JSON.stringify(policy));
+    for (const line of ['"cz-page-ready"', "document.write("]) expect(decodeURIComponent(EMPTY_PAGE)).toContain(line);
+    expect(FRAMES_SCRIPT).toContain(`"${EMPTY_PAGE}"`);
+    // It is the address as a WebView names it: nothing in it is written another way there.
+    expect(new URL(EMPTY_PAGE).href).toBe(EMPTY_PAGE);
+    expect(EMPTY_PAGE).toMatch(/^data:text\/html;charset=utf-8,[\w.~%-]+$/);
+  });
+
+  it("runs its own scripts and the server's viewer files only, and reaches nothing it doesn't need", () => {
+    const rules = Object.fromEntries(
+      hostCsp(page)
+        .split("; ")
+        .map((rule) => [rule.split(" ")[0], rule.split(" ").slice(1).join(" ")]),
+    );
+    expect(rules).toEqual({
+      "default-src": "'none'",
+      "script-src": "'nonce-n1' https://cz.example.com/viewer/",
+      "style-src": "'unsafe-inline'",
+      "img-src": "'self' data: blob:",
+      "media-src": "'self' data: blob:",
+      "font-src": "data:",
+      "connect-src": "'self' data:",
+      "frame-src": "data:",
+      "base-uri": "'none'",
+      "form-action": "'none'",
+    });
+    // Each script after the policy carries the nonce, and so does each one the page adds.
+    const after = html.slice(html.indexOf(hostCsp(page)));
+    expect(after.match(/<script(?! nonce="n1")/g)).toBeNull();
+    expect(after.match(/createElement\("script"\);\s+s\.nonce = NONCE;/g)).toHaveLength(2);
   });
 
   it("lets pictures and video load from where the server's files are too", () => {
-    const page = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", fileOrigins: ["https://files.example"] });
+    const page = buildHostHtml({
+      serverUrl: "https://cz.example.com",
+      theme: "dark",
+      key: "k",
+      nonce: "n1",
+      fileOrigins: ["https://files.example"],
+    });
     expect(page).toContain("img-src 'self' data: blob: https://files.example;");
     expect(page).toContain("media-src 'self' data: blob: https://files.example;");
+    expect(page).toContain("connect-src 'self' data: https://files.example;");
   });
 
   it("loads the part that draws a page in the post", () => {
@@ -32,7 +74,7 @@ describe("buildHostHtml", () => {
   });
 
   it("loads the viewer from the server and defines the bridge", () => {
-    expect(html).toContain('<script src="/viewer/viewer.js"></script>');
+    expect(html).toContain('<script nonce="n1" src="/viewer/viewer.js"></script>');
     expect(html.indexOf("/viewer/viewer.js")).toBeLessThan(html.indexOf("window.__cz ="));
     expect(html).toContain('send({ type: "ready" })');
     expect(html).toContain('var KEY = "k3y";');
@@ -42,16 +84,12 @@ describe("buildHostHtml", () => {
 
   it("runs the viewer the phone kept instead of asking the server, so an artifact reads with no connection", () => {
     const js = 'var CadenzaViewer={close:"</script><b>",amp:"a&b"};';
-    const kept = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", viewerJs: js });
+    const kept = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "dark", key: "k", nonce: "n1", viewerJs: js });
     expect(kept).not.toContain('src="/viewer/viewer.js"');
     expect(kept).not.toContain("</script><b>");
     const text = /s\.text=(".*?");document\.head/.exec(kept)?.[1];
     expect(JSON.parse(text ?? "null")).toBe(js);
     expect(kept.indexOf("s.text=")).toBeLessThan(kept.indexOf("window.__cz ="));
-  });
-
-  it("lets the viewer read a kept page or text file, which comes as a data: link", () => {
-    expect(hostCsp()).toContain("connect-src 'self' https: data:");
   });
 
   it("fetches a canvas's own images (cadenza-file:<sha256>) through the bridge, like attachments", () => {
@@ -60,14 +98,14 @@ describe("buildHostHtml", () => {
     expect(html).toContain("opts.resolveFile(sha)");
     expect(html).toContain(".cz-host-summary img{max-width:100%");
   });
-  it("never contains a token or the server URL in the page", () => {
+  it("never contains a token, and names the server only as the place of the viewer", () => {
     expect(html).not.toMatch(/token|Bearer|Authorization/i);
-    expect(html).not.toContain("cz.example.com");
+    expect(html.match(/[^ ]*cz\.example\.com[^ ;]*/g)).toEqual(["https://cz.example.com/viewer/"]);
   });
 
   it("applies the theme", () => {
     expect(html).toContain('data-theme="dark"');
-    expect(buildHostHtml({ serverUrl: "x", theme: "light", key: "k" })).toContain("color-scheme:light");
+    expect(buildHostHtml({ serverUrl: "https://c.test", theme: "light", key: "k", nonce: "n1" })).toContain("color-scheme:light");
   });
 });
 
@@ -118,7 +156,7 @@ describe("hostStyles", () => {
     expect(css).toContain("17px/27px");
   });
   it("is used by the page, and the page no longer repeats each post's title", () => {
-    const html = buildHostHtml({ serverUrl: "https://c.test", theme: "dark", key: "k", colors: c });
+    const html = buildHostHtml({ serverUrl: "https://c.test", theme: "dark", key: "k", nonce: "n1", colors: c });
     expect(html).toContain("--cz-accent:#A594FF");
     expect(html).not.toContain('document.createElement("h2")');
     expect(html).toContain('type: "height"');

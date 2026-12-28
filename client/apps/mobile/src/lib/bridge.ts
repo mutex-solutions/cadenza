@@ -104,14 +104,21 @@ export function parseSpot(v: unknown): Spot | null {
 
 /** A message from the host page's own script, which carries key; null for anything else, such as an agent page's frame. */
 export function fromHost(raw: string, key: string): BridgeMessage | null {
-  if (typeof raw !== "string" || raw.length > MAX_MESSAGE || !key) return null;
+  // Most of what isn't ours is dropped without reading it.
+  if (typeof raw !== "string" || !key || !raw.includes(key)) return null;
+  const v = readMessage(raw);
+  return v?.k === key ? parseMessage(v) : null;
+}
+
+/** One raw message as an object, when it isn't too long. */
+function readMessage(raw: string): Record<string, unknown> | null {
+  if (typeof raw !== "string" || raw.length > MAX_MESSAGE) return null;
   try {
     const v: unknown = JSON.parse(raw);
-    if (!isObj(v) || v.k !== key) return null;
+    return isObj(v) ? v : null;
   } catch {
     return null;
   }
-  return parseBridgeMessage(raw);
 }
 
 /** Where the questions on the page shown are. */
@@ -148,14 +155,11 @@ function parsePage(v: Record<string, unknown>): BridgeMessage | null {
  * @internal Exported for its tests.
  */
 export function parseBridgeMessage(raw: string): BridgeMessage | null {
-  if (typeof raw !== "string" || raw.length > MAX_MESSAGE) return null;
-  let v: unknown;
-  try {
-    v = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (!isObj(v)) return null;
+  const v = readMessage(raw);
+  return v && parseMessage(v);
+}
+
+function parseMessage(v: Record<string, unknown>): BridgeMessage | null {
   switch (v.type) {
     case "ready":
       return { type: "ready" };
@@ -167,7 +171,7 @@ export function parseBridgeMessage(raw: string): BridgeMessage | null {
       return { type: v.type, id: v.id, sha256: v.sha256 };
     case "open":
       if (typeof v.url === "string" && KEPT.test(v.url)) return { type: "openKept", sha256: v.url.slice(KEPT_SCHEME.length) };
-      if (typeof v.url !== "string" || v.url.length > 4096 || !/^https?:\/\//i.test(v.url)) return null;
+      if (typeof v.url !== "string" || v.url.length > 4096 || !/^(https?:\/\/|mailto:)/i.test(v.url)) return null;
       return { type: "open", url: v.url };
     case "part":
       if (typeof v.name !== "string" || !/^[a-z][a-z0-9-]{0,30}$/.test(v.name)) return null;

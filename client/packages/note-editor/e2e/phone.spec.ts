@@ -82,7 +82,7 @@ test("the page can reach nothing outside itself", async ({ page }) => {
   await app(page);
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
   expect(policy).toContain("default-src 'none'");
-  expect(policy).not.toMatch(/https?:|\*|unsafe-eval|connect-src/);
+  expect(policy).not.toMatch(/https?:|file:|content:|\*|unsafe-eval|connect-src/);
   expect(policy).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'(;|$)/);
   await page.context().setOffline(false);
   const blocked = await page.evaluate(async () => {

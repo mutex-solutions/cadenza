@@ -216,7 +216,7 @@ async function openPhone(page: Page): Promise<Frame> {
   await page.route(`${ORIGIN}/**`, (route) =>
     new URL(route.request().url()).pathname === "/viewer/viewer.js"
       ? route.fulfill({ contentType: "text/javascript", body: read("packages/viewer/dist/viewer.js") })
-      : route.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme: "light", key: "k" }) }),
+      : route.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme: "light", key: "k", nonce: "n1" }) }),
   );
   await page.goto(`${ORIGIN}/`);
   await loaded;

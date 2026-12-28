@@ -210,7 +210,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   (`docs/cadenza.md`, `internal/guide/`, `api.gen.ts`, `api.later.gen.ts`) count as Go, so hand edits meet the generated-files
   check.
 - **macOS and iOS** (the Go tests on macOS, and the iPhone app in the simulator: it is built, starts, signs in and opens
-  a question and a note, `scripts/ios-e2e.sh`) run nightly on main and on demand, not on
+  a question, a web page and a note, `scripts/ios-e2e.sh`) run nightly on main and on demand, not on
   pull requests or pushes: macOS runners are scarce, and a job that never got one used to fail **CI passed**. Run
   them on your branch (`gh workflow run macos.yml --ref <branch>`) when a change behaves differently per operating
   system (`internal/cli` setup and file preparation, `_darwin`/`_unix` files, network addresses, disk storage,

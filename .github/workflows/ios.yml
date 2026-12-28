@@ -3,7 +3,7 @@ name: iOS
 # Builds the phone app for the iOS simulator from the same code as Android (the
 # native project Expo generates, the share extension, the Universal Links and
 # Keychain settings) and uses it there: it starts, signs in to a real server
-# with a password, and opens an artifact with a question and a note
+# with a password, and opens an artifact with a question, a web page and a note
 # (scripts/ios-e2e.sh, client/apps/mobile/e2e/ios/). A crash or an error the
 # app logs fails the run. Pictures and logs are kept for a few days.
 #
@@ -86,7 +86,7 @@ jobs:
           wait "$ready"
           exit "$built"
 
-      - name: Start the app, sign in, open a question and a note
+      - name: Start the app, sign in, open a question, a web page and a note
         timeout-minutes: 15
         run: scripts/ios-e2e.sh run "$RUNNER_TEMP/ios" "$RUNNER_TEMP/build/Build/Products/Release-iphonesimulator/Cadenza.app"
 

@@ -1,169 +1,12 @@
-// The phone's viewer page in a frame that does what the app does with its WebView: as tall as the page says it is, or
-// as big as the window in full screen. No server: the page, the built viewer.js and the agent's page are given to it.
-// Playwright loads the app's files as CommonJS, so bridge.ts and hostHtml.ts must not import a workspace package at run time.
+// What the phone shows of an artifact, in both phones' engines (./phone.ts plays the app).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, type Page, test } from "@playwright/test";
-import { fromHost, jsCall, type HostPost } from "../../../apps/mobile/src/lib/bridge.ts";
-import { buildHostHtml, hostLook } from "../../../apps/mobile/src/lib/hostHtml.ts";
+import { expect, test } from "@playwright/test";
+import type { HostPost } from "../../../apps/mobile/src/lib/bridge.ts";
+import { hostLook } from "../../../apps/mobile/src/lib/hostHtml.ts";
 import type { HostQuestion } from "../../../apps/mobile/src/lib/hostQuestions.ts";
 import { e2eDir } from "../paths.ts";
-import { greyPng } from "../png.ts";
-
-const ORIGIN = "https://cadenza.test";
-const KEY = "test-key";
-const viewerDist = join(e2eDir, "../packages/viewer/dist");
-const viewerJs = readFileSync(join(viewerDist, "viewer.js"), "utf8");
-
-const FOLD_OPEN = { width: 933, height: 704 };
-const FOLD_CLOSED = { width: 411, height: 960 };
-const SIZES = {
-  "Fold unfolded": FOLD_OPEN,
-  "Fold folded": FOLD_CLOSED,
-  phone: { width: 412, height: 915 },
-  "small phone": { width: 360, height: 640 },
-};
-
-// Also tries to reach the app the ways a hostile page would.
-const FORGE = `<script>
-  const forged = JSON.stringify({ type: "fullscreen", on: true });
-  try { window.ReactNativeWebView.postMessage(forged); } catch {}
-  parent.postMessage(forged, "*");
-</script>`;
-// A screen of its own: as tall as its window, with a list that scrolls inside.
-const AGENT_PAGE = `<!doctype html><title>Mock</title><body style="margin:0"><main id="list" style="height:100vh;overflow:auto"><h1>Report</h1><div style="height:3000px"></div></main>${FORGE}`;
-const LONG_PAGE = `<!doctype html><title>Long</title><body style="margin:0"><h1>Long report</h1><div style="height:3000px"></div>${FORGE}`;
-
-const file = (n: number, name: string, type: string) => ({ sha256: String(n).repeat(64), name, type, size: 100 });
-const FILES: Record<string, string> = {
-  ["1".repeat(64)]: AGENT_PAGE,
-  ["7".repeat(64)]: LONG_PAGE,
-  ["d".repeat(64)]:
-    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="white"/><circle cx="200" cy="100" r="60" fill="navy"/></svg>',
-  ["e".repeat(64)]:
-    '<svg xmlns="http://www.w3.org/2000/svg" width="401" height="200"><rect width="401" height="200" fill="black"/><circle cx="200" cy="100" r="60" fill="skyblue"/></svg>',
-  ["2".repeat(64)]: Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n"),
-};
-
-/** Pictures the app has for the page. */
-const PICTURES: Record<string, Buffer> = {
-  ["a".repeat(64)]: greyPng(800, 600),
-  ["b".repeat(64)]: greyPng(600, 1200),
-  ["c".repeat(64)]: greyPng(1600, 400),
-};
-const picture = (letter: string) => ({ file: { sha256: letter.repeat(64), name: `${letter}.png`, type: "image/png", size: 100 } });
-
-const WEB_PAGE = { file: file(1, "report.html", "text/html") };
-
-class Phone {
-  full = false;
-  height = 0;
-  theme: "light" | "dark" = "dark";
-  /** The opened pictures the page asked the app to save. */
-  readonly saves: string[] = [];
-  /** What the page told the app about questions. */
-  readonly heard: { type: string; ids?: string[]; id?: string; act?: string; choice?: number; px?: number }[] = [];
-  /** Where the page last said its questions are. */
-  places: { id: string; top: number; bottom: number }[] = [];
-  readonly page: Page;
-  readonly window: { width: number; height: number };
-
-  constructor(page: Page, window: { width: number; height: number }) {
-    this.page = page;
-    this.window = { ...window };
-  }
-
-  get web() {
-    return this.page.frameLocator("#web");
-  }
-
-  async call(...args: Parameters<typeof jsCall>) {
-    const frame = this.page.frames().find((f) => f.url() === `${ORIGIN}/`);
-    await frame!.evaluate(jsCall(...args));
-  }
-
-  /** Lays the WebView out as PostWebView does. */
-  async fit() {
-    const h = this.full ? this.window.height : Math.max(this.height, 1);
-    await this.page.locator("#web").evaluate((el, px) => (el.style.height = `${px}px`), h);
-  }
-
-  async resize(window: { width: number; height: number }) {
-    Object.assign(this.window, window);
-    await this.page.setViewportSize(window);
-    await this.call("screen", window.height);
-    await this.fit();
-  }
-
-  async open(attachments: object[], summary_html = "", staticBlocks = false) {
-    const { page } = this;
-    let ready = () => {};
-    const loaded = new Promise<void>((done) => (ready = done));
-    await page.setViewportSize(this.window);
-    await page.exposeFunction("toApp", async (raw: string) => {
-      const m = fromHost(raw, KEY);
-      if (m?.type === "ready") ready();
-      if (m?.type === "resolve" && PICTURES[m.sha256])
-        await this.call("resolved", m.id, `data:image/png;base64,${PICTURES[m.sha256]!.toString("base64")}`);
-      else if (m?.type === "resolve")
-        await this.call("resolved", m.id, `data:text/plain;base64,${Buffer.from(FILES[m.sha256]!).toString("base64")}`);
-      // The app keeps the viewer's parts and hands them over when the page asks.
-      if (m?.type === "part") await this.call("part", m.name, readFileSync(join(viewerDist, `viewer-${m.name}.js`), "utf8"));
-      if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where") this.heard.push(m);
-      if (m?.type === "saveFile") {
-        this.saves.push(m.sha256);
-        await this.call("resolved", m.id, "saved");
-      }
-      if (m?.type === "places") this.places = m.list;
-      if (m?.type === "height") this.height = m.px;
-      if (m?.type === "fullscreen") this.full = m.on;
-      if (m?.type === "height" || m?.type === "fullscreen") await this.fit();
-    });
-    // Android gives the bridge to every frame, the agent's too.
-    await page.addInitScript(() => {
-      const { toApp } = window as unknown as { toApp: (raw: string) => void };
-      Object.assign(window, { ReactNativeWebView: { postMessage: toApp } });
-    });
-    await page.route(`${ORIGIN}/**`, (route) => {
-      const { pathname } = new URL(route.request().url());
-      if (pathname === "/app")
-        return route.fulfill({
-          contentType: "text/html",
-          body: '<body style="margin:0"><iframe id="web" src="/" style="display:block;width:100%;height:160px;border:0"></iframe>',
-        });
-      if (pathname === "/viewer/viewer.js") return route.fulfill({ contentType: "text/javascript", body: viewerJs });
-      return route.fulfill({ contentType: "text/html", body: buildHostHtml({ serverUrl: ORIGIN, theme: this.theme, key: KEY }) });
-    });
-    await page.goto(`${ORIGIN}/app`);
-    await loaded;
-    await this.call("screen", this.window.height);
-    await this.call("render", [{ id: "p1", title: "Report", attachments, summary_html, staticBlocks }] as HostPost[]);
-  }
-
-  async box(selector: string) {
-    return (await this.web.locator(selector).boundingBox())!;
-  }
-
-  async expectPageBox() {
-    const { width, height } = this.window;
-    // The app's scroll view brings the page on screen; it is fetched only then.
-    await this.web.locator(".cz-page").scrollIntoViewIfNeeded();
-    await expect
-      .poll(async () => Math.round((await this.box(".cz-page iframe")).height))
-      .toBe(Math.round(Math.min(height * 0.7, height - 180)));
-    const box = await this.box(".cz-webpage");
-    expect(box.x).toBeCloseTo(16, 0);
-    expect(box.width).toBeCloseTo(width - 32, 0);
-    await expect.poll(async () => (await this.page.locator("#web").boundingBox())!.height).toBeGreaterThan(box.height);
-  }
-
-  async expectFullScreen() {
-    const all = { x: 0, y: 0, ...this.window };
-    await expect.poll(() => this.box(".cz-webpage")).toEqual(all);
-    await expect(this.web.getByRole("button", { name: "Exit full screen" })).toBeInViewport({ ratio: 1 });
-    expect((await this.box("iframe")).height).toBeGreaterThan(this.window.height - 80);
-  }
-}
+import { file, FILES, FOLD_CLOSED, FOLD_OPEN, Phone, picture, SIZES, WEB_PAGE } from "./phone.ts";
 
 for (const [name, size] of Object.entries(SIZES)) {
   test(`${name}: a web page that is a screen of its own gets a tall, full-width place, and Full screen covers the window`, async ({
@@ -174,7 +17,7 @@ for (const [name, size] of Object.entries(SIZES)) {
     await phone.expectPageBox();
 
     // Mark the agent's document: a reload would lose the mark.
-    const agent = () => page.frames().find((f) => f.url() === "about:srcdoc")!;
+    const agent = () => phone.agent();
     await agent().evaluate(() => (document.title = "kept"));
     await phone.web.getByRole("button", { name: "Full screen", exact: true }).click();
     await phone.expectFullScreen();
@@ -233,7 +76,7 @@ test("a long web page is drawn whole in the post: no box, no button, and the app
   await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
   await expect(phone.web.locator(".cz-page-line")).toBeHidden();
   // The page is shown as it was made: the browser's black, also on the phone's dark screen.
-  const agent = page.frames().find((f) => f.url() === "about:srcdoc")!;
+  const agent = phone.agent();
   expect(await agent.evaluate(() => getComputedStyle(document.querySelector("h1")!).color)).toBe("rgb(0, 0, 0)");
   expect(phone.full).toBe(false);
 });
@@ -244,7 +87,7 @@ test("a white page of an agent's stays white on the phone's dark screen, with no
   FILES["8".repeat(64)] = `<!doctype html><body style="background:#fff;color:#222"><h1>Own</h1><p>Words</p>`;
   FILES["9".repeat(64)] = `<!doctype html><body style="background:var(--cz-bg,#fff);color:var(--cz-text,#222)"><h1>Mine</h1>`;
   await phone.open([{ file: file(8, "own.html", "text/html") }]);
-  const agent = () => page.frames().find((f) => f.url() === "about:srcdoc")!;
+  const agent = () => phone.agent();
   const paper = () => agent().evaluate(() => [getComputedStyle(document.body).backgroundColor, getComputedStyle(document.body).color]);
   await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
   expect(await paper()).toEqual(["rgb(255, 255, 255)", "rgb(34, 34, 34)"]);
@@ -280,7 +123,7 @@ for (const theme of ["light", "dark"] as const)
     });
     const look = (n: number) =>
       phone.web
-        .frameLocator("iframe")
+        .frameLocator("#posts iframe")
         .nth(n)
         .locator("td")
         .evaluate((el) => {
@@ -295,12 +138,25 @@ for (const theme of ["light", "dark"] as const)
 test("an agent's page can't turn full screen on", async ({ page }) => {
   const phone = new Phone(page, FOLD_OPEN);
   await phone.open([WEB_PAGE]);
-  await expect(phone.web.frameLocator("iframe").getByRole("heading", { name: "Report" })).toBeVisible();
+  await expect(phone.web.frameLocator("#posts iframe").getByRole("heading", { name: "Report" })).toBeVisible();
   // A click the page's own script makes is not the reader's.
   await phone.web.locator(".cz-fullscreen-btn").evaluate((el: HTMLElement) => el.click());
   await phone.web.locator(".cz-fullscreen-btn").evaluate((el: HTMLElement) => el.click());
   await phone.expectPageBox();
   expect(phone.full).toBe(false);
+});
+
+test("a link inside an agent's page leads to its own place, without loading the page again", async ({ page }) => {
+  const phone = new Phone(page, FOLD_OPEN);
+  const sha = "f1".repeat(32);
+  FILES[sha] = `<!doctype html><a href="#end">To the end</a><div style="height:300px"></div><h2 id="end">End</h2>`;
+  await phone.open([{ file: { ...file(1, "links.html", "text/html"), sha256: sha } }]);
+  const link = phone.web.frameLocator("#posts iframe").getByRole("link", { name: "To the end" });
+  await expect(phone.web.locator(".cz-page")).not.toHaveClass(/cz-measuring/);
+  const agent = phone.agent();
+  await agent.evaluate(() => (document.title = "kept"));
+  await link.click();
+  await expect.poll(() => agent.evaluate(() => [location.hash, document.title])).toEqual(["#end", "kept"]);
 });
 
 test("text keeps its reading width beside a wide web page, and code gets its height from the screen", async ({ page }) => {
@@ -420,12 +276,13 @@ test("looking for a question on another page opens that page first", async ({ pa
   await expect.poll(() => phone.heard.find((m) => m.type === "where")?.px).toBeGreaterThan(100);
 });
 
-test("a screen reader hears a section's heading without its letter, which still shows", async ({ page }) => {
+test("a screen reader hears a section's heading without its letter, which still shows", async ({ page, browserName }) => {
   const phone = new Phone(page, SIZES.phone);
   await phone.open([PLAN]);
   const heading = phone.web.locator(".cz-slot > h3").first();
   await expect(heading).toBeVisible();
-  expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toContain("counter(blk, upper-alpha)");
+  expect(await heading.evaluate((el) => getComputedStyle(el, "::before").content)).toMatch(/counter\(blk, upper-alpha\).* \/ ""$/);
+  if (browserName !== "chromium") return;
   // Chromium's own accessibility tree, which Android's WebView hands to TalkBack.
   const cdp = await page.context().newCDPSession(page);
   const { frameTree } = await cdp.send("Page.getFrameTree");
@@ -607,8 +464,24 @@ test("a comparison of wide pictures is as wide as the screen's column, with both
   expect(after.x + after.width).toBeLessThanOrEqual(box.x + box.width);
 });
 
-/** A finger that goes from one place to another in a few quick steps, as Chrome's own touch input. */
-async function swipe(page: Page, from: [number, number], to: [number, number], steps = 3) {
+/** A finger that goes from one place to another in a few quick steps: Chrome's own touch input, elsewhere the events of one. */
+async function swipe(phone: Phone, from: [number, number], to: [number, number], steps = 3) {
+  const { page } = phone;
+  if (page.context().browser()!.browserType().name() !== "chromium")
+    return phone.web.locator("html").evaluate(
+      (_, { from, to, steps }) => {
+        const on = document.elementFromPoint(...from)!;
+        for (let n = 0; n <= steps + 1; n++) {
+          const at = Math.min(n, steps) / steps;
+          const [clientX, clientY] = [from[0] + (to[0] - from[0]) * at, from[1] + (to[1] - from[1]) * at];
+          const type = n === 0 ? "pointerdown" : n > steps ? "pointerup" : "pointermove";
+          on.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "touch", isPrimary: true, clientX, clientY }),
+          );
+        }
+      },
+      { from, to, steps },
+    );
   const cdp = await page.context().newCDPSession(page);
   const at = (n: number) => [{ x: from[0] + ((to[0] - from[0]) * n) / steps, y: from[1] + ((to[1] - from[1]) * n) / steps }];
   await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
@@ -635,13 +508,13 @@ test.describe("an opened picture", () => {
         await expect(viewer.getByRole("button", { name: button })).toBeInViewport({ ratio: 1 });
 
       const [x, y] = [size.width / 2, size.height / 2];
-      await swipe(page, [x + 60, y], [x - 60, y + 50]);
+      await swipe(phone, [x + 60, y], [x - 60, y + 50]);
       await says("2 of 3");
-      await swipe(page, [x - 60, y], [x + 60, y - 50]);
+      await swipe(phone, [x - 60, y], [x + 60, y - 50]);
       await says("1 of 3");
       await viewer.getByRole("button", { name: "Download picture" }).tap();
       await expect.poll(() => phone.saves).toEqual(["a".repeat(64)]);
-      await swipe(page, [x, y - 80], [x + 30, y + 120]);
+      await swipe(phone, [x, y - 80], [x + 30, y + 120]);
       await expect(viewer).toHaveCount(0);
       await expect.poll(() => phone.full).toBe(false);
     });
@@ -757,7 +630,7 @@ test("custom blocks keep their height and pictures as the phone scrolls, without
   });
   const phone = new Phone(page, SIZES.phone);
   await phone.open(customBlocks(6));
-  const frames = phone.web.locator("iframe");
+  const frames = phone.web.locator("#posts iframe");
   await expect(frames).toHaveCount(6);
   await expect(frames.first().contentFrame().locator("h1")).toHaveText("Interactive");
   await expect(frames.last().contentFrame().locator("img")).toHaveJSProperty("naturalWidth", 800);
@@ -776,7 +649,7 @@ test("custom blocks keep their height and pictures as the phone scrolls, without
 test("a custom block opened from a file stays static on the phone", async ({ page }) => {
   const phone = new Phone(page, SIZES.phone);
   await phone.open(customBlocks(1), "", true);
-  const frame = phone.web.frameLocator("iframe");
+  const frame = phone.web.frameLocator("#posts iframe");
   await expect(frame.locator("h1")).toHaveText("Weekly report");
   await expect(frame.locator("img")).toHaveJSProperty("naturalWidth", 800);
 });
@@ -785,5 +658,5 @@ test("the phone shows a note's custom block where it was written", async ({ page
   const phone = new Phone(page, SIZES.phone);
   await phone.open([{ index: 0, file: sample }], `<p>Before <img alt="Card" src="cadenza-file:${sample.sha256}"> after</p>`);
   await expect(phone.web.locator(".cz-host-summary iframe")).toHaveCount(1);
-  await expect(phone.web.locator("iframe")).toHaveCount(1);
+  await expect(phone.web.locator("#posts iframe")).toHaveCount(1);
 });

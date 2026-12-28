@@ -142,6 +142,7 @@ const LINK_SCRIPT = `(() => {
   };
   port1.onmessage = ({data}) => {
     if (!data) return;
+    if (data.here) return send(data);
     if (data.pictures) {
       const install = () => {
         for (const item of data.pictures) {

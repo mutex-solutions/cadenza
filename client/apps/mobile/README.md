@@ -153,7 +153,7 @@ The same code builds for iOS (`app.json` → `expo.ios`): bundle id `solutions.m
 passkeys for the link domain (`applinks:` and `webcredentials:` from `app.config.js`), the login token in the
 Keychain (`expo-secure-store`), and a share extension ("Cadenza Share", from `expo-share-intent`) so Share →
 Cadenza works from other apps. Every night and before a release, CI builds it for the
-simulator, starts it, signs in and opens a question and a note (`.github/workflows/ios.yml`, `scripts/ios-e2e.sh`,
+simulator, starts it, signs in and opens a question, a web page and a note (`.github/workflows/ios.yml`, `scripts/ios-e2e.sh`,
 `e2e/ios/`). To build it yourself on a Mac: `CADENZA_UPDATES=off npx expo prebuild --platform ios`, then open `ios/Cadenza.xcworkspace` in Xcode, pick your team for the app and the share extension, and run.
 
 TestFlight and the App Store need the Apple developer account. `.github/workflows/ios-testflight.yml` builds the

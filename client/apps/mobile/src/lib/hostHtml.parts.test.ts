@@ -18,8 +18,8 @@ interface ViewerOptions {
  * drawn with; scripts with text run when added.
  */
 function boot() {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" });
+  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.head.innerHTML = "";
   document.body.innerHTML = '<div id="posts"></div>';
   const sent: Sent[] = [];

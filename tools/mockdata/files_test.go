@@ -53,7 +53,7 @@ func TestMakeDocumentsAndOthers(t *testing.T) {
 
 func TestDashboardLinks(t *testing.T) {
 	page := htmlPage("orders-dashboard")
-	for _, want := range []string{`href="#countries"`, `id="countries"`, `href="#summary"`, `id="summary"`, `href="https://example.org/"`} {
+	for _, want := range []string{`href="#countries"`, `id="countries"`, `href="#summary"`, `id="summary"`, `href="https://example.org/"`, `id="count"`, `:target .here`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("dashboard lacks %s", want)
 		}

@@ -39,6 +39,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Repairs
 
+- Phone, and Safari on the web: a web page an agent made no longer disappears when you switch its tabs.
 - Web, Phone: the list of access you gave no longer says there is none when it couldn't be loaded.
 - Phone: a double tap on **Unpublish** no longer skips the question.
 - Phone: Sharing says when the server can't be reached, instead of looking empty.

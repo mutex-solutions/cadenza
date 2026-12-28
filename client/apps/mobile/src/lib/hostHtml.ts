@@ -7,12 +7,15 @@
 // token.
 
 import { safeJson } from "./bridge";
+import { FRAMES_SCRIPT, PAGE_FRAME } from "./hostFrames";
 import { MENTIONS_SCRIPT } from "./hostMentions";
 import { COMMENTS_SCRIPT } from "./hostComments";
 import { COLORS, type HostColors } from "./hostColors";
 import { LOOK_SCRIPT } from "./hostLook";
+import { hostCsp } from "./hostPolicy";
 import { PICTURES_SCRIPT } from "./hostPictures";
 import { SIDEWAYS_SCRIPT } from "./hostSideways";
+import { STAY_SCRIPT } from "./hostStay";
 import { QUESTIONS_CSS, QUESTIONS_SCRIPT } from "./hostQuestions";
 
 interface LookOptions {
@@ -32,6 +35,8 @@ export interface HostOptions extends LookOptions {
    * script knows the key, so the app ignores everything else.
    */
   key: string;
+  /** Another secret: only a script that carries it runs in the page. */
+  nonce: string;
   /** Where the server's files are besides the server itself (lib/fileOrigins). */
   fileOrigins?: readonly string[];
   /** The viewer's script as the phone kept it; without it the page loads the script from the server. */
@@ -52,40 +57,13 @@ const family = (name: string) => name.replace(/[^A-Za-z0-9 ]/g, "").trim();
 
 const px = (n: number, scale: number) => `${Math.round(n * scale * 10) / 10}px`;
 
-/**
- * The host page's Content-Security-Policy.
- *
- * Agent webpages are drawn by the viewer in `<iframe sandbox="allow-scripts"
- * srcdoc>`. A srcdoc frame inherits this policy on top of its own injected
- * one (default-src 'none'…), and the stricter of the two wins. So this policy
- * must allow inline scripts and data:/blob: media, or agent pages break; the
- * agent page's own policy still blocks every network request. No nonce is
- * used, because a nonce would turn 'unsafe-inline' off for those frames.
- * Pictures and video load only from the server and where its files are, as in
- * the web app.
- * @internal Exported for its tests.
- */
-export function hostCsp(fileOrigins: readonly string[] = []): string {
-  const files = ["'self'", "data:", "blob:", ...fileOrigins].join(" ");
-  return [
-    "default-src 'none'",
-    "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline'",
-    `img-src ${files}`,
-    `media-src ${files}`,
-    "font-src 'self' data:",
-    // data: for a kept page or text file, which the viewer reads with fetch.
-    "connect-src 'self' https: data:",
-    "frame-src 'self' about: data: blob:",
-    "base-uri 'none'",
-    "form-action 'none'",
-  ].join("; ");
-}
-
 /** The bridge script: window.__cz, called by the app with injectJavaScript. */
 const BRIDGE = `
 (function () {
   var KEY = __CZ_KEY__;
+  var NONCE = __CZ_NONCE__;
+  // Neither stays where something else could read it. The policy holds without its element.
+  document.querySelectorAll("script,meta[http-equiv]").forEach(function (el) { el.remove(); });
   var RN = window.ReactNativeWebView;
   function send(m) { m.k = KEY; if (RN) RN.postMessage(JSON.stringify(m)); }
   var root = document.getElementById("posts");
@@ -150,8 +128,9 @@ const BRIDGE = `
   function lazy(name) { return (window.CadenzaViewerLazy || {})[name]; }
   function fromServer(name, resolve, reject) {
     var s = document.createElement("script");
+    s.nonce = NONCE;
     s.src = "/viewer/viewer-" + name + ".js";
-    s.onload = function () { if (lazy(name)) resolve(lazy(name)); else reject(new Error(name + " did not load")); };
+    s.onload = function () { s.remove(); if (lazy(name)) resolve(lazy(name)); else reject(new Error(name + " did not load")); };
     s.onerror = function () { s.remove(); reject(new Error(name + " did not load")); };
     document.head.appendChild(s);
   }
@@ -162,8 +141,10 @@ const BRIDGE = `
         delete parts[name];
         if (typeof text !== "string") { fromServer(name, resolve, reject); return; }
         var s = document.createElement("script");
+        s.nonce = NONCE;
         s.text = text;
         document.head.appendChild(s);
+        s.remove();
         if (lazy(name)) resolve(lazy(name)); else fromServer(name, resolve, reject);
       };
       send({ type: "part", name: name });
@@ -194,6 +175,7 @@ ${LOOK_SCRIPT}
   }
   var KEPT = "cadenza-kept:";
   var opts = {
+    pageFrame: "${PAGE_FRAME}",
     resolveFile: function (sha256) { return ask("resolve", sha256); },
     // The page can't read the phone's files: the text of a kept one comes from the app.
     fetchText: function (url, signal) {
@@ -284,12 +266,15 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
             if (file.file.width && file.file.height) {
               img.setAttribute("width", file.file.width);
               img.setAttribute("height", file.file.height);
+              // WebKit keeps no height for a picture without an address.
+              img.style.aspectRatio = file.file.width + "/" + file.file.height;
             }
             opensIn(pictures, post.id, img, file);
             // Once it is there its own size counts; without a link it keeps no place.
             var drop = function () {
               img.removeAttribute("width");
               img.removeAttribute("height");
+              img.style.aspectRatio = "";
             };
             img.addEventListener("load", drop);
             opts.resolveFile(sha).then(function (url) { img.setAttribute("src", url); }, drop);
@@ -391,6 +376,15 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
     var box = root.querySelector(FULL);
     if (box && !fullBox) setFull(box);
   });
+  // Every other link: the app opens what the reader tapped and lets the page itself go nowhere.
+  document.addEventListener("click", function (e) {
+    var a = !e.defaultPrevented && e.target.closest && e.target.closest("a,area");
+    var href = a && (a.getAttribute("href") || a.getAttributeNS("http://www.w3.org/1999/xlink", "href"));
+    if (!href || href.charAt(0) === "#") return;
+    e.preventDefault();
+    // A link in a drawing has no address as text.
+    if (e.isTrusted && typeof a.href === "string") opts.openLink(a.href);
+  });
   new MutationObserver(function () {
     if (fullBox && !root.querySelector(FULL + "," + PICTURE)) setFull(null);
   }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
@@ -463,9 +457,9 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
 }
 
 /** The tag that brings the viewer in. A kept copy runs as the text of a new script element, so it needs no escaping for HTML. */
-function viewerTag(js: string | undefined): string {
-  if (js === undefined) return '<script src="/viewer/viewer.js"></script>';
-  return `<script>(function(){var s=document.createElement("script");s.text=${safeJson(js)};document.head.appendChild(s);})();</script>`;
+function viewerTag(js: string | undefined, nonce: string): string {
+  if (js === undefined) return `<script nonce="${nonce}" src="/viewer/viewer.js"></script>`;
+  return `<script nonce="${nonce}">(function(){var own=document.currentScript,s=document.createElement("script");s.nonce=own.nonce;own.remove();s.text=${safeJson(js)};document.head.appendChild(s);})();</script>`;
 }
 
 /** The page's look as __cz.look takes it: light or dark, and its styles. */
@@ -479,7 +473,9 @@ export function buildHostHtml(o: HostOptions): string {
   return `<!doctype html>
 <html lang="en" data-theme="${look.theme}">
 <head>
-<meta http-equiv="Content-Security-Policy" content="${hostCsp(o.fileOrigins)}">
+<script>${FRAMES_SCRIPT}</script>
+<meta http-equiv="Content-Security-Policy" content="${hostCsp(o)}">
+<script nonce="${o.nonce}">${STAY_SCRIPT}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
@@ -489,8 +485,8 @@ ${look.css}
 </head>
 <body>
 <main id="posts"></main>
-${viewerTag(o.viewerJs)}
-<script>${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key))}</script>
+${viewerTag(o.viewerJs, o.nonce)}
+<script nonce="${o.nonce}">${BRIDGE.replace("__CZ_KEY__", () => safeJson(o.key)).replace("__CZ_NONCE__", () => safeJson(o.nonce))}</script>
 </body>
 </html>`;
 }

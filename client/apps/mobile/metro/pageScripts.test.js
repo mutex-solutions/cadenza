@@ -24,11 +24,11 @@ function run(name, step, done = {}) {
   });
   const module = { exports: {} };
   const get = (from) => (from.startsWith("./") ? (done[from] ??= run(from.slice(2), step, done)) : load(from));
-  runInNewContext(`(function (require, module, exports) {${code}\n})`, { console })(get, module, module.exports);
+  runInNewContext(`(function (require, module, exports) {${code}\n})`, { console, URL })(get, module, module.exports);
   return module.exports;
 }
-const page = (step) => run("hostHtml", step).buildHostHtml({ serverUrl: "https://a.example", theme: "dark", key: "k" });
-const scripts = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script);
+const page = (step) => run("hostHtml", step).buildHostHtml({ serverUrl: "https://a.example", theme: "dark", key: "k", nonce: "n" });
+const scripts = (html) => [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(([, script]) => script);
 /** What a script does: its tree without places and comments. */
 const tree = (script) =>
   JSON.stringify(parseSync(script, { configFile: false, babelrc: false, sourceType: "script" }).program, (key, value) =>
@@ -40,9 +40,9 @@ const tree = (script) =>
 it("does the same with less text", () => {
   const [before, after] = [page(same), page(pageScripts)];
   expect(scripts(after)).toHaveLength(scripts(before).length);
-  expect(scripts(before).length).toBeGreaterThan(0);
+  expect(scripts(before).length).toBeGreaterThan(3);
   expect(scripts(after).map(tree)).toEqual(scripts(before).map(tree));
-  const rest = (html) => html.replace(/<script>[\s\S]*?<\/script>/g, "").replace(/\n\s+/g, "\n");
+  const rest = (html) => html.replace(/<script[^>]*>[\s\S]*?<\/script>/g, "").replace(/\n\s+/g, "\n");
   expect(rest(after)).toBe(rest(before));
   expect(after.length).toBeLessThan(before.length * 0.85);
   expect(scripts(after).join("\n")).not.toMatch(/^\s*\/\/|^[ \t]/m);
