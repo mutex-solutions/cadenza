@@ -5,6 +5,8 @@ package template
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Rerender returns a stored View with every markdown field's HTML made
@@ -39,6 +41,9 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 	}
 	for i := range v.Slots {
 		s := &v.Slots[i]
+		if !kernel.OneCleanLine(s.Label) {
+			s.Label = CleanLine(s.Label)
+		}
 		if !plainLine(s.Heading, MaxShortChars) {
 			s.Heading = ""
 		}

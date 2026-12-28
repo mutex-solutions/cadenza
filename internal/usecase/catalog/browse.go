@@ -262,6 +262,7 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 			return out, err
 		}
 		for _, v := range rows {
+			v.Definition = template.ShownDefinition(v.Definition)
 			out.Versions = append(out.Versions, Version{Version: v.Version, CreatedAt: v.CreatedAt.UTC().Format(time.RFC3339), Source: v.Source, Definition: v.Definition})
 			if v.Version == h.Use {
 				out.Definition = v.Definition
@@ -314,7 +315,7 @@ func (s *Service) ItemWithVersion(ctx context.Context, owner kernel.OwnerID, kin
 			if err != nil {
 				return out, err
 			}
-			out.Versions[i].Definition = row.Definition
+			out.Versions[i].Definition = template.ShownDefinition(row.Definition)
 		}
 		return out, nil
 	}

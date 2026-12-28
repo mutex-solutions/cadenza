@@ -86,7 +86,7 @@ func (s *Service) summary(ctx context.Context, owner kernel.OwnerID, h catalogdo
 			UseFor string `json:"use_for"`
 		}
 		out.invalid = json.Unmarshal(r.Definition, &b) != nil
-		out.title, out.useFor = kernel.StoredCatalogTitle(b.Title), b.UseFor
+		out.title, out.useFor = kernel.StoredCatalogTitle(b.Title), template.CleanLine(b.UseFor)
 	} else {
 		// Check the stored definition without loading each block. A removed
 		// block is still named by entry so the owner can repair the template.

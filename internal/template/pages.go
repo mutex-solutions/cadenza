@@ -81,6 +81,9 @@ func (d Definition) checkPages(c *checker) {
 	for i, p := range d.Pages {
 		where := fmt.Sprintf("page %d", i+1)
 		checkPage(c, where, p, seen)
+		if kernel.SeenSigns(p.Title) != p.Title || kernel.SeenSigns(p.Group) != p.Group {
+			c.add(where+" has a title or group with invisible characters", oneLineFix)
+		}
 		if len(p.Slots) == 0 {
 			c.add(where+" lists no slots", `add "slots": the names of the slots on this page`)
 		}
