@@ -1,4 +1,4 @@
-.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline notices fmt gen check bench bench-server web ui ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
+.PHONY: build install clean test test-postgres lint lint-go lint-dead lint-web lint-repo size-baseline notices fmt gen check bench bench-server web ui ui-chromium ui-webkit ui-build web-perf web-perf-desktop web-perf-phone docs-check docs-screenshots
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -ldflags "-s -w -X main.Version=$(VERSION)"
@@ -111,6 +111,14 @@ ui-build: web
 ui: ui-build
 	cd client/e2e && pnpm exec playwright install webkit
 	cd client/e2e && pnpm exec playwright test -c src/ui
+
+# The same suite by engine, which CI runs on two runners.
+ui-chromium: ui-build
+	cd client/e2e && pnpm exec playwright test -c src/ui --project=chromium
+
+ui-webkit: ui-build
+	cd client/e2e && pnpm exec playwright install webkit
+	cd client/e2e && pnpm exec playwright test -c src/ui --project=webkit
 
 web-perf: ui-build
 	cd client/e2e && pnpm exec playwright test -c src/perf
