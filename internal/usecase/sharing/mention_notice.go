@@ -55,7 +55,7 @@ func (s *Service) currentMention(ctx context.Context, r Repo, w *mentionWork) (b
 	}
 	m := w.m
 	now := s.d.Clock.Now()
-	had, err := w.stands(ctx, r, now)
+	had, err := w.stands(ctx, s, r, now)
 	if err != nil {
 		return false, err
 	}

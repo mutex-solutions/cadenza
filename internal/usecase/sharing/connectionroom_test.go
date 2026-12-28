@@ -148,3 +148,39 @@ func TestServerStartsOnlySoManyConnections(t *testing.T) {
 		t.Fatalf("%d starts are kept", n)
 	}
 }
+
+// The addresses of one IPv6 /48 hold a part of the list together. Those of
+// other networks, and IPv4 addresses, are not counted with them.
+func TestOneNetworkHoldsOnlySoManyRequests(t *testing.T) {
+	s, clock, _ := roomService()
+	ask := func(from string) (ConnectionRequestOutput, error) {
+		return s.RequestConnection(t.Context(), "Home", from, false)
+	}
+	must := func(from string) ConnectionRequestOutput {
+		t.Helper()
+		out, err := ask(from)
+		if err != nil {
+			t.Fatalf("%s: %v", from, err)
+		}
+		return out
+	}
+	first := must("2001:db8:1::1")
+	clock.Advance(time.Second)
+	for i := 1; i < maxConnRequestsOfNetwork; i++ {
+		must(fmt.Sprintf("2001:db8:1:%x::1", i))
+	}
+	_, err := ask("2001:db8:1:ffff::1")
+	wantTryLater(t, err)
+	must("2001:db8:2::1")
+	for range maxConnRequestsOfNetwork + 1 {
+		must("192.0.2.1")
+	}
+	if err := s.DenyConnection(t.Context(), first.Code); err != nil {
+		t.Fatal(err)
+	}
+	must("2001:db8:1:ffff::1") // nobody waits for the first one any more
+	_, err = ask("2001:db8:1:ffff::1")
+	wantTryLater(t, err)
+	clock.Advance(ConnectionTTL + time.Second)
+	must("2001:db8:1:ffff::1")
+}

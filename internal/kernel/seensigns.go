@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"slices"
+	"strings"
 	"unicode"
 )
 
@@ -46,14 +47,22 @@ func tagged(region string) []rune {
 // SeenSigns is s without the characters nobody sees, and without the blanks
 // that are no spaces. What a language or an emoji needs stays where it needs it.
 func SeenSigns(s string) string {
-	if !slices.ContainsFunc([]rune(s), hides) {
+	return ReplaceUnseen(s, func(rune) string { return "" })
+}
+
+// ReplaceUnseen is s with what instead gives for each character that SeenSigns
+// leaves out.
+func ReplaceUnseen(s string, instead func(rune) string) string {
+	if strings.IndexFunc(s, hides) < 0 {
 		return s
 	}
 	rs := []rune(s)
-	out := make([]rune, 0, len(rs))
+	seen := make([]rune, 0, len(rs))
+	var out strings.Builder
 	for i := 0; i < len(rs); i++ {
 		if n := flagAt(rs[i:]); n > 0 {
-			out = append(out, rs[i:i+n]...)
+			seen = append(seen, rs[i:i+n]...)
+			out.WriteString(string(rs[i : i+n]))
 			i += n - 1
 			continue
 		}
@@ -61,11 +70,14 @@ func SeenSigns(s string) string {
 		if i+1 < len(rs) {
 			next = rs[i+1]
 		}
-		if !hides(rs[i]) || needed(out, rs[i], next) {
-			out = append(out, rs[i])
+		if hides(rs[i]) && !needed(seen, rs[i], next) {
+			out.WriteString(instead(rs[i]))
+			continue
 		}
+		seen = append(seen, rs[i])
+		out.WriteRune(rs[i])
 	}
-	return string(out)
+	return out.String()
 }
 
 func flagAt(rs []rune) int {

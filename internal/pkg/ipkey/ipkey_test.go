@@ -18,3 +18,18 @@ func TestKey(t *testing.T) {
 		}
 	}
 }
+
+func TestNetwork(t *testing.T) {
+	for in, want := range map[string]string{
+		"2001:db8:1:2::1":    "2001:db8:1::/48",
+		"2001:db8:1:ffff::9": "2001:db8:1::/48",
+		"2001:db8:2::1":      "2001:db8:2::/48",
+		"203.0.113.9":        "",
+		"::ffff:203.0.113.9": "",
+		"not an address":     "",
+	} {
+		if got := Network(in); got != want {
+			t.Errorf("Network(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

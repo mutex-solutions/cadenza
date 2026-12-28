@@ -16,3 +16,13 @@ func Key(ip string) string {
 	}
 	return netip.PrefixFrom(addr, 64).Masked().String()
 }
+
+// Network is the /48 network of an IPv6 address, the most a provider usually
+// gives one customer; "" for an IPv4 address and for anything else.
+func Network(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || !addr.Unmap().Is6() {
+		return ""
+	}
+	return netip.PrefixFrom(addr.WithZone(""), 48).Masked().String()
+}

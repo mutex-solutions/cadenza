@@ -53,7 +53,7 @@ func SharedOriginalsSQL(d Dialect, person, from string, now time.Time, limit int
 	// the higher role of what still waits, unless the owner chose theirs.
 	sql := `SELECT t.id, t.owner_id, CASE WHEN sp.state = '` + librarydomain.ShareInvited + `' AND sp.owner_set = 0
     AND (l.role = '` + librarydomain.RoleEdit + `' OR l.id IS NOT NULL AND NOT ` + runs("sp.ends_at") + `)
-  THEN l.role ELSE sp.role END, sp.state, t.title, t.kind, sp.created_at, t.updated_at
+  THEN l.role ELSE sp.role END, sp.state, t.title, t.kind, sp.created_at, t.updated_at, sp.link_id
 FROM ` + originals + `
 LEFT JOIN share_links l ON l.id = sp.link_id AND l.sent_to_sealed <> '' AND l.used_at = 0 AND l.off_at = 0 AND l.deleted_at = 0 AND ` + runs("l.ends_at") + `
 WHERE ` + b.opensFor(person) + ` AND (sp.state = '` + librarydomain.ShareIn + `'

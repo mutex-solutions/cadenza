@@ -1,6 +1,10 @@
 package sharing
 
-import "context"
+import (
+	"context"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+)
 
 // LetIn stores p and stops Keep up to date in one transaction, as whatever
 // makes somebody able to edit does; then says how the transaction ends.
@@ -21,3 +25,7 @@ func (s *Service) LetIn(ctx context.Context, p SharePerson, then error) error {
 		return then
 	})
 }
+
+// UseClock gives the service another clock, for a test in which time goes on
+// between two looks at it.
+func (s *Service) UseClock(c kernel.Clock) { s.d.Clock = c }

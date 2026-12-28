@@ -174,7 +174,7 @@ func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g givin
 	} else if blocked {
 		return gift{}, kernel.Conflict("you blocked this person").WithFix("unblock them in Settings → People first")
 	}
-	had, err := personOn(ctx, r, g.artifactID, person, g.now)
+	had, err := s.personOn(ctx, r, g.artifactID, person, g.now)
 	if err != nil {
 		return gift{}, err
 	}
@@ -369,7 +369,7 @@ func (g *giving) line(action string) library.TraceLine {
 
 // personOn is where person stands with the artifact now, the zero SharePerson
 // for nowhere.
-func personOn(ctx context.Context, r Repo, artifactID string, person kernel.OwnerID, now time.Time) (SharePerson, error) {
+func (s *Service) personOn(ctx context.Context, r Repo, artifactID string, person kernel.OwnerID, now time.Time) (SharePerson, error) {
 	if person == "" {
 		return SharePerson{}, nil
 	}
@@ -380,15 +380,30 @@ func personOn(ctx context.Context, r Repo, artifactID string, person kernel.Owne
 	if err != nil {
 		return p, err
 	}
-	err = stillMailed(ctx, r, &p, now)
+	err = s.stillMailed(ctx, r, &p, now)
 	return p, err
 }
 
+// linkIsDown reports whether an admin took down the link with this id. A mailed
+// one that is down brings nothing, as if it were deleted, until it is restored.
+func (s *Service) linkIsDown(id string) bool { return id != "" && s.isDown(shareLinkPath+id) }
+
+// longOver is an end that has passed whenever somebody compares it with the
+// time: a caller may have read the clock before the row.
+var longOver = time.UnixMilli(1).UTC()
+
 // stillMailed makes p, an invitation by handle that ended, the one in the email
 // they got as well, while that waits: each of the two has its own role and end.
-// A role the owner chose stays.
-func stillMailed(ctx context.Context, r Repo, p *SharePerson, now time.Time) error {
+// A role the owner chose stays. An invitation by email whose link an admin took
+// down is over.
+func (s *Service) stillMailed(ctx context.Context, r Repo, p *SharePerson, now time.Time) error {
 	asked := p.State == librarydomain.ShareInvited || p.State == librarydomain.ShareDeclined
+	if asked && s.linkIsDown(p.LinkID) {
+		if p.mailed() && p.open(now) {
+			p.EndsAt = longOver
+		}
+		return nil
+	}
 	if !asked || p.CameBy != CameByHandle || p.LinkID == "" || p.open(now) {
 		return nil
 	}

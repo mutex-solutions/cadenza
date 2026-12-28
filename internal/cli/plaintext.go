@@ -6,13 +6,15 @@ import (
 	"io"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // plainText writes text for a person: a control character, which a terminal
 // may act on, and a mark that turns the direction of the text around it become
-// U+FFFD. Newlines and tabs stay. Titles, replies and
+// U+FFFD. Newlines and tabs stay. Other characters that nobody sees are left
+// out, but for those a language or an emoji needs. Titles, replies and
 // error messages come from others, so everything but JSON goes through it.
 type plainText struct{ w io.Writer }
 
@@ -23,7 +25,7 @@ func (p plainText) Write(b []byte) (int, error) {
 		}
 		return r
 	}, strings.ReplaceAll(string(b), "\r\n", "\n"))
-	if _, err := io.WriteString(p.w, clean); err != nil {
+	if _, err := io.WriteString(p.w, kernel.SeenSigns(clean)); err != nil {
 		return 0, err
 	}
 	return len(b), nil
@@ -45,15 +47,15 @@ func (a *App) errText() io.Writer { return plainText{a.Stderr} }
 
 // jsonText writes encoded JSON so that a terminal acts on none of it. The
 // encoder escapes the control characters below U+0020 and leaves DEL, U+0080 to
-// U+009F and the marks that turn text as they are; here they become \u escapes,
-// which a program reads as the same text. Outside strings JSON holds none of them.
+// U+009F, the marks that turn text and what nobody sees as they are; here they
+// become \u escapes, which a program reads as the same text. Outside strings JSON holds none of them.
 type jsonText struct{ w io.Writer }
 
 func (j jsonText) Write(b []byte) (int, error) {
 	var out strings.Builder
-	for _, r := range string(b) {
-		if r >= 0x7f && !kernel.OneCleanLine(string(r)) {
-			fmt.Fprintf(&out, `\u%04x`, r)
+	for _, r := range kernel.ReplaceUnseen(string(b), jsonEscape) {
+		if r >= 0x7f && kernel.BreaksPlainLine(r) {
+			out.WriteString(jsonEscape(r))
 			continue
 		}
 		out.WriteRune(r)
@@ -62,4 +64,12 @@ func (j jsonText) Write(b []byte) (int, error) {
 		return 0, err
 	}
 	return len(b), nil
+}
+
+// jsonEscape is r as an escape in a JSON string: two of them above U+FFFF.
+func jsonEscape(r rune) string {
+	if high, low := utf16.EncodeRune(r); high != unicode.ReplacementChar {
+		return fmt.Sprintf(`\u%04x\u%04x`, high, low)
+	}
+	return fmt.Sprintf(`\u%04x`, r)
 }

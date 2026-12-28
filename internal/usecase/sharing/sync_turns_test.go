@@ -50,6 +50,8 @@ type tricklingHost struct {
 	mu    sync.Mutex
 	stuck map[string]time.Duration // how long an upload was held, by host
 	got   []string
+	// holding is how many stuck hosts take a file now.
+	holding int
 }
 
 func (h *tricklingHost) Upload(ctx context.Context, c sharing.Conn, _ []sharing.FileSource) (bool, error) {
@@ -58,12 +60,16 @@ func (h *tricklingHost) Upload(ctx context.Context, c sharing.Conn, _ []sharing.
 		return true, nil
 	}
 	start := time.Now()
+	h.mu.Lock()
+	h.holding++
+	h.mu.Unlock()
 	select {
 	case <-ctx.Done():
 	case <-time.After(24 * time.Hour):
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.holding--
 	h.stuck[c.URL] = time.Since(start)
 	return false, kernel.Unavailable("uploading a file to the source failed")
 }
@@ -325,5 +331,43 @@ func TestSyncWorkerEndsAfterItsLastCopy(t *testing.T) {
 		if !ended.Load() {
 			t.Fatal("the worker did not end after its last copy")
 		}
+	})
+}
+
+// holds is how many hosts named stuck take a file right now.
+func (h *tricklingHost) holds() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.holding
+}
+
+// Hosts that kept their turn for hours get two of the slots after that, so new
+// lanes find one free whatever number of accounts the slow ones belong to.
+func TestLanesThatOutlastTheirTurnGetTwoSlots(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var rows []sharingdomain.Sent
+		for i := range 4 {
+			rows = append(rows, following(fmt.Sprint("a", i), fmt.Sprint("slow", i), fmt.Sprint("stuck", i)))
+		}
+		svc, host, store := trickling(50<<10*3600, rows...)
+		syncPass(t, svc)
+		if got := host.holds(); got != 4 {
+			t.Fatalf("%d hosts are under way at first, want 4", got)
+		}
+		time.Sleep(2 * time.Hour) // the first ones reach their deadline
+		for range 3 {
+			syncPass(t, svc)
+			if got := host.holds(); got != 2 {
+				t.Fatalf("%d slow hosts are under way, want 2", got)
+			}
+		}
+		store.mu.Lock()
+		store.rows = append(store.rows, following("b", "bao", "ok"))
+		store.mu.Unlock()
+		syncPass(t, svc)
+		if !host.has("b") {
+			t.Fatal("bao's copy waits for the slow hosts")
+		}
+		letHostsFinish(24 * time.Hour)
 	})
 }
