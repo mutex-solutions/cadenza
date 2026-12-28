@@ -1,7 +1,7 @@
 import { SpokenCode } from "../../app/SpokenCode.tsx";
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import type { ConnectionStart } from "@cadenza/app-transport/api";
-import { connectionLine, webAddress } from "@cadenza/app-state";
+import { confirmPage, connectionLine } from "@cadenza/app-state";
 import { Button, ErrorText } from "@cadenza/ui-web";
 
 export function ConnectionSteps({
@@ -23,7 +23,7 @@ export function ConnectionSteps({
   onCheck?: () => void;
   onReset: () => void;
 }) {
-  const page = webAddress(conn.confirm_url);
+  const page = confirmPage(conn.confirm_url);
   const there = hosted ? "Cadenza Hosted" : "the source";
   return (
     <>

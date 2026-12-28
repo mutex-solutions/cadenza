@@ -1271,6 +1271,11 @@ export interface LibrarySharedBy {
   name: string;
 }
 
+export interface LinkPlaces {
+  files: string[];
+  pages: string[];
+}
+
 export interface LinkQuery {
   url: string;
 }
@@ -2776,6 +2781,7 @@ export interface Version {
   legal: Legal;
   signin_methods: string[];
   share_hosts: string[];
+  links_at?: LinkPlaces;
   push: PushCapability;
   features?: string[];
 }

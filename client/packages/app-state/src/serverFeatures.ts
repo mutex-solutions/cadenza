@@ -1,6 +1,6 @@
 // What a server says it can do. The apps talk to servers older than themselves, so what only newer ones do is asked first.
 import type { Client } from "@cadenza/app-transport";
-import type { Version } from "@cadenza/app-transport/api";
+import type { LinkPlaces, Version } from "@cadenza/app-transport/api";
 
 /** Not agent-keys: an answer about keys can be taken back while it is on its way, so only keysKnown (keys/switch.ts) says it. */
 export type Feature =
@@ -25,6 +25,12 @@ export type Feature =
   | "member-agents"
   | "share";
 
+/** What is kept of an answer. places: where the server's links point, null when it is too old to say. */
+interface Said {
+  features: readonly string[];
+  places: LinkPlaces | null;
+}
+
 /**
  * What a server said, by its client. Each read has a number from when it was sent: at is the one the word is from, and
  * a read sent before it changes nothing any more, however late it answers.
@@ -32,7 +38,7 @@ export type Feature =
 interface Heard {
   sent: number;
   /** The last answer. A read that fails later takes nothing away. */
-  known?: { at: number; features: readonly string[] };
+  known?: { at: number } & Said;
   /** How the last read ended: null when it got no answer. */
   latest?: { at: number; features: readonly string[] | null };
   /** The read that who asks meanwhile gets the answer of. */
@@ -50,15 +56,15 @@ function heardOf(client: object): Heard {
 }
 
 /** Gives a read its number, and returns how to say what came of it. */
-function sending(client: object): (features: readonly string[] | null) => void {
+function sending(client: object): (said: Said | null) => void {
   const h = heardOf(client);
   const at = ++h.sent;
-  return (features) => {
+  return (said) => {
     if (h.shared?.at === at) h.shared = undefined;
-    if (features && at > (h.known?.at ?? 0)) h.known = { at, features };
+    if (said && at > (h.known?.at ?? 0)) h.known = { at, ...said };
     if (at < (h.latest?.at ?? 0)) return;
-    h.latest = { at, features };
-    listening.get(client)?.forEach((f) => f(features ?? undefined));
+    h.latest = { at, features: said?.features ?? null };
+    listening.get(client)?.forEach((f) => f(said?.features));
   };
 }
 
@@ -70,7 +76,7 @@ export function readVersion(client: Pick<Client, "call">): Promise<Version> {
   const tell = sending(client);
   return client.call("version").then(
     (v) => {
-      tell(v.features ?? []);
+      tell({ features: v.features ?? [], places: v.links_at ?? null });
       return v;
     },
     (e: unknown) => {
@@ -94,7 +100,7 @@ export function askVersion(client: Pick<Client, "call">): Promise<Version> {
 
 /** @internal Exported for its tests: the server just said what it can do. */
 export function heardFeatures(client: object, features: readonly string[] = []): void {
-  sending(client)(features);
+  sending(client)({ features, places: null });
 }
 
 /**
@@ -135,6 +141,14 @@ export function heardHas(client: object, feature: Feature): boolean | undefined 
 export function lastAnswer(client: object): readonly string[] | undefined {
   return heard.get(client)?.known?.features;
 }
+
+/** Where the server last said its links point; null when it is too old to say, undefined when it never answered. */
+export function lastPlaces(client: object): LinkPlaces | null | undefined {
+  return heard.get(client)?.known?.places;
+}
+
+/** Calls changed when lastPlaces may be another: the server was asked what it is. Returns how to stop. */
+export const whenPages = (client: object, changed: () => void) => whenHeard(client, () => changed());
 
 /**
  * What the server said it can do the last time it was asked: null when it gave no answer then, undefined when nobody

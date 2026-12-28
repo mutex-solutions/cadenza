@@ -84,6 +84,18 @@ describe("before what talks to other servers has loaded", () => {
     expect(await settled(new Sources(deps()).ready())).toBe(false);
   });
 
+  it("drops the sign-outs one account still owed when another signs in, and keeps them for the same one", async () => {
+    const owed = JSON.stringify([{ url: WORK.url, refresh: "r", since: 1 }]);
+    localStorage.setItem("cadenza.source-account", "ana");
+    localStorage.setItem("cadenza.source-signouts", owed);
+    const { Sources } = await newPage();
+    const s = new Sources(deps());
+    s.setAccount("ana");
+    expect(localStorage.getItem("cadenza.source-signouts")).toBe(owed);
+    s.setAccount("ben");
+    expect(localStorage.getItem("cadenza.source-signouts")).toBeNull();
+  });
+
   it("does what was asked meanwhile once it is there, in the same order", async () => {
     const { Sources } = await newPage();
     const s = new Sources(deps());

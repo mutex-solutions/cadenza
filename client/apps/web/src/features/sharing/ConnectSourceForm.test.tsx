@@ -46,6 +46,16 @@ describe("ConnectSourceForm", () => {
     expect(f.of("POST", "/api/v1/connections")[0]?.body).toEqual({ url: "https://share.acme.test" });
   });
 
+  it("shows only the code when the address to confirm at is no page for it", async () => {
+    const { services } = makeServices({
+      "POST /api/v1/connections": () => ({ body: { ...pending, confirm_url: "https://other.test/login" } }),
+    });
+    renderWith(<ConnectSourceForm onConnected={() => {}} pollMs={60_000} />, services);
+    fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
+    expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("never offers Cadenza Hosted on Cadenza Hosted itself, nor starts from the Welcome's link", () => {
     history.replaceState(null, "", "/settings/sharing?connect=hosted");
     const { services, f } = makeServices({ "POST /api/v1/connections": () => ({ body: pending }) });

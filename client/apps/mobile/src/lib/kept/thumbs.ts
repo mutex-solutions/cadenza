@@ -28,7 +28,9 @@ interface Options {
   disk: Disk;
   /** Is the server known to be out of reach right now? */
   offline: () => boolean;
-  /** Told each link the library shows. */
+  /** Whether a link is one of the source's own; any is when not given. */
+  takes?: (url: string) => Promise<boolean>;
+  /** Told each link the library loads. */
   saw?: (url: string) => void;
   limits?: Limits;
 }
@@ -52,7 +54,6 @@ export class KeptThumbs {
 
   /** The kept copy of a thumbnail as a data: link; undefined when there is none. */
   async get(url: string): Promise<string | undefined> {
-    this.o.saw?.(url);
     const sha = shaOf(url);
     if (!sha) return undefined;
     const bytes = await this.o.disk.base64(nameOf(sha)).catch(() => undefined);
@@ -60,11 +61,19 @@ export class KeptThumbs {
     return bytes ? `data:image/webp;base64,${bytes}` : undefined;
   }
 
+  /** Whether the picture may be loaded from the source at this link. */
+  async loads(url: string): Promise<boolean> {
+    if (this.o.takes && !(await this.o.takes(url))) return false;
+    this.o.saw?.(url);
+    return true;
+  }
+
   private async keepNow(url: string): Promise<void> {
     const sha = shaOf(url);
     if (!sha || this.tooBig.has(sha) || this.o.offline()) return;
     const have = await this.names();
     if (have.has(nameOf(sha))) return;
+    if (!(await this.loads(url))) return;
     const size = await this.o.disk.download(url, nameOf(sha)).catch(() => undefined);
     if (size === undefined) return;
     if (size > this.limits.file) {

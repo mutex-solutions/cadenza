@@ -4,6 +4,9 @@ import (
 	"cmp"
 	"context"
 	"io"
+	"net/url"
+	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -22,6 +25,21 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256,
 		return FileURL{}, err
 	}
 	return s.signDownload(ctx, rec, name)
+}
+
+// LinkOrigin is the address, as scheme://host[:port], that the links to files
+// and the uploads this request gets point to. It signs a link that is given to
+// nobody, so it is always the one the store really uses.
+func (s *Service) LinkOrigin(ctx context.Context) (string, error) {
+	l, err := s.blobs.PresignGet(ctx, strings.Repeat("0", 64), media.TypeOctetStream, "", time.Minute)
+	if err != nil {
+		return "", kernel.Unavailable("file storage is not reachable")
+	}
+	u, err := url.Parse(l.URL)
+	if err != nil || u.Host == "" {
+		return "", kernel.Internal(err, "read where file links point")
+	}
+	return u.Scheme + "://" + u.Host, nil
 }
 
 func (s *Service) signDownload(ctx context.Context, rec *Record, name string) (FileURL, error) {

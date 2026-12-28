@@ -740,14 +740,16 @@ describe("full-page library", () => {
   });
 });
 
-it("links a shared row only to a page of a copy", async () => {
+it("links a shared row only to a page of a copy, and leaves it plain text otherwise", async () => {
   const urls = ["https://other.test/login", "cadenza://add-source?url=https://other.test", "javascript:x()", "https://home.example/s/ok"];
   const rows = urls.map((shared_url, i) => libItem(`c_${i}`, { title: `Copy ${i}`, author: "shared", shared_url }));
   const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage(rows) });
   renderWith(<LibraryPage />, services);
-  const href = (i: number) => screen.getByRole("link", { name: new RegExp(`^Copy ${i}`) }).getAttribute("href");
+  const href = (i: number) => screen.queryByRole("link", { name: new RegExp(`^Copy ${i}`) })?.getAttribute("href");
   await screen.findByRole("link", { name: /^Copy 3/ });
-  expect(urls.map((_, i) => href(i))).toEqual(["/a/c_0", "/a/c_1", "/a/c_2", "https://home.example/s/ok"]);
+  expect(urls.map((_, i) => href(i))).toEqual([undefined, undefined, undefined, "https://home.example/s/ok"]);
+  expect(screen.getByRole("group", { name: /^Copy 0/ }).textContent).toContain("Copy 0");
+  expect(screen.getByRole("button", { name: "More for Copy 0" })).toBeTruthy();
 });
 
 describe("empty states (U-39)", () => {

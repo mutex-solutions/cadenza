@@ -39,20 +39,20 @@ func (c *Client) ResolveAPI(ctx context.Context, webURL string) (string, error) 
 		return "", kernel.Invalid("that isn't a web address").
 			WithFix("enter the address you open the source at, such as https://cadenza.example.com")
 	}
-	mode, ok, err := c.version(ctx, webURL)
+	v, ok, err := c.version(ctx, webURL)
 	if errors.Is(err, safedial.ErrNotPublic) {
 		return "", kernel.Invalid("that address is on a private network, so it can't hold public links").
 			WithFix("connect a Public server on the internet")
 	}
 	if ok {
-		return webURL, checkMode(mode)
+		return webURL, checkMode(v.Mode)
 	}
 	raw, err := c.get(ctx, webURL+"/config.js")
 	if err == nil {
 		if m := configAPI.FindSubmatch(raw); m != nil {
 			api := strings.TrimRight(string(m[1]), "/")
-			if mode, ok, _ := c.version(ctx, api); ok {
-				return api, checkMode(mode)
+			if v, ok, _ := c.version(ctx, api); ok {
+				return api, checkMode(v.Mode)
 			}
 		}
 	}
@@ -68,24 +68,24 @@ func checkMode(mode string) error {
 	return nil
 }
 
-// version reads a server's mode from /api/v1/version; ok is false when the
+// version is the part of the contract's Version that is used here.
+type version struct {
+	Server  string      `json:"server"`
+	Mode    string      `json:"mode"`
+	LinksAt *linkPlaces `json:"links_at"`
+}
+
+// version reads what the server at base says it is; ok is false when the
 // address doesn't answer as a Cadenza API.
-func (c *Client) version(ctx context.Context, base string) (string, bool, error) {
+func (c *Client) version(ctx context.Context, base string) (v version, ok bool, err error) {
 	raw, err := c.get(ctx, base+pathVersion)
 	if err != nil {
-		return "", false, err
-	}
-	var v struct {
-		Server string `json:"server"`
-		Mode   string `json:"mode"`
+		return version{}, false, err
 	}
 	if err := json.Unmarshal(raw, &v); err != nil {
-		return "", false, err
+		return version{}, false, err
 	}
-	if v.Server == "" {
-		return "", false, nil
-	}
-	return v.Mode, true, nil
+	return v, v.Server != "", nil
 }
 
 func (c *Client) get(ctx context.Context, url string) ([]byte, error) {
@@ -126,6 +126,11 @@ func (c *Client) RequestConnection(ctx context.Context, apiURL, name string) (sh
 	var out connRequestAnswer
 	if err := c.call(ctx, sharing.Conn{URL: apiURL}, http.MethodPost, pathConnRequests, connRequestBody{Name: name}, &out); err != nil {
 		return sharing.ConnectionRequestOutput{}, err
+	}
+	// The apps open this address, so it is a page of the source or nothing.
+	if u, ok := webLink(out.ConfirmURL, confirmPath); !ok || !c.isOf(ctx, apiURL, u, pagesOf) {
+		return sharing.ConnectionRequestOutput{}, kernel.Unavailable("the source sent the address of another server to confirm at").
+			WithFix("check the address, or connect another source")
 	}
 	return sharing.ConnectionRequestOutput{ID: out.ID, Code: out.Code, Secret: out.Secret,
 		Expires: time.UnixMilli(out.Expires), ConfirmURL: out.ConfirmURL}, nil

@@ -1,5 +1,6 @@
 // Sign-outs of other sources. A sign-out is noted before its tokens go, and forgotten once the source has answered: one
-// that is out of reach hears of it later. The refresh token kept here only ends the sign-in, whoever is signed in by then.
+// that is out of reach hears of it later. The refresh token kept here only ends the sign-in, and goes when another account
+// signs in to this browser (takeList in sourcesKept.ts).
 import { refreshTokens } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import type { RegistryDeps } from "./sourceModel.ts";

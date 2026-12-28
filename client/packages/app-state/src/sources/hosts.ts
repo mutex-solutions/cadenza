@@ -69,12 +69,6 @@ export function isPrivateHost(hostname: string): boolean {
   return hostPlace(hostname) !== "public";
 }
 
-/** Always the device that asks, whatever it is called. */
-export function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.toLowerCase();
-  return hostPlace(host) === "loopback" || host.endsWith(".localhost") || host === "0.0.0.0" || host === "[::]";
-}
-
 /** A server announced on the network must be on it (or this device): never Tailscale or the internet. */
 export function isLanHost(hostname: string): boolean {
   const place = hostPlace(hostname);

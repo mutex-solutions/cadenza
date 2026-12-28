@@ -1,7 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { createClient } from "@cadenza/app-transport";
+import { readVersion } from "@cadenza/app-state";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { shared } from "./fixtures.ts";
 import { SharedRow } from "./SharedRow.tsx";
+
+const render = (ui: ReactElement) => renderWith(ui, makeServices({}).services);
 
 describe("SharedRow", () => {
   it("links the copy by its title alone and filters by its sender from its menu", () => {
@@ -26,6 +32,24 @@ describe("SharedRow", () => {
     render(<SharedRow item={item} onFilter={vi.fn()} onReport={vi.fn()} />);
     expect(screen.getByText("Plan")).toBeTruthy();
     expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("stops linking to a page once the source says that its pages are elsewhere", async () => {
+    const { services } = makeServices({});
+    const version = { features: [], links_at: { files: [], pages: ["https://c.test"] } };
+    services.client = createClient({ baseUrl: "https://api.c.test", fetch: async () => Response.json(version) });
+    const row = (id: string, link: string) => shared({ id, state: "accepted", title: id, link });
+    renderWith(
+      <>
+        <SharedRow item={row("its", "https://c.test/s/x")} onFilter={vi.fn()} onReport={vi.fn()} />
+        <SharedRow item={row("other", "https://other.test/s/x")} onFilter={vi.fn()} onReport={vi.fn()} />
+      </>,
+      services,
+    );
+    expect(screen.getAllByRole("link")).toHaveLength(2);
+    await act(() => readVersion(services.client));
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["its"]);
+    expect(screen.getByText("other")).toBeTruthy();
   });
 
   it("opens an artifact itself here, and offers Leave instead of Report and Remove", () => {

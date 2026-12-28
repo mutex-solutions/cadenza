@@ -1,23 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useOfflineRetry } from "./useOfflineRetry";
-import {
-  addSource,
-  EMPTY_FILTER,
-  markRemovedElsewhere,
-  SourcesLibraryStore,
-  orderSources,
-  renameSource,
-  sourceId,
-  type LibraryFilter,
-  type Source,
-} from "@cadenza/app-state";
-import { createClient, deviceChange, PlainError } from "@cadenza/app-transport";
+import { EMPTY_FILTER, SourcesLibraryStore, orderSources, type LibraryFilter, type Source } from "@cadenza/app-state";
+import { deviceChange } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
-import { endReplaced, unreached } from "../lib/owedSignOuts";
-import { bearerOf } from "../lib/sourceAuth";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
+import { arrivals } from "./arriveSource";
 import { connect, type SourceConn } from "./connections";
 import { endOnServer, removals, type SourceHooks } from "./leaveSource";
 import { useBadgeShare } from "./useBadgeShare";
@@ -58,7 +47,7 @@ export interface Sources extends SourceAbout {
  */
 export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on: SourceHooks = {}): Sources {
   const savedSources = useSavedSources(store);
-  const { saved, listNow, tokens, signedOut, change } = savedSources;
+  const { saved, listNow, tokens, signedOut } = savedSources;
   /** The sources a sign-in is on its way to. */
   const [arriving] = useState(() => new Set<string>());
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
@@ -91,48 +80,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
     isSignedIn: (id) => !!find(id) && !!tokens.current[id],
     ...about,
     library,
-    async add(url, token) {
-      // By id: the hosted service is the same source on its web and API hosts.
-      const existing = find(sourceId(url));
-      const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
-      if (!added.ok) throw new PlainError(added.error);
-      const { source } = added;
-      arriving.add(source.id);
-      try {
-        const account = await accountOf(source.url, token, !!existing);
-        // Whoever signs in starts with nothing kept from a sign-in before.
-        await diskOf(source.id)
-          .clear()
-          .catch(() => undefined);
-        // What the last person searched for goes too.
-        if (await store.signedInAs(source.id, account, !!existing)) void library.setFilter(EMPTY_FILTER);
-        const was = tokens.current[source.id];
-        tokens.current[source.id] = token;
-        await store.setToken(source.id, token);
-        // Its notifications would go on coming to this phone. The new sign-in doesn't wait for it.
-        if (was && bearerOf(was) !== bearerOf(token))
-          void endReplaced(store, source.url, was, { fetch: (input, init) => globalThis.fetch(input, init), now: Date.now }).catch(
-            () => undefined,
-          );
-        // Signing in to one that another device removed takes it back.
-        await change((now) => markRemovedElsewhere(now.some((s) => s.id === source.id) ? now : [...now, source], source.id, false));
-      } finally {
-        arriving.delete(source.id);
-      }
-      return source;
-    },
-    async addSignedOut(url, name) {
-      const id = sourceId(url);
-      if (!find(id) && !arriving.has(id)) await store.forgetLeftovers(id);
-      await change((now) => {
-        const here = now.find((s) => s.id === id);
-        if (here) return here.removedElsewhere ? renameSource(markRemovedElsewhere(now, here.id, false), here.id, name ?? "") : now;
-        const added = addSource(now, url, Date.now());
-        if (!added.ok) return now;
-        return name ? renameSource(added.list, added.source.id, name) : added.list;
-      });
-    },
-    rename: (id, name) => change((now) => renameSource(now, id, name)),
+    ...arrivals({ store, savedSources, diskOf, arriving, newPerson: () => void library.setFilter(EMPTY_FILTER) }),
     ...removals({ savedSources, on, endSignIn, forgetKept, arriving }),
     async signOut(id, comingBack = false) {
       await endSignIn(id);
@@ -142,21 +90,6 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
     },
     onChange: changes.onChange,
   };
-}
-
-/**
- * The account a new sign-in is for, or "" when the server doesn't say. listed: the source was here before, so this may
- * be the same person: a server that can't be reached then fails the sign-in, as what they wrote would go otherwise.
- */
-async function accountOf(url: string, token: SourceToken, listed: boolean): Promise<string> {
-  const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token) });
-  return client.call("me").then(
-    (me) => me.owner_id,
-    (e: unknown) => {
-      if (listed && unreached(e)) throw e;
-      return "";
-    },
-  );
 }
 
 /** List edits and fresh sign-ins replace just the affected Source. Signing out keeps it but changes signedIn. */

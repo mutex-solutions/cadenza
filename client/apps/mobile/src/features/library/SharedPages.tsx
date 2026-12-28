@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { givenLine, heardHas, receivedLine, receivedTitle, shortAgo } from "@cadenza/app-state";
+import { givenLine, heardHas, pageFrom, receivedLine, receivedTitle, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -38,14 +38,24 @@ export function SharedPages(props: {
         const { item } = p;
         const its = conns[p.sourceId]?.client;
         const what = its && heardHas(its, "share") ? givenLine(item) : receivedLine(item.from, item.version, item.what);
+        // Asked again as it is pressed: the source may have said where its pages are since.
+        const link = () => (item.link && (!its || pageFrom(its, item.link)) ? item.link : undefined);
+        const plain = !link();
         const line = [what, props.sources ? p.sourceName : ""].filter(Boolean).join(" · ");
         return (
           <View key={`${p.sourceId}/${item.id}`} style={[styles.row, { borderBottomColor: colors.line }]}>
             <Pressable
               testID={`shared-page-${item.id}`}
-              accessibilityRole="button"
+              accessibilityRole={plain ? "text" : "button"}
               accessibilityLabel={`${receivedTitle(item)}, ${line}`}
-              onPress={() => item.link && props.onOpenLink(item.link)}
+              onPress={
+                plain
+                  ? undefined
+                  : () => {
+                      const to = link();
+                      if (to) props.onOpenLink(to);
+                    }
+              }
               {...onHold(() => setMenu(p))}
               style={({ pressed }) => [styles.open, { backgroundColor: pressed ? colors.surface : "transparent" }]}
             >

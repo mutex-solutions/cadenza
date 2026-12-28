@@ -2,6 +2,7 @@ import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
 import { serve } from "../src/dev.ts";
+import relay from "../package.json" with { type: "json" };
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -26,4 +27,10 @@ it("answers on this computer only, and stops reading a body over the limit", asy
     server.closeAllConnections();
     server.close();
   }
+});
+
+// dev.ts starts by import.meta.main, which Node has since 24.2: an older one would end without a word.
+it("asks for a Node that can start it", () => {
+  const [major = 0, minor = 0] = (/^>=(\d+)\.(\d+)$/.exec(relay.engines.node) ?? []).slice(1).map(Number);
+  expect(major * 1000 + minor).toBeGreaterThanOrEqual(24_002);
 });

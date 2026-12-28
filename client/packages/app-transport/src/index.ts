@@ -9,7 +9,7 @@ export { createClient } from "./everyCall.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
-export { downloadCopy, fileLinkOk } from "./download.ts";
+export { downloadCopy, fetchFile, fileLinkOk } from "./download.ts";
 export { base64Bytes, uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";

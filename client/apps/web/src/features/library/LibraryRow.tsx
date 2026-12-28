@@ -1,9 +1,10 @@
 import { HOME, drawingWaits, onUnsaved } from "../../app/unsentWords.ts";
 import { memo, Suspense, useEffect, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { foundVersion, linkOpened, rowFacts, rowNewLabel, rowThumb, shortAgo, type RowItem } from "@cadenza/app-state";
+import { foundVersion, rowFacts, rowNewLabel, rowThumb, shortAgo, type RowItem } from "@cadenza/app-state";
 import { StartIcon } from "@cadenza/ui-web";
 import { foundPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
+import { useCopyPage } from "../../app/useCopyPage.ts";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
@@ -106,8 +107,9 @@ function useRowTime(item: RowItem, now: number): number {
 /** One artifact: title and time, from whom, what it is, who can see it, what waits, and a thumbnail. */
 function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = false, said }: LibraryRowProps) {
   const now = useRowTime(item, drawn);
-  // Another server can say anything here: only the page of a copy is a link.
-  const shared = item.author === "shared" && item.shared_url ? linkOpened(item.shared_url, item.title) : null;
+  // Another server can say anything here: only the page of a copy is a link, and there is nothing else to open.
+  const sharedURL = item.author === "shared" ? item.shared_url : undefined;
+  const shared = useCopyPage(sharedURL, item.title);
   const { recent, source } = useServices();
   const unsaved = useSyncExternalStore(
     onUnsaved,
@@ -145,6 +147,12 @@ function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = fals
           <span className="rtx">{body}</span>
           {!compact && <Thumb item={item} />}
         </a>
+      ) : sharedURL ? (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys go through every row, and its menu opens from there
+        <div role="group" className="row" data-row={item.id} tabIndex={tabbable ? 0 : -1} aria-label={facts.label}>
+          <span className="rtx">{body}</span>
+          {!compact && <Thumb item={item} />}
+        </div>
       ) : (
         <Link
           to={foundPath(item.id, foundVersion(item))}
