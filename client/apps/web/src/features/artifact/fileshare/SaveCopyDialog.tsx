@@ -16,7 +16,8 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
   const { homeName } = useSources();
   const save = useAction(async () => {
     const out = await services.client.call("artifact-export", { params: { id }, body: {} });
-    const file = new File([await downloadCopy(out.url)], out.file.name, { type: "application/octet-stream" });
+    const copy = await downloadCopy(out.url, services.source?.url, home.client.baseUrl || location.origin);
+    const file = new File([copy], out.file.name, { type: "application/octet-stream" });
     const [ref] = (await home.upload([file])) as (FileRef | undefined)[];
     if (!ref) throw new PlainError("Couldn't save the copy here. Try again.");
     const opened = await home.client.call("artifact-file-open", {

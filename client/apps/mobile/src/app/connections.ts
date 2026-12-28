@@ -1,5 +1,5 @@
 import { fileLink, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
-import { ApiError, createClient, endpointOf, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
+import { ApiError, createClient, endpointOf, fileLinkOk, neverLeft, PlainError, SyncEngine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
@@ -117,6 +117,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const saw = (url: string) => sawFileLink(api, url);
   const urls = new FileUrlCache(async (sha256, name, of) => {
     const link = await fileLink(client, sha256, name, of);
+    if (!fileLinkOk(link.url, api)) throw new PlainError("Couldn't get the file. Try again.");
     saw(link.url);
     return link;
   });

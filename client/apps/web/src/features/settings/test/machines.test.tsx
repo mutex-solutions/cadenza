@@ -94,6 +94,24 @@ describe("Settings → Machines", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("approves a pairing link only by its button: Enter in a field sends nothing", async () => {
+    history.replaceState(null, "", "/settings/clients?pair=9a9-qfp&name=dev-laptop");
+    const { services, f } = makeServices(
+      settingsRoutes({ "POST /api/v1/pair/approve": () => ({ body: { machine_id: "m_2", name: "dev-laptop" } }) }),
+    );
+    renderWith(<SettingsPage params={{ "*": "clients" }} />, services);
+    const dialog = await screen.findByRole("dialog", { name: "Pair a CLI" });
+    const form = within(dialog).getByLabelText<HTMLInputElement>("Code").form!;
+    expect(form.contains(document.activeElement)).toBe(false);
+    // What a browser does on Enter in a field: it presses the form's submit button, and without one submits nothing here.
+    form.querySelector<HTMLButtonElement>("button:not([type=button])")?.click();
+    fireEvent.submit(form);
+    await act(async () => undefined);
+    expect(f.of("POST", "/api/v1/pair/approve")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/pair/approve")).toHaveLength(1));
+  });
+
   it("opens Pair a CLI empty from a bare ?pair link", async () => {
     history.replaceState(null, "", "/settings/clients?pair");
     const { services } = makeServices(settingsRoutes());

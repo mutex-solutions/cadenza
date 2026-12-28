@@ -48,9 +48,10 @@ function menuKeys(menu: ReturnType<typeof artifactMenu>, nothingToShare: boolean
 /**
  * The keys of the cards where an agent asks: a approves or allows (or goes to the answers), n says no, c asks for
  * changes, 1 to 9 pick an answer, r goes from one card to the next. With no card, c and r stay the menu's.
+ * A key held down counts once: its repeats would answer the cards that come up after the first.
  */
 function requestKeys(menu: KeyHandlers): KeyHandlers {
-  const or = (first: () => boolean, then?: KeyHandlers[KeyId]) => inPane((e) => (first() ? undefined : then ? then(e) : false));
+  const or = (first: () => boolean, then?: KeyHandlers[KeyId]) => inPane((e) => (e.repeat || first() ? undefined : then ? then(e) : false));
   return {
     approve: or(() => pressRequest("a") || focusAnswers()),
     deny: or(() => pressRequest("n")),

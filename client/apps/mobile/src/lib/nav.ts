@@ -132,7 +132,11 @@ export function notificationTarget(data: unknown): NotificationTarget | null {
   if (typeof d.url === "string") {
     const m = /^(https?:\/\/[^/]+)?\/[at]\/([^/?#]+)/.exec(d.url);
     if (m?.[2] !== undefined) {
-      id = decodeURIComponent(m[2]);
+      try {
+        id = decodeURIComponent(m[2]);
+      } catch {
+        return null; // no address of an artifact
+      }
       origin ??= m[1];
     }
   }

@@ -106,7 +106,8 @@ function useRowTime(item: RowItem, now: number): number {
 /** One artifact: title and time, from whom, what it is, who can see it, what waits, and a thumbnail. */
 function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = false, said }: LibraryRowProps) {
   const now = useRowTime(item, drawn);
-  const sharedURL = item.author === "shared" ? item.shared_url : undefined;
+  // Another server can say anything here: only the page of a copy is a link.
+  const shared = item.author === "shared" && item.shared_url ? linkOpened(item.shared_url, item.title) : null;
   const { recent, source } = useServices();
   const unsaved = useSyncExternalStore(
     onUnsaved,
@@ -129,13 +130,11 @@ function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = fals
   );
   return (
     <li className="lrow" data-current={current || undefined} onContextMenu={openRowMenu}>
-      {sharedURL ? (
+      {shared ? (
         <a
-          href={sharedURL}
+          href={shared.url}
           onClick={(e) => {
-            if (!onlyFirst(e)) return;
-            const link = linkOpened(sharedURL, item.title);
-            if (link) recent.opened(link);
+            if (onlyFirst(e)) recent.opened(shared);
           }}
           className="row"
           data-row={item.id}

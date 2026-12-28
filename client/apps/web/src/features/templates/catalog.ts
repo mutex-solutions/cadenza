@@ -8,13 +8,24 @@ export function backTo(home: string): string {
   return from?.startsWith("/templates") && from !== "/templates/paste" ? from : home;
 }
 export const itemPath = (e: CatalogEntry, form = false) => `/templates/${form ? "new" : "item"}/${e.kind}/${encodeURIComponent(e.name)}`;
+/** A text taken apart at its numbers, as in "2 things: (1) this; (2) that". One pass, however long the gaps in it are. */
+function numbered(text: string): string[] {
+  const parts: string[] = [];
+  let from = 0;
+  for (const m of text.matchAll(/\(\d+\)\s+/g)) {
+    // A number stands at the start or after a space of its own.
+    if (m.index && (m.index === from || text[m.index - 1]?.trim())) continue;
+    parts.push(text.slice(from, m.index).trimEnd().replace(/[:;]$/, ""));
+    from = m.index + m[0].length;
+  }
+  return [...parts, text.slice(from)];
+}
 /** What is wrong with a paste, one thing each with what to do. The server says them in one line, numbered when several. */
 export function problemsOf(line: string): { what: string; fix?: string }[] {
   const at = line.lastIndexOf(" (fix: ");
   const [said, fixes] = at > 0 && line.endsWith(")") ? [line.slice(0, at), line.slice(at + 7, -1)] : [line, ""];
-  const parts = (text: string) => text.split(/(?:^|[:;]?\s+)\(\d+\)\s+/);
-  const [, ...whats] = parts(said);
-  const [, ...hows] = parts(fixes);
+  const [, ...whats] = numbered(said);
+  const [, ...hows] = numbered(fixes);
   if (!whats.length) return [{ what: said, ...(fixes && { fix: fixes }) }];
   return whats.map((what, i) => ({ what, ...(hows[i] && { fix: hows[i] }) }));
 }

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { cadenzaFileName } from "@cadenza/app-state";
+import { fileLinkOk, PlainError } from "@cadenza/app-transport";
 import { ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
@@ -26,13 +27,16 @@ export function ExportDialog({
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
-  const { client } = useServices();
+  const { client, source, home } = useServices();
   const [name, setName] = useState("");
   const save = useAction(async () => {
     const out = await client.call("artifact-export", {
       params: { id },
       body: { sender_name: name.trim().normalize() || undefined, version },
     });
+    // Another source's link is opened only where that source can keep a file.
+    if (source && !fileLinkOk(out.url, source.url, home?.client.baseUrl || location.origin))
+      throw new PlainError("Couldn't download the file. Try again.");
     download(out.url, out.file.name);
     onSaved(out.file.name);
   });

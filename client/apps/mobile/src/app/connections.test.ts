@@ -49,6 +49,15 @@ describe("connect", () => {
   });
 });
 
+it("takes no file link to the phone itself from another server", async () => {
+  const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+  let url = "http://localhost:9000/x";
+  vi.stubGlobal("fetch", async () => Response.json({ url, expires: 9e12 }));
+  await expect(conn.files.get("ab")).rejects.toThrow("Couldn't get the file");
+  url = "https://files.example/x";
+  expect(await conn.files.get("ab")).toBe(url);
+});
+
 it("tells the screens what a source says when a change asks first whether it is back", async () => {
   vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
   const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());

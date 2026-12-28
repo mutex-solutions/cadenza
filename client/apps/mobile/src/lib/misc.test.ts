@@ -320,3 +320,7 @@ describe("reading", () => {
     expect(shouldMarkRead({ ...base, loaded: false })).toBe(false);
   });
 });
+
+it("a notification with a broken address opens nothing", () => {
+  expect(notificationTarget({ url: "/a/%FF" })).toBeNull();
+});

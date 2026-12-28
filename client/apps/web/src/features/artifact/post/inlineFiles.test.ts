@@ -21,6 +21,15 @@ describe("canvas files in the text", () => {
     expect(root.querySelector("a.cz-inline-file")?.getAttribute("href")).toBe("/blob/b");
   });
 
+  it("takes a name with a stray % as it is written", async () => {
+    const html = '<p><img src="%FF" alt=""><img src="100%.png" alt=""><img src="a%20b.png" alt=""></p>';
+    expect([...inlineNames(html)]).toEqual(["%FF", "100%.png", "a b.png"]);
+    const root = document.createElement("div");
+    root.innerHTML = safeHtml(html);
+    await placeInlineFiles(root, [{ sha256: "a", name: "100%.png", type: "image/png", size: 1 }], async (sha) => `/blob/${sha}`);
+    expect([...root.querySelectorAll("img.cz-inline-img")].map((i) => i.getAttribute("src"))).toEqual(["/blob/a"]);
+  });
+
   it("plays a named video in place, with its download link after it", async () => {
     const root = document.createElement("div");
     root.innerHTML = safeHtml('<p><img src="cadenza-file:c" alt="demo"></p>');

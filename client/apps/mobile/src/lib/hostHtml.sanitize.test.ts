@@ -35,6 +35,16 @@ describe("the host page's HTML", () => {
     expect(out).toContain("Hi ");
   });
 
+  it("reads an address as the browser does, which passes over control characters", () => {
+    const { cz } = boot();
+    const bad = ["java&#9;script:x()", "java&#10;script:x()", "&#1;javascript:x()", "/&#9;/other.test/x", "/\\other.test/x"];
+    const good = ["https://ok.test/a b", "mailto:a@ok.test", "notes/plan.md", "#top"];
+    const summary_html = [...bad, ...good].map((href) => `<a href="${href}">a</a>`).join("");
+    cz.render([{ id: "p1", title: "t", attachments: [], summary_html }]);
+    const links = [...document.querySelectorAll(".cz-host-summary a")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual([...bad.map(() => null), ...good]);
+  });
+
   it("adds no empty line under a picture on a line of its own", () => {
     const { cz } = boot();
     const summary_html = '<p>a<br>\n<img src="x" alt=""><br>\nb<br>\n<img src="y" alt=""> c<br>\nd</p>';

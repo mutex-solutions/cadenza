@@ -35,6 +35,19 @@ describe("Save a copy", () => {
     expect(location.pathname).toBe("/a/t_9");
   });
 
+  it.each(["http://127.0.0.1:9000/x", `${location.origin}/api/v1/me`])("fetches nothing from %s for another source", async (url) => {
+    const { services } = makeServices({ "POST /api/v1/artifacts/t_1/export": () => ({ body: { url, file: { name: "plan.cadenza" } } }) });
+    const upload = vi.spyOn(services, "upload");
+    const fetch = vi.fn(async () => new Response("PK"));
+    vi.stubGlobal("fetch", fetch);
+    services.source = { id: "work.example", name: "Work", url: "https://work.example", addedAt: 1 };
+    renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={vi.fn()} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/The copy couldn't be downloaded/)).toBeTruthy();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
+
   it("says so when the copy's download never ends, and uploads nothing", async () => {
     const { services } = makeServices({
       "POST /api/v1/artifacts/t_1/export": () => ({ body: { url: "https://work.example/f/x", file: { name: "plan.cadenza" } } }),
