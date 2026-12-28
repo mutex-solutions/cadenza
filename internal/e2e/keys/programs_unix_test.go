@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -162,13 +163,16 @@ func TestTheCommandForPeopleHasNoTrialPath(t *testing.T) {
 	if err != nil || bytes.Contains(b, []byte("CADENZA_KEYHELPER_TRIAL")) {
 		t.Errorf("it knows the folder of a trial; %v", err)
 	}
+	if runtime.GOOS == "darwin" {
+		t.Skip("on a Mac only the trial's command trusts the made-up server")
+	}
 	if _, err := os.Stat("/run/cadenza-keyhelper"); err == nil {
 		t.Skip("a helper is installed here")
 	}
 	d := w.device("browser", w.owner)
 	c := w.allowed("studio", d)
 	cmd := c.command("key", "status")
-	cmd.Path = path
+	cmd.Path, cmd.Env = path, append(cmd.Env, "SSL_CERT_FILE="+c.in("authority.pem"))
 	p := w.start(cmd, "for-people")
 	if code := p.over(t); code == 0 || !strings.Contains(p.text(), "key helper doesn't answer on this computer") {
 		t.Errorf("exit %d, %s", code, p.text())

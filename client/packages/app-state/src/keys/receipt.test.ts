@@ -191,6 +191,11 @@ it("a helper compared while the warning is kept keeps its own name and warning, 
   expect(w.pin).toEqual(other);
 });
 
+it("says that a key was not opened when the computer's check changed or failed", () => {
+  const face = receiptFace(rowOf({ state: "closed", result: "admin" }), undefined, strongest, words);
+  expect(face.title).toBe("Not opened: the computer's check changed or failed");
+});
+
 it("says a warning that could not be kept, and why", async () => {
   const { w, receipt, show } = world();
   w.on.save = () => Promise.reject(new Error("no room"));
@@ -426,6 +431,39 @@ it("a history that can't be read says why, and is read again; one bad pin leaves
   void history.load();
   await vi.advanceTimersByTimeAsync(100);
   expect([history.getState().known.size, history.getState().error]).toEqual([2, undefined]);
+});
+
+it("the history is read again while it is on show, and checks only what is new", async () => {
+  const { w, source } = world();
+  w.requests = [past(1), past(2, { state: "sent" })];
+  const history = new RequestHistory(source);
+  const close = history.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(w.checked.length).toBe(2);
+  w.requests = [past(3, { state: "waiting" }), past(1), past(2, { state: "live" })];
+  await vi.advanceTimersByTimeAsync(5_000);
+  const { rows = [], known } = history.getState();
+  expect(rows.map((r) => [r.id, r.state])).toEqual([
+    ["kr_3", "waiting"],
+    ["kr_2", "live"],
+    ["kr_1", "closed"],
+  ]);
+  expect([known.size, w.checked.length]).toEqual([3, 3]);
+  // A warning that grew is one this device keeps.
+  w.requests = [past(1, { warned: "yes" })];
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(w.checked.length).toBe(4);
+  // A list that can't be read stays, says why, and is read again.
+  w.on["key-requests"] = () => Promise.reject(new Error("away"));
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect([history.getState().rows?.length, history.getState().error]).toEqual([1, new Error("away")]);
+  delete w.on["key-requests"];
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(history.getState().error).toBeUndefined();
+  close();
+  const before = w.count("key-requests");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(w.count("key-requests")).toBe(before);
 });
 
 it("a list that comes late, or after the screen closed, is dropped", async () => {

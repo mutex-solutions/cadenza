@@ -23,7 +23,7 @@
 		<key>Control</key>
 		<dict>
 			<key>SockPathName</key>
-			<string>/var/run/cadenza-keyhelper/control.sock</string>
+			<string>/var/db/cadenza-keyhelper-run/control.sock</string>
 			<key>SockPathMode</key>
 			<integer>384</integer>
 		</dict>

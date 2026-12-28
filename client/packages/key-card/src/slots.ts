@@ -12,10 +12,14 @@ export interface ComputerSlot extends KeyTools {
   machine?: string;
 }
 
-/** The one request a card or a receipt is about. reload: read it again, as after an answer; it may then be the other's. */
+/**
+ * The one request a card or a receipt is about. reload: read it again, as after an answer; it may then be the other's.
+ * show: it was read or answered just now, and is this one.
+ */
 export interface RequestSlot extends KeyTools, ToComputer {
   row: KeyRequestRow;
   reload: () => void;
+  show: (row: KeyRequestRow) => void;
 }
 
 export interface HistorySlot extends KeyTools, ToComputer {

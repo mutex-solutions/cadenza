@@ -79,7 +79,7 @@ func TestKeyUsePlaysTheTalkAndTheStory(t *testing.T) {
 	if err := errors.Join(helper.Done(), server.Done()); err != nil {
 		t.Error(err)
 	}
-	if h.errOut.String() != "key not used\n" || left() != 0 {
+	if h.errOut.String() != keyWaits+"key not used\n" || left() != 0 {
 		t.Errorf("said %q, %d folders left", &h.errOut, left())
 	}
 }
@@ -105,7 +105,7 @@ func TestKeyUseWarns(t *testing.T) {
 		helper.say["ask"] = ask
 		handlerAt(t, helper)
 		h := newKeyHome(t, stateServer("waiting", c.warned))
-		if code := h.key(t, useSh("echo runs >&2")...); code != 0 || h.errOut.String() != c.want+"runs\nkey not used\n" {
+		if code := h.key(t, useSh("echo runs >&2")...); code != 0 || h.errOut.String() != c.want+keyWaits+"runs\nkey not used\n" {
 			t.Errorf("%+v: exit %d, %q", c, code, &h.errOut)
 		}
 	}
@@ -139,7 +139,7 @@ func TestWithoutAKeyTheProgramDoesNotRun(t *testing.T) {
 		handlerAt(t, helper)
 		h := newKeyHome(t, stateServer("waiting", "no"))
 		args, ran := program(t)
-		if code := h.key(t, args...); code != spec.ExitNotAllowed || h.errOut.String() != "no key: "+want+"\n" || h.out.Len() != 0 || ran() || left() != 0 {
+		if code := h.key(t, args...); code != spec.ExitNotAllowed || h.errOut.String() != keyWaits+"no key: "+want+"\n" || h.out.Len() != 0 || ran() || left() != 0 {
 			t.Errorf("%s: exit %d, %q, ran %t", why, code, &h.errOut, ran())
 		}
 		helper.left(t)
@@ -203,18 +203,19 @@ func TestKeyUseSendsALostRequestAgain(t *testing.T) {
 
 func TestKeyUseSaysHowOften(t *testing.T) {
 	for want, end := range map[string]keywire.Reply{
-		"key not used":                         {OK: true, Why: "exit"},
-		"key used 1 time, last reply 404":      {OK: true, Why: "exit", Uses: 1, Last: 404},
-		"key used 3 times, last reply 200":     {OK: true, Why: "stop", Uses: 3, Last: 200},
-		"key used 2 times, last reply missing": {OK: true, Why: "echo", Uses: 2},
-		"last use not reported":                {Why: "closed"},
+		"key not used":                              {OK: true, Why: "exit"},
+		"key used 1 time, last reply 404":           {OK: true, Why: "exit", Uses: 1, Last: 404},
+		"stopped, key used 3 times, last reply 200": {OK: true, Why: "stop", Uses: 3, Last: 200},
+		"key used 2 times, last reply missing":      {OK: true, Why: "echo", Uses: 2},
+		"stopped, key not used":                     {OK: true, Why: "stop"},
+		"last use not reported":                     {Why: "closed"},
 	} {
 		certFolder(t)
 		helper := aHelper()
 		helper.say["end"] = end
 		handlerAt(t, helper)
 		h := newKeyHome(t, stateServer("waiting", "no"))
-		if code := h.key(t, useSh("exit 0")...); code != 0 || h.errOut.String() != want+"\n" {
+		if code := h.key(t, useSh("exit 0")...); code != 0 || h.errOut.String() != keyWaits+want+"\n" {
 			t.Errorf("%s: exit %d, %q", want, code, &h.errOut)
 		}
 		helper.left(t)
@@ -225,7 +226,7 @@ func TestKeyUseSaysHowOften(t *testing.T) {
 	handlerAt(t, helper)
 	h := newKeyHome(t, stateServer("waiting", "no"))
 	h.JSON = true
-	if h.key(t, useSh("true")...); h.errOut.String() != `{"notice":"last use not reported"}`+"\n" {
+	if h.key(t, useSh("true")...); h.errOut.String() != `{"notice":"`+strings.TrimSpace(keyWaits)+`"}`+"\n"+`{"notice":"last use not reported"}`+"\n" {
 		t.Errorf("as JSON: %q", &h.errOut)
 	}
 }
@@ -235,7 +236,7 @@ func TestKeyUseEndsAsTheProgramDid(t *testing.T) {
 		certFolder(t)
 		handlerAt(t, aHelper())
 		h := newKeyHome(t, stateServer("waiting", "no"))
-		if code := h.key(t, useSh(script)...); code != want || h.errOut.String() != "key not used\n" {
+		if code := h.key(t, useSh(script)...); code != want || h.errOut.String() != keyWaits+"key not used\n" {
 			t.Errorf("%s: exit %d, want %d: %q", script, code, want, &h.errOut)
 		}
 	}
@@ -302,7 +303,7 @@ func TestKeyUseThatCannotStart(t *testing.T) {
 			args = []string{"use", "npm", "--", broken}
 		}
 		code := h.key(t, args...)
-		if said := h.errOut.String(); code == 0 || ran() || !strings.HasPrefix(said, "key not used\nerror: ") || strings.Contains(said, "cdzpass_") || left() != 0 {
+		if said := h.errOut.String(); code == 0 || ran() || !strings.HasPrefix(said, keyWaits+"key not used\nerror: ") || strings.Contains(said, "cdzpass_") || left() != 0 {
 			t.Errorf("%s: exit %d, %q, ran %t, %d folders left", about, code, said, ran(), left())
 		}
 		if ops := helper.ops(); ops[len(ops)-1] != "end" {
@@ -412,7 +413,7 @@ func TestASignalWhileWaitingEndsTheRequest(t *testing.T) {
 	})
 	h := newKeyHome(t, stateServer("waiting", "no"))
 	args, ran := program(t)
-	if code := h.key(t, args...); code != keySignalled+int(syscall.SIGTERM) || h.errOut.String() != "no key: stopped\n" || ran() {
+	if code := h.key(t, args...); code != keySignalled+int(syscall.SIGTERM) || h.errOut.String() != keyWaits+"no key: stopped\n" || ran() {
 		t.Errorf("exit %d, %q, ran %t", code, &h.errOut, ran())
 	}
 	if err := <-over; !errors.Is(err, io.EOF) {
@@ -435,7 +436,7 @@ func TestASignalWhileTheProgramRuns(t *testing.T) {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 	}()
 	code := h.key(t, useSh("echo ready; exec sleep 30")...)
-	if code != keySignalled+int(syscall.SIGTERM) || h.errOut.String() != "key used 2 times, last reply 200\n" || left() != 0 {
+	if code != keySignalled+int(syscall.SIGTERM) || h.errOut.String() != keyWaits+"key used 2 times, last reply 200\n" || left() != 0 {
 		t.Errorf("exit %d, %q, %d folders left", code, &h.errOut, left())
 	}
 }

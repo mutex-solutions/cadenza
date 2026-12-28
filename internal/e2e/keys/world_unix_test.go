@@ -597,7 +597,7 @@ func (c *computer) words() []string {
 func (c *computer) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(c.cli, args...) //nolint:noctx,gosec // the cleanup ends it
 	cmd.Dir = c.in("work")
-	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + c.in("home"), "TMPDIR=" + c.dir, "SSL_CERT_FILE=" + c.in("authority.pem"),
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + c.in("home"), "TMPDIR=" + c.dir, "GODEBUG=x509usefallbackroots=1",
 		"CADENZA_AGENT_KEYS=on", "CADENZA_KEYHELPER_TRIAL=" + c.dir, "CLAUDE_CODE_SESSION_ID=" + c.name, "CADENZA_NO_GUIDE_REFRESH=1",
 		"NO_PROXY=*", "no_proxy=registry.npmjs.org", "npm_config_update_notifier=false", "npm_config_fetch_retries=0"}
 	return cmd

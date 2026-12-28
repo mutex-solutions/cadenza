@@ -216,8 +216,9 @@ func keySessionEnded(w *keyWorld) {
 		return r.RemoveMachine(w.ctx, owner, w.agent.MachineID, w.clock.Now())
 	}))
 	w.stands(live, "stopping", "", false)
-	if got := w.helperRow(); got.Name != "vm" {
-		w.Errorf("a removed computer is called %q", got.Name)
+	// It can never ask again, so nobody is told that it is allowed.
+	if got := w.helperRow(); got.Name != "vm" || got.State != "removed" {
+		w.Errorf("a removed computer is called %q and is %s", got.Name, got.State)
 	}
 }
 

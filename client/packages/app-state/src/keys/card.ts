@@ -64,11 +64,16 @@ export interface CardPhone {
 }
 
 type WhyNot = "update" | "not-paired" | "changed" | "signature" | "malformed" | "late";
-/** Why there is no field. failed: something went wrong, and the person may try again. over: the request waits no more. */
+/**
+ * Why there is no field. failed: something went wrong, and the person may try again. over: the request waits no more.
+ * unsure: a key left this device, and no answer says whether it arrived.
+ */
 export type CardStop =
-  WhyNot | "pending" | "blocked" | "removed" | "conflict" | "still-locked" | "cannot-hide" | "cannot-unlock" | "failed" | "over";
+  WhyNot | "pending" | "blocked" | "removed" | "conflict" | "still-locked" | "cannot-hide" | "cannot-unlock" | "failed" | "unsure" | "over";
 
 /** Stops after which the request may have ended: one waits only while its computer is approved. */
+/** The request still waits, so its time still runs out. */
+const WAITING: readonly CardStop[] = ["cannot-hide", "cannot-unlock", "still-locked"];
 const ENDED: readonly CardStop[] = ["over", "conflict", "changed", "pending", "blocked", "removed"];
 
 /** What a checked request says, in what this device knows. */
@@ -103,7 +108,11 @@ export const cardWords = {
   asks: (computer: string) => `${computer} asks to use a key`,
   toComputer: "Go to this computer",
   unlock: "Unlock to type a key",
+  /** What a screen reader calls the web's field. */
+  secret: "secret text field",
   badKey: "This can't be a key: it is too long, or has a line break in it.",
+  check: "Check again",
+  notArrived: "The key didn't arrive. Type it again.",
   notSealed: "The key couldn't be locked for the computer, so nothing was sent. Try again.",
   stopped: {
     update: () => "Update Cadenza to answer this.",
@@ -117,9 +126,10 @@ export const cardWords = {
     removed: (computer) => `${computer} was removed.`,
     conflict: (computer) => `${computer} was changed on another device just now.`,
     "still-locked": () => "Unlock the phone to type a key.",
-    "cannot-hide": () => "This app can't take a key. Answer on a computer.",
-    "cannot-unlock": () => "This phone can't ask for its unlock. Answer on a computer.",
+    "cannot-hide": () => "This app can't take a key. Answer in a browser on another computer.",
+    "cannot-unlock": () => "This phone can't ask for its unlock. Answer in a browser on another computer.",
     failed: () => "",
+    unsure: () => "Couldn't check whether it was sent.",
     over: () => "This request doesn't wait any more.",
   } satisfies Record<CardStop, (computer: string) => string>,
 };
@@ -136,6 +146,8 @@ class Stopped extends Error {
     readonly stop: CardStop,
     readonly computer?: string,
     readonly face?: CardFace,
+    /** The request, as it is after it waited. */
+    readonly row?: KeyRequestRow,
   ) {
     super(stop);
   }
@@ -146,6 +158,14 @@ const timeOfDay = (seconds: number): string => {
   return [at.getHours(), at.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
 };
 
+/** Whether a call that failed may have reached the server all the same. */
+const mayHaveArrived = (e: unknown) => !(e instanceof ApiError && (e.neverSent || (e.status >= 400 && e.status < 500)));
+
+/** A request that waits is read again this often, and no more than so many times: it waits ten minutes at most. */
+const READ_AGAIN_MS = 5_000;
+const MAX_READS = 200;
+
+const isGone = (e: unknown) => e instanceof ApiError && e.status === 404;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
 
@@ -157,6 +177,8 @@ interface CardOptions<S> {
   phone?: CardPhone;
   /** Reads the request again for who shows the card: it waits no more, or isn't there. */
   reload: () => void;
+  /** Shows the request as it is now that it waits no more, answered here or elsewhere: a receipt takes the card's place. */
+  show: (row: KeyRequestRow) => void;
   tell: (view: CardView) => void;
 }
 
@@ -175,6 +197,8 @@ export class RequestCard<S> {
   /** Each action takes a turn. What an earlier one still waits for changes nothing any more. */
   private turn = 0;
   private timer?: ReturnType<typeof setTimeout>;
+  private again?: ReturnType<typeof setTimeout>;
+  private reads = 0;
 
   constructor(private readonly o: CardOptions<S>) {
     this.call = keyCalls(o.client);
@@ -184,6 +208,8 @@ export class RequestCard<S> {
   /** Opens the card, or starts over after something went wrong. */
   async open(): Promise<void> {
     if (this.closed) return;
+    if (this.view.stop === "unsure") return this.settle(this.next({ step: "checking", typed: "" }), true);
+    this.readLater();
     const live = this.next({ step: "checking", typed: "" });
     try {
       await this.prepare(live);
@@ -201,30 +227,33 @@ export class RequestCard<S> {
     if (step !== "open" || !face || !usableKey(typed)) return;
     const row = this.row;
     const live = this.next({ step: "sending", face, typed: "" });
+    let leaves = false;
     try {
       const sealed = await this.seal(row.request, typed);
-      const now = await this.look(row);
+      const now = await this.check(row);
       if (!live()) return;
       // The person agreed to another warning, or to another name: they see this one first.
       if (now.face.warn !== face.warn || now.face.name !== face.name) {
         this.stopAt(now.deadline);
         return await this.showField(live, now.face);
       }
-      await this.call("key-answer", { params: { id: row.id }, body: { sealed, seen_warn: face.warn } });
-      this.stopWith(live, new Stopped("over"));
+      leaves = true;
+      const { state } = await this.call("key-answer", { params: { id: row.id }, body: { sealed, seen_warn: face.warn } });
+      this.answered(live, { ...row, state, mine: true });
     } catch (e) {
-      await this.recover(live, e);
+      if (leaves && mayHaveArrived(e)) await this.settle(live, true);
+      else await this.settle(live, false, e);
     }
   }
 
   async refuse(): Promise<void> {
-    if (this.closed || this.view.step === "sending" || this.view.stop === "over") return;
+    if (this.closed || this.view.step === "sending" || this.view.stop === "over" || this.view.stop === "unsure") return;
     const live = this.next({ step: "sending", face: this.view.face, typed: "" });
     try {
-      await this.call("key-refuse", { params: { id: this.row.id } });
-      this.stopWith(live, new Stopped("over"));
+      const { state } = await this.call("key-refuse", { params: { id: this.row.id } });
+      this.answered(live, { ...this.row, state, result: "refused" });
     } catch (e) {
-      await this.recover(live, e);
+      await this.settle(live, false, e);
     }
   }
 
@@ -237,8 +266,9 @@ export class RequestCard<S> {
 
   back(): void {
     this.away = false;
-    // What this phone can't answer may be answered elsewhere meanwhile.
-    if (this.view.step === "locked" || this.view.stop === "cannot-hide") void this.open();
+    if (this.view.step === "locked") void this.open();
+    // It may have been answered elsewhere meanwhile.
+    else void this.look();
   }
 
   close(): void {
@@ -246,6 +276,7 @@ export class RequestCard<S> {
     this.next(firstCardView);
     this.closed = true;
     clearTimeout(this.timer);
+    clearTimeout(this.again);
     this.uncover?.();
   }
 
@@ -270,17 +301,53 @@ export class RequestCard<S> {
     return () => mine === this.turn && !this.closed;
   }
 
-  /** Ends in an open field, or throws. */
-  private async prepare(live: () => boolean, error?: unknown): Promise<void> {
-    if (!this.allowed) {
-      const { pin } = await this.look(this.row);
-      if (!live()) return;
-      if (!(await this.allow(pin, live))) return;
+  private readLater(): void {
+    clearTimeout(this.again);
+    if (!this.closed && this.reads++ < MAX_READS) this.again = setTimeout(() => void this.look(), READ_AGAIN_MS);
+  }
+
+  /** Reads the request while it waits, and touches the field only when it waits no more. */
+  private async look(): Promise<void> {
+    this.readLater();
+    const { step, stop } = this.view;
+    // An action under way reads the request itself.
+    if (this.away || (step !== "open" && step !== "stopped")) return;
+    const mine = this.turn;
+    const live = () => mine === this.turn && !this.closed;
+    if (stop === "unsure") return this.settle(live, true);
+    try {
+      await this.read();
+    } catch (e) {
+      // No answer says nothing: the next look may get one.
+      if (e instanceof Stopped ? e.row : isGone(e)) this.stopWith(live, e);
     }
+  }
+
+  /** The request, while it waits. */
+  private async read(): Promise<KeyRequestRow> {
     const row = await this.call("key-request", { params: { id: this.row.id } });
     if (row.id !== this.row.id || row.machine !== this.row.machine) throw new Stopped("changed", this.view.face?.name);
-    if (row.state !== "waiting") throw new Stopped("over");
-    const { face, deadline } = await this.look(row);
+    if (row.state !== "waiting") throw new Stopped("over", undefined, undefined, row);
+    return row;
+  }
+
+  /** The server took it: what is shown doesn't wait for another answer. */
+  private answered(live: () => boolean, row: KeyRequestRow): void {
+    if (!live()) return;
+    this.stopWith(live, new Stopped("over", undefined, undefined, row));
+    this.o.reload();
+  }
+
+  /** Ends in an open field, or throws. read: the request, when it was read just now. */
+  private async prepare(live: () => boolean, error?: unknown, read?: KeyRequestRow): Promise<void> {
+    if (!this.allowed) {
+      const { pin } = await this.check(this.row);
+      if (!live()) return;
+      if (!(await this.allow(pin, live))) return;
+      read = undefined;
+    }
+    const row = read ?? (await this.read());
+    const { face, deadline } = await this.check(row);
     if (!live()) return;
     this.row = row;
     this.stopAt(deadline);
@@ -288,7 +355,7 @@ export class RequestCard<S> {
   }
 
   /** Checks a request against what this device knows now, and keeps a stronger warning. */
-  private async look(row: KeyRequestRow): Promise<{ pin: CardPin; face: CardFace; deadline: number }> {
+  private async check(row: KeyRequestRow): Promise<{ pin: CardPin; face: CardFace; deadline: number }> {
     const { crypto, pins, store } = this.o.tools;
     this.account ??= (await this.o.client.call("me")).owner_id;
     const place = { account: this.account, machine: row.machine };
@@ -381,23 +448,33 @@ export class RequestCard<S> {
     );
   }
 
-  /** Something failed on the way: nothing is sent again by itself. The request is read, and the field starts empty. */
-  private async recover(live: () => boolean, error: unknown): Promise<void> {
+  /**
+   * Something failed on the way: nothing is sent again by itself. The request is read, and the field starts empty.
+   * unsure: a key may have arrived. Until the request could be read, nothing else is offered.
+   */
+  private async settle(live: () => boolean, unsure: boolean, error?: unknown): Promise<void> {
     if (!live()) return;
     if (error instanceof Stopped) return this.stopWith(live, error);
+    let read: KeyRequestRow;
     try {
-      await this.prepare(live, error);
+      read = await this.read();
     } catch (e) {
-      this.stopWith(live, e, error);
+      return this.stopWith(live, unsure && !(e instanceof Stopped) && !isGone(e) ? new Stopped("unsure") : e, error);
+    }
+    if (!live()) return;
+    const failed = unsure ? new PlainError(cardWords.notArrived) : error;
+    try {
+      await this.prepare(live, failed, read);
+    } catch (e) {
+      this.stopWith(live, e, failed);
     }
   }
 
   /** before: what had failed already, so that a stop doesn't hide it. */
   private stopWith(live: () => boolean, e: unknown, before?: unknown): void {
     if (!live()) return;
-    const gone = e instanceof ApiError && e.status === 404;
-    const stop = e instanceof Stopped ? e.stop : gone ? "over" : "failed";
-    clearTimeout(this.timer);
+    const stop = e instanceof Stopped ? e.stop : isGone(e) ? "over" : "failed";
+    if (!WAITING.includes(stop)) clearTimeout(this.timer);
     this.next({
       step: "stopped",
       stop,
@@ -406,7 +483,10 @@ export class RequestCard<S> {
       typed: "",
       error: stop === "failed" ? e : stop === "over" ? undefined : before,
     });
-    this.allowed = false;
-    if (ENDED.includes(stop)) this.o.reload();
+    this.allowed &&= stop === "unsure"; // which only reads
+    if (e instanceof Stopped && e.row) {
+      clearTimeout(this.again);
+      this.o.show(e.row);
+    } else if (ENDED.includes(stop)) this.o.reload();
   }
 }

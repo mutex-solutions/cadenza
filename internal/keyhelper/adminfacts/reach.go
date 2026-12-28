@@ -6,7 +6,9 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
@@ -93,14 +95,35 @@ func (j job) mayWrite(ctx context.Context, who person, at string, about fs.FileI
 	return keywire.AdminNo
 }
 
-// moreRights is whether a file has an access list, which its mode doesn't show.
+// moreRights is whether an access list may allow somebody more than the mode
+// shows.
 func (j job) moreRights(ctx context.Context, file string) bool {
 	if j.system != "darwin" {
 		return hasACL(file)
 	}
 	// One line for the file, and one for each right in its list.
 	s, err := j.run(ctx, "/bin/ls", "-lde", file)
-	return err != nil || s.exit != 0 || s.errs != "" || strings.Count(s.out, "\n") != 1
+	return err != nil || s.exit != 0 || s.errs != "" || mayAllow(s.out)
+}
+
+// denial is a line of an access list that only takes rights away. Who it is
+// about is one word: in a longer name could stand anything.
+var denial = regexp.MustCompile(`^ ([0-9]+): \S+( inherited)? deny [a-z_,]+$`)
+
+// mayAllow is whether the list in an answer of ls on a Mac allows anything,
+// or can't be read whole. Every Mac has one on /Library that only denies.
+func mayAllow(out string) bool {
+	all, ended := strings.CutSuffix(out, "\n")
+	lines := strings.Split(all, "\n")
+	for i, line := range lines[1:] {
+		// ls numbers them, and leaves out one that it can't read itself.
+		if m := denial.FindStringSubmatch(line); m == nil || m[1] != strconv.Itoa(i) {
+			return true
+		}
+	}
+	// A + behind the mode says that there is a list.
+	mode, _, _ := strings.Cut(all, " ")
+	return !ended || len(lines) == 1 && strings.HasSuffix(mode, "+")
 }
 
 // onlyRoots is whether nobody but root can have written a program or put it

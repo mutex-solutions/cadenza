@@ -22,7 +22,7 @@ func TestKeyUseStartedAsACommandEndsAsTheProgramDid(t *testing.T) {
 		certFolder(t)
 		handlerAt(t, aHelper())
 		h := newKeyHome(t, stateServer("waiting", "no"))
-		if code := h.Run(append([]string{"key"}, useSh(script)...)); code != want || h.errOut.String() != "key not used\n" {
+		if code := h.Run(append([]string{"key"}, useSh(script)...)); code != want || h.errOut.String() != keyWaits+"key not used\n" {
 			t.Errorf("%s: exit %d, want %d: %q", script, code, want, &h.errOut)
 		}
 	}
@@ -35,7 +35,7 @@ func TestKeyUseStartedAsACommandSaysNoKey(t *testing.T) {
 	handlerAt(t, helper)
 	h := newKeyHome(t, stateServer("waiting", "no"))
 	args, ran := program(t)
-	if code := h.Run(append([]string{"key"}, args...)); code != spec.ExitNotAllowed || h.errOut.String() != "no key: refused\n" || ran() {
+	if code := h.Run(append([]string{"key"}, args...)); code != spec.ExitNotAllowed || h.errOut.String() != keyWaits+"no key: refused\n" || ran() {
 		t.Errorf("exit %d, want %d: %q, ran %t", code, spec.ExitNotAllowed, &h.errOut, ran())
 	}
 }
@@ -77,7 +77,7 @@ func TestTheCommandLineEndsAsTheProgramDid(t *testing.T) {
 		}
 		handlerAt(t, helper)
 		h := newKeyHome(t, stateServer("waiting", "no"))
-		if code := h.Run(append([]string{"key"}, useSh(c.script)...)); code != c.code || h.errOut.String() != c.errOut {
+		if code := h.Run(append([]string{"key"}, useSh(c.script)...)); code != c.code || h.errOut.String() != keyWaits+c.errOut {
 			t.Errorf("%s: exit %d, want %d; said %q, want %q", about, code, c.code, &h.errOut, c.errOut)
 		}
 	}
@@ -131,7 +131,7 @@ func TestASignalBeforeTheProgramStartsIsNoError(t *testing.T) {
 	if err := <-sent; err != nil {
 		t.Fatal(err)
 	}
-	if want := keySignalled + int(syscall.SIGTERM); code != want || h.errOut.String() != "key not used\n" || ran() || left() != 0 {
+	if want := keySignalled + int(syscall.SIGTERM); code != want || h.errOut.String() != keyWaits+"key not used\n" || ran() || left() != 0 {
 		t.Errorf("exit %d, want %d: %q, ran %t, %d folders left", code, want, &h.errOut, ran(), left())
 	}
 	helper.left(t)

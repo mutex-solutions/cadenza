@@ -17,15 +17,15 @@ import type { RequestSlot } from "./slots";
 /** Whether the app left the front. A phone that can't say yet is starting the app, in front. */
 const isAway = () => AppState.currentState === "background" || AppState.currentState === "inactive";
 
-export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store, phone }: RequestSlot) {
+export function KeyCard({ row, reload, show, onOpenComputer, crypto, pins, store, phone }: RequestSlot) {
   const { client } = useApp();
   const { colors } = useTheme();
   const [view, setView] = useState(firstCardView);
   const [front, setFront] = useState(() => !isAway());
   const card = useRef<RequestCard<typeof store>>(undefined);
-  const latest = useRef({ row, reload });
+  const latest = useRef({ row, reload, show });
   useEffect(() => {
-    latest.current = { row, reload };
+    latest.current = { row, reload, show };
   });
   // One card for one request: another id, or another source, starts with an empty field.
   useEffect(() => {
@@ -36,6 +36,7 @@ export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store, phon
       strongest,
       phone,
       reload: () => latest.current.reload(),
+      show: (now) => latest.current.show(now),
       tell: setView,
     });
     card.current = mine;
@@ -59,7 +60,7 @@ export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store, phon
   if (!front) return <View testID="key-cover" style={styles.cover} />;
   const { step, face, typed, stop, error } = view;
   const sending = step === "sending";
-  const again = stop === "failed" || stop === "still-locked";
+  const again = stop === "failed" || stop === "still-locked" || stop === "unsure";
   return (
     <View testID="key-card" style={styles.card}>
       {face && <Asked face={face} />}
@@ -81,8 +82,10 @@ export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store, phon
       {stop && stop !== "failed" && <Message>{stopLine(stop, view.name)}</Message>}
       {error ? <Message kind="error">{errorText(error)}</Message> : null}
       <View style={styles.buttons}>
-        {stop !== "over" && <Button title={agentKeys.refuse} onPress={() => void card.current?.refuse()} disabled={sending} />}
-        {again && <Button title={S.names.again} onPress={() => void card.current?.open()} grow />}
+        {stop !== "over" && stop !== "unsure" && stop !== "late" && (
+          <Button title={agentKeys.refuse} onPress={() => void card.current?.refuse()} disabled={sending} />
+        )}
+        {again && <Button title={stop === "unsure" ? cardWords.check : S.names.again} onPress={() => void card.current?.open()} grow />}
         {(step === "open" || sending) && face && (
           <Button
             kind="primary"

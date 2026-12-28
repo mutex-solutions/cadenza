@@ -167,18 +167,14 @@ func (m *Manager) report(ctx context.Context, g *keyhelper.Grant, waited bool, r
 		m.reports--
 	}()
 	until := g.AskedAwake + g.Deadline.Sub(g.Asked) + reportFor
-	for pause := time.Second; ; pause *= 2 {
-		if m.told(ctx, waited, res) {
-			return
-		}
+	for pause := time.Second; !m.told(ctx, waited, res); pause *= 2 {
 		if pause > 4*time.Second {
 			pause = reportLater
 		}
-		left := until - m.d.Clock.Awake()
-		if left <= 0 {
+		time.Sleep(min(pause, until-m.d.Clock.Awake()))
+		if m.d.Clock.Awake() >= until { // the computer may have slept meanwhile
 			return
 		}
-		time.Sleep(min(pause, left))
 	}
 }
 

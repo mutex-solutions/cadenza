@@ -44,6 +44,33 @@ func TestAnEndIsSentUntilItArrives(t *testing.T) {
 	})
 }
 
+// The computer slept past the bound between two calls: the server has closed
+// the request by itself, so nothing is sent any more.
+func TestNoEndIsSentAgainAfterALongSleep(t *testing.T) {
+	each(t, map[string]struct {
+		slept time.Duration
+		tries int
+	}{"past the bound": {11 * time.Minute, 1}, "a short one": {time.Minute, 2}}, func(t *testing.T, w *world, x struct {
+		slept time.Duration
+		tries int
+	}) {
+		w.server = func(_ context.Context, n int) error {
+			if n > 1 {
+				return nil
+			}
+			return errDown
+		}
+		c := w.connect()
+		c.do("end", c.mustAsk().ID)
+		synctest.Wait()
+		w.clock.add(x.slept, x.slept)
+		time.Sleep(time.Hour)
+		if n := len(w.ends()); n != x.tries {
+			t.Errorf("sent %d times, want %d", n, x.tries)
+		}
+	})
+}
+
 // The bound goes by the clock nobody can set: a clock set back doesn't keep
 // the report, one set ahead doesn't drop it.
 func TestReportingEndsAlsoWhenTheClockWasSet(t *testing.T) {
