@@ -78,6 +78,8 @@ type QuestionSpec struct {
 	Text     string `json:"text,omitempty"`      // question used when TextSlot is unset or empty
 }
 
+const oneLineFix = "leave out line breaks, tabs, characters that change the direction of the text and invisible ones"
+
 // DefaultQuestion is asked when a template names no question text.
 const DefaultQuestion = "Which option should I go with?"
 
@@ -103,16 +105,16 @@ func ParseDefinition(raw json.RawMessage) (Definition, error) {
 
 // ParseDefinitionWith accepts custom slot names from the caller's catalog.
 func ParseDefinitionWith(raw json.RawMessage, blocks BlockLookup) (Definition, error) {
-	return parseDefinition(raw, blocks, kernel.CatalogTitle)
+	return parseDefinition(raw, blocks, false)
 }
 
-// StoredDefinition is ParseDefinitionWith for a saved definition: its title
-// may be from before today's rule for one.
+// StoredDefinition is ParseDefinitionWith for a saved definition: its texts
+// may be from before today's rules for them, and read clean.
 func StoredDefinition(raw json.RawMessage, blocks BlockLookup) (Definition, error) {
-	return parseDefinition(raw, blocks, func(s string) (string, bool) { return cleanTitle(s), true })
+	return parseDefinition(raw, blocks, true)
 }
 
-func parseDefinition(raw json.RawMessage, blocks BlockLookup, readTitle func(string) (string, bool)) (Definition, error) {
+func parseDefinition(raw json.RawMessage, blocks BlockLookup, stored bool) (Definition, error) {
 	c := &checker{mode: Local}
 	var d Definition
 	if len(raw) > MaxDataBytes {
@@ -131,7 +133,10 @@ func parseDefinition(raw json.RawMessage, blocks BlockLookup, readTitle func(str
 		return Definition{}, c.err("template definition")
 	}
 	d.blocks = blocks
-	title, ok := readTitle(d.Title)
+	if stored {
+		d.clean(&cleaner{})
+	}
+	title, ok := kernel.CatalogTitle(d.Title)
 	if !ok {
 		c.add(titleProblem, `shorten it or leave it out, e.g. "title": "Weekly report"`)
 	}
@@ -180,11 +185,11 @@ func (d Definition) checkFields(c *checker) {
 		c.add(fmt.Sprintf("template name %q is not allowed", d.Name),
 			`use 2 to 40 lowercase letters, digits and dashes, starting with a letter, e.g. "api-change"`)
 	}
-	if strings.TrimSpace(d.UseFor) == "" || utf8.RuneCountInString(d.UseFor) > maxUseForChars {
-		c.add("use_for must be one line of 1 to 200 characters", `say when to pick this template, e.g. "Any change to the public API"`)
+	if strings.TrimSpace(d.UseFor) == "" || utf8.RuneCountInString(d.UseFor) > maxUseForChars || !seenLine(d.UseFor) {
+		c.add("use_for must be one line of 1 to 200 characters, "+unseenProblem, `say when to pick this template, e.g. "Any change to the public API"`)
 	}
-	if strings.TrimSpace(d.Guide) == "" || utf8.RuneCountInString(d.Guide) > maxGuideChars {
-		c.add(fmt.Sprintf("guide must be markdown of 1 to %d characters", maxGuideChars),
+	if strings.TrimSpace(d.Guide) == "" || !validGuide(d.Guide) {
+		c.add(fmt.Sprintf("guide must be markdown of 1 to %d characters, without control or text direction characters", maxGuideChars),
 			"explain how to fill each slot, with a tip or two")
 	}
 	if len(d.Slots) == 0 || len(d.Slots) > MaxSlots {
@@ -229,29 +234,42 @@ func (d Definition) checkFields(c *checker) {
 		}
 		if utf8.RuneCountInString(s.Label) > MaxShortChars {
 			c.add(where+" has a label that is too long", fmt.Sprintf("keep labels under %d characters", MaxShortChars))
+		} else if !seenLine(s.Label) {
+			c.add(where+" has a label that is not one clean line", oneLineFix)
 		}
 		if utf8.RuneCountInString(s.Hint) > maxHintChars {
 			c.add(where+" has a hint that is too long", fmt.Sprintf("keep hints under %d characters", maxHintChars))
+		} else if !seenLine(s.Hint) {
+			c.add(where+" has a hint that is not one clean line", oneLineFix)
 		}
 	}
 	d.checkPages(c)
 	if len(d.Slots) > 0 && required == 0 {
 		c.add("template has no required slot", `mark the main slot "required": true so posts are never empty`)
 	}
-	if q := d.Ask; q != nil {
-		if s, ok := d.slot(q.FromSlot); !ok || s.Block != BlockChoices {
-			c.add(fmt.Sprintf("question.from_slot %q is not a choices slot", q.FromSlot),
-				"set from_slot to the name of a slot with block \"choices\"")
+	d.checkQuestion(c)
+}
+
+// checkQuestion checks what makes a choices slot a question.
+func (d Definition) checkQuestion(c *checker) {
+	q := d.Ask
+	if q == nil {
+		return
+	}
+	if s, ok := d.slot(q.FromSlot); !ok || s.Block != BlockChoices {
+		c.add(fmt.Sprintf("question.from_slot %q is not a choices slot", q.FromSlot),
+			"set from_slot to the name of a slot with block \"choices\"")
+	}
+	if q.TextSlot != "" {
+		if s, ok := d.slot(q.TextSlot); !ok || s.Block != BlockText {
+			c.add(fmt.Sprintf("question.text_slot %q is not a text slot", q.TextSlot),
+				"set text_slot to the name of a slot with block \"text\", or remove it")
 		}
-		if q.TextSlot != "" {
-			if s, ok := d.slot(q.TextSlot); !ok || s.Block != BlockText {
-				c.add(fmt.Sprintf("question.text_slot %q is not a text slot", q.TextSlot),
-					"set text_slot to the name of a slot with block \"text\", or remove it")
-			}
-		}
-		if utf8.RuneCountInString(q.Text) > MaxShortChars {
-			c.add("question.text is too long", fmt.Sprintf("keep it under %d characters", MaxShortChars))
-		}
+	}
+	if utf8.RuneCountInString(q.Text) > MaxShortChars {
+		c.add("question.text is too long", fmt.Sprintf("keep it under %d characters", MaxShortChars))
+	} else if !cleanLines(q.Text) {
+		c.add("question.text has control or text direction characters", "leave them out")
 	}
 }
 
