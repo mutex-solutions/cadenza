@@ -42,6 +42,7 @@ func testDevices(t *testing.T, s Store) {
 	}
 	testDeviceRequests(t, a)
 	testDeviceCodes(t, a)
+	testApprovedDeviceRequests(t, a)
 }
 
 func testDeviceRequests(t *testing.T, a access.Store) {
@@ -130,5 +131,24 @@ func testDeviceCodes(t *testing.T, a access.Store) {
 	}
 	if n, _ := a.CountWaitingDeviceRequests(ctx, t0.Add(10*time.Minute)); n != 0 {
 		t.Fatalf("expired requests counted as waiting: %d", n)
+	}
+}
+
+// testApprovedDeviceRequests runs after testDeviceCodes: cancelling an
+// owner's approvals leaves another's and what still waits.
+func testApprovedDeviceRequests(t *testing.T, a access.Store) {
+	approved := func(id, code string, by kernel.OwnerID) {
+		t.Helper()
+		must(t, a.CreateDeviceRequest(ctx, &access.DeviceRequest{ID: id, Code: code, SecretHash: "sh", Name: "Phone",
+			Status: access.DeviceRequestApproved, Owner: by, Kind: access.DeviceKindPhone, CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute)}))
+	}
+	approved("dr_mine", "FFF-FFF", owner)
+	approved("dr_other", "GGG-GGG", "o_other")
+	must(t, a.CancelApprovedDeviceRequests(ctx, owner))
+	for id, want := range map[string]string{"dr_mine": access.DeviceRequestCancelled, "dr_other": access.DeviceRequestApproved,
+		"dr_3": access.DeviceRequestClaimed, "dr_4": access.DeviceRequestPending} {
+		if d, err := a.GetDeviceRequest(ctx, id); err != nil || d.Status != want {
+			t.Fatalf("%s after the owner's approvals were cancelled: %+v %v, want %s", id, d, err, want)
+		}
 	}
 }

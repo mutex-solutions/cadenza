@@ -241,6 +241,10 @@ ORDER BY r.id
 		return `-- name: BlockVersions :many
 SELECT version, source, created_at FROM blocks WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
 `
+	case "CancelApprovedDeviceRequests":
+		return `-- name: CancelApprovedDeviceRequests :exec
+UPDATE device_requests SET status = 'cancelled' WHERE owner_id = $1 AND status = 'approved'
+`
 	case "CancelDeviceRequestsFrom":
 		return `-- name: CancelDeviceRequestsFrom :exec
 UPDATE device_requests SET status = 'cancelled'

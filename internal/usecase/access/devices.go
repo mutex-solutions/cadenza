@@ -109,6 +109,9 @@ type DeviceRepo interface {
 	// CancelDeviceRequestsFrom cancels the requests an install still has
 	// open, approved or not.
 	CancelDeviceRequestsFrom(ctx context.Context, installHash string) error
+	// CancelApprovedDeviceRequests cancels the requests owner approved that
+	// no device has collected yet.
+	CancelApprovedDeviceRequests(ctx context.Context, owner kernel.OwnerID) error
 	DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error
 }
 

@@ -47,8 +47,9 @@ func (s *Signin) SetHomePassword(ctx context.Context, p *accessdomain.Principal,
 	if err != nil {
 		return SigninSettings{}, err
 	}
-	if !VerifyPassword(password, o.PasswordHash) {
-		return SigninSettings{}, s.fail(ctx, acct, c, MethodPassword, kernel.Invalid("wrong password").WithFix("enter the current owner password"))
+	wrong := kernel.Invalid("wrong password").WithFix("enter the current owner password")
+	if err := s.checkPassword(ctx, c, acct, password, o.PasswordHash, wrong); err != nil {
+		return SigninSettings{}, err
 	}
 	return s.saveSettings(ctx, p, func(r Repo, cur Settings) (Settings, error) {
 		current, err := r.GetOwner(ctx)

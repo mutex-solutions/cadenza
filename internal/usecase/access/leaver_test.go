@@ -15,7 +15,7 @@ func ssoAdmin(t *testing.T, e *signinEnv) (access.Grant, *accessdomain.Principal
 	t.Helper()
 	withSSO(t, e)
 	e.sso.claims.Groups = []string{"cadenza-admins"}
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +26,7 @@ func ssoAdmin(t *testing.T, e *signinEnv) (access.Grant, *accessdomain.Principal
 func ssoMember(t *testing.T, e *signinEnv) *accessdomain.Principal {
 	t.Helper()
 	withSSO(t, e)
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestSSOSignInKeepsAnAdminTheOwnerGave(t *testing.T) {
 	mai := ssoMember(t, e)
 	promote(t, e, mai.Owner)
 	e.sso.claims.Groups = nil
-	if _, _, err := ssoRound(t, e, browser(), "", "good-code"); err != nil {
+	if _, _, err := ssoRound(t, e, browser(), nil, "good-code"); err != nil {
 		t.Fatal(err)
 	}
 	if got := roleOf(t, e, mai.Owner); got != access.AccountAdmin {
@@ -168,11 +168,11 @@ func TestSSOSignInKeepsAnAdminTheOwnerGave(t *testing.T) {
 func TestSSOMembershipIsCheckedAtEverySignIn(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
-	if _, _, err := ssoRound(t, e, browser(), "", "good-code"); err != nil {
+	if _, _, err := ssoRound(t, e, browser(), nil, "good-code"); err != nil {
 		t.Fatal(err)
 	}
 	e.sso.claims.Email = "mai@former-employer.dev"
-	_, _, err := ssoRound(t, e, browser(), "", "good-code")
+	_, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	wantKind(t, err, kernel.KindForbidden)
 }
 

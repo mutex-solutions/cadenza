@@ -37,6 +37,27 @@ func (s *Signin) passwordAttempt(ctx context.Context, c Client, owner kernel.Own
 	return acct, nil
 }
 
+// checkPassword checks the owner's password against hash ("" matches
+// nothing), counts a wrong one and answers it with wrong. Checks take turns,
+// and each looks at the backoff again when its turn comes: passwords sent at
+// once can't all pass it before the first is counted, and only one hash's
+// memory is in use at a time.
+func (s *Signin) checkPassword(ctx context.Context, c Client, acct *Account, password, hash string, wrong error) error {
+	select {
+	case s.passwordTurn <- struct{}{}:
+		defer func() { <-s.passwordTurn }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if wait := s.passwordSlowed(acct.ID, c); wait > 0 {
+		return errSlowDown(wait)
+	}
+	if hash == "" || !VerifyPassword(password, hash) {
+		return s.fail(ctx, acct, c, MethodPassword, wrong)
+	}
+	return nil
+}
+
 // SetupSession signs in the browser that just set the server up, so the
 // person who made the owner is signed in without a password login. Its trust
 // is the setup itself: the caller was on the server's own computer or held
@@ -84,8 +105,8 @@ func (s *Signin) PasswordLogin(ctx context.Context, c Client, password string) (
 		return Grant{}, SigninOutput{}, err
 	}
 	// An owner set up by email has no password; nothing matches it.
-	if o.PasswordHash == "" || !VerifyPassword(password, o.PasswordHash) {
-		return Grant{}, SigninOutput{}, s.fail(ctx, acct, c, MethodPassword, kernel.Unauthorized("wrong password"))
+	if err := s.checkPassword(ctx, c, acct, password, o.PasswordHash, kernel.Unauthorized("wrong password")); err != nil {
+		return Grant{}, SigninOutput{}, err
 	}
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
