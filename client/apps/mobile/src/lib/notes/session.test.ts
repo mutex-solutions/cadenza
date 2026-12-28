@@ -563,6 +563,13 @@ describe("a note on this phone only", () => {
     expect(file?.state).toBeUndefined();
   });
 
+  it("shows a reopened note as saved on this phone before the first edit", async () => {
+    const text = T("Private", "thought");
+    const n = open({ record: { key: "n1", text, updatedAt: 5 } });
+    await n.session.start();
+    expect(n.session.state).toMatchObject({ text, status: "onPhone" });
+  });
+
   it("takes no part in what happens on a source", async () => {
     const n = open();
     await n.session.start();
