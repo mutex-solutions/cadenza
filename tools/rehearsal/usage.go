@@ -41,6 +41,8 @@ func (b before) upgradeAnswers() []rule {
 		return err == nil && old >= 0 && reserved[id] > 0 && d.is == strconv.Itoa(old+reserved[id])
 	}
 	return append([]rule{
+		{by: "v0.3.17", where: regexp.MustCompile(`^an agent of \S+ \{id\} /threads threads\[\]$`), kind: gained, when: b.ownOpenWork,
+			why: "an agent's list has all its own open work; before, only what was among its computer's latest (changelog)"},
 		{by: "v0.3.12", where: regexp.MustCompile(`^\S+ /(account/usage|accounts accounts\[\] usage) artifacts$`), kind: changed,
 			when: countsDrafts, why: "each unpublished draft reserves one artifact"},
 		{by: "v0.3.12", where: regexp.MustCompile(`^\S+ /admin/status storage detail$`), kind: changed,
@@ -48,6 +50,23 @@ func (b before) upgradeAnswers() []rule {
 				return d.was == "disk" && d.is == "disk · Server secrets are not wrapped. Set CADENZA_SECRET_KEY."
 			}, why: "the administrator sees a warning when the server has no secret key"},
 	}, answerRules...)
+}
+
+// ownOpenWork says that a session's list has a new artifact which that same
+// session made, by the old database, and which is still open.
+func (b before) ownOpenWork(d difference) bool {
+	var item obj
+	if json.Unmarshal([]byte(d.is), &item) != nil || item.str("status") == "archived" {
+		return false
+	}
+	who, _, _ := strings.Cut(d.asked, " /")
+	session := who[strings.LastIndex(who, " ")+1:]
+	for _, t := range b.rows["threads"].rows {
+		if t["id"] == item.str("id") {
+			return session != "" && t["session_id"] == session
+		}
+	}
+	return false
 }
 
 // On its first start the notification worker starts at the end of the old log.

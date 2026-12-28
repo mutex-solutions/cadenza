@@ -10,6 +10,7 @@ import { NotAllowed } from "../../../lib/notifyAsk";
 import type { SourceStore } from "../../../lib/sourceStore";
 import { enableNotifications, ensureNotifications, openPhoneSettings, pushProblem } from "../../../native/notifications";
 import { screenReaderProblems } from "../../../test/a11y";
+import { changesSent } from "../../../test/changesSent";
 import { aNotifyPhone, DEFAULTS, type NotifyPhone, type NotifyServer } from "../../../test/notifyPhone";
 import { aSource, shellOf } from "../../../test/shellSources";
 import { textAt } from "../../../test/textSize";
@@ -235,25 +236,166 @@ describe("what is wrong, with its one remedy", () => {
 });
 
 describe("one setting for every source", () => {
-  it("makes quiet hours one, so nobody is woken who was not before", async () => {
-    home.at.settings.quiet = { on: true, start: "22:00", end: "07:00", tz: "UTC" };
-    work.at.settings.quiet = { on: true, start: "23:00", end: "08:00", tz: "UTC" };
+  const NIGHT = { on: true, start: "22:00", end: "07:00", tz: "UTC" };
+  const quietOf = (...servers: NotifyServer[]) =>
+    servers.map(({ at: { settings } }) => (settings.quiet.on ? `${settings.quiet.start}–${settings.quiet.end}` : "off"));
+  const varies = (what: string) => screen.queryByRole("button", { name: `${what}, Varies by server` });
+  const rows = () => screen.getAllByTestId(/^each-/).map((r) => r.props.accessibilityLabel as string);
+
+  it("changes nothing when it is opened, read again or left, though the servers differ in everything", async () => {
+    home.at.settings.quiet = { ...NIGHT };
+    Object.assign(work.at.settings, { question: false, shows: "nothing" });
+    const was = structuredClone([home.at.settings, work.at.settings]);
     await show([HOME, WORK]);
-    expect(screen.getByRole("button", { name: "Quiet hours, 22:00–08:00" })).toBeTruthy();
-    expect(home.at.settings.quiet).toMatchObject({ on: true, start: "22:00", end: "08:00" });
-    expect(work.at.settings.quiet).toEqual(home.at.settings.quiet);
+    await leave();
+    await show([HOME, WORK]);
+    for (const s of [home, work]) expect(changesSent(s.call)).toEqual([]);
+    expect([home.at.settings, work.at.settings]).toEqual(was);
+    expect(varies("Quiet hours")).toBeTruthy();
+    expect(varies("Preview")).toBeTruthy();
+    expect(varies("When an agent asks a question")).toBeTruthy();
+    expect(varies("When an agent wants access")).toBeNull();
+    // On while any of them has it.
+    for (const name of ["Quiet hours", "When an agent asks a question"]) expect(toggle(name)).toBeChecked();
+    expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("writes nothing on opening while they agree, and leaves other settings that differ alone", async () => {
-    work.at.settings.question = false;
-    work.at.settings.shows = "nothing";
+  it("registers nothing by being opened, also where a server lost this phone", async () => {
     await show([HOME, WORK]);
-    expect(toggle("When an agent asks a question")).toBeChecked();
-    expect(screen.getByRole("button", { name: "Preview, Who and where" })).toBeTruthy();
-    for (const s of [home, work]) expect(s.call.mock.calls.map(([n]) => n).filter((n) => /settings-/.test(n))).toEqual([]);
+    home.at.phones.clear();
+    await leave();
+    await show([HOME, WORK]);
+    await leave();
+    await store.setNotificationsOff(true);
+    await show([HOME, WORK]);
+    expect(ensureNotifications).not.toHaveBeenCalled();
+    expect([changesSent(home.call), changesSent(work.call)]).toEqual([[], []]);
+  });
+
+  it("names each server with its times; looking saves nothing, choosing one of them saves it at all", async () => {
+    home.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK]);
+    await press(varies("Quiet hours")!);
+    expect(rows()).toEqual(["homelab. 22:00–07:00", "Work, Off"]);
+    await press(screen.getByTestId("sheet-done"));
+    expect(quietOf(home, work)).toEqual(["22:00–07:00", "off"]);
+    await press(varies("Quiet hours")!);
+    await press(screen.getByTestId(`each-${HOME.id}`));
+    expect(quietOf(home, work)).toEqual(["22:00–07:00", "off"]);
+    await press(screen.getByTestId("sheet-done"));
+    expect(quietOf(home, work)).toEqual(["22:00–07:00", "22:00–07:00"]);
+    expect(varies("Quiet hours")).toBeNull();
+  });
+
+  it("turns them off everywhere, and on with the times that show, never with a longer time made of several", async () => {
+    home.at.settings.quiet = { ...NIGHT };
+    work.at.settings.quiet = { ...NIGHT, start: "12:00", end: "13:00" };
+    await show([HOME, WORK]);
+    await press(toggle("Quiet hours"));
+    expect(quietOf(home, work)).toEqual(["off", "off"]);
+    await press(toggle("Quiet hours"));
+    expect(screen.getByRole("button", { name: "Quiet hours, 22:00–07:00" })).toBeTruthy();
+    expect(quietOf(home, work)).toEqual(["22:00–07:00", "22:00–07:00"]);
+  });
+
+  it("neither counts nor changes a server whose notifications are off on this phone", async () => {
+    work.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK], { on: [HOME] });
+    expect(toggle("Quiet hours")).not.toBeChecked();
+    expect(varies("Quiet hours")).toBeNull();
+    await press(toggle("Quiet hours"));
     await press(toggle("When an agent asks a question"));
-    expect([home.at.settings.question, work.at.settings.question]).toEqual([false, false]);
-    expect(work.at.settings.shows).toBe("nothing");
+    await press(screen.getByTestId("preview"));
+    await press(screen.getByRole("radio", { name: "No names" }));
+    expect(home.at.settings).toMatchObject({ question: false, shows: "nothing", quiet: { on: true } });
+    expect(changesSent(work.call)).toEqual([]);
+  });
+
+  it("rests while no server notifies this phone", async () => {
+    home.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK], { on: [] });
+    expect(toggle("Quiet hours")).toBeDisabled();
+    expect(screen.getByTestId("preview")).toBeDisabled();
+    expect(toggle("When an agent asks a question")).toBeDisabled();
+  });
+
+  it("says for which server a change isn't saved, also after the app was closed, and never undoes it on its return", async () => {
+    for (const s of [home, work]) s.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK]);
+    work.at.down = true;
+    await press(toggle("Quiet hours"));
+    expect(quietOf(home, work)).toEqual(["off", "22:00–07:00"]);
+    expect(screen.getByRole("button", { name: "Retry, Work, Couldn't save" })).toBeTruthy();
+    expect(toggle("Quiet hours")).not.toBeChecked();
+    await leave();
+    // The server is back before the app has sent anything: the page says so and changes nothing itself.
+    work.at.down = false;
+    home.call.mockClear();
+    work.call.mockClear();
+    await show([HOME, WORK]);
+    expect([changesSent(home.call), changesSent(work.call)]).toEqual([[], []]);
+    expect(quietOf(home, work)).toEqual(["off", "22:00–07:00"]);
+    expect(toggle("Quiet hours")).not.toBeChecked();
+    await press(screen.getByRole("button", { name: "Retry, Work, Couldn't save" }));
+    expect(quietOf(home, work)).toEqual(["off", "off"]);
+    expect(screen.queryByText("Couldn't save")).toBeNull();
+  });
+
+  it("leaves what somebody changed at a server that was away, and says that it varies", async () => {
+    for (const s of [home, work]) s.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK]);
+    work.at.down = true;
+    await press(toggle("Quiet hours"));
+    await press(toggle("When an agent publishes a page"));
+    await leave();
+    work.at.down = false;
+    work.at.settings.quiet = { ...NIGHT, start: "20:00" };
+    await show([HOME, WORK]);
+    expect(varies("Quiet hours")).toBeTruthy();
+    // What nobody else touched still waits for it.
+    await press(screen.getByRole("button", { name: "Retry, Work, Couldn't save" }));
+    expect(quietOf(home, work)).toEqual(["off", "20:00–07:00"]);
+    expect(work.at.settings.publish).toBe(false);
+  });
+
+  it("what is pressed now counts, also over a change made elsewhere since the page was read", async () => {
+    await show([HOME, WORK]);
+    work.at.settings.quiet = { ...NIGHT, start: "20:00" };
+    await press(toggle("Quiet hours"));
+    expect(quietOf(home, work)).toEqual(["22:00–07:00", "22:00–07:00"]);
+  });
+
+  it("counts a server out of reach with what it had when last seen", async () => {
+    work.at.settings.quiet = { ...NIGHT };
+    await show([HOME, WORK]);
+    await leave();
+    work.at.down = true;
+    await show([HOME, WORK]);
+    expect(varies("Quiet hours")).toBeTruthy();
+  });
+
+  it("names what each server sends and shows, and one choice goes to all", async () => {
+    Object.assign(work.at.settings, { question: false, shows: "nothing" });
+    await show([HOME, WORK]);
+    await press(varies("When an agent asks a question")!);
+    expect(rows()).toEqual(["homelab, On", "Work, Off"]);
+    await press(screen.getByTestId("sheet-done"));
+    await press(screen.getByTestId("preview"));
+    expect(rows()).toEqual(["homelab, Who and where", "Work, No names"]);
+    for (const r of screen.getAllByRole("radio")) expect(r).not.toBeChecked();
+    expect(screenReaderProblems()).toEqual([]);
+    await press(screen.getByRole("radio", { name: /^Who and where/ }));
+    expect([home.at.settings.shows, work.at.settings.shows]).toEqual(["who", "who"]);
+    expect(home.at.settings.question).toBe(true);
+    expect(work.at.settings.question).toBe(false);
+  });
+
+  it("compares times of several time zones in this phone's", async () => {
+    home.at.settings.quiet = { ...NIGHT, tz: "Asia/Tokyo" };
+    work.at.settings.quiet = { ...NIGHT, tz: "Europe/Berlin" };
+    await show([HOME, WORK]);
+    await press(varies("Quiet hours")!);
+    expect(new Set(rows().map((r) => r.replace(/^\w+\. /, ""))).size).toBe(2);
   });
 
   it("the row is the switch; the times open beside it", async () => {
@@ -422,6 +564,7 @@ describe("the row in Settings", () => {
     jest.mocked(pushProblem).mockResolvedValue(null);
     // Out of reach for the moment, the server still has this phone.
     home.at.settings = DEFAULTS;
+    expect(await row([HOME])).toBe("On");
     home.at.down = true;
     expect(await row([HOME])).toBe("On");
     home.at.down = false;

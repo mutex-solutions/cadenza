@@ -52,7 +52,7 @@ func (s *Service) describeWriter(ctx context.Context, info *EventInfo, person ke
 	if err != nil {
 		return err
 	}
-	info.Agent, info.Machine = MemberAgentLabel(agent, name.Handle), ""
+	info.Agent, info.Machine = memberAgentWho(agent, name.Handle), ""
 	return nil
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
@@ -22,7 +21,7 @@ const PostGrace = 2 * time.Second
 type EventInfo struct {
 	ThreadID     string
 	ThreadStatus string
-	Agent        string // display name, e.g. "Claude Code"
+	Agent        Who // or the person who did it
 	Machine      string
 	Title        string // the agent's notify title, post title or thread title
 	Waiting      bool   // a question the agent is blocked on
@@ -38,9 +37,9 @@ type EventInfo struct {
 	Synced   bool // a public link that keeps up to date
 
 	// Owner is whose artifact it is when it is somebody else's, and SharedBy
-	// their name, which stands where a notification names your computer.
+	// they, who stand where a notification names your computer.
 	Owner    kernel.OwnerID
-	SharedBy string
+	SharedBy Who
 	// ViewOnly: the person can't answer, so a question asks them nothing.
 	ViewOnly bool
 	ByLink   bool // the person came in by a share link
@@ -115,7 +114,7 @@ func (s *Service) describe(ctx context.Context, e eventlogdomain.Event) (EventIn
 	if err != nil {
 		return EventInfo{}, err
 	}
-	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: accessdomain.AgentLabel(row.Agent), Machine: row.MachineName, Title: row.Title}
+	info := EventInfo{ThreadID: row.ID, ThreadStatus: row.Status, Agent: AgentWho(row.Agent), Machine: row.MachineName, Title: row.Title}
 	switch e.Kind {
 	case eventlogdomain.EventPublishRequested:
 		// Any agent that can read the artifact may ask, not only its author.
@@ -147,7 +146,7 @@ func (s *Service) describePost(ctx context.Context, e eventlogdomain.Event, row 
 	info.FirstPost = p.Seq == 1
 	if p.ByGrant {
 		// Another agent than the one that made the artifact added it.
-		info.Agent, info.Machine = accessdomain.AgentLabel(p.ByAgent), p.ByMachine
+		info.Agent, info.Machine = AgentWho(p.ByAgent), p.ByMachine
 	}
 	if err := s.describeAsk(ctx, e.Owner, p, &info); err != nil {
 		return info, err
@@ -256,15 +255,15 @@ func (s *Service) describeRequester(ctx context.Context, e eventlogdomain.Event)
 		}
 	}
 	machine, err := s.sessions.MachineName(ctx, e.Owner, as.MachineID)
-	return EventInfo{ThreadID: e.ThreadID, Agent: accessdomain.AgentLabel(as.Agent), Machine: machine}, err
+	return EventInfo{ThreadID: e.ThreadID, Agent: AgentWho(as.Agent), Machine: machine}, err
 }
 
-// sessionLabel is an agent session's display name and its machine's name.
-func (s *Service) sessionLabel(ctx context.Context, owner kernel.OwnerID, id string) (agent, machine string, err error) {
+// sessionLabel is an agent session's agent and its machine's name.
+func (s *Service) sessionLabel(ctx context.Context, owner kernel.OwnerID, id string) (agent Who, machine string, err error) {
 	as, err := s.sessions.Session(ctx, owner, id)
 	if err != nil {
-		return "", "", err
+		return Who{}, "", err
 	}
 	machine, err = s.sessions.MachineName(ctx, owner, as.MachineID)
-	return accessdomain.AgentLabel(as.Agent), machine, err
+	return AgentWho(as.Agent), machine, err
 }

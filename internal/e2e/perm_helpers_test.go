@@ -69,6 +69,10 @@ func startOn(t *testing.T, url string) *system {
 	return startWith(t, url, nil)
 }
 
+// ownAddr is where a server listens itself. Set, startWith also runs its jobs,
+// such as notifications, which these tests otherwise do without.
+const ownAddr = "CADENZA_ADDR"
+
 // startWith is startOn with more settings.
 func startWith(t *testing.T, url string, more map[string]string) *system {
 	t.Helper()
@@ -94,6 +98,17 @@ func startWith(t *testing.T, url string, more map[string]string) *system {
 	ts.Config.Handler = srv.Handler()
 	ts.Start()
 	t.Cleanup(func() { ts.Close(); srv.Close() })
+	if more[ownAddr] != "" {
+		ctx, stop := context.WithCancel(context.Background())
+		ran := make(chan error, 1)
+		go func() { ran <- srv.Run(ctx) }()
+		t.Cleanup(func() {
+			stop()
+			if err := <-ran; err != nil {
+				t.Errorf("the server's jobs ended with %v", err)
+			}
+		})
+	}
 	s := &system{t: t, url: base, dir: dir, stderr: &lockedBuffer{}, env: map[string]string{}}
 	var login spec.LoginOutput
 	s.api("POST", "/api/v1/auth/setup", spec.SetupInput{Password: "correct horse battery"}, &login)

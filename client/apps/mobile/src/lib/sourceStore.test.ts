@@ -452,3 +452,33 @@ describe("reading ahead, before anything shows", () => {
     expect((await store.load()).tokens[id]).toEqual({ kind: "password", token: "a" });
   });
 });
+
+describe("the notification settings a server hasn't taken", () => {
+  const owing = async () => {
+    const mem = memStore();
+    const store = createSourceStore(mem);
+    await store.signedInAs("a", "ana", false);
+    await store.changeNotifySettings("a", store.signInOf("a"), () => ({ owed: { quiet: { on: false } } }));
+    return { mem, store };
+  };
+
+  it("wait through a restart and a sign-in that only ran out", async () => {
+    const { mem, store } = await owing();
+    await store.signOut("a", true);
+    await store.signedInAs("a", "ana", true);
+    expect(await createSourceStore(mem).notifySettings("a")).toEqual({ owed: { quiet: { on: false } } });
+  });
+
+  it("go with the person: when they sign out, and before somebody else signs in", async () => {
+    const left = await owing();
+    await left.store.signOut("a");
+    expect(await left.store.notifySettings("a")).toEqual({});
+    const { store } = await owing();
+    const anas = store.signInOf("a");
+    await store.signOut("a", true);
+    await store.signedInAs("a", "ben", true);
+    // An answer still on its way for the one before.
+    await store.changeNotifySettings("a", anas, () => ({ owed: { question: false } }));
+    expect(await store.notifySettings("a")).toEqual({});
+  });
+});

@@ -2,10 +2,13 @@ package catalog_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 )
@@ -136,7 +139,7 @@ func TestADefinitionThatSaysNoTitleKeepsTheOneInUse(t *testing.T) {
 
 func TestAWrongTitleIsRefused(t *testing.T) {
 	s := newService(t)
-	for _, title := range []string{`"` + strings.Repeat("ế", 81) + `"`, `"a\nb"`, `"a\u202eb"`, `"a\u200fb"`, `"\u0007"`, `5`, `["a"]`} {
+	for _, title := range []string{`"` + strings.Repeat("ế", 81) + `"`, `"a\nb"`, `"a\u202eb"`, `"a\u200fb"`, `"\u0007"`, `"a\u200bb"`, `"\u3164"`, `"a\udb40\udc41"`, `5`, `["a"]`} {
 		for _, def := range []string{weekReport, weekCard} {
 			if out, err := s.Make(ctx, "o_1", "agent", with(def, title, "a")); err == nil {
 				t.Errorf("%s is taken: %+v", title, out)
@@ -196,5 +199,45 @@ func TestAPageKeepsTheTitleItWasMadeWith(t *testing.T) {
 	it, err := s.Item(ctx, "o_1", "template", "both")
 	if err != nil || it.Titles["the-tuan"] != "Khác" {
 		t.Errorf("a template's blocks are called %v, %v", it.Titles, err)
+	}
+}
+
+// A title saved before today's rule about signs nobody sees: what has it still
+// opens, lists and is used, and reads without the signs.
+func TestAStoredTitleStaysReadable(t *testing.T) {
+	for kind, def := range map[string]string{"template": weekReport, "block": weekCard} {
+		for stored, want := range map[string]string{`"Báo\u200b cáo\udb40\udc41"`: "Báo cáo", `"\u3164"`: ""} {
+			repo := testRepo(t)
+			s := catalog.NewService(repo, upper{}, kernel.NewFakeClock(time.Now()))
+			raw := with(def, stored, "a")
+			var named struct{ Name string }
+			_ = json.Unmarshal(raw, &named)
+			err := repo.Change(ctx, "o_1", func(w catalogdomain.Writer) error {
+				row := &catalogdomain.Stored{Owner: "o_1", Name: named.Name, Version: 1, Definition: raw, Source: catalogdomain.SourceAgent, CreatedAt: time.Now()}
+				create := w.CreateTemplate
+				if kind == "block" {
+					create = w.CreateBlock
+				}
+				if err := create(ctx, row); err != nil {
+					return err
+				}
+				return w.PutHead(ctx, "o_1", catalogdomain.Head{Kind: kind, Name: named.Name, Use: 1, Created: 1})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := titleNow(t, s, kind, named.Name); got != want {
+				t.Errorf("%s: %s reads %q, want %q", kind, stored, got, want)
+			}
+			all, err := s.Browse(ctx, "o_1", catalog.Query{})
+			if err != nil || !slices.ContainsFunc(all.Items, func(e catalog.Entry) bool { return e.Name == named.Name && e.Title == want }) {
+				t.Errorf("%s: %s is not listed as %q (%v)", kind, stored, want, err)
+			}
+			if kind == "template" {
+				if _, err := s.Check(ctx, "o_1", named.Name, 0, json.RawMessage(`{"summary":"Xong"}`)); err != nil {
+					t.Errorf("a page of it: %v", err)
+				}
+			}
+		}
 	}
 }

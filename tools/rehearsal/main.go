@@ -168,6 +168,10 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	if err := r.allRead(ctx, r.site, srv); err != nil {
 		return b, srv, err
 	}
+	// The rules for the answers look at the old rows too.
+	if err := r.readBefore(ctx, &b); err != nil {
+		return b, srv, err
+	}
 	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, b.upgradeAnswers()))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
@@ -176,7 +180,7 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	}
 	t.goOn(ctx, r)
 	r.use(ctx)
-	return b, srv, r.readBefore(ctx, &b)
+	return b, srv, nil
 }
 
 // readBefore reads the copy of the old data and makes the backup of it.

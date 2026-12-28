@@ -1,9 +1,10 @@
 // What opens from the Notifications page: the times of quiet hours, Preview, and Recent.
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
-import { quietTimeError, showsChoices, showsNow, showsWaits, timeAgo, withShows, type Shows } from "@cadenza/app-state";
+import { KIND_SWITCHES, quietTimeError, showsChoices, showsNow, showsWaits, timeAgo, type Shows } from "@cadenza/app-state";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
+import type { NotifyChange } from "../../../lib/keptNotify";
 import { carriers, stepped, typedTime } from "../../../lib/oneForAll";
 import type { RecentLine } from "../../../lib/recentNotifications";
 import { MONO, useTheme } from "../../../theme";
@@ -12,6 +13,7 @@ import { Icon } from "../../../ui/Icon";
 import { KeepRoom } from "../../../ui/KeepRoom";
 import { Note } from "../../../ui/Note";
 import { RadioGroup, SettingRadio } from "../../../ui/SettingChoice";
+import { SettingRow } from "../../../ui/SettingRow";
 import { SettingSheet } from "../../../ui/SettingSheet";
 import { Text, TextInput } from "../../../ui/Text";
 import { useLargeText } from "../../../ui/useLargeText";
@@ -22,22 +24,91 @@ const isTime = (t: string) => !quietTimeError(t, t === "00:00" ? "00:01" : "00:0
 
 type Quiet = NotificationSettings["quiet"];
 
-/** From and Until. What is typed is kept when the sheet closes, unless it can't be. */
-export function QuietSheet(props: { quiet: Quiet; onClose: () => void; onSave: (times: { start: string; end: string }) => void }) {
+/** A source with its own settings; a sheet names each of them while they differ. */
+interface One {
+  id: string;
+  name: string;
+  settings: NotificationSettings;
+}
+type Kind = (typeof KIND_SWITCHES)[number]["key"];
+
+const onOff = (on: boolean) => (on ? S.phoneSettings.on : S.phoneSettings.off);
+
+/** What each source has, a row each. */
+function EachSays({ each, say }: { each: readonly One[]; say: (s: NotificationSettings) => string }) {
+  return (
+    <CellGroup>
+      {each.map((s) => (
+        <SettingRow key={s.id} testID={`each-${s.id}`} title={s.name} value={say(s.settings)} />
+      ))}
+    </CellGroup>
+  );
+}
+
+/** Which sources send a kind, while not all do. */
+export function KindSheet(props: { kind: Kind; each: readonly One[]; onClose: () => void }) {
+  const title = KIND_SWITCHES.find((k) => k.key === props.kind)?.what ?? "";
+  return (
+    <SettingSheet visible title={title} onClose={props.onClose} testID="kind-sheet">
+      <EachSays each={props.each} say={(s) => onOff(s[props.kind])} />
+    </SettingSheet>
+  );
+}
+
+/**
+ * From and Until. What is typed is kept when the sheet closes, unless it can't be. each: the sources, while theirs
+ * differ. Then their times stand above, and one that is pressed becomes the time for all; closing alone saves nothing.
+ */
+export function QuietSheet(props: {
+  quiet: Quiet;
+  each?: readonly One[];
+  onClose: () => void;
+  onSave: (times: { start: string; end: string }) => void;
+}) {
+  // As they were when it opened: a source that answers meanwhile must not change what is being chosen.
+  const [each] = useState(props.each);
+  const [picked, setPicked] = useState<string>();
   const [start, setStart] = useState(props.quiet.start);
   const [end, setEnd] = useState(props.quiet.end);
   const times = { start: typedTime(start), end: typedTime(end) };
   const problem = quietTimeError(times.start, times.end);
+  const typed = (was: string, set: (time: string) => void) => (time: string) => {
+    set(time);
+    // Leaving a field without a change is no typing.
+    if (time !== was) setPicked(undefined);
+  };
   const close = () => {
-    if (!problem && (times.start !== props.quiet.start || times.end !== props.quiet.end)) props.onSave(times);
+    if (!problem && (picked || times.start !== props.quiet.start || times.end !== props.quiet.end)) props.onSave(times);
     props.onClose();
   };
   return (
     <SettingSheet visible title={words.quiet} held={!!problem} onClose={close} testID="quiet-sheet">
+      {each ? (
+        <RadioGroup name={words.quiet}>
+          {each.map(({ id, name, settings: { quiet } }) =>
+            quiet.on ? (
+              <SettingRadio
+                key={id}
+                testID={`each-${id}`}
+                title={name}
+                says={`${quiet.start}–${quiet.end}`}
+                checked={picked === id}
+                onPick={() => {
+                  setPicked(id);
+                  setStart(quiet.start);
+                  setEnd(quiet.end);
+                }}
+              />
+            ) : (
+              <SettingRow key={id} testID={`each-${id}`} title={name} value={onOff(false)} />
+            ),
+          )}
+        </RadioGroup>
+      ) : null}
       <View>
         <CellGroup>
-          <TimeRow title={words.from} value={start} onChange={setStart} />
-          <TimeRow title={words.until} value={end} onChange={setEnd} />
+          <TimeRow title={words.from} value={start} onChange={typed(start, setStart)} />
+          <TimeRow title={words.until} value={end} onChange={typed(end, setEnd)} />
         </CellGroup>
         <KeepRoom ghosts={[<Note key="room">{quietTimeError("", "")}</Note>]}>
           {problem ? <Note tone="error">{problem}</Note> : null}
@@ -104,15 +175,26 @@ function Example({ shows }: { shows: Shows }) {
   );
 }
 
+/** The words of what a source's notifications show. */
+export const showsWord = (s: NotificationSettings): string => {
+  const now = showsNow(s);
+  return showsChoices(s).find((c) => c.value === now)?.label ?? "";
+};
+
 /** What a notification shows, with an example, and who carries the names on their way. */
 export function PreviewSheet(props: {
   settings: NotificationSettings;
+  each: readonly One[];
+  /** The sources don't show the same: then no choice is the chosen one. */
+  varies: boolean;
   pushes: readonly (PushConfig | null | undefined)[];
   busy: boolean;
   onClose: () => void;
-  onChange: (change: (now: NotificationSettings) => NotificationSettings) => void;
+  onChange: (change: NotifyChange) => void;
 }) {
   const now = showsNow(props.settings);
+  // They stay until the sheet closes, so nothing moves under the finger that chose for all.
+  const [named] = useState(props.varies);
   const choices = showsChoices(props.settings);
   const through = carriers(props.pushes, Platform.OS === "ios" ? "ios" : "android");
   const way = (shows: Shows) =>
@@ -128,6 +210,7 @@ export function PreviewSheet(props: {
           <Example shows={now} />
         </KeepRoom>
       </View>
+      {named ? <EachSays each={props.each} say={showsWord} /> : null}
       <View>
         <RadioGroup name={words.preview}>
           {choices.map((c) => (
@@ -135,10 +218,10 @@ export function PreviewSheet(props: {
               key={c.value}
               title={c.label}
               label={way(c.value) ? `${c.label}. ${way(c.value)}` : c.label}
-              checked={now === c.value}
+              checked={!props.varies && now === c.value}
               // Nobody shows more before the page can say who carries it.
               disabled={props.busy || props.pushes.some((p) => showsWaits(c.value, p))}
-              onPick={() => props.onChange((s) => withShows(s, c.value))}
+              onPick={() => props.onChange({ shows: c.value })}
             />
           ))}
         </RadioGroup>

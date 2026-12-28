@@ -11,6 +11,8 @@ import { useLargeText } from "./useLargeText";
 interface Choice {
   title: string;
   sub?: string;
+  /** On the right, before the control. */
+  says?: string;
   icon?: IconName;
   /** What a screen reader says for it, when the title doesn't say enough. */
   label?: string;
@@ -29,7 +31,7 @@ function ChoiceRow(props: Choice & { role: "radio" | "switch"; checked: boolean;
     <Pressable
       testID={props.testID}
       accessibilityRole={props.role}
-      accessibilityLabel={props.label ?? [props.title, props.sub].filter(Boolean).join(". ")}
+      accessibilityLabel={props.label ?? [props.title, props.says, props.sub].filter(Boolean).join(". ")}
       accessibilityState={{ checked: props.checked, disabled }}
       disabled={disabled}
       onPress={props.onPress}
@@ -40,6 +42,7 @@ function ChoiceRow(props: Choice & { role: "radio" | "switch"; checked: boolean;
         <Text style={[styles.title, { color: colors.text }, dim]}>{props.title}</Text>
         {props.sub ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : null}
       </View>
+      {props.says ? <Text style={[styles.says, { color: colors.muted }, dim]}>{props.says}</Text> : null}
       <View style={dim}>{props.children}</View>
     </Pressable>
   );
@@ -80,6 +83,7 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   title: { fontFamily: MONO, fontSize: 16, lineHeight: 22 },
   sub: { fontFamily: MONO, fontSize: 13, lineHeight: 18, marginTop: 1 },
+  says: { fontFamily: MONO, fontSize: 15, lineHeight: 21, textAlign: "right", flexShrink: 1 },
   dim: { opacity: 0.5 },
   ring: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   dot: { width: 12, height: 12, borderRadius: 6 },

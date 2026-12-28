@@ -14,7 +14,7 @@ import (
 
 // says is what happened, as said after "An agent" or the agent's name. A lock
 // screen shows about 40 letters of a title, so short is what stands before the
-// computer: "Claude Code asks on vm2".
+// computer: "Claude Code asks on laptop".
 type says struct {
 	long  string
 	short string // "" for long
@@ -33,6 +33,15 @@ var (
 )
 
 const (
+	anAgent          = "An agent"
+	someone          = "Someone"
+	someoneMentioned = "Someone mentioned you in something"
+	wantsToShare     = " wants to share something with "
+	sharedWith       = " shared something with "
+	canOpen          = " can now open something you shared"
+	titleDevice      = "New sign-in to your Cadenza account"
+	titleTakedown    = "A public page of yours was taken down"
+
 	bodyPrivate = "Open Cadenza to see it."
 	// bodyOpenRequest never offers to approve: the app does that.
 	bodyOpenRequest = "Open the request to answer."
@@ -94,10 +103,10 @@ func (n note) message(shows string) Message {
 	}
 	switch n.kind {
 	case notifydomain.KindDevice:
-		msg.Title, msg.Body, msg.URL, msg.Titled = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings", false
+		msg.Title, msg.Body, msg.URL, msg.Titled = titleDevice, "If this wasn't you, sign that device out in Settings.", "/settings", false
 		return msg
 	case notifydomain.KindTakedown:
-		msg.Title, msg.Body = "A public page of yours was taken down", titled(n.info, shows, bodyTakedown)
+		msg.Title, msg.Body = titleTakedown, titled(n.info, shows, bodyTakedown)
 		return msg
 	case notifydomain.KindShared:
 		if n.info.Owner == "" && !n.came && n.info.Did == "" && n.info.Mention == "" {
@@ -108,14 +117,14 @@ func (n note) message(shows string) Message {
 	}
 	switch shows {
 	case notifydomain.ShowsWho:
-		msg.Title, msg.Body = n.info.Agent+" "+n.says.long, n.place()
+		msg.Title, msg.Body = known(n.info.Agent, anAgent)+" "+n.says.long, n.place()
 	case notifydomain.ShowsEverything:
-		msg.Title, msg.Body = n.info.Agent+" "+n.says.shortly()+n.where(), titled(n.info, shows, n.then)
+		msg.Title, msg.Body = n.info.Agent.Name+" "+n.says.shortly()+n.where(), titled(n.info, shows, n.then)
 		if q := n.info.Question; q != "" {
 			msg.Body, msg.logged = withRoom(q, n.info.Title), msg.Body
 		}
 	default:
-		msg.Title, msg.Body = "An agent "+n.says.long, bodyPrivate
+		msg.Title, msg.Body = anAgent+" "+n.says.long, bodyPrivate
 		if n.kind == notifydomain.KindRequest {
 			msg.Body = n.then
 		}
@@ -144,21 +153,31 @@ func (s says) shortly() string {
 func (n note) where() string {
 	switch {
 	case n.info.Owner != "":
-		return " · shared by " + n.info.SharedBy
+		return " · shared by " + n.info.SharedBy.Name
 	case n.info.Machine != "":
 		return " on " + n.info.Machine
 	}
 	return ""
 }
 
-// place is where as a sentence, before what follows it.
+// known names w where who and where show: push services read that, so never in
+// words an agent or a person chose for themselves.
+func known(w library.Who, nobody string) string {
+	if w.Known != "" {
+		return w.Known
+	}
+	return nobody
+}
+
+// place is where as a sentence, before what follows it. It is part of
+// ShowsWho, so a person is their @name.
 func (n note) place() string {
-	at := bodyPrivate
+	at, computer := bodyPrivate, kernel.CleanName(kernel.SeenSigns(n.info.Machine))
 	switch {
 	case n.info.Owner != "":
-		at = "In something " + n.info.SharedBy + " shared."
-	case n.info.Machine != "":
-		at = "On " + n.info.Machine + "."
+		at = "In something " + known(n.info.SharedBy, "someone") + " shared."
+	case computer != "":
+		at = "On " + computer + "."
 	case n.then != "":
 		return n.then
 	}
@@ -202,26 +221,30 @@ func withRoom(question, title string) string {
 // personTitle is what a person did, or an agent for one: "Mai shared something
 // with you", "Khoa can now open something you shared".
 func (n note) personTitle(shows string) string {
-	who, whom := n.info.Agent, "@"+n.info.Handle
+	by, whom := n.info.Agent, "@"+n.info.Handle
 	if n.info.Mention == "" && n.info.Did == "" && !n.came && n.info.Owner != "" {
-		who = n.info.SharedBy
+		by = n.info.SharedBy
 	}
-	if shows == notifydomain.ShowsNothing {
-		who, whom = "Someone", "someone"
+	who := by.Name
+	switch shows {
+	case notifydomain.ShowsNothing:
+		who, whom = someone, "someone"
+	case notifydomain.ShowsWho:
+		who = known(by, someone)
 	}
 	switch {
 	case n.info.Mention == library.MentionRef:
-		return "Someone mentioned you in something"
+		return someoneMentioned
 	case n.info.Mention == "asked":
-		return who + " wants to share something with " + whom
+		return who + wantsToShare + whom
 	case n.info.Mention != "":
-		return who + " shared something with " + whom
+		return who + sharedWith + whom
 	case personDid[n.info.Did] != "":
 		return who + " " + personDid[n.info.Did]
 	case n.came:
-		return who + " can now open something you shared"
+		return who + canOpen
 	}
-	return who + " shared something with you"
+	return who + sharedWith + "you"
 }
 
 // ArtifactPath is an artifact's address in the apps: /a/<id>.

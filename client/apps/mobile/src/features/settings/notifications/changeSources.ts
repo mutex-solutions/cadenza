@@ -1,17 +1,15 @@
-// What the presses on the Notifications page do at one source. What a server didn't take is kept for Retry.
-import { changeNotificationSettings } from "@cadenza/app-state";
-import type { NotificationSettings } from "@cadenza/app-transport/api";
+// What the presses on the Notifications page do at the sources. What a server didn't take is kept for Retry.
 import type { SourceConn } from "../../../app/connections";
 import { NotAllowed } from "../../../lib/notifyAsk";
+import type { NotifyChange } from "../../../lib/keptNotify";
+import { dropOwed, oweNotifySettings, sendNotifySettings } from "../../../lib/notifySettings";
 import { missingPushSetup } from "../../../lib/push";
 import { devicesOf } from "../../../lib/sourceStore";
 import { disableNotifications, enableNotifications, ensureNotifications, pushProblem } from "../../../native/notifications";
 import type { NotifySourceState, Store } from "./readSources";
 
-export type Change = (now: NotificationSettings) => NotificationSettings;
-
-/** What each source didn't take, by its id. */
-export type Failed = Map<string, { on?: boolean; change?: Change }>;
+/** The sources, by id, that couldn't be turned on or off. */
+export type Failed = Map<string, boolean>;
 
 /** Where a press works. patch shows what became of one source. */
 export interface Desk {
@@ -31,7 +29,7 @@ async function connect({ store, failed, patch }: Desk, conn: SourceConn): Promis
   } catch (e) {
     if (missingPushSetup(e) || e instanceof NotAllowed) throw e;
     const problem = await pushProblem(conn.client).catch(() => null);
-    if (!problem) failed.set(id, { ...failed.get(id), on: true });
+    if (!problem) failed.set(id, true);
     patch(id, { trouble: problem ?? "unsaved", mended: false });
     return false;
   }
@@ -45,9 +43,10 @@ export async function turnOne(at: Desk, conn: SourceConn, on: boolean): Promise<
     await disableNotifications(conn.client, ids);
     // One that was on before its sign-in ended has nothing at the server to remove.
     await ids.clear();
+    await dropOwed(at.store, id);
     at.failed.delete(id);
   } catch {
-    at.failed.set(id, { ...at.failed.get(id), on: false });
+    at.failed.set(id, false);
   }
 }
 
@@ -76,28 +75,21 @@ export async function allowAll(at: Desk, signedIn: readonly SourceConn[], on: bo
   }
 }
 
-/** Saves a change of the settings, with the one that this source didn't take before. */
-export async function saveOne({ failed, patch }: Desk, conn: SourceConn, change: Change): Promise<void> {
-  const { id } = conn.source;
-  const { change: owed, ...left } = failed.get(id) ?? {};
-  const both: Change = owed ? (now) => change(owed(now)) : change;
-  try {
-    const { after } = await changeNotificationSettings(conn.client, both);
-    if (left.on === undefined) failed.delete(id);
-    else failed.set(id, left);
-    patch(id, { settings: after });
-  } catch {
-    failed.set(id, { ...left, change: both });
-    patch(id, { mended: false });
-  }
+/** Changes the settings of these sources. What a server doesn't take waits on the phone for it. */
+export async function changeAll({ store }: Desk, conns: readonly SourceConn[], change: NotifyChange): Promise<void> {
+  // Written down first, so closing the app loses nothing.
+  await Promise.all(conns.map((c) => oweNotifySettings(store, c.source.id, change)));
+  await Promise.all(conns.map((c) => sendNotifySettings(store, c.source.id, c.client, change).catch(() => undefined)));
 }
 
 /** The one remedy of a source's trouble. allowed: Allow notifications is on. */
 export async function mendOne(at: Desk, conn: SourceConn, now: NotifySourceState, allowed: boolean): Promise<void> {
   const { id } = conn.source;
   const owed = at.failed.get(id);
-  if (owed?.change) await saveOne(at, conn, (s) => s);
-  if (owed?.on !== undefined) await turnOne(at, conn, owed.on);
+  if (now.owed) await sendNotifySettings(at.store, id, conn.client).catch(() => undefined);
+  if (owed !== undefined) return turnOne(at, conn, owed);
+  // Notifications are off on this phone, and the server doesn't know it yet.
+  if (!allowed && now.deviceId) await ensureNotifications(conn.client, devicesOf(at.store, id)).catch(() => undefined);
   // Away: the reading that follows is the retry.
-  if (!owed && allowed && now.on && now.trouble !== "away" && (await connect(at, conn))) at.patch(id, { mended: true });
+  if (!now.owed && allowed && now.on && now.trouble !== "away" && (await connect(at, conn))) at.patch(id, { mended: true });
 }

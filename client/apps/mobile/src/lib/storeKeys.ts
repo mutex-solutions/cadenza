@@ -77,6 +77,9 @@ export const deviceKey = (sourceId: string) => `cadenza.device.${keyPart(sourceI
 /** What the person last answered about notifications from one source on this phone (lib/notifyAsk.ts); none: nothing yet. */
 export const notifyKey = (sourceId: string) => `cadenza.notify.${keyPart(sourceId)}`;
 
+/** The notification settings one source had when last seen, and what it hasn't taken yet (JSON; lib/notifySettings.ts). */
+export const notifySettingsKey = (sourceId: string) => `cadenza.notify-settings.${keyPart(sourceId)}`;
+
 /** One source's Settings → Sharing → Keep new public copies up to date ("1") or not. */
 export const syncNewCopiesKey = (sourceId: string) => `cadenza.sync.new-copies.${keyPart(sourceId)}`;
 
@@ -123,6 +126,7 @@ export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   signInKey,
   deviceKey,
   notifyKey,
+  notifySettingsKey,
   syncNewCopiesKey,
   shareDestKey,
   ...WORDS_KEYS,

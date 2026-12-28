@@ -19,7 +19,7 @@ import (
 //     Ed25519 signature of the exact body bytes. The relay checks the
 //     signature, that the handle was made for this server, the time stamp,
 //     and its rate limits, then forwards kind, id and badge to Apple or Google.
-//     Unless the owner chose to show nothing personal, a push also carries
+//     Unless the owner chose "No names", a push also carries
 //     the notification's title and body; without them the relay shows fixed
 //     wording for the kind.
 //   - 410 Gone means the handle's token is no longer registered or the handle
@@ -49,8 +49,10 @@ const (
 )
 
 // Push is the whole body of a push. Title and Body are what the owner lets
-// notifications show, by default who and where. Nothing an agent wrote is in
-// them unless the owner chose everything.
+// notifications show, by default who and where: an agent Cadenza knows or a
+// person's @name, and the name of the owner's computer. Nothing an agent
+// wrote is in them unless the owner chose everything, except that a program
+// suggests its computer's name when the owner connects it.
 // The relay refuses any other field.
 type Push struct {
 	V      int    `json:"v"`

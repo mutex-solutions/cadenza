@@ -164,6 +164,9 @@ func (s *Service) sendSummary(ctx context.Context, owner kernel.OwnerID, n int, 
 		if latest, err = s.latestClaimed(ctx, owner); err != nil {
 			return sendOutcome{}, err
 		}
+		if shows == notifydomain.ShowsWho && !namesOnlyKnown(latest) {
+			latest = "" // held back while everything showed, or by an older server
+		}
 	}
 	return s.sendAll(ctx, owner, summaryMessage(n, latest))
 }

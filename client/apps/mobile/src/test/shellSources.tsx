@@ -47,6 +47,13 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
   };
 }
 
+/** Nothing kept of any server's notification settings. */
+const NO_NOTIFY_SETTINGS = {
+  notifySettings: async () => ({}),
+  changeNotifySettings: async () => ({}),
+  onNotifySettings: () => () => undefined,
+};
+
 /**
  * A shell holding these sources (signedIn lists the ids signed in, each with
  * client), recording nav, toasts, appearance and the source actions.
@@ -107,6 +114,7 @@ export function shellOf(
     notificationTests: jest.fn(async () => []),
     addNotificationTests: jest.fn(async () => undefined),
     signInOf: () => 0,
+    ...NO_NOTIFY_SETTINGS,
     notifyKept: jest.fn(async (_id: string) => ({ record: null, answer: null })),
   };
   const shell = {

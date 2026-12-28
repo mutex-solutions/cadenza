@@ -187,6 +187,7 @@ export { serverAdminUrl, visibleSettings, type VisibleSettings } from "./setting
 export { capabilitiesOf, signInTitle, type Capabilities } from "./sources/capabilities.ts";
 export {
   changeNotificationSettings,
+  saveNotificationChanges,
   KIND_SWITCHES,
   quietLine,
   quietTimeError,

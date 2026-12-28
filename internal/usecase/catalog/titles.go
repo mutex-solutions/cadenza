@@ -67,7 +67,7 @@ func (c *Check) keepTitle(rows []catalogdomain.Stored, inUse int) {
 // blockTitles are the titles of the owner's blocks in a stored template, each
 // as in the version the template keeps.
 func (s *Service) blockTitles(ctx context.Context, owner kernel.OwnerID, row *catalogdomain.Stored) map[string]string {
-	d, err := template.ParseDefinitionWith(row.Definition, anyBlock)
+	d, err := template.StoredDefinition(row.Definition, anyBlock)
 	if err != nil {
 		return nil
 	}

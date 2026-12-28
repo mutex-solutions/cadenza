@@ -6,7 +6,7 @@ import { decode, encode } from "./b64.ts";
  */
 const KIND = /^[a-z][a-z_-]{0,31}$/;
 
-/** A push as the server signs it. Title and body come unless the owner chose to show nothing personal. */
+/** A push as the server signs it. Title and body come unless the owner chose "No names". */
 export type Push = { v: 1; handle: string; kind: string; id: string; badge: number; ts: number; title?: string; body?: string };
 
 /** Protocol limits, shared with internal/infrastructure/push/relaypush/protocol.go. */

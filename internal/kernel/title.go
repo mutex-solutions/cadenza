@@ -11,9 +11,29 @@ const MaxCatalogTitle = 80
 
 // CatalogTitle is the title people read for a template or block, without the
 // spaces around it. False means it is no title: too long, not one line, with
-// a character that changes the direction of the text around it, or with
-// nothing to see. An empty one is none, and allowed.
+// a character that changes the direction of the text around it, with one that
+// nobody sees and no language needs there (SeenSigns), or with nothing to
+// see. An empty one is none, and allowed.
 func CatalogTitle(s string) (string, bool) {
+	t, ok := titleLine(s)
+	if !ok || SeenSigns(t) != t {
+		return "", false
+	}
+	return t, true
+}
+
+// StoredCatalogTitle is a saved title as people read it: one from before
+// CatalogTitle refused signs nobody sees stays, without them. "" is none.
+func StoredCatalogTitle(s string) string {
+	t, ok := titleLine(s)
+	if !ok {
+		return ""
+	}
+	t, _ = CatalogTitle(SeenSigns(t))
+	return t
+}
+
+func titleLine(s string) (string, bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", true

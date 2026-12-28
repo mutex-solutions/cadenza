@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KIND_SWITCHES, showsChoices, showsNow, withQuietHours } from "@cadenza/app-state";
+import { KIND_SWITCHES } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../../app/shell";
 import { TEST_LIMIT_S } from "../../../lib/notifyTest";
@@ -12,22 +12,27 @@ import { SettingSwitch } from "../../../ui/SettingChoice";
 import { Gap, SettingLabel, SettingPage } from "../../../ui/SettingPage";
 import { SettingRow } from "../../../ui/SettingRow";
 import { ValueSwitchRow } from "./ValueSwitchRow";
-import { PreviewSheet, QuietSheet, RecentSheet } from "./sheets";
+import { KindSheet, PreviewSheet, QuietSheet, RecentSheet, showsWord } from "./sheets";
 import { TestSlot } from "./TestSlot";
 import { TROUBLE } from "./trouble";
-import { useNotifications, type Notifications } from "./useNotifications";
+import { useNotifications, zone, type Notifications } from "./useNotifications";
 import { useTest } from "./useTest";
 
 const words = S.notifications;
+const { varies: VARIES } = S.phoneSettings;
+
+type Kind = (typeof KIND_SWITCHES)[number]["key"];
 
 /** Settings → Notifications: one page for every server this phone is signed in to. */
 export function NotificationsScreen() {
   const { nav, toast } = useShell();
-  const n = useNotifications({ align: true });
+  const n = useNotifications();
   const test = useTest();
-  const [sheet, setSheet] = useState<"quiet" | "preview" | "recent">();
+  const [sheet, setSheet] = useState<"quiet" | "preview" | "recent" | Kind>();
   const sources = n.sources ?? [];
-  const { settings } = n;
+  const { settings, varies } = n;
+  const rest = n.busy || !n.settable;
+  const kind = KIND_SWITCHES.find((k) => k.key === sheet)?.key;
   const many = sources.length > 1;
   const openSystem = () => void openPhoneSettings().catch(() => toast(words.cantOpenSettings(PHONE_SYSTEM)));
   const lines = recentLines(
@@ -35,7 +40,6 @@ export function NotificationsScreen() {
     test.tests,
   );
   const close = () => setSheet(undefined);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <>
       <SettingPage title={words.title} onBack={() => nav({ type: "pop" })} testID="notifications">
@@ -52,30 +56,37 @@ export function NotificationsScreen() {
                 title={words.quiet}
                 value={`${settings.quiet.start}–${settings.quiet.end}`}
                 on={settings.quiet.on}
-                disabled={n.busy}
-                onChange={(on) => n.change((now) => withQuietHours({ ...now, quiet: settings.quiet }, on, zone))}
+                noValue={varies.has("quiet")}
+                disabled={rest}
+                // On for all takes the times that show here, in the time zone of this phone.
+                onChange={(on) => n.change({ quiet: on ? { ...settings.quiet, on, tz: zone() || settings.quiet.tz } : { on } })}
                 onOpen={() => setSheet("quiet")}
               />
+              {varies.has("quiet") ? <VariesRow of={words.quiet} testID="quiet-varies" onPress={() => setSheet("quiet")} /> : null}
               <SettingRow
                 testID="preview"
                 title={words.preview}
-                value={previewWord(settings)}
+                value={varies.has("shows") ? VARIES : showsWord(settings)}
                 chevron
+                disabled={rest}
                 onPress={() => setSheet("preview")}
               />
             </CellGroup>
             <SettingLabel>{words.whenAnAgent}</SettingLabel>
             <CellGroup>
-              {KIND_SWITCHES.map((k) => (
+              {KIND_SWITCHES.flatMap((k) => [
                 <SettingSwitch
                   key={k.key}
                   title={k.what}
                   label={k.label}
                   value={settings[k.key]}
-                  disabled={n.busy}
-                  onChange={(on) => n.change((now) => ({ ...now, [k.key]: on }))}
-                />
-              ))}
+                  disabled={rest}
+                  onChange={(on) => n.change({ [k.key]: on })}
+                />,
+                varies.has(k.key) ? (
+                  <VariesRow key={`${k.key}/varies`} of={k.label} testID={`${k.key}-varies`} onPress={() => setSheet(k.key)} />
+                ) : null,
+              ])}
             </CellGroup>
             <Gap />
           </>
@@ -102,28 +113,32 @@ export function NotificationsScreen() {
       {settings && sheet === "quiet" ? (
         <QuietSheet
           quiet={settings.quiet}
+          each={varies.has("quiet") ? n.each : undefined}
           onClose={close}
-          onSave={(times) => n.change((now) => ({ ...now, quiet: { ...settings.quiet, ...times } }))}
+          onSave={(times) => n.change({ quiet: { ...settings.quiet, ...times } })}
         />
       ) : null}
       {settings && sheet === "preview" ? (
         <PreviewSheet
           settings={settings}
-          pushes={sources.map((s) => s.push)}
+          each={n.each}
+          varies={varies.has("shows")}
+          pushes={sources.filter((s) => s.on).map((s) => s.push)}
           busy={n.busy}
           onClose={close}
-          onChange={(change) => n.change(change)}
+          onChange={n.change}
         />
       ) : null}
+      {kind ? <KindSheet kind={kind} each={n.each} onClose={close} /> : null}
       {sheet === "recent" ? <RecentSheet lines={lines} many={many} onClose={close} /> : null}
     </>
   );
 }
 
-const previewWord = (s: NonNullable<Notifications["settings"]>) => {
-  const now = showsNow(s);
-  return showsChoices(s).find((c) => c.value === now)?.label ?? "";
-};
+/** Under a switch whose sources differ: opens what each of them has. */
+const VariesRow = (props: { of: string; onPress: () => void; testID: string }) => (
+  <SettingRow testID={props.testID} title={VARIES} label={`${props.of}, ${VARIES}`} chevron onPress={props.onPress} />
+);
 
 /** Allow notifications, then with several sources each one's own switch, and under each what is wrong with it. */
 function Switches({ n, openSystem }: { n: Notifications; openSystem: () => void }) {

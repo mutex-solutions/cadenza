@@ -100,6 +100,16 @@ func ParseDefinition(raw json.RawMessage) (Definition, error) {
 
 // ParseDefinitionWith accepts custom slot names from the caller's catalog.
 func ParseDefinitionWith(raw json.RawMessage, blocks BlockLookup) (Definition, error) {
+	return parseDefinition(raw, blocks, kernel.CatalogTitle)
+}
+
+// StoredDefinition is ParseDefinitionWith for a saved definition: its title
+// may be from before today's rule for one.
+func StoredDefinition(raw json.RawMessage, blocks BlockLookup) (Definition, error) {
+	return parseDefinition(raw, blocks, func(s string) (string, bool) { return cleanTitle(s), true })
+}
+
+func parseDefinition(raw json.RawMessage, blocks BlockLookup, readTitle func(string) (string, bool)) (Definition, error) {
 	c := &checker{mode: Local}
 	var d Definition
 	if len(raw) > MaxDataBytes {
@@ -118,7 +128,7 @@ func ParseDefinitionWith(raw json.RawMessage, blocks BlockLookup) (Definition, e
 		return Definition{}, c.err("template definition")
 	}
 	d.blocks = blocks
-	title, ok := kernel.CatalogTitle(d.Title)
+	title, ok := readTitle(d.Title)
 	if !ok {
 		c.add(titleProblem, `shorten it or leave it out, e.g. "title": "Weekly report"`)
 	}

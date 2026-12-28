@@ -1,6 +1,7 @@
 # Settings → Notifications (test guide v6-notify): which kinds notify, who and
 # where shown by default, and Quiet hours 22:00 to 07:00. Each choice is turned
-# back at the end, as the server keeps them. Inputs: SERVER_URL, PASSWORD.
+# back at the end, as the server keeps them. They can be changed only while the server notifies this phone, so
+# notifications are turned on first. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
 - runFlow: steps/sign-in.yaml
@@ -11,6 +12,22 @@ appId: solutions.mutex.cadenza
 - extendedWaitUntil:
     visible: "Preview, Who and where"
     timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: "allow-notifications"
+        checked: false
+    commands:
+      - tapOn:
+          id: "allow-notifications"
+      - tapOn:
+          text: "Allow"
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "allow-notifications"
+      checked: true
+    timeout: 20000
 - assertVisible: "When an agent asks a question"
 - tapOn:
     id: "preview"

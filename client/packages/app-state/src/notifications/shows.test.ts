@@ -8,7 +8,7 @@ const older = { ...D };
 delete older.shows;
 
 describe("what a notification shows", () => {
-  it("is who and where until somebody chooses, and says nothing personal in the words a phone really gets", () => {
+  it("is who and where until somebody chooses, and says No names in the words a phone really gets", () => {
     expect(showsNow(D)).toBe("who");
     const [nothing] = showsChoices(D);
     expect(relayNotification({ kind: "question" })).toMatchObject(nothing!.example);

@@ -303,7 +303,7 @@ func TestComingInNotifies(t *testing.T) {
 	}
 	w.place(t, librarydomain.RoleView, librarydomain.ShareIn, now)
 	sent := both()
-	if len(sent) != 2 || sent[0].Title != "ana shared something with you" || sent[0].Body != "Plan" || sent[1].Title != "mai can now open something you shared" ||
+	if len(sent) != 2 || sent[0].Title != "ana shared something with you" || sent[0].Body != "Plan" || sent[1].Title != "@mai can now open something you shared" ||
 		sent[0].URL != "/a/"+w.plan || sent[1].URL != "/a/"+w.plan {
 		t.Fatalf("both hear of it: %+v", sent)
 	}

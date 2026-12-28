@@ -6,10 +6,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
@@ -73,11 +75,11 @@ func TestTheFirstOpenQuestionShows(t *testing.T) {
 }
 
 // The summary after quiet hours says the latest of what waited as the owner
-// chose, and only a number when nothing personal may show then.
+// chose, and only a number when no names may show then.
 func TestTheSummarySaysWhatTheOwnerChose(t *testing.T) {
 	for shows, want := range map[string]string{
 		notifydomain.ShowsNothing:    "2 notifications are waiting in Cadenza.",
-		notifydomain.ShowsWho:        "Claude Code asks on vm-03, and 1 more.",
+		notifydomain.ShowsWho:        "2 notifications are waiting in Cadenza.", // they were held back while everything showed
 		notifydomain.ShowsEverything: "Claude Code asks on vm-03, and 1 more.",
 	} {
 		e, owner, a := setup(t)
@@ -98,7 +100,7 @@ func TestTheSummarySaysWhatTheOwnerChose(t *testing.T) {
 		e.Clock.Advance(4 * time.Hour)
 		noErr(t, e.Notify.Tick(ctx))
 		msgs := e.Push.Messages()
-		if len(msgs) != 1 || msgs[0].Body != want || msgs[0].Titled != (shows != notifydomain.ShowsNothing) {
+		if len(msgs) != 1 || msgs[0].Body != want || msgs[0].Titled != (shows == notifydomain.ShowsEverything) {
 			t.Errorf("showing %s: %+v, want %q", shows, msgs, want)
 		}
 	}
@@ -153,6 +155,45 @@ func TestWithoutAChoiceNoWordOfAnArtifactLeaves(t *testing.T) {
 		sent, _ := json.Marshal([]any{msgs, log})
 		if low := strings.ToLower(string(sent)); strings.Contains(low, "merger") || strings.Contains(low, "acme") {
 			t.Errorf("%s: %s", name, sent)
+		}
+	}
+}
+
+// free is how an agent and a person who write words into their names appear.
+const free = "Free words"
+
+// Held back or sent at once, a notification that shows who and where has no
+// word an agent chose as its name, also when everything showed at first.
+func TestAnAgentsOwnNameStaysOutOfWhoAndWhere(t *testing.T) {
+	for name, c := range map[string]struct {
+		held, then, want string
+	}{
+		"held as who and where": {notifydomain.ShowsWho, notifydomain.ShowsWho, "An agent asks a question."},
+		"held as everything":    {notifydomain.ShowsEverything, notifydomain.ShowsWho, "1 notification is waiting in Cadenza."},
+		"everything":            {notifydomain.ShowsEverything, notifydomain.ShowsEverything, "free words asks on vm-03."},
+	} {
+		e, owner, a := setup(t)
+		key, err := e.Access.MintSessionKey(ctx, &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: a.MachineID},
+			access.SessionKeyInput{Agent: free, AgentSessionID: "own-name"})
+		noErr(t, err)
+		as, err := e.Access.Authenticate(ctx, key.SessionKey)
+		noErr(t, err)
+		a.SessionID, a.Agent = as.SessionID, as.Agent
+		set := notifydomain.DefaultPreferences()
+		set.Shows, set.PrivateTitles = c.held, c.held != notifydomain.ShowsEverything
+		set.Quiet = notifydomain.QuietHours{On: true, Start: "08:00", End: "12:00", TimeZone: "UTC"} // it is 9:00
+		_, err = e.Notify.SaveSettings(ctx, owner, set)
+		noErr(t, err)
+		sub := e.Bus.Subscribe(50)
+		_, err = e.Library.Ask(ctx, a, library.AskInput{Title: "T", NewThread: true, Text: "q?", RetryID: "q1"})
+		noErr(t, err)
+		drain(t, e, sub)
+		sub.Close()
+		showing(t, e, owner, c.then)
+		e.Clock.Advance(4 * time.Hour)
+		noErr(t, e.Notify.Tick(ctx))
+		if msgs := e.Push.Messages(); len(msgs) != 1 || msgs[0].Body != c.want {
+			t.Errorf("%s: %+v, want %q", name, msgs, c.want)
 		}
 	}
 }
