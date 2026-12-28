@@ -52,6 +52,7 @@ func TestAutoSyncIsolatesHostsAndBacksOff(t *testing.T) {
 		if n, err := svc.SyncDue(t.Context()); err != nil || n != 1 {
 			t.Fatalf("updated %d: %v", n, err)
 		}
+		letHostsFinish(5 * time.Minute) // the slow host gives up
 		if d := remote.fast.Sub(start); d >= sharing.SyncEvery {
 			t.Errorf("second host waited %s", d)
 		}
@@ -63,10 +64,18 @@ func TestAutoSyncIsolatesHostsAndBacksOff(t *testing.T) {
 			t.Errorf("%d attempts before backoff ended", remote.slow)
 		}
 		clock.Advance(sharing.SyncEvery)
-		if _, err := svc.SyncDue(t.Context()); err != nil || remote.slow != 2 {
+		_, err := svc.SyncDue(t.Context())
+		letHostsFinish(5 * time.Minute)
+		if err != nil || remote.slow != 2 {
 			t.Fatalf("after backoff: %d attempts, %v", remote.slow, err)
 		}
 	})
+}
+
+// letHostsFinish waits, in a synctest bubble, for copies that outlast their pass.
+func letHostsFinish(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
 }
 
 type busyHost struct {

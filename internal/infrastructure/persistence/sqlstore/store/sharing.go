@@ -276,8 +276,17 @@ func (r *repo) ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) 
 	return toSents(rows), wrap(err, "list copies sent to a person")
 }
 
-func (r *repo) ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
-	rows, err := r.q.ListAutoSync(ctx, db.ListAutoSyncParams{AfterUpdatedAt: ms(afterUpdatedAt), AfterID: afterID, RowLimit: int64(limit)})
+func (r *repo) ListSyncLanes(ctx context.Context) ([]sharing.SyncLane, error) {
+	rows, err := r.q.ListSyncLanes(ctx)
+	lanes := make([]sharing.SyncLane, len(rows))
+	for i, x := range rows {
+		lanes[i] = sharing.SyncLane{Owner: kernel.OwnerID(x.OwnerID), HostID: x.HostID}
+	}
+	return lanes, wrap(err, "list accounts with copies kept in sync")
+}
+
+func (r *repo) ListAutoSync(ctx context.Context, lane sharing.SyncLane, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error) {
+	rows, err := r.q.ListAutoSync(ctx, db.ListAutoSyncParams{OwnerID: string(lane.Owner), HostID: lane.HostID, AfterUpdatedAt: ms(afterUpdatedAt), AfterID: afterID, RowLimit: int64(limit)})
 	return toSents(rows), wrap(err, "list copies kept in sync")
 }
 

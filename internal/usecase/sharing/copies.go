@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -62,7 +63,7 @@ func (s *Service) updateTo(ctx context.Context, sent *sharingdomain.Sent, snap l
 		return err
 	}
 	if sent.HostID != "" {
-		if err := s.updateRemote(ctx, sent, snap); err != nil {
+		if err := s.updateRemote(ctx, sent, snap, by.Kind == librarydomain.ActorServer); err != nil {
 			return err
 		}
 	}
@@ -94,7 +95,9 @@ func errCopyRemoved() error {
 	return kernel.Conflict("this copy was removed").WithFix("publish or send a new copy")
 }
 
-func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot) error {
+// updateRemote sends snap to the copy's host. An automatic update has a
+// deadline (autoCopyTime); one a person starts takes as long as bytes move.
+func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, snap library.Snapshot, automatic bool) error {
 	h, err := s.host(ctx, s.d.Store, sent.Owner, sent.HostID)
 	if err != nil {
 		return err
@@ -103,13 +106,23 @@ func (s *Service) updateRemote(ctx context.Context, sent *sharingdomain.Sent, sn
 		return err
 	}
 	conn := Conn{URL: h.URL, Key: h.Key}
-	keepsIDs, err := s.pushFiles(ctx, sent.Owner, conn, &snap)
+	files, err := s.filesFor(ctx, sent.Owner, conn, &snap)
+	if err != nil {
+		return err
+	}
+	sending := ctx
+	if automatic {
+		var cancel context.CancelFunc
+		sending, cancel = context.WithTimeout(ctx, autoCopyTime(files))
+		defer cancel()
+	}
+	keepsIDs, err := s.uploadFiles(sending, conn, files)
 	if err != nil {
 		return err
 	}
 	look := s.looks.start(sent.ID)
 	defer look.end()
-	out, err := s.remote(conn).Update(ctx, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.ArtifactID, snap))
+	out, err := s.remote(conn).Update(sending, conn, sent.RemoteID, s.incoming(sent.Audience, sent.To, sent.ArtifactID, snap))
 	if err != nil {
 		return err
 	}

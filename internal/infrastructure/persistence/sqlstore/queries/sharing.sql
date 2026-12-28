@@ -141,16 +141,26 @@ ORDER BY created_at DESC, id DESC;
 SELECT * FROM sent_copies WHERE owner_id = sqlc.arg(owner_id) AND recipient_id = sqlc.arg(recipient_id)
 ORDER BY created_at DESC, id DESC;
 
+-- name: ListSyncLanes :many
+-- The accounts and hosts that ListAutoSync has copies for.
+SELECT DISTINCT sc.owner_id, sc.host_id
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+ORDER BY sc.owner_id, sc.host_id;
+
 -- name: ListAutoSync :many
--- Copies kept in sync whose original exists and has a newer published
--- version, after (updated_at, id) for paging. Up-to-date copies never take
--- a slot, and failing ones cannot starve the rest.
+-- One account's copies on one host that are kept in sync and whose original
+-- exists and has a newer published version, after (updated_at, id) for
+-- paging. Up-to-date copies never take a slot, and failing ones cannot starve
+-- the rest.
 SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc.remote_id, sc.copy_id, sc.link,
   sc.to_person, sc.recipient_id, sc.version, sc.sync, sc.sent_by, sc.created_at, sc.updated_at, sc.removed_at,
   sc.machine_id, sc.sync_set, sc.taken_down, sc.name, sc.ends_at, sc.off_at, sc.sync_paused, sc.accepted_at
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+  AND sc.owner_id = sqlc.arg(owner_id) AND sc.host_id = sqlc.arg(host_id)
   AND (CAST(sqlc.arg(after_id) AS TEXT) = '' OR sc.updated_at > sqlc.arg(after_updated_at)
     OR (sc.updated_at = sqlc.arg(after_updated_at) AND sc.id > sqlc.arg(after_id)))
 ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

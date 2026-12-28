@@ -9,8 +9,9 @@ import (
 // codeAlphabet leaves out characters that are easy to confuse: 0/O, 1/I/L, 5/S, 8/B.
 const codeAlphabet = "ACDEFGHJKMNPQRTUVWXYZ234679"
 
-// Code lengths: a pairing or Local-mode device code, and a device code on a
-// Public server, where anyone with an account can type codes.
+// Code lengths: a pairing or Local-mode device code, and a device or
+// connection code on a Public server, where anyone with an account can type
+// codes.
 const (
 	ShortCode = 6
 	LongCode  = 8
