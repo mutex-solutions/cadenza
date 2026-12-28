@@ -21,6 +21,13 @@ describe("SharedRow", () => {
     expect(filter).toHaveBeenCalledWith("o_mai");
   });
 
+  it("shows only the title when the link is not a copy's page", () => {
+    const item = shared({ state: "accepted", title: "Plan", link: "https://c.test/login" });
+    render(<SharedRow item={item} onFilter={vi.fn()} onReport={vi.fn()} />);
+    expect(screen.getByText("Plan")).toBeTruthy();
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("opens an artifact itself here, and offers Leave instead of Report and Remove", () => {
     render(
       <SharedRow

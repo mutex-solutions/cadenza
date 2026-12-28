@@ -37,7 +37,7 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
     setError("");
     try {
       const out = await src.call("artifact-export", { params: { id: f.id }, body: {} });
-      const data = await downloadCopy(out.url);
+      const data = await downloadCopy(out.url, sources.conns[f.source]?.source.url, sources.conns[to]?.source?.url);
       const [ref] = await uploadFiles(dest, [{ data, name: cadenzaFileName(f.title), type: "application/octet-stream" }]);
       if (!ref) throw new PlainError("The copy couldn't be uploaded. Try again.");
       const opened = await dest.call("artifact-file-open", {

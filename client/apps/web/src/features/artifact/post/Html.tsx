@@ -39,8 +39,10 @@ const ATTRS: Record<string, string[]> = {
 /** An address with no scheme (a relative link, a file's name) or one of these. */
 function safeUrl(url: string, img: boolean): boolean {
   const u = url.trim();
+  // The browser drops some control characters before it reads an address: with one, the scheme here isn't the one it finds.
+  if (/\p{Cc}/u.test(u)) return false;
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(u)?.[1]?.toLowerCase();
-  if (!scheme) return !u.startsWith("//");
+  if (!scheme) return !/^[\\/]{2}/.test(u);
   if (scheme === "https" || scheme === "http") return true;
   return img ? scheme === "cadenza-file" || scheme === "blob" || /^data:image\/(png|gif|jpe?g|webp);/i.test(u) : scheme === "mailto";
 }

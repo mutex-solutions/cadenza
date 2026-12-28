@@ -22,6 +22,15 @@ describe("HostCopies", () => {
     await waitFor(() => expect(changed).toHaveBeenCalled());
   });
 
+  it("links only to a copy's page, and shows any other address as text", () => {
+    const links = ["https://other.test/login", "cadenza://add-source?url=https://other.test", "javascript:x()"];
+    const copies = links.map((link, i) => sent({ id: `sc${i}`, link }));
+    renderWith(<HostCopies copies={copies} name="Mutex" onChanged={vi.fn()} />, makeServices({}).services);
+    fireEvent.click(screen.getByText("Copies on Mutex"));
+    for (const link of links) expect(screen.getByText(link)).toBeTruthy();
+    expect(screen.queryAllByRole("link")).toEqual([]);
+  });
+
   it("says that a copy was not confirmed", () => {
     const { services } = makeServices({});
     renderWith(<HostCopies copies={[sent({ link: "", state: "unconfirmed" })]} name="Mutex" onChanged={vi.fn()} />, services);

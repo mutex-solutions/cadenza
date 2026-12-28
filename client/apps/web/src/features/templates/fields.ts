@@ -164,7 +164,7 @@ export function valuesFor(fields: Field[], data: Values): Values {
         break;
       case "lines":
         // One line each, as they are typed: a line break inside an item would make two of it.
-        values[f.name] = (v as unknown[]).map((line) => String(line).replace(/\s*\n\s*/g, " ")).join("\n");
+        values[f.name] = (v as unknown[]).map((line) => String(line).replace(/\s+/g, (gap) => (gap.includes("\n") ? " " : gap))).join("\n");
         break;
       case "record":
         values[f.name] = valuesFor(f.fields ?? [], v as Values);

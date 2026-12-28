@@ -4,6 +4,7 @@ import { copyWhere, removeCopyAsk } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Confirm } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { PageLink } from "./PageLink.tsx";
 
 const undo = (c: SentCopy) => (c.audience === "public" ? "Unpublish" : "Take back");
 
@@ -29,15 +30,7 @@ export function HostCopies({
           <li key={c.id} className="set-cell">
             <span className="set-tx">
               <span className="set-ink">{c.title}</span>
-              {c.audience === "public" && c.link ? (
-                <small className="mono">
-                  <a href={c.link} target="_blank" rel="noopener noreferrer">
-                    {c.link}
-                  </a>
-                </small>
-              ) : (
-                <small>{copyWhere(c)}</small>
-              )}
+              {c.audience === "public" && c.link ? <PageLink link={c.link} /> : <small>{copyWhere(c)}</small>}
             </span>
             <button type="button" className="set-link bad" aria-label={`${undo(c)}: ${c.title}`} onClick={() => setAsking(c)}>
               {undo(c)}
