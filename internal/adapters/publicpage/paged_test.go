@@ -18,7 +18,7 @@ func TestPagesDrawOneAfterTheOther(t *testing.T) {
 	raw := `{"template":"@pages",` + pagedSlots + `,"pages":[
  {"id":"start","title":"Review & more","slots":["intro"]},
  {"id":"plan","title":"Plan","slots":["steps","checks"]}]}`
-	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+	got := string(slotsHTML(json.RawMessage(raw), &drawnPage{base: "/p/s"}))
 	for _, want := range []string{
 		`<section class="page" id="start"><h2>Review &amp; more</h2><div class="slot" data-block="text" id="start/intro"><div class="md">`,
 		`<a href="#plan/checks">checks</a>`,
@@ -51,7 +51,7 @@ func TestChoicesComeUnderTheirPart(t *testing.T) {
 		raw: "<h2>Plan <h3>Which <h4>First <h3>First",
 		`{"slots":[{"name":"a","label":"Ways",` + ways + `}]}`: "<h2>Ways <h3>First",
 	} {
-		if got := strings.Join(headings.FindAllString(string(slotsHTML(json.RawMessage(raw), "/p/s")), -1), " "); got != want {
+		if got := strings.Join(headings.FindAllString(string(slotsHTML(json.RawMessage(raw), &drawnPage{base: "/p/s"})), -1), " "); got != want {
 			t.Errorf("got %s, want %s", got, want)
 		}
 	}
@@ -68,7 +68,7 @@ func TestPagesThatDontFitDrawFlat(t *testing.T) {
 		"bad page id":     `[{"id":"a\" onclick=\"x","title":"A","slots":["intro","steps","checks"]}]`,
 		"no pages at all": `[]`,
 	} {
-		got := string(slotsHTML(json.RawMessage(`{"template":"@pages",`+pagedSlots+`,"pages":`+pages+`}`), "/p/s"))
+		got := string(slotsHTML(json.RawMessage(`{"template":"@pages",`+pagedSlots+`,"pages":`+pages+`}`), &drawnPage{base: "/p/s"}))
 		if strings.Contains(got, `class="page"`) || strings.Contains(got, "onclick") {
 			t.Errorf("%s: drew pages:\n%s", name, got)
 		}
@@ -85,7 +85,7 @@ func TestPagesThatDontFitDrawFlat(t *testing.T) {
 func TestPageNamedLikeThePagesOwnElementHasNoID(t *testing.T) {
 	raw := `{"slots":[{"name":"a","block":"text","label":"A","value":{"html":"<p>x</p>"}}],"pages":[{"id":"cz-view","title":"View","slots":["a"]}]}`
 	for _, id := range []string{"cz-view", "cz-placed", "cz-viewer-styles", "cz-pages-styles", "cz-media-styles"} {
-		got := string(slotsHTML(json.RawMessage(strings.Replace(raw, "cz-view", id, 1)), "/p/s"))
+		got := string(slotsHTML(json.RawMessage(strings.Replace(raw, "cz-view", id, 1)), &drawnPage{base: "/p/s"}))
 		if !strings.Contains(got, `<section class="page"><h2>View</h2>`) || strings.Contains(got, `id="`+id+`"`) {
 			t.Errorf("%s: got:\n%s", id, got)
 		}
@@ -96,7 +96,7 @@ func TestPageNamedLikeThePagesOwnElementHasNoID(t *testing.T) {
 // for one around it: the id a link names has to sit inside.
 func TestALinkToAFoldedPartOpensItWithoutScript(t *testing.T) {
 	raw := `{"template":"@pages",` + pagedSlots + `,"pages":[{"id":"plan","title":"Plan","slots":["intro","steps","checks"]}]}`
-	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+	got := string(slotsHTML(json.RawMessage(raw), &drawnPage{base: "/p/s"}))
 	summary, id := strings.Index(got, "How we check</summary>"), strings.Index(got, `id="plan/checks"`)
 	if summary < 0 || id < summary {
 		t.Errorf("the id of a folded part is outside what folds:\n%s", got)

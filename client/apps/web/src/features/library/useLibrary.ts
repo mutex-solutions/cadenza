@@ -56,6 +56,8 @@ export function useSections(state: LibraryState, also = "", currentId?: string):
     const sections = buildSections(items, groupBy, {
       counts,
       searching: searched.trim() !== "",
+      // In a filter the star stays beside its row, as on the phone.
+      inlineStars: !boxes,
       also: also ? also.split("\n") : [],
       beyond: starred,
       view,

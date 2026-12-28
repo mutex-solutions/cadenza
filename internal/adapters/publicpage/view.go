@@ -152,6 +152,7 @@ func copyView(c *sharing.Copy, content sharing.CopyContent, base, note string) v
 }
 
 func (v *view) addAttachments(attachments []library.AttachmentView, placed map[string]bool, base string) {
+	on := &drawnPage{base: base} // one for all, so their charts share its cells
 	for _, a := range attachments {
 		if a.File != nil && placed[a.File.SHA256] {
 			if a.File.Block != nil {
@@ -169,7 +170,7 @@ func (v *view) addAttachments(attachments []library.AttachmentView, placed map[s
 			v.Parts = append(v.Parts, part{Name: a.File.Name, Href: base + "/files/" + a.File.SHA256,
 				Image: isImage(*a.File), Width: a.File.Width, Height: a.File.Height})
 		case len(a.Data) > 0:
-			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, base)})
+			v.Parts = append(v.Parts, part{Name: a.Template, Slots: slotsHTML(a.Data, on)})
 		}
 	}
 }

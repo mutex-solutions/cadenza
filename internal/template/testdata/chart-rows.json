@@ -146,6 +146,71 @@
       }
     },
     {
+      "name": "a density in as many steps as may be",
+      "spec": {
+        "mark": "line",
+        "data": {
+          "values": [
+            {
+              "v": 1
+            },
+            {
+              "v": 2
+            },
+            {
+              "v": 5
+            }
+          ]
+        },
+        "transform": [
+          {
+            "density": "v",
+            "steps": 99999
+          }
+        ],
+        "encoding": {
+          "y": {
+            "field": "value",
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "name": "a density in one step more",
+      "spec": {
+        "mark": "line",
+        "data": {
+          "values": [
+            {
+              "v": 1
+            },
+            {
+              "v": 2
+            },
+            {
+              "v": 5
+            }
+          ]
+        },
+        "transform": [
+          {
+            "density": "v",
+            "steps": 100000
+          }
+        ],
+        "encoding": {
+          "y": {
+            "field": "value",
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      },
+      "mistake": "a density makes 100001 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
       "name": "a density in many steps",
       "spec": {
         "mark": "line",
@@ -176,7 +241,7 @@
           }
         }
       },
-      "mistake": "a density makes 200000 rows, and a chart that makes more than 100000 is not drawn"
+      "mistake": "a density makes 200001 rows, and a chart that makes more than 100000 is not drawn"
     },
     {
       "name": "a long sequence in a layer",

@@ -94,3 +94,21 @@ func TestChartAsTextCountsAllItsTables(t *testing.T) {
 		t.Errorf("starts %.40q, ends %q", got, got[max(0, len(got)-60):])
 	}
 }
+
+// So is one for all charts of a view, which they use in order.
+func TestChartsAsTextShareTheirCells(t *testing.T) {
+	var one View
+	if err := json.Unmarshal(chartOf(122), &one); err != nil { // 14,884 cells
+		t.Fatal(err)
+	}
+	chart, _ := json.Marshal(one.Slots[0])
+	small := `{"name":"g","block":"chart","value":{"data":{"values":[{"x":1,"y":2}]}}}`
+	view := `{"slots":[` + strings.Repeat(string(chart)+",", 5) + small + `]}`
+	got := ViewText(json.RawMessage(view))
+	if tables, lists := strings.Count(got, "k0 | k1 | "), strings.Count(got, "k0: 0\nk1: 1\n"); tables != 4 || lists != 1 {
+		t.Errorf("%d tables and %d lists of values", tables, lists)
+	}
+	if !strings.HasSuffix(got, "\nx | y\n1 | 2\n") {
+		t.Errorf("a small one after them ends %q", got[len(got)-40:])
+	}
+}

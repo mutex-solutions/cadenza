@@ -77,7 +77,7 @@ const BRIDGE = `
   function safeUrl(url, img) {
     var u = String(url).trim();
     // The WebView drops some control characters before it reads an address: with one, the scheme here isn't the one it finds.
-    if (/[\\x00-\\x1f\\x7f]/.test(u)) return false;
+    if (/[\\x00-\\x1f\\x7f-\\x9f]/.test(u)) return false;
     var m = /^([a-z][a-z0-9+.-]*):/i.exec(u);
     if (!m) return img ? !/^[\\\\/]{2}/.test(u) : u.charAt(0) === "#";
     var scheme = m[1].toLowerCase();
@@ -251,7 +251,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
           s.querySelectorAll('img[data-file]').forEach(function (img) {
             var sha = img.getAttribute("data-file");
             var file = post.attachments.find(function (a) { return a.file && a.file.sha256 === sha; });
-            if (file && file.file.name.toLowerCase().endsWith(".excalidraw")) {
+            if (file && file.file.name.toLowerCase().endsWith(".excalidraw") && file.file.type.indexOf("image/") !== 0) {
               var image = post.attachments.find(function (a) {
                 var base = "drawing-" + sha;
                 return a.file && (a.file.name === base + ".png" || a.file.name === base + ".webp") && a.file.type.indexOf("image/") === 0;

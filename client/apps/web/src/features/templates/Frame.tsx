@@ -1,5 +1,5 @@
 // A custom block's sample in a closed frame: nothing its author wrote runs, opens anything or loads anything.
-import { frameDocument } from "@cadenza/viewer";
+import { frameText } from "@cadenza/viewer";
 import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef } from "react";
 import { keepsPaper } from "@cadenza/app-state";
@@ -18,7 +18,7 @@ function head(html: string): string {
   const dark = document.documentElement.getAttribute("data-mode") === "dark";
   const paper = keepsPaper(html);
   return (
-    `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">` +
+    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">` +
     `<style>:where(:root){color-scheme:${dark && !paper ? "dark" : "light"};${vars.join(";")}}:where(body){margin:0}` +
     `:where(html){color:${paper ? "#000" : color("--cz-text")};background:${paper ? "#fff" : color("--cz-bg")};` +
     `font:14px/1.5 ${safe(root.getPropertyValue("--prose"))};overflow-wrap:anywhere}</style>`
@@ -28,7 +28,13 @@ function head(html: string): string {
 /** The small one of a card: a still picture that says nothing about its height. */
 export function CardFrame({ html, title }: { html: string; title: string }) {
   useLook();
-  const srcDoc = head(html) + frameDocument(html, true).documentElement.outerHTML;
+  const start = head(html);
+  // First in the page's head stand our policy and style.
+  const text = frameText(html, true, 2, (doc) => {
+    doc.head.insertAdjacentHTML("afterbegin", start);
+    return `<!doctype html>${doc.documentElement.outerHTML}`;
+  });
+  const srcDoc = text ?? `<!doctype html>${start}<p>Can't load this page.</p>`;
   return <iframe sandbox="" referrerPolicy="no-referrer" title={title} tabIndex={-1} srcDoc={srcDoc} />;
 }
 

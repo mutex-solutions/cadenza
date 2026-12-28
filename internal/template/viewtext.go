@@ -22,6 +22,7 @@ func ViewText(view json.RawMessage) string {
 			title[p.Slots[0]] = p.Title
 		}
 	}
+	cells := 0 // of all its charts' tables
 	for _, s := range v.Slots {
 		if t, ok := title[s.Name]; ok {
 			if b.Len() > 0 {
@@ -34,7 +35,7 @@ func ViewText(view json.RawMessage) string {
 		} else if serverName.MatchString(s.Name) {
 			s.Label = s.title()
 		}
-		lines := slotLines(s)
+		lines := slotLines(s, &cells)
 		if len(lines) == 0 {
 			continue
 		}
@@ -49,7 +50,9 @@ func ViewText(view json.RawMessage) string {
 	return b.String()
 }
 
-func slotLines(s ViewSlot) []string {
+// slotLines are the lines of one slot; cells counts the table cells the view's
+// charts have so far.
+func slotLines(s ViewSlot, cells *int) []string {
 	var lines []string
 	switch s.Block {
 	case BlockWebpage:
@@ -86,8 +89,8 @@ func slotLines(s ViewSlot) []string {
 			lines = append(lines, box+oneLine(m["text"]))
 		}
 	case BlockChart:
-		var cells int
-		chartLines(s.Value, &lines, &cells)
+		most := min(*cells+MaxChartCells, MaxChartsCells)
+		chartLines(s.Value, &lines, cells, most)
 	default:
 		words(s.Value, &lines)
 	}
@@ -124,12 +127,12 @@ func metricLine(m map[string]any) string {
 
 // chartLines adds what a chart says in words: its titles, those of its axes
 // too, and its data as a table. The rest is how to draw it. cells counts the
-// table cells written so far.
-func chartLines(v any, lines *[]string, cells *int) {
+// table cells written so far, which may be most.
+func chartLines(v any, lines *[]string, cells *int, most int) {
 	switch x := v.(type) {
 	case []any:
 		for _, e := range x {
-			chartLines(e, lines, cells)
+			chartLines(e, lines, cells, most)
 		}
 	case map[string]any:
 		for _, k := range []string{"title", "description"} {
@@ -146,14 +149,14 @@ func chartLines(v any, lines *[]string, cells *int) {
 			case "title", "description":
 			case "data":
 				data, _ := x[k].(map[string]any)
-				dataLines(data["values"], lines, cells)
+				dataLines(data["values"], lines, cells, most)
 			case "datasets":
 				sets, _ := x[k].(map[string]any)
 				for _, name := range sortedKeys(sets) {
-					dataLines(sets[name], lines, cells)
+					dataLines(sets[name], lines, cells, most)
 				}
 			default:
-				chartLines(x[k], lines, cells)
+				chartLines(x[k], lines, cells, most)
 			}
 		}
 	}
@@ -164,9 +167,13 @@ func chartLines(v any, lines *[]string, cells *int) {
 // values they have, each with its name.
 const MaxChartCells = MaxTableRows * MaxTableColumns
 
+// MaxChartsCells is how many table cells the charts of one view, or of one
+// page, get together: as many as four of the largest.
+const MaxChartsCells = 4 * MaxChartCells
+
 // dataLines adds a chart's data: the fields' names, then a line per row. Once
-// the chart's tables would pass MaxChartCells, a line per row with its names.
-func dataLines(v any, lines *[]string, cells *int) {
+// the tables would pass most cells, a line per row with its names.
+func dataLines(v any, lines *[]string, cells *int, most int) {
 	rows, ok := v.([]any)
 	if !ok {
 		words(v, lines)
@@ -181,7 +188,7 @@ func dataLines(v any, lines *[]string, cells *int) {
 	}
 	names := sortedKeys(fields)
 	size := len(rows) * len(names)
-	if size > MaxChartCells-*cells {
+	if size > most-*cells {
 		for _, row := range rows {
 			*lines = append(*lines, namedLine(row))
 		}

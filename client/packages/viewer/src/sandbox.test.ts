@@ -427,6 +427,24 @@ describe("webpage attachments", () => {
     expect(inner.postMessage).not.toHaveBeenCalled();
   });
 
+  it("say so in place of a page that reads differently each time", async () => {
+    const read = DOMParser.prototype.parseFromString;
+    const parser = vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(function (this: DOMParser, html, type) {
+      const doc = read.call(this, html, type);
+      doc.body.append(Object.assign(doc.createElement("link"), { rel: "preconnect" }));
+      return doc;
+    });
+    try {
+      const el = renderAttachment({ index: 0, file: ref("report.html", "text/html") }, options());
+      await flush();
+      await flush();
+      expect(el.querySelector("iframe")).toBeNull();
+      expect(el.querySelector(".cz-unavailable")!.textContent).toMatch(/^Can't load this page/);
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
   it("show 'unavailable' when the page can't be fetched", async () => {
     const el = renderAttachment(
       { index: 0, file: ref("./r.html", "text/html") },

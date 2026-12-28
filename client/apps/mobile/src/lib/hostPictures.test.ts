@@ -141,6 +141,13 @@ describe("a picture in the text of a canvas", () => {
     expect(openFiles).toHaveBeenCalledWith([{ file, el, caption: "The header", attachment: 3 }], 0);
   });
 
+  it("is itself when it is named like a drawing, whatever stands beside it", () => {
+    const named = { ...file, name: "map.excalidraw" };
+    const beside = { ...file, name: `drawing-${SHA}.png`, sha256: "e".repeat(64) };
+    boot().render([{ ...text(img), attachments: [named, beside].map((f, index) => ({ index, file: f })) }]);
+    expect(document.querySelector("img[data-file]")?.getAttribute("data-file")).toBe(SHA);
+  });
+
   it("is drawn as before by a viewer from an older server", () => {
     boot().render([text(img)]);
     expect(document.querySelector("img[data-file]")).not.toBeNull();

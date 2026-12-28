@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // Each block kind draws its values without script: what a reader must see
@@ -50,7 +52,7 @@ func TestSlotsDrawEveryBlock(t *testing.T) {
 	for _, c := range cases {
 		covered[c.block] = true
 		raw := fmt.Sprintf(`{"template":"t","slots":[{"name":"s","block":%q,"label":"Slot <b>","value":%s}]}`, c.block, c.value)
-		got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+		got := string(slotsHTML(json.RawMessage(raw), &drawnPage{base: "/p/s"}))
 		if !strings.Contains(got, `<h2>Slot &lt;b&gt;</h2>`) || !strings.Contains(got, fmt.Sprintf(`data-block="%s"`, c.block)) {
 			t.Errorf("%s: label or block missing: %s", c.block, got)
 		}
@@ -78,11 +80,11 @@ func TestSlotsEscapeValues(t *testing.T) {
 		`{"name":"b","block":"metrics","label":"M","value":[{"label":%[1]s,"value":%[1]s,"unit":%[1]s}]},`+
 		`{"name":"c","block":"code","label":"C","value":{"code":%[1]s,"filename":%[1]s}},`+
 		`{"name":"d","block":"callout","label":"D","value":{"tone":"\"><script>","text":{"md":"","html":""}}}]}`, q)
-	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+	got := string(slotsHTML(json.RawMessage(raw), &drawnPage{base: "/p/s"}))
 	if strings.Contains(got, "<img") || strings.Contains(got, "<script") || !strings.Contains(got, "&lt;img src=x onerror=alert(1)&gt;") {
 		t.Fatalf("unescaped: %s", got)
 	}
-	if slotsHTML(json.RawMessage(`not json`), "/p/s") != "" {
+	if slotsHTML(json.RawMessage(`not json`), &drawnPage{base: "/p/s"}) != "" {
 		t.Fatal("data that isn't a view drew something")
 	}
 }
@@ -91,7 +93,7 @@ func TestCustomBlockFieldsWithoutScript(t *testing.T) {
 	view := json.RawMessage(`{"slots":[{"name":"one","label":"Totals","block":"webpage","value":{"file":{
         "sha256":"abc","name":"private.html","block":{"name":"weekly","version":1,
         "data":{"week":"Monday","items":[{"name":"<Tea>","value":2.50}]}}}}}]}`)
-	got := string(slotsHTML(view, "/p/s"))
+	got := string(slotsHTML(view, &drawnPage{base: "/p/s"}))
 	if !strings.Contains(got, "items: &lt;Tea&gt; 2.50\nweek: Monday") || strings.Contains(got, "private.html") {
 		t.Fatalf("custom fields: %s", got)
 	}
@@ -103,7 +105,7 @@ func TestPageNamesPartsNotKeys(t *testing.T) {
 		`{"name":"added_2","block":"metrics","label":"","value":[]},` +
 		`{"name":"value","block":"table","label":"","value":{}},` +
 		`{"name":"block","block":"webpage","label":"","value":{"file":{"name":"n.html","type":"text/html","block":{"name":"<b>x"}}}}]}`
-	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
+	got := string(slotsHTML(json.RawMessage(raw), &drawnPage{base: "/p/s"}))
 	for _, want := range []string{"<h2>Weekly numbers</h2>", "<h2>Key numbers</h2>", "<h2>Table</h2>", "<h2>&lt;b&gt;x</h2>"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %s in %s", want, got)
@@ -117,7 +119,7 @@ func TestPageNamesPartsNotKeys(t *testing.T) {
 }
 
 func TestPageCallsABlockByItsTitle(t *testing.T) {
-	got := string(slotsHTML([]byte(`{"template":"note","slots":[{"name":"added_1","block":"webpage","label":"","value":{"file":{"name":"n.html","type":"text/html","block":{"name":"the-tuan","title":"Thẻ <tuần>","data":{"day":"Hai"}}}}}]}`), "/p/x"))
+	got := string(slotsHTML([]byte(`{"template":"note","slots":[{"name":"added_1","block":"webpage","label":"","value":{"file":{"name":"n.html","type":"text/html","block":{"name":"the-tuan","title":"Thẻ <tuần>","data":{"day":"Hai"}}}}}]}`), &drawnPage{base: "/p/x"}))
 	if !strings.Contains(got, "<h2>Thẻ &lt;tuần&gt;</h2>") || strings.Contains(got, "The tuan") {
 		t.Errorf("the page shows %s", got)
 	}
@@ -130,7 +132,7 @@ func TestChartListsTheValuesOfALargeTable(t *testing.T) {
 		for i := range rows {
 			rows[i] = fmt.Sprintf(`{"<k%d>":"<%d>","n":1.5}`, i, i)
 		}
-		return string(slotsHTML(json.RawMessage(`{"slots":[{"name":"s","block":"chart","value":{"title":"Orders","data":{"values":[`+strings.Join(rows, ",")+`]}}}]}`), "/p/s"))
+		return string(slotsHTML(json.RawMessage(`{"slots":[{"name":"s","block":"chart","value":{"title":"Orders","data":{"values":[`+strings.Join(rows, ",")+`]}}}]}`), &drawnPage{base: "/p/s"}))
 	}
 	got := drawn(4000)
 	if len(got) > 300_000 || strings.Contains(got, "<table>") || !strings.Contains(got, "Orders") ||
@@ -142,5 +144,41 @@ func TestChartListsTheValuesOfALargeTable(t *testing.T) {
 	}
 	if got := drawn(122); strings.Contains(got, "<table>") {
 		t.Errorf("a table above the limit: %.300s", got)
+	}
+}
+
+// The charts of one page share their cells in order: a page of many small ones
+// stays bounded, and one that finds no room lists what each row has.
+func TestChartsOfAPageShareTheirCells(t *testing.T) {
+	chart := func(rows, cols int) string {
+		values := make([]string, rows)
+		for r := range values {
+			row := make([]string, cols)
+			for c := range row {
+				row[c] = fmt.Sprintf(`"c%d":%d`, c, r)
+			}
+			values[r] = "{" + strings.Join(row, ",") + "}"
+		}
+		return `{"name":"s","block":"chart","value":{"data":{"values":[` + strings.Join(values, ",") + `]}}}`
+	}
+	view := func(charts ...string) library.AttachmentView {
+		return library.AttachmentView{Template: "t", Data: json.RawMessage(`{"slots":[` + strings.Join(charts, ",") + `]}`)}
+	}
+	large, small := chart(500, 30), chart(2, 2)
+	content := sharing.CopyContent{Post: library.PostView{Attachments: []library.AttachmentView{
+		view(large, large), view(large, chart(499, 30), chart(500, 1), small, chart(13, 2)), view(small)}}}
+	v := copyView(&sharing.Copy{}, content, "/p/s", "")
+	var got []string
+	cells := 0
+	for _, p := range v.Parts {
+		drawn := string(p.Slots)
+		cells += strings.Count(drawn, "<td>")
+		for _, one := range strings.Split(drawn, `<div class="chart">`)[1:] {
+			got = append(got, one[:4])
+		}
+	}
+	// 30 cells are left after the fourth: the fifth has more, the next two have 30 together.
+	if want := "<div <div <div <div <ul> <div <div <ul>"; strings.Join(got, " ") != want || cells != template.MaxChartsCells {
+		t.Errorf("got %s with %d cells, want %s with %d", got, cells, want, template.MaxChartsCells)
 	}
 }
