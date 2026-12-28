@@ -54,8 +54,8 @@ func TestMalformedAccessLevelIsRejected(t *testing.T) {
 	if policy, err := s.Permission().PolicyFor(ctx, permissiondomain.Viewer{Owner: owner}, "t_1"); err == nil {
 		t.Errorf("PolicyFor accepted level %d", policy.Level)
 	}
-	if policy, err := s.Permission().PolicyFor(ctx, permissiondomain.Viewer{Owner: owner}, ""); err == nil {
-		t.Errorf("whole-library policy accepted level %d", policy.Level)
+	if policy, err := s.Permission().PolicyFor(ctx, permissiondomain.Viewer{Owner: owner}, "t_1", "t_2"); err == nil {
+		t.Errorf("policy of two accepted level %d", policy.Level)
 	}
 }
 

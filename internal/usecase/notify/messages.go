@@ -3,186 +3,263 @@ package notify
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// What happened, as said after the agent's name. With private titles on the
-// title is "<agent> <phrase> · <machine>" and nothing the agent wrote shows.
-const (
-	phraseQuestion = "asks a question"
-	phraseWaiting  = "is waiting for your answer"
-	phraseReview   = "wants your OK"
-	phrasePosted   = "posted work to look at"
-	phraseReady    = "has finished"
-	phraseRequest  = "wants to read, edit or publish something of yours"
-	phrasePublish  = "made a public page"
-	phraseSynced   = "made a public page that keeps up to date"
+// says is what happened, as said after "An agent" or the agent's name. A lock
+// screen shows about 40 letters of a title, so short is what stands before the
+// computer: "Claude Code asks on vm2".
+type says struct {
+	long  string
+	short string // "" for long
+}
+
+var (
+	saysQuestion = says{"asks a question", "asks"}
+	saysWaiting  = says{"is waiting for your answer", "waits"}
+	saysReview   = says{long: "wants your OK"}
+	saysPosted   = says{"posted work to look at", "posted"}
+	saysReady    = says{"has finished", "finished"}
+	saysAccess   = says{long: "asks for access"}
+	saysPublish  = says{long: "asks to publish something"}
+	saysPage     = says{long: "made a public page"}
+	saysSynced   = says{"made a public page that keeps up to date", "made a public page"}
 )
 
-// Bodies with private titles off, under the agent's own title. They never
-// quote the agent: its words show only in the app.
 const (
-	bodyQuestion = "Has a question for you."
-	bodyWaiting  = "Is waiting for your answer."
-	bodyReview   = "Wants your OK."
-	bodyPosted   = "Posted work to look at."
-	bodyReady    = "Finished: ready for your review."
-	bodyRequest  = "Wants to read, edit or publish an artifact. Open the request to answer."
-	bodyPublish  = "Made a public page to this."
-	bodySynced   = "Made a public page to this. It keeps up to date."
-	bodyPrivate  = "Open Cadenza to see it."
+	bodyPrivate = "Open Cadenza to see it."
 	// bodyOpenRequest never offers to approve: the app does that.
 	bodyOpenRequest = "Open the request to answer."
+	bodySynced      = "It keeps up to date."
+	// bodyTakedown says where the way to answer is: the link itself.
+	bodyTakedown = "Open the link to see why and to send a counter-notice."
 )
 
 // note is a notification before the owner's settings shape it.
 type note struct {
 	kind   string
 	info   library.EventInfo
-	phrase string // after the agent's name, with private titles on
-	body   string // with private titles off
+	says   says
+	then   string // a sentence after the place or the title
 	unless string // a kind whose own notification replaces this one when it is on
 	came   bool   // somebody can open the owner's artifact now
-}
-
-// where is what a title names after the agent: your computer, or for somebody
-// else's artifact its owner, whose computers are not yours to know.
-func (n note) where() string {
-	if n.info.Owner != "" {
-		return n.info.SharedBy
-	}
-	return n.info.Machine
 }
 
 // questionNote is a question's notification: a review asks for your OK.
 func questionNote(info library.EventInfo) note {
 	switch {
 	case info.Review:
-		return note{kind: notifydomain.KindReview, info: info, phrase: phraseReview, body: bodyReview}
+		return note{kind: notifydomain.KindReview, info: info, says: saysReview}
 	case info.Waiting:
-		return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseWaiting, body: bodyWaiting}
-	}
-	if info.Questions > 1 {
+		return note{kind: notifydomain.KindQuestion, info: info, says: saysWaiting}
+	case info.Questions > 1:
 		// Questions sent together notify once, and say how many they are.
-		n := strconv.Itoa(info.Questions)
-		return note{kind: notifydomain.KindQuestion, info: info, phrase: "asks " + n + " questions", body: "Has " + n + " questions for you."}
+		return note{kind: notifydomain.KindQuestion, info: info, says: says{long: "asks " + strconv.Itoa(info.Questions) + " questions"}}
 	}
-	return note{kind: notifydomain.KindQuestion, info: info, phrase: phraseQuestion, body: bodyQuestion}
+	return note{kind: notifydomain.KindQuestion, info: info, says: saysQuestion}
+}
+
+// requestNote is the notification of a request to open or to publish an artifact.
+func requestNote(event string, info library.EventInfo) note {
+	n := note{kind: notifydomain.KindRequest, info: info, says: saysAccess, then: bodyOpenRequest}
+	if event == eventlogdomain.EventPublishRequested {
+		n.says = saysPublish
+	}
+	return n
+}
+
+func publishNote(info library.EventInfo) note {
+	n := note{kind: notifydomain.KindPublish, info: info, says: saysPage}
+	if info.Synced {
+		n.says, n.then = saysSynced, bodySynced
+	}
+	return n
 }
 
 // SharedPath is Shared with you in the apps: a shared copy is not an
 // artifact, so its notification opens that screen.
 const SharedPath = "/shared"
 
-func (n note) message(private bool) Message {
-	if n.kind == notifydomain.KindShared && n.info.Owner == "" && !n.came && n.info.Did == "" {
-		return Message{Kind: n.kind, Title: sharedTitle(n.info, private), Body: bodyPrivate, URL: SharedPath, Titled: !private}
-	}
-	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID, shared: n.info.Owner != ""}
+// message is the notification as shows (notifydomain.Shows*) lets it be.
+func (n note) message(shows string) Message {
+	msg := Message{Kind: n.kind, ThreadID: n.info.ThreadID, shared: n.info.Owner != "", Titled: shows != notifydomain.ShowsNothing}
 	if n.info.ThreadID != "" {
 		msg.URL = ArtifactPath(n.info.ThreadID)
 	}
 	switch n.kind {
-	case notifydomain.KindShared:
-		msg.Title, msg.Body, msg.Titled = n.openedTitle(private), bodyPrivate, !private
-		return msg
 	case notifydomain.KindDevice:
-		msg.Title, msg.Body, msg.URL = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings"
+		msg.Title, msg.Body, msg.URL, msg.Titled = "New sign-in to your Cadenza account", "If this wasn't you, sign that device out in Settings.", "/settings", false
 		return msg
 	case notifydomain.KindTakedown:
-		msg.Title, msg.Body, msg.Titled = takedownTitle(n.info, private), bodyTakedown, !private
+		msg.Title, msg.Body = "A public page of yours was taken down", titled(n.info, shows, bodyTakedown)
+		return msg
+	case notifydomain.KindShared:
+		if n.info.Owner == "" && !n.came && n.info.Did == "" && n.info.Mention == "" {
+			msg.ThreadID, msg.URL = "", SharedPath
+		}
+		msg.Title, msg.Body = cut(n.personTitle(shows), titleLetters), titled(n.info, shows, "")
 		return msg
 	}
-	if !private {
-		msg.Title, msg.Body, msg.Titled = Title(n.info.Agent, n.where(), n.info.Title), n.body, true
-		return msg
+	switch shows {
+	case notifydomain.ShowsWho:
+		msg.Title, msg.Body = n.info.Agent+" "+n.says.long, n.place()
+	case notifydomain.ShowsEverything:
+		msg.Title, msg.Body = n.info.Agent+" "+n.says.shortly()+n.where(), titled(n.info, shows, n.then)
+		if q := n.info.Question; q != "" {
+			msg.Body, msg.logged = withRoom(q, n.info.Title), msg.Body
+		}
+	default:
+		msg.Title, msg.Body = "An agent "+n.says.long, bodyPrivate
+		if n.kind == notifydomain.KindRequest {
+			msg.Body = n.then
+		}
 	}
-	msg.Title, msg.Body = cut(n.info.Agent+" "+n.phrase+" · "+n.where()), bodyPrivate
-	if n.kind == notifydomain.KindRequest {
-		msg.Body = bodyOpenRequest
-	}
+	msg.Title, msg.Body = cut(msg.Title, titleLetters), cut(msg.Body, bodyLetters)
 	return msg
 }
 
-// bodyTakedown says where the way to answer is: the link itself.
-const bodyTakedown = "Open the link to see why and to send a counter-notice."
-
-// takedownTitle is "A public page of yours was taken down", naming the copy
-// only when private titles are off.
-func takedownTitle(info library.EventInfo, private bool) string {
-	if private || info.Title == "" {
-		return "A public page of yours was taken down"
+// logBody is the body the delivery log keeps.
+func (msg Message) logBody() string {
+	if msg.logged != "" {
+		return msg.logged
 	}
-	return cut("Your public page to “" + info.Title + "” was taken down")
+	return msg.Body
 }
 
-// sharedTitle is "Mai shared something with you", with the title only when
-// private titles are off.
-func sharedTitle(info library.EventInfo, private bool) string {
-	if private || info.Title == "" {
-		return cut(info.Agent + " shared something with you")
+func (s says) shortly() string {
+	if s.short != "" {
+		return s.short
 	}
-	return cut(info.Agent + " shared “" + info.Title + "” with you")
+	return s.long
 }
 
-// openedTitle is sharedTitle for an artifact itself, or for its owner "Khoa can
-// open what you shared".
-func (n note) openedTitle(private bool) string {
-	if n.info.Mention != "" {
-		return mentionTitle(n.info, private)
+// where ends a title that names your computer, or for somebody else's
+// artifact its owner, whose computers are not yours to know.
+func (n note) where() string {
+	switch {
+	case n.info.Owner != "":
+		return " · shared by " + n.info.SharedBy
+	case n.info.Machine != "":
+		return " on " + n.info.Machine
 	}
-	if did, ok := personDid[n.info.Did]; ok {
-		if private || n.info.Title == "" {
-			return cut(n.info.Agent + " " + did[1])
+	return ""
+}
+
+// place is where as a sentence, before what follows it.
+func (n note) place() string {
+	at := bodyPrivate
+	switch {
+	case n.info.Owner != "":
+		at = "In something " + n.info.SharedBy + " shared."
+	case n.info.Machine != "":
+		at = "On " + n.info.Machine + "."
+	case n.then != "":
+		return n.then
+	}
+	return strings.TrimSpace(at + " " + n.then)
+}
+
+// titled is the body that names the artifact where everything shows, and what
+// follows its title; without a title only what follows.
+func titled(info library.EventInfo, shows, then string) string {
+	title := cut(info.Title, bodyLetters-utf8.RuneCountInString(then)-len(". "))
+	switch {
+	case shows != notifydomain.ShowsEverything || title == "":
+		if then == "" {
+			return bodyPrivate
 		}
-		return cut(n.info.Agent + " " + strings.Replace(did[0], "%s", n.info.Title, 1))
+		return then
+	case then == "":
+		return title
+	case strings.ContainsRune(".?!…", lastRune(title)):
+		return title + " " + then
 	}
-	if !n.came {
-		return sharedTitle(library.EventInfo{Agent: n.info.SharedBy, Title: n.info.Title}, private)
-	}
-	if private || n.info.Title == "" {
-		return cut(n.info.Agent + " can now open something you shared")
-	}
-	return cut(n.info.Agent + " can now open “" + n.info.Title + "”")
+	return title + ". " + then
 }
 
-func mentionTitle(info library.EventInfo, private bool) string {
-	what, who := "something", "someone"
-	if !private {
-		if info.Title != "" {
-			what = "“" + info.Title + "”"
-		}
-		who = "@" + info.Handle
+func lastRune(s string) rune {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return r
+}
+
+// withRoom is a question, with the title after it where a lock screen has room
+// for both. An artifact made for its question is often titled with it.
+func withRoom(question, title string) string {
+	name := strings.TrimSuffix(kernel.CleanName(title), "…")
+	both := question + " · " + name
+	if name == "" || strings.Contains(question, name) || utf8.RuneCountInString(both) > lockScreenLetters {
+		return question
 	}
-	switch info.Mention {
-	case library.MentionRef:
-		return cut("Someone mentioned you in " + what)
-	case "asked":
-		return cut(info.Agent + " wants to share " + what + " with " + who)
-	default:
-		return cut(info.Agent + " shared " + what + " with " + who)
+	return both
+}
+
+// personTitle is what a person did, or an agent for one: "Mai shared something
+// with you", "Khoa can now open something you shared".
+func (n note) personTitle(shows string) string {
+	who, whom := n.info.Agent, "@"+n.info.Handle
+	if n.info.Mention == "" && n.info.Did == "" && !n.came && n.info.Owner != "" {
+		who = n.info.SharedBy
 	}
+	if shows == notifydomain.ShowsNothing {
+		who, whom = "Someone", "someone"
+	}
+	switch {
+	case n.info.Mention == library.MentionRef:
+		return "Someone mentioned you in something"
+	case n.info.Mention == "asked":
+		return who + " wants to share something with " + whom
+	case n.info.Mention != "":
+		return who + " shared something with " + whom
+	case personDid[n.info.Did] != "":
+		return who + " " + personDid[n.info.Did]
+	case n.came:
+		return who + " can now open something you shared"
+	}
+	return who + " shared something with you"
 }
 
 // ArtifactPath is an artifact's address in the apps: /a/<id>.
 func ArtifactPath(id string) string { return "/a/" + id }
 
-// Title is "<agent> · <machine> — <title>", e.g.
-// "Claude Code · vm-03 — Checkout redesign: keep promo field visible?".
-func Title(agent, machine, title string) string {
-	t := agent + " · " + machine
-	if title != "" {
-		t += " — " + title
+// How long texts are. A lock screen shows about 40 letters of a title and 80
+// of a body, an opened notification more. The push relay takes 512 bytes of
+// each (relaypush.MaxTextBytes).
+const (
+	titleLetters      = 120
+	bodyLetters       = 160
+	lockScreenLetters = 80
+	textBytes         = 512
+)
+
+// cut keeps a text to one line of at most limit letters, and ends a longer one
+// after a whole word. A script without spaces, or one very long word, ends
+// after a letter and its marks.
+func cut(text string, limit int) string {
+	text = kernel.CleanName(text)
+	if utf8.RuneCountInString(text) <= limit && len(text) <= textBytes {
+		return text
 	}
-	return cut(t)
+	end := len(kernel.ClipChars(text, limit-1))
+	for end > textBytes-len("…") || end < len(text) && !startsLetter(text[:end], text[end:]) {
+		_, size := utf8.DecodeLastRuneInString(text[:end])
+		end -= size
+	}
+	if space := strings.LastIndexByte(text[:end], ' '); text[end] != ' ' && space > end/2 {
+		end = space
+	}
+	return strings.TrimRight(text[:end], " ,;:·—-") + "…"
 }
 
-// cut keeps a title to 120 characters.
-func cut(t string) string {
-	if r := []rune(t); len(r) > 120 {
-		return string(r[:119]) + "…"
-	}
-	return t
+// startsLetter reports whether a text can be cut between before and after: no
+// mark or joined emoji is taken from its letter.
+func startsLetter(before, after string) bool {
+	const joiner = '\u200d'
+	r, _ := utf8.DecodeRuneInString(after)
+	return before == "" || !unicode.In(r, unicode.M, unicode.Sk) && r != joiner && lastRune(before) != joiner
 }

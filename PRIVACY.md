@@ -61,23 +61,24 @@ update check off. The official phone apps check the update service each time the
     an opaque sealed handle, which the app registers with your server instead of the native token. When a
     notification is sent, your server sends the relay a signed message with that handle, the notification kind,
     an artifact id and a badge count; the relay unlocks the handle and forwards the wake-up through Apple or
-    Google. With private titles on (the default) the relay receives no titles, text or names from the server
-    and shows fixed wording for the kind; with private titles off the server also sends the notification's title
-    and message, which the relay passes to Apple or Google and does not keep. It never receives your work; the
-    phone fetches the details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or
+    Google. The server also sends what you let a notification show, by default which agent or person it is about and
+    from which computer; the relay passes that to Apple or Google and does not keep it. If you choose "Nothing
+    personal", the relay receives no titles, text or names and shows fixed wording for the kind. It never receives
+    your work; the phone fetches the details from your server. A self-hoster can turn this off with `CADENZA_PUSH_RELAY=off` or
     point it at their own relay with their own app build.
   - **Browsers and installed web apps** use the browser vendor's Web Push service (for example Mozilla, Google or
-    Apple). The notification content (the agent's short title and the fixed message) is delivered through that
+    Apple). The notification content (what you let it show) is delivered through that
     service.
   - **An Android app built with your own Expo or Firebase project** sends notification content through Expo
     push and Firebase Cloud Messaging using your server operator's credentials **only when the server sets
     `CADENZA_PUSH_RELAY=off`**. The app prefers the relay whenever the server offers it, even when it also has its
     own Firebase/Expo configuration; with the relay on, notifications use the relay route above.
 
-  Private titles are on by default, and the alert never shows what the agent wrote. With them on, the phone alert can
-  just say "An agent asks a question". Direct alerts, which don't go through the relay, may name the agent and
-  computer. Turning private titles off lets the agent's short title and message
-  go through the push route above.
+  You choose what a notification shows. By default it shows "Who and where": the name of the agent or person and of
+  your computer, as in "Claude Code asks a question", "On vm2.", never a title, a question or text of your work.
+  "Nothing personal" leaves the names out: "An agent asks a question". "Everything" adds the question or the
+  artifact's title, cut to a lock screen's length. What you let it show goes through the push route above, and appears on the
+  lock screen. A question's own words are not kept in the server's delivery log.
 
 - **App updates.** Each time they start, the official Android and iOS apps ask
   [updates.mutex.solutions](https://updates.mutex.solutions) for a newer version of the app's code. The request

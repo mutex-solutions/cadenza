@@ -18,6 +18,7 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 	if err := json.Unmarshal(view, &v); err != nil {
 		return nil, err
 	}
+	v.Title = cleanTitle(v.Title)
 	slots := make([]ViewSlot, 0, len(v.Slots))
 	for _, s := range v.Slots {
 		if !s.Block.Valid() {

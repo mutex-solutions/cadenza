@@ -1,31 +1,16 @@
 import { memo, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import {
-  accessLabel,
-  accessSign,
-  spokenAccess,
-  publicSign,
-  agentLabel,
-  archivedLine,
-  fromLabel,
-  isOriginal,
-  lineParts,
-  rowAccessibleLabel,
-  rowLine,
-  rowNeed,
-  rowStatus,
-  shortAgo,
-  type RowItem,
-} from "@cadenza/app-state";
-import { S } from "@cadenza/strings";
+import { archivedLine, rowFacts, type RowItem } from "@cadenza/app-state";
+import { drawingNotice } from "@cadenza/app-state/drawingNotice";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { ArchivedLine } from "../../ui/ArchivedLine";
-import { FermataIcon, Icon } from "../../ui/Icon";
 import { onHold } from "../../ui/hold";
+import { Icon } from "../../ui/Icon";
 import { useShape } from "../../ui/shape";
 import { useLargeText } from "../../ui/useLargeText";
+import { RowFactLines } from "./RowFactLines";
 import { Thumb, type ThumbKeeper } from "./Thumb";
 
 /** Where a row sits in its group, for the group's rounded ends and the dashed lines between rows. */
@@ -34,17 +19,17 @@ export interface RowPlace {
   last: boolean;
 }
 
-const DONE: ReturnType<typeof rowStatus> = { text: S.library.done, needsYou: false, tone: "done" };
-
 /** One artifact in the library; tap opens it, long-press opens its menu. */
 export const ItemRow = memo(function ItemRow(props: {
   item: LibraryItem;
   sourceName?: string;
-  /** "From Long", on a copy sent to you. */
+  /** Who sent a copy, where the server's rows don't say it. */
   from?: string;
   selected?: boolean;
   /** What the new dot says to a screen reader; empty when there is no dot. */
   newLabel?: string;
+  /** What the headings above it say already. */
+  said?: string;
   /** Answered while Needs you is on: it keeps its place, says Done, and still opens. */
   done?: boolean;
   place: RowPlace;
@@ -61,34 +46,17 @@ export const ItemRow = memo(function ItemRow(props: {
   const { colors } = useTheme();
   const { item, place } = props;
   const shape = useShape();
+  const large = useLargeText();
   const r = shape.groupRadius;
-  const row = item as RowItem;
-  // What waits for you, in the web's words (wants to read / publish too), else the thread's state.
-  const need = props.done ? undefined : rowNeed(row);
-  const base = props.done ? DONE : rowStatus(item, { showAgent: true });
-  const status: typeof base = need ? { ...base, text: need.text, needsYou: true, tone: need.icon === "needs" ? "ask" : "read" } : base;
-  const needIcon = need?.icon;
-  const what = rowLine(row);
-  const { from = "" } = props;
-  // From somebody else: whose it is and what you may do, or who sent the copy, where your own says who can read it.
-  const given = isOriginal(row) ? fromLabel(row) : from;
-  const when = shortAgo(item.updated_at, props.now);
-  // Who can read it, on your own work and on an agent's; a copy shared with you has no access line.
-  const access = status.text ? "" : accessLabel(row);
-  const { open, by: pubBy } = publicSign(row, props.now);
-  // The row reads as one element, so it says everything the icons and small lines show.
-  const label = [
-    rowAccessibleLabel({ ...item, title: item.title || "Untitled" }, status, props.now),
-    given,
-    props.sourceName,
-    spokenAccess(access),
-    open && !pubBy ? "public" : "",
-    pubBy ? `published by ${agentLabel(pubBy.agent)}` : "",
-    props.newLabel,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const flagColor = status.needsYou ? colors.accentInk : status.tone === "done" ? colors.good : colors.muted;
+  const facts = rowFacts(item as RowItem, {
+    now: props.now,
+    newLabel: props.newLabel,
+    done: props.done,
+    said: props.said,
+    source: props.sourceName,
+    sender: props.from,
+    notice: item.kind === "drawing" && item.files?.count === 1 ? drawingNotice(item.from ? undefined : item.agent) : "",
+  });
   return (
     <View
       style={[
@@ -110,57 +78,33 @@ export const ItemRow = memo(function ItemRow(props: {
         ref={props.rowRef}
         testID={`row-${item.id}`}
         accessibilityRole="button"
-        accessibilityLabel={label}
+        accessibilityLabel={facts.label}
         accessibilityState={{ selected: !!props.selected }}
         onPress={() => props.onOpen(item)}
         {...onHold(() => props.onMenu(item))}
         style={({ pressed }) => [styles.row, { backgroundColor: props.selected || pressed ? colors.sheet2 : "transparent" }]}
       >
         {props.selected ? <View style={[styles.selBar, { backgroundColor: colors.ink }]} /> : null}
-        {shape.needBar && status.needsYou && !props.selected ? <View style={[styles.selBar, { backgroundColor: colors.accent }]} /> : null}
+        {shape.needBar && facts.wait?.tone === "need" && !props.selected ? (
+          <View style={[styles.selBar, { backgroundColor: colors.accent }]} />
+        ) : null}
         <View style={styles.text}>
           <View style={styles.titleRow}>
-            {props.newLabel ? <NewDot /> : null}
-            <Text numberOfLines={2} style={[styles.title, styles.titleText, { color: colors.text, fontWeight: shape.rowWeight }]}>
+            {/* Large text: as many lines as it needs, so that two titles never read the same. */}
+            <Text
+              numberOfLines={large ? undefined : 2}
+              style={[styles.title, styles.titleText, { color: colors.text, fontWeight: shape.rowWeight }]}
+            >
               {item.title || "Untitled"}
             </Text>
+            {facts.starred ? (
+              <View testID="row-star" style={styles.star}>
+                <Icon name="star" size={14} color={colors.warn} fill={colors.warn} />
+              </View>
+            ) : null}
+            <Text style={[styles.when, { color: colors.muted }]}>{facts.when}</Text>
           </View>
-          {what || props.sourceName ? (
-            <Text style={[styles.kind, { color: colors.muted }]}>{[what, props.sourceName].filter(Boolean).join(" · ")}</Text>
-          ) : null}
-          <View style={styles.meta}>
-            {status.text ? (
-              <View style={styles.flag}>
-                {status.tone === "ask" ? <FermataIcon size={15} color={flagColor} /> : null}
-                {status.tone === "read" ? (
-                  <Icon name={needIcon === "share" || needIcon === "users" ? needIcon : "key"} size={15} color={flagColor} />
-                ) : null}
-                {status.tone === "done" ? <Icon name="check" size={15} color={flagColor} strokeWidth={2.2} /> : null}
-                <Text style={[styles.flagText, { color: flagColor }]}>{status.text}</Text>
-              </View>
-            ) : null}
-            {given ? <GivenLine line={given} when={when} /> : null}
-            {access ? (
-              <View style={styles.flag} testID="row-access">
-                <Icon name={accessSign(access).icon} size={16} color={colors.muted} />
-                <Text style={[styles.when, { color: colors.muted }]}>{access}</Text>
-              </View>
-            ) : null}
-            {given ? null : <Text style={[styles.when, { color: colors.muted }]}>{when}</Text>}
-            {open && !pubBy ? (
-              <View testID="row-public">
-                <Icon name="globe" size={14} color={colors.muted} />
-              </View>
-            ) : null}
-          </View>
-          {pubBy ? (
-            <View style={[styles.flag, styles.pubm]} testID="row-published-by">
-              <Icon name="globe" size={14} color={colors.muted} />
-              <Text style={[styles.when, { color: colors.muted }]}>
-                Published by {agentLabel(pubBy.agent)} · {shortAgo(pubBy.at, props.now)}
-              </Text>
-            </View>
-          ) : null}
+          <RowFactLines facts={facts} />
         </View>
         <Thumb item={item} thumbs={props.thumbs} />
       </Pressable>
@@ -179,40 +123,6 @@ export const ItemRow = memo(function ItemRow(props: {
   );
 });
 
-/** Whose a row is, and its time: one line in which only the name is shortened. With large text what you may do goes under it. */
-function GivenLine({ line, when }: { line: string; when: string }) {
-  const { colors } = useTheme();
-  const large = useLargeText();
-  const [name, rest] = lineParts(line);
-  const color = { color: colors.muted };
-  const time = <Text style={[styles.when, styles.whole, color]}>{when}</Text>;
-  return (
-    <View style={[styles.flag, large && styles.flagLarge]}>
-      <Icon name="users" size={14} color={colors.muted} />
-      <View style={large ? styles.givenLarge : styles.given}>
-        <Text testID="row-given" numberOfLines={1} style={[styles.when, color]}>
-          {name}
-        </Text>
-        {large ? (
-          <View style={styles.under}>
-            {rest ? <Text style={[styles.when, color]}>{rest.slice(2)}</Text> : null}
-            {time}
-          </View>
-        ) : rest ? (
-          <Text style={[styles.when, styles.whole, color]}> {rest}</Text>
-        ) : null}
-      </View>
-      {large ? null : <View style={styles.time}>{time}</View>}
-    </View>
-  );
-}
-
-/** The new mark: new activity. */
-export function NewDot() {
-  const { colors } = useTheme();
-  return <View testID="new-dot" style={[styles.dot, { backgroundColor: colors.accent }]} />;
-}
-
 /** The dashed line between rows in the Terminal style. */
 function DashedLine(props: { color: string }) {
   return (
@@ -226,25 +136,14 @@ const styles = StyleSheet.create({
   frame: { marginHorizontal: 16, borderLeftWidth: 1, borderRightWidth: 1, overflow: "hidden" },
   top: { borderTopWidth: 1, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
   bottom: { borderBottomWidth: 1, borderBottomLeftRadius: 4, borderBottomRightRadius: 4 },
-  row: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: 14, padding: 14 },
   selBar: { position: "absolute", left: 0, top: 10, bottom: 10, width: 3, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
   text: { flex: 1, minWidth: 0 },
   title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  titleText: { flexShrink: 1 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  kind: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
-  meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 10, rowGap: 2, marginTop: 3 },
-  flag: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 1 },
-  flagText: { fontFamily: MONO, fontSize: 13, lineHeight: 18, fontWeight: "600", flexShrink: 1 },
-  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16, flexShrink: 1 },
-  whole: { flexShrink: 0 },
-  flagLarge: { alignItems: "flex-start" },
-  given: { flexDirection: "row", flexShrink: 1 },
-  givenLarge: { flexShrink: 1 },
-  under: { flexDirection: "row", flexWrap: "wrap", columnGap: 10 },
-  time: { marginLeft: 5 },
-  pubm: { marginTop: 3 },
+  titleRow: { flexDirection: "row", alignItems: "baseline", gap: 10 },
+  titleText: { flex: 1 },
+  star: { alignSelf: "flex-start", marginTop: 3 },
+  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
   archived: { paddingHorizontal: 14, paddingBottom: 10 },
   ruled: { borderLeftWidth: 0, borderRightWidth: 0, marginHorizontal: 16 },
   shadow: { shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 1 },

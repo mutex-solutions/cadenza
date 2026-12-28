@@ -365,7 +365,7 @@ func TestSetLevelKeepsGrants(t *testing.T) {
 	if err != nil || out.Level != permissiondomain.LevelOwnWork || len(out.Grants) != 1 || out.Grants[0].ID != g.GrantID {
 		t.Fatalf("narrowing: %+v, %v", out, err)
 	}
-	p, _ := f.svc.Policy(ctx, s3, "")
+	p, _ := f.svc.Policy(ctx, s3, post.ID, canvas.ID)
 	if p.Level() != permissiondomain.LevelOwnWork || p.Decide(post) != permissiondomain.Read || p.Decide(canvas) != permissiondomain.Ask {
 		t.Fatal("after narrowing, the grant still opens the post and nothing else")
 	}

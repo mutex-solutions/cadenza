@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { isFile, LEFT_OUT, leaveOut, STREAMS, STREAM_USE, withoutComments, withoutStreams } from "./leaveOut.js";
 
@@ -9,10 +10,12 @@ const load = createRequire(path.join(app, "package.json"));
 /** The full path of a package's file as installed here, also when the package doesn't offer it by name. */
 const installed = (file) => {
   const [, name = "", inside = ""] = /^((?:@[^/]+\/)?[^/]+)\/(.+)$/.exec(file) ?? [];
-  const near = [app, realpathSync(path.join(app, "node_modules/react-native"))];
+  const near = [app, ...["react-native", "expo-notifications"].map((p) => realpathSync(path.join(app, "node_modules", p)))];
   const root = near.map((from) => path.join(from, from === app ? "node_modules" : "..", name)).find(existsSync) ?? "";
   return path.join(realpathSync(root), inside);
 };
+/** Code without the pages it writes for a WebView, which are texts between backquotes. */
+const withoutPages = (code) => code.replace(/`(?:\\[\s\S]|[^`\\])*`/g, "``");
 const elsewhere = path.join(app, "src/ui/Icon.tsx");
 const resolve = leaveOut({ resolver: {} }).resolver.resolveRequest;
 const ask = (from, filePath) => {
@@ -24,8 +27,8 @@ describe("code left out of the phone app", () => {
   it.each(LEFT_OUT)("$file is still asked for by $from, and is left out", (rule) => {
     const [file, from] = [installed(rule.file), installed(rule.from)];
     expect(existsSync(file), "the library moved it: change or remove the rule").toBe(true);
-    const name = path.basename(rule.file, ".js");
-    expect(readFileSync(from, "utf8")).toMatch(new RegExp(`(from |require\\()['"][^'"]*\\b${name}['"]`));
+    const name = path.basename(rule.file).replace(/\.\w+$/, "");
+    expect(readFileSync(from, "utf8")).toMatch(new RegExp(`(from |import |require\\()['"][^'"]*\\b${name}['"]`));
     expect(ask(from, file)).toBe(path.join(app, "metro/empty", rule.instead));
   });
 
@@ -36,6 +39,58 @@ describe("code left out of the phone app", () => {
   it("leaves every other file as it was found", () => {
     const from = installed("react-native-svg/src/lib/extract/extractTransform.ts");
     expect(ask(from, elsewhere)).toBe(elsewhere);
+  });
+
+  // -- What another part of the app does --
+
+  it.each([
+    ["react-native-svg/src/elements/Shape.tsx", "react-native-svg/src/lib/SvgTouchableMixin.ts"],
+    ["@react-native/virtualized-lists/index.js", "@react-native/virtualized-lists/Lists/VirtualizedSectionList.js"],
+    ["react-native/Libraries/Core/setUpXHR.js", "react-native/Libraries/Blob/URL.js"],
+    ["expo-notifications/build/DevicePushTokenAutoRegistration.fx.js", "abort-controller/polyfill.mjs"],
+    ...["IntersectionObserver", "MutationObserver", "ResizeObserver"].map((name) => [
+      "react-native/src/private/setup/setUpDefaultReactNativeEnvironment.js",
+      `react-native/src/private/setup/setUp${name}.js`,
+    ]),
+  ])("doesn't give %s its %s", (from, file) => {
+    expect(ask(installed(from), installed(file))).toContain(path.join(app, "metro/empty"));
+  });
+
+  it("has nothing in the app ask for an observer of views or a section list", () => {
+    const folders = ["src", "../../packages/app-state/src", "../../packages/app-transport/src"].map((dir) => path.join(app, dir));
+    const uses = folders.flatMap((dir) =>
+      readdirSync(dir, { recursive: true })
+        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+        .filter((f) =>
+          /\b(?:(?:Intersection|Mutation|Resize)Observer|(?:Virtualized)?SectionList)\b/.test(
+            withoutPages(readFileSync(path.join(dir, f), "utf8")),
+          ),
+        ),
+    );
+    expect(uses).toEqual([]);
+  });
+
+  it("finds React Native's setting for the observers still off", () => {
+    const flags = readFileSync(installed("react-native/src/private/featureflags/ReactNativeFeatureFlags.js"), "utf8");
+    for (const name of ["Intersection", "Mutation", "Resize"])
+      expect(flags).toContain(`createNativeFlagGetter('enable${name}ObserverByDefault', false)`);
+  });
+
+  it("has Expo put its URL in the place of React Native's, after React Native is ready", () => {
+    const start = readFileSync(installed("expo/build/winter/runtime.native.js"), "utf8");
+    const at = ["import './setupReactNativeEnvironment'", "install('URL',", "install('URLSearchParams',"].map((s) => start.indexOf(s));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(() => load("./metro/empty/expoHasIt.js")).toThrow(/Expo's takes its place/);
+  });
+
+  it("has React Native bring an AbortController, and says so when it doesn't", () => {
+    const start = readFileSync(installed("react-native/Libraries/Core/setUpXHR.js"), "utf8");
+    expect(start).toMatch(/polyfillGlobal\(\s*'AbortController'/);
+    expect(start).toMatch(/polyfillGlobal\(\s*'AbortSignal'/);
+    const code = readFileSync(path.join(app, "metro/empty/abortController.js"), "utf8");
+    expect(() => runInNewContext(code, {})).toThrow(/needs React Native's own/);
+    runInNewContext(code, { AbortController: class {}, AbortSignal: class {} });
   });
 
   // -- Drawing --

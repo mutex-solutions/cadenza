@@ -23,6 +23,7 @@ func searchTests() map[string]func(*testing.T, Store) {
 		"LibraryHostile":       testLibraryHostile,
 		"LibraryHostileWords":  testLibraryHostileWords,
 		"SearchFollowsTitle":   testSearchFollowsTitle,
+		"TemplateTitle":        testTemplateTitle,
 		"SearchNonLatin":       testSearchNonLatin,
 		"SearchInsideRuns":     testSearchInsideRuns,
 		"SearchSigns":          testSearchSigns,

@@ -76,14 +76,8 @@ func (s *Service) askNew(ctx context.Context, a Actor, in AskInput) (AskOutput, 
 			in.ThreadID, in.NewThread = show.ThreadID, show.NewThread
 		}
 	}
-	// A question or post the ask names decides the thread, so then the
-	// policy covers every artifact.
-	hint := in.ThreadID
-	if in.Replaces != "" || in.PostID != "" {
-		hint = ""
-	}
 	var out AskOutput
-	err := s.checked(ctx, a, hint, func(g *gate) error {
+	err := s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			asked, err := s.postDecision(ctx, r, rec, a, g, plannedAsk{in, decision})
 			if err != nil {
@@ -373,7 +367,7 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 // read but another session asked: starting a new artifact, the fix for a
 // post, gets no answer.
 func waitElsewhere(g *gate, t *Thread, n named, err error) error {
-	if !n.holderOnly || n.asker || t == nil || !kernel.Is(err, kernel.KindForbidden) || !g.loaded() || decide(g.policy, t) != permissiondomain.Read {
+	if !n.holderOnly || n.asker || t == nil || !kernel.Is(err, kernel.KindForbidden) || g.policy == nil || decide(g.policy, t) != permissiondomain.Read {
 		return err
 	}
 	return askedElsewhere(t, n)

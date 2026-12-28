@@ -20,7 +20,7 @@ import (
 type Delivery struct {
 	Platform, Token, Server, Kind, ID string
 	Badge                             int
-	Title, Text                       string // set only with private titles off
+	Title, Text                       string // empty when the owner shows nothing personal
 	Body                              []byte // the push body as the server sent it
 }
 

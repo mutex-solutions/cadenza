@@ -55,9 +55,9 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
                   ? S.menu.nothingToShare
                   : { icon: "share", testID: "row-share", label: "Share", run: () => actions.share?.(x) }),
               !shared && {
-                icon: signOf(accessLabel(x, "agents")),
+                icon: signOf(accessLabel(x)),
                 label: S.menu.whoCanRead,
-                hint: accessLabel(x, "agents") || undefined,
+                hint: accessLabel(x) || undefined,
                 run: () => actions.access(x),
               },
               !copied && {

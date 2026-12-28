@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"html"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
@@ -45,7 +47,7 @@ func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (TemplateList,
 		if err != nil {
 			return out, err
 		}
-		out.Templates = append(out.Templates, TemplateSummary{Name: v.Name, Kind: v.Kind, Group: v.Group, Version: v.Version, Source: v.Source, UseFor: v.UseFor})
+		out.Templates = append(out.Templates, TemplateSummary{Name: v.Name, Title: v.Title, Kind: v.Kind, Group: v.Group, Version: v.Version, Source: v.Source, UseFor: v.UseFor})
 	}
 	return out, nil
 }
@@ -83,28 +85,32 @@ func (s *Service) Get(ctx context.Context, owner kernel.OwnerID, name string) (T
 
 func (s *Service) active(ctx context.Context, owner kernel.OwnerID, name string) (TemplateInfo, error) {
 	if name == "block" {
-		info := TemplateInfo{Name: name, Kind: "block", Source: "builtin", Version: 1, Guide: `Use add-template with name, fields, html and sample. Fields: text, long, date, number, choice, link, picture or list of fields. Put {{field}} in text, {{#rows}}...{{/rows}} for a list, {{^field}}...{{/field}} when empty. Optional css and script. Read JSON from cz-data. No network.`, Example: json.RawMessage(`{"name":"week-card","fields":[{"name":"title","type":"text"}],"html":"<b>{{title}}</b>","sample":{"title":"Week"}}`)}
+		info := TemplateInfo{Name: name, Kind: "block", Source: "builtin", Version: 1, Guide: `Use add-template with name, fields, html and sample, and a title if you like: what people read, in any language. Fields: text, long, date, number, choice, link, picture or list of fields. Put {{field}} in text, {{#rows}}...{{/rows}} for a list, {{^field}}...{{/field}} when empty. Optional css and script. Read JSON from cz-data. No network.`, Example: json.RawMessage(`{"name":"week-card","fields":[{"name":"title","type":"text"}],"html":"<b>{{title}}</b>","sample":{"title":"Week"}}`)}
 		info.Definition, _ = json.Marshal(map[string]any{"guide": info.Guide, "example": info.Example})
 		return info, nil
 	}
 	if b, v, ok := s.blocks(ctx, owner)(name); ok {
+		title := b.Title
+		b.Title = "" // it stands beside the definition
 		raw, _ := json.Marshal(b)
 		r, err := s.repo.GetBlock(ctx, owner, name, v)
 		if err != nil {
 			return TemplateInfo{}, err
 		}
-		return TemplateInfo{Name: name, Version: v, Kind: "block", Group: "yours", Definition: raw, Guide: b.Guide, Example: b.Sample, Source: r.Source}, nil
+		return TemplateInfo{Name: name, Title: title, Version: v, Kind: "block", Group: "yours", Definition: raw, Guide: b.Guide, Example: b.Sample, Source: r.Source}, nil
 	}
 	d, source, err := s.Lookup(ctx, owner, name, 0)
 	if err != nil {
 		return TemplateInfo{}, err
 	}
+	title := d.Title
+	d.Title = ""
 	raw, _ := json.Marshal(d)
 	g := "yours"
 	if source == "builtin" {
 		g = group(name)
 	}
-	info := TemplateInfo{Name: name, Version: d.Version, Kind: "template", Group: g, Source: source, Definition: raw, Guide: d.Guide, Example: d.Example}
+	info := TemplateInfo{Name: name, Title: title, Version: d.Version, Kind: "template", Group: g, Source: source, Definition: raw, Guide: d.Guide, Example: d.Example}
 	if len(customBlocks(d)) > 0 {
 		row, err := s.repo.GetTemplate(ctx, owner, name, d.Version)
 		if err != nil {
@@ -143,12 +149,14 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 	if h.Kind == "block" {
 		// Definitions are checked on save. Lists need only the description.
 		var summary struct {
+			Title  string `json:"title"`
 			UseFor string `json:"use_for"`
 		}
 		if json.Unmarshal(r.Definition, &summary) != nil {
 			return e, kernel.Invalid("invalid stored block")
 		}
 		e.UseFor = summary.UseFor
+		e.Title, _ = kernel.CatalogTitle(summary.Title)
 	} else {
 		// Check the stored definition without loading each block. A removed
 		// block is still named below so the owner can repair the template.
@@ -156,7 +164,7 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 		if err != nil {
 			return e, kernel.Invalid("invalid stored template")
 		}
-		e.UseFor = d.UseFor
+		e.UseFor, e.Title = d.UseFor, d.Title
 		if sample {
 			e.HTML = sampleHTML(d)
 		}
@@ -270,6 +278,7 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 				out.Definition = v.Definition
 				if kind == "template" {
 					out.Blocks, _ = keptBlocks(ctx, s.repo, owner, &v)
+					out.Titles = s.blockTitles(ctx, owner, &v)
 				}
 				// A missing preview must not prevent opening an older version.
 				if kind == "block" {
@@ -320,7 +329,18 @@ func blockDefinition(name string) template.Definition {
 }
 
 func (q Query) matches(e Entry) bool {
-	return (q.Kind == "" || e.Kind == q.Kind) && (q.Group == "" || q.Group == e.Group) && strings.Contains(strings.ToLower(e.Name+" "+e.UseFor), strings.ToLower(q.Q))
+	return (q.Kind == "" || e.Kind == q.Kind) && (q.Group == "" || q.Group == e.Group) && textHas(e.Title+" "+e.Name+" "+e.UseFor, q.Q)
+}
+
+// textHas is whether a text has every word of a search, each as any part of
+// it: the rule of the apps (textHas in client/packages/app-state).
+func textHas(text, q string) bool {
+	words := searchtext.Words(q)
+	if len(words) == 0 {
+		words = strings.Fields(searchtext.Lower(q))
+	}
+	name := searchtext.Name(text)
+	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, w) })
 }
 
 // Samples show the example, not the last page. File paths in a local

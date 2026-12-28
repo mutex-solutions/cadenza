@@ -103,8 +103,8 @@ func TestAnAnswerByTheSettingIsNoPermission(t *testing.T) {
 // The level widens between the agent's first lookup and storing its request.
 type widenedBeforeAsk struct{ Store }
 
-func (s widenedBeforeAsk) PolicyFor(ctx context.Context, v permissiondomain.Viewer, id string) (permissiondomain.PolicyData, error) {
-	d, err := s.Store.PolicyFor(ctx, v, id)
+func (s widenedBeforeAsk) PolicyFor(ctx context.Context, v permissiondomain.Viewer, ids ...string) (permissiondomain.PolicyData, error) {
+	d, err := s.Store.PolicyFor(ctx, v, ids...)
 	d.Level = permissiondomain.DefaultLevel
 	return d, err
 }

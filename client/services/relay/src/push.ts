@@ -6,7 +6,7 @@ import { decode, encode } from "./b64.ts";
  */
 const KIND = /^[a-z][a-z_-]{0,31}$/;
 
-/** A push as the server signs it. Title and body come only when the owner turned private titles off. */
+/** A push as the server signs it. Title and body come unless the owner chose to show nothing personal. */
 export type Push = { v: 1; handle: string; kind: string; id: string; badge: number; ts: number; title?: string; body?: string };
 
 /** Protocol limits, shared with internal/infrastructure/push/relaypush/protocol.go. */
@@ -47,7 +47,7 @@ function text(t: unknown): boolean {
 
 /**
  * Parses a push, or null when invalid or outside the time window. Any field beyond the protocol's is refused;
- * a title and body come together, and only when the owner chose to show them.
+ * a title and body come together, as the owner lets notifications show.
  */
 export function parse(raw: Uint8Array, nowSeconds: number): Push | null {
   let p: Record<string, unknown>;

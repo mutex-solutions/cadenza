@@ -9,11 +9,14 @@ const MAX_PIECES = 16;
 const LETTER = "(?!\\ufffd)[\\p{L}\\p{Nd}\\p{So}](?:(?![\\u180b-\\u180d\\u180f\\ufe00-\\ufe0f\\u{e0100}-\\u{e01ef}])[\\p{Mn}\\p{Mc}])*";
 const LETTERS = new RegExp(LETTER, "gu");
 const RUN = new RegExp(`(?:${LETTER})+`, "gu");
+// The next two stay inside functions: the phone then makes these large patterns when it first needs them (metro/latePatterns.js).
 /** Scripts written without spaces between words, and signs. The marks listed belong to Japanese. */
-const DENSE =
-  /^[\p{So}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}〆ーｰﾞﾟ]/u;
+const isDense = (letter: string): boolean =>
+  /^[\p{So}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Bopomofo}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}〆ーｰﾞﾟ]/u.test(
+    letter,
+  );
 // In other scripts a mark makes another letter (が is not か), so only these lose theirs.
-const ACCENTED = /([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu;
+const withoutAccents = (text: string): string => text.replace(/([\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, "$1");
 /** Letters Unicode does not split into a letter and an accent. */
 const STROKES: Record<string, string> = { đ: "d", ł: "l", ø: "o", ı: "i" };
 
@@ -25,9 +28,7 @@ function lower(text: string): string {
 
 /** Lowercased text without the accents of Latin and Greek letters. */
 function plain(text: string): string {
-  return text
-    .normalize("NFD")
-    .replace(ACCENTED, "$1")
+  return withoutAccents(text.normalize("NFD"))
     .replace(/[đłøı]/g, (c) => STROKES[c] ?? c)
     .normalize("NFC");
 }
@@ -38,7 +39,7 @@ const cut = (word: string): string => Array.from(word).slice(0, MAX_LETTERS).joi
 /** The words of a run: letters of scripts with spaces stay together, every other letter makes a pair with each neighbour. */
 function tokens(run: string, index: boolean): string[] {
   const letters = run.match(LETTERS) ?? [];
-  const dense = letters.map((l) => DENSE.test(l));
+  const dense = letters.map(isDense);
   const out: string[] = [];
   let word = "";
   letters.forEach((l, i) => {

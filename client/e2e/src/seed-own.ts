@@ -1,5 +1,5 @@
 import { uploadFiles } from "@cadenza/app-transport";
-import { endpoints } from "@cadenza/app-transport/api";
+import { laterEndpoints } from "@cadenza/app-transport/laterApi";
 import { makeCanvas } from "./canvas.ts";
 import type { Owner } from "./owner.ts";
 import { ownArtifacts, type OwnKey } from "./scenario.ts";
@@ -13,7 +13,7 @@ const needed = ["artifact-upload", "draft-save", "draft-publish"];
  * marked fixme until then.
  */
 export async function seedOwnArtifacts(owner: Owner): Promise<Partial<Record<OwnKey, string>>> {
-  if (!needed.every((n) => n in endpoints)) return {};
+  if (!needed.every((n) => n in laterEndpoints)) return {};
   const ids: Partial<Record<OwnKey, string>> = {};
   for (const [key, a] of Object.entries(ownArtifacts) as [OwnKey, (typeof ownArtifacts)[OwnKey]][]) {
     ids[key] = a.kind === "canvas" ? await makeCanvas(owner.client, a.title, a.body) : await upload(owner, a.title, a.file);

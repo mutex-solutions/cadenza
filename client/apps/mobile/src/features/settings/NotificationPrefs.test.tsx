@@ -13,6 +13,7 @@ const DEFAULTS: NotificationSettings = {
   review: true,
   request: true,
   publish: true,
+  shows: "who",
   private_titles: true,
   quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
 };
@@ -41,60 +42,69 @@ function setup(start: NotificationSettings | Error = DEFAULTS, pushConfig: () =>
 }
 
 describe("NotificationPrefs", () => {
-  it("shows each kind, Private titles on and Quiet hours off by default, and the share-request note", async () => {
+  it("shows each kind, who and where and Quiet hours off by default, and the share-request note", async () => {
     const s = setup();
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
     expect(await screen.findByRole("switch", { name: /^When an agent asks a question/ })).toBeChecked();
-    expect(screen.getByRole("switch", { name: /^Private titles/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
     expect(screen.getByRole("switch", { name: "Quiet hours, Off" })).not.toBeChecked();
     expect(screen.getByText("Share requests from people you haven't accepted never notify.")).toBeTruthy();
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("turns Private titles off and says titles now show", async () => {
+  it("shows more once chosen, each choice with the words a phone gets", async () => {
     const s = setup();
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
-    const before = /^Private titles, .* If you turn this off, titles pass through this server's relay and Apple or Google\.$/;
-    await fireEvent.press(await screen.findByRole("switch", { name: before }));
-    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Titles show on the lock screen"));
-    expect(s.kept()).toMatchObject({ private_titles: false });
-    expect(screen.getByRole("switch", { name: /^Private titles/ })).not.toBeChecked();
-    expect(
-      screen.getByText(
-        "Titles show on the lock screen: the agent's short title, never its work. They pass through this server's relay and Apple or Google.",
-      ),
-    ).toBeTruthy();
+    await screen.findByText(/^This server's relay/);
+    expect(screen.getByRole("radio", { name: "Who and where, for example: Claude Code asks a question. On vm2." })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Everything/ }));
+    await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Notifications show everything"));
+    expect(s.kept()).toMatchObject({ shows: "everything", private_titles: false });
+    expect(screen.getByRole("radio", { name: /^Everything/ })).toBeChecked();
   });
 
-  it("can't turn Private titles off before it says who carries the titles", async () => {
+  it("can't show more before it says who can read it on the way", async () => {
     let answer!: (cfg: unknown) => void;
-    const s = setup(DEFAULTS, () => new Promise((r) => (answer = r)));
+    const s = setup({ ...DEFAULTS, shows: "nothing" }, () => new Promise((r) => (answer = r)));
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
-    const waiting = await screen.findByRole("switch", { name: /^Private titles, .* never what it wrote\.$/ });
-    expect(waiting).toBeDisabled();
-    await fireEvent.press(waiting);
-    expect(s.call).not.toHaveBeenCalledWith("notification-settings-set", expect.anything());
+    const more = await screen.findByRole("radio", { name: /^Who and where/ });
+    expect(more).toBeDisabled();
+    expect(screen.queryByText(/relay/)).toBeNull();
     await act(async () => answer(OWN_RELAY));
-    await fireEvent.press(screen.getByRole("switch", { name: /^Private titles, .* pass through this server's relay/ }));
-    await waitFor(() => expect(s.kept()).toMatchObject({ private_titles: false }));
+    expect(screen.getByText("This server's relay and Apple or Google can read what a notification shows.")).toBeTruthy();
+    await fireEvent.press(more);
+    await waitFor(() => expect(s.kept()).toMatchObject({ shows: "who", private_titles: true }));
   });
 
-  it("names our relay and still works when the server can't say who carries the titles", async () => {
+  it("names our relay and still works when the server can't say who reads it", async () => {
     const s = setup(DEFAULTS, () => Promise.reject(new PlainError("no answer")));
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
-    await fireEvent.press(await screen.findByRole("switch", { name: /^Private titles, .* pass through our relay/ }));
+    await screen.findByText(/^Our relay and Apple or Google can read/);
+    await fireEvent.press(screen.getByRole("radio", { name: /^Everything/ }));
     await waitFor(() => expect(s.kept()).toMatchObject({ private_titles: false }));
+  });
+
+  it("offers an older server the two choices it knows, and saves private titles there", async () => {
+    const { shows: _, ...older } = DEFAULTS;
+    const s = setup(older);
+    await render(<NotificationPrefs />, { wrapper: s.wrapper });
+    await screen.findByText(/^This server's relay/);
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    // What that server really sends, not what a newer one starts with.
+    expect(screen.getByRole("radio", { name: /^Nothing personal, for example: An agent asks a question/ })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: /^Everything/ }));
+    await waitFor(() => expect(s.kept()).toEqual({ ...older, private_titles: false }));
   });
 
   it("changing one switch keeps what another device changed meanwhile", async () => {
-    const s = setup({ ...DEFAULTS, private_titles: false });
+    const s = setup({ ...DEFAULTS, shows: "everything", private_titles: false });
     await render(<NotificationPrefs />, { wrapper: s.wrapper });
     const quiet = await screen.findByRole("switch", { name: "Quiet hours, Off" });
     s.elsewhere({ ...DEFAULTS, publish: false });
     await fireEvent.press(quiet);
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Quiet hours on: 22:00 to 07:00"));
-    expect(s.kept()).toMatchObject({ private_titles: true, publish: false, quiet: { on: true } });
-    expect(screen.getByRole("switch", { name: /^Private titles/ })).toBeChecked();
+    expect(s.kept()).toMatchObject({ shows: "who", private_titles: true, publish: false, quiet: { on: true } });
+    expect(screen.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
   });
 
   it("checks and saves both quiet times", async () => {

@@ -1,7 +1,8 @@
 // What the web app says of the daily update check, and when it looks again.
 
 import type { UpdateCheck } from "@cadenza/app-transport/api";
-import { momentText, timeAgo } from "../format.ts";
+import { timeAgo } from "../format.ts";
+import { momentText } from "../exactFormat.ts";
 
 /** Why there is no switch, per state the server's environment or build sets. */
 const FIXED: Record<string, string> = {

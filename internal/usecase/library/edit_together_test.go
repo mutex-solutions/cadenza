@@ -318,11 +318,11 @@ type stalePermissions struct {
 	was *permissiondomain.Policy
 }
 
-func (s *stalePermissions) Policy(ctx context.Context, v permissiondomain.Viewer, id string) (*permissiondomain.Policy, error) {
+func (s *stalePermissions) Policy(ctx context.Context, v permissiondomain.Viewer, ids ...string) (*permissiondomain.Policy, error) {
 	if s.was != nil {
 		return s.was, nil
 	}
-	p, err := s.Service.Policy(ctx, v, id)
+	p, err := s.Service.Policy(ctx, v, ids...)
 	s.was = p
 	return p, err
 }

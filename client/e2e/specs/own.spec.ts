@@ -12,7 +12,7 @@ guideCase("own-canvas", "New note", ["library", "canvas"], async ({ app, page })
   await expect(canvasText(page)).toContainText("Written by the e2e run.");
   await page.getByRole("button", { name: /^‹ (Back|Library)$/ }).click();
   await app.gotoLibrary();
-  await app.row(/E2E canvas.*version 1/).click();
+  await app.row(/^E2E canvas, from you, .*Note/).click();
   await expect(app.crumbs).toContainText("E2E canvas");
   expect(page.url()).toMatch(/\/a\/[^/]+$/);
   await expect(app.artifact.getByRole("heading", { name: "Hello" })).toBeVisible();

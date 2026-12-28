@@ -107,20 +107,6 @@ export function linkOpened(raw: string, title = ""): RecentOpen | null {
   return l ? { url: l.url, kind: l.kind, title, where: l.host } : null;
 }
 
-/**
- * The canonical address of an artifact on a source at origin.
- * @internal Exported for its tests.
- */
-export function artifactUrl(origin: string, id: string): string {
-  return `${origin.replace(/\/+$/, "")}/a/${encodeURIComponent(id)}`;
-}
-
-/** An opened artifact as an entry, on the source with this id and address. */
-export function artifactOpened(a: { source: string; origin: string; where: string; id: string; title: string; what?: string }): RecentOpen {
-  const e: RecentOpen = { url: artifactUrl(a.origin, a.id), kind: "artifact", title: a.title, where: a.where, source: a.source, id: a.id };
-  return a.what ? { ...e, what: a.what } : e;
-}
-
 /** The canonical address of a shared row's link, to find its entry. */
 export function sharedKey(item: Pick<LibraryItem, "shared_url">): string | undefined {
   return item.shared_url ? (canonicalLink(item.shared_url)?.url ?? item.shared_url) : undefined;

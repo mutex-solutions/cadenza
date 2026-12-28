@@ -48,7 +48,7 @@ cd client && pnpm -r test     # web and phone tests
   Add a constructor to the right `provider.go`, run `make gen`, commit the result.
 - The spec is the contract: a new action starts in `internal/spec`, then `make gen`. Only the adapters
   import it; use cases take and return their own types and `internal/adapters/specmap` maps them.
-- Never hand-edit generated files: `wire_gen.go`, `sqlstore/store/db`, `postgres/statements.go`, `api.gen.ts`,
+- Never hand-edit generated files: `wire_gen.go`, `sqlstore/store/db`, `postgres/statements.go`, `api.gen.ts`, `api.later.gen.ts`,
   `internal/guide/`, `skills/cadenza/SKILL.md`, `docs/cadenza.md`, and `docs/reference/` except
   `server-commands.md`.
 - The CLI never imports server packages.

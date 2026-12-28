@@ -43,7 +43,7 @@ var authorColumns = []string{"author_id", "author_agent"}
 var ArchiveTables = []ArchiveTable{
 	{Name: "machines", Place: "removed_at"},
 	{Name: "agent_sessions", Place: "revoked_at"},
-	{Name: "threads", Skip: []string{"search_key", "title_words", "block_words"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
+	{Name: "threads", Skip: []string{"search_key", "title_words", "block_words", "agents_hidden"}, Zero: []string{"post_count", "question_posts", "open_questions"}},
 	{Name: "agent_archives"},
 	{Name: "posts", Skip: authorColumns},
 	{Name: "attachments", ViaPosts: true},

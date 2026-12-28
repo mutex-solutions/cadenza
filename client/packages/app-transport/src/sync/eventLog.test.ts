@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EventList } from "../api.gen.ts";
-import { createClient } from "../client.ts";
+import { createClient } from "../everyCall.ts";
 import { fakeFetch } from "../test/fakes.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { ev } from "./test/fakeEventSource.ts";

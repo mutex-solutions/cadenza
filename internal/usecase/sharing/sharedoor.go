@@ -59,12 +59,18 @@ func (s *Service) lets(ctx context.Context, r Repo, l *OpenLink, viewer kernel.O
 	if notTheirs != nil {
 		return row, false, notTheirs
 	}
-	n, err := places(ctx, r, l.Owner, l.ArtifactID, viewer, s.d.Clock.Now())
+	return row, false, roomFor(ctx, r, l.Owner, l.ArtifactID, viewer, s.d.Clock.Now())
+}
+
+// roomFor refuses somebody who comes by a link to an artifact that has the most
+// people allowed.
+func roomFor(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID string, person kernel.OwnerID, now time.Time) error {
+	n, err := places(ctx, r, owner, artifactID, person, now)
 	if err == nil && n >= sharingdomain.MaxPeople {
 		err = kernel.Invalid("%d people have this already, the most allowed", n).
 			WithFix("ask who gave it to you to remove somebody first").WithReason(kernel.ReasonTooMany)
 	}
-	return row, false, err
+	return err
 }
 
 // linkOpen refuses a link that lets nobody new in: viewer is "" for somebody

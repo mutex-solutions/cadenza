@@ -5,7 +5,7 @@ import { retryDelay } from "../retry.ts";
 import { heardFeatures } from "../serverFeatures.ts";
 import { libItem } from "../test/library.ts";
 import { rowNeed } from "../library/rowkind.ts";
-import { rowLabel } from "../library/wording.ts";
+import { rowFacts } from "../library/facts.ts";
 import { recentItem } from "../recent/wording.ts";
 import {
   answeredLine,
@@ -22,7 +22,8 @@ import {
   whoIsIn,
   whose,
 } from "./originals.ts";
-import { fromLabel, isOriginal, lineParts, peopleLine, wrapLine } from "./theirRow.ts";
+import { isOriginal } from "./theirRow.ts";
+import { fromLabel, wrapLine } from "./theirLine.ts";
 
 const long = { id: "o_long", handle: "long", name: "Long", server: "c.test" };
 const item = (x: Partial<SharedItem> = {}): SharedItem => ({
@@ -47,7 +48,7 @@ describe("what a row says", () => {
     expect(fromLabel(row())).toBe("From Long · can edit");
     expect(fromLabel(row({ role: "view", from: { ...long, name: "" } }))).toBe("From @long · can view");
     expect(fromLabel(row({ role: "a new one" }))).toBe("From Long · can view");
-    expect(rowLabel(row(), false, 1_000)).toContain("From Long · can edit");
+    expect(rowFacts(row(), { now: 1_000 })).toMatchObject({ from: { name: "Long" }, see: { words: ["Can edit"] } });
   });
 
   it("tells an artifact, a copy and a page apart", () => {
@@ -57,24 +58,15 @@ describe("what a row says", () => {
     expect(givenLine(item({ what: "page" }))).toBe("Public page from Long");
   });
 
-  it("says of a copy that it is one and who sent it, and of your own how many can open it", () => {
+  it("says of a copy that it is one and who sent it", () => {
     const copy = row({ role: undefined, shared_url: "https://x.test/s/c1" });
     expect(isOriginal(copy)).toBe(false);
-    expect(peopleLine(copy)).toBe("Copy from Long");
-    expect(rowLabel(copy, false, 1_000)).toContain("Copy from Long");
-    expect(peopleLine(libItem("t2", { shared_with: 3 }))).toBe("Shared with 3");
-    expect(peopleLine(libItem("t2", { shared_with: 3, invited: 1 }))).toBe("Shared with 3 · 1 invited");
-    expect(peopleLine(libItem("t2", { invited: 2 }))).toBe("2 invited");
-    expect(peopleLine(libItem("t2"))).toBe("");
+    expect(rowFacts(copy, { now: 1_000 })).toMatchObject({ from: { name: "Long" }, see: { words: ["Copy"] } });
     // An older server doesn't say who sent it.
-    expect(peopleLine(libItem("c1", { author: "shared" }))).toBe("");
+    expect(rowFacts(libItem("c1", { author: "shared" }), { now: 1_000 }).from.name).toBe("Someone");
   });
 
-  it("splits after the name, so only the name is shortened", () => {
-    expect(lineParts(fromLabel(row()))).toEqual(["From Long", "· can edit"]);
-    expect(lineParts(givenLine(item({ what: "copy", version: 12 })))).toEqual(["Copy from Long", "· version 12"]);
-    expect(lineParts(fromLabel(row({ from: { ...long, name: "A · can view" } })))).toEqual(["From A · can view", "· can edit"]);
-    expect(lineParts("From Long")).toEqual(["From Long", ""]);
+  it("keeps a long name's dot and what you may do together where the line wraps", () => {
     expect(wrapLine(fromLabel(row({ from: { ...long, name: "Mai Tran" } })))).toBe("From Mai Tran\u00a0· can\u00a0edit");
     expect(wrapLine("From Mai Tran")).toBe("From Mai Tran");
   });

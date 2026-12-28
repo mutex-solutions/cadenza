@@ -130,7 +130,7 @@ func (t *Thread) changeQuietly(now time.Time) {
 // stays as it is.
 func (s *Service) Archive(ctx context.Context, a Actor, id string) error {
 	now := s.clock.Now()
-	return s.checked(ctx, a, id, func(g *gate) error {
+	return s.checked(ctx, a, func(g *gate) error {
 		return s.tx(ctx, func(r Repo, rec *recorder) error {
 			t, err := getThreadForUpdate(ctx, r, a, id)
 			if err != nil {
@@ -166,8 +166,8 @@ func mayArchive(ctx context.Context, r Repo, g *gate, a Actor, t *Thread, id str
 	if t != nil && t.owns(a) {
 		return nil
 	}
-	if !g.loaded() {
-		return errNeedPolicy
+	if err := g.need(t); err != nil {
+		return err
 	}
 	d := decide(g.policy, t)
 	if d == permissiondomain.Unseen {

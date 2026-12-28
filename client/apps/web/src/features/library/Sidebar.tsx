@@ -1,6 +1,6 @@
 import { useFeature } from "../../app/useFeature.ts";
 import { S } from "@cadenza/strings";
-import { Icon } from "@cadenza/ui-web";
+import { StartIcon } from "@cadenza/ui-web";
 import { sidebarPref } from "../../app/prefs.ts";
 import { Link, usePath } from "../../app/router.tsx";
 import { AddMenu } from "../artifact/AddMenu.tsx";
@@ -33,7 +33,7 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
           title={`${S.sidebar.hide} · shift L`}
           onClick={() => sidebarPref.set(false)}
         >
-          <Icon name="panel" size={18} />
+          <StartIcon name="panel" size={18} />
         </button>
         <Link to="/" className="side-title">
           {S.library.title}
@@ -54,7 +54,7 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
         </div>
         {templates && (
           <Link className="side-link" to="/templates" aria-current={path.startsWith("/templates") ? "page" : undefined}>
-            <Icon name="grid" size={16} />
+            <StartIcon name="grid" size={16} />
             Templates
           </Link>
         )}

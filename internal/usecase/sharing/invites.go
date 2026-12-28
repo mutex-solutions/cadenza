@@ -125,8 +125,8 @@ func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now t
 
 // brings reports whether an open invite still brings something: its copy was
 // not removed, or its artifact neither taken back nor closed by an admin. A
-// link that was used leads only who used it to the artifact, while they are in,
-// also once Unpublish switched it off.
+// link that was used leads only who used it to the artifact: while they are in,
+// also once Unpublish switched it off, and after they left while it is open.
 func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
 	if !kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
 		c, err := r.GetCopy(ctx, inv.CopyID)
@@ -149,7 +149,14 @@ func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Tim
 		return true, nil
 	}
 	p, err := personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
-	return p.State == librarydomain.ShareIn, err
+	if err != nil || p.State == librarydomain.ShareIn {
+		return err == nil, err
+	}
+	if p.State == librarydomain.ShareRemoved || !l.leadsBack(l.UsedBy, now) {
+		return false, nil
+	}
+	blocked, err := eitherBlocks(ctx, r, l.UsedBy, l.Owner)
+	return err == nil && !blocked, err
 }
 
 func errInviteExpired() error {

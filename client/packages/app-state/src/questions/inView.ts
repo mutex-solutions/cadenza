@@ -1,6 +1,6 @@
 // Which question the bar names while you scroll by hand: the one on screen, without jumping between two close together.
 
-import type { Asked } from "./order.ts";
+import { stepOpen, type Asked } from "./order.ts";
 
 /** A question's card, in pixels from the top of what you see. */
 export interface SeenCard {
@@ -70,9 +70,13 @@ function inside({ top, bottom }: SeenCard, height: number): number {
 }
 
 /**
- * Where the arrows go on from: the question the bar names. While you have been at none, the first one is still to come,
- * also when it is on screen, so an arrow doesn't pass it by.
+ * Where an arrow goes: on from the question the bar names. One you have not been to is still to come, also when it is on
+ * screen, so Next doesn't pass it by: the first one while you have been at none, and the one the page moved to once the
+ * one you were at is done.
  */
-export function stepFrom(asked: readonly Asked[], current: string | undefined, named: string | undefined): string | undefined {
-  return current === undefined && named === asked.find((a) => a.state === "open")?.q.id ? undefined : named;
+export function stepTo(asked: readonly Asked[], current: string | undefined, named: string | undefined, dir: 1 | -1): string | undefined {
+  const open = (id: string | undefined) => asked.some((a) => a.q.id === id && a.state === "open");
+  if (dir > 0 && current !== undefined && !open(current) && open(named)) return named;
+  const first = current === undefined && named === asked.find((a) => a.state === "open")?.q.id;
+  return stepOpen(asked, first ? undefined : named, dir);
 }

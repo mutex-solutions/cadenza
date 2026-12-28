@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useSyncExternalStore, type ComponentRef } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
-import { fullLine, peoplePlaceholder, type PeopleList, type Selected } from "@cadenza/app-state";
+import { fullLine, nameOn, peoplePlaceholder, type PeopleList, type Selected } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
@@ -13,12 +13,15 @@ import { useLargeText } from "../../ui/useLargeText";
 
 export function PeopleField({
   people,
+  on,
   label,
   empty,
   onSubmit,
   onFocus,
 }: {
   people: PeopleList;
+  /** The server their @names are on, when it is another one. */
+  on?: string;
   label: string;
   /** What the empty field says, when it isn't the usual. */
   empty?: string;
@@ -66,10 +69,10 @@ export function PeopleField({
                 disabled={!why || busy}
                 onPress={() => change(b.id)}
                 accessibilityRole={why ? "button" : "text"}
-                accessibilityLabel={why ? `${b.name}, ${why}` : b.name}
+                accessibilityLabel={why ? `${b.name}, ${why}` : nameOn(b.name, on)}
                 accessibilityHint={why ? "Puts it back in the field to change it" : undefined}
               >
-                <Text style={[styles.text, { color: colors.text }]}>{b.name}</Text>
+                <Text style={[styles.text, { color: colors.text }]}>{why ? b.name : nameOn(b.name, on)}</Text>
                 {why ? <Text style={[styles.why, { color: colors.danger }]}>{why}</Text> : null}
               </Pressable>
               <Pressable

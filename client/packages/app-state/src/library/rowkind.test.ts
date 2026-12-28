@@ -1,52 +1,51 @@
 import { describe, expect, it } from "vitest";
 import { libraryItem } from "@cadenza/app-transport/test/fakes";
-import {
-  accessLabel,
-  publicSign,
-  foundVersion,
-  rowFound,
-  rowKind,
-  rowLine,
-  rowNeed,
-  rowThumb,
-  rowVerdict,
-  templateLabel,
-  type RowItem,
-} from "./rowkind.ts";
+import { accessLabel, publicSign, foundVersion, rowFound, rowNeed, rowThumb, rowVerdict, templateLabel, type RowItem } from "./rowkind.ts";
+import { rowWhat } from "./rowWhat.ts";
+import { rowFacts } from "./facts.ts";
+import { artifactMeta } from "../artifact/heading.ts";
 
 const item = (over: Partial<RowItem> = {}): RowItem => ({ ...libraryItem("a"), ...over });
 
+it("calls a page by the title of the template it was made with, on its row and under its heading", () => {
+  const made = { template: "bao-cao-tuan", template_title: "Báo cáo tuần" };
+  expect(rowFacts(item({ kind: "page", ...made }), { now: 1 }).type).toBe("Báo cáo tuần");
+  expect(rowWhat({ kind: "page", posts: 2, ...made } as RowItem)).toBe("Báo cáo tuần · version 2");
+  expect(rowWhat({ kind: "page", posts: 1, template: "bao-cao-tuan" } as RowItem)).toBe("Bao cao tuan");
+  expect(artifactMeta({ kind: "page", updated_at: 1, posts: 1, ...made }, 1)).toMatch(/^Báo cáo tuần · /);
+});
+
 describe("row kind line", () => {
   it("names the template, with the version", () => {
-    expect(rowKind(item({ template: "ui-change" }))).toBe("Before & after");
-    expect(rowKind(item({ template: "ui-change", posts: 2 }))).toBe("Before & after · version 2");
-    expect(rowKind(item({ template: "perf-compare" }))).toBe("Before & after, in numbers");
-    expect(rowKind(item({ template: "test-report", status: "changes_requested" }))).toBe("Test report · changes requested");
+    expect(rowWhat(item({ template: "ui-change" }))).toBe("Before & after");
+    expect(rowWhat(item({ template: "ui-change", posts: 2 }))).toBe("Before & after · version 2");
+    expect(rowWhat(item({ template: "perf-compare" }))).toBe("Before & after, in numbers");
+    expect(rowWhat(item({ template: "test-report", status: "changes_requested" }))).toBe("Test report · changes requested");
     expect(templateLabel("my-own_template")).toBe("My own template");
     expect(templateLabel("@pages")).toBe("Pages");
   });
 
   it("counts versions as the tabs do, without the posts that only ask", () => {
-    expect(rowKind(item({ template: "plan", posts: 4, question_posts: 2 }))).toBe("Plan · version 2");
-    expect(rowKind(item({ template: "plan", posts: 2, question_posts: 1 }))).toBe("Plan");
-    expect(rowKind(item({ template: "decision", posts: 2, question_posts: 2 }))).toBe("Decision");
+    expect(rowWhat(item({ template: "plan", posts: 4, question_posts: 2 }))).toBe("Plan · version 2");
+    expect(rowWhat(item({ template: "plan", posts: 2, question_posts: 1 }))).toBe("Plan");
+    expect(rowWhat(item({ template: "decision", posts: 2, question_posts: 2 }))).toBe("Decision");
   });
 
   it("describes uploads and canvases by their files and version", () => {
     expect(
-      rowKind(item({ kind: "upload", files: { count: 1, ext: "pdf", type: "application/pdf", size: 2_400_000, meta: "12 pages" } })),
+      rowWhat(item({ kind: "upload", files: { count: 1, ext: "pdf", type: "application/pdf", size: 2_400_000, meta: "12 pages" } })),
     ).toBe("PDF · 12 pages · 2.3 MB");
-    expect(rowKind(item({ kind: "upload", files: { count: 3, ext: "png", type: "image/png", size: 840_000 } }))).toBe("3 files · 820 KB");
-    expect(rowKind(item({ kind: "upload" }))).toBe("File");
-    expect(rowKind(item({ kind: "canvas", canvas_version: 3 }))).toBe("Note · version 3");
-    expect(rowKind(item({ kind: "canvas", canvas_version: 0 }))).toBe("Note · not published");
+    expect(rowWhat(item({ kind: "upload", files: { count: 3, ext: "png", type: "image/png", size: 840_000 } }))).toBe("3 files · 820 KB");
+    expect(rowWhat(item({ kind: "upload" }))).toBe("File");
+    expect(rowWhat(item({ kind: "canvas", canvas_version: 3 }))).toBe("Note · version 3");
+    expect(rowWhat(item({ kind: "canvas", canvas_version: 0 }))).toBe("Note · not published");
   });
 
   it("names files an agent posted as they are by their type, not by a version count", () => {
     const files = { count: 1, ext: "png", type: "image/png", size: 120_000 };
-    expect(rowKind(item({ files }))).toBe("PNG · 117 KB");
-    expect(rowKind(item({ files, posts: 2 }))).toBe("PNG · 117 KB · version 2");
-    expect(rowKind(item({ files, template: "ui-change" }))).toBe("Before & after");
+    expect(rowWhat(item({ files }))).toBe("PNG · 117 KB");
+    expect(rowWhat(item({ files, posts: 2 }))).toBe("PNG · 117 KB · version 2");
+    expect(rowWhat(item({ files, template: "ui-change" }))).toBe("Before & after");
   });
 });
 
@@ -62,7 +61,6 @@ describe("where a search found its words", () => {
   it("says nothing without a search, from an older server, or for a place it doesn't know", () => {
     expect(rowFound(item())).toBe("");
     expect(rowFound(item({ found: { in: "file" } }))).toBe("");
-    expect(rowLine(item({ template: "plan", posts: 2 }))).toBe("Plan · version 2");
   });
 
   it("opens the version the words are in, and nothing special for another place", () => {
@@ -75,11 +73,6 @@ describe("where a search found its words", () => {
     const from = { id: "o", handle: "mai", name: "Mai" };
     expect(rowFound(item({ author: "shared", role: "edit", from, found: { in: "answer" } }))).toBe("Found in an answer");
     expect(rowFound(item({ found: { in: "answer" } }))).toBe("Found in what you wrote");
-  });
-
-  it("comes before what the artifact is, in the line under the title", () => {
-    expect(rowLine(item({ template: "plan", posts: 2, found: { in: "answer" } }))).toBe("Found in what you wrote · Plan · version 2");
-    expect(rowLine(item({ found: { in: "text", page: "a", page_title: "Risks" } }))).toBe("Found on page “Risks”");
   });
 });
 
@@ -110,14 +103,8 @@ describe("access line", () => {
     expect(accessLabel(item({ access: { mode: "only_you", grants: 2, first_grant: "codex on macbook" } }))).toBe(
       "Codex on macbook + 1 more",
     );
-    // "Only you" would be wrong beside "Shared with 3".
-    const shared = item({ access: { mode: "only_you", grants: 0 }, shared_with: 3 });
-    expect(accessLabel(shared)).toBe("");
-    expect(accessLabel(shared, "agents")).toBe("Only you");
-    const invited = item({ access: { mode: "only_you", grants: 0 }, invited: 1 });
-    expect(accessLabel(invited)).toBe("Only you · 1 invited");
-    expect(accessLabel(invited, "agents")).toBe("Only you");
-    expect(accessLabel({ ...invited, shared_with: 3 })).toBe("");
+    // It speaks of agents only: the people stand beside it.
+    expect(accessLabel(item({ access: { mode: "only_you", grants: 0 }, shared_with: 3, invited: 1 }))).toBe("Only you");
   });
 });
 
@@ -145,37 +132,22 @@ describe("what waits for you", () => {
 
 it("names a drawing by version, not by its two files", () => {
   const row = item({ kind: "drawing", posts: 8, question_posts: 1, files: { count: 2, ext: "png", type: "image/png", size: 1200 } });
-  expect(rowKind(row)).toBe("Drawing · version 7");
-  expect(rowKind(item({ kind: "drawing", posts: 1 }))).toBe("Drawing · version 1");
+  expect(rowWhat(row)).toBe("Drawing · version 7");
+  expect(rowWhat(item({ kind: "drawing", posts: 1 }))).toBe("Drawing · version 1");
 });
 
-it("explains a drawing with no picture in the library", () => {
-  const row = item({
-    kind: "drawing",
-    posts: 2,
-    agent: "codex",
-    files: { count: 1, ext: "file", type: "application/octet-stream", size: 45 },
-  });
-  expect(rowLine(row)).toBe("Drawing · version 2 · Changed by Codex. Open it on the web to see it.");
-});
-
-it("gives the same title visibility in the library and its agent menu", () => {
+it("gives the same title visibility to the library and its menu", () => {
   const row = (title_only?: boolean) => item({ kind: "canvas", canvas_version: 1, access: { mode: "only_you", grants: 0, title_only } });
-  for (const where of ["row", "agents"] as const) {
-    expect(accessLabel(row(true), where)).toBe("Agents see the title");
-    expect(accessLabel(row(false), where)).toBe("Only you");
-    expect(accessLabel(row(), where)).toBe("No agent can read the text");
-  }
+  expect(accessLabel(row(true))).toBe("Agents see the title");
+  expect(accessLabel(row(false))).toBe("Only you");
+  expect(accessLabel(row())).toBe("No agent can read the text");
 });
 
 it("says of an unpublished artifact that no agent sees it, also when an older server says more", () => {
   const row = (more: object) =>
     item({ kind: "canvas", canvas_version: 2, unpublished: true, access: { mode: "only_you", grants: 0, title_only: true }, ...more });
-  for (const where of ["row", "agents"] as const) {
-    expect(accessLabel(row({}), where)).toBe("Hidden from agents");
-    expect(accessLabel(row({ access: { mode: "all", grants: 2 }, shared_with: 2 }), where)).toBe("Hidden from agents");
-  }
-  expect(accessLabel(row({ invited: 1 }))).toBe("Hidden from agents · 1 invited");
+  expect(accessLabel(row({}))).toBe("Hidden from agents");
+  expect(accessLabel(row({ access: { mode: "all", grants: 2 }, shared_with: 2 }))).toBe("Hidden from agents");
   expect(accessLabel(row({ canvas_version: 0, access: { mode: "only_you", grants: 0, title_only: false } }))).toBe("Only you");
 });
 

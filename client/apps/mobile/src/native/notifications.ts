@@ -144,7 +144,7 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
 
 /**
  * Shows a relay push that arrived as data only (foreground fallback): what
- * the relay would show, the owner's own title with private titles off, else
+ * the relay would show, the server's title and body, or when notifications show nothing personal
  * fixed wording for its kind, and the badge count. A request for a key says nothing here: no source has confirmed it.
  */
 export function onRelayPush(): () => void {

@@ -184,7 +184,7 @@ pinned release picks it up.
 ## Generated files
 
 `make gen` regenerates sqlc code (needs [sqlc](https://sqlc.dev)), Postgres's SQL for the same queries
-(`postgres/statements.go`), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts`, the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
+(`postgres/statements.go`), the server's wiring (`internal/app/wire_gen.go`), `client/packages/app-transport/src/api.gen.ts` and `api.later.gen.ts`, the agent guide (`internal/guide/cadenza.md`, `SKILL.md` and
 `docs/cadenza.md`) and the docs' reference pages (`docs/reference/`: the CLI, MCP tools, HTTP API, errors, templates,
 configuration from `internal/app/config_vars.go`, and the agent guide). Edit the sources, never the output. CI fails if generated files are stale, and if the guide leaves
 out an agent command (with each of its flags in its own row), exit code or MCP tool (`internal/spec/commands.go`,
@@ -207,7 +207,7 @@ and unit tests in about 3, and a docs-only change in about one. A change that sl
   templates and the workflows that are not part of CI run only the size and baseline checks and the release
   workflow test; the vulnerability scan's workflow and exceptions count as Go. **A file no rule knows runs everything** (a new folder, `go.work`, `install.sh`, `deploy/`): add a
   rule when that is too much. A change to CI itself runs everything, and so does every push to main. Files `make gen` writes
-  (`docs/cadenza.md`, `internal/guide/`, `api.gen.ts`) count as Go, so hand edits meet the generated-files
+  (`docs/cadenza.md`, `internal/guide/`, `api.gen.ts`, `api.later.gen.ts`) count as Go, so hand edits meet the generated-files
   check.
 - **macOS and iOS** (the Go tests on macOS, and the iPhone app in the simulator: it is built, starts, signs in and opens
   a question and a note, `scripts/ios-e2e.sh`) run nightly on main and on demand, not on

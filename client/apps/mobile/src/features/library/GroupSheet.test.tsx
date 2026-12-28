@@ -18,8 +18,8 @@ describe("GroupSheet", () => {
     const onPick = jest.fn();
     const onClose = jest.fn();
     await render(<GroupSheet visible value="client" onPick={onPick} onClose={onClose} />, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("radio", { name: "None, One list, newest first" }));
-    expect(onPick).toHaveBeenCalledWith("none");
+    await fireEvent.press(screen.getByRole("radio", { name: /^Date, / }));
+    expect(onPick).toHaveBeenCalledWith("date");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

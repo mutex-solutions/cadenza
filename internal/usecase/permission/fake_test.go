@@ -3,6 +3,7 @@ package permission
 import (
 	"context"
 	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -62,26 +63,26 @@ func (m *memStore) InTx(_ context.Context, fn func(Repo) error) error {
 	return err
 }
 
-func (m *memStore) PolicyFor(_ context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error) {
+func (m *memStore) PolicyFor(_ context.Context, v permissiondomain.Viewer, artifactIDs ...string) (permissiondomain.PolicyData, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.policies++
-	d := permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel, AgentsEdit: m.agentsEdit[v.Owner]}
+	d := permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel, AgentsEdit: m.agentsEdit[v.Owner], For: append([]string{}, artifactIDs...)}
 	if l, ok := m.levels[v.Owner]; ok {
 		d.Level = l
 	}
 	for id, s := range m.settings {
-		if artifactID == "" || id == artifactID {
+		if slices.Contains(artifactIDs, id) {
 			d.Settings = append(d.Settings, s)
 		}
 	}
 	for _, g := range m.grants {
-		if (artifactID == "" || g.ArtifactID == artifactID) && g.Covers(v, g.ArtifactID) {
+		if slices.Contains(artifactIDs, g.ArtifactID) && g.Covers(v, g.ArtifactID) {
 			d.Grants = append(d.Grants, g)
 		}
 	}
 	for _, r := range m.requests {
-		if r.Status == permissiondomain.RequestDenied && r.WantsEdit && r.SessionID == v.SessionID && (artifactID == "" || r.ArtifactID == artifactID) {
+		if r.Status == permissiondomain.RequestDenied && r.WantsEdit && r.SessionID == v.SessionID && slices.Contains(artifactIDs, r.ArtifactID) {
 			d.Refused = append(d.Refused, permissiondomain.Refusal{ArtifactID: r.ArtifactID, SessionID: r.SessionID})
 		}
 	}

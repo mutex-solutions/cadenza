@@ -19,6 +19,8 @@ export function PeopleToReach(props: {
   hostId: string;
   /** That source's name, when there are several to go through. */
   server?: string;
+  /** That source's name, when it is another one. */
+  on?: string;
   line: NameLine | undefined;
   onSubmit: () => void;
   /** Shown while nobody is offered. */
@@ -40,6 +42,7 @@ export function PeopleToReach(props: {
     <View ref={who} testID="share-who" collapsable={false} style={styles.who} onLayout={() => typing && show(who.current)}>
       <PeopleField
         people={people}
+        on={props.on}
         label={props.label}
         empty={props.empty}
         onSubmit={props.onSubmit}

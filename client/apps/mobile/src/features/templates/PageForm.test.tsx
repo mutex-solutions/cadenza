@@ -33,18 +33,22 @@ jest.mock("../../native/photos", () => ({ pickPhotos: jest.fn() }));
 jest.mock("@cadenza/app-transport", () => ({ ...jest.requireActual<object>("@cadenza/app-transport"), uploadFiles: jest.fn() }));
 
 const entry: CatalogEntry = { kind: "block", name: "trip", version: 1, group: "yours", source: "agent", use_for: "" };
-async function open(fields: object[], more: Record<string, unknown> = {}) {
+async function open(fields: object[], more: Record<string, unknown> = {}, title?: string) {
   const { client } = fakeClient({ "catalog-item": { entry, definition: { fields }, versions: [], used_in: [] }, ...more });
   await render(
     <ShellContext.Provider value={fakeShell()}>
       <InSource client={client} sourceId="s1">
-        <PageForm entry={entry} source="Home" onClose={jest.fn()} onBack={jest.fn()} />
+        <PageForm entry={{ ...entry, title }} source="Home" onClose={jest.fn()} onBack={jest.fn()} />
       </InSource>
     </ShellContext.Provider>,
     { wrapper: SafeArea },
   );
 }
 
+it("is headed by the title of the block", async () => {
+  await open([{ name: "day", type: "text" }], {}, "Chuyến đi");
+  expect(await screen.findByText("New from Chuyến đi")).toBeTruthy();
+});
 it("shows a picture that was just chosen, which no server gives out yet", async () => {
   const ref = (n: string) => ({ name: `${n}.webp`, sha256: n, preview_sha256: `${n}-small`, size: 3, type: "image/webp" });
   const view = {

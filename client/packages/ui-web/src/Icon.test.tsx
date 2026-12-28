@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Icon, Logo } from "./Icon.tsx";
+import { Icon } from "./Icon.tsx";
+import { Logo } from "./Logo.tsx";
 
 describe("Icon", () => {
   it("is hidden from screen readers so the button text names the action", () => {

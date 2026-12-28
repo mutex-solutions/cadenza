@@ -1,14 +1,14 @@
-import { GROUP_OPTIONS, type GroupBy } from "@cadenza/app-state";
+import { GROUP_OPTIONS, type GroupBy, type Grouping } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { groupByPref } from "../../app/prefs.ts";
 import { useServices } from "../../app/services.tsx";
 
-/** Group by ▾: Client, Author or None, kept on this device. */
+/** Group by ▾: Date, Client or Author, kept on this device. */
 export function GroupByMenu({ groupBy, compact }: { groupBy: GroupBy; compact: boolean }) {
   const { library } = useServices();
   const name = GROUP_OPTIONS.find((g) => g.id === groupBy)?.label ?? "";
-  const pick = (g: GroupBy) => {
+  const pick = (g: Grouping) => {
     groupByPref.set(g);
     library.setGroupBy(g);
   };
@@ -16,7 +16,7 @@ export function GroupByMenu({ groupBy, compact }: { groupBy: GroupBy; compact: b
     <Menu
       label={`${S.library.groupBy}: ${name}`}
       title={S.library.groupBy}
-      buttonClass={`grp-btn${groupBy !== "client" ? " on" : ""}`}
+      buttonClass={`grp-btn${groupBy !== "date" ? " on" : ""}`}
       button={
         <>
           <Icon name="lines" />

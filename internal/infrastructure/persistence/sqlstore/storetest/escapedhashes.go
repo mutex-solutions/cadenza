@@ -91,7 +91,7 @@ func testPurgeKeepsEscaped(t *testing.T, s Store) {
 		if !w.recorded(t, ref) {
 			t.Errorf("%s: the file is gone", why)
 		}
-		threads, err := s.Library().FileThreads(ctx, owner, ref.SHA256, "", 10)
+		threads, err := s.Library().FileThreads(ctx, pv1, ref.SHA256, "", 10)
 		must(t, err)
 		if len(threads) != 0 {
 			t.Errorf("%s: whoever reads %s may download the file", why, threads[0].ID)

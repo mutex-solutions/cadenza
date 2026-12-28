@@ -252,6 +252,9 @@ export function fullLine(state: PeopleState): string {
   return lines.join(" ");
 }
 
+/** Somebody in the field as they are shown: "@bao on Mutex" when they are reached through another server, `on`. */
+export const nameOn = (name: string, on?: string): string => (on && name.startsWith("@") ? `${name} on ${on}` : name);
+
 /** What the empty field says when people are told about a page. */
 export const TELL_PEOPLE = "Tell people: @name or email";
 

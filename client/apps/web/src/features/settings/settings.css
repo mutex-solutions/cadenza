@@ -452,6 +452,19 @@ button.set-cell {
   font-size: 0.8125rem;
   line-height: 1.125rem;
 }
+/* A notification as a lock screen has it: its title, and its text under it. */
+.set-example > * {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.set-example b {
+  color: var(--text2);
+  font-weight: 600;
+}
+.set-note + .set-after,
+.set-radios + .set-after {
+  margin-top: 0.75rem;
+}
 .set-radio::after {
   content: "";
   flex: none;

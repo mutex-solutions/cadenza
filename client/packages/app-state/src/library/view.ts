@@ -1,6 +1,7 @@
 // What one library shows and in which order. A quiet answer changes rows where they stand; only a sort makes the order new.
 import type { LibraryCounts, LibraryItem, LibraryPage, LibrarySessionCount } from "@cadenza/app-transport/api";
 import { BOX_ROWS, boxKey, olderKey } from "./boxKeys.ts";
+import { dayBoxes, rowsOfBox, spotsFor, type Spots } from "./spots.ts";
 import type { GroupBy } from "./filters.ts";
 import { starredRows } from "./starred.ts";
 
@@ -37,6 +38,8 @@ export interface LibraryView extends Fresh {
   done: readonly string[];
   /** Rows that needed you since the order was made: they show beyond the five of their box, answered or not. */
   asked: readonly string[];
+  /** Where each row stands by date. */
+  spots: Spots;
   /** The sessions in the order they keep, and those that were old when they were placed. */
   places: readonly string[];
   old: readonly string[];
@@ -65,6 +68,7 @@ export const EMPTY_VIEW: LibraryView = {
   waiting: [],
   done: [],
   asked: [],
+  spots: {},
   places: [],
   old: [],
   stars: [],
@@ -150,7 +154,8 @@ function placed(v: LibraryView, now: number): LibraryView {
     if (!sessionNeeds(v, id) && rows.every((r) => now - r.updated_at >= OLD_AFTER_MS)) old.push(id);
   }
   const asked = [...new Set([...v.asked, ...v.items.filter((i) => i.needs_you).map((i) => i.id)])];
-  return { ...v, asked, places, old, opened, stars: withStars(v) };
+  const spots = spotsFor(v.spots, [...all, ...v.needing]);
+  return { ...v, asked, spots, places, old, opened, stars: withStars(v) };
 }
 
 /** Everything loaded, in the server's order, with every box back to five rows. */
@@ -159,7 +164,7 @@ export function sortView(v: LibraryView, now: number): LibraryView {
   const items = [...v.pages, ...Object.values(v.rest).flatMap((rows) => rows.filter((i) => !have.has(i.id)))];
   const stars = starredRows(items, v.starred).map((i) => i.id);
   return placed(
-    { ...v, items, stars, waiting: [], done: [], asked: [], places: [], old: [], opened: {}, missed: {}, turn: v.turn + 1 },
+    { ...v, items, stars, waiting: [], done: [], asked: [], spots: {}, places: [], old: [], opened: {}, missed: {}, turn: v.turn + 1 },
     now,
   );
 }
@@ -210,7 +215,7 @@ export function holdView(v: LibraryView, fresh: Fresh, o: HoldOptions): LibraryV
       done.push(it.id);
     }
   }
-  const known = new Set([...v.items, ...v.waiting, ...v.starred].map((i) => i.id));
+  const known = new Set([...v.items, ...v.waiting, ...v.starred, ...v.needing].map((i) => i.id));
   const shown = new Set(v.items.map((i) => i.id));
   const waits = new Set(v.waiting.map((i) => i.id));
   const end = v.next ? v.pages.at(-1) : undefined;
@@ -219,7 +224,7 @@ export function holdView(v: LibraryView, fresh: Fresh, o: HoldOptions): LibraryV
     if (shown.has(it.id)) continue;
     if (o.back?.has(it.id)) putBack(items, it, o.by ?? "client");
     else if (waits.has(it.id)) waiting.push(it);
-    // Known from Starred, or further down than the pages went.
+    // Known from Starred or Needs you, or further down than the pages went.
     else if (known.has(it.id) || (end && olderThan(it, end))) items.push(it);
     else waiting.push(it);
   }
@@ -355,19 +360,24 @@ export function toggleBox(v: LibraryView, key: string): LibraryView {
 const reach = (at: number) => Math.ceil((at + 1) / BOX_ROWS) * BOX_ROWS;
 
 /** How many rows a box must show for this artifact to be among them; 0 when it isn't in the box. */
-export function rowsFor(v: LibraryView, key: string, id: string | undefined, by: GroupBy): number {
-  return reach(v.items.filter((i) => !i.starred && boxKey(i, by) === key).findIndex((i) => i.id === id));
+export function rowsFor(v: LibraryView, key: string, id: string | undefined, by: GroupBy, now: number): number {
+  return reach(rowsOfBox(v, key, by, now).findIndex((i) => i.id === id));
 }
 
 /** Opens the box of an artifact, and its old session, far enough to show it. */
-export function revealRow(v: LibraryView, id: string, by: GroupBy): LibraryView {
+export function revealRow(v: LibraryView, id: string, by: GroupBy, now: number): LibraryView {
+  if (by === "date") {
+    const [key] = [...dayBoxes(v, now)].find(([, rows]) => rows.some((i) => i.id === id)) ?? [];
+    const n = key ? rowsFor(v, key, id, by, now) : 0;
+    return key && n > (v.opened[key] ?? BOX_ROWS) ? openBox(v, key, n) : v;
+  }
   const it = v.items.find((i) => i.id === id);
   if (!it || it.starred || by === "none") return v;
   const key = boxKey(it, by);
   const session = by === "client" ? (it.session_id ?? "") : "";
   const old = v.old.includes(session);
   const least = (out: LibraryView, box: string, n: number, shut: number) => ((out.opened[box] ?? shut) >= n ? out : openBox(out, box, n));
-  let out = least(v, key, rowsFor(v, key, id, by), old ? 0 : BOX_ROWS);
+  let out = least(v, key, rowsFor(v, key, id, by, now), old ? 0 : BOX_ROWS);
   if (old) {
     const group = it.groups.client;
     const here = new Set(v.items.filter((i) => !i.starred && i.groups.client === group).map((i) => i.session_id));

@@ -1,32 +1,38 @@
 import { useContext } from "react";
 import { Pressable, StyleSheet, useWindowDimensions } from "react-native";
-import { S } from "@cadenza/strings";
+import { libraryNews } from "@cadenza/strings/libraryNews";
 import { useSpokenOnIOS } from "../../ui/spoken";
 import { Text, TypeContext } from "../../ui/Text";
 import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 
 /**
- * "3 new · Show": artifacts that arrived wait behind it, so the rows you are reading stay where they
+ * "2 new, 1 update · Show": artifacts that arrived or changed wait behind it, so the rows you are reading stay where they
  * are. It stands beside the title; with text too large for both, at the bottom, `above` what covers the list there. */
-export function NewPill(props: { count: number; onPress: () => void; above?: number }) {
+export function NewPill(props: { fresh?: number; changed?: number; onPress: () => void; above?: number }) {
   const { colors } = useTheme();
   const { width, fontScale } = useWindowDimensions();
-  // The title, a count of three digits and the button, at the usual size.
-  const beside = 32 + 300 * fontScale * useContext(TypeContext).scale <= width;
-  useSpokenOnIOS(props.count ? S.library.newArtifacts(props.count) : null);
-  if (!props.count) return null;
+  const scale = fontScale * useContext(TypeContext).scale;
+  const { fresh = 0, changed = 0 } = props;
+  const count = fresh + changed;
+  // The title, the button and its words, at the usual size.
+  const fits = (words: string) => 32 + (180 + 8.6 * words.length) * scale <= width;
+  const both = libraryNews.count(fresh, changed) + libraryNews.show;
+  const words = fresh && changed && !fits(both) ? libraryNews.changes(count) + libraryNews.show : both;
+  const beside = fits(words);
+  useSpokenOnIOS(count ? libraryNews.said(fresh, changed) : null);
+  if (!count) return null;
   return (
     <Pressable
       testID="new-pill"
       accessibilityRole="button"
-      accessibilityLabel={S.library.newShowLabel(props.count)}
+      accessibilityLabel={libraryNews.label(fresh, changed)}
       accessibilityLiveRegion="polite"
       onPress={props.onPress}
       style={[styles.pill, beside ? styles.top : { bottom: 16 + (props.above ?? 0) }, { backgroundColor: colors.ink }]}
     >
       <Icon name="up" size={16} color={colors.onInk} />
-      <Text style={[styles.text, { color: colors.onInk }]}>{S.library.newShow(props.count)}</Text>
+      <Text style={[styles.text, { color: colors.onInk }]}>{words}</Text>
     </Pressable>
   );
 }

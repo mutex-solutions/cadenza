@@ -34,15 +34,16 @@ UPDATE replies SET kind = kind WHERE replies.owner_id = sqlc.arg(owner_id) AND r
 UPDATE questions SET retry_id = retry_id WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id);
 
 -- name: RestoreThread :exec
--- The triggers count changes only while the row is there, so the counts are
--- made again from what the artifact has now.
+-- The triggers count changes only while the row is there, so the counts, and
+-- whether it is hidden from agents, are made again from what the artifact has now.
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
   kind, unpublished, summary, client_id, client_name, title_words, block_names, block_words,
-  post_count, question_posts, open_questions)
+  post_count, question_posts, open_questions, agents_hidden)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(session_id), sqlc.arg(machine_id), sqlc.arg(title), sqlc.arg(status),
   sqlc.arg(next_seq), sqlc.arg(created_at), sqlc.arg(updated_at), sqlc.arg(read_at), sqlc.arg(author), sqlc.arg(kind),
   sqlc.arg(unpublished), sqlc.arg(summary), sqlc.arg(client_id), sqlc.arg(client_name), sqlc.arg(title_words),
   sqlc.arg(block_names), sqlc.arg(block_words),
   (SELECT COUNT(*) FROM posts p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(id)),
   (SELECT COUNT(*) FROM posts p WHERE p.owner_id = sqlc.arg(owner_id) AND p.thread_id = sqlc.arg(id) AND p.question),
-  (SELECT COUNT(*) FROM questions q WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(id) AND q.status = 'open'));
+  (SELECT COUNT(*) FROM questions q WHERE q.owner_id = sqlc.arg(owner_id) AND q.thread_id = sqlc.arg(id) AND q.status = 'open'),
+  EXISTS (SELECT 1 FROM artifact_access a WHERE a.owner_id = sqlc.arg(owner_id) AND a.artifact_id = sqlc.arg(id) AND a.hidden <> 0 AND a.rule <> 'agents'));

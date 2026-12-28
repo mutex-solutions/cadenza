@@ -50,8 +50,9 @@ func TestAnInvitationNamesItsSenderWhileItBringsSomething(t *testing.T) {
 	}
 }
 
-// A used invitation leads who came by it back to the artifact, until they leave.
-func TestAUsedInvitationNamesItsSenderWhileThePersonIsIn(t *testing.T) {
+// A used invitation leads who came by it back to the artifact, also after they
+// left, as its link does; not once the owner removed them.
+func TestAUsedInvitationNamesItsSenderUntilThePersonIsRemoved(t *testing.T) {
 	f := setup(t)
 	f.gives(t, "bao@example.com", librarydomain.RoleView)
 	token := tokenIn(t, f.lastMail(t))
@@ -62,6 +63,11 @@ func TestAUsedInvitationNamesItsSenderWhileThePersonIsIn(t *testing.T) {
 	x, err := f.Library.Resolve(ctx, library.Caller{Account: f.bao}, f.artifact, librarydomain.RoleView)
 	must(t, err)
 	must(t, f.Sharing.Leave(ctx, x))
+	if look, err := f.Sharing.LookInvite(ctx, token); err != nil || look.From.Handle != "ana" {
+		t.Errorf("after leaving: %+v %v", look, err)
+	}
+	f.accept(t, f.bao, token)
+	f.removes(t, string(f.bao))
 	_, err = f.Sharing.LookInvite(ctx, token)
-	wantKind(t, err, kernel.KindNotFound, "after leaving")
+	wantKind(t, err, kernel.KindNotFound, "after they were removed")
 }

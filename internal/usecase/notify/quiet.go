@@ -14,7 +14,7 @@ import (
 
 func (s *Service) hold(ctx context.Context, owner kernel.OwnerID, msg Message) error {
 	return s.repo.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, Kind: msg.Kind, Title: msg.Title,
-		Body: msg.Body, QuestionID: msg.question, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now()})
+		Body: msg.logBody(), QuestionID: msg.question, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now()})
 }
 
 // Tick retries failed questions and sends one summary to each owner whose quiet hours ended with
@@ -107,7 +107,7 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	if dropped == claimed {
 		return nil
 	}
-	out, err := s.sendAll(ctx, owner, summaryMessage(claimed-dropped))
+	out, err := s.sendSummary(ctx, owner, claimed-dropped, set.Shows)
 	if out.delivered == 0 && (out.attempted > 0 || err != nil) {
 		// Nothing reached a device: put the batch back for the next tick.
 		return errors.Join(err, s.repo.UnclaimHeld(ctx, owner))
@@ -156,10 +156,45 @@ func (s *Service) endSummary(owner kernel.OwnerID) {
 	s.summariesMu.Unlock()
 }
 
-func summaryMessage(n int) Message {
+// sendSummary sends the summary of the n notifications claimed for it.
+func (s *Service) sendSummary(ctx context.Context, owner kernel.OwnerID, n int, shows string) (sendOutcome, error) {
+	latest := ""
+	if shows != notifydomain.ShowsNothing {
+		var err error
+		if latest, err = s.latestClaimed(ctx, owner); err != nil {
+			return sendOutcome{}, err
+		}
+	}
+	return s.sendAll(ctx, owner, summaryMessage(n, latest))
+}
+
+// latestClaimed is the title of the newest notification in the summary: who did
+// what and where, never the words of an artifact. "" when it is too far back.
+func (s *Service) latestClaimed(ctx context.Context, owner kernel.OwnerID) (string, error) {
+	rows, err := s.repo.ListNotifications(ctx, owner, 100)
+	if err != nil {
+		return "", err
+	}
+	for _, r := range rows {
+		if r.Status == notifydomain.StatusSummarizing {
+			return r.Title, nil
+		}
+	}
+	return "", nil
+}
+
+// summaryMessage counts what quiet hours held back, and says the latest of it
+// unless that is "".
+func summaryMessage(n int, latest string) Message {
 	body := "1 notification is waiting in Cadenza."
 	if n != 1 {
 		body = fmt.Sprintf("%d notifications are waiting in Cadenza.", n)
 	}
-	return Message{Kind: notifydomain.KindSummary, Title: "While quiet hours were on", Body: body, URL: "/"}
+	if latest != "" {
+		body = latest + "."
+		if n > 1 {
+			body = fmt.Sprintf("%s, and %d more.", latest, n-1)
+		}
+	}
+	return Message{Kind: notifydomain.KindSummary, Title: "While quiet hours were on", Body: body, URL: "/", Titled: latest != ""}
 }

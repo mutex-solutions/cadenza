@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { clipSearch } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { composing, Icon } from "@cadenza/ui-web";
+import { composing, StartIcon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 
@@ -35,7 +35,7 @@ export function SearchBox({ q, loading }: { q: string; loading: boolean }) {
 
   return (
     <label className="search-in">
-      <Icon name="search" />
+      <StartIcon name="search" />
       <input
         ref={input}
         type="search"
@@ -58,7 +58,7 @@ export function SearchBox({ q, loading }: { q: string; loading: boolean }) {
       />
       {q ? (
         <button type="button" className="qx" aria-label={S.library.clearSearch} onClick={() => (set(""), input.current?.focus())}>
-          <Icon name="close" size={14} />
+          <StartIcon name="close" size={14} />
         </button>
       ) : (
         <kbd className="kh" aria-hidden="true">

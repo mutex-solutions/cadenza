@@ -10,8 +10,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// Message is what a notification shows. With private titles on (the
-// default) Title and Body hold no text an agent wrote.
+// Message is what a notification shows. Unless the owner chose everything,
+// Title and Body hold no title and no words of an artifact; with nothing
+// personal they name nobody either.
 type Message struct {
 	Kind     string            `json:"kind"` // notifydomain.Kind*: all a push relay carries, with ThreadID and Badge
 	Title    string            `json:"title"`
@@ -20,12 +21,15 @@ type Message struct {
 	URL      string            `json:"url,omitempty"`       // path in the app, e.g. /a/t_81
 	Badge    int               `json:"badge"`               // how many things need the owner, for the app icon
 	Data     map[string]string `json:"data,omitempty"`
-	// Titled says Title and Body may show on a lock screen: private titles
-	// are off. Senders that must carry no text unless asked check it.
+	// Titled says Title and Body name somebody or something, which the owner
+	// lets notifications show. The relay is sent them only then.
 	Titled bool `json:"-"`
 	// shared: the artifact is somebody else's, so each send first asks again
 	// whether it still opens.
-	shared   bool
+	shared bool
+	// logged is the body for the delivery log where the log must not keep
+	// Body: a question's own words show and are not stored again.
+	logged   string
 	allowed  []string // for a request for a key: the sign-ins it may reach
 	attempt  int
 	question string // never part of the push payload

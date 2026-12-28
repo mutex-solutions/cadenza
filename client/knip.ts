@@ -17,6 +17,7 @@ const config: KnipConfig = {
   ignoreIssues: {
     // Generated from the spec: it mirrors the whole API, used here or not.
     "packages/app-transport/src/api.gen.ts": ["exports", "types"],
+    "packages/app-transport/src/api.later.gen.ts": ["exports", "types"],
     // Generated too: the calls about keys for agents.
     "packages/app-transport/src/api.keys.gen.ts": ["exports", "types"],
     // The phone reaches it by require (features/keys/switch.ts), which knip doesn't read the names of.

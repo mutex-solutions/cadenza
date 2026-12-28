@@ -38,7 +38,7 @@ async function add(page: Page, words: string): Promise<void> {
   await page.keyboard.insertText(words);
 }
 /** The note in the library, and above it the row for words that were refused. */
-const row = (page: Page) => page.getByRole("link", { name: /^Trip, Note/ });
+const row = (page: Page) => page.getByRole("link", { name: /^Trip, from Long, Note/ });
 const notSaved = (page: Page) => page.getByRole("link", { name: "Trip, not saved" });
 const kept = (page: Page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("/note/")).length);
 const setMai = async ({ long }: TwoPeople, id: string, body: { role: "view" | "edit" } | { removed: true }) => {

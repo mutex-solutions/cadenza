@@ -1,8 +1,8 @@
 // Package relaypush sends notifications to the official iOS and Android apps
 // through the Cadenza push relay. It implements notify.Sender for
 // the "relay" provider. What it sends is the kind of notification, the
-// artifact's id and the badge count, and the title and body only when the
-// owner turned private titles off (protocol.go).
+// artifact's id and the badge count, and the title and body unless the
+// owner chose to show nothing personal (protocol.go).
 package relaypush
 
 import (

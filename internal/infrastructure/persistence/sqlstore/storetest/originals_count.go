@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -92,6 +93,36 @@ func testOriginalInvited(t *testing.T, s Store) {
 	must(t, st.CreateMailedLink(ctx, mailed("sl_b", id, librarydomain.RoleView)))
 	must(t, st.CloseMailedLink(ctx, "sl_b", t0))
 	wants("a link was taken back", t0, 1)
+}
+
+// The owner's row counts the copies sent to people that still stand: not a
+// public page, one that was taken back, or one an admin took down.
+func testCopiesSentToPeople(t *testing.T, s Store) {
+	st := s.Sharing()
+	wants := func(when string, n int) {
+		t.Helper()
+		facts, err := s.Library().LibraryRowFacts(ctx, owner, []string{"t_1", "t_2"}, t0)
+		must(t, err)
+		if facts["t_1"].Sent != n || facts["t_2"].Sent != 0 {
+			t.Errorf("%s: %d sent and %d of the other, want %d and 0", when, facts["t_1"].Sent, facts["t_2"].Sent, n)
+		}
+	}
+	send := func(audience string) *sharingdomain.Sent {
+		sent := sharingdomain.NewSent(sharingdomain.Original{Owner: owner, ArtifactID: "t_1", Title: "Plan", Version: 1}, audience, false, t0)
+		must(t, st.CreateSent(ctx, sent))
+		return sent
+	}
+	wants("nothing sent", 0)
+	send(sharingdomain.AudiencePublic)
+	wants("a public page", 0)
+	first := send(sharingdomain.AudiencePerson)
+	wants("one person", 1)
+	second := send(sharingdomain.AudienceLink)
+	wants("a person and a link", 2)
+	must(t, st.RemoveSent(ctx, owner, first.ID, at))
+	wants("one was taken back", 1)
+	must(t, st.SetSentTakenDown(ctx, owner, second.ID, true))
+	wants("the other was taken down", 0)
 }
 
 func testOriginalRowKeys(t *testing.T, s Store) {

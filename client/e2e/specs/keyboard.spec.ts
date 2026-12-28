@@ -15,10 +15,14 @@ guideCase("kb-tab", "Tab through the app", ["library"], async ({ app, page }) =>
   const stops: string[] = [];
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press("Tab");
-    stops.push(await page.evaluate(() => document.activeElement?.getAttribute("role") ?? document.activeElement?.tagName ?? ""));
+    const stop = await page.evaluate(() => document.activeElement?.getAttribute("role") ?? document.activeElement?.tagName ?? "");
+    // Past the last one, focus leaves the page.
+    if (stop === "BODY") break;
+    stops.push(stop);
     const ring = await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
     expect(ring).not.toBe("none");
   }
+  expect(stops.length).toBeGreaterThanOrEqual(3);
   expect(stops.filter((r) => r === "A" || r === "link").length).toBeLessThanOrEqual(2);
 });
 
@@ -59,7 +63,7 @@ guideCase("kb-sr", "Screen reader pass (names)", ["library", "artifact"], async 
   await app.gotoLibrary();
   // Seeded moments ago, so "just now" rather than "2 hours ago".
   await expect(app.row(/Checkout redesign/)).toHaveAccessibleName(
-    /^Checkout redesign, .+, .+, (just now|.+ ago)(, (new activity|changed since you opened it))?$/,
+    /^Checkout redesign, .+, .+, (just now|.+ ago)(, (new|updated|updated since you opened it))?$/,
   );
   const names = await page.getByRole("link").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   for (const n of names) expect(n).not.toMatch(/##/);

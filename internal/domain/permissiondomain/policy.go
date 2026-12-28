@@ -38,11 +38,15 @@ type Policy struct {
 	settings   map[string]Setting
 	grants     map[string][]Grant // by artifact id
 	refused    map[string]bool    // by artifact id
+	loaded     map[string]bool    // the artifacts it decides; nil for any
 }
 
 // PolicyData is what storage holds of a policy. It may hold more than one
 // viewer needs: NewPolicy keeps that viewer's part.
 type PolicyData struct {
+	// For are the artifacts the rest was loaded for; the policy knows nothing
+	// of others and calls them Unseen. Nil means the rest is complete.
+	For        []string
 	Level      Level
 	AgentsEdit AgentsEdit
 	Settings   []Setting
@@ -64,6 +68,12 @@ type Refusal struct {
 func NewPolicy(v Viewer, d PolicyData) *Policy {
 	p := &Policy{viewer: v, level: d.Level, agentsEdit: d.AgentsEdit, settings: map[string]Setting{}, grants: map[string][]Grant{},
 		refused: map[string]bool{}}
+	if d.For != nil {
+		p.loaded = map[string]bool{}
+		for _, id := range d.For {
+			p.loaded[id] = true
+		}
+	}
 	for _, s := range d.Settings {
 		p.settings[s.ArtifactID] = s
 	}
@@ -80,6 +90,11 @@ func NewPolicy(v Viewer, d PolicyData) *Policy {
 	return p
 }
 
+// Knows reports whether the policy was loaded for the artifact.
+func (p *Policy) Knows(artifactID string) bool {
+	return p != nil && (p.loaded == nil || p.loaded[artifactID])
+}
+
 // Level is the access level the policy applies.
 func (p *Policy) Level() Level { return p.level }
 
@@ -87,9 +102,9 @@ func (p *Policy) Level() Level { return p.level }
 // owner's artifact, or an unpublished one, is unseen; a session's own work
 // and anything a grant covers are readable; an explicit rule replaces the
 // level; a hidden artifact is never covered by the level; whatever is left
-// is listed.
+// is listed. An artifact the policy was not loaded for is unseen.
 func (p *Policy) Decide(a Artifact) Decision {
-	if p == nil {
+	if !p.Knows(a.ID) {
 		return Unseen
 	}
 	v := p.viewer
@@ -164,17 +179,3 @@ func (p *Policy) EditBy(a Artifact) string {
 // MayEdit reports whether the owner lets the viewer's session add versions
 // to a (see EditBy).
 func (p *Policy) MayEdit(a Artifact) bool { return p.EditBy(a) != EditNo }
-
-// Editable lists the artifacts a grant lets the viewer's session edit.
-func (p *Policy) Editable() []string {
-	var ids []string
-	for id, gs := range p.grants {
-		for _, g := range gs {
-			if g.CanEdit && g.Scope == ScopeSession && g.SubjectID == p.viewer.SessionID {
-				ids = append(ids, id)
-				break
-			}
-		}
-	}
-	return ids
-}

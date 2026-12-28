@@ -3,11 +3,14 @@
 // of an error's stack do. Where in the code an error happened stays in each line, and the source map turns that into file and line
 // (README.md, "Read an error of a released app").
 // `expo export` (updates over the air, and the size measured by hand) has no setting for the compiler's flags, only for
-// the folder it takes the compiler from: ours adds the flag and calls the real one. Gradle gets the flag from
+// the folder it takes the compiler from: ours adds the flags and calls the real one. Gradle gets the same flags from
 // function-names.gradle. Xcode's script takes neither, so an iPhone build keeps the names and is larger.
+//
+// The second flag: Hermes copies a small function into every place that calls it, up to 50 of its own instructions long.
+// That made the app's code about 114 KB larger. Now it copies only what is no longer than a call.
 const path = require("node:path");
 
-const FLAG = "-fstrip-function-names";
+const FLAGS = ["-fstrip-function-names", "-Xinline-max-size=1"];
 
 /** leaveNamesOut points Expo at our compiler step. A folder someone chose before stays. */
 function leaveNamesOut(config, env = process.env, platform = process.platform) {
@@ -16,4 +19,4 @@ function leaveNamesOut(config, env = process.env, platform = process.platform) {
   return config;
 }
 
-module.exports = { FLAG, leaveNamesOut };
+module.exports = { FLAGS, leaveNamesOut };

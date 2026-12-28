@@ -186,6 +186,7 @@ export function PublishTab(
           hosts={data.hosts}
           hostId={hostId}
           server={several ? at?.name : undefined}
+          on={at?.here ? undefined : at?.name}
           line={line}
           onSubmit={() => void tell.send()}
         >

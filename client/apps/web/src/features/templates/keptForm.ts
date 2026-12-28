@@ -1,6 +1,6 @@
 // What somebody filled in and has not saved, by source and sign-in like every unsent word (app/unsentStore.ts).
 import { words } from "../../app/unsentStore.ts";
-import { HAD, MARK, markOf, PREFIX, signInAt } from "../../app/unsentWords.ts";
+import { HAD, MARK, PREFIX, markOf, signInAt } from "../../app/unsentWords.ts";
 import { lock } from "../artifact/drawing/unsavedDrawings.ts";
 import { asLines, fitting, type Field } from "./fields.ts";
 import { filesUp } from "./filesUp.ts";

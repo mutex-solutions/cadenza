@@ -2,7 +2,8 @@
 // write. A server before 0.3.5 sends none of it, and then the apps show none of it.
 import type { AccessRequest, ArtifactAccess, Grant, PostView, Session, ThreadSummary } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { ALL_AGENTS, machineName, type Names } from "./access.ts";
+import { machineName, type Names } from "./access.ts";
+import { ALL_AGENTS } from "./accessSign.ts";
 import { onlyYou, type Who } from "./authors.ts";
 import { workVersion } from "./versions.ts";
 

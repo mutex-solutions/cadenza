@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   canUndoAnswer,
-  givenLine,
-  heardHas,
   newestOnly,
   ofSignedIn,
   personLabel,
@@ -140,24 +138,20 @@ export function useShareRequests() {
   const requests = listed(shareRequests);
   /** The public pages you were told about and took: the library's rows are copies only. */
   const pages = listed((items) => items.filter((i) => i.what === "page" && i.state === "accepted"));
-  const senders = useSenders(bySource, conns);
+  const senders = useSenders(bySource);
   const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn)?.[1] ?? "";
   return { requests, pages, senders, error, load, reload, actions };
 }
 
-/** "From Long" for each copy, by "source/id"; "Copy from Long · version 1" where there are artifacts themselves too. */
-function useSenders(bySource: Record<string, SharedItem[]>, conns: Conns) {
+/** Who sent each copy, by "source/id", for a server whose rows don't say it. */
+function useSenders(bySource: Record<string, SharedItem[]>) {
   return useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(bySource).flatMap(([id, items]) => {
-          const client = conns[id]?.client;
-          const many = !!client && heardHas(client, "share");
-          return items
-            .filter((i) => i.what !== "original")
-            .map((i) => [`${id}/${i.id}`, many ? givenLine(i) : `From ${personLabel(i.from)}`]);
-        }),
+        Object.entries(bySource).flatMap(([id, items]) =>
+          items.filter((i) => i.what !== "original").map((i) => [`${id}/${i.id}`, personLabel(i.from)]),
+        ),
       ),
-    [bySource, conns],
+    [bySource],
   );
 }

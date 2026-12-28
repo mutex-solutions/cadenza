@@ -15,12 +15,13 @@ import {
   unpublishedLine,
   versionBy,
 } from "@cadenza/app-state";
+import type { RowItem } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../app/router.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { useServices } from "../../app/services.tsx";
-import { useSourceHere } from "../sources/useSources.ts";
+import { useSourceHere } from "../sources/useSourceHere.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
 import { RoundTabs } from "./ArtifactBody.tsx";
 import { ArtifactDialogs } from "./ArtifactDialogs.tsx";
@@ -70,6 +71,9 @@ function whereLine(crumbs: ReturnType<typeof artifactCrumbs>): string {
     .map((c) => c.label)
     .join(" · ");
 }
+
+/** What its row in the library knows it was made of. */
+const madeOf = (row?: RowItem) => ({ template: row?.template, template_title: row?.template_title, files: row?.files });
 
 function usePageMembership(id: string, machine: Parameters<typeof useMembership>[2]) {
   const { library } = useServices();
@@ -191,11 +195,7 @@ export default function ArtifactPage({ id }: { id: string }) {
           {t.title}
         </h1>
         <div className="cz-tempo">
-          {artifactMeta(
-            { ...t, updated_at: shownAt, posts: newest, template: listed?.template, files: listed?.files },
-            undefined,
-            shownVersion,
-          )}
+          {artifactMeta({ ...t, updated_at: shownAt, posts: newest, ...madeOf(listed) }, undefined, shownVersion)}
           <FilesOf.Provider value={filesOf}>
             <DrawingTools
               {...drawing.tools}

@@ -64,9 +64,12 @@ const menuNames = () => screen.getAllByRole("menuitem").map((m) => m.props.acces
 describe("somebody else's artifact in the library", () => {
   it("says whose it is and what you may do, and opens like your own", async () => {
     const s = await open({ rows: [theirs()] });
-    expect(screen.getByTestId("row-given")).toHaveTextContent("From Long");
-    expect(screen.getByText("· can edit")).toBeTruthy();
-    expect(screen.getByTestId("row-t9")).toHaveProp("accessibilityLabel", expect.stringMatching(/^Pricing, .*From Long · can edit/));
+    expect(screen.getByTestId("row-from")).toHaveTextContent("Long");
+    expect(screen.getByTestId("row-see")).toHaveTextContent("Can edit");
+    expect(screen.getByTestId("row-t9")).toHaveProp(
+      "accessibilityLabel",
+      expect.stringMatching(/^Pricing, from Long, .*You can edit it\. It is Long’s/),
+    );
     await fireEvent.press(screen.getByTestId("row-t9"));
     expect(s.onOpen).toHaveBeenCalledWith("home", "t9", undefined);
     expect(screenReaderProblems()).toEqual([]);
@@ -74,7 +77,7 @@ describe("somebody else's artifact in the library", () => {
 
   it("says nothing waits for you where you can only view", async () => {
     await open({ rows: [theirs({ role: "view", open_questions: 1, needs_you: false })] });
-    expect(screen.getByText("· can view")).toBeTruthy();
+    expect(screen.getByTestId("row-see")).toHaveTextContent("Can view");
     expect(screen.queryByText(/asks a question/)).toBeNull();
     expect(screen.getByTestId("row-t9")).toHaveProp("accessibilityLabel", expect.not.stringContaining("asks a question"));
   });
@@ -84,11 +87,10 @@ describe("somebody else's artifact in the library", () => {
     expect(screen.getByText(/asks a question/)).toBeTruthy();
   });
 
-  it("shortens only a long name: what you may do and the time stay whole", async () => {
+  it("never shortens a name, however long", async () => {
     await open({ rows: [theirs({ from: { ...long, name: "Nguyễn Thị Minh Khai Phương" } })] });
-    expect(screen.getByTestId("row-given")).toHaveProp("numberOfLines", 1);
-    expect(screen.getByTestId("row-given")).toHaveStyle({ flexShrink: 1 });
-    expect(screen.getByText("· can edit")).toHaveStyle({ flexShrink: 0 });
+    expect(screen.getByText("Nguyễn Thị Minh Khai Phương")).not.toHaveProp("numberOfLines");
+    expect(screen.getByTestId("row-type")).toHaveProp("numberOfLines", 1);
   });
 
   it("counts the public pages in the heading, as in the filter's line", async () => {
@@ -138,20 +140,17 @@ describe("somebody else's artifact in the library", () => {
     const copy = libItem("c1", { title: "Trip", author: "shared", shared_url: "https://home.example/s/c1" });
     const items = [given({ id: "c1", what: "copy", state: "accepted", version: 1 }), given({ state: "accepted" })];
     await open({ rows: [copy, theirs()], items });
-    expect(await screen.findByText("Copy from Long")).toBeTruthy();
-    expect(screen.getByText("· version 1")).toBeTruthy();
-    // Both say it in the same place and shape.
-    expect(screen.getAllByTestId("row-given").map((n) => n.props.children)).toEqual(
-      expect.arrayContaining(["Copy from Long", "From Long"]),
-    );
-    expect(screen.getAllByText("· can edit")).toHaveLength(1);
+    // Both say from whom in the same place and shape.
+    await waitFor(() => expect(screen.getAllByTestId("row-from").map((n) => n.props.children)).toEqual(["Long", "Long"]));
+    expect(screen.getAllByText("Copy")).toHaveLength(1);
+    expect(screen.getAllByText("Can edit")).toHaveLength(1);
   });
 
-  it("says From, as before, on a server without them", async () => {
+  it("says who sent a copy where the server's rows don't", async () => {
     const copy = libItem("c1", { title: "Trip", author: "shared", shared_url: "https://home.example/s/c1" });
     await open({ rows: [copy], items: [given({ id: "c1", what: undefined, state: "accepted", version: 1 })], features: ["give"] });
-    expect(await screen.findByText(/^From Long/)).toBeTruthy();
-    expect(screen.queryByText(/Copy from/)).toBeNull();
+    expect(await screen.findByText("Long")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Trip, from Long, / })).toBeTruthy();
   });
 });
 

@@ -21,7 +21,7 @@ const WHAT: { category: SyncCategory; title: string; sub: string }[] = [
   {
     category: "notifications",
     title: "Notification choices",
-    sub: "Only copies which kinds notify you, private titles and quiet hours. It doesn't turn notifications on.",
+    sub: "Only copies which kinds notify you, what they show and quiet hours. It doesn't turn notifications on.",
   },
   { category: "notes", title: "Notes", sub: "Who can read a new note. Needs a server on 0.3.7 or newer." },
   { category: "sources", title: "List of sources", sub: "Addresses and names. Each phone signs in to each source itself." },

@@ -31,16 +31,15 @@ func activityKind(did string) string {
 // in a note: it saves itself all the time.
 const writingCooldown = time.Hour
 
-// personDid is what an invited person did, after their name: with the
-// artifact's title and with private titles on.
-var personDid = map[string][2]string{
-	librarydomain.TraceApproved:  {"approved “%s”", "approved something you shared"},
-	librarydomain.TraceChanges:   {"requested changes in “%s”", "requested changes in something you shared"},
-	librarydomain.TraceAnswered:  {"answered a question in “%s”", "answered a question in something you shared"},
-	librarydomain.TraceSkipped:   {"skipped a question in “%s”", "skipped a question in something you shared"},
-	librarydomain.TraceCommented: {"commented on “%s”", "commented on something you shared"},
-	librarydomain.TraceVersion:   {"wrote in “%s”", "wrote in something you shared"},
-	librarydomain.TracePutBack:   {"restored an earlier version of “%s”", "restored an earlier version of something you shared"},
+// personDid is what an invited person did, after their name.
+var personDid = map[string]string{
+	librarydomain.TraceApproved:  "approved something you shared",
+	librarydomain.TraceChanges:   "requested changes in something you shared",
+	librarydomain.TraceAnswered:  "answered a question in something you shared",
+	librarydomain.TraceSkipped:   "skipped a question in something you shared",
+	librarydomain.TraceCommented: "commented on something you shared",
+	librarydomain.TraceVersion:   "wrote in something you shared",
+	librarydomain.TracePutBack:   "restored an earlier version of something you shared",
 }
 
 // byPerson is the note about what an invited person did in the owner's

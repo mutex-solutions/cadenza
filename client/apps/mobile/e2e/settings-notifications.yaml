@@ -1,6 +1,6 @@
-# Settings → Notifications (test guide v6-notify): which kinds notify, Private
-# titles on by default, Quiet hours 22:00 to 07:00 with a summary, and a note
-# that share requests never notify. Each switch is turned back at the end, as
+# Settings → Notifications (test guide v6-notify): which kinds notify, who and
+# where shown by default, Quiet hours 22:00 to 07:00 with a summary, and a note
+# that share requests never notify. Each choice is turned back at the end, as
 # the server keeps them. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
@@ -27,18 +27,18 @@ appId: solutions.mutex.cadenza
     direction: DOWN
     centerElement: true
 - assertVisible:
-    text: "Private titles, .*"
+    text: "Who and where, .*"
     checked: true
-- tapOn: "Private titles, .*"
+- tapOn: "Everything, .*"
 - extendedWaitUntil:
-    visible: "Titles show on the lock screen"
+    visible: "Notifications show everything"
     timeout: 10000
 - assertVisible:
-    text: "Private titles, .*"
-    checked: false
-- tapOn: "Private titles, .*"
+    text: "Everything, .*"
+    checked: true
+- tapOn: "Who and where, .*"
 - extendedWaitUntil:
-    visible: "Private titles on"
+    visible: "Notifications show who and where"
     timeout: 10000
 - tapOn: "Quiet hours, .*"
 - extendedWaitUntil:

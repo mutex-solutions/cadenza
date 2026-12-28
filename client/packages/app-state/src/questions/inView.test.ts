@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { followQuestions, type SeenCard } from "./inView.ts";
+import { followQuestions, stepTo, type SeenCard } from "./inView.ts";
+import type { Asked } from "./order.ts";
 
 const HEIGHT = 900;
 const LINE = 300;
@@ -96,5 +97,32 @@ describe("the question the bar names while you scroll", () => {
     expect(f.at(next, 988)).toBe("elsewhere");
     f.touched();
     expect(f.at(next, 988)).toBe("c");
+  });
+});
+
+describe("where an arrow goes", () => {
+  const asked = (states: Record<string, Asked["state"]>) => Object.entries(states).map(([id, state]) => ({ q: { id }, state }) as Asked);
+
+  it.each(["skipped", "answered", "waiting", "withdrawn"] as const)(
+    "doesn't pass the question the page moved to once yours is %s",
+    (done) => {
+      const list = asked({ a: done, b: "open", c: "open" });
+      expect(stepTo(list, "a", "b", 1)).toBe("b");
+      expect(stepTo(list, "b", "b", 1)).toBe("c");
+      expect(stepTo(list, "a", "a", 1)).toBe("b");
+      expect(stepTo(list, "a", "b", -1)).toBe("c");
+    },
+  );
+
+  it("goes on from the one you scrolled to while yours is open", () => {
+    const list = asked({ a: "open", b: "open", c: "open" });
+    expect(stepTo(list, "a", "b", 1)).toBe("c");
+    expect(stepTo(list, "a", "c", -1)).toBe("b");
+    expect(stepTo(list, undefined, "a", 1)).toBe("a");
+    expect(stepTo(list, undefined, "b", 1)).toBe("c");
+  });
+
+  it("has nowhere to go when all are done", () => {
+    expect(stepTo(asked({ a: "skipped", b: "answered" }), "a", "b", 1)).toBeUndefined();
   });
 });

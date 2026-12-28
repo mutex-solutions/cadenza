@@ -12,11 +12,11 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// anasPhone is the title of everything Ana's phone gets for what do does.
+// anasPhone is the title and body of everything Ana's phone gets for what do does.
 func (w *team) anasPhone(t *testing.T, private bool, do func(x library.Reach)) []string {
 	t.Helper()
 	set := notifydomain.DefaultPreferences()
-	set.PrivateTitles = private
+	set.Shows, set.PrivateTitles = hiding(private), private
 	_, err := w.Notify.SaveSettings(ctx, w.ana, set)
 	noErr(t, err)
 	sub := w.Bus.SubscribeTo(w.ana, 100)
@@ -28,7 +28,7 @@ func (w *team) anasPhone(t *testing.T, private bool, do func(x library.Reach)) [
 	drain(t, w.Env, sub)
 	var got []string
 	for _, m := range w.Push.Messages()[had:] {
-		got = append(got, m.Title)
+		got = append(got, m.Title+": "+m.Body)
 		if m.Kind != notifydomain.KindShared || m.URL != "/a/"+w.plan || private && strings.Contains(m.Title+m.Body, "Plan") {
 			t.Errorf("%+v", m)
 		}
@@ -82,7 +82,7 @@ func TestTheOwnerHearsWhatAnInvitedPersonDid(t *testing.T) {
 				_, err := w.Library.AnswerAs(ctx, x, q, library.AnswerInput{Text: "yes"})
 				noErr(t, err)
 			}
-		}, "mai answered a question in “Plan”", "mai answered a question in something you shared"},
+		}, "mai answered a question in something you shared: Plan", "Someone answered a question in something you shared: Open Cadenza to see it."},
 		"approves in a send, once": {func(t *testing.T, w *team) func(library.Reach) {
 			q, r := ask(t, w, false), ask(t, w, true)
 			return func(x library.Reach) {
@@ -90,7 +90,7 @@ func TestTheOwnerHearsWhatAnInvitedPersonDid(t *testing.T) {
 					Comments: []library.QueuedComment{{PostID: latest(t, w), Kind: librarydomain.ReplyNote, Text: "good"}}, Review: &library.QueuedReview{QuestionID: r, PostID: latest(t, w), Verdict: librarydomain.VerdictApprove}})
 				noErr(t, err)
 			}
-		}, "mai approved “Plan”", "mai approved something you shared"},
+		}, "mai approved something you shared: Plan", "Someone approved something you shared: Open Cadenza to see it."},
 		"comments twice, one after the other": {func(t *testing.T, w *team) func(library.Reach) {
 			return func(x library.Reach) {
 				for range 2 {
@@ -98,7 +98,7 @@ func TestTheOwnerHearsWhatAnInvitedPersonDid(t *testing.T) {
 					noErr(t, err)
 				}
 			}
-		}, "mai commented on “Plan”", "mai commented on something you shared"},
+		}, "mai commented on something you shared: Plan", "Someone commented on something you shared: Open Cadenza to see it."},
 		"puts a version back": {func(t *testing.T, w *team) func(library.Reach) {
 			w.post(t, w.plan, "Plan")
 			w.Clock.Advance(time.Hour)
@@ -106,9 +106,9 @@ func TestTheOwnerHearsWhatAnInvitedPersonDid(t *testing.T) {
 				_, err := w.Library.PutBackAs(ctx, x, library.PutBackInput{Version: 1, BaseVersion: 2})
 				noErr(t, err)
 			}
-		}, "mai restored an earlier version of “Plan”", "mai restored an earlier version of something you shared"},
+		}, "mai restored an earlier version of something you shared: Plan", "Someone restored an earlier version of something you shared: Open Cadenza to see it."},
 		"writes in a note that saves itself": {writesInANote,
-			"mai wrote in “Plan”", "mai wrote in something you shared"},
+			"mai wrote in something you shared: Plan", "Someone wrote in something you shared: Open Cadenza to see it."},
 		"the owner's own": {func(t *testing.T, w *team) func(library.Reach) {
 			q := ask(t, w, false)
 			return func(library.Reach) {
@@ -150,7 +150,7 @@ func TestTheOwnerHearsWhoseAgentCommented(t *testing.T) {
 	x, err := w.Library.Resolve(ctx, library.Caller{Account: w.mai, SessionID: a.SessionID}, w.plan, librarydomain.RoleEdit)
 	noErr(t, err)
 	got := w.anasPhone(t, false, func(library.Reach) { _, err := w.Library.SharedComment(ctx, x, "hi"); noErr(t, err) })
-	if len(got) != 1 || got[0] != "Claude Code, agent of @mai commented on “Plan”" {
+	if len(got) != 1 || got[0] != "Claude Code, agent of @mai commented on something you shared: Plan" {
 		t.Fatal(got)
 	}
 }

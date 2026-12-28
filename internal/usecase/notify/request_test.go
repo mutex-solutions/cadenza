@@ -19,6 +19,7 @@ import (
 // notifies again.
 func TestAccessRequestNotifiesOnce(t *testing.T) {
 	e, owner, a := setup(t)
+	showing(t, e, owner, notifydomain.ShowsEverything)
 	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Secret pricing", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestAccessRequestNotifiesOnce(t *testing.T) {
 // artifact with the request; never the artifact's title or the reason.
 func checkRequestMessage(t *testing.T, m notify.Message, artifact, request string) {
 	t.Helper()
-	if m.Title != "Claude Code wants to read, edit or publish something of yours · macbook" || m.Body != "Open the request to answer." ||
+	if m.Title != "Claude Code asks for access on macbook" || m.Body != "Open the request to answer." ||
 		m.URL != "/a/"+artifact || m.Kind != notifydomain.KindRequest || m.Data["request"] != request {
 		t.Fatalf("request notification %+v", m)
 	}
@@ -68,6 +69,7 @@ func checkRequestMessage(t *testing.T, m notify.Message, artifact, request strin
 // and its Undo change the card and never notify.
 func TestPublishRequestNotifiesOnceWithoutItsReason(t *testing.T) {
 	e, owner, a := setup(t)
+	showing(t, e, owner, notifydomain.ShowsEverything)
 	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Secret pricing", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +101,7 @@ func TestPublishRequestNotifiesOnceWithoutItsReason(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("one notification for the request: %+v", msgs)
 	}
-	if m := msgs[0]; m.Body != "Open the request to answer." || m.Data["request"] != id || strings.Contains(fmt.Sprintf("%+v", m), "ignore") {
+	if m := msgs[0]; m.Body != "Secret pricing. Open the request to answer." || m.Data["request"] != id || strings.Contains(fmt.Sprintf("%+v", m), "ignore") {
 		t.Fatalf("the reason stays in the app: %+v", m)
 	}
 }
@@ -108,6 +110,7 @@ func TestPublishRequestNotifiesOnceWithoutItsReason(t *testing.T) {
 // artifact is another agent's work or the owner's own canvas.
 func TestPublishRequestNamesTheAgentThatAsks(t *testing.T) {
 	e, owner, a := setup(t)
+	showing(t, e, owner, notifydomain.ShowsEverything)
 	show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Pricing", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +143,7 @@ func TestPublishRequestNamesTheAgentThatAsks(t *testing.T) {
 		t.Fatalf("one notification for each request: %+v", msgs)
 	}
 	for _, m := range msgs {
-		if m.Title != "Claude Code wants to read, edit or publish something of yours · macbook" {
+		if m.Title != "Claude Code asks to publish something on macbook" {
 			t.Errorf("the notification says %q, want the agent on macbook", m.Title)
 		}
 	}
@@ -155,7 +158,7 @@ func TestReviewNotifiesWantsYourOK(t *testing.T) {
 	}
 	drain(t, e, sub)
 	msgs := e.Push.Messages()
-	if len(msgs) != 1 || msgs[0].Title != "Claude Code wants your OK · vm-03" || msgs[0].Kind != notifydomain.KindReview {
+	if len(msgs) != 1 || msgs[0].Title != "Claude Code wants your OK" || msgs[0].Kind != notifydomain.KindReview {
 		t.Fatalf("%+v", msgs)
 	}
 }

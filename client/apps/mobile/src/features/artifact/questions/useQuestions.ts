@@ -10,8 +10,7 @@ import {
   questionWords,
   sendsLine,
   spotsOf,
-  stepFrom,
-  stepOpen,
+  stepTo,
   togetherLine,
   tooMuchLine,
   type Asked,
@@ -186,7 +185,7 @@ export function useQuestions(o: QuestionOptions) {
   const placed = usePlaced(spots, current, card);
   const { find, go } = useGoing(asked, pick, o);
   const step = (dir: 1 | -1) => {
-    const id = bar.steps && stepOpen(asked, stepFrom(asked, current, named), dir);
+    const id = bar.steps && stepTo(asked, current, named, dir);
     return id ? () => go(id) : undefined;
   };
   const waits = asked.filter((a) => a.state === "waiting");

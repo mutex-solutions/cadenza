@@ -195,9 +195,9 @@ var Endpoints = append([]Endpoint{
 	{Name: "notifications", Method: "GET", Path: "/api/v1/notifications", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "The log of sent notifications.", Output: NotificationLog{}},
 	{Name: "notification-settings", Method: "GET", Path: "/api/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Which kinds notify, private titles and quiet hours.", Output: NotificationSettings{}},
+		Summary: "Which kinds notify, what a notification shows and quiet hours.", Output: NotificationSettings{}},
 	{Name: "notification-settings-set", Method: "POST", Path: "/api/v1/notifications/settings", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Change which kinds notify, private titles and quiet hours.", Input: NotificationSettings{}, Output: NotificationSettings{}},
+		Summary: "Change which kinds notify, what a notification shows and quiet hours.", Input: NotificationSettings{}, Output: NotificationSettings{}},
 	{Name: "notification-settings-change", Method: "POST", Path: "/api/v1/notifications/settings/change", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Change only the notification settings named; the others stay as they are.", Input: NotificationSettingsChange{}, Output: NotificationSettings{}},
 

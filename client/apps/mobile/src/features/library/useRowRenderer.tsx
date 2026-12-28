@@ -69,6 +69,7 @@ export function useRowRenderer({ rows, now, libs, foldable }: View, options: Opt
           thumbs={conns[r.sourceId]?.thumbs}
           newLabel={rowNewLabel(r.item, opened, r.sourceId)}
           done={r.done}
+          said={r.said}
           from={r.item.author === "shared" ? senders[key] : undefined}
           rowRef={refOf(key)}
           onOpen={open}

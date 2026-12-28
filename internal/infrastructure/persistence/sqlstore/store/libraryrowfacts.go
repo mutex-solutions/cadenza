@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -133,13 +134,18 @@ WHERE sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `) AND sp.stat
 AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
 AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
 GROUP BY sp.artifact_id`,
+			`SELECT 10, sc.artifact_id, CAST(COUNT(*) AS TEXT), ` + empty + `, ` + empty + `, ` + empty + `,
+CAST(0 AS BIGINT), ` + empty + ` FROM sent_copies sc
+WHERE sc.owner_id = ` + owner + ` AND sc.artifact_id IN (` + in + `) AND sc.audience <> '` + sharingdomain.AudiencePublic + `'
+AND sc.removed_at IS NULL AND sc.taken_down = 0
+GROUP BY sc.artifact_id`,
 		}
 		branches = append(branches, invitedFacts(owner, in, now)...)
 	}
 	// Start with the page IDs, not the history of each artifact. Seek to
 	// the last version once per thread and skip questions when none are open.
 	branches = append(branches,
-		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), `+empty+`, `+empty+`,
+		`SELECT 0, p.thread_id, CAST(a.template AS TEXT), CAST(a.file AS TEXT), CAST(SUBSTR(a.view, 1, `+strconv.Itoa(template.ViewTitleBytes)+`) AS TEXT), `+empty+`,
 CAST(a.idx AS BIGINT), `+empty+` FROM threads t
 JOIN posts p ON p.thread_id = t.id AND p.seq = (SELECT MAX(p2.seq) FROM posts p2 WHERE p2.thread_id = t.id)
 JOIN attachments a ON a.post_id = p.id
@@ -195,7 +201,7 @@ GROUP BY l.artifact_id`,
 var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 	func(c [4]string, f *library.RowFacts) error { // the latest post's attachments, in order
 		if f.Template == "" {
-			f.Template = c[0]
+			f.Template, f.TemplateTitle = c[0], template.ViewTitle([]byte(c[2]))
 		}
 		ref, err := fromJSON[*media.FileRef](c[1])
 		if err != nil {
@@ -277,6 +283,14 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 			return kernel.Internal(err, "read how many people are invited")
 		}
 		f.Invited += n
+		return nil
+	},
+	func(c [4]string, f *library.RowFacts) error { // the copies sent to people
+		n, err := strconv.Atoi(c[0])
+		if err != nil {
+			return kernel.Internal(err, "read how many copies were sent")
+		}
+		f.Sent = n
 		return nil
 	},
 }

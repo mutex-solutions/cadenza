@@ -39,7 +39,7 @@ func testOwnerArtifacts(t *testing.T, s Store) {
 	must(t, err)
 	rows, err := r.LibraryPage(ctx, owner, library.PageQuery{Limit: 10})
 	must(t, err)
-	list, err := r.ListThreadsPage(ctx, owner, 0, 10)
+	list, err := r.AgentList(ctx, pv1, 10)
 	must(t, err)
 	if len(list) != 0 {
 		t.Fatalf("the agents' list leaves out what no agent may see: %+v", list)
@@ -49,7 +49,7 @@ func testOwnerArtifacts(t *testing.T, s Store) {
 			t.Fatalf("%s: %+v", name, th)
 		}
 	}
-	files, err := r.FileThreads(ctx, owner, "", "", 100)
+	files, err := r.FileThreads(ctx, pv1, "", "", 100)
 	must(t, err)
 	if len(files) != 0 {
 		t.Fatalf("no files: %+v", files)
@@ -126,11 +126,11 @@ func testDeletedArtifacts(t *testing.T, s Store) {
 	}
 	_, err = r.GetThreadRow(ctx, owner, c.ID)
 	wantNotFound(t, err)
-	if threads, _ := r.FileThreads(ctx, owner, sha, "", 100); len(threads) != 0 {
+	if threads, _ := r.FileThreads(ctx, pv1, sha, "", 100); len(threads) != 0 {
 		t.Fatalf("its files belong to no artifact an agent can read: %+v", threads)
 	}
-	list, _ := r.ListThreadsPage(ctx, owner, 0, 10)
-	all, _ := r.ListThreads(ctx, owner, "", true, 10)
+	list, _ := r.AgentList(ctx, pv1, 10)
+	all, _ := r.ListThreads(ctx, owner, true, 10)
 	for _, f := range []library.Filter{{}, {Archived: true}, {Words: library.SearchWords("plan")}} {
 		if got := walk(t, s, f, 5); !slices.Equal(got, []string{kept.ID}) || len(list) != 1 || len(all) != 1 {
 			t.Fatalf("%+v: %v %d %d", f, got, len(list), len(all))

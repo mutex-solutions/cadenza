@@ -19,44 +19,30 @@ import (
 // one acknowledgement records.
 const maxUpdates = 50
 
-// maxUpdatePages bounds the reads one inbox makes while filtered rows are
-// skipped, so a large library of the agent's own work cannot make it unbounded.
-const maxUpdatePages = 100
-
 // updates lists new versions of artifacts the session read and can still
-// read, paging until it has maxUpdates eligible ones or runs out. The policy
-// is loaded only when there is something to report.
+// read, not of its own work. The policy decides each that storage found.
 func (s *Service) updates(ctx context.Context, a Actor) ([]ArtifactUpdate, error) {
+	rows, err := s.store.ArtifactUpdates(ctx, a.viewer(), maxUpdates)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	policy, err := s.policy(ctx, a, ids...)
+	if err != nil {
+		return nil, err
+	}
 	var out []ArtifactUpdate
-	var policy *permissiondomain.Policy
-	for page := 0; page < maxUpdatePages && len(out) < maxUpdates; page++ {
-		rows, err := s.store.ArtifactUpdatesPage(ctx, a.Owner, a.SessionID, page*maxUpdates, maxUpdates)
-		if err != nil {
-			return nil, err
+	for i := range rows {
+		row := &rows[i]
+		if policy.Decide(row.Artifact()) != permissiondomain.Read {
+			continue
 		}
-		if len(rows) == 0 {
-			break
-		}
-		if policy == nil {
-			if policy, err = s.policy(ctx, a, ""); err != nil {
-				return nil, err
-			}
-		}
-		for i := range rows {
-			row := &rows[i]
-			if row.owns(a) || policy.Decide(row.Artifact()) != permissiondomain.Read {
-				continue
-			}
-			v := row.LatestVersion
-			out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
-				Title: row.Title, Text: fmt.Sprintf("%s: version %d%s", row.Title, v, row.versionBy())})
-			if len(out) == maxUpdates {
-				break
-			}
-		}
-		if len(rows) < maxUpdates {
-			break
-		}
+		v := row.LatestVersion
+		out = append(out, ArtifactUpdate{ArtifactVersion: ArtifactVersion{ArtifactID: row.ID, Version: v},
+			Title: row.Title, Text: fmt.Sprintf("%s: version %d%s", row.Title, v, row.versionBy())})
 	}
 	return out, nil
 }

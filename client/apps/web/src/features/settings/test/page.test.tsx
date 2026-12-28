@@ -45,6 +45,46 @@ describe("Settings page", () => {
     expect(onLogout).toHaveBeenCalled();
   });
 
+  it.each([
+    ["server", "local"],
+    ["account", "public"],
+  ])("draws nothing anew in %s when the server's answers come late, so the keyboard keeps its place", async (section, mode) => {
+    let answer: () => void = () => undefined;
+    const late = new Promise<void>((r) => (answer = r));
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/version": async () => {
+          await late;
+          return { body: { server: "1.2.3", api: 1, mode, min_cli_version: "1", min_app_version: "1", setup_needed: false } };
+        },
+        "GET /api/v1/me": () => ({ body: { owner_id: "o_1", role: "owner", email: "", name: "" } }),
+        "GET /api/v1/auth/settings": () => ({ body: { home_password: false } }),
+      }),
+    );
+    const drawn = new Map<string, Set<Element>>();
+    const look = () => {
+      for (const [what, found] of [
+        ["licences", document.querySelector("a[href='/settings/licences']")],
+        ["data", document.getElementById("set-data")],
+      ] as const)
+        if (found) drawn.set(what, (drawn.get(what) ?? new Set()).add(found));
+    };
+    const watch = new MutationObserver(look);
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      renderWith(<SettingsPage params={{ "*": section }} />, services);
+      await screen.findByRole("heading", { name: "Data" });
+      look();
+      answer();
+      await screen.findByText("1.2.3 · API 1");
+      await screen.findByRole("link", { name: /^Open-source licences/ });
+      look();
+      expect(Object.fromEntries([...drawn].map(([what, els]) => [what, els.size]))).toEqual({ licences: 1, data: 1 });
+    } finally {
+      watch.disconnect();
+    }
+  });
+
   it("shows a load error from the server", async () => {
     const { services } = makeServices(
       settingsRoutes({ "GET /api/v1/grants": () => ({ status: 500, body: { error: { kind: "internal", message: "boom" } } }) }),

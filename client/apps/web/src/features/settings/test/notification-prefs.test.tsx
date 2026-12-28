@@ -10,6 +10,7 @@ const DEFAULTS: NotificationSettings = {
   review: true,
   request: true,
   publish: true,
+  shows: "who",
   private_titles: true,
   quiet: { on: false, start: "22:00", end: "07:00", tz: "UTC" },
 };
@@ -33,8 +34,8 @@ function open(pushConfig: () => object | Promise<object>, start = DEFAULTS) {
   return server;
 }
 
-describe("Settings → Notifications: kinds, private titles and quiet hours", () => {
-  it("saves each switch on the server and says what changed", async () => {
+describe("Settings → Notifications: kinds, what they show and quiet hours", () => {
+  it("saves each choice on the server and says what changed", async () => {
     const saved: NotificationSettings[] = [];
     const { services } = makeServices(
       settingsRoutes({
@@ -48,21 +49,18 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
       }),
     );
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
-    const privateTitles = await screen.findByRole("switch", { name: "Private titles" });
-    expect(privateTitles.getAttribute("aria-checked")).toBe("true");
+    expect(((await screen.findByRole("radio", { name: /^Who and where/ })) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText("Share requests from people you haven't accepted never notify.")).toBeTruthy();
     expect(screen.getByText("The notification opens the request. It never approves it.")).toBeTruthy();
 
-    expect(await screen.findByText(/If you turn this off, titles pass through this server's relay and Apple or Google\.$/)).toBeTruthy();
+    expect(await screen.findByText("This server's relay and Apple or Google can read what a notification shows.")).toBeTruthy();
+    // Each choice says it in the words a phone gets.
+    expect(screen.getByRole("radio", { name: "Who and where Claude Code asks a question On vm2." })).toBeTruthy();
 
-    fireEvent.click(privateTitles);
-    expect(await screen.findByText("Titles show on the lock screen")).toBeTruthy();
-    expect(saved[0]?.private_titles).toBe(false);
-    expect(
-      screen.getByText(
-        "Titles show on the lock screen: the agent's short title, never its work. They pass through this server's relay and Apple or Google.",
-      ),
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    expect(await screen.findByText("Notifications show everything")).toBeTruthy();
+    expect(saved[0]).toMatchObject({ shows: "everything", private_titles: false });
+    expect((screen.getByRole("radio", { name: /^Everything/ }) as HTMLInputElement).checked).toBe(true);
 
     fireEvent.click(screen.getByRole("switch", { name: "Quiet hours" }));
     expect(await screen.findByText("22:00 to 07:00. You get one summary when they end.")).toBeTruthy();
@@ -76,38 +74,44 @@ describe("Settings → Notifications: kinds, private titles and quiet hours", ()
     await waitFor(() => expect(saved[3]?.quiet).toMatchObject({ on: true, start: "21:30", end: "06:45" }));
   });
 
-  it("can't turn Private titles off before it says who carries the titles", async () => {
+  it("can't show more before it says who can read it on the way", async () => {
     const answer = Promise.withResolvers<void>();
-    const server = open(() => answer.promise.then(() => ownRelay));
-    const sw = await screen.findByRole("switch", { name: "Private titles" });
+    const server = open(() => answer.promise.then(() => ownRelay), { ...DEFAULTS, shows: "nothing" });
+    const more = (await screen.findByRole("radio", { name: /^Who and where/ })) as HTMLInputElement;
     expect(screen.queryByText(/relay/)).toBeNull();
-    fireEvent.click(sw);
-    expect((sw as HTMLButtonElement).disabled).toBe(true);
+    expect(more.disabled).toBe(true);
     answer.resolve();
-    await screen.findByText(/If you turn this off, titles pass through this server's relay/);
-    expect(server.saves).toBe(0);
-    fireEvent.click(sw);
-    expect(await screen.findByText(/They pass through this server's relay/)).toBeTruthy();
-    expect(server.kept.private_titles).toBe(false);
+    await screen.findByText(/^This server's relay/);
+    fireEvent.click(more);
+    await waitFor(() => expect(server.kept).toMatchObject({ shows: "who", private_titles: true }));
   });
 
-  it("names our relay and still works when the server can't say who carries the titles", async () => {
+  it("names our relay and still works when the server can't say who reads it", async () => {
     const server = open(() => Promise.reject(new Error("no answer")));
-    await screen.findByText(/If you turn this off, titles pass through our relay/);
-    fireEvent.click(screen.getByRole("switch", { name: "Private titles" }));
-    expect(await screen.findByText(/They pass through our relay/)).toBeTruthy();
-    expect(server.kept.private_titles).toBe(false);
+    await screen.findByText(/^Our relay and Apple or Google can read/);
+    fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    await waitFor(() => expect(server.kept.private_titles).toBe(false));
+  });
+
+  it("offers an older server the two choices it knows, and saves private titles there", async () => {
+    const { shows: _, ...older } = DEFAULTS;
+    const server = open(() => ownRelay, older);
+    await screen.findByText(/^This server's relay/);
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    // What that server really sends, not what a newer one starts with.
+    expect((screen.getByRole("radio", { name: /^Nothing personal An agent asks a question/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    await waitFor(() => expect(server.kept).toEqual({ ...older, private_titles: false }));
   });
 
   it("changing one switch keeps what another tab changed meanwhile", async () => {
-    const server = open(() => ownRelay, { ...DEFAULTS, private_titles: false });
-    await screen.findByText(/They pass through this server's relay/);
+    const server = open(() => ownRelay, { ...DEFAULTS, shows: "everything", private_titles: false });
     const quiet = await screen.findByRole("switch", { name: "Quiet hours" });
     server.kept = { ...DEFAULTS, publish: false };
     fireEvent.click(quiet);
     expect(await screen.findByText("Quiet hours on: 22:00 to 07:00")).toBeTruthy();
-    expect(server.kept).toMatchObject({ private_titles: true, publish: false, quiet: { on: true } });
-    expect(screen.getByRole("switch", { name: "Private titles" }).getAttribute("aria-checked")).toBe("true");
+    expect(server.kept).toMatchObject({ shows: "who", private_titles: true, publish: false, quiet: { on: true } });
+    expect((screen.getByRole("radio", { name: /^Who and where/ }) as HTMLInputElement).checked).toBe(true);
   });
 
   it("saving one quiet time keeps the other one that another device changed meanwhile", async () => {

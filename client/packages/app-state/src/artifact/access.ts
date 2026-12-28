@@ -1,5 +1,6 @@
 import type { AccessRequest, ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
+import { ALL_AGENTS, NO_AGENT, ONLY_YOU, TITLE_ONLY } from "./accessSign.ts";
 
 /** The access level names, by number. */
 export const LEVEL_NAMES: Record<number, string> = {
@@ -53,31 +54,6 @@ export function ruleLabel(
 
 /** What "Only you" stores: agents can't read it and don't know it exists. */
 export const onlyYouAudience = { rule: "owner", hidden: true } as const;
-
-export const TITLE_ONLY = "Agents see the title";
-/** Unpublished: no agent reads it or sees its title, whatever is allowed once it is published again. */
-export const NO_AGENT = "Hidden from agents";
-const ONLY_YOU = "Only you";
-export const ALL_AGENTS = "All my agents";
-
-/** The sign beside who can read it, told apart by its shape: a person for only you, a person with an agent once agents are allowed. */
-export interface AccessSign {
-  icon: "me" | "agents";
-  /** What the sign says to who can't see it, where the words beside it don't speak of agents: "Access level", "macbook". */
-  name?: string;
-}
-
-/** The sign for the words of accessLabel, ruleLabel or accessLine, so that the two can't disagree. */
-export function accessSign(words: string): AccessSign {
-  if (words.startsWith(ONLY_YOU) || words.startsWith(NO_AGENT)) return { icon: "me" };
-  return { icon: "agents", ...(!/agent/i.test(words) && { name: "Agents allowed" }) };
-}
-
-/** The words of an access line with what its sign adds, for a label that is read aloud. */
-export function spokenAccess(words: string): string {
-  const { name } = accessSign(words);
-  return words && name ? `${words}, ${name}` : words;
-}
 
 function ruleOnly(access: Pick<ArtifactAccess, "rule" | "machine_id">, level: number, names: Names, own: boolean): string {
   switch (access.rule) {

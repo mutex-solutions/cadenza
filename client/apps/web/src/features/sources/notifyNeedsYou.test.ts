@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { Toaster } from "@cadenza/ui-web";
-import { notifyNeedsYou } from "./browser.ts";
+import { notifyNeedsYou } from "./notifyNeedsYou.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 

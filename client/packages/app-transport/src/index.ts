@@ -3,8 +3,9 @@
  * How the apps talk to a Cadenza server: the typed client, file uploads and the sync engine.
  */
 export { heldBack, orSay, PlainError } from "./apiError.ts";
-export { addEndpoints, ApiError, createClient, csrfFromCookies, endpointOf, errorFromResponse, neverLeft } from "./client.ts";
+export { addEndpoints, ApiError, csrfFromCookies, endpointOf, errorFromResponse, neverLeft } from "./client.ts";
 export type { Client, Input, Output, ParamNames, RequestSession } from "./client.ts";
+export { createClient } from "./everyCall.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
@@ -13,8 +14,8 @@ export { base64Bytes, uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";
 export type { KV } from "./storage.ts";
-export { deviceChange } from "./sync/changeFeed.ts";
-export { EMPTY as emptySyncState } from "./sync/defaults.ts";
+export { deviceChange } from "./sync/deviceChange.ts";
+export { EMPTY as emptySyncState } from "./sync/emptyState.ts";
 export { deleteSavedCopy } from "./sync/copyKey.ts";
 export { SyncEngine } from "./sync/SyncEngine.ts";
 export type { SyncState } from "./sync/types.ts";

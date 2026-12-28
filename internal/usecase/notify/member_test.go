@@ -88,19 +88,19 @@ func (w *team) ask(t *testing.T) {
 	noErr(t, err)
 }
 
-// titles are the kind and title of everything mai's phone got, each checked:
+// titles are the kind, title and body of everything mai's phone got, each checked:
 // it opens the artifact, names no computer of ana's and nothing written for
-// her phone, and with private titles nothing the agent wrote.
+// her phone, not the question itself, and with private titles nobody.
 func (w *team) titles(t *testing.T, private bool) []string {
 	t.Helper()
 	var got []string
 	for _, m := range w.Push.Messages() {
-		got = append(got, m.Kind+": "+m.Title)
+		got = append(got, m.Kind+": "+m.Title+": "+m.Body)
 		says := func(words string) bool { return strings.Contains(m.Title+m.Body, words) }
-		if m.URL != "/a/"+w.plan || m.ThreadID != w.plan || says("vm-03") || says("for ana's phone") {
+		if m.URL != "/a/"+w.plan || m.ThreadID != w.plan || says("vm-03") || says("for ana's phone") || says("Ship it") {
 			t.Errorf("%+v", m)
 		}
-		if private && (says("Plan") || says("Second") || !strings.HasSuffix(m.Title, " · ana")) {
+		if private && (says("Plan") || says("Second") || says("ana") || says("Claude")) {
 			t.Errorf("with private titles: %+v", m)
 		}
 	}
@@ -119,13 +119,13 @@ func noErr(t *testing.T, err error) {
 // Ana's phone.
 func TestAnInvitedPersonIsNotified(t *testing.T) {
 	for role, want := range map[string]string{
-		librarydomain.RoleEdit: "review: Claude Code · ana — Second | question: Claude Code · ana — Plan",
-		librarydomain.RoleView: "review: Claude Code · ana — Second",
+		librarydomain.RoleEdit: "review: Claude Code posted · shared by ana: Second | question: Claude Code asks · shared by ana: Plan",
+		librarydomain.RoleView: "review: Claude Code posted · shared by ana: Second",
 	} {
 		for _, private := range []bool{false, true} {
 			w := setupTeam(t, role)
 			set := notifydomain.DefaultPreferences()
-			set.PrivateTitles = private
+			set.Shows, set.PrivateTitles = hiding(private), private
 			w.settings(t, set)
 			w.post(t, w.plan, "Second")
 			w.ask(t)
@@ -303,7 +303,7 @@ func TestComingInNotifies(t *testing.T) {
 	}
 	w.place(t, librarydomain.RoleView, librarydomain.ShareIn, now)
 	sent := both()
-	if len(sent) != 2 || sent[0].Title != "ana shared “Plan” with you" || sent[1].Title != "mai can now open something you shared" ||
+	if len(sent) != 2 || sent[0].Title != "ana shared something with you" || sent[0].Body != "Plan" || sent[1].Title != "mai can now open something you shared" ||
 		sent[0].URL != "/a/"+w.plan || sent[1].URL != "/a/"+w.plan {
 		t.Fatalf("both hear of it: %+v", sent)
 	}

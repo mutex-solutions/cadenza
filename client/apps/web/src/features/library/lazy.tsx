@@ -2,7 +2,7 @@
 import { Suspense, useState, type ComponentType, type ReactNode } from "react";
 import { GROUP_OPTIONS } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { Icon } from "@cadenza/ui-web";
+import { StartIcon } from "@cadenza/ui-web";
 import { useFirstScreen } from "../../app/firstScreen.ts";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
@@ -39,26 +39,34 @@ function part<P extends object>(
 export const FilterMenu = part((m) => m.FilterMenu, {
   meanwhile: (p) => (
     <button type="button" className="chip fbtn" aria-label={S.library.filter} disabled>
-      <Icon name="funnel" size={14} />
+      <StartIcon name="funnel" size={14} />
       {!p.compact && <span>{S.library.filter}</span>}
-      {!p.compact && <Icon name="down" size={12} />}
+      {!p.compact && <StartIcon name="down" size={12} />}
     </button>
   ),
 });
 export const GroupByMenu = part((m) => m.GroupByMenu, {
   meanwhile: (p) => (
     <button type="button" className="grp-btn" aria-label={S.library.groupBy} disabled>
-      <Icon name="lines" />
+      <StartIcon name="lines" />
       {!p.compact && <span>{GROUP_OPTIONS.find((g) => g.id === p.groupBy)?.label}</span>}
     </button>
   ),
 });
 export const ClosedNoteRows = part((m) => m.ClosedNoteRows);
-export const DraftMenu = part((m) => m.DraftMenu);
+export const DraftRow = part((m) => m.DraftRow, { needed: true });
 export const LibraryEmpty = part((m) => m.LibraryEmpty, { needed: true, opened: true });
 /** What changes after the rows show; what is there before is no news. */
 export const NeedsYouNews = part((m) => m.NeedsYouNews);
 export const NewPill = part((m) => m.NewPill);
+export const Older = part((m) => m.Older, {
+  needed: true,
+  meanwhile: (p) => (
+    <div className="older older-h">
+      {S.library.olderSessions} · {p.older.count}
+    </div>
+  ),
+});
 export const RecentList = part((m) => m.RecentList, { needed: true, opened: true });
 export const ResultWords = part((m) => m.ResultWords, { needed: true });
 export const RowMenu = part((m) => m.RowMenu);

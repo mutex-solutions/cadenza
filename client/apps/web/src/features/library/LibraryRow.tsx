@@ -1,44 +1,21 @@
-import { drawingWaits, HOME, onUnsaved } from "../../app/unsentWords.ts";
-import { memo, Suspense, useEffect, useReducer, useState, useSyncExternalStore, type MouseEvent } from "react";
-import {
-  accessLabel,
-  agentLabel,
-  foundVersion,
-  isOwn,
-  linkOpened,
-  onlyInvited,
-  publicSign,
-  peopleLine,
-  rowLabel,
-  rowNeed,
-  rowThumb,
-  rowVerdict,
-  rowNewLabel,
-  rowLine,
-  shortAgo,
-  spokenAccess,
-  lineParts,
-  wrapLine,
-  type RowItem,
-} from "@cadenza/app-state";
-import { S } from "@cadenza/strings";
-import { AccessSign } from "../../app/AccessSign.tsx";
-import { Icon } from "@cadenza/ui-web";
+import { HOME, drawingWaits, onUnsaved } from "../../app/unsentWords.ts";
+import { memo, Suspense, useEffect, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { foundVersion, linkOpened, rowFacts, rowNewLabel, rowThumb, shortAgo, type RowItem } from "@cadenza/app-state";
+import { StartIcon } from "@cadenza/ui-web";
 import { foundPath, Link } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { lazy } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 import { RowMenu } from "./lazy.tsx";
 import { openRowMenu } from "./rowEl.ts";
+import { FactLines, TitleLine } from "./RowText.tsx";
 
 // Only Archived shows it, so it loads there.
 const ArchivedBy = lazy(() => import("./ArchivedBy.tsx"), byItself());
 
 export interface LibraryRowProps {
   item: RowItem;
-  /** A session heading above already names the agent and machine. */
-  agentInHeading: boolean;
-  /** The sidebar's one-line rows: no "what it is" line. */
+  /** The sidebar's rows: no thumbnail, and the short words. */
   compact: boolean;
   /** The artifact open beside the sidebar. */
   current: boolean;
@@ -47,6 +24,8 @@ export interface LibraryRowProps {
   now: number;
   /** Answered under Needs you: it keeps its place until the order is made new. */
   done?: boolean;
+  /** What the headings above it say already (rowFacts). */
+  said?: string;
 }
 
 /** The second click of a double click on "Show 5 more" lands on the row that came under the pointer: it opens nothing. */
@@ -54,8 +33,6 @@ function onlyFirst(e: MouseEvent): boolean {
   if (e.detail > 1) e.preventDefault();
   return e.detail <= 1;
 }
-
-const NEED_ICONS = { needs: "needs", key: "key", share: "send", users: "people" } as const;
 
 function Thumb({ item }: { item: RowItem }) {
   // A picture's link runs out: then the row shows the file's type instead of a broken image.
@@ -102,42 +79,33 @@ function sameRow(a: LibraryRowProps, b: LibraryRowProps): boolean {
   const sameTime = (at?: number) => at === undefined || shortAgo(at, a.now) === shortAgo(at, b.now);
   return (
     item === b.item &&
-    a.agentInHeading === b.agentInHeading &&
     a.compact === b.compact &&
     a.current === b.current &&
     a.tabbable === b.tabbable &&
     a.done === b.done &&
-    (a.now === b.now || (sameTime(item.updated_at) && sameTime(item.published_by?.at) && sameTime(item.archived_by?.at)))
+    a.said === b.said &&
+    (a.now === b.now || (sameTime(item.updated_at) && sameTime(item.archived_by?.at)))
   );
 }
 
 const LONGEST_TIMER = 2 ** 31 - 1;
 
-/** The row's public sign, drawn again at the moment its last open page ends. */
-function usePublicSign(item: LibraryRowProps["item"]) {
-  const [, again] = useReducer((n: number) => n + 1, 0);
+/** The time a row is drawn for: once more at the moment its last open page ends. */
+function useRowTime(item: RowItem, now: number): number {
+  const [ended, end] = useState(0);
   const until = item.public_until ?? 0;
   useEffect(() => {
     const left = until - Date.now();
     if (left <= 0 || left > LONGEST_TIMER) return;
-    const timer = setTimeout(again, left);
+    const timer = setTimeout(() => end(Date.now()), left);
     return () => clearTimeout(timer);
   }, [until]);
-  return publicSign(item);
+  return Math.max(now, ended);
 }
 
-/** One artifact: title, what it is, what it needs or who can read it, when, and a thumbnail. */
-function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, done = false }: LibraryRowProps) {
-  const need = rowNeed(item);
-  const { open, by } = usePublicSign(item);
-  const access = accessLabel(item);
-  const verdict = done ? S.library.done : rowVerdict(item);
-  const from = !need && !verdict && onlyInvited(item) ? "" : peopleLine(item);
-  const [name, role] = need || verdict ? [wrapLine(from), ""] : lineParts(from);
-  const what = rowLine(item, true);
-  // "Agents on macbook" names the computer already.
-  const named = !need && !verdict && item.access?.mode === "machine" && item.access.machine === item.machine;
-  const place = agentInHeading || isOwn(item) || named ? "" : item.machine;
+/** One artifact: title and time, from whom, what it is, who can see it, what waits, and a thumbnail. */
+function ArtifactRow({ item, compact, current, tabbable, now: drawn, done = false, said }: LibraryRowProps) {
+  const now = useRowTime(item, drawn);
   const sharedURL = item.author === "shared" ? item.shared_url : undefined;
   const { recent, source } = useServices();
   const unsaved = useSyncExternalStore(
@@ -145,75 +113,18 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
     () => (item.kind === "drawing" || item.kind === "canvas") && drawingWaits(source?.id ?? HOME, item.id),
   );
   const newLabel = useSyncExternalStore(recent.subscribe, () => rowNewLabel(item, recent.getState().entries, source?.id ?? ""));
-  const label = [
-    rowLabel(item, agentInHeading, now, what),
-    done && S.library.done,
-    !need && !verdict && spokenAccess(access),
-    unsaved && "not saved",
-    newLabel,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const facts = rowFacts(item, { now, newLabel, done, unsaved, wide: !compact, said });
   const body = (
     <>
-      <span className="ttl">
-        {newLabel && <i className="new-dot" title={newLabel} />}
+      <TitleLine when={facts.when}>
         {item.title}
-        {!sharedURL && item.starred && compact && (
+        {facts.starred && (
           <span className="star-mark" aria-hidden="true">
-            <Icon name="star" size={12} filled />
+            <StartIcon name="star" size={12} filled />
           </span>
         )}
-      </span>
-      {!compact && what && (
-        <span className="what">
-          {what}
-          {unsaved && " · not saved"}
-        </span>
-      )}
-      <span className="meta" aria-hidden="true">
-        {compact && unsaved && <span>not saved</span>}
-        {need ? (
-          <span className="flag">
-            <Icon name={NEED_ICONS[need.icon]} size={14} />
-            <span>{need.text}</span>
-          </span>
-        ) : verdict ? (
-          <span className="verdict">
-            <Icon name="check" size={14} />
-            <span>{verdict}</span>
-          </span>
-        ) : (
-          access && (
-            <span className="acc">
-              <AccessSign words={access} size={16} />
-              <span>{access}</span>
-            </span>
-          )
-        )}
-        {from && (
-          <span className="acc from">
-            <Icon name="people" size={14} />
-            <span>{name}</span>
-            {role && <span> {role}</span>}
-          </span>
-        )}
-        <span className="when">{shortAgo(item.updated_at, now)}</span>
-        {place && <span className="place">{place}</span>}
-        {open && !by && (
-          <span className="pub" title="Public">
-            <Icon name="globe" size={14} />
-          </span>
-        )}
-      </span>
-      {by && (
-        <span className="meta pubm" aria-hidden="true">
-          <Icon name="globe" size={13} />
-          <span>
-            Published by {agentLabel(by.agent)} · {shortAgo(by.at, now)}
-          </span>
-        </span>
-      )}
+      </TitleLine>
+      <FactLines facts={facts} compact={compact} />
     </>
   );
   return (
@@ -229,7 +140,7 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
           className="row"
           data-row={item.id}
           tabIndex={tabbable ? 0 : -1}
-          aria-label={label}
+          aria-label={facts.label}
           aria-current={current ? "page" : undefined}
         >
           <span className="rtx">{body}</span>
@@ -242,7 +153,7 @@ function ArtifactRow({ item, agentInHeading, compact, current, tabbable, now, do
           className="row"
           data-row={item.id}
           tabIndex={tabbable ? 0 : -1}
-          aria-label={label}
+          aria-label={facts.label}
           aria-current={current ? "page" : undefined}
         >
           <span className="rtx">{body}</span>

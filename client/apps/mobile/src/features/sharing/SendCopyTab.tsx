@@ -80,6 +80,7 @@ export function SendCopyTab(
         hosts={data.hosts}
         hostId={hostId}
         server={via.pick ? via.name : undefined}
+        on={hostId ? via.name : undefined}
         line={line}
         onSubmit={() => void send()}
       >

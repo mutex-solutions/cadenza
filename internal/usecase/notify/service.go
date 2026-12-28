@@ -335,7 +335,7 @@ func (s *Service) sendOne(ctx context.Context, d *notifydomain.Device, msg Messa
 	}
 	now := s.clock.Now()
 	entry := &notifydomain.Entry{ID: kernel.NewID("n"), Owner: d.Owner, DeviceID: d.ID, Provider: d.Provider, Kind: msg.Kind,
-		Title: msg.Title, Body: msg.Body, ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
+		Title: msg.Title, Body: msg.logBody(), ThreadID: msg.ThreadID, Status: notifydomain.StatusSent, CreatedAt: now}
 	if msg.activity != "" {
 		entry.Kind = msg.activity
 	}

@@ -26,14 +26,26 @@ const BLOCKS: Record<string, string> = {
  */
 export const blockName = (block: string): string => (Object.hasOwn(BLOCKS, block) && BLOCKS[block]) || plainName(block);
 
-/** A template or block of the catalog. */
-export const entryName = (e: Pick<CatalogEntry, "kind" | "name">): string => (e.kind === "block" ? blockName(e.name) : plainName(e.name));
+/** A template or block of the catalog: its title, else its name as words. */
+export const entryName = (e: Pick<CatalogEntry, "kind" | "name" | "title">): string =>
+  e.title || (e.kind === "block" ? blockName(e.name) : plainName(e.name));
+
+/** The entries that read the same as another one: a card then says the name too. */
+export function namesakes(entries: readonly CatalogEntry[]): Set<CatalogEntry> {
+  const called = new Map<string, CatalogEntry[]>();
+  for (const e of entries) {
+    const key = `${e.kind} ${entryName(e).normalize("NFC").toLowerCase()}`;
+    called.set(key, [...(called.get(key) ?? []), e]);
+  }
+  return new Set([...called.values()].filter((same) => same.length > 1).flat());
+}
 
 /** The kinds of field a block of your own can have. */
 const FIELDS: Record<string, string> = { long: "Long text", picture: "Picture", number: "Number" };
 
-/** What goes into a field or a slot: "Text", "Long text", "Weekly numbers". */
-export const typeName = (type: string): string => (Object.hasOwn(FIELDS, type) && FIELDS[type]) || blockName(type);
+/** What goes into a field or a slot: "Text", "Long text", "Weekly numbers". titles are those of your own blocks. */
+export const typeName = (type: string, titles: Record<string, string> = {}): string =>
+  (Object.hasOwn(titles, type) && titles[type]) || (Object.hasOwn(FIELDS, type) && FIELDS[type]) || blockName(type);
 
 const GROUPS: Record<string, string> = {
   yours: "Yours",
@@ -60,13 +72,14 @@ export const isServerName = (name: string): boolean => /^(added_\d+|block|value)
 
 /**
  * What a part of a page is called. One a person added, and the only one of a page made from a single block, has no label
- * and a name of the server's own ("added_1", "block", "value"): it is called as the block in it.
+ * and a name of the server's own ("added_1", "block", "value"): it is called as the block in it, by its title if it has one.
  */
 export function partName({ name, label, block, value }: Part): string {
   if (label) return label;
   if (!isServerName(name)) return name;
-  const own = (value as { file?: { block?: { name?: unknown } } } | null | undefined)?.file?.block?.name;
-  return blockName(typeof own === "string" ? own : (block ?? "block"));
+  const own = (value as { file?: { block?: { name?: unknown; title?: unknown } } } | null | undefined)?.file?.block;
+  if (own?.title && typeof own.title === "string") return own.title;
+  return blockName(typeof own?.name === "string" ? own.name : (block ?? "block"));
 }
 
 /**

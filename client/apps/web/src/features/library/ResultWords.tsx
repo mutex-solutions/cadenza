@@ -26,7 +26,7 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
           <button
             type="button"
             className="tag-x"
-            aria-label={S.library.remove(t.label)}
+            aria-label={S.libraryLater.remove(t.label)}
             onClick={() => library.setFilters((x) => removeTag(x, t.key))}
           >
             ×
@@ -42,7 +42,7 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
           e.currentTarget.closest("main, aside")?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
         }}
       >
-        {S.library.clear}
+        {S.libraryLater.clear}
       </button>
     </>
   );

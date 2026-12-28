@@ -12,7 +12,7 @@ export default function FilterMenuBody({ state }: { state: LibraryState }) {
   const set = library.setFilters.bind(library);
   return (
     <>
-      <div className="lbl">{S.library.who}</div>
+      <div className="lbl">{S.libraryLater.who}</div>
       {WHO_OPTIONS.map((w) => (
         <MenuItem key={w.id} checked={f.who === w.id} onSelect={() => set((x) => ({ ...x, who: w.id }))}>
           {w.label}
@@ -20,9 +20,9 @@ export default function FilterMenuBody({ state }: { state: LibraryState }) {
       ))}
       {machines.length > 0 && (
         <>
-          <div className="lbl">{S.library.where}</div>
+          <div className="lbl">{S.libraryLater.where}</div>
           <MenuItem checked={!f.machine} onSelect={() => set((x) => ({ ...x, machine: "" }))}>
-            {S.library.all}
+            {S.libraryLater.all}
           </MenuItem>
           {machines.map((m) => (
             <MenuItem key={m.key} checked={f.machine === m.key.slice(2)} onSelect={() => set((x) => ({ ...x, machine: m.key.slice(2) }))}>
@@ -31,14 +31,14 @@ export default function FilterMenuBody({ state }: { state: LibraryState }) {
           ))}
         </>
       )}
-      <div className="lbl">{S.library.also}</div>
+      <div className="lbl">{S.libraryLater.also}</div>
       {ALSO_OPTIONS.map((a) => (
         <MenuItem key={a.id} multi checked={f.also.includes(a.id)} hint={a.hint} onSelect={() => set((x) => toggleAlso(x, a.id))}>
           {a.label}
         </MenuItem>
       ))}
       <hr />
-      <MenuItem onSelect={() => set((x) => ({ ...NO_FILTERS, q: x.q, need: x.need, star: x.star }))}>{S.library.clear}</MenuItem>
+      <MenuItem onSelect={() => set((x) => ({ ...NO_FILTERS, q: x.q, need: x.need, star: x.star }))}>{S.libraryLater.clear}</MenuItem>
     </>
   );
 }

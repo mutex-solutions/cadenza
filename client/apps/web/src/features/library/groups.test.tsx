@@ -5,7 +5,7 @@ import type { LibraryItem } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
 import { Sidebar } from "./Sidebar.tsx";
-import { foldedPref } from "../../app/prefs.ts";
+import { foldedPref, groupByPref } from "../../app/prefs.ts";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 
 const NOW = Date.now();
@@ -37,6 +37,8 @@ beforeEach(() => {
   localStorage.clear();
   // The groups folded by hand stay in memory too.
   foldedPref.set("");
+  // Sessions and old sessions are what grouping by client shows.
+  groupByPref.set("client");
 });
 
 describe("a session's rows", () => {
@@ -125,7 +127,7 @@ describe("under Needs you", () => {
     t.server.items = t.server.items.map((i) => ({ ...i, needs_you: false, open_questions: 0 }));
     await t.reload();
     expect(rows()).toEqual(["a1", "a2"]);
-    expect(screen.getByRole("link", { name: /^Artifact a1,.*Done$/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Artifact a1,.*Done,/ })).toBeTruthy();
     expect(screen.getByText("Nothing needs you.")).toBeTruthy();
     // A new request waits behind the button: then something does need you.
     t.server.items = [...t.server.items, ...session(1, "b", { needs_you: true })];

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { composing, focusables, trapTab } from "./focus.ts";
+import { focusables, trapTab } from "./focus.ts";
+import { composing } from "./composing.ts";
 import { Icon } from "./Icon.tsx";
 import { useOpeningClick } from "./useOpeningClick.ts";
 

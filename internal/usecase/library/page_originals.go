@@ -31,5 +31,5 @@ func pageKeys(rows []PageRow, search bool) (owner kernel.OwnerID, ids []string, 
 // says. Rules, grants, requests, copies, how many it is opened to and who
 // archived it are its owner's.
 func memberFacts(f RowFacts) RowFacts {
-	return RowFacts{Template: f.Template, Files: f.Files, WantsOK: f.WantsOK, AskedBy: f.AskedBy}
+	return RowFacts{Template: f.Template, TemplateTitle: f.TemplateTitle, Files: f.Files, WantsOK: f.WantsOK, AskedBy: f.AskedBy}
 }

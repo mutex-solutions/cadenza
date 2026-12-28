@@ -1,6 +1,6 @@
 import { expect, it, jest } from "@jest/globals";
 import { AccessibilityInfo, StyleSheet } from "react-native";
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { PeopleList } from "@cadenza/app-state";
 import { colorsFor } from "../../lib/palette";
 import { renderInApp } from "../../test/artifact";
@@ -101,4 +101,13 @@ it("says what goes in it above the field with large text, where a placeholder is
   expect(s.field().props.placeholder).toBeUndefined();
   await s.type("mai,");
   expect(screen.getByText("@name or email", { includeHiddenElements: true })).toBeTruthy();
+});
+
+it("says which server an @name is on when it is another one, not for an email", async () => {
+  const people = new PeopleList((name) => ({ name }));
+  await renderInApp(<PeopleField people={people} on="Mutex" label="Who" onSubmit={() => undefined} />);
+  await act(() => void people.paste("@reader.8339, mai@example.com"));
+  expect(screen.getByText("@reader.8339 on Mutex")).toBeTruthy();
+  expect(screen.getByLabelText("@reader.8339 on Mutex")).toBeTruthy();
+  expect(screen.getByText("mai@example.com")).toBeTruthy();
 });

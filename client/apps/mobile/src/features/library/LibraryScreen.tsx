@@ -212,8 +212,8 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 rowRef={back.refOf}
                 now={view.now}
                 onOpen={openRecent}
-                onRemove={(e) => undoable(S.library.recentRemoved, () => recent?.remove(e.url))}
-                onClear={() => undoable(S.library.recentCleared, () => recent?.clear())}
+                onRemove={(e) => undoable(S.libraryLater.recentRemoved, () => recent?.remove(e.url))}
+                onClear={() => undoable(S.libraryLater.recentCleared, () => recent?.clear())}
               />
             ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
@@ -258,7 +258,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         }
         ListEmptyComponent={
           showingRecent ? undefined : starting ? (
-            <EmptyState testID="library-loading" title={S.library.loading} />
+            <EmptyState testID="library-loading" title={S.libraryLater.loading} />
           ) : signedOut.length ? (
             <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
@@ -294,7 +294,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
       />
       {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
       <NewPill
-        count={showingRecent ? 0 : view.waiting}
+        {...(!showingRecent && view.waiting)}
         above={covered}
         onPress={() => {
           const row = showNew();

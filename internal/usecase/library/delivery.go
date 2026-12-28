@@ -21,7 +21,7 @@ type InboxQuestion struct {
 // Responses lists what the owner sent since the session's last
 // acknowledgement. Nothing is marked delivered until Ack.
 func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, error) {
-	cursor, hasUpdates, err := s.store.InboxState(ctx, a.Owner, a.SessionID)
+	cursor, hasUpdates, err := s.store.InboxState(ctx, a.viewer())
 	if err != nil {
 		return ResponsesOutput{}, err
 	}

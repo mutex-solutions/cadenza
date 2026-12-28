@@ -9,7 +9,8 @@ import { answerSummary } from "../artifact/cards.ts";
 import { newestOnly } from "../newestOnly.ts";
 import { retryDelay } from "../retry.ts";
 import { askServerHas, heardHas, serverHas } from "../serverFeatures.ts";
-import { fromLabel, may, nameOf, type Owner } from "./theirRow.ts";
+import { may, nameOf, type Owner } from "./theirRow.ts";
+import { fromLabel } from "./theirLine.ts";
 import { shareLinkState } from "./shareLinks.ts";
 
 /** What you may do with somebody else's artifact. */

@@ -14,7 +14,7 @@ function show(extra: Parameters<typeof libItem>[1]) {
   renderWith(
     <>
       <ul>
-        <LibraryRow item={item} agentInHeading={false} compact={false} current={false} tabbable now={now} />
+        <LibraryRow item={item} compact={false} current={false} tabbable now={now} />
       </ul>
       <ToastView toaster={made.services.toaster} />
     </>,
@@ -90,7 +90,7 @@ it("marks a drawing with changes on this device", async () => {
   words.keep("home", "drawing", "a1", "{}");
   try {
     show({ kind: "drawing", status: "active" });
-    expect(screen.getByText(/not saved/i).closest(".what")).toBeTruthy();
+    expect(screen.getByText(/not saved/i).closest(".wait")).toBeTruthy();
   } finally {
     words.drop("home", "drawing", "a1");
   }
@@ -106,7 +106,7 @@ it("marks a note whose drawing has changes on this device, and no other note", a
     cleanup();
     words.keep("home", "drawing", "a1/map.excalidraw", "{}");
     show(note);
-    expect(screen.getByRole("link").getAttribute("aria-label")).toContain("not saved");
+    expect(screen.getByRole("link").getAttribute("aria-label")).toContain("Not saved");
     expect(screen.getByText(/not saved/i)).toBeTruthy();
   } finally {
     for (const key of ["a1/map.excalidraw", "a12/map.excalidraw"]) words.drop("home", "drawing", key);
@@ -116,7 +116,8 @@ it("marks a note whose drawing has changes on this device, and no other note", a
 it("does not send web readers to the web for an agent drawing", () => {
   show({ kind: "drawing", status: "active", posts: 2, files: { count: 1, ext: "file", type: "application/octet-stream", size: 10 } });
   const row = screen.getByRole("link");
-  expect(row.querySelector(".what")?.textContent).toBe("Drawing · version 2");
+  expect(row.querySelector(".facts")?.textContent).toMatch(/Drawing.*· v2$/);
+  expect(row.textContent).not.toContain("on the web");
   expect(row.getAttribute("aria-label")).not.toContain("on the web");
   expect(row.querySelector(".thumb")?.textContent).not.toBe("FILE");
 });

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { agentLabel, clock, dayText, fileSize, momentText, postLabel, repoName, spellCode, statusLabel, timeAgo } from "./format.ts";
+import { agentLabel, repoName, statusLabel, timeAgo } from "./format.ts";
+import { clock, dayText, momentText, postLabel, spellCode } from "./exactFormat.ts";
+import { fileSize } from "./fileSize.ts";
 
 describe("format", () => {
   it("spells a code for a screen reader, with a pause between its groups", () => {

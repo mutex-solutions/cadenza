@@ -1,18 +1,36 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { shortAgo, sourceHint } from "@cadenza/app-state";
+import { shortAgo, sourceHint, type RowFacts } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { draftRowWords, shownDrafts } from "../../lib/notes/rows";
 import { PHONE } from "../../lib/notes/store";
 import { sourceHasNotes } from "../../native/notePrefs";
 import { MONO, useTheme } from "../../theme";
 import { onHold } from "../../ui/hold";
-import { Icon } from "../../ui/Icon";
+import { useLargeText } from "../../ui/useLargeText";
 import { usePhoneNotes } from "../note/usePhoneNotes";
 import { DraftSheets, type Held, type Written } from "./DraftSheets";
+import { RowFactLines } from "./RowFactLines";
 import { useNewDrafts } from "./useNewDrafts";
 import { useOpenOn } from "./useOpenOn";
+
+/** The same places as on every other row: from you, a note, only you; and what it still waits for. */
+function factsOf(row: { kind?: string; place?: string; lock: boolean; line: string }): RowFacts {
+  const waits = row.line || row.kind;
+  return {
+    from: { name: "You", mark: "you", tip: "" },
+    type: S.libraryLater.note,
+    details: row.line && row.kind && row.place ? [row.place.replace(" in ", "")] : [],
+    ...(row.lock && { see: { icon: "me", words: [], tip: "" } }),
+    ...(waits && { wait: { tone: "quiet", icon: "pen", text: waits, short: "" } }),
+    starred: false,
+    also: "",
+    when: "",
+    label: "",
+  };
+}
 
 /** The sources among `ids` (joined by a space) whose canvases save themselves: nothing there is called a draft. */
 function useNoteSources(ids: string): ReadonlySet<string> {
@@ -72,6 +90,7 @@ export function DraftRows(props: {
 }) {
   const { colors } = useTheme();
   const { nav, sources } = useShell();
+  const large = useLargeText();
   const query = (props.query ?? "").trim().toLowerCase();
   const phone = usePhoneNotes();
   // A note the phone's row stands for, or that has become a canvas, needs no row as a draft.
@@ -95,6 +114,7 @@ export function DraftRows(props: {
       kind: undefined as string | undefined,
       label: `${r.title}, ${r.line}`,
       line: r.line,
+      at: r.updatedAt,
       lock: r.place === PHONE,
       screen: { name: "canvas" as const, source: r.place, note: r.key },
       name: r.name,
@@ -107,7 +127,9 @@ export function DraftRows(props: {
         ...words,
         has: found.has(`${sourceId}/${id}`),
         label: `${words.label}${unsaved ? ", only on this phone, not saved yet" : ""}`,
-        line: unsaved ? "Only on this phone · not saved yet" : `Only you · saved ${shortAgo(updatedAt, props.now)}`,
+        line: unsaved ? "Only on this phone · not saved yet" : "",
+        at: updatedAt,
+        place: place(sourceId),
         lock: true,
         screen: { name: "canvas" as const, source: sourceId, ...(id ? { draft: id } : {}) },
         name: title.trim(),
@@ -143,19 +165,13 @@ export function DraftRows(props: {
               pressed && { backgroundColor: colors.sheet2 },
             ]}
           >
-            <View style={[styles.pen, { backgroundColor: colors.accentSoft }]}>
-              <Icon name="pen" size={16} color={colors.accentInk} />
-            </View>
-            <View style={styles.text}>
-              <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+            <View style={styles.titleRow}>
+              <Text numberOfLines={large ? undefined : 2} style={[styles.title, { color: colors.text }]}>
                 {row.title}
               </Text>
-              {row.kind ? <Text style={[styles.small, { color: colors.muted }]}>{row.kind}</Text> : null}
-              <View style={styles.meta}>
-                {row.lock ? <Icon name="me" size={14} color={colors.muted} /> : null}
-                <Text style={[styles.small, { color: colors.muted }]}>{row.line}</Text>
-              </View>
+              <Text style={[styles.when, { color: colors.muted }]}>{shortAgo(row.at, props.now)}</Text>
             </View>
+            <RowFactLines facts={factsOf(row)} />
           </Pressable>
         ))}
       </View>
@@ -166,10 +182,8 @@ export function DraftRows(props: {
 
 const styles = StyleSheet.create({
   group: { marginHorizontal: 16, marginTop: 10, borderWidth: 1, borderRadius: 4, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
-  pen: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  text: { flex: 1, minWidth: 0 },
-  title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
-  small: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
-  meta: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 },
+  row: { padding: 14 },
+  titleRow: { flexDirection: "row", alignItems: "baseline", gap: 10 },
+  title: { flex: 1, fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
+  when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
 });

@@ -71,12 +71,12 @@ peopleTest("a received drawing and its copy both show a picture, with Leave last
   const rows = page.locator(".row").filter({ hasText: "Map" });
   await expect(rows).toHaveCount(2);
   await expect.soft(rows.locator(".thumb img")).toHaveCount(2);
-  const meta = page.locator(`[data-row="${id}"] .meta`);
-  const from = await meta.locator(".from").boundingBox();
-  const time = await meta.locator(".when").boundingBox();
+  const row = page.locator(`[data-row="${id}"]`);
+  const from = await row.locator(".from").boundingBox();
+  const time = await row.locator(".when").boundingBox();
   expect.soft(time!.y).toBeLessThan(from!.y + from!.height);
   await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
-  const name = await meta.locator(".from span").first().boundingBox();
+  const name = await row.locator(".from span").first().boundingBox();
   expect.soft(name!.width).toBeGreaterThan(120);
   await page.goto(`/a/${id}`);
   await page.getByRole("button", { name: "More", exact: true }).click();
