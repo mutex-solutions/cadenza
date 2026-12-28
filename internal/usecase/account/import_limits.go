@@ -2,6 +2,7 @@ package account
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -92,15 +93,22 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 // errDirectoryTooLarge stops archive/zip reading an oversized directory.
 var errDirectoryTooLarge = errors.New("the ZIP directory is too large")
 
-// budgetReaderAt fails reads once budget bytes have been read, so
-// zip.NewReader, which reads directory entries until one is malformed
-// whatever count the archive declares, holds a bounded number of them.
-// Reads are free again once the directory is read (spent).
+// budgetReaderAt fails reads once budget bytes or more than maxImportEntries
+// entries in a row have been read, so zip.NewReader, which reads directory
+// entries until one is malformed whatever count the archive declares, holds a
+// bounded number of them. Reads are free again once the directory is read
+// (spent).
 type budgetReaderAt struct {
-	ra     io.ReaderAt
-	budget int64
-	spent  bool
+	ra      io.ReaderAt
+	budget  int64
+	spent   bool
+	next    int64  // where a read goes on from the last one
+	tail    []byte // the last bytes before next: an entry's mark can lie across
+	entries int
 }
+
+// entryMark starts each entry of a ZIP directory.
+var entryMark = []byte("PK\x01\x02")
 
 func (b *budgetReaderAt) ReadAt(p []byte, off int64) (int, error) {
 	if !b.spent {
@@ -108,7 +116,26 @@ func (b *budgetReaderAt) ReadAt(p []byte, off int64) (int, error) {
 			return 0, errDirectoryTooLarge
 		}
 	}
-	return b.ra.ReadAt(p, off)
+	n, err := b.ra.ReadAt(p, off)
+	if !b.spent && b.count(p[:n], off) > maxImportEntries {
+		return 0, errDirectoryTooLarge
+	}
+	return n, err
+}
+
+// count is how many entries have been read in one go, up to the end of p.
+func (b *budgetReaderAt) count(p []byte, off int64) int {
+	if off != b.next {
+		b.tail, b.entries = nil, 0
+	}
+	across := append(b.tail, p[:min(len(p), len(entryMark)-1)]...)
+	b.entries += bytes.Count(across, entryMark) + bytes.Count(p, entryMark)
+	if len(p) >= len(entryMark)-1 {
+		across = p
+	}
+	b.tail = bytes.Clone(across[max(0, len(across)-len(entryMark)+1):])
+	b.next = off + int64(len(p))
+	return b.entries
 }
 
 // openExport reads the export's directory within its budgets and refuses,

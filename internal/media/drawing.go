@@ -1,5 +1,7 @@
 package media
 
+import "slices"
+
 // Related lists the extra files reached through a drawing. The PNG is also
 // an attachment; callers that only need hashes can include it here too.
 func (f FileRef) Related() []FileRef {
@@ -34,6 +36,21 @@ func (i DrawingImage) Ref() FileRef {
 // DrawingImage makes an image reference that cannot itself contain drawings.
 func (f FileRef) DrawingImage() DrawingImage {
 	return DrawingImage{SHA256: f.SHA256, Size: f.Size, Type: f.Type, Name: f.Name, PreviewSHA256: f.PreviewSHA256, Width: f.Width, Height: f.Height}
+}
+
+// Hashes are all the hashes f holds: its own, its preview's, and those of the
+// pictures of a filled page and of a drawing.
+func (f FileRef) Hashes() []string {
+	out := []string{f.SHA256, f.PreviewSHA256}
+	if f.Drawing != nil {
+		out = append(out, f.Drawing.PNG)
+	}
+	for _, part := range []FileRef{{Block: f.Block}, {Drawing: f.Drawing}} {
+		for _, r := range part.Related() {
+			out = append(out, r.SHA256, r.PreviewSHA256)
+		}
+	}
+	return slices.DeleteFunc(out, func(h string) bool { return h == "" })
 }
 
 // HasHash reports whether a file or one of its pictures has this hash.

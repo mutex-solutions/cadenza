@@ -45,4 +45,6 @@ type Files interface {
 	// Adopt records files whose bytes the server wrote for the owner.
 	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
+	// Open opens the bytes of a file the owner has.
+	Open(ctx context.Context, owner kernel.OwnerID, sha256 string) (io.ReadCloser, error)
 }

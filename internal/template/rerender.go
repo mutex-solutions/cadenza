@@ -19,6 +19,7 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		return nil, err
 	}
 	v.Title = cleanTitle(v.Title)
+	r, made := boundView(r)
 	slots := make([]ViewSlot, 0, len(v.Slots))
 	for _, s := range v.Slots {
 		if !s.Block.Valid() {
@@ -26,6 +27,9 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		}
 		s.Value = mapMarkdown(s.Block, s.Value, func(v any) any { return markdownField(v, r) })
 		slots = append(slots, s)
+	}
+	if err := made.err(); err != nil {
+		return nil, err
 	}
 	v.Slots = slots
 	if v.Pages = keptPages(v.Pages, slots); v.Pages == nil {

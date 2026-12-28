@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -87,8 +88,14 @@ func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.R
 	if err := checkOrigins(tables); err != nil {
 		return nil, nil, 0, err
 	}
+	if err := checkAttached(tables); err != nil {
+		return nil, nil, 0, err
+	}
 	renameDrafts(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
+		return nil, nil, 0, err
+	}
+	if err := checkFiles(tables, broughtFiles(tables)); err != nil {
 		return nil, nil, 0, err
 	}
 	if err := s.checkImportQuota(ctx, s.d.Store, owner, tables); err != nil {
@@ -217,7 +224,7 @@ func readRows(ctx context.Context, f *zip.File, left *budget) ([]Row, error) {
 		dec := json.NewDecoder(bytes.NewReader(line))
 		dec.UseNumber()
 		var r Row
-		if err := dec.Decode(&r); err != nil {
+		if err := dec.Decode(&r); err != nil || r == nil { // null decodes to no row
 			return nil, kernel.Invalid("the export is damaged: %s line %d", f.Name, len(rows)+1)
 		}
 		rows = append(rows, r)
@@ -263,7 +270,7 @@ func fileEntries(zr *zip.Reader) (map[string]*zip.File, error) {
 // means bringing it, never just naming its hash. It also returns how many files
 // that were.
 func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) ([]Table, int) {
-	missing, brought := map[string]bool{}, map[string]bool{}
+	missing := map[string]bool{}
 	for i := range tables {
 		if tables[i].Name != "files" {
 			continue
@@ -272,19 +279,18 @@ func keepFilesWithBytes(tables []Table, blobs map[string]*zip.File) ([]Table, in
 		for _, r := range tables[i].Rows {
 			if sha, _ := r["sha256"].(string); blobs[sha] != nil {
 				kept = append(kept, r)
-				brought[sha] = true
 			} else if sha != "" {
 				missing[sha] = true
 			}
 		}
 		tables[i].Rows = kept
 	}
+	brought := broughtFiles(tables)
 	for _, t := range tables {
 		for _, r := range t.Rows {
-			for _, f := range cleanRowFiles(t.Name, r) {
-				if !brought[f.SHA256] {
-					missing[f.SHA256] = true
-				}
+			cleanRowFiles(t.Name, r) // first: it may write the references again
+			for _, sha := range lacking(t.Name, r, brought) {
+				missing[sha] = true
 			}
 		}
 	}
@@ -385,18 +391,26 @@ func pruneJSONText(s string, missing map[string]bool, wholeRef bool) (string, bo
 	return string(b), false
 }
 
-// pruneValue drops maps that are file references to missing files and
-// preview references to missing previews. removed reports that the whole
-// value was such a reference; changed reports that anything was dropped.
+// pruneValue drops maps that are file references to missing files and, from
+// those it keeps, missing previews and pictures of a drawing. Keys count
+// whatever their case, as in encoding/json, which reads the references.
+// removed reports that the whole value was such a reference; changed reports
+// that anything was dropped.
 func pruneValue(v any, missing map[string]bool) (out any, removed, changed bool) {
 	switch x := v.(type) {
 	case map[string]any:
-		if sha, ok := x["sha256"].(string); ok && missing[sha] {
-			return nil, true, true
-		}
-		if prev, ok := x["preview_sha256"].(string); ok && missing[prev] {
-			delete(x, "preview_sha256")
-			changed = true
+		for k, child := range x {
+			sha, _ := child.(string)
+			if !missing[sha] {
+				continue
+			}
+			if strings.EqualFold(k, "sha256") {
+				return nil, true, true
+			}
+			if slices.ContainsFunc(sideHashes, func(side string) bool { return strings.EqualFold(k, side) }) {
+				delete(x, k)
+				changed = true
+			}
 		}
 		for k, child := range x {
 			val, drop, diff := pruneValue(child, missing)

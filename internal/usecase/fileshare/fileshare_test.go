@@ -326,3 +326,26 @@ func TestComposedSenderName(t *testing.T) {
 		t.Fatalf("sender name: %q %v", out.SenderName, err)
 	}
 }
+
+// An export packs only files on record for its owner: bytes the server keeps
+// for somebody else stay out, whatever an artifact's stored rows name.
+func TestExportPacksOnlyTheOwnersFiles(t *testing.T) {
+	s := sharedServer(t)
+	other, _ := s.Member(t, "bob@example.com", "member")
+	theirs := uploadAs(t, s, other, "theirs.html", media.TypeHTML, []byte("<p>theirs</p>"))
+	now := s.Clock.Now()
+	a, err := library.NewOwnerArtifact(s.owner, "upload", "Plan", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.Library().CreateThread(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Store.Library().CreatePost(ctx, &library.Post{ID: "p_1", Owner: s.owner, ThreadID: a.ID, Seq: 1, Title: "Plan", CreatedAt: now,
+		Attachments: []library.Attachment{{File: &theirs}}}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.share.Export(ctx, s.owner, a.ID, fileshare.ExportFileInput{SenderName: "Alex Le"}); !kernel.Is(err, kernel.KindNotFound) {
+		t.Fatalf("exported %+v, %v", out, err)
+	}
+}
