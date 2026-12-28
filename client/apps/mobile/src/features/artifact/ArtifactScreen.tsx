@@ -18,7 +18,7 @@ import { LitContext, useMentions } from "../sharing/useMentions";
 import { PostWebView } from "./PostWebView";
 import { ReplyPanel } from "./reply/ReplyPanel";
 import { useApp, useSync } from "../../context";
-import { hostPosts } from "../../lib/bridge";
+import { hostPosts } from "../../lib/hostPosts";
 import type { ReadingPlace } from "../../lib/readingPlace";
 import { notSaved } from "../../lib/kept/files";
 import { useTheme } from "../../theme";

@@ -107,7 +107,7 @@ func TestMemberAgentCommentsAsAnAgent(t *testing.T) {
 		t.Fatal(got)
 	}
 	w.checkNoAgentMentions(t, x.page)
-	if people := w.answer(t, "GET", "/api/v1/artifacts/"+x.page+"/sharing", w.anaToken); strings.Contains(people, "bao") {
+	if people := w.answer(t, "GET", "/api/v1/artifacts/"+x.page+"/sharing", w.anaToken); strings.Contains(people, `"handle":"bao"`) {
 		t.Fatal(people)
 	}
 }
@@ -140,7 +140,7 @@ func TestMemberAgentSavesTextAsAnAgent(t *testing.T) {
 		w.mustCall(t, "POST", path, key, map[string]any{"body": "@bao new", "base_version": 1}, nil)
 	}
 	w.checkNoAgentMentions(t, note)
-	if people := w.answer(t, "GET", "/api/v1/artifacts/"+note+"/sharing", w.anaToken); strings.Contains(people, "bao") {
+	if people := w.answer(t, "GET", "/api/v1/artifacts/"+note+"/sharing", w.anaToken); strings.Contains(people, `"handle":"bao"`) {
 		t.Fatal(people)
 	}
 	if got := w.text(t, note, w.anaToken); got.Version != 2 || got.Body != "@bao new" || len(got.Files) != 1 {

@@ -759,6 +759,19 @@ describe("empty states (U-39)", () => {
   });
 });
 
+it("moves what is under Today to Yesterday at midnight, also when nothing else happens", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 28, 23, 58) });
+  onTestFinished(() => void vi.useRealTimers());
+  const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([libItem("t1", { updated_at: Date.now() })]) });
+  renderWith(<LibraryPage />, services);
+  await screen.findByRole("heading", { name: "Today" });
+  // What the page still loads is drawn before midnight.
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+  expect(screen.queryByRole("heading", { name: "Today" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Yesterday" })).toBeTruthy();
+});
+
 it("shows the usage notice at 80%", async () => {
   const { services } = makeServices({
     ...routes,
