@@ -9,6 +9,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./seal": "./src/seal.ts",
+    "./test/helper": "./src/test/helper.ts",
     "./test/stories": "./src/test/stories.ts",
     "./test/trusting": "./src/test/trusting.ts"
   },

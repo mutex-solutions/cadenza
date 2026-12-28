@@ -2,7 +2,7 @@
  * Tools that take the examples for signed, so the tests of a screen can show a card. NEVER for an app: they check no
  * signature, and what they "seal" is an example that holds none of what was typed. They do tell one row from another.
  */
-import { fakeKeyTools } from "../fake.ts";
+import { fakeKeyTools } from "./fake.ts";
 import vectors from "../testdata/vectors.json";
 import type { Checked, KeyPair, KeyRequest, KeyTools, Row, Why } from "../types.ts";
 

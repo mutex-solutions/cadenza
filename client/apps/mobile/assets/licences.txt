@@ -448,6 +448,10 @@ npm @lezer/lr@1.4.13
     MIT, https://www.npmjs.com/package/@lezer/lr/v/1.4.13
 npm @marijn/find-cluster-break@1.0.4
     MIT, https://www.npmjs.com/package/@marijn/find-cluster-break/v/1.0.4
+npm @noble/ed25519@3.3.0
+    MIT, https://www.npmjs.com/package/@noble/ed25519/v/3.3.0
+npm @noble/hashes@2.5.0
+    MIT, https://www.npmjs.com/package/@noble/hashes/v/2.5.0
 npm @react-native/asset-utils@0.88.1
     MIT, https://www.npmjs.com/package/@react-native/asset-utils/v/0.88.1
 npm @react-native/js-polyfills@0.88.1
@@ -564,6 +568,8 @@ npm whatwg-fetch@3.6.20
     MIT, https://www.npmjs.com/package/whatwg-fetch/v/3.6.20
 npm whatwg-url-minimum@0.2.0
     MIT, https://www.npmjs.com/package/whatwg-url-minimum/v/0.2.0
+words BIP-39 English word list
+    MIT, https://github.com/bitcoin/bips
 
 ================================================================================
 android androidx.activity:activity-ktx@1.11.0 (Apache-2.0)
@@ -3018,6 +3024,56 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================================
+npm @noble/ed25519@3.3.0 (LICENSE)
+
+The MIT License (MIT)
+
+Copyright (c) 2019 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the “Software”), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+================================================================================
+npm @noble/hashes@2.5.0 (LICENSE)
+
+The MIT License (MIT)
+
+Copyright (c) 2022 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the “Software”), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+================================================================================
 npm @replit/codemirror-vim-core@0.1.0 (LICENSE)
 npm @replit/codemirror-vim@6.4.0 (LICENSE)
 
@@ -3512,6 +3568,35 @@ MIT License
 Copyright (c) Phil Pluckthun,
 Copyright (c) 650 Industries, Inc. (aka Expo),
 Copyright (c) Sebastian Mayr
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+================================================================================
+words BIP-39 English word list (words.LICENSE)
+
+words.txt is the English word list of BIP-39, unchanged:
+https://github.com/bitcoin/bips/blob/master/bip-0039/english.txt
+Authors: Marek Palatinus, Pavol Rusnak, Aaron Voisine, Sean Bowe
+
+The MIT License (MIT)
+
+Copyright (c) 2013-2016 Pavol Rusnak
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

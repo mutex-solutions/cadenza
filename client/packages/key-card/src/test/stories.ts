@@ -3,6 +3,7 @@ import { ApiError, type Client } from "@cadenza/app-transport";
 import { keyEndpoints, type KeyEndpointName } from "@cadenza/app-transport/keysApi";
 import transcripts from "../testdata/transcripts.json";
 import vectors from "../testdata/vectors.json";
+import type { Pin, Why } from "../types.ts";
 
 /**
  * One call of a story. Words after $ stand for values. kind and reason are those of a refusal. from: the screen under test
@@ -114,3 +115,37 @@ export function playSteps(steps: readonly StoryStep[], baseUrl = vectors.request
     left: (): string[] => (wrong ? [wrong] : steps.slice(next).map((s) => s.route)),
   };
 }
+
+/** What a device keeps once its person compared the words of the example's computer and called it Studio. */
+export const examplePin = (): Pin => ({
+  pub: Uint8Array.from(atob(vectors.helper_public.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0)),
+  server: vectors.request_fields.server,
+  name: "Studio",
+  user: vectors.words_user,
+  warn: "no",
+});
+
+const swapped = (from: string, to: string): { request: string } => {
+  if (!vectors.request.includes(from)) throw new Error(`The example request has no ${from}`);
+  return { request: vectors.request.replace(from, to) };
+};
+const { helper, deadline, key } = vectors.request_fields;
+
+/** What a server that lies may put into the row of the example request, and why a device with the pin refuses it. */
+export const lies: readonly [name: string, row: Record<string, string>, why: Exclude<Why, "late">][] = [
+  ["another address", swapped("registry.npmjs.org", "registry.npmjs.example"), "signature"],
+  ["more time", swapped(`"deadline":${deadline}`, `"deadline":${deadline + 60}`), "signature"],
+  ["another key to seal for", swapped(key.slice(0, 8), key.slice(8, 16)), "signature"],
+  ["another method", swapped('"HEAD"', '"POST"'), "signature"],
+  ["other words of the agent", swapped('"says_why":"', '"says_why":"Hurry. '), "signature"],
+  ["another word on whether agents are administrators", swapped('"admin":"no"', '"admin":"unknown"'), "signature"],
+  ["another name for the key", swapped('"label":"npm key"', '"label":"Password"'), "signature"],
+  ["another server", swapped(vectors.request_fields.server, "https://other.example"), "signature"],
+  ["another account", swapped(vectors.request_fields.account, "o_zzzzzzzzzzzzzzzzzzzzzzzzzz"), "signature"],
+  ["the signature of another message", { sig: vectors.pair_sig }, "signature"],
+  ["no signature", { sig: "" }, "signature"],
+  ["another helper", swapped(helper, "0123456789abcdef"), "changed"],
+  ["a computer nobody compared", { machine: "m_other" }, "not-paired"],
+  ["a later version", swapped('"v":1', '"v":2'), "update"],
+  ["no message", { request: "[]" }, "malformed"],
+];

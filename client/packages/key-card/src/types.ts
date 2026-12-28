@@ -25,7 +25,7 @@ export interface KeyRequest {
 }
 
 /** Where a helper belongs. */
-export interface Context {
+interface Context {
   server: string;
   account: string;
   machine: string;
@@ -84,7 +84,7 @@ export interface PinStore {
 }
 
 /** compared: the person just compared the words. warning: a request checked with this pin says something stronger. */
-export type PinIntent = "compared" | "warning";
+type PinIntent = "compared" | "warning";
 
 export interface KeyPins {
   /** The eight words to compare with the computer's screen. */

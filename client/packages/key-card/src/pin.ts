@@ -1,4 +1,5 @@
 /** What this device remembers of each computer whose words the person compared. */
+import { PlainError } from "@cadenza/app-transport";
 import type { Admin } from "@cadenza/app-transport/keysApi";
 import { samePin } from "./computers.ts";
 import { strongest } from "./strongest.ts";
@@ -47,7 +48,8 @@ const running = new Map<string, Promise<unknown>>();
 function inTurn<T>(name: string, write: () => Promise<T>): Promise<T> {
   const { navigator, document } = globalThis as Surroundings;
   if (navigator?.locks) return navigator.locks.request(name, write);
-  if (document) return Promise.reject(new Error("this browser has no locks, so another tab could write too"));
+  // Another tab could write too.
+  if (document) return Promise.reject(new PlainError("This browser can't keep this safely. Update the browser, then try again."));
   const turn = (running.get(name) ?? Promise.resolve()).then(write, write);
   running.set(name, turn);
   const done = () => void (running.get(name) === turn && running.delete(name));

@@ -131,6 +131,40 @@ func TestTellingPhonesEnds(t *testing.T) {
 	})
 }
 
+// A fault while telling one phone ends neither the server nor the pushes after
+// it, gives its place back, and the log repeats nothing of it.
+func TestAFaultWhileTellingPhonesEndsNothing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var told []string
+		var log bytes.Buffer
+		push := keyuse.NewPhonePush(phonesFunc(func(_ context.Context, id string) error {
+			if told = append(told, id); id != "kr_last" {
+				panic("the token of a phone")
+			}
+			return nil
+		}), logTo(&log))
+		run, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { push.Run(run); close(done) }()
+		for i := range 5 { // one more than an account may have at once
+			id := fmt.Sprintf("kr_%d", i)
+			if i == 4 {
+				id = "kr_last"
+			}
+			push.KeyRequested(t.Context(), "o_1", id, nil)
+			synctest.Wait()
+		}
+		stop()
+		<-done
+		if !slices.Equal(told, []string{"kr_0", "kr_1", "kr_2", "kr_3", "kr_last"}) {
+			t.Errorf("told of %v", told)
+		}
+		if said := log.String(); strings.Count(said, "panicked") != 4 || !strings.Contains(said, "kr_0") || strings.Contains(said, "token of a phone") {
+			t.Errorf("the log says %s", said)
+		}
+	})
+}
+
 // One account takes no more than its share of the room, all of them no more
 // than there is, and what is done gives its place back.
 func TestPhonesAreToldOfOnlySoManyAtOnce(t *testing.T) {

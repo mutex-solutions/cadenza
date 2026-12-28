@@ -117,12 +117,24 @@ linters:
           # the server nor the CLI, and its parts know each other only
           # through the root package.
           list-mode: strict
-          files: ["**/internal/keyhelper/**", "**/cmd/cadenza-keyhelper/**", "!**/internal/keyhelper/control/system_darwin.go", "!$test"]
+          files: ["**/internal/keyhelper/**", "!**/internal/keyhelper/control/system_darwin.go", "!$test"]
           allow:
             - $gostd
             - github.com/mutex-solutions/cadenza/internal/kernel
             - github.com/mutex-solutions/cadenza/internal/pkg
             - github.com/mutex-solutions/cadenza/internal/keyhelper$
+        keyhelper-program:
+          # The one place that joins the helper's parts. The stand-ins for
+          # tests stay out of it.
+          list-mode: strict
+          files: ["**/cmd/cadenza-keyhelper/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/mutex-solutions/cadenza/internal/pkg
+            - github.com/mutex-solutions/cadenza/internal/keyhelper
+          deny:
+            - pkg: github.com/mutex-solutions/cadenza/internal/keyhelper/keytest
+              desc: the stand-ins are for tests only
         keyhelper-mac-peer:
           # One file more: who opened a connection on a Mac, which package
           # syscall has no call for.

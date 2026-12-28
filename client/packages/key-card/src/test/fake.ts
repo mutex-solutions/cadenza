@@ -1,11 +1,11 @@
-/** Stand-ins until the real ones exist: nothing passes a check, nothing is sealed, and pins last as long as the page. */
-import { strongest } from "./strongest.ts";
-import type { KeyCrypto, KeyPins, KeyTools, Pin, PinStore, Row } from "./types.ts";
+/** Stand-ins for the tests of other parts: nothing passes a check, nothing is sealed, and pins last as long as the page. */
+import { strongest } from "../strongest.ts";
+import type { KeyCrypto, KeyPins, KeyTools, Pin, PinStore, Row } from "../types.ts";
 
 const refusingCrypto: KeyCrypto = {
   checkRequest: () => ({ ok: false, why: "not-paired" }),
   checkPair: () => ({ ok: false, why: "signature" }),
-  sealAnswer: () => Promise.reject(new Error("Sealing a key is not finished yet.")),
+  sealAnswer: () => Promise.reject(new Error("The stand-in seals nothing.")),
 };
 
 function memoryStore(): PinStore {

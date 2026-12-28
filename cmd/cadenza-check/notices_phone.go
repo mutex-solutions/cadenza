@@ -14,12 +14,24 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/devtools/notices"
 )
 
-// phoneCopies are the fonts and icons of others in the phone app's own files,
-// with the files that hold their licences.
-var phoneCopies = []struct {
+// aCopy is something of others in our own files, with the files that hold its
+// licence.
+type aCopy struct {
 	part  notices.Component
 	texts []string
-}{
+}
+
+// wordList is what the web and the phone app compare a computer by
+// (client/packages/key-card/src/wordlist.ts).
+var wordList = aCopy{
+	notices.Component{Ecosystem: "words", Name: "BIP-39 English word list", License: "MIT", Source: "https://github.com/bitcoin/bips"},
+	[]string{"internal/pkg/keywire/words.LICENSE"},
+}
+
+// phoneCopies are the fonts, icons and words of others in the phone app's own
+// files.
+var phoneCopies = []aCopy{
+	wordList,
 	{notices.Component{
 		Ecosystem: "fonts", Name: "Geist, IBM Plex, JetBrains Mono, Fira, Atkinson Hyperlegible Next, Spline Sans Mono, Instrument Sans, Manrope, Plus Jakarta Sans",
 		License: "OFL-1.1", Source: "https://fonts.google.com/",
@@ -69,16 +81,26 @@ func phoneComponents() ([]notices.Component, error) {
 	}
 	parts = append(parts, libraries...)
 	for _, c := range phoneCopies {
-		for _, file := range c.texts {
-			body, err := os.ReadFile(file)
-			if err != nil {
-				return nil, err
-			}
-			c.part.Texts = append(c.part.Texts, notices.Text{File: filepath.Base(file), Body: string(body)})
+		part, err := c.component()
+		if err != nil {
+			return nil, err
 		}
-		parts = append(parts, c.part)
+		parts = append(parts, part)
 	}
 	return parts, nil
+}
+
+// component is the copy with the text of its licence.
+func (c aCopy) component() (notices.Component, error) {
+	part := c.part
+	for _, file := range c.texts {
+		body, err := os.ReadFile(file)
+		if err != nil {
+			return part, err
+		}
+		part.Texts = append(part.Texts, notices.Text{File: filepath.Base(file), Body: string(body)})
+	}
+	return part, nil
 }
 
 // phonePackages finds the shipped packages (name@version) and the note
