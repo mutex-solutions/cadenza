@@ -149,7 +149,7 @@ func (b *builder) post(ctx context.Context, a library.Actor, in library.ShowInpu
 		}
 		now := b.s.clock.Now()
 		uploadID := kernel.NewID("u")
-		if err := b.s.files.GrantUpload(ctx, a.Owner, at.File.SHA256, files.Grant{Size: at.File.Size, UploadID: uploadID},
+		if err := b.s.files.GrantUpload(ctx, a.Owner, at.File.SHA256, files.Grant{Size: at.File.Size, UploadID: uploadID, SessionID: a.SessionID},
 			now, now.Add(-files.UploadGrantTTL)); err != nil {
 			return library.ShowOutput{}, err
 		}

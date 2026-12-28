@@ -966,7 +966,7 @@ DELETE FROM replies WHERE owner_id = $1 AND id = $2 AND delivered_at IS NULL
 DELETE FROM security_log WHERE owner_id = ''
 `
 	case "DeleteUploadGrantsBefore":
-		return `-- name: DeleteUploadGrantsBefore :exec
+		return `-- name: DeleteUploadGrantsBefore :execrows
 DELETE FROM upload_grants WHERE owner_id = $1 AND created_at < $2
 `
 	case "DeleteWebSession":
@@ -2259,6 +2259,10 @@ WHERE a.owner_id = $1 AND a.artifact_id = $2
   AND NOT a.pending AND a.by_kind = 'person' AND a.by_id = a.owner_id AND a.excerpt <> ''
 ORDER BY a.seq
 `
+	case "OwnersWithUploadGrantsBefore":
+		return `-- name: OwnersWithUploadGrantsBefore :many
+SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < $1
+`
 	case "OwnersWithoutAccount":
 		return `-- name: OwnersWithoutAccount :many
 SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHERE a.id IS NULL ORDER BY o.created_at
@@ -3216,6 +3220,12 @@ UPDATE threads SET session_id = $1, title = $2, title_words = $3, status = $4,
   next_seq = $5, updated_at = $6, read_at = $7,
   unpublished = $8, summary = $9
 WHERE owner_id = $10 AND id = $11
+`
+	case "UploadGrantTime":
+		return `-- name: UploadGrantTime :one
+SELECT created_at FROM upload_grants
+WHERE owner_id = $1 AND created_at >= $2
+ORDER BY created_at DESC LIMIT 1 OFFSET CAST($3 AS BIGINT)
 `
 	case "UpsertQuota":
 		return `-- name: UpsertQuota :exec

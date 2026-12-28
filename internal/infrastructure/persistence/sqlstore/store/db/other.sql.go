@@ -303,7 +303,7 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, before int64) (int64, 
 	return result.RowsAffected()
 }
 
-const deleteUploadGrantsBefore = `-- name: DeleteUploadGrantsBefore :exec
+const deleteUploadGrantsBefore = `-- name: DeleteUploadGrantsBefore :execrows
 DELETE FROM upload_grants WHERE owner_id = ?1 AND created_at < ?2
 `
 
@@ -312,9 +312,12 @@ type DeleteUploadGrantsBeforeParams struct {
 	Before  int64
 }
 
-func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUploadGrantsBeforeParams) error {
-	_, err := q.db.ExecContext(ctx, deleteUploadGrantsBefore, arg.OwnerID, arg.Before)
-	return err
+func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUploadGrantsBeforeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUploadGrantsBefore, arg.OwnerID, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deliverHeldNotifications = `-- name: DeliverHeldNotifications :execrows
@@ -1031,6 +1034,33 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	return oldest, err
 }
 
+const ownersWithUploadGrantsBefore = `-- name: OwnersWithUploadGrantsBefore :many
+SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < ?1
+`
+
+func (q *Queries) OwnersWithUploadGrantsBefore(ctx context.Context, before int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, ownersWithUploadGrantsBefore, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var owner_id string
+		if err := rows.Scan(&owner_id); err != nil {
+			return nil, err
+		}
+		items = append(items, owner_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingQuestionRetries = `-- name: PendingQuestionRetries :many
 SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
   SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
@@ -1309,4 +1339,24 @@ func (q *Queries) UnfinishedBytes(ctx context.Context, arg UnfinishedBytesParams
 	var bytes int64
 	err := row.Scan(&bytes)
 	return bytes, err
+}
+
+const uploadGrantTime = `-- name: UploadGrantTime :one
+SELECT created_at FROM upload_grants
+WHERE owner_id = ?1 AND created_at >= ?2
+ORDER BY created_at DESC LIMIT 1 OFFSET CAST(?3 AS BIGINT)
+`
+
+type UploadGrantTimeParams struct {
+	OwnerID string
+	Since   int64
+	Skip    int64
+}
+
+// When the owner's upload that has skip newer ones was handed out.
+func (q *Queries) UploadGrantTime(ctx context.Context, arg UploadGrantTimeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, uploadGrantTime, arg.OwnerID, arg.Since, arg.Skip)
+	var created_at int64
+	err := row.Scan(&created_at)
+	return created_at, err
 }

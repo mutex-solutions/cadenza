@@ -80,6 +80,13 @@ type Repo interface {
 	// GrantedBytes is the size of every upload the owner was handed at or
 	// after since and has not used up, also several of one file.
 	GrantedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error)
+	// UploadGrantTime is when the owner was handed the upload that has skip
+	// newer ones, of those handed out at or after since and not used up; the
+	// zero time when there are no more than skip.
+	UploadGrantTime(ctx context.Context, owner kernel.OwnerID, since time.Time, skip int) (time.Time, error)
+	// DropUploadGrants drops the grants of all owners made before expired, and
+	// returns how many.
+	DropUploadGrants(ctx context.Context, expired time.Time) (int64, error)
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -200,13 +207,10 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 		}
 		fresh, add = append(fresh, ref), add+ref.Size
 	}
-	if s.quota != nil && len(fresh) > 0 {
+	if len(fresh) > 0 {
 		// Until the grants are stored: calls at once must not all fit.
 		defer s.quotaLocks.lock(string(owner))()
-		if err := s.quota.AllowBytes(ctx, owner, add); err != nil {
-			return UploadResponse{}, err
-		}
-		if err := s.allowUnfinished(ctx, owner, fresh, add); err != nil {
+		if err := s.allowUploads(ctx, owner, sessionID, fresh, add); err != nil {
 			return UploadResponse{}, err
 		}
 	}
@@ -224,13 +228,14 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 // the owner uploaded them and this is the first time they are confirmed
 // (created). Bytes stored for another account count only after a grant of this
 // owner wrote them: the blob's upload proof must be that grant's id, at the
-// size granted. Knowing a hash, with or without a size, claims nothing.
+// size granted. For an agent it must be a grant of its own session. Knowing a
+// hash, with or without a size, claims nothing.
 func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (ok, created bool, err error) {
 	found, ok, err := s.storedRecord(ctx, owner, ref)
 	if err != nil || found {
 		return ok, false, err
 	}
-	grants, err := s.repo.UploadGrants(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	grants, err := s.firstUseGrants(ctx, owner, sessionID, ref.SHA256)
 	if err != nil {
 		return false, false, err
 	}

@@ -31,6 +31,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -422,7 +423,7 @@ func (s *Server) keepCanvases(ctx context.Context) {
 
 // sweep deletes archived artifacts past retention and removes deleted
 // artifacts and the content of removed copies for good after their grace
-// period, every hour.
+// period, and upload grants nobody can use any more, every hour.
 func (s *Server) sweep(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -436,6 +437,11 @@ func (s *Server) sweep(ctx context.Context) {
 			s.log.Warn("deleting the content of removed copies failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("deleted the content of removed copies", "copies", n)
+		}
+		if n, err := s.store.Files().DropUploadGrants(ctx, time.Now().Add(-files.UploadGrantTTL)); err != nil {
+			s.log.Warn("deleting expired upload grants failed", "error", err)
+		} else if n > 0 {
+			s.log.Info("deleted expired upload grants", "count", n)
 		}
 		select {
 		case <-ctx.Done():

@@ -76,6 +76,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"EventOrder":             testEventOrder,
 		"Files":                  testFiles,
 		"UploadGrants":           testUploadGrants,
+		"OldUploadGrants":        testOldUploadGrants,
 		"OwnerScopedWrites":      testOwnerScopedWrites,
 		"Catalog":                testCatalog,
 		"Notify":                 testNotify,

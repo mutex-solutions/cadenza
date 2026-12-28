@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
@@ -55,4 +56,36 @@ func testUploadGrants(t *testing.T, s Store) {
 	other := "1111111111111111111111111111111111111111111111111111111111111111"
 	must(t, f.GrantUpload(ctx, owner, other, files.Grant{Size: 1, UploadID: "u_3"}, t0.Add(time.Hour), t0.Add(30*time.Minute)))
 	want("dropped as expired", time.Time{})
+}
+
+// The time of the owner's grant with so many newer ones, and the clean-up of
+// every owner's old grants at once, also of those that upload nothing more.
+func testOldUploadGrants(t *testing.T, s Store) {
+	f := s.Files()
+	sha := "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+	at := func(minutes int) time.Time { return t0.Add(time.Duration(minutes) * time.Minute) }
+	for i, id := range []string{"u_0", "u_1", "u_2"} {
+		must(t, f.GrantUpload(ctx, owner, sha, files.Grant{Size: 1, UploadID: id}, at(i), t0.Add(-time.Hour)))
+	}
+	must(t, f.GrantUpload(ctx, "o_other", sha, files.Grant{Size: 1, UploadID: "u_o"}, at(0), t0.Add(-time.Hour)))
+	for _, c := range []struct {
+		since time.Time
+		skip  int
+		want  time.Time
+	}{{at(0), 0, at(2)}, {at(0), 2, at(0)}, {at(0), 3, time.Time{}}, {at(1), 1, at(1)}, {at(1), 2, time.Time{}}} {
+		if got, err := f.UploadGrantTime(ctx, owner, c.since, c.skip); err != nil || !got.Equal(c.want) {
+			t.Fatalf("since %v with %d newer: %v %v, want %v", c.since, c.skip, got, err, c.want)
+		}
+	}
+	if n, err := f.DropUploadGrants(ctx, at(1)); err != nil || n != 2 {
+		t.Fatalf("dropped %d grants, %v; want one of each owner", n, err)
+	}
+	for o, want := range map[kernel.OwnerID]int{owner: 2, "o_other": 0} {
+		if got, err := f.UploadGrants(ctx, o, sha, time.Time{}); err != nil || len(got) != want {
+			t.Fatalf("%s has %+v left, %v; want %d", o, got, err, want)
+		}
+	}
+	if n, err := f.DropUploadGrants(ctx, at(1)); err != nil || n != 0 {
+		t.Fatalf("dropped %d grants the second time, %v", n, err)
+	}
 }

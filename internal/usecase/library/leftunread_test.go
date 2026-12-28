@@ -279,7 +279,7 @@ func TestWaitOnAnotherSessionsQuestionSaysWhatToDo(t *testing.T) {
 	refused("same agent, once the asker is idle", next)
 	// A post there keeps the fix that fits a post.
 	_, err = f.Library.Show(ctx, codex, library.ShowInput{Title: "v2", ThreadID: asked.ThreadID, RetryID: "r9",
-		Attachments: []library.AttachmentInput{f.uiChange(t)}})
+		Attachments: []library.AttachmentInput{f.uiChangeBy(t, codex)}})
 	if !kernel.Is(err, kernel.KindForbidden) || strings.Contains(fixOf(err), "cadenza ask") {
 		t.Fatalf("post to another agent's artifact: %v (fix %q)", err, fixOf(err))
 	}

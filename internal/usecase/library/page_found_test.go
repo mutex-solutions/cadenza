@@ -73,7 +73,7 @@ func TestLibrarySearchSaysWhereItFound(t *testing.T) {
 	f := setup(t)
 	show := func(title, summary string) library.ShowOutput {
 		t.Helper()
-		ref := f.Upload("page.html", media.TypeHTML, []byte("<p>hi</p>"))
+		ref := f.UploadAs(t, f.a, "page.html", media.TypeHTML, []byte("<p>hi</p>"))
 		out, err := f.Library.Show(ctx, f.a, library.ShowInput{NewThread: true, Title: title, Summary: summary, RetryID: kernel.NewID("r"),
 			Attachments: []library.AttachmentInput{{File: &ref}}})
 		if err != nil {

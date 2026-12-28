@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -39,7 +41,7 @@ func (r *repo) RecordUpload(ctx context.Context, owner kernel.OwnerID, sha256, s
 }
 
 func (r *repo) GrantUpload(ctx context.Context, owner kernel.OwnerID, sha256 string, g files.Grant, at, expired time.Time) error {
-	if err := r.q.DeleteUploadGrantsBefore(ctx, db.DeleteUploadGrantsBeforeParams{OwnerID: string(owner), Before: ms(expired)}); err != nil {
+	if _, err := r.q.DeleteUploadGrantsBefore(ctx, db.DeleteUploadGrantsBeforeParams{OwnerID: string(owner), Before: ms(expired)}); err != nil {
 		return wrap(err, "drop old upload grants")
 	}
 	return wrap(r.q.GrantUpload(ctx, db.GrantUploadParams{OwnerID: string(owner), Sha256: sha256, Size: g.Size,
@@ -66,6 +68,32 @@ func (r *repo) UnfinishedBytes(ctx context.Context, owner kernel.OwnerID, since 
 func (r *repo) GrantedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error) {
 	n, err := r.q.GrantedBytes(ctx, db.GrantedBytesParams{OwnerID: string(owner), Since: ms(since)})
 	return n, wrap(err, "add up granted uploads")
+}
+
+func (r *repo) UploadGrantTime(ctx context.Context, owner kernel.OwnerID, since time.Time, skip int) (time.Time, error) {
+	at, err := r.q.UploadGrantTime(ctx, db.UploadGrantTimeParams{OwnerID: string(owner), Since: ms(since), Skip: int64(skip)})
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	return tm(at), wrap(err, "find an upload grant")
+}
+
+// DropUploadGrants deletes owner by owner, so that other writes get their turn
+// in between.
+func (r *repo) DropUploadGrants(ctx context.Context, expired time.Time) (int64, error) {
+	owners, err := r.q.OwnersWithUploadGrantsBefore(ctx, ms(expired))
+	if err != nil {
+		return 0, wrap(err, "list old upload grants")
+	}
+	var dropped int64
+	for _, owner := range owners {
+		n, err := r.q.DeleteUploadGrantsBefore(ctx, db.DeleteUploadGrantsBeforeParams{OwnerID: owner, Before: ms(expired)})
+		if err != nil {
+			return dropped, wrap(err, "drop old upload grants")
+		}
+		dropped += n
+	}
+	return dropped, nil
 }
 
 func (r *repo) ConsumeUploadGrant(ctx context.Context, owner kernel.OwnerID, sha256, uploadID string) error {

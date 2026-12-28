@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -207,10 +208,10 @@ func hashOf(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Two sessions upload the same new file at the same moment. The one that
-// posts first gets it and doesn't end the other's upload; a third that only
-// asked for an upload gets nothing. The upload that was overwritten counts
-// once it is made again.
+// Two sessions upload the same new file at the same moment. Storage keeps the
+// proof of the last upload only: its session posts at once, whoever posts
+// first, and the other one's upload counts once it is made again. A third that
+// only asked for an upload gets nothing.
 func TestTwoSessionsUploadTheSameFileAtOnce(t *testing.T) {
 	for name, firstToPost := range map[string]string{"the overwritten one posts first": "s_a", "the last one posts first": "s_b"} {
 		t.Run(name, func(t *testing.T) {
@@ -237,17 +238,16 @@ func TestTwoSessionsUploadTheSameFileAtOnce(t *testing.T) {
 			ask("s_nothing")
 			put(a)
 			put(b)
-			if err := s.ConfirmAgent(ctx, "o_1", firstToPost, refs); err != nil {
+			if firstToPost == "s_a" {
+				if err := s.ConfirmAgent(ctx, "o_1", "s_a", refs); !kernel.HasReason(err, kernel.ReasonNotUploaded) {
+					t.Fatalf("posted with the other session's upload: %v", err)
+				}
+			}
+			if err := s.ConfirmAgent(ctx, "o_1", "s_b", refs); err != nil {
 				t.Fatalf("the first post: %v", err)
 			}
 			if reuploaded("s_nothing") {
 				t.Fatal("asking for an upload is not uploading")
-			}
-			if firstToPost == "s_a" {
-				if !reuploaded("s_b") {
-					t.Fatal("the first post ended the other session's upload")
-				}
-				return
 			}
 			if reuploaded("s_a") {
 				t.Fatal("an overwritten upload can't be told from none")
@@ -257,6 +257,53 @@ func TestTwoSessionsUploadTheSameFileAtOnce(t *testing.T) {
 				t.Fatal("uploaded once more, it counts")
 			}
 		})
+	}
+}
+
+// The first post of a file takes only an upload of its own session: having
+// asked for one doesn't make another session's, or a person's, its own.
+func TestAnAgentsFirstPostTakesOnlyItsOwnUpload(t *testing.T) {
+	for _, anyHash := range []bool{false, true} {
+		for _, uploader := range []string{"s_other", ""} {
+			t.Run(fmt.Sprintf("any hash %v, uploaded by %q", anyHash, uploader), func(t *testing.T) {
+				s, _, blobs := newSvc()
+				blobs.anyHash = anyHash
+				ctx := context.Background()
+				data := []byte("the same chart")
+				r := ref(hashOf(data), int64(len(data)))
+				refs := []media.FileRef{r}
+				ask := func(session string) {
+					t.Helper()
+					var err error
+					if session == "" {
+						_, err = s.PrepareUpload(ctx, "o_1", refs)
+					} else {
+						_, err = s.PrepareAgentUpload(ctx, "o_1", session, refs)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				ask("s_1")
+				ask(uploader)
+				blobs.putBytes(r.SHA256, data)
+				unsized := r
+				unsized.Size = 0 // as a post names a preview
+				for _, post := range []media.FileRef{r, unsized} {
+					if err := s.ConfirmAgent(ctx, "o_1", "s_1", []media.FileRef{post}); !kernel.HasReason(err, kernel.ReasonNotUploaded) {
+						t.Fatalf("posted a file it didn't upload: %v", err)
+					}
+				}
+				if use, _ := s.FileUse(ctx, "o_1", r.SHA256, "s_1"); use.Stored {
+					t.Fatal("the refused post recorded the file")
+				}
+				ask("s_1")
+				blobs.putBytes(r.SHA256, data)
+				if err := s.ConfirmAgent(ctx, "o_1", "s_1", refs); err != nil {
+					t.Fatalf("its own upload: %v", err)
+				}
+			})
+		}
 	}
 }
 

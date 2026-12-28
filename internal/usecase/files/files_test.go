@@ -112,6 +112,23 @@ func (m *memRepo) GrantedBytes(_ context.Context, owner kernel.OwnerID, since ti
 	return n, nil
 }
 
+func (m *memRepo) UploadGrantTime(_ context.Context, owner kernel.OwnerID, since time.Time, skip int) (time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.grants { // newest first
+		if !strings.HasPrefix(g.key, string(owner)) || g.at.Before(since) {
+			continue
+		}
+		if skip == 0 {
+			return g.at, nil
+		}
+		skip--
+	}
+	return time.Time{}, nil
+}
+
+func (m *memRepo) DropUploadGrants(context.Context, time.Time) (int64, error) { return 0, nil }
+
 func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

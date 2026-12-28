@@ -120,7 +120,7 @@ func (s *Service) dropFiles(ctx context.Context, written []string) error {
 // file whose manifest only names a hash must not hand the owner someone
 // else's bytes. isNew says that storage lacked them.
 func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string) (isNew bool, err error) {
-	ok, err := files.StoredBytes(ctx, s.d.Blobs.ReadBlob, sha, f.Size(sha))
+	ok, err := s.stored(ctx, sha, f.Size(sha))
 	if err != nil {
 		return false, err
 	}
@@ -136,4 +136,14 @@ func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string
 		return false, nil
 	}
 	return true, s.d.Blobs.WriteBlob(ctx, sha, f.Size(sha), rc)
+}
+
+// stored reports whether storage has the file's bytes. Storage that takes any
+// bytes under a hash is read to know; any other only answers how big they are.
+func (s *Service) stored(ctx context.Context, sha string, size int64) (bool, error) {
+	if !s.d.Blobs.VerifiesHash() {
+		return files.StoredBytes(ctx, s.d.Blobs.ReadBlob, sha, size)
+	}
+	got, exists, err := s.d.Blobs.Stat(ctx, sha)
+	return exists && got == size, err
 }

@@ -90,6 +90,18 @@ func (w *fileWorld) lastUseDeleted(t *testing.T, name string) media.FileRef {
 func (w *fileWorld) again(t *testing.T, ref media.FileRef) {
 	t.Helper()
 	up, err := w.files.PrepareUpload(ctx, owner, []media.FileRef{ref})
+	w.putAgain(t, ref, up, err)
+}
+
+// againAs is again by an agent's session.
+func (w *fileWorld) againAs(t *testing.T, session string, ref media.FileRef) {
+	t.Helper()
+	up, err := w.files.PrepareAgentUpload(ctx, owner, session, []media.FileRef{ref})
+	w.putAgain(t, ref, up, err)
+}
+
+func (w *fileWorld) putAgain(t *testing.T, ref media.FileRef, up files.UploadResponse, err error) {
+	t.Helper()
 	must(t, err)
 	if len(up.Uploads) != 1 {
 		t.Fatalf("a file that is gone needs no upload: %+v", up)
@@ -147,7 +159,11 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 			t.Errorf("%s: saved with a file that is gone: %v (recorded %v)", name, err, w.recorded(t, ref))
 			continue
 		}
-		w.again(t, ref)
+		if name == "agent's post" {
+			w.againAs(t, sID, ref)
+		} else {
+			w.again(t, ref)
+		}
 		if err := use(w.lib, ref); err != nil {
 			t.Errorf("%s: after uploading again: %v", name, err)
 			continue
