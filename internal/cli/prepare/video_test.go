@@ -66,7 +66,7 @@ func TestMP4NeedsConversion(t *testing.T) {
 		}
 		_, err := File(context.Background(), path, Options{})
 		e := wantInvalid(t, err)
-		want := `ffmpeg -i ` + path + ` -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac ` +
+		want := `ffmpeg -protocol_whitelist file -format_whitelist ` + videoFormats + ` -i ` + path + ` -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac ` +
 			filepath.Join(dir, "clip-h264.mp4")
 		if e.Fix != want {
 			t.Errorf("%s: fix\n got %s\nwant %s", name, e.Fix, want)
@@ -90,7 +90,7 @@ func TestOtherVideoGivesFFmpegFix(t *testing.T) {
 	}
 	_, err := File(context.Background(), path, Options{})
 	e := wantInvalid(t, err)
-	if !strings.HasPrefix(e.Fix, "ffmpeg -i '"+path+"' ") || !strings.HasSuffix(e.Fix, " '"+filepath.Join(dir, "screen rec.mp4")+"'") {
+	if !strings.Contains(e.Fix, " -i '"+path+"' ") || !strings.HasSuffix(e.Fix, " '"+filepath.Join(dir, "screen rec.mp4")+"'") {
 		t.Fatalf("fix = %s", e.Fix)
 	}
 }
@@ -119,7 +119,7 @@ func TestTkhdFallback(t *testing.T) {
 		mkbox("tkhd", full(0, make([]byte, 72), u32(640<<16), u32(2000<<16))),
 		mkbox("mdia", mkbox("hdlr", full(0, u32(0), []byte("vide"))),
 			mkbox("minf", mkbox("stbl", mkbox("stsd", full(0, u32(1), mkbox("avc1")))))))
-	moov, err := parseNode("moov", trak)
+	moov, err := parseMoov(trak)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,8 +157,9 @@ func TestFFmpegConversion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if args[0] != "ffmpeg" || args[2] != "-i" || args[3] != path || !strings.HasSuffix(args[len(args)-1], "rec.mp4") ||
-		strings.Join(args[4:len(args)-1], " ") != "-c:v libx264 -preset veryfast -crf 23 -vf scale=-2:'min(1080,ih)' -movflags +faststart -c:a aac" {
+	if args[0] != "ffmpeg" || strings.Join(args[1:6], " ") != "-y -protocol_whitelist file -format_whitelist "+videoFormats ||
+		args[6] != "-i" || args[7] != path || !strings.HasSuffix(args[len(args)-1], "rec.mp4") ||
+		strings.Join(args[8:len(args)-1], " ") != "-c:v libx264 -preset veryfast -crf 23 -vf scale=-2:'min(1080,ih)' -movflags +faststart -c:a aac" {
 		t.Fatalf("args %q", args)
 	}
 	if p.File.Name != "rec.mp4" || !strings.HasPrefix(p.Path, tmp) || len(p.Warnings) != 2 {

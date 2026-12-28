@@ -93,9 +93,8 @@ type Service struct {
 	// quotaLocks serializes one owner's quota check with the record or the
 	// upload grants that charge it, so concurrent calls cannot both fit under
 	// the limit. It is taken after the dropper's locks, never before.
-	// Other paths that add stored bytes (fileshare open/export, account
-	// import) check quota before their own writes and are not serialized by
-	// this lock.
+	// An account import checks its quota in the transaction that adds its rows
+	// instead.
 	quotaLocks shaLocks
 }
 
@@ -321,39 +320,6 @@ func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant
 // sizeMatches treats a want of zero as any size.
 func sizeMatches(want, stored int64) bool {
 	return want == 0 || want == stored
-}
-
-// Adopt records files whose bytes the server itself wrote for the owner
-// (an export, or the files inside a .cadenza file the owner opened), after
-// checking they are stored at their size.
-func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
-	if err := checkRefs(refs); err != nil {
-		return err
-	}
-	for _, ref := range refs {
-		if err := s.adopt(ctx, owner, ref); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// adopt holds the file's lock so its bytes aren't dropped as unused between
-// finding them and recording them.
-func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
-	defer s.dropper.Lock(ref.SHA256)()
-	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
-	if err != nil {
-		return kernel.Unavailable("file storage is not reachable")
-	}
-	if !exists || (ref.Size != 0 && size != ref.Size) {
-		return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
-	}
-	if err := s.dropper.Settled(ctx, ref.SHA256); err != nil {
-		return err
-	}
-	_, _, err = s.record(ctx, owner, ref, size)
-	return err
 }
 
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {

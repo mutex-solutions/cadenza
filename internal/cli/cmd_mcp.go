@@ -257,7 +257,7 @@ func (b *localBackend) MakeTemplate(ctx context.Context, def json.RawMessage) (a
 		return nil, err
 	}
 	var out spec.MakeTemplateOutput
-	return out, c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: def}, &out)
+	return out, c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: redactJSON(def)}, &out)
 }
 
 func (b *localBackend) Upload(context.Context, []media.FileRef) (any, error) {
