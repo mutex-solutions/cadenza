@@ -18,11 +18,23 @@ type marks struct {
 // it can't read: the decoder says what is wrong with that.
 func marksOf(raw []byte) marks {
 	var m marks
-	for at := 2; at+4 <= len(raw) && raw[at] == 0xff; {
+	for at := 2; at+4 <= len(raw); {
+		// Like image/jpeg, skip padding, escaped bytes and stray restart markers.
+		if raw[at] != 0xff {
+			at++
+			continue
+		}
 		kind := raw[at+1]
 		if kind == 0xff { // a fill byte
 			at++
 			continue
+		}
+		if kind == 0 || kind >= 0xd0 && kind <= 0xd7 {
+			at += 2
+			continue
+		}
+		if kind == 0xd9 {
+			break
 		}
 		size := int(binary.BigEndian.Uint16(raw[at+2:]))
 		if kind == 0xda || size < 2 || at+2+size > len(raw) {
