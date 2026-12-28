@@ -52,7 +52,7 @@ func (s *Service) AgentPeople(ctx context.Context, a library.Actor, id string) (
 	if err != nil {
 		return nil, err
 	}
-	people, _, err := s.participants(ctx, owner, id)
+	people, _, err := s.participants(ctx, a.Owner, owner, id)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,8 @@ func (s *Service) AgentPeople(ctx context.Context, a library.Actor, id string) (
 	return people, nil
 }
 
-func (s *Service) participants(ctx context.Context, owner kernel.OwnerID, id string) ([]Participant, map[kernel.OwnerID]*Person, error) {
+// participants are the owner and who is in, each by the handle viewer knows.
+func (s *Service) participants(ctx context.Context, viewer, owner kernel.OwnerID, id string) ([]Participant, map[kernel.OwnerID]*Person, error) {
 	rows, err := s.d.Store.ListSharePeople(ctx, owner, id)
 	if err != nil {
 		return nil, nil, err
@@ -79,9 +80,16 @@ func (s *Service) participants(ctx context.Context, owner kernel.OwnerID, id str
 	if err != nil {
 		return nil, nil, err
 	}
+	away, err := s.d.Store.MovedAway(ctx, viewer)
+	if err != nil {
+		return nil, nil, err
+	}
 	named := make(map[kernel.OwnerID]*Person, len(ids))
 	for i, who := range ids {
 		out[i].Handle = profiles[who].Handle
+		if was, moved := away[who]; moved {
+			out[i].Handle = was
+		}
 		named[who] = &Person{Handle: out[i].Handle}
 	}
 	return out, named, nil
@@ -94,7 +102,7 @@ func (s *Service) AgentTrace(ctx context.Context, a library.Actor, id string, be
 	if err != nil {
 		return TracePage{}, err
 	}
-	_, named, err := s.participants(ctx, owner, id)
+	_, named, err := s.participants(ctx, a.Owner, owner, id)
 	if err != nil {
 		return TracePage{}, err
 	}

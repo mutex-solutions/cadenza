@@ -164,6 +164,24 @@ func TestABlockedPersonDoesNotLearnTheNewHandle(t *testing.T) {
 	}
 }
 
+// The note that somebody looks like a contact names that contact by the handle
+// the viewer knows, as every list does: not the one they took after blocking.
+func TestALookAlikeNamesTheHandleTheViewerKnows(t *testing.T) {
+	f := setup(t)
+	must(t, f.Sharing.Always(ctx, f.ana, string(f.bao), true))
+	must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+	must(t, f.choose(f.bao, "quiet.place"))
+	for name, want := range map[string]string{f.people(t, f.bao).Name: "bao", "quiet place": ""} {
+		_, err := f.Sharing.SetPeople(ctx, f.chi, sharing.PeopleInput{Name: &name})
+		must(t, err)
+		page, err := f.Sharing.Person(ctx, f.ana, string(f.chi))
+		must(t, err)
+		if page.Person.LooksLike != want {
+			t.Errorf("somebody named %q looks like @%s, want %q", name, page.Person.LooksLike, want)
+		}
+	}
+}
+
 // Nobody is asked to accept something from a person without a handle: a
 // request waits while its sender has none, and comes back with the next.
 func TestARequestAlwaysSaysWhoSentIt(t *testing.T) {

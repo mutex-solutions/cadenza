@@ -233,6 +233,12 @@ func (s *Service) viewer(ctx context.Context, owner kernel.OwnerID) (*viewer, er
 	}
 	away, err := s.d.Store.MovedAway(ctx, owner)
 	old = slices.DeleteFunc(old, func(o sharingdomain.OldHandle) bool { _, moved := away[o.Owner]; return moved })
+	for i := range contacts {
+		// What looks like a contact is compared with the handle the viewer knows.
+		if was, moved := away[contacts[i].Owner]; moved {
+			contacts[i].Handle = was
+		}
+	}
 	return &viewer{server: s.server(), now: s.d.Clock.Now(), contacts: contacts, old: old, away: away}, err
 }
 
