@@ -69,7 +69,7 @@ func TestLibraryRowExtras(t *testing.T) {
 // post that asks for review says so until it is answered.
 func TestLibraryRowsOfFilePostsAndReviews(t *testing.T) {
 	f := newRowsFixture(t)
-	shot := f.Upload("after.png", media.TypePNG, []byte("png"))
+	shot := f.UploadAs(t, f.a, "after.png", media.TypePNG, []byte("png"))
 	file := shot
 	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "After", RetryID: "r2", Review: true,
 		Attachments: []library.AttachmentInput{{File: &file}}})
@@ -104,8 +104,8 @@ func TestLibraryRowNamesAFileByItsEnding(t *testing.T) {
 // A row shows an image's small preview, not the image itself, when it has one.
 func TestLibraryRowThumbIsThePreview(t *testing.T) {
 	f := newRowsFixture(t)
-	pre := f.Upload("preview.webp", media.TypeWebP, []byte("small"))
-	shot := f.Upload("big.png", media.TypePNG, []byte("big png"))
+	pre := f.UploadAs(t, f.a, "preview.webp", media.TypeWebP, []byte("small"))
+	shot := f.UploadAs(t, f.a, "big.png", media.TypePNG, []byte("big png"))
 	shot.PreviewSHA256 = pre.SHA256
 	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Shot", RetryID: "r3", Attachments: []library.AttachmentInput{{File: &shot}}})
 	must(t, err)

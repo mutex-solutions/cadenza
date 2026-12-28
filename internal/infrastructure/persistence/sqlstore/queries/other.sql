@@ -85,8 +85,17 @@ FROM files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha25
 INSERT INTO upload_grants (owner_id, sha256, upload_id, session_id, size, created_at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(upload_id), sqlc.arg(session_id), sqlc.arg(size), sqlc.arg(created_at));
 
--- name: DeleteUploadGrantsBefore :exec
+-- name: DeleteUploadGrantsBefore :execrows
 DELETE FROM upload_grants WHERE owner_id = sqlc.arg(owner_id) AND created_at < sqlc.arg(before);
+
+-- name: OwnersWithUploadGrantsBefore :many
+SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < sqlc.arg(before);
+
+-- name: UploadGrantTime :one
+-- When the owner's upload that has skip newer ones was handed out.
+SELECT created_at FROM upload_grants
+WHERE owner_id = sqlc.arg(owner_id) AND created_at >= sqlc.arg(since)
+ORDER BY created_at DESC LIMIT 1 OFFSET CAST(sqlc.arg(skip) AS BIGINT);
 
 -- name: ListUploadGrants :many
 SELECT size, upload_id, session_id FROM upload_grants

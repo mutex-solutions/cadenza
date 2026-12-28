@@ -17,6 +17,9 @@ import (
 type fileUse struct {
 	s *Service
 	a Actor
+	// fresh are the files usable found without a record: this post is to be
+	// their first.
+	fresh []media.FileRef
 }
 
 func (s *Service) fileUse(a Actor) *fileUse { return &fileUse{s: s, a: a} }
@@ -28,8 +31,15 @@ func (s *Service) fileUse(a Actor) *fileUse { return &fileUse{s: s, a: a} }
 func (u *fileUse) usable(ctx context.Context, ref media.FileRef) (bool, error) {
 	sha256 := ref.SHA256
 	use, err := u.s.files.FileUse(ctx, u.a.Owner, sha256, u.a.SessionID)
-	if err != nil || !use.Stored || use.Mine {
-		return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	if !use.Stored {
+		u.fresh = append(u.fresh, ref)
+		return true, nil
+	}
+	if use.Mine {
+		return true, nil
 	}
 	if ok, err := u.s.files.Reuploaded(ctx, u.a.Owner, u.a.SessionID, ref); err != nil || ok {
 		return ok, err
@@ -139,6 +149,13 @@ func (u *fileUse) checkUse(ctx context.Context, refs []media.FileRef) error {
 		}
 	}
 	return nil
+}
+
+// checkFirst checks the files that had no record again, now that they are
+// confirmed: another session may have posted one first in the meantime, and
+// then this one needs an upload of its own like for any stored file.
+func (u *fileUse) checkFirst(ctx context.Context) error {
+	return u.checkUse(ctx, u.fresh)
 }
 
 // keepFiles makes sure the files a transaction is about to store a use of are

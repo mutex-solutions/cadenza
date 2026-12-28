@@ -16,6 +16,10 @@ type Blobs interface {
 	ReadBlob(ctx context.Context, sha256 string) (io.ReadCloser, error)
 	// WriteBlob stores the bytes only if they are size long and hash to sha256.
 	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
+	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
+	// VerifiesHash reports whether the store refuses uploaded bytes that don't
+	// have the hash they are stored under.
+	VerifiesHash() bool
 }
 
 // Settings is the server's key-value settings, which hold the sender name,
