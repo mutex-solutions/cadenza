@@ -57,9 +57,14 @@ function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean)
   return { inline, shown };
 }
 
-/** The drawing a post is. An agent can post just the scene: it has no picture metadata until an editor opens it. */
-function sceneOf(post: PostView, isDrawing: boolean) {
-  return post.attachments.find((a) => a.file?.drawing || (isDrawing && a.file?.name.toLowerCase().endsWith(".excalidraw")))?.file;
+/**
+ * The drawing a post is. An agent can post just the scene: it has no picture metadata until an editor opens it.
+ * @internal Exported for its tests.
+ */
+export function sceneOf(post: PostView, isDrawing: boolean) {
+  return post.attachments.find(
+    ({ file: f }) => f?.drawing || (isDrawing && f?.name.toLowerCase().endsWith(".excalidraw") && !f.type.startsWith("image/")),
+  )?.file;
 }
 
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */

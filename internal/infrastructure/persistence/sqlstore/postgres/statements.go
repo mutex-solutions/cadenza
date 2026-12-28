@@ -1773,7 +1773,8 @@ SELECT id, owner_id, scope, subject_id, created_at FROM mutes WHERE owner_id = $
 `
 	case "ListNewDraftTexts":
 		return `-- name: ListNewDraftTexts :many
-SELECT id, title, body FROM drafts WHERE owner_id = $1 AND artifact_id = ''
+SELECT id, title, body FROM drafts WHERE owner_id = $1 AND artifact_id = '' AND id > $2
+ORDER BY id LIMIT CAST($3 AS BIGINT)
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many
@@ -2718,6 +2719,12 @@ ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updat
 UPDATE agent_archives SET seen_at = $1
 WHERE owner_id = $2 AND artifact_id = $3 AND archived_at = $4
   AND seen_at = 0
+`
+	case "SendSpeaker":
+		return `-- name: SendSpeaker :one
+SELECT id FROM replies WHERE owner_id = $1 AND thread_id = $2
+  AND send_id = $3 AND author_id = $4
+ORDER BY CASE WHEN verdict <> '' THEN 0 WHEN kind = 'answer' THEN 1 ELSE 2 END, seq, created_at, id LIMIT 1
 `
 	case "SendTookUp":
 		return `-- name: SendTookUp :exec

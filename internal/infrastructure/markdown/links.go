@@ -45,17 +45,17 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 		}
 		return ast.WalkContinue, nil
 	})
-	left := max(minTargets, maxTargetsPerByte*len(src))
+	room := min(maxAddresses, max(minTargets, maxTargetsPerByte*len(src)))
 	for _, n := range links {
 		switch n := n.(type) {
 		case *ast.Link:
-			if left -= len(n.Destination) + len(n.Title); left < 0 {
+			if !fits(&room, n.Destination, n.Title) {
 				unwrap(n)
 				continue
 			}
 			apply(n, string(n.Destination), func() { unwrap(n) })
 		case *ast.Image:
-			if left -= len(n.Destination) + len(n.Title); left < 0 {
+			if !fits(&room, n.Destination, n.Title) {
 				replace(n, ast.NewString(textOf(n, src)))
 				continue
 			}
@@ -74,6 +74,22 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 			apply(n, string(n.URL(src)), func() { replace(n, ast.NewString(n.Label(src))) })
 		}
 	}
+}
+
+// maxAddresses is the most bytes the addresses and titles of a text's links
+// and images add up to. Those written at the link are always within it: a text
+// has at most MaxInput characters of four bytes. A reference repeats its own at
+// every use, and past this a use is only its words.
+const maxAddresses = 4*MaxInput + 100_000
+
+// fits takes a link's address and title from room, if they fit.
+func fits(room *int, address, title []byte) bool {
+	n := len(address) + len(title)
+	if n > *room {
+		return false
+	}
+	*room -= n
+	return true
 }
 
 // attached finds an image destination among the post's files by name:

@@ -143,6 +143,8 @@ func libraryTests() map[string]func(*testing.T, Store) {
 		"OneRowPerOriginal":    testOneRowPerOriginal,
 		"LibraryTieOrder":      testLibraryTieOrder,
 		"ReplyTieOrder":        testReplyTieOrder,
+		"SendSpeaker":          testSendSpeaker,
+		"NewDraftTexts":        testNewDraftTexts,
 		"LibraryRows":          testLibraryRows,
 		"LibrarySessionCounts": testLibrarySessionCounts,
 		"LibraryPagesStable":   testLibraryPagesStable,

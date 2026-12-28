@@ -99,6 +99,9 @@ type Repo interface {
 	// it; a NotFound error if the reply is gone.
 	SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error
 	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
+	// SendSpeaker is the id of the reply that stands for the send rep came
+	// with: its verdict, else its first answer, else its first reply.
+	SendSpeaker(ctx context.Context, rep *Reply) (string, error)
 	// ThreadSessions names the agent sessions that asked in a thread or that
 	// its replies are for; one that is gone is left out.
 	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)

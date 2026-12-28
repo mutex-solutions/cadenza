@@ -96,8 +96,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	// A lone scene was checked above, before confirming the upload.
 	var noteDrawingErr error
 	if in.ThreadID != "" && !singleScene(post) {
-		refs := attachedFiles(*post)
-		noteDrawingErr = s.checkNoteDrawings(ctx, refs, refs)
+		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
 	}
 	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
