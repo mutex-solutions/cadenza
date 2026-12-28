@@ -16,8 +16,8 @@ export interface LibraryState {
   starred: LibraryItem[];
   /** Counts over the whole library, from the first page. */
   counts?: LibraryCounts;
-  /** The search that `items` and `counts` answer; another than the filters' until the server has answered that one. */
-  searched: string;
+  /** The filters that `items` and `counts` answer, until a new page arrives. */
+  answered: LibraryFilters;
   /** The cursor of the next page; undefined when everything is loaded. */
   next?: string;
   /** True once the first page has arrived. */

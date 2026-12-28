@@ -86,8 +86,12 @@ const debian = "ID=debian\n"
 
 var steps = []string{
 	"systemd-sysusers cadenza-keyhelper.conf", "systemctl daemon-reload", "systemd-tmpfiles --create cadenza-keyhelper.conf",
-	"/usr/bin/cadenza-keyhelper allow lan",
+	"/usr/bin/cadenza-keyhelper allow lan", toDisk,
 }
+
+// toDisk comes before the script says that it is done: a power cut a moment
+// later left empty files.
+const toDisk = "sync -f /usr/bin /etc /var/lib"
 
 func TestInstallScript(t *testing.T) {
 	s := newSystem(t, debian)
@@ -108,6 +112,11 @@ func TestInstallScript(t *testing.T) {
 			t.Errorf("it doesn't say that it puts %s there:\n%s", name, before)
 		}
 	}
+	// The folder allow writes in, and what a restart of the computer does. No
+	// key can be in use yet.
+	if !strings.Contains(before, "/etc/systemd/system/cadenza-keyhelper.socket.d") || !strings.Contains(before, "After a restart the first program that asks starts it again.") || strings.Contains(before, "key in use") {
+		t.Errorf("it doesn't say what allow does:\n%s", before)
+	}
 	if !strings.HasSuffix(said, "Next: lan runs cadenza key pair\n") {
 		t.Errorf("no next step:\n%s", said)
 	}
@@ -119,12 +128,12 @@ func TestInstallScriptUpdates(t *testing.T) {
 	s.write(t, filepath.Join(s.root, "usr/bin/cadenza-keyhelper"), "version 1", 0o755)
 	s.write(t, filepath.Join(s.root, "etc/cadenza-keyhelper/allowed-user"), "1000\n", 0o644)
 	s.write(t, s.program, "version 2", 0o755)
-	if said, ok := s.install("khanh"); ok || !strings.Contains(said, "sudo cadenza-keyhelper allow khanh") || len(ran(said)) != 0 {
+	if said, ok := s.install("khanh"); ok || !strings.Contains(said, "sudo cadenza-keyhelper reset, then sudo cadenza-keyhelper allow khanh") || len(ran(said)) != 0 {
 		t.Errorf("an update for somebody else: %t\n%s", ok, said)
 	}
 	said, ok := s.install()
 	got, _ := os.ReadFile(filepath.Join(s.root, "usr/bin/cadenza-keyhelper"))
-	if !ok || string(got) != "version 2" || !slices.Equal(ran(said), steps) || strings.Contains(said, "Next:") {
+	if !ok || string(got) != "version 2" || !slices.Equal(ran(said), steps) || strings.Contains(said, "Next:") || !strings.Contains(said, "It keeps the account") || !strings.Contains(said, "A key in use ends.") {
 		t.Errorf("updated %t to %q, ran %q:\n%s", ok, got, ran(said), said)
 	}
 }
@@ -137,11 +146,23 @@ func TestInstallScriptRemoves(t *testing.T) {
 	s.write(t, filepath.Join(s.root, "var/lib/cadenza-keyhelper/identity.key"), "x", 0o600)
 	s.write(t, filepath.Join(s.root, "etc/systemd/system/cadenza-keyhelper.socket.d/allowed-user.conf"), "x", 0o644)
 	s.write(t, filepath.Join(s.root, "usr/bin/cadenza-keyhelper.new"), "half", 0o755) // an installation that broke off
-	for _, first := range []string{"/usr/bin/cadenza-keyhelper remove", "systemctl disable --now cadenza-keyhelper.socket " +
-		"cadenza-keyhelper.service cadenza-keyhelper-recheck.path cadenza-keyhelper-recheck.service"} { // the second time nothing is there
+	started := filepath.Join(s.root, "etc/systemd/system/sockets.target.wants/cadenza-keyhelper.socket")
+	socket := filepath.Join(s.root, "usr/lib/systemd/system/cadenza-keyhelper.socket")
+	for i, c := range []struct { // one after another: each finds what the one before left
+		about string
+		first []string
+	}{
+		{"installed", []string{"/usr/bin/cadenza-keyhelper remove"}},
+		{"nothing there", nil}, // and no word about units that aren't there
+		{"no program, one socket", []string{"systemctl disable --now cadenza-keyhelper.socket"}},
+	} {
+		s.write(t, started, "x", 0o644)
+		if i == 2 {
+			s.write(t, socket, "x", 0o644)
+		}
 		said, ok := s.install("remove")
-		if !ok || len(s.files(t)) != 0 || !slices.Equal(ran(said), []string{first, "systemctl daemon-reload", "userdel cadenza-keyhelper"}) {
-			t.Errorf("removed %t, left %q:\n%s", ok, s.files(t), said)
+		if !ok || len(s.files(t)) != 0 || !slices.Equal(ran(said), append(c.first, "systemctl daemon-reload", "userdel cadenza-keyhelper", toDisk)) {
+			t.Errorf("%s: removed %t, left %q:\n%s", c.about, ok, s.files(t), said)
 		}
 	}
 }

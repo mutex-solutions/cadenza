@@ -219,6 +219,26 @@ describe("SourceRegistry: a search goes only to the sources shown", () => {
 });
 
 describe("SourceRegistry: how many match a search", () => {
+  it("does not count the last page of an offline source as matches for a new agent", async () => {
+    const net = servers();
+    const answer = net.fetch;
+    net.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("agent=codex")) throw new TypeError("offline");
+      if (!String(input).includes("/api/v1/library")) return answer(input, init);
+      return Response.json({ items: [], counts: { total: 2, matching: 2, needs_you: 0, starred: 0, agents: ["codex"] } });
+    }) as typeof fetch;
+    const { r, opened } = registry(net);
+    r.setEnabled(true);
+    r.add(A);
+    await signIn(r, opened, "a.example");
+    r.start();
+    const source = () => r.getState().sources[0];
+    await vi.waitFor(() => expect(source()?.matching).toBe(2));
+    r.follow({ ...NO_FILTERS, agent: "codex" }, "client");
+    await vi.waitFor(() => expect(source()?.status).toBe("offline"));
+    expect(source()?.matching).toBe(0);
+  });
+
   it("says none until the source has answered this search", async () => {
     const net = servers();
     const slow: (() => void)[] = [];

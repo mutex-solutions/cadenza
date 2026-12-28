@@ -52,3 +52,4 @@ Thumbs.db
 
 # A release's masked key for the update check, written by its build
 /internal/infrastructure/updatecheck/key_release.go
+

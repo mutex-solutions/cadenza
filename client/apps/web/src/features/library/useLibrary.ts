@@ -41,7 +41,8 @@ function useToday(): number {
 
 /** The headings and rows to show; `also` names groups that show with no rows. */
 export function useSections(state: LibraryState, also = "", currentId?: string): Sections {
-  const { items, groupBy, counts, filters, searched, starred, view, brought } = state;
+  const { items, groupBy, counts, filters, starred, view, brought } = state;
+  const searched = state.answered.q;
   // One source alone is a filter too.
   const oneSource = useSources().only !== null;
   // By date the headings change at midnight.
