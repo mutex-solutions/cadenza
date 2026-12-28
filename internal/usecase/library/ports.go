@@ -177,8 +177,8 @@ type Repo interface {
 	// exist (with what the permission check needs of each), by id: at most
 	// limit of them after the thread id after ("" for the first page).
 	FileThreads(ctx context.Context, v permissiondomain.Viewer, sha256, after string, limit int) ([]Thread, error)
-	// SentToOthers is whether the thread has the file, or picture preview, only
-	// from replies to sessions other than f's: no version shows it.
+	// SentToOthers excludes a file or preview when no version shows it
+	// and no current reply sends it to this session.
 	SentToOthers(ctx context.Context, owner kernel.OwnerID, f FileFor) (bool, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset

@@ -360,6 +360,9 @@ func (s *Service) inThread(ctx context.Context, r Repo, a Actor, g *gate, n name
 	if n.holderOnly && !t.owns(a) && !n.asker {
 		return askedElsewhere(t, n)
 	}
+	if n.lock && !t.owns(a) {
+		return stillEditable(ctx, r, a, handEdit, t)
+	}
 	return nil
 }
 

@@ -2589,6 +2589,7 @@ FROM reply_grants rg
 JOIN grants g ON g.owner_id = rg.owner_id AND g.id = rg.grant_id
 WHERE rg.owner_id = $1 AND rg.reply_id = $2
 ORDER BY g.created_at, g.id
+FOR UPDATE OF g
 `
 	case "ReplyPlace":
 		return `-- name: ReplyPlace :one
