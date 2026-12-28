@@ -286,3 +286,13 @@ func TestAnAgentHearsThatThePersonsCopyWasTakenDown(t *testing.T) {
 		t.Errorf("asking again: %+v, %v", out, err)
 	}
 }
+
+func TestCopyFileHonoursTheFilesTakedown(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@bao")
+	c, err := f.Sharing.PersonCopy(ctx, f.ana, slugOf(sent.Link))
+	must(t, err)
+	f.Sharing.UseTakedowns(func(link string) bool { return link == sent.Link+"/files/"+f.file.SHA256 })
+	_, err = f.Sharing.CopyFile(ctx, c, f.file.SHA256)
+	wantKind(t, err, kernel.KindNotFound, "a file taken down")
+}
