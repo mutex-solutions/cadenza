@@ -107,10 +107,14 @@ func spoolBlob(ctx context.Context, dst io.Writer, src io.Reader, size int64) er
 		return err
 	}
 	if n != size || extra != 0 {
-		return kernel.Invalid("s3: blob does not match its declared size of %d bytes", size).
-			WithFix("create a fresh export and try again")
+		return errBlobSize(size)
 	}
 	return nil
+}
+
+func errBlobSize(size int64) error {
+	return kernel.Invalid("s3: blob does not match its declared size of %d bytes", size).
+		WithFix("create a fresh export and try again")
 }
 
 type blobContextReader struct {

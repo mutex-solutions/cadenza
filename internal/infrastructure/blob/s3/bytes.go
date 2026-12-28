@@ -69,8 +69,14 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 	if _, seekable := r.(io.Seeker); s.checksum == ChecksumNone || s.plainHTTP && !seekable {
 		return s.writeStreamBlob(ctx, in, size, sha256)
 	}
-	damage := &damageReader{r: r}
+	whole := &wholeReader{r: r, size: size, left: size}
+	damage := &damageReader{r: whole}
 	if _, seekable := r.(io.Seeker); !seekable {
+		if size == 0 { // nobody reads a body that is empty
+			if _, err := whole.last(); err != nil {
+				return err
+			}
+		}
 		in.Body = damage
 	}
 	err = s.putBlob(ctx, in, transfer.Idle)
@@ -78,6 +84,48 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 		return invalid
 	}
 	return err
+}
+
+// wholeReader passes the last of r's bytes on only once r ended right there
+// without an error. A store that checks no hash keeps an object as soon as its
+// declared bytes have arrived, and r says only at its end whether they are the
+// right ones.
+type wholeReader struct {
+	r    io.Reader
+	size int64 // declared
+	left int64 // of it
+}
+
+func (w *wholeReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if w.left <= 0 {
+		return 0, io.EOF
+	}
+	if w.left == 1 {
+		b, err := w.last()
+		if err != nil {
+			return 0, err
+		}
+		w.left = 0
+		return copy(p, b), nil
+	}
+	n, err := w.r.Read(p[:min(int64(len(p)), w.left-1)])
+	w.left -= int64(n)
+	if errors.Is(err, io.EOF) {
+		return n, errBlobSize(w.size)
+	}
+	return n, err
+}
+
+// last reads what is left of r, a byte at most, and the end after it.
+func (w *wholeReader) last() ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(w.r, w.left+1))
+	if err == nil && int64(len(b)) != w.left {
+		err = errBlobSize(w.size)
+	}
+	return b, err
 }
 
 // damageReader keeps the reader's word that the file is damaged. The store

@@ -100,16 +100,17 @@ func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
 		out.Kind = librarydomain.KindDrawing
 	}
 	if len(photos) > 0 || len(out.Files) > MaxAttachments {
-		if err := checkPortableFiles(out.Kind, out.Files, len(out.Blocks)); err != nil {
+		if err := CheckPortableFiles(out.Kind, out.Files, len(out.Blocks)); err != nil {
 			return Exported{}, err
 		}
 	}
 	return out, nil
 }
 
-// Only a drawing's picture and scene can travel in addition to 20 photos.
+// CheckPortableFiles refuses more attachments than an artifact from a .cadenza
+// file has. Only a drawing's picture and scene can travel in addition to 20 photos.
 // Check the layout too: a manifest's kind alone doesn't make it a drawing.
-func checkPortableFiles(kind string, files []media.FileRef, blocks int) error {
+func CheckPortableFiles(kind string, files []media.FileRef, blocks int) error {
 	limit := MaxAttachments
 	if kind == librarydomain.KindDrawing && blocks == 0 && len(files) >= 2 &&
 		(files[0].Type == media.TypePNG || files[0].Type == media.TypeWebP) && sceneFile(files[1]) &&
@@ -235,7 +236,7 @@ func (s *Service) checkImportedDrawing(ctx context.Context, in Imported) error {
 // read-only upload: its text rendered like a canvas, its filled templates
 // and files attached where they were.
 func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (PublishOutput, error) {
-	if err := checkPortableFiles(in.Kind, in.Files, len(in.Blocks)); err != nil {
+	if err := CheckPortableFiles(in.Kind, in.Files, len(in.Blocks)); err != nil {
 		return PublishOutput{}, err
 	}
 	if err := artifactlang.Check(in.Lang); err != nil {

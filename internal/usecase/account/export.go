@@ -138,11 +138,16 @@ func (s *Service) export(ctx context.Context, owner kernel.OwnerID, w io.Writer)
 	if err != nil {
 		return Manifest{}, err
 	}
-	zw := zip.NewWriter(w)
+	held := hold(w, s.d.Log)
+	defer held.drop()
+	zw := zip.NewWriter(held)
 	ex := &exporter{zw: zw, used: map[string]string{}, man: Manifest{Format: FormatName, Version: FormatVersion, ExportedAt: kernel.Millis(s.d.Clock.Now()),
 		Account: ManifestAccount{Email: a.Email, Name: a.Name}, Tables: map[string]int{},
 		Notes: []string{"Clients (CLIs, phones and browsers) are not exported: connect them again after moving.", sharingNote}}}
 	if err := s.d.Archive.Export(ctx, owner, ex.row, ex.sharing); err != nil {
+		return Manifest{}, err
+	}
+	if err := held.release(); err != nil {
 		return Manifest{}, err
 	}
 	if err := ex.openSharing(); err != nil {

@@ -2,7 +2,6 @@ package account
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/zipdir"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
@@ -90,71 +90,18 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 	return min(limit, max(q.MaxBytes-u.Bytes, 0)+importSlack), nil
 }
 
-// errDirectoryTooLarge stops archive/zip reading an oversized directory.
-var errDirectoryTooLarge = errors.New("the ZIP directory is too large")
-
-// budgetReaderAt fails reads once budget bytes or more than maxImportEntries
-// entries in a row have been read, so zip.NewReader, which reads directory
-// entries until one is malformed whatever count the archive declares, holds a
-// bounded number of them. Reads are free again once the directory is read
-// (spent).
-type budgetReaderAt struct {
-	ra      io.ReaderAt
-	budget  int64
-	spent   bool
-	next    int64  // where a read goes on from the last one
-	tail    []byte // the last bytes before next: an entry's mark can lie across
-	entries int
-}
-
-// entryMark starts each entry of a ZIP directory.
-var entryMark = []byte("PK\x01\x02")
-
-func (b *budgetReaderAt) ReadAt(p []byte, off int64) (int, error) {
-	if !b.spent {
-		if b.budget -= int64(len(p)); b.budget < 0 {
-			return 0, errDirectoryTooLarge
-		}
-	}
-	n, err := b.ra.ReadAt(p, off)
-	if !b.spent && b.count(p[:n], off) > maxImportEntries {
-		return 0, errDirectoryTooLarge
-	}
-	return n, err
-}
-
-// count is how many entries have been read in one go, up to the end of p.
-func (b *budgetReaderAt) count(p []byte, off int64) int {
-	if off != b.next {
-		b.tail, b.entries = nil, 0
-	}
-	across := append(b.tail, p[:min(len(p), len(entryMark)-1)]...)
-	b.entries += bytes.Count(across, entryMark) + bytes.Count(p, entryMark)
-	if len(p) >= len(entryMark)-1 {
-		across = p
-	}
-	b.tail = bytes.Clone(across[max(0, len(across)-len(entryMark)+1):])
-	b.next = off + int64(len(p))
-	return b.entries
-}
-
 // openExport reads the export's directory within its budgets and refuses,
 // from the declared sizes alone, tables larger than an import decodes or
 // a file larger than any stored. archive/zip holds each entry to its
 // declared size, so nothing read later can be larger. It returns the
 // declared bytes of the files, for the quota.
 func openExport(ra io.ReaderAt, size int64) (*zip.Reader, int64, error) {
-	br := &budgetReaderAt{ra: ra, budget: maxDirectoryBytes + 128<<10}
-	zr, err := zip.NewReader(br, size)
-	br.spent = true
-	if errors.Is(err, errDirectoryTooLarge) {
+	zr, err := zipdir.Open(ra, size, maxDirectoryBytes, maxImportEntries)
+	if errors.Is(err, zipdir.ErrTooLarge) {
 		return nil, 0, errTooLarge()
 	}
 	if err != nil {
 		return nil, 0, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
-	}
-	if len(zr.File) > maxImportEntries {
-		return nil, 0, errTooLarge()
 	}
 	var tableBytes, fileBytes int64
 	for _, f := range zr.File {

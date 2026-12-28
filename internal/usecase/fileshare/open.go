@@ -87,8 +87,9 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	return out, s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), sender)
 }
 
-// checkManifest refuses files named like a secrets file, an artifact id no
-// server gives, a title longer than an artifact's and a sender name with control characters, and returns the name as it may be shown. Text
+// checkManifest refuses files named like a secrets file, more attachments than
+// an artifact holds, an artifact id no server gives, a title longer than an
+// artifact's and a sender name with control characters, and returns the name as it may be shown. Text
 // direction marks are taken out, not refused: earlier versions wrote them, and
 // Arabic and Hebrew keyboards type them.
 func checkManifest(m cadenzafile.Manifest) (string, error) {
@@ -110,7 +111,7 @@ func checkManifest(m cadenzafile.Manifest) (string, error) {
 			return "", err
 		}
 	}
-	return name, nil
+	return name, library.CheckPortableFiles(m.Artifact.Kind, m.Artifact.Files, len(m.Artifact.Blocks))
 }
 
 // fetch copies the stored file to a temporary file, which ZIP reading needs.
