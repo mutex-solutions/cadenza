@@ -108,10 +108,10 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 	}
 	if name != "" {
 		obj["name"], _ = json.Marshal(name)
-		raw, _ = json.Marshal(obj)
+		raw, _ = template.MarshalStored(obj)
 	}
 	if out.untitled = !setTitle(obj, title); !out.untitled {
-		raw, _ = json.Marshal(obj)
+		raw, _ = template.MarshalStored(obj)
 	}
 	raw = media.RedactJSON(raw)
 	e := Entry{Group: "yours", Source: "pasted", Version: 1}
@@ -132,7 +132,10 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 		}
 		e.Kind, e.Name, e.Title, e.UseFor = "template", d.Name, d.Title, d.UseFor
 		e.HTML = sampleHTML(d)
-		out.Definition, _ = json.Marshal(d)
+		out.Definition, _ = template.MarshalStored(d)
+		if err := template.CheckStoredSize(out.Definition); err != nil {
+			return out, err
+		}
 		out.blocks = versionsOf(d, blocks)
 	}
 	if _, ok := template.Builtin(e.Name); ok || template.Block(e.Name).Valid() || e.Name == "block" {
@@ -150,7 +153,7 @@ func (s *Service) CheckPaste(ctx context.Context, owner kernel.OwnerID, text, na
 		var h catalogdomain.Head
 		h, err = headForSave(ctx, s.repo, owner, out.Entry, 0)
 		if err == nil {
-			h, out.Entry.Version, _, err = planSave(ctx, s.repo, owner, &out, h)
+			h, out.Entry.Version, _, err = planSave(ctx, s.repo, owner, &out, h, false)
 		}
 		out.Exists = h.Use != 0
 		what := out.Entry.called()
@@ -198,7 +201,7 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 				return nil
 			}
 		}
-		h, version, existing, err := planSave(ctx, w, owner, &check, h)
+		h, version, existing, err := planSave(ctx, w, owner, &check, h, source == catalogdomain.SourceAgent)
 		if err != nil {
 			return err
 		}
@@ -400,7 +403,7 @@ func currentVersions(ctx context.Context, r catalogdomain.CatalogReader, owner k
 // planSave runs again under the account lock. Only active and waiting
 // versions are retries; a discarded version may be proposed again. c takes
 // the title in use when it says nothing about one.
-func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, c *Check, h catalogdomain.Head) (catalogdomain.Head, int, bool, error) {
+func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, c *Check, h catalogdomain.Head, agent bool) (catalogdomain.Head, int, bool, error) {
 	rows, err := currentVersions(ctx, r, owner, h)
 	if err != nil {
 		return h, 0, false, err
@@ -431,7 +434,7 @@ func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 			}
 			// The same template again takes the blocks now in use.
 			if h.Kind == "template" {
-				if kept, _ := keptBlocks(ctx, r, owner, &row); len(kept) > 0 {
+				if kept, _ := madeWith(ctx, r, owner, &row).kept(); len(kept) > 0 {
 					continue
 				}
 			}
@@ -439,35 +442,8 @@ func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 		}
 	}
 	next := rows[0].Version + 1
-	if next > 50 {
-		return h, 0, false, kernel.Invalid("keep at most 50 versions")
+	if full(rows, next, agent) {
+		return h, 0, false, kernel.Invalid("keep at most %d versions", maxVersions)
 	}
 	return h, next, false, nil
-}
-
-func headForSave(ctx context.Context, w catalogdomain.CatalogReader, owner kernel.OwnerID, e Entry, created int64) (catalogdomain.Head, error) {
-	heads, err := w.Heads(ctx, owner)
-	if err != nil {
-		return catalogdomain.Head{}, err
-	}
-	h := catalogdomain.Head{Kind: e.Kind, Name: e.Name, Created: created}
-	n := 0
-	for _, v := range heads {
-		if v.Kind == e.Kind && !builtin(v.Kind, v.Name) {
-			n++
-		}
-		if v.Name == e.Name {
-			if v.Kind != e.Kind {
-				if v.Deleted != 0 {
-					return catalogdomain.Head{}, kernel.Conflict("choose another name: %s is a %s you deleted", v.Name, v.Kind)
-				}
-				return catalogdomain.Head{}, kernel.Conflict("choose another name: %s is a %s", v.Name, v.Kind)
-			}
-			h = v
-		}
-	}
-	if h.Use == 0 && n >= 200 {
-		return catalogdomain.Head{}, kernel.Invalid("keep at most 200 names of each kind")
-	}
-	return h, nil
 }

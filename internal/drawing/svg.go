@@ -12,7 +12,7 @@ import (
 
 func local(s string) bool {
 	s = strings.TrimSpace(s)
-	return strings.HasPrefix(s, "#") || strings.HasPrefix(s, "data:")
+	return strings.HasPrefix(s, "#") || strings.HasPrefix(s, "data:") && !drawingInside(s)
 }
 
 func safeCSS(s string) bool {
@@ -47,10 +47,11 @@ func CheckSVG(b []byte) error {
 	depth := 0
 	root, style := false, false
 	var css strings.Builder
+	parts := newSVGParts()
 	for {
 		tok, err := d.Token()
 		if errors.Is(err, io.EOF) && root && depth == 0 {
-			return nil
+			return parts.check()
 		}
 		if err != nil {
 			return bad
@@ -61,6 +62,7 @@ func CheckSVG(b []byte) error {
 				return bad
 			}
 			root = true
+			parts.start(v)
 			depth++
 			style = v.Name.Local == "style"
 			if style {
@@ -68,8 +70,12 @@ func CheckSVG(b []byte) error {
 			}
 		case xml.EndElement:
 			depth--
+			parts.end()
 			if style && !safeCSS(css.String()) {
 				return bad
+			}
+			if style {
+				parts.styled = append(parts.styled, named(css.String())...)
 			}
 			style = false
 		default:
@@ -103,6 +109,11 @@ func validStart(v xml.StartElement, depth int, root, style bool) bool {
 func safeAttribute(a xml.Attr) bool {
 	k := strings.ToLower(a.Name.Local)
 	if strings.HasPrefix(k, "on") || k == "base" || k == "src" || k == "href" && !local(a.Value) {
+		return false
+	}
+	// A part is named by id alone. Viewers differ on xml:id, and take no other
+	// spelling for a name, so which part a reference means would be unsure.
+	if k == "id" && a.Name != (xml.Name{Local: "id"}) {
 		return false
 	}
 	return safeCSS(a.Value)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	stdhtml "html"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -352,14 +353,37 @@ func checkRows(f Field, v any, pictures *[]media.DrawingImage) error {
 	return nil
 }
 
+// picture reads {"file": {...}} or the picture itself. The value is stored as
+// it was sent and read again for the files a page shows (DataFiles), so
+// neither part of it may name another file.
 func picture(v any) (media.DrawingImage, bool) {
-	if obj, ok := v.(map[string]any); ok && obj["file"] != nil {
-		v = obj["file"]
+	around, ok := v.(map[string]any)
+	if ok && around["file"] != nil {
+		v = around["file"]
+		around = maps.Clone(around)
+		delete(around, "file")
 	}
-	var p media.DrawingImage
+	var p, also media.DrawingImage
 	raw, _ := json.Marshal(v)
 	err := json.Unmarshal(raw, &p)
-	return p, err == nil && p.Ref().Validate() == nil && media.KindOf(p.Type) == media.KindImage
+	inside, _ := v.(map[string]any)
+	if err != nil || nests(inside) || nests(around) || p.Ref().Validate() != nil || media.KindOf(p.Type) != media.KindImage {
+		return p, false
+	}
+	raw, _ = json.Marshal(around)
+	_ = json.Unmarshal(raw, &also)
+	return p, (also.SHA256 == "" || also.SHA256 == p.SHA256) && (also.PreviewSHA256 == "" || also.PreviewSHA256 == p.PreviewSHA256)
+}
+
+// nests says whether a value of m is itself an object or a list.
+func nests(m map[string]any) bool {
+	for _, v := range m {
+		switch v.(type) {
+		case map[string]any, []any:
+			return true
+		}
+	}
+	return false
 }
 
 func (f Field) checkText(v any) error {

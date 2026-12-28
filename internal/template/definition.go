@@ -18,7 +18,10 @@ import (
 type Definition struct {
 	blocks BlockLookup
 	single bool
-	Name   string `json:"name"` // lowercase letters, digits and dashes, 2..40 chars
+	// exampleFiles is how many files the example shows, without those in
+	// blocks that weren't looked up.
+	exampleFiles int
+	Name         string `json:"name"` // lowercase letters, digits and dashes, 2..40 chars
 	// Title is what people read instead of the name, in any language.
 	Title   string `json:"title,omitempty"`
 	Version int    `json:"version,omitempty"` // set by the store; built-ins are 1
@@ -146,6 +149,7 @@ func parseDefinition(raw json.RawMessage, blocks BlockLookup, readTitle func(str
 			c.add("example: "+p.msg, p.fix)
 		}
 		c.extra += ec.extra
+		d.exampleFiles = ec.files()
 	}
 	if err := c.err(fmt.Sprintf("template %q", d.Name)); err != nil {
 		return Definition{}, err

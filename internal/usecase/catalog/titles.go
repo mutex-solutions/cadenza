@@ -1,7 +1,6 @@
 package catalog
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -57,24 +56,19 @@ func (c *Check) keepTitle(rows []catalogdomain.Stored, inUse int) {
 		return
 	}
 	obj["title"], _ = json.Marshal(title)
-	raw, err := json.Marshal(obj)
+	raw, err := template.MarshalStored(obj)
 	if err != nil || len(raw) > template.MaxDataBytes {
 		return
 	}
 	c.Definition, c.Entry.Title, c.untitled = raw, title, false
 }
 
-// blockTitles are the titles of the owner's blocks in a stored template, each
+// titles are the titles of the owner's blocks in the template, each
 // as in the version the template keeps.
-func (s *Service) blockTitles(ctx context.Context, owner kernel.OwnerID, row *catalogdomain.Stored) map[string]string {
-	d, err := template.StoredDefinition(row.Definition, anyBlock)
-	if err != nil {
-		return nil
-	}
+func (m *madeBlocks) titles() map[string]string {
 	var titles map[string]string
-	lookup := madeWith(ctx, s.repo, owner, row)
-	for _, name := range customBlocks(d) {
-		if b, _, ok := lookup(name); ok && b.Title != "" {
+	for _, name := range m.names {
+		if b, _, ok := m.find(name); ok && b.Title != "" {
 			if titles == nil {
 				titles = map[string]string{}
 			}

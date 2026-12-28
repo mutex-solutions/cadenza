@@ -40,14 +40,18 @@ func CheckViewFiles(raw json.RawMessage, check func(media.FileRef) error) error 
 
 // DataFiles are the stored files in the data a View was made from, once
 // each. The View names each slot's block; the data alone does not, unless
-// it is a layout, whose blocks name themselves.
+// it is a layout, whose blocks name themselves. What a file is made of stands
+// only in the View: the data is as somebody sent it.
 func DataFiles(view, data json.RawMessage) []media.FileRef {
 	var slots map[string]any
 	if json.Unmarshal(data, &slots) != nil {
 		return nil
 	}
 	var fs foundFiles
-	fileVisitor(fs.add).data(view, slots)
+	fileVisitor(func(m map[string]any, ref media.FileRef) {
+		ref.Block, ref.Drawing = nil, nil
+		fs.add(m, ref)
+	}).data(view, slots)
 	return fs.refs
 }
 
