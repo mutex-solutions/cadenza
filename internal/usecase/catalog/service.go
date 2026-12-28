@@ -17,6 +17,7 @@ type Service struct {
 	repo   catalogdomain.Repo
 	render template.Renderer
 	clock  kernel.Clock
+	seen   summaries
 }
 
 // NewService returns the template catalog service over its ports.
@@ -29,22 +30,28 @@ var _ library.Templates = (*Service)(nil)
 // Lookup finds a template: built-ins first (their names are reserved), then
 // the owner's custom templates. Version 0 means the version in use.
 func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string, version int) (template.Definition, string, error) {
+	d, source, _, err := s.lookup(ctx, owner, name, version)
+	return d, source, err
+}
+
+// lookup is Lookup that also gives the blocks of a custom template.
+func (s *Service) lookup(ctx context.Context, owner kernel.OwnerID, name string, version int) (template.Definition, string, *madeBlocks, error) {
 	if d, ok := template.Builtin(name); ok {
 		if version != 0 && version != template.BuiltinVersion {
-			return template.Definition{}, "", kernel.NotFound("template %s has no version %d", name, version).WithFix("leave the version out to use the latest")
+			return template.Definition{}, "", nil, kernel.NotFound("template %s has no version %d", name, version).WithFix("leave the version out to use the latest")
 		}
-		return d, catalogdomain.SourceBuiltin, nil
+		return d, catalogdomain.SourceBuiltin, nil, nil
 	}
 	h, err := s.repo.Head(ctx, owner, "template", name)
 	var st *catalogdomain.Stored
 	if err == nil && h.Deleted != 0 {
-		return template.Definition{}, "", kernel.NotFound("no template named %q", name)
+		return template.Definition{}, "", nil, kernel.NotFound("no template named %q", name)
 	}
 	if err == nil && version == 0 {
 		version = h.Use
 	}
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
-		return template.Definition{}, "", err
+		return template.Definition{}, "", nil, err
 	}
 	if version == 0 {
 		st, err = s.repo.LatestTemplate(ctx, owner, name)
@@ -52,17 +59,18 @@ func (s *Service) Lookup(ctx context.Context, owner kernel.OwnerID, name string,
 		st, err = s.repo.GetTemplate(ctx, owner, name, version)
 	}
 	if kernel.Is(err, kernel.KindNotFound) {
-		return template.Definition{}, "", kernel.NotFound("no template named %q", name).WithFix("run `cadenza templates` to list them, or post the file itself: `cadenza post --title \"…\" report.md`")
+		return template.Definition{}, "", nil, kernel.NotFound("no template named %q", name).WithFix("run `cadenza templates` to list them, or post the file itself: `cadenza post --title \"…\" report.md`")
 	}
 	if err != nil {
-		return template.Definition{}, "", err
+		return template.Definition{}, "", nil, err
 	}
-	d, err := template.StoredDefinition(st.Definition, madeWith(ctx, s.repo, owner, st))
+	made := madeWith(ctx, s.repo, owner, st)
+	d, err := template.StoredDefinition(st.Definition, made.find)
 	if err != nil {
-		return template.Definition{}, "", err
+		return template.Definition{}, "", nil, err
 	}
 	d.Version = st.Version
-	return d, st.Source, nil
+	return d, st.Source, made, nil
 }
 
 // Check validates filled template data and renders it for the apps.
@@ -201,7 +209,7 @@ func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.
 		if pins[name] > 0 {
 			return blocks(name)
 		}
-		return made(name)
+		return made.find(name)
 	}), data, r)
 }
 

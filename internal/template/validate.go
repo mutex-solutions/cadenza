@@ -90,7 +90,7 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 		obj = map[string]any{"block": obj}
 	}
 	out := d.checkSlots(c, obj)
-	if n := len(c.res.Paths) + len(c.res.Refs); len(d.Pages) > 0 && n > MaxPagedFiles {
+	if n := c.files(); d.tooManyFiles(n) {
 		c.add(fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles), "show fewer files, or post a second artifact")
 	}
 	return c, out
