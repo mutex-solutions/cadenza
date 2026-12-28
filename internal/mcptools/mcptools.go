@@ -418,16 +418,18 @@ func wait(ctx context.Context, b Backend, in WaitArgs, ready Ready) (any, error)
 	return out, err
 }
 
-// Result turns a value or error into a tool result with JSON text.
+// Result turns a value or error into a tool result with JSON text. Clients may
+// show the text in a terminal, so signs nobody sees are escaped in it.
 func Result(v any, err error) *mcp.CallToolResult {
+	var b []byte
+	if err == nil {
+		b, err = json.Marshal(v)
+	}
 	if err != nil {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: errorText(err)}}}
+		text := strings.ReplaceAll(errorText(err), "\r\n", "\n")
+		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: kernel.EscapeUnseen(text)}}}
 	}
-	b, merr := json.Marshal(v)
-	if merr != nil {
-		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: merr.Error()}}}
-	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(kernel.PlainJSON(b))}}}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: kernel.EscapeUnseen(string(kernel.PlainJSON(b)))}}}
 }
 
 // check refuses a post the CLI would refuse, naming the tool's arguments

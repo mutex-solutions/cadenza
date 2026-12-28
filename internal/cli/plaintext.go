@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -45,31 +44,14 @@ func (a *App) notice(msg string) {
 // errText is stderr for messages a person reads.
 func (a *App) errText() io.Writer { return plainText{a.Stderr} }
 
-// jsonText writes encoded JSON so that a terminal acts on none of it. The
-// encoder escapes the control characters below U+0020 and leaves DEL, U+0080 to
-// U+009F, the marks that turn text and what nobody sees as they are; here they
-// become \u escapes, which a program reads as the same text. Outside strings JSON holds none of them.
+// jsonText writes encoded JSON so that a terminal acts on none of it: what
+// the encoder leaves as it is becomes an escape (kernel.EscapeUnseen), which a
+// program reads as the same text.
 type jsonText struct{ w io.Writer }
 
 func (j jsonText) Write(b []byte) (int, error) {
-	var out strings.Builder
-	for _, r := range kernel.ReplaceUnseen(string(b), jsonEscape) {
-		if r >= 0x7f && kernel.BreaksPlainLine(r) {
-			out.WriteString(jsonEscape(r))
-			continue
-		}
-		out.WriteRune(r)
-	}
-	if _, err := io.WriteString(j.w, out.String()); err != nil {
+	if _, err := io.WriteString(j.w, kernel.EscapeUnseen(string(b))); err != nil {
 		return 0, err
 	}
 	return len(b), nil
-}
-
-// jsonEscape is r as an escape in a JSON string: two of them above U+FFFF.
-func jsonEscape(r rune) string {
-	if high, low := utf16.EncodeRune(r); high != unicode.ReplacementChar {
-		return fmt.Sprintf(`\u%04x\u%04x`, high, low)
-	}
-	return fmt.Sprintf(`\u%04x`, r)
 }

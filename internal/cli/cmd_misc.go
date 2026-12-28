@@ -227,8 +227,11 @@ func (a *App) writeStart(t spec.TemplateInfo, file string) error {
 	_, page, found := strings.Cut(def.Guide, "```html\n")
 	page, _, ends := strings.Cut(page, "```")
 	if !found || !ends {
-		return kernel.Invalid("template %s has no page to start from", t.Name).
-			WithFix("only web-page has one; `cadenza templates %s` shows this one's slots and example", t.Name)
+		refused := kernel.Invalid("template %s has no page to start from", t.Name)
+		if !hintID(t.Name) {
+			return refused.WithFix("only web-page has one")
+		}
+		return refused.WithFix("only web-page has one; `cadenza templates %s` shows this one's slots and example", t.Name)
 	}
 	out, err := os.OpenFile(a.abs(file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // the agent names its own file
 	if errors.Is(err, fs.ErrExist) {

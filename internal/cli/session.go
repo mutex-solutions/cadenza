@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -86,11 +87,12 @@ func (a *App) warnUnnamed(command string, args []string) {
 // this computer used the same --session without --agent-name too.
 func (c *client) askedUnnamed(err error, id string) error {
 	var e *kernel.Error
-	if !errors.As(err, &e) || e.Kind != kernel.KindForbidden && e.Kind != kernel.KindNotFound ||
+	if !hintID(id) || !errors.As(err, &e) || e.Kind != kernel.KindForbidden && e.Kind != kernel.KindNotFound ||
 		c.sess.Agent == unnamedAgent || c.a.loadSessionKey(c.server, unnamedAgent, c.sess.ID) == "" {
 		return err
 	}
-	return e.WithFix("if you asked with --session %s alone, run `cadenza wait %s --session %s` without --agent-name; else %s", c.sess.ID, id, c.sess.ID, e.Fix)
+	session := prepare.ShellQuote(c.sess.ID)
+	return e.WithFix("if you asked with --session %s alone, run `cadenza wait %s --session %s` without --agent-name; else %s", session, id, session, e.Fix)
 }
 
 func orDefault(v, def string) string {
