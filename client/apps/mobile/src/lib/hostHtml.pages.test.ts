@@ -19,8 +19,8 @@ interface Bridge {
 
 /** Runs the host page's bridge with a viewer that remembers what each post is drawn with. */
 function boot(viewer: object = {}) {
-  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" });
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
+  const html = buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" });
+  const script = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].at(-1)?.[1] ?? "";
   document.body.innerHTML = '<div id="posts"></div>';
   const sent: string[] = [];
   const drawn: { pages?: PagesHost; resolveFile?: unknown }[] = [];
@@ -41,7 +41,7 @@ function boot(viewer: object = {}) {
 
 describe("the host page and a paged post", () => {
   it("shows no [A] letters on the parts of a paged post", () => {
-    expect(buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k" })).toContain(
+    expect(buildHostHtml({ serverUrl: "https://cz.example.com", theme: "light", key: "k", nonce: "n1" })).toContain(
       "#posts .cz-paged .cz-slot>h3::before{display:none}",
     );
   });

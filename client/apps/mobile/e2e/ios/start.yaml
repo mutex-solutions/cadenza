@@ -1,5 +1,5 @@
-# The app on an iPhone: it starts, signs in with a password, and opens an artifact with a question and a note, both from
-# the mock world "default". scripts/ios-e2e.sh runs it in the simulator. It is in a folder of its own because
+# The app on an iPhone: it starts, signs in with a password, and opens an artifact with a question, one with a web
+# page and a note, all from the mock world "default". scripts/ios-e2e.sh runs it in the simulator. It is in a folder of its own because
 # scripts/modes/android.sh runs every flow beside this folder. Inputs: SERVER_URL, PASSWORD.
 appId: solutions.mutex.cadenza
 ---
@@ -65,6 +65,34 @@ appId: solutions.mutex.cadenza
     timeout: 20000
 - waitForAnimationToEnd
 
+# An agent's web page runs in a frame of the viewer: its own button counts, and its link opens a place in it, whose line
+# only then shows. The frame loads only when the app knows its address as the iPhone writes it.
+- runFlow:
+    file: open-row.yaml
+    env:
+      TITLE: "pricing-prototype.html"
+- scrollUntilVisible:
+    element: "Count the orders"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Count the orders"
+- extendedWaitUntil:
+    visible: ".*951 orders counted.*"
+    timeout: 10000
+- takeScreenshot: 5-web-page
+- tapOn: "Orders by country"
+- extendedWaitUntil:
+    visible: ".*You opened the countries.*"
+    timeout: 10000
+- takeScreenshot: 6-web-page-place
+- tapOn:
+    id: "back"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 20000
+- waitForAnimationToEnd
+
 - runFlow:
     file: open-row.yaml
     env:
@@ -73,4 +101,4 @@ appId: solutions.mutex.cadenza
 - extendedWaitUntil:
     visible: ".*Ship Public mode.*"
     timeout: 20000
-- takeScreenshot: 5-note
+- takeScreenshot: 7-note

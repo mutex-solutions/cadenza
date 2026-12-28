@@ -109,6 +109,7 @@ ui-build: web
 	cd client/e2e && pnpm exec playwright install --only-shell chromium
 
 ui: ui-build
+	cd client/e2e && pnpm exec playwright install webkit
 	cd client/e2e && pnpm exec playwright test -c src/ui
 
 web-perf: ui-build

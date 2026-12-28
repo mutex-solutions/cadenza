@@ -121,9 +121,11 @@ describe("SharedCopyScreen", () => {
   });
 
   it("shows the copy its link names, and gets its files, with the phone's own sign-in", async () => {
+    const attachments = [{ index: 0, file: { sha256: SHA, size: 1, name: "a.pdf", type: "application/pdf" } }];
+    const withFile = { ...copy, content: { ...copy.content, post: { ...copy.content.post, attachments } } };
     const client = fakeClient({
       shared: () => ({ items: [{ ...item, id: "c0", link: "https://cadenza.test/s/other123" }, item] }),
-      "shared-copy": () => copy,
+      "shared-copy": () => withFile,
       "shared-file": () => ({ url: "https://files.test/pic", expires: 1 }),
     });
     await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
@@ -136,7 +138,7 @@ describe("SharedCopyScreen", () => {
     expect(mockInject.mock.calls.some(([js]) => String(js).includes("Three days"))).toBe(true);
     // A comment on a picture of the copy would reach nobody, so the page is told of no reader.
     expect(mockInject).toHaveBeenCalledWith(
-      jsCall("render", [{ id: "p1", title: "Trip", lang: "vi", summary_html: "<p>Three days</p>", attachments: [] }]),
+      jsCall("render", [{ id: "p1", title: "Trip", lang: "vi", summary_html: "<p>Three days</p>", attachments, staticBlocks: true }]),
     );
     await says({ type: "resolve", id: 7, sha256: SHA });
     expect(client.call).toHaveBeenCalledWith("shared-file", { params: { id: "c1", sha256: SHA } });

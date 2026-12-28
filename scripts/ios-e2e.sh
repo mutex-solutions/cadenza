@@ -124,7 +124,7 @@ for path in pathlib.Path(sys.argv[1]).rglob("*"):
 PY
   fi
   if [ "$failed" = 0 ]; then
-    echo "PASS: the app started, signed in, and opened a question and a note."
+    echo "PASS: the app started, signed in, and opened a question, a web page and a note."
   fi
   exit "$failed"
 }

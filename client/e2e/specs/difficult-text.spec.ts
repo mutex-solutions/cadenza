@@ -52,7 +52,7 @@ test("a long line of code scrolls in its own box in the phone's viewer", async (
   const posts: HostPost[] = [];
   for (const id of [canvas, post]) posts.push(...((await client.call("thread-view", { params: { id } })).posts as HostPost[]));
   const url = `${cadenza.server.url}/difficult-text-phone`;
-  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "dark", key: "text-test" });
+  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "dark", key: "text-test", nonce: "n1" });
   await page.route(url, (route) => route.fulfill({ contentType: "text/html", body }));
   await page.goto(url);
   await page.evaluate(jsCall("render", posts));
@@ -67,7 +67,7 @@ test("a long address in a canvas wraps in the phone's viewer, and a quote has it
   const id = await makeCanvas(client, "Long address on the phone", `See https://example.com/${LONG_WORD}\n\n> A quote`);
   const { posts } = (await client.call("thread-view", { params: { id } })) as { posts: HostPost[] };
   const url = `${cadenza.server.url}/long-address-phone`;
-  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "light", key: "address-test" });
+  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "light", key: "address-test", nonce: "n1" });
   await page.route(url, (route) => route.fulfill({ contentType: "text/html", body }));
   await page.goto(url);
   await page.evaluate(jsCall("render", posts));
@@ -89,7 +89,7 @@ test("the tick boxes of a canvas stand at the edge of its text, on the web and i
   // The phone first: the web app's service worker answers every address once it runs.
   const { posts } = (await client.call("thread-view", { params: { id } })) as { posts: HostPost[] };
   const url = `${cadenza.server.url}/ticks-phone`;
-  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "light", key: "ticks-test" });
+  const body = buildHostHtml({ serverUrl: cadenza.server.url, theme: "light", key: "ticks-test", nonce: "n1" });
   await page.route(url, (route) => route.fulfill({ contentType: "text/html", body }));
   await page.goto(url);
   await page.evaluate(jsCall("render", posts));

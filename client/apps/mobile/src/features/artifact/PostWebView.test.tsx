@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as ReactNative from "react-native";
 import { Dimensions, Linking, Platform } from "react-native";
 import { act, fireEvent, render as renderBare, screen } from "@testing-library/react-native";
+import { EMPTY_PAGE } from "../../lib/hostFrames";
 import { jsCall, type HostMarker, type HostPost } from "../../lib/bridge";
 import type { HostQuestion } from "../../lib/hostQuestions";
 import { PostWebView } from "./PostWebView";
@@ -24,9 +25,10 @@ jest.mock("react-native-webview", () => {
   return { WebView };
 });
 
-const POSTS: HostPost[] = [{ id: "p1", title: "First draft", summary_html: "<p>The &amp; cut</p>", attachments: [] }];
-const MARKERS: Record<string, HostMarker[]> = { p1: [{ id: "r1", spot: { attachment: 0 }, label: "1" }] };
 const SHA = "a".repeat(64);
+const PDF = { index: 0, file: { sha256: SHA, size: 1, name: "a.pdf", type: "application/pdf" } };
+const POSTS: HostPost[] = [{ id: "p1", title: "First draft", summary_html: "<p>The &amp; cut</p>", attachments: [PDF] }];
+const MARKERS: Record<string, HostMarker[]> = { p1: [{ id: "r1", spot: { attachment: 0 }, label: "1" }] };
 
 function setup() {
   const props = {
@@ -257,11 +259,11 @@ describe("PostWebView", () => {
     const page = () => (screen.getByTestId("webview").props.source as { html: string }).html;
     const first = await render(<PostWebView {...setup()} viewer={async () => undefined} />);
     await frames();
-    expect(page()).toContain('<script src="/viewer/viewer.js"></script>');
+    expect(page()).toContain('src="/viewer/viewer.js"></script>');
     await first.unmount();
     await render(<PostWebView {...setup()} viewer={() => Promise.reject(new Error("disk"))} />);
     await frames();
-    expect(page()).toContain('<script src="/viewer/viewer.js"></script>');
+    expect(page()).toContain('src="/viewer/viewer.js"></script>');
   });
   it("resolves a file link for the viewer, or null when it fails", async () => {
     const p = setup();
@@ -327,21 +329,136 @@ describe("PostWebView", () => {
     expect(p.onSpot).toHaveBeenCalledTimes(1);
     open.mockRestore();
   });
-  it("loads only the host page; links open outside the viewer", async () => {
+  it("loads only the host page and the frames of its web pages, and hands no other address to the phone", async () => {
     const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await render(<PostWebView {...setup()} />);
     await frames();
-    const should = screen.getByTestId("webview").props.onShouldStartLoadWithRequest as (r: object) => boolean;
-    expect(should({ url: "about:blank", isTopFrame: true })).toBe(true);
-    expect(should({ url: "about:srcdoc#section", isTopFrame: false })).toBe(true);
-    expect(should({ url: "about:srcdoc#section", isTopFrame: true })).toBe(false);
-    expect(should({ url: "https://cadenza.test/", isTopFrame: true })).toBe(true);
-    expect(should({ url: "https://evil.test/", isTopFrame: true })).toBe(false);
-    expect(open).toHaveBeenCalledWith("https://evil.test/");
-    expect(should({ url: "https://frame.test/", isTopFrame: false })).toBe(false);
-    expect(should({ url: "file:///etc/passwd", isTopFrame: true })).toBe(false);
-    expect(open).toHaveBeenCalledTimes(1);
+    const web = screen.getByTestId("webview").props;
+    // Every address comes to the app, which decides.
+    expect(web.originWhitelist).toEqual(["*"]);
+    const should = web.onShouldStartLoadWithRequest as (r: object) => boolean;
+    const FRAME = EMPTY_PAGE;
+    for (const [url, isTopFrame] of [
+      ["about:blank", true],
+      ["about:blank", false],
+      ["https://cadenza.test/", true],
+      [FRAME, false],
+      [`${FRAME}#section`, false],
+      // Android names no frame.
+      [FRAME, undefined],
+    ])
+      expect([url, should({ url, isTopFrame })]).toEqual([url, true]);
+    for (const [url, isTopFrame] of [
+      [FRAME, true],
+      ["about:srcdoc#section", true],
+      ["blob:https://cadenza.test/1b4e28ba", undefined],
+      [`${FRAME}x`, undefined],
+      ["https://other.test/", true],
+      ["https://other.test/", undefined],
+      ["https://frame.test/", false],
+      ["https://cadenza.test/a/1", true],
+      ["cadenza://open", true],
+      ["tel:123", undefined],
+      ["data:text/html,x", undefined],
+      ["file:///etc/passwd", true],
+    ])
+      expect([url, should({ url, isTopFrame })]).toEqual([url, false]);
+    expect(open).not.toHaveBeenCalled();
     open.mockRestore();
+  });
+  it("shows no empty page in place of the one that is open, but lets a frame start empty", async () => {
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    const may = (isTopFrame?: boolean) =>
+      (screen.getByTestId("webview").props.onShouldStartLoadWithRequest as (r: object) => boolean)({ url: "about:blank", isTopFrame });
+    expect(may(true)).toBe(true);
+    await send({ type: "ready" });
+    expect([may(true), may(false), may()]).toEqual([false, true, true]);
+  });
+  it("stops a web page that floods the app, not one that says a lot, and opens the artifact again when asked", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const p = setup();
+    const { rerender } = await render(<PostWebView {...p} full />);
+    await frames();
+    await send({ type: "ready" });
+    const tell = (times: number, data: string) =>
+      act(async () => {
+        const { onMessage } = screen.getByTestId("webview").props as { onMessage: (e: object) => void };
+        for (let i = 0; i < times; i++) onMessage({ nativeEvent: { data } });
+      });
+    await tell(3000, JSON.stringify({ type: "height", px: 700, k: "test-key" }));
+    await tell(1000, "x");
+    now.mockReturnValue(1_001_000);
+    await tell(1000, "x");
+    expect(screen.getByTestId("webview")).toBeOnTheScreen();
+    p.onFull.mockClear();
+    await tell(500, "x");
+    expect(screen.queryByTestId("webview")).toBeNull();
+    expect(p.onFull.mock.calls).toEqual([[false]]);
+    await rerender(<PostWebView {...p} />);
+    expect(screen.getByText("A web page in this artifact kept the app busy, so it was stopped.")).toBeOnTheScreen();
+    expect(screenReaderProblems()).toEqual([]);
+    mockInject.mockReset();
+    await fireEvent.press(screen.getByRole("button", { name: "Open again" }));
+    expect(screen.getByTestId("webview")).toBeOnTheScreen();
+    await send({ type: "ready" });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("render", POSTS));
+    now.mockRestore();
+  });
+  it("gives the page only files of the posts it shows", async () => {
+    const other = "e".repeat(64);
+    const p = {
+      ...setup(),
+      openKept: jest.fn(),
+      readKept: jest.fn(async () => "x"),
+      saveFile: jest.fn(async () => "saved"),
+      sendFile: jest.fn(async () => "sent"),
+    };
+    await render(<PostWebView {...p} />);
+    await frames();
+    await send({ type: "ready" });
+    for (const [id, type] of ["resolve", "read", "saveFile", "sendFile"].entries()) {
+      await send({ type, id, sha256: other });
+      expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", id, null));
+    }
+    await send({ type: "open", url: `cadenza-kept:${other}` });
+    for (const f of [p.resolveFile, p.openKept, p.readKept, p.saveFile, p.sendFile]) expect(f).not.toHaveBeenCalled();
+    await send({ type: "resolve", id: 9, sha256: SHA });
+    expect(p.resolveFile).toHaveBeenCalledWith(SHA);
+  });
+  it("still gives the file of a post that stays drawn in full screen while a newer one waits", async () => {
+    const p = setup();
+    const { rerender } = await render(<PostWebView {...p} />);
+    await frames();
+    await send({ type: "ready" });
+    await rerender(<PostWebView {...p} full posts={[{ id: "p2", title: "Next", attachments: [] }]} />);
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    expect(p.resolveFile).toHaveBeenCalledWith(SHA);
+  });
+  it("opens one link at a time", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000);
+    await render(<PostWebView {...setup()} />);
+    await frames();
+    for (const n of [1, 2, 3]) await send({ type: "open", url: `https://example.com/${n}` });
+    now.mockReturnValue(1_001_000);
+    await send({ type: "open", url: "mailto:a@example.com" });
+    expect(open.mock.calls).toEqual([["https://example.com/1"], ["mailto:a@example.com"]]);
+    now.mockRestore();
+    open.mockRestore();
+  });
+  it("loads the page again to read a text file kept outside the server, but not for one the app opens", async () => {
+    const text = { index: 0, file: { sha256: SHA, size: 1, name: "a.csv", type: "application/octet-stream" } };
+    const p = { ...setup(), serverUrl: "https://texts.test" };
+    const { rerender } = await render(<PostWebView {...p} serverUrl="https://pdfs.test" />);
+    await frames();
+    await send({ type: "resolve", id: 1, sha256: SHA });
+    expect(mockInject).toHaveBeenCalledWith(jsCall("resolved", 1, "https://files.test/a"));
+    await rerender(<PostWebView {...p} key="text" posts={[{ id: "p1", title: "", attachments: [text] }]} />);
+    await frames();
+    expect(webPage()).toContain("connect-src 'self' data:;");
+    await send({ type: "resolve", id: 2, sha256: SHA });
+    expect(webPage()).toContain("connect-src 'self' data: https://files.test;");
   });
   it("changes the look of the page in place when light and dark switch, without loading or drawing it again", async () => {
     const p = { ...setup(), pickFor: "p1" };
@@ -374,7 +491,16 @@ describe("PostWebView", () => {
   });
 
   describe("a post with pages", () => {
-    const PAGED: HostPost[] = [{ id: "p1", title: "Plan", attachments: [{ index: 0, data: { slots: [], pages: [] } }] }];
+    const PAGED: HostPost[] = [
+      {
+        id: "p1",
+        title: "Plan",
+        attachments: [
+          { index: 0, data: { slots: [], pages: [] } },
+          { ...PDF, index: 1 },
+        ],
+      },
+    ];
     const again = (): HostPost[] => JSON.parse(JSON.stringify(PAGED)) as HostPost[];
     const drawnWith = () => mockInject.mock.calls.map(([js]) => String(js)).filter((js) => js.includes(".render("));
     async function shown() {
@@ -385,6 +511,30 @@ describe("PostWebView", () => {
       await send({ type: "page", postId: "p1", page: "plan", part: "checks", depth: 1 });
       return { p, ...view };
     }
+
+    it("lets the server's address in for a page of its own only, and replaces a page that went elsewhere", async () => {
+      await shown();
+      const web = () => screen.getByTestId("webview");
+      const may = () =>
+        (web().props.onShouldStartLoadWithRequest as (r: object) => boolean)({ url: `${setup().serverUrl}/`, isTopFrame: true });
+      const goes = (url: string) => fireEvent(web(), "loadStart", { nativeEvent: { url } });
+      expect(may()).toBe(false);
+      const old = web();
+      for (const url of ["about:blank", setup().serverUrl, `${setup().serverUrl}/`, "data:text/html,x"]) await goes(url);
+      expect(web() === old).toBe(true);
+      mockInject.mockReset();
+      await goes("https://other.test/?words");
+      expect(web() === old).toBe(false);
+      expect(may()).toBe(true);
+      expect(mockInject).not.toHaveBeenCalled();
+      // The new one's own first load is none of that.
+      const next = web();
+      await goes("https://other.test/");
+      expect(web() === next).toBe(true);
+      await send({ type: "ready" });
+      expect(may()).toBe(false);
+      expect(drawnWith()).toHaveLength(1);
+    });
 
     it.each(["renderProcessGone", "contentProcessDidTerminate"])("replaces the viewer after %s without losing the page", async (event) => {
       await shown();

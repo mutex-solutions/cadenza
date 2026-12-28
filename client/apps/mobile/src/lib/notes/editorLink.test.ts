@@ -39,6 +39,29 @@ describe("the app's talk with the editor's page", () => {
     expect(p.events.onText).toHaveBeenLastCalledWith("ab", { typed: true, composing: true });
   });
 
+  it("drops a message that doesn't carry what its kind needs", () => {
+    const p = page();
+    const onMention = vi.fn();
+    Object.assign(p.events, { onMention });
+    p.link.open({ text: "a" });
+    p.start();
+    const bad = [
+      { type: "text", count: 1, text: { length: 1 } },
+      { type: "text", text: "b" },
+      { type: "change", count: 1, changes: "b", length: 1 },
+      { type: "change", count: 1, changes: [{ from: 0, to: 1, insert: 5 }], length: 1 },
+      { type: "selection", selection: "all" },
+      { type: "mention", handle: "../../settings" },
+      { type: "constructor" },
+    ];
+    const asked = p.sent.length;
+    for (const m of bad) p.link.receive(JSON.stringify(m));
+    expect([p.link.text, p.sent.length]).toEqual(["a", asked]);
+    for (const heard of [p.events.onText, p.events.onSelection, onMention]) expect(heard).not.toHaveBeenCalled();
+    p.link.receive(JSON.stringify({ type: "mention", handle: "minh.anh" }));
+    expect(onMention).toHaveBeenCalledWith("minh.anh");
+  });
+
   it("asks for the whole text when a change was lost, and tells nobody the wrong text", () => {
     const p = page();
     p.link.open({ text: "a" });

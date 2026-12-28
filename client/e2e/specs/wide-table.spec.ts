@@ -191,7 +191,7 @@ test("the phone viewer can scroll a server-rendered Markdown table", async ({ ca
   await page.route(url, (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: buildHostHtml({ serverUrl: cadenza.server.url, theme: "dark", key: "keyboard-test" }),
+      body: buildHostHtml({ serverUrl: cadenza.server.url, theme: "dark", key: "keyboard-test", nonce: "n1" }),
     }),
   );
   await page.goto(url);
