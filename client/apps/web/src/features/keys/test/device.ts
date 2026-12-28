@@ -95,7 +95,15 @@ function cardsOf(client: Client, call: Call) {
       card?.close();
       view = undefined;
       const row = await call("key-request", { params: { id } });
-      card = new RequestCard({ client, row, tools, strongest, reload: () => undefined, tell: (now) => (view = now) });
+      card = new RequestCard({
+        client,
+        row,
+        tools,
+        strongest,
+        reload: () => undefined,
+        show: () => undefined,
+        tell: (now) => (view = now),
+      });
       void card.open();
       return settled();
     },

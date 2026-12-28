@@ -250,6 +250,7 @@ jobs:
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
             scripts/test-signing.sh scripts/test-install-release.sh \
+            packaging/keyhelper/linux/install.sh \
             scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh \
             scripts/ios-e2e.sh scripts/test-ios-e2e.sh
           shellcheck scripts/sign-android.sh scripts/sign-ios.sh

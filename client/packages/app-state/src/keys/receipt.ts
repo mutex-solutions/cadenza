@@ -98,7 +98,7 @@ export const receiptWords = {
     deadline: "Ended: the time was over",
     stop: "Stopped",
     clock: "Ended: the computer's clock changed",
-    admin: "Not used: agents there can take it",
+    admin: "Not opened: the computer's check changed or failed",
     echo: "Ended: a reply contained the key",
     lost: "Lost on the way",
     refused: "Refused",
@@ -362,13 +362,25 @@ export class RequestHistory<S> extends Followed<HistoryState> {
     this.call = keyCalls(source.client);
   }
 
-  /** Reads the list. Returns how to stop. */
+  /** Reads the list, and again while it is on show. Returns how to stop. */
   start(): () => void {
-    void this.load();
-    return () => void (this.turn += 1);
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      if (live) timer = setTimeout(() => void this.read(true).then(again), READ_AGAIN_MS);
+    };
+    void this.load().then(again);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      this.turn += 1;
+    };
   }
 
-  readonly load = async (): Promise<void> => {
+  readonly load = (): Promise<void> => this.read(false);
+
+  /** onlyNew: what was checked before and says the same is not checked again. */
+  private async read(onlyNew: boolean): Promise<void> {
     const turn = ++this.turn;
     try {
       const { requests } = await this.call("key-requests");
@@ -376,30 +388,40 @@ export class RequestHistory<S> extends Followed<HistoryState> {
       const sorted = [...requests].sort((a, b) => rank(a) - rank(b));
       const seen = new Set<string>();
       const rows = sorted.filter((r) => !seen.has(r.id) && seen.add(r.id));
-      this.set({ rows, error: undefined });
+      this.set({ rows });
       this.account = (await this.source.client.call("me")).owner_id;
-      await this.check(turn, rows.slice(0, this.getState().shown));
+      const { shown, known } = this.getState();
+      const asBefore = (r: KeyRequestRow) => onlyNew && knownOf(r, known.get(r.id))?.row.warned === r.warned;
+      const error = await this.check(
+        turn,
+        rows.slice(0, shown).filter((r) => !asBefore(r)),
+      );
+      if (turn === this.turn) this.set({ error });
     } catch (error) {
       if (turn === this.turn) this.set({ error });
     }
-  };
+  }
 
   readonly more = (): void => {
     const { rows = [], shown } = this.getState();
     this.set({ shown: shown + PAGE });
-    if (this.account) void this.check(this.turn, rows.slice(shown, shown + PAGE));
+    if (this.account) void this.check(this.turn, rows.slice(shown, shown + PAGE)).then((error) => error && this.set({ error }));
   };
 
-  private async check(turn: number, rows: readonly KeyRequestRow[]): Promise<void> {
+  /** Gives back what failed last. */
+  private async check(turn: number, rows: readonly KeyRequestRow[]): Promise<unknown> {
+    let failed: unknown;
     for (const row of rows) {
       const { known, error } = await recognise(this.source, this.account, row).catch((e: unknown) => ({ known: undefined, error: e }));
-      if (turn !== this.turn) return;
+      if (turn !== this.turn) return undefined;
+      failed = error ?? failed;
       const all = new Map(this.getState().known);
       if (known) all.set(row.id, known);
       else all.delete(row.id);
-      this.set({ known: all, ...(error ? { error } : {}) });
+      this.set({ known: all });
       // A signature takes a phone a while: the screen gets its turn after each.
       await new Promise((done) => setTimeout(done));
     }
+    return failed;
   }
 }

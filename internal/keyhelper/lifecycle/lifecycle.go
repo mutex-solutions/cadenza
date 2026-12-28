@@ -57,7 +57,7 @@ func installed() (helper, error) {
 	}
 	var m manager = installedSystemd(places)
 	if runtime.GOOS == "darwin" {
-		m = launchd{places: places, run: run, dir: "/Library/LaunchDaemons"}
+		m = launchd{places: places, program: program, run: run, dir: "/Library/LaunchDaemons"}
 	}
 	return helper{places: places, program: program, euid: os.Geteuid(), manager: m, byName: user.Lookup, byID: user.LookupId}, nil
 }

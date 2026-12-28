@@ -401,7 +401,7 @@ func TestTheOneProfile(t *testing.T) {
 
 func TestSocketPaths(t *testing.T) {
 	for system, want := range map[string]string{
-		"linux": "/run/cadenza-keyhelper/control.sock", "darwin": "/var/run/cadenza-keyhelper/control.sock", "windows": "",
+		"linux": "/run/cadenza-keyhelper/control.sock", "darwin": "/var/db/cadenza-keyhelper-run/control.sock", "windows": "",
 	} {
 		if got := keywire.SocketPath(system); got != want {
 			t.Errorf("%s: %q, want %q", system, got, want)

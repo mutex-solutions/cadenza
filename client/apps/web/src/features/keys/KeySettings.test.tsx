@@ -66,6 +66,8 @@ it("opens at the computer in the address, and a request from the history", async
   expect(shown.slot).toBe("history");
   await act(async () => (shown.props as HistorySlot).onOpenRequest("kr_1"));
   await vi.waitFor(() => expect(shown.slot).toBe("card"));
+  fireEvent.click(screen.getByRole("button", { name: "All requests" }));
+  expect([shown.slot, screen.queryByRole("button", { name: "All requests" })]).toEqual(["history", null]);
   fireEvent.click(screen.getByRole("radio", { name: "Computers" }));
   expect([shown.slot, (shown.props as ComputerSlot).machine]).toEqual(["computers", undefined]);
 });

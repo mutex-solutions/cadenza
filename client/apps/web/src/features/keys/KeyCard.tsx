@@ -4,18 +4,19 @@ import { cardWords, firstCardView, RequestCard, stopLine, usableKey } from "@cad
 import { strongest } from "@cadenza/key-card";
 import { S } from "@cadenza/strings";
 import { agentKeys } from "@cadenza/strings/agentKeys";
-import { Button, ErrorText, Icon, TextField } from "@cadenza/ui-web";
+import { Button, ErrorText, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { KeyField } from "./KeyField.tsx";
 import type { RequestSlot } from "./slots.ts";
 import "./KeyCard.css";
 
-export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store }: RequestSlot) {
+export function KeyCard({ row, reload, show, onOpenComputer, crypto, pins, store }: RequestSlot) {
   const { client } = useServices();
   const [view, setView] = useState(firstCardView);
   const card = useRef<RequestCard<typeof store>>(undefined);
-  const latest = useRef({ row, reload });
+  const latest = useRef({ row, reload, show });
   useEffect(() => {
-    latest.current = { row, reload };
+    latest.current = { row, reload, show };
   });
   // One card for one request: another id, or another server, starts with an empty field.
   useEffect(() => {
@@ -25,6 +26,7 @@ export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store }: Re
       tools: { crypto, pins, store },
       strongest,
       reload: () => latest.current.reload(),
+      show: (now) => latest.current.show(now),
       tell: setView,
     });
     card.current = mine;
@@ -63,30 +65,26 @@ export function KeyCard({ row, reload, onOpenComputer, crypto, pins, store }: Re
       )}
       {step === "open" && face && (
         <>
-          <p className="key-web">{agentKeys.webOnly}</p>
-          <TextField
-            type="password"
+          <p className="key-web">{agentKeys.webOnly(face.name)}</p>
+          <KeyField
             label={face.label || agentKeys.key}
             value={typed}
             onChange={(e) => card.current?.type(e.target.value)}
             error={typed && !usableKey(typed) ? cardWords.badKey : undefined}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            mono
           />
         </>
       )}
       {stop && stop !== "failed" && <p role="status">{stopLine(stop, view.name)}</p>}
       <ErrorText error={error} />
       <div className="key-buttons">
-        {stop !== "over" && (
+        {stop !== "over" && stop !== "unsure" && stop !== "late" && (
           <Button onClick={() => void card.current?.refuse()} disabled={sending}>
             {agentKeys.refuse}
           </Button>
         )}
-        {stop === "failed" && <Button onClick={() => void card.current?.open()}>{S.names.again}</Button>}
+        {(stop === "failed" || stop === "unsure") && (
+          <Button onClick={() => void card.current?.open()}>{stop === "unsure" ? cardWords.check : S.names.again}</Button>
+        )}
         {(step === "open" || sending) && face && (
           <Button variant="pri" busy={sending} disabled={!sending && !usableKey(typed)} onClick={() => void card.current?.send()}>
             {agentKeys.send}

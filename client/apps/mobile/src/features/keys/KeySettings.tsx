@@ -5,6 +5,7 @@ import { stopLine } from "@cadenza/app-state/keys/card";
 import { keyPins, type KeyPlace, type KeyTools } from "@cadenza/key-card";
 import { agentKeys } from "@cadenza/strings/agentKeys";
 import { useTheme } from "../../theme";
+import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { ScreenBar } from "../settings/ScreenBar";
@@ -35,7 +36,10 @@ export function KeySettings({ machine, request, onBack }: { machine?: string; re
       <ScrollView testID="agent-keys-scroll" keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16 }}>
         <Segmented label={agentKeys.show} options={VIEWS} value={at.view} onChange={(view) => setAt({ view })} />
         {at.request ? (
-          <KeyRequest {...tools} phone={phoneWithoutParts} id={at.request} onOpenComputer={toComputer} />
+          <>
+            <LinkButton label={agentKeys.toHistory} onPress={() => setAt({ view: "history" })} />
+            <KeyRequest {...tools} phone={phoneWithoutParts} id={at.request} onOpenComputer={toComputer} />
+          </>
         ) : at.view === "computers" ? (
           <>
             {phoneWithoutParts.takesKeys === false && <Note>{stopLine("cannot-hide")}</Note>}

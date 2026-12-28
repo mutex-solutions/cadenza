@@ -25,9 +25,10 @@ const (
 // launchd reads one file for each service from dir. The service's own file
 // also describes the socket.
 type launchd struct {
-	places keyhelper.Places
-	dir    string
-	run    runner
+	places  keyhelper.Places
+	dir     string
+	program string // the helper
+	run     runner
 }
 
 func (l launchd) file(service string) string { return path.Join(l.dir, service+".plist") }
@@ -38,10 +39,18 @@ func (l launchd) stop(ctx context.Context, all bool) error {
 		services = append(services, l.places.RecheckUnit)
 	}
 	for _, service := range services {
-		_, failed := l.run(ctx, launchctl, "bootout", "system/"+service)
-		if err := l.gone(ctx, service); err != nil {
-			return errors.Join(failed, err)
+		if err := l.unload(ctx, service); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func (l launchd) unload(ctx context.Context, service string) error {
+	_, failed := l.run(ctx, launchctl, "bootout", "system/"+service)
+	// It fails for a service launchd doesn't know, too.
+	if err := l.gone(ctx, service); err != nil {
+		return errors.Join(failed, err)
 	}
 	return nil
 }
@@ -108,15 +117,17 @@ func setSocketOwner(plist string, uid uint32) (string, error) {
 }
 
 func (l launchd) start(ctx context.Context) error {
+	// It makes the folders of the socket and of the questions. launchd makes
+	// neither, and wouldn't wait for root's job before it opens the socket.
+	if _, err := l.run(ctx, l.program, keyhelper.CommandRecheck); err != nil {
+		return err
+	}
 	for _, service := range []string{l.places.RecheckUnit, l.places.Service} {
 		if _, err := l.run(ctx, launchctl, "enable", "system/"+service); err != nil {
 			return err
 		}
-		said, err := l.run(ctx, launchctl, "print", "system/"+service)
-		if err == nil {
-			continue // root's job runs on while the helper is stopped
-		}
-		if !strings.Contains(said, "Could not find service") {
+		// Root's job may be known since before its folder was there.
+		if err := l.unload(ctx, service); err != nil {
 			return err
 		}
 		if _, err := l.run(ctx, launchctl, "bootstrap", "system", l.file(service)); err != nil {

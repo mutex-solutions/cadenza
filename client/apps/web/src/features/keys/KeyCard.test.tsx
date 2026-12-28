@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { heardFeatures } from "@cadenza/app-state";
 import { ApiError, type Client } from "@cadenza/app-transport";
@@ -6,6 +7,7 @@ import type { Admin } from "@cadenza/app-transport/keysApi";
 import { playSteps, screenSteps, storyValues, type StoryStep } from "@cadenza/key-card/test/stories";
 import { trustingTools } from "@cadenza/key-card/test/trusting";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
+import { KeyField } from "./KeyField.tsx";
 import { KeyRequest } from "./KeyRequest.tsx";
 
 const { account = "", machine = "", id = "", request = "", pair = "", pair_sig = "" } = storyValues;
@@ -18,7 +20,10 @@ const opening = whole.slice(0, 4);
 const grows = screenSteps("a warning that grows before the key is sent");
 
 /** The page of one request, on a device that compared the computer's words, against a story of the server. */
-async function show(steps: StoryStep[], { warn = "no" as Admin, paired = true, refuse = undefined as "signature" | undefined } = {}) {
+async function show(
+  steps: StoryStep[],
+  { warn = "no" as Admin, paired = true, refuse = undefined as "signature" | undefined, away = false } = {},
+) {
   const tools = trustingTools(refuse);
   const row = { account, machine };
   const checked = trustingTools().crypto.checkPair(pair, pair_sig, row);
@@ -26,10 +31,15 @@ async function show(steps: StoryStep[], { warn = "no" as Admin, paired = true, r
   const { public: pub, server, user } = checked.pair;
   if (paired) await tools.pins.savePin(tools.store, row, { pub, server, user, name: "Studio", warn }, "compared");
   const { client: played, left } = playSteps(steps);
-  const network = { away: false };
+  /** away: from the second call on. after: from the end of this call on. */
+  const network = { away: false, after: "" };
   const call = vi.fn(async (name: string, options?: object) => {
     if (network.away) throw new ApiError("network", "Can't reach the server.", 0);
-    return name === "me" ? { owner_id: account } : (played.call as (name: string, options?: object) => Promise<unknown>)(name, options);
+    const answer =
+      name === "me" ? { owner_id: account } : await (played.call as (name: string, options?: object) => Promise<unknown>)(name, options);
+    if (away || name === network.after) network.away = true;
+    away = false;
+    return answer;
   });
   const { services } = makeServices({});
   services.client = { ...services.client, baseUrl: played.baseUrl, call: call as unknown as Client["call"] };
@@ -49,6 +59,32 @@ beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue((deadline - 300) * 1
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("hides the key on the screen in a field no browser takes for a password, and a screen reader still hears a secret", async () => {
+  // Firefox fills a saved password into any field that was ever type=password, and offers to save what is typed there.
+  vi.stubGlobal("CSS", { supports: (name: string, value: string) => name === "-webkit-text-security" && value === "disc" });
+  await show(whole);
+  expect([field()!.type, field()!.autocomplete]).toEqual(["text", "off"]);
+  // jsdom drops the style it doesn't know.
+  expect(renderToStaticMarkup(<KeyField label="npm key" />)).toContain('style="-webkit-text-security:disc"');
+  expect(field()!.getAttribute("aria-roledescription")).toBe("secret text field");
+  // What is marked in a field for a secret can't be copied or dragged out of it.
+  expect([fireEvent.copy(field()!), fireEvent.cut(field()!), fireEvent.dragStart(field()!)]).toEqual([false, false, false]);
+});
+
+it("hides the key as a password where the browser can't hide other text", async () => {
+  vi.stubGlobal("CSS", { supports: () => false });
+  await show(whole);
+  expect([field()!.type, field()!.autocomplete, field()!.getAttribute("aria-roledescription")]).toEqual(["password", "off", null]);
+});
+
+it("offers no Refuse once the request's time is over", async () => {
+  vi.spyOn(Date, "now").mockReturnValue((deadline + 1) * 1000);
+  await show(opening.slice(0, 1));
+  expect(screen.getByText("The time for this request is over, or the computer's clock is wrong.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Refuse" })).toBeNull();
 });
 
 it("says what every request means, takes the key and sends it once", async () => {
@@ -56,10 +92,9 @@ it("says what every request means, takes the key and sends it once", async () =>
   const until = new Date(deadline * 1000).toTimeString().slice(0, 5);
   const use = `Programs and agents on Studio can use this key at registry.npmjs.org until ${until} and see the replies. A reply could contain the key. Use a read-only key.`;
   expect(screen.getByText(use)).toBeTruthy();
-  const web = screen.getByText("A changed page can read what you type here.");
+  const web = screen.getByText("Don't type it on Studio: agents there may read it. Whoever runs this server could read what you type.");
   expect(web.compareDocumentPosition(field()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
-  expect([field()!.type, field()!.autocomplete]).toEqual(["password", "off"]);
   type(KEY);
   await press("Send");
   expect(left()).toEqual([]);
@@ -163,16 +198,50 @@ it("another request is another card with an empty field, and a closed one is gon
   expect(document.querySelector("input")).toBeNull();
 });
 
-it("offers another try when the server couldn't be reached", async () => {
-  const { network } = await show([...opening, ...opening.slice(1)]);
+it("a key that was sent has its receipt with Stop at once, also when nothing can be read after it", async () => {
+  const stopping = { ...opening[3]!, get: { ...opening[3]!.get, state: "stopping", mine: true } };
+  const { network, count, left } = await show([...whole.slice(0, 5), ...screenSteps("stopped during use").slice(-1), stopping]);
+  type(KEY);
+  network.after = "key-answer";
+  await press("Send");
+  expect(screen.getByRole("heading", { name: "Sent" })).toBeTruthy();
+  network.away = false;
+  await press("Stop");
+  expect([count("key-answer"), count("key-stop"), left()]).toEqual([1, 1, []]);
+  expect(screen.getByRole("heading", { name: "Stopping" })).toBeTruthy();
+});
+
+it("says when it can't tell whether the key was sent, and then only reads", async () => {
+  const { network, count } = await show([...opening, ...opening.slice(3)]);
   type(KEY);
   network.away = true;
   await press("Send");
-  expect(screen.getByRole("alert").textContent).toContain("Can't reach the server.");
+  expect(screen.getByRole("status").textContent).toBe("Couldn't check whether it was sent.");
   expect(document.querySelector("input")).toBeNull();
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Check again", "Go to this computer"]);
+  network.away = false;
+  await press("Check again");
+  expect([field()!.value, count("key-answer")]).toEqual(["", 1]);
+  expect(screen.getByRole("alert").textContent).toBe("The key didn't arrive. Type it again.");
+});
+
+it("offers another try when the request couldn't be checked", async () => {
+  const { network } = await show(opening, { away: true });
+  expect(screen.getByRole("alert").textContent).toContain("Can't reach the server.");
   network.away = false;
   await press("Try again");
   expect(field()!.value).toBe("");
+});
+
+it("becomes the receipt when the page is back and it was answered elsewhere", async () => {
+  await show([...opening, { ...opening[3]!, get: { ...opening[3]!.get, state: "live" } }]);
+  type(KEY);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  hidden.mockReturnValue(false);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+  expect(screen.getByRole("heading", { name: "In use" })).toBeTruthy();
+  expect([document.querySelector("input"), screen.getByRole("button", { name: "Stop" })]).toEqual([null, expect.anything()]);
 });
 
 it("sends nothing any more once its page is closed", async () => {

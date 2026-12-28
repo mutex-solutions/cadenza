@@ -59,7 +59,9 @@ func SocketPath(system string) string {
 	case "linux":
 		return "/run/cadenza-keyhelper/control.sock"
 	case "darwin":
-		return "/var/run/cadenza-keyhelper/control.sock"
+		// Not below /var/run: a Mac empties that when it starts, and launchd
+		// makes no folder for a socket.
+		return "/var/db/cadenza-keyhelper-run/control.sock"
 	}
 	return ""
 }

@@ -14,5 +14,7 @@ go test ./internal/e2e/keys -v -run TestEverydayPrograms  # the table of what np
 - `probe_unix_test.go` is the program that gets the pass: this test's own binary, told what to do over a socket.
 - At the end of every test the made-up key is looked for in all that was said, sent and stored (`cadenza-check
   key-marker` does the same by hand). A new kind of output belongs below the world's folder, so that it is looked through.
-- Two users, root, the service managers, a Mac and a phone have no part in these tests.
+- `installed_unix_test.go` pairs a helper that is really installed. Only `packaging/keyhelper/macos/try.sh` runs it, on a Mac
+  that is thrown away afterwards.
+- Two users, root, the service managers, a Mac and a phone have no part in the other tests.
 - What needs a time of ten minutes moves the helper's clock (`computer.late`); nothing here sleeps for a rule.

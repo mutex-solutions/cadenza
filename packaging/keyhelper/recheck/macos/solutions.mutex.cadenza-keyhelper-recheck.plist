@@ -9,12 +9,12 @@
 		<string>/Library/PrivilegedHelperTools/cadenza-keyhelper</string>
 		<string>recheck</string>
 	</array>
-	<!-- Once at the start, to make the folders, and whenever the helper asks. -->
+	<!-- Whenever the helper asks, and once at the start: the folders stay, and it sets their owners right. -->
 	<key>RunAtLoad</key>
 	<true/>
 	<key>QueueDirectories</key>
 	<array>
-		<string>/var/run/cadenza-keyhelper/recheck.d</string>
+		<string>/var/db/cadenza-keyhelper-run/recheck.d</string>
 	</array>
 	<key>ThrottleInterval</key>
 	<integer>0</integer>
