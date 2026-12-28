@@ -1032,10 +1032,18 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 }
 
 const pendingQuestionRetries = `-- name: PendingQuestionRetries :many
-SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
-WHERE status = 'retry' AND created_at <= ?1
-ORDER BY created_at, id LIMIT 256
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+    ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
+  FROM notifications n WHERE n.status = 'retry' AND n.created_at <= ?1) r
+WHERE r.nth <= CAST(?2 AS BIGINT)
+ORDER BY r.nth, r.created_at, r.id LIMIT 256
 `
+
+type PendingQuestionRetriesParams struct {
+	Before   int64
+	PerOwner int64
+}
 
 type PendingQuestionRetriesRow struct {
 	ID        string
@@ -1045,8 +1053,10 @@ type PendingQuestionRetriesRow struct {
 	CreatedAt int64
 }
 
-func (q *Queries) PendingQuestionRetries(ctx context.Context, before int64) ([]PendingQuestionRetriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, pendingQuestionRetries, before)
+// Each account's oldest first, then each one's second, so the accounts take
+// turns however many one of them has.
+func (q *Queries) PendingQuestionRetries(ctx context.Context, arg PendingQuestionRetriesParams) ([]PendingQuestionRetriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, pendingQuestionRetries, arg.Before, arg.PerOwner)
 	if err != nil {
 		return nil, err
 	}
@@ -1072,6 +1082,23 @@ func (q *Queries) PendingQuestionRetries(ctx context.Context, before int64) ([]P
 		return nil, err
 	}
 	return items, nil
+}
+
+const pruneDevices = `-- name: PruneDevices :exec
+DELETE FROM devices WHERE devices.owner_id = ?1 AND devices.disabled_at IS NOT NULL AND devices.id NOT IN (
+  SELECT d.id FROM devices d WHERE d.owner_id = ?1 AND d.disabled_at IS NOT NULL
+  ORDER BY d.disabled_at DESC, d.id LIMIT CAST(?2 AS BIGINT))
+`
+
+type PruneDevicesParams struct {
+	OwnerID string
+	Keep    int64
+}
+
+// Of the devices an account turned off, only the latest stay.
+func (q *Queries) PruneDevices(ctx context.Context, arg PruneDevicesParams) error {
+	_, err := q.db.ExecContext(ctx, pruneDevices, arg.OwnerID, arg.Keep)
+	return err
 }
 
 const pruneNotifiedEvents = `-- name: PruneNotifiedEvents :exec

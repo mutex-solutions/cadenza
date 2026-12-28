@@ -164,6 +164,12 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND disabled_at IS NUL
 -- name: ListActiveDevices :many
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND disabled_at IS NULL ORDER BY created_at;
 
+-- name: PruneDevices :exec
+-- Of the devices an account turned off, only the latest stay.
+DELETE FROM devices WHERE devices.owner_id = sqlc.arg(owner_id) AND devices.disabled_at IS NOT NULL AND devices.id NOT IN (
+  SELECT d.id FROM devices d WHERE d.owner_id = sqlc.arg(owner_id) AND d.disabled_at IS NOT NULL
+  ORDER BY d.disabled_at DESC, d.id LIMIT CAST(sqlc.arg(keep) AS BIGINT));
+
 -- name: CreateNotification :exec
 INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(device_id), sqlc.arg(provider), sqlc.arg(title), sqlc.arg(body),
@@ -269,9 +275,14 @@ SELECT CAST(CASE WHEN EXISTS (
 ) THEN 1 ELSE 0 END AS BIGINT) AS answered;
 
 -- name: PendingQuestionRetries :many
-SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
-WHERE status = 'retry' AND created_at <= sqlc.arg(before)
-ORDER BY created_at, id LIMIT 256;
+-- Each account's oldest first, then each one's second, so the accounts take
+-- turns however many one of them has.
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+    ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
+  FROM notifications n WHERE n.status = 'retry' AND n.created_at <= sqlc.arg(before)) r
+WHERE r.nth <= CAST(sqlc.arg(per_owner) AS BIGINT)
+ORDER BY r.nth, r.created_at, r.id LIMIT 256;
 
 -- name: TakeQuestionRetry :execrows
 UPDATE notifications SET status = 'failed' WHERE id = sqlc.arg(id) AND status = 'retry';

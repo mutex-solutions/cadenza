@@ -74,6 +74,25 @@ func TestNotificationTestIsRateLimited(t *testing.T) {
 	}
 }
 
+// Registering a device writes a row and turns another off. Every device an
+// account may have can do it at once; a loop can't.
+func TestDeviceRegisterIsRateLimited(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	register := func() int {
+		code, _ := h.call(t, "POST", "/api/v1/devices", owner, spec.DeviceInput{}, nil)
+		return code
+	}
+	for i := range 30 {
+		if register() == http.StatusTooManyRequests {
+			t.Fatalf("limited after %d registrations", i)
+		}
+	}
+	if code := register(); code != http.StatusTooManyRequests {
+		t.Fatalf("registration 31: %d", code)
+	}
+}
+
 // Starting a connection asks an address the account chose and keeps the
 // answer for a while, so each account gets a few a minute.
 func TestStartingConnectionsIsRateLimited(t *testing.T) {

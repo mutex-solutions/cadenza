@@ -59,6 +59,9 @@ type Service struct {
 	// settingsMu keeps a settings change from being read and saved around
 	// another one. One server writes to a database, so this process is enough.
 	settingsMu sync.Mutex
+	// registerMu does the same for a device's registration, which counts the
+	// devices before it adds one.
+	registerMu sync.Mutex
 }
 
 // NewService returns the notification service.
@@ -96,30 +99,26 @@ func (s *Service) Config() PushConfig {
 // MaxDevices is how many devices one account may get notifications on.
 const MaxDevices = 20
 
+// disabledDevices is how many devices turned off an account keeps, so that one
+// coming back gets its row again. Finding a device by its token reads them all.
+const disabledDevices = 100
+
 // Register adds a device, or re-enables and renames one with the same token.
 // signIn is the sign-in it registers from; the device stops getting
 // notifications when that sign-in ends.
 func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn string, in DeviceInput) (DeviceOutput, error) {
-	sender, ok := s.senders[in.Provider]
-	if !ok {
-		return DeviceOutput{}, kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
-			WithFix("enabled providers: %s", strings.Join(s.config.Providers, ", "))
-	}
-	if len(in.Token) == 0 || len(in.Token) > 4096 || !json.Valid(in.Token) {
-		return DeviceOutput{}, kernel.Invalid("the device token must be JSON of at most 4 KB")
-	}
-	if v, ok := sender.(TokenValidator); ok {
-		if err := v.ValidateToken(in.Token); err != nil {
-			return DeviceOutput{}, err
-		}
+	if err := s.checkDevice(in); err != nil {
+		return DeviceOutput{}, err
 	}
 	name := kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Name)), 64)
 	now := s.clock.Now()
-	d, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
+	s.registerMu.Lock()
+	defer s.registerMu.Unlock()
+	known, err := s.repo.GetDeviceByToken(ctx, owner, in.Provider, in.Token)
 	switch {
-	case err == nil:
-		return DeviceOutput{DeviceID: d.ID}, s.repo.EnableDevice(ctx, owner, d.ID, notifydomain.Registration{Name: name, SignIn: signIn, Keys: in.Keys})
-	case !kernel.Is(err, kernel.KindNotFound):
+	case err == nil && known.DisabledAt == nil:
+		return DeviceOutput{DeviceID: known.ID}, s.repo.EnableDevice(ctx, owner, known.ID, notifydomain.Registration{Name: name, SignIn: signIn, Keys: in.Keys})
+	case err != nil && !kernel.Is(err, kernel.KindNotFound):
 		return DeviceOutput{}, err
 	}
 	active, err := s.repo.ListActiveDevices(ctx, owner)
@@ -139,12 +138,41 @@ func (s *Service) Register(ctx context.Context, owner kernel.OwnerID, signIn str
 		return DeviceOutput{}, kernel.Conflict("this account already gets notifications on %d devices", MaxDevices).
 			WithFix("remove a device in Settings → Notifications first")
 	}
-	d = &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token, Name: name, CreatedAt: now, LastOKAt: old.lastOK,
-		SignIn: signIn, Keys: in.Keys}
-	if err := s.repo.CreateDevice(ctx, d); err != nil || old.others == 0 {
-		return DeviceOutput{DeviceID: d.ID}, err
+	id, err := s.turnOn(ctx, known, &notifydomain.Device{ID: kernel.NewID("d"), Owner: owner, Provider: in.Provider, Token: in.Token,
+		Name: name, CreatedAt: now, LastOKAt: old.lastOK, SignIn: signIn, Keys: in.Keys})
+	if err != nil || old.others == 0 {
+		return DeviceOutput{DeviceID: id}, err
 	}
-	return DeviceOutput{DeviceID: d.ID}, s.repo.SetDeviceBadgeOthers(ctx, owner, d.ID, old.others)
+	return DeviceOutput{DeviceID: id}, s.repo.SetDeviceBadgeOthers(ctx, owner, id, old.others)
+}
+
+// checkDevice refuses a provider this server doesn't have and a token it can't
+// send to.
+func (s *Service) checkDevice(in DeviceInput) error {
+	sender, ok := s.senders[in.Provider]
+	if !ok {
+		return kernel.Invalid("push provider %q is not enabled on this server", in.Provider).
+			WithFix("enabled providers: %s", strings.Join(s.config.Providers, ", "))
+	}
+	if len(in.Token) == 0 || len(in.Token) > 4096 || !json.Valid(in.Token) {
+		return kernel.Invalid("the device token must be JSON of at most 4 KB")
+	}
+	if v, ok := sender.(TokenValidator); ok {
+		return v.ValidateToken(in.Token)
+	}
+	return nil
+}
+
+// turnOn stores the device d, or turns on known, the one that had its token,
+// and returns the id it has. known is nil when none had it.
+func (s *Service) turnOn(ctx context.Context, known, d *notifydomain.Device) (string, error) {
+	if known != nil {
+		return known.ID, s.repo.EnableDevice(ctx, d.Owner, known.ID, notifydomain.Registration{Name: d.Name, SignIn: d.SignIn, Keys: d.Keys})
+	}
+	if err := s.repo.CreateDevice(ctx, d); err != nil {
+		return "", err
+	}
+	return d.ID, s.repo.PruneDevices(ctx, d.Owner, disabledDevices)
 }
 
 // replaced is what a new device keeps from the ones it replaces.
@@ -213,7 +241,7 @@ func (s *Service) SetBadgeOthers(ctx context.Context, owner kernel.OwnerID, id s
 
 // Log returns recent sends, newest first.
 func (s *Service) Log(ctx context.Context, owner kernel.OwnerID) (NotificationLog, error) {
-	es, err := s.repo.ListNotifications(ctx, owner, 100)
+	es, err := s.repo.ListNotifications(ctx, owner, logLines)
 	if err != nil {
 		return NotificationLog{}, err
 	}

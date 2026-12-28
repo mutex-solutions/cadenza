@@ -2271,9 +2271,12 @@ SELECT seq, owner_id, artifact_id, first_place, by_kind, by_id, handle_text, exc
 `
 	case "PendingQuestionRetries":
 		return `-- name: PendingQuestionRetries :many
-SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
-WHERE status = 'retry' AND created_at <= $1
-ORDER BY created_at, id LIMIT 256
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+    ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
+  FROM notifications n WHERE n.status = 'retry' AND n.created_at <= $1) r
+WHERE r.nth <= CAST($2 AS BIGINT)
+ORDER BY r.nth, r.created_at, r.id LIMIT 256
 `
 	case "PickedUpReplies":
 		return `-- name: PickedUpReplies :many
@@ -2329,6 +2332,12 @@ ORDER BY p.seq DESC LIMIT CAST($4 AS BIGINT)
 	case "ProfileByHandle":
 		return `-- name: ProfileByHandle :one
 SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = $1 AND handle <> ''
+`
+	case "PruneDevices":
+		return `-- name: PruneDevices :exec
+DELETE FROM devices WHERE devices.owner_id = $1 AND devices.disabled_at IS NOT NULL AND devices.id NOT IN (
+  SELECT d.id FROM devices d WHERE d.owner_id = $1 AND d.disabled_at IS NOT NULL
+  ORDER BY d.disabled_at DESC, d.id LIMIT CAST($2 AS BIGINT))
 `
 	case "PruneNotifiedEvents":
 		return `-- name: PruneNotifiedEvents :exec

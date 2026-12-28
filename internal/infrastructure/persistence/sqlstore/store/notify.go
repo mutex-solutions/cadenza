@@ -41,6 +41,26 @@ func (r *repo) PruneClaims(ctx context.Context, before time.Time) error {
 	return wrap(r.q.PruneNotifiedEvents(ctx, ms(before)), "prune handled events")
 }
 
+// pruneNotifications is one pass over the sends about no artifact, ranked for
+// each account; sqlc can't read a DELETE that ranks.
+const pruneNotifications = `DELETE FROM notifications WHERE id IN (
+  SELECT r.id FROM (
+    SELECT n.id, n.status, n.created_at, ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at DESC, n.id DESC) AS nth
+    FROM notifications n WHERE n.thread_id = '') r
+  WHERE r.nth > $1 AND r.created_at < $2 AND r.status NOT IN ('held', 'summarizing', 'delivered'))`
+
+// PruneNotifications forgets old sends about no artifact. Nothing else deletes
+// them; what quiet hours still hold back stays.
+func (r *repo) PruneNotifications(ctx context.Context, before time.Time, keep int) error {
+	_, err := r.write.ExecContext(ctx, pruneNotifications, keep, ms(before))
+	return wrap(err, "prune the delivery log")
+}
+
+// PruneDevices forgets the owner's devices turned off before the latest keep.
+func (r *repo) PruneDevices(ctx context.Context, owner kernel.OwnerID, keep int) error {
+	return wrap(r.q.PruneDevices(ctx, db.PruneDevicesParams{OwnerID: string(owner), Keep: int64(keep)}), "prune devices")
+}
+
 // HeldOwners lists owners with notifications held back by quiet hours.
 func (r *repo) HeldOwners(ctx context.Context) ([]kernel.OwnerID, error) {
 	ids, err := r.q.ListHeldOwners(ctx)
@@ -106,8 +126,8 @@ func (r *repo) AnsweredSincePost(ctx context.Context, owner kernel.OwnerID, thre
 	return n != 0, wrap(err, "check answers before a post")
 }
 
-func (r *repo) PendingQuestionRetries(ctx context.Context, before time.Time) ([]notifydomain.Entry, error) {
-	rows, err := r.q.PendingQuestionRetries(ctx, ms(before))
+func (r *repo) PendingQuestionRetries(ctx context.Context, before time.Time, perOwner int) ([]notifydomain.Entry, error) {
+	rows, err := r.q.PendingQuestionRetries(ctx, db.PendingQuestionRetriesParams{Before: ms(before), PerOwner: int64(perOwner)})
 	if err != nil {
 		return nil, wrap(err, "list failed questions")
 	}
