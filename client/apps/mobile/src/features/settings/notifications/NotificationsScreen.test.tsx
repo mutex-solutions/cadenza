@@ -7,7 +7,7 @@ import { ApiError } from "@cadenza/app-transport";
 import type { Sources } from "../../../app/useSources";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { NotAllowed } from "../../../lib/notifyAsk";
-import { sendNotifySettings } from "../../../lib/notifySettings";
+import { dropOwed, sendNotifySettings } from "../../../lib/notifySettings";
 import type { SourceStore } from "../../../lib/sourceStore";
 import { enableNotifications, ensureNotifications, openPhoneSettings, pushProblem } from "../../../native/notifications";
 import { screenReaderProblems } from "../../../test/a11y";
@@ -342,6 +342,19 @@ describe("one setting for every source", () => {
     expect(screen.queryByText("Couldn't save")).toBeNull();
   });
 
+  it("keeps Disconnected when the phone drops a change without contacting the server", async () => {
+    await show([HOME, WORK]);
+    work.at.down = true;
+    await press(toggle("When an agent asks a question"));
+    expect(screen.getByRole("button", { name: "Retry, Work, Couldn't save" })).toBeTruthy();
+    work.call.mockClear();
+    await act(async () => void (await dropOwed(store, WORK.id)));
+    await settle();
+    expect(work.call).not.toHaveBeenCalled();
+    expect(screen.queryByText("Couldn't save")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry, Work, Disconnected" })).not.toBeNull();
+  });
+
   it("clears Disconnected when a returning server takes the change while the page stays open", async () => {
     await show([HOME, WORK]);
     work.at.down = true;
@@ -352,6 +365,60 @@ describe("one setting for every source", () => {
     await settle();
     expect(work.at.settings.question).toBe(false);
     expect(screen.queryByText("Disconnected")).toBeNull();
+  });
+
+  /** Holds one answer of a server, right or wrong, until it is let go. */
+  const hold = (server: NotifyServer, what: string) => {
+    const answer = server.call.getMockImplementation()!;
+    let letGo = () => {};
+    const gate = new Promise<void>((done) => (letGo = done));
+    server.call.mockImplementation(async (name, opts) => {
+      if (name === what) await gate;
+      return answer(name, opts);
+    });
+    return async () => {
+      letGo();
+      await settle();
+    };
+  };
+
+  it.each([
+    ["its own log", () => work, "notifications"],
+    ["another server", () => home, "notification-settings"],
+  ])("stays saved when the server takes the change while the page still waits for %s", async (_, slow, what) => {
+    await show([HOME, WORK]);
+    work.at.down = true;
+    await press(toggle("When an agent asks a question"));
+    await leave();
+    const letGo = hold(slow(), what);
+    await show([HOME, WORK]);
+    // Its settings couldn't be read; now it is back and takes what waited.
+    work.at.down = false;
+    await act(async () => sendNotifySettings(store, WORK.id, work.client));
+    await settle();
+    expect(work.at.settings.question).toBe(false);
+    await letGo();
+    expect(screen.queryByText("Couldn't save")).toBeNull();
+    expect(screen.queryByText("Disconnected")).toBeNull();
+  });
+
+  it("says Disconnected when a server took the change and was gone again before the page could read it", async () => {
+    await show([HOME, WORK]);
+    work.at.down = true;
+    await press(toggle("When an agent asks a question"));
+    await leave();
+    work.at.down = false;
+    const letGo = hold(work, "notification-settings-change");
+    const sent = sendNotifySettings(store, WORK.id, work.client);
+    await show([HOME, WORK]);
+    // The page's own reading waits for its turn behind the change.
+    const stop = store.onNotifySettings((_, settled) => void (settled && (work.at.down = true)));
+    await letGo();
+    await act(() => sent);
+    await settle();
+    stop();
+    expect(work.at.settings.question).toBe(false);
+    expect(screen.queryByRole("button", { name: "Retry, Work, Disconnected" })).not.toBeNull();
   });
 
   it("leaves what somebody changed at a server that was away, and says that it varies", async () => {
@@ -609,9 +676,41 @@ describe("large text and Fold widths", () => {
     }
   });
 
+  /** What the label gets beside the times, as wide as the app's letters are: 0.6 of their size each. */
+  const besideTimes = async (width: number) => {
+    const window = Dimensions.get("window");
+    Dimensions.set({ window: { ...window, width, fontScale: 1 } });
+    try {
+      home.at.settings.quiet.on = true;
+      await show();
+      const { paddingHorizontal, gap, flexBasis } = StyleSheet.flatten(screen.getByTestId("quiet-times").props.style);
+      const times = 2 * paddingHorizontal + "22:00–07:00".length * 0.6 * 15 + gap + 18;
+      // The page's and the row's own edges, the switch, and the two gaps of 8.
+      return { room: width - 2 * 16 - 2 * 16 - 51 - 2 * 8 - times, paddingHorizontal, gap, below: flexBasis === "100%" };
+    } finally {
+      await leave();
+      Dimensions.set({ window });
+    }
+  };
+
+  it("keeps Quiet hours on one line beside its times on a phone 360 wide, and others as they were", async () => {
+    const small = await besideTimes(360);
+    expect(small.below).toBe(false);
+    expect(small.room).toBeGreaterThan("Quiet hours".length * 0.6 * 16);
+    for (const width of [320, 390, 412]) expect(await besideTimes(width)).toMatchObject({ paddingHorizontal: 4, gap: 6, below: false });
+  });
+
+  it("leaves no space for hidden times when quiet hours vary by server", async () => {
+    home.at.settings.quiet = { ...home.at.settings.quiet, on: true, start: "21:00" };
+    await show([HOME, WORK]);
+    expect(screen.getByTestId("quiet-varies")).toBeTruthy();
+    expect(screen.queryByTestId("quiet-times", { includeHiddenElements: true }) === null).toBe(true);
+  });
+
   it("puts what doesn't fit under the words instead of beside them", async () => {
     textAt(2);
     home.at.settings.quiet.on = true;
+    work.at.settings.quiet.on = true;
     await show([HOME, WORK]);
     const times = StyleSheet.flatten(screen.getByTestId("quiet-times").props.style);
     expect(times).toMatchObject({ flexBasis: "100%" });

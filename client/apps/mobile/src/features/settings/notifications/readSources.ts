@@ -57,8 +57,15 @@ async function connected(store: Store, conn: SourceConn): Promise<boolean> {
   return listed();
 }
 
-/** off: Allow notifications is. live: they can arrive as far as this phone is concerned. */
-export async function readSource(store: Store, conn: SourceConn, off: boolean, live: boolean): Promise<NotifySourceState> {
+/**
+ * off: Allow notifications is. live: they can arrive as far as this phone is concerned. onAway: its settings can't be
+ * read; other answers may still take a while.
+ */
+export async function readSource(
+  store: Store,
+  conn: SourceConn,
+  { off, live, onAway }: { off: boolean; live: boolean; onAway: () => void },
+): Promise<NotifySourceState> {
   const { client } = conn;
   const has = live && (await store.notifyKept(conn.source.id)).record !== null;
   const [there, problem, answered, push, log] = await Promise.all([
@@ -71,7 +78,7 @@ export async function readSource(store: Store, conn: SourceConn, off: boolean, l
     pushProblem(client),
     readNotifySettings(store, conn.source.id, client).then(
       () => true,
-      () => false,
+      () => (onAway(), false),
     ),
     client.call("push-config").catch(() => null),
     client.call("notifications").then(
