@@ -11,6 +11,11 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Phone: **Quiet hours** stays on one line on narrow phones, and when your servers have different times.
 - Phone: while no server notifies this phone, **Quiet hours** shows the times of each server and no longer offers a change that would not be saved.
 
+### If you run your own server
+
+- With PostgreSQL and more than about 10,000 artifacts, the library's **Public** filter opens about four times faster.
+- With PostgreSQL, `cadenza-server unused-files` no longer lists files that are in use when the database's search path names several schemas.
+
 ## v0.3.17
 
 ### What you notice

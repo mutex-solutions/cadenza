@@ -77,7 +77,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_DATABASE", Shown: "`sqlite:$CADENZA_DATA_DIR/cadenza.db`", Mode: InAnyMode, Group: GroupStorage,
 		About: "`sqlite:<path>`, or a `postgres://` URL with the user, password, host and database. Use Postgres for a team server. " +
 			"Cadenza adds TCP keepalives (`tcp_keepalives_idle=30`, `tcp_keepalives_interval=10`, `tcp_keepalives_count=6`, " +
-			"`tcp_user_timeout=60000`) and `application_name=cadenza-server` unless the URL sets them."},
+			"`tcp_user_timeout=60000`), `application_name=cadenza-server` and `jit=off` unless the URL sets them."},
 	{Name: "CADENZA_DATABASE_LOCK_WAIT", Default: "3m", Mode: InAnyMode, Group: GroupStorage,
 		About: "Postgres only. How long a starting server waits while another session holds the database's writer lock, " +
 			"such as the session of a server that just died and that Postgres has not ended yet. `0` refuses at once."},

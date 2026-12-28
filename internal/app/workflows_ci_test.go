@@ -61,11 +61,11 @@ func TestBundleSizeRunsForAllTheWebAppIsMadeOf(t *testing.T) {
 	}
 }
 
-// postgresPackages are the storage and benchmark packages whose tests read CADENZA_TEST_POSTGRES.
+// postgresPackages are the storage and benchmark packages, and this one, whose tests read CADENZA_TEST_POSTGRES.
 func postgresPackages(t *testing.T) []string {
 	t.Helper()
 	var out []string
-	dirs := append(testedPackages(t, "internal/infrastructure/..."), testedPackages(t, "internal/bench/...")...)
+	dirs := slices.Concat(testedPackages(t, "internal/app"), testedPackages(t, "internal/infrastructure/..."), testedPackages(t, "internal/bench/..."))
 	slices.Sort(dirs)
 	for _, dir := range dirs {
 		files, err := filepath.Glob("../../" + dir + "/*_test.go")
