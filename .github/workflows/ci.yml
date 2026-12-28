@@ -167,8 +167,13 @@ jobs:
       - name: Install sqlc
         env:
           SQLC_VERSION: 1.31.1
+          SQLC_SHA256: 497ae4fcdfa64c5b0c311ffe4c2bd991e43991e82e5367792ed78bc2dca27354
         run: |
-          curl -sSfL "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_amd64.tar.gz" | sudo tar -xz -C /usr/local/bin sqlc
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/sqlc.tar.gz" "https://downloads.sqlc.dev/sqlc_${SQLC_VERSION}_linux_amd64.tar.gz"
+          echo "$SQLC_SHA256  $RUNNER_TEMP/sqlc.tar.gz" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/sqlc"
+          tar -xzf "$RUNNER_TEMP/sqlc.tar.gz" -C "$RUNNER_TEMP/sqlc" sqlc
+          echo "$RUNNER_TEMP/sqlc" >> "$GITHUB_PATH"
       - name: Generated files are up to date
         run: |
           make gen

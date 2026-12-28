@@ -30,6 +30,6 @@ regexes = [
 
 [[rules]]
 id = "cadenza-key"
-description = "Cadenza machine or session key"
-regex = '''\bcz_(mk|sk)_[A-Za-z0-9_-]{32,}'''
-keywords = ["cz_mk_", "cz_sk_"]
+description = "Cadenza key, token or invitation"
+regex = '''\bcz_[a-z]+_[A-Za-z0-9_-]{32,}'''
+keywords = ["cz_"]

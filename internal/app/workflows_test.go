@@ -127,8 +127,8 @@ func TestReleaseGivesTheServerItsUpdateCheckKey(t *testing.T) {
 		}
 	}
 	inOrder(images, "environment: release", script+"derive", "context: .", "secret-files: ${{ steps.update-check-key.outputs.secret }}",
-		script+"image", "file: web.Dockerfile")
-	inOrder(archives, script+"derive", "updatecheck/maskkey", script+"program", "goreleaser/goreleaser-action@")
+		`docker run --rm --network none "$IMAGE" update-check > `, script+"image", "file: web.Dockerfile")
+	inOrder(archives, script+"derive", "updatecheck/maskkey", `/cadenza-server" update-check > `, script+"program", "goreleaser/goreleaser-action@")
 	inOrder(tags, "Tag the signed images", "\n  announce:\n", "gh workflow run publish-update.yml --ref main")
 	if n := strings.Count(images, "secret-files:"); n != 1 {
 		t.Errorf("%d builds get the key, want the server's alone", n)

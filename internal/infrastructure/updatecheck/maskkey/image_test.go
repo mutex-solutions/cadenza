@@ -13,13 +13,11 @@ import (
 )
 
 // fakeDocker answers as docker does for an image with two platforms and an
-// attestation. $FIXTURE holds the server it runs, an archive per digest and
-// the provenance. It fails when it gets the master key.
+// attestation. $FIXTURE holds an archive per digest and the provenance. It fails when it gets the master key.
 const fakeDocker = `#!/bin/sh
 [ -z "${UPDATE_CHECK_MASTER:-}" ] || { echo "docker got the master key" >&2; exit 9; }
 echo "$*" >>"$FIXTURE/calls"
 case "$*" in
-  "run --rm --network none reg/server@sha256:index update-check") exec "$FIXTURE/server" ;;
   "buildx imagetools inspect reg/server@sha256:index --raw") cat <<'JSON'
 {"manifests": [
   {"digest": "sha256:amd", "platform": {"os": "linux", "architecture": "amd64"}},
@@ -53,8 +51,8 @@ func saveImage(t *testing.T, path string, program []byte) {
 	}
 }
 
-// The check of a pushed image runs it and searches every platform of it and
-// its provenance; what it starts never has the master key.
+// The check of a pushed image searches every platform of it and its
+// provenance, and does not run it; what it starts never has the master key.
 func TestAPushedImageIsSearchedOnEveryPlatform(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
@@ -69,7 +67,7 @@ func TestAPushedImageIsSearchedOnEveryPlatform(t *testing.T) {
 		t.Fatal(err)
 	}
 	image := func() string {
-		cmd := exec.Command("python3", "-I", "scripts/update-check-key.py", "image", "reg/server@sha256:index")
+		cmd := exec.Command("python3", "-I", "scripts/update-check-key.py", "image", "reg/server@sha256:index", filepath.Join(dir, "server-said")) //nolint:gosec // a script of this repository
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FIXTURE="+dir, "UPDATE_CHECK_MASTER="+master, "GITHUB_REF_NAME=v0.4.0")
 		out, err := cmd.CombinedOutput()
@@ -82,6 +80,7 @@ func TestAPushedImageIsSearchedOnEveryPlatform(t *testing.T) {
 	mac.Write([]byte("0.4.0"))
 	key := mac.Sum(nil)
 	program := buildWith(t, root, filepath.Join(dir, "server"), source(key))
+	example(t, program)
 	masked, err := os.ReadFile(program)
 	if err != nil {
 		t.Fatal(err)
