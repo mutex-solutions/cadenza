@@ -37,8 +37,8 @@ type seen struct {
 	Words []string
 	Rows  []struct{ ID, State, Title, About, Outcome string }
 
-	Step, Stop, Line, Warning string
-	Face                      *struct {
+	Step, Stop, Line, Warning, Next string
+	Face                            *struct {
 		Name, Address, Until, Warn, Label string
 		Says                              []string
 	}

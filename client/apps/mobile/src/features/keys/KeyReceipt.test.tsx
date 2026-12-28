@@ -58,7 +58,7 @@ afterEach(() => void jest.restoreAllMocks());
 it("shows how a key was used, and offers nothing but the way to its computer", async () => {
   const { onOpenComputer } = await show([ended]);
   expect(title()).toBe("Ended");
-  for (const text of ["registry.npmjs.org", "Studio", "npm key", "Used 3 times, last reply 200"])
+  for (const text of ["registry.npmjs.org", "Studio", "npm token", "Used 3 times, last reply 200"])
     expect(screen.getByText(text)).toBeTruthy();
   expect(screen.queryByText(/administrator|could not check/)).toBeNull();
   // None of the buttons of the list of computers, and no Stop for what is over.
@@ -75,6 +75,13 @@ it.each<[Admin, string]>([
   const { pin } = await show([read({ state: "closed", result: "exit", warned })]);
   expect([title(), !!screen.getByText(text)]).toEqual(["Ended", true]);
   expect((await pin())?.warn).toBe(warned);
+});
+
+it("of a key that was never opened it says what comes next, and not that an agent could take it", async () => {
+  await show([read({ state: "closed", result: "admin", warned: "yes" })]);
+  expect(title()).toBe("Not opened: Cadenza couldn't check this computer");
+  expect(screen.getByText("The agent can ask again.")).toBeTruthy();
+  expect(screen.queryByText(/administrator|could take/)).toBeNull();
 });
 
 it("a phone that never compared the words sees how it stands, may stop it, and is told no name", async () => {

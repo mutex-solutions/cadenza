@@ -51,7 +51,7 @@ async function show(
   return { left, count, onOpenComputer, view, services, network };
 }
 
-const field = () => screen.queryByLabelText<HTMLInputElement>("npm key");
+const field = () => screen.queryByLabelText<HTMLInputElement>("npm token");
 const type = (value: string) => fireEvent.change(field()!, { target: { value } });
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
 
@@ -68,7 +68,7 @@ it("hides the key on the screen in a field no browser takes for a password, and 
   await show(whole);
   expect([field()!.type, field()!.autocomplete]).toEqual(["text", "off"]);
   // jsdom drops the style it doesn't know.
-  expect(renderToStaticMarkup(<KeyField label="npm key" />)).toContain('style="-webkit-text-security:disc"');
+  expect(renderToStaticMarkup(<KeyField label="npm token" />)).toContain('style="-webkit-text-security:disc"');
   expect(field()!.getAttribute("aria-roledescription")).toBe("secret text field");
   // What is marked in a field for a secret can't be copied or dragged out of it.
   expect([fireEvent.copy(field()!), fireEvent.cut(field()!), fireEvent.dragStart(field()!)]).toEqual([false, false, false]);

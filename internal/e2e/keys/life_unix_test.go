@@ -453,6 +453,9 @@ func TestTheWarningStays(t *testing.T) {
 	d.send(u.id)
 	u.ends(3, "ask again")
 	w.closed(u.id, "admin")
+	if r := d.do("receipt", does{"id": u.id}); r.Warning+r.Next != "The agent can ask again." {
+		t.Errorf("a key that was never opened: %s", r.all())
+	}
 	if n := len(w.registry.requests()); n != 2 {
 		t.Errorf("the registry was asked %d times, want 2", n)
 	}

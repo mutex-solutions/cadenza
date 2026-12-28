@@ -23,7 +23,7 @@ export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }:
     latest.current = reload;
   });
   useEffect(() => receipt.show(row, () => latest.current()), [receipt, row]);
-  const { title, address, lines, warning } = receiptFace(row, known, strongest, agentKeys);
+  const { title, address, lines, warning, next } = receiptFace(row, known, strongest, agentKeys);
   const wrong = error ?? unchecked;
   return (
     <View testID="key-receipt" style={styles.receipt}>
@@ -44,6 +44,7 @@ export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }:
           <Text style={[styles.text, { color: colors.text }]}>{warning}</Text>
         </View>
       ) : null}
+      {next ? <Text style={[styles.text, { color: colors.text }]}>{next}</Text> : null}
       {wrong ? <Message kind="error">{errorText(wrong)}</Message> : null}
       {canStop(row) ? <Button title={agentKeys.stop} busy={busy} onPress={() => void receipt.stop()} /> : null}
       <LinkButton label={receiptWords.toComputer} onPress={() => onOpenComputer(row.machine)} />

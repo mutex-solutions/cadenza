@@ -42,6 +42,7 @@ const texts = () => screen.getAllByRole("listitem").map((li) => li.textContent);
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -86,18 +87,31 @@ it("shows twenty, and more when asked", async () => {
   expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
 });
 
-it("reads the list again when the person comes back to the page", async () => {
+it("reads nothing while the page is hidden, and again when the person comes back to it", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
   const { open, answer, reads } = await show([]);
   open();
   await screen.findByText("No requests yet.");
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
   expect(reads()).toBe(1);
   answer.requests = [rowOf({ state: "waiting" })];
   hidden.mockReturnValue(false);
   act(() => void document.dispatchEvent(new Event("visibilitychange")));
   expect(await screen.findByText("Waiting for you")).toBeTruthy();
   expect(reads()).toBe(2);
+});
+
+it("reads nothing when it opens in a hidden page", async () => {
+  const { open, reads } = await show([]);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  open();
+  await act(async () => undefined);
+  expect(reads()).toBe(0);
+  hidden.mockReturnValue(false);
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  expect(await screen.findByText("No requests yet.")).toBeTruthy();
 });
 
 it("no longer listens once the screen is gone", async () => {

@@ -79,7 +79,7 @@ const press = async (name: string | RegExp, within_ = screen as Pick<typeof scre
   fireEvent.click(within_.getByRole("button", { name }));
   await settle();
 };
-const field = () => screen.queryByLabelText<HTMLInputElement>("npm key");
+const field = () => screen.queryByLabelText<HTMLInputElement>("npm token");
 const send = async () => {
   fireEvent.change(field()!, { target: { value: KEY } });
   await press("Send");

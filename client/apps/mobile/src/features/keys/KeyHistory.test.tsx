@@ -25,7 +25,10 @@ beforeEach(() => {
     return { remove } as unknown as ReturnType<typeof AppState.addEventListener>;
   });
 });
-afterEach(() => void jest.restoreAllMocks());
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
 
 /** Until the rows on show are checked, one after another. */
 const checked = () =>
@@ -98,10 +101,12 @@ it("shows twenty, and more when asked", async () => {
   expect(screen.getAllByTestId(/^request-/)).toHaveLength(30);
 });
 
-it("reads the list again when the app comes back to the front", async () => {
+it("reads nothing while the app is away, and again when it comes back to the front", async () => {
+  jest.useFakeTimers();
   const { answer, reads } = await show([]);
   answer.requests = [rowOf({ state: "waiting" })];
   await act(async () => front("background"));
+  await act(async () => void (await jest.advanceTimersByTimeAsync(20_000)));
   expect(reads()).toBe(1);
   await act(async () => front("active"));
   await checked();

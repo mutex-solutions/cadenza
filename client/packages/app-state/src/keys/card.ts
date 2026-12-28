@@ -71,9 +71,9 @@ type WhyNot = "update" | "not-paired" | "changed" | "signature" | "malformed" | 
 export type CardStop =
   WhyNot | "pending" | "blocked" | "removed" | "conflict" | "still-locked" | "cannot-hide" | "cannot-unlock" | "failed" | "unsure" | "over";
 
-/** Stops after which the request may have ended: one waits only while its computer is approved. */
 /** The request still waits, so its time still runs out. */
 const WAITING: readonly CardStop[] = ["cannot-hide", "cannot-unlock", "still-locked"];
+/** Stops after which the request may have ended: one waits only while its computer is approved. */
 const ENDED: readonly CardStop[] = ["over", "conflict", "changed", "pending", "blocked", "removed"];
 
 /** What a checked request says, in what this device knows. */
@@ -126,8 +126,8 @@ export const cardWords = {
     removed: (computer) => `${computer} was removed.`,
     conflict: (computer) => `${computer} was changed on another device just now.`,
     "still-locked": () => "Unlock the phone to type a key.",
-    "cannot-hide": () => "This app can't take a key. Answer in a browser on another computer.",
-    "cannot-unlock": () => "This phone can't ask for its unlock. Answer in a browser on another computer.",
+    "cannot-hide": () => "This app can't take a key. Answer in a browser, but not on the computer that asks.",
+    "cannot-unlock": () => "This phone can't ask for its unlock. Answer in a browser, but not on the computer that asks.",
     failed: () => "",
     unsure: () => "Couldn't check whether it was sent.",
     over: () => "This request doesn't wait any more.",
@@ -247,7 +247,8 @@ export class RequestCard<S> {
   }
 
   async refuse(): Promise<void> {
-    if (this.closed || this.view.step === "sending" || this.view.stop === "over" || this.view.stop === "unsure") return;
+    const { step, stop } = this.view;
+    if (this.closed || step === "sending" || stop === "over" || stop === "unsure" || stop === "late") return;
     const live = this.next({ step: "sending", face: this.view.face, typed: "" });
     try {
       const { state } = await this.call("key-refuse", { params: { id: this.row.id } });
