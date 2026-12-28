@@ -19,3 +19,17 @@ func TestFindOnTheLongestTextStaysSmall(t *testing.T) {
 		t.Errorf("%.1f pieces of memory for each line, want less than one", perLine)
 	}
 }
+
+func TestBareAddressChecksEachWordOnce(t *testing.T) {
+	for _, word := range []string{"www.example.org/www.example.org", "https://example.org/https://example.org"} {
+		s := inline{text: word + " @mai", work: len(word)}
+		s.i = strings.IndexAny(word, "w:")
+		want := s.i
+		for s.i < len(word) {
+			s.step()
+		}
+		if s.work != want {
+			t.Errorf("%q: work left %d, want %d after one look ahead", word, s.work, want)
+		}
+	}
+}
