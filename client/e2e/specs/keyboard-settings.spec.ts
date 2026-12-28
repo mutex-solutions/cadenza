@@ -49,12 +49,12 @@ test("g s lands on the open section; j k, g g and G move through the sections, o
   await expectRing(page);
 });
 
-test("g c goes to Clients, , to Settings, and esc leaves for the library", async ({ app, page }) => {
+test("g c goes to Devices, , to Settings, and esc leaves for the library", async ({ app, page }) => {
   await app.gotoLibrary();
   await expect(firstRow(page)).toBeVisible();
   await press(page, "g", "c");
   await expect.poll(() => path(page)).toBe("/settings/clients");
-  await expect(page.getByRole("heading", { level: 1, name: "Clients" })).toBeFocused();
+  await expect(page.getByRole("heading", { level: 1, name: "Devices" })).toBeFocused();
   // Tab goes on into the section from its title.
   await press(page, "Tab");
   await expect(page.locator("#main :focus")).toHaveCount(1);

@@ -75,6 +75,22 @@ export function agoText(ms: number, now: number = Date.now()): string {
   return t === "now" ? "just now" : /^\d{4}-/.test(t) ? t : `${t} ago`;
 }
 
+/**
+ * When something was, as short as a row has room for: "Just now", "4 min", "2 h", "Yesterday", "7 Dec", with the year when
+ * it is another. In a sentence of its own (`ago`) it says when: "4 min ago". A number stays with its unit.
+ */
+export function whenShort(ms: number, ago = false, now: number = Date.now()): string {
+  const min = Math.floor(Math.max(0, now - ms) / 60_000);
+  if (min < 1) return "Just now";
+  if (min < 24 * 60) return (min < 60 ? `${min}\u00a0min` : `${Math.floor(min / 60)}\u00a0h`) + (ago ? "\u00a0ago" : "");
+  const day = new Date(ms);
+  const today = new Date(now);
+  const before = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  if (ms >= before.getTime()) return "Yesterday";
+  const year = day.getFullYear() === today.getFullYear() ? "" : `\u00a0${day.getFullYear()}`;
+  return `${day.getDate()}\u00a0${MONTHS[day.getMonth()]}${year}`;
+}
+
 export const MONTH_NAMES = "January February March April May June July August September October November December".split(" ");
 export const MONTHS = MONTH_NAMES.map((m) => m.slice(0, 3));
 

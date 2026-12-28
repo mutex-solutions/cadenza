@@ -78,7 +78,7 @@ contexts at each width (1280 and 412 px), both at 4× CPU slowdown. This measure
 The browser clock starts at navigation for the first library row, the first keystroke for `header`
 (including the search debounce), or the click for the other actions. It stops one animation frame after
 the result appears: the filtered row, the artifact body, version 1's replies, the loaded Share destinations
-or the CLI list in Settings → Clients. The log shows nearest-rank p50, p95 and p99 in milliseconds.
+or the CLI list in Settings → Devices. The log shows nearest-rank p50, p95 and p99 in milliseconds.
 Either tail above its [budget](../../client/e2e/src/perf/interaction.spec.ts) fails the job.
 
 ### Android

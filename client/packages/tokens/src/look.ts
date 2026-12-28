@@ -8,7 +8,7 @@ export const THEME_ATTRS = { scheme: "data-scheme", mode: "data-mode", font: "da
 export type Appearance = "auto" | "light" | "dark";
 
 export const APPEARANCES: readonly { id: Appearance; name: string }[] = [
-  { id: "auto", name: "Auto" },
+  { id: "auto", name: "System" },
   { id: "light", name: "Light" },
   { id: "dark", name: "Dark" },
 ];

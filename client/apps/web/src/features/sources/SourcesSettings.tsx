@@ -42,7 +42,7 @@ export function SourcesSettings() {
           </button>
         ))}
         <button type="button" className="set-cell set-add" onClick={() => sources.setAdding(true)}>
-          <Icon name="plus" size={18} /> Add a source
+          <Icon name="plus" size={18} /> Add server
         </button>
       </div>
       <p className="set-note">

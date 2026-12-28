@@ -12,7 +12,7 @@ describe("what a notification shows", () => {
     expect(showsNow(D)).toBe("who");
     const [nothing] = showsChoices(D);
     expect(relayNotification({ kind: "question" })).toMatchObject(nothing!.example);
-    expect(showsChoices(D).map((c) => c.label)).toEqual(["Nothing personal", "Who and where", "Everything"]);
+    expect(showsChoices(D).map((c) => c.label)).toEqual(["No names", "Who and where", "Everything"]);
   });
 
   it("says a choice in both forms, so an older app reads it too", () => {
@@ -50,6 +50,6 @@ describe("what a notification shows", () => {
   it("says what changed", () => {
     expect(settingsToast(withShows(D, "nothing"), D)).toBe("Notifications show who and where");
     expect(settingsToast(withShows(D, "who"), withShows(D, "everything"))).toBe("Notifications show everything");
-    expect(settingsToast({ ...older, private_titles: false }, older)).toBe("Notifications show nothing personal");
+    expect(settingsToast({ ...older, private_titles: false }, older)).toBe("Notifications show no names");
   });
 });

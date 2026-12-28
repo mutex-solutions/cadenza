@@ -93,7 +93,7 @@ Every step in detail: [Start on Cadenza Hosted](https://mutex.solutions/docs/cad
 3. Start a new agent session and tell your agent: "post this to Cadenza".
 4. [Get the mobile app](#get-the-mobile-app) and connect it to your server.
 5. On each other computer where your agents work, use the server's network address and approve the code in your
-   browser, under **Settings → Clients → Pair a CLI**:
+   browser, under **Settings → Devices → Pair a CLI**:
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
@@ -119,7 +119,7 @@ Homebrew: `brew install mutex-solutions/tap/cadenza mutex-solutions/tap/cadenza-
    ```
 
 3. On each computer where your agents work, install the CLI, pair it and teach your agents to use it. Approve the
-   code in your browser, under **Settings → Clients → Pair a CLI**:
+   code in your browser, under **Settings → Devices → Pair a CLI**:
 
    ```sh
    curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install.sh | sh
@@ -250,8 +250,8 @@ Any agent that can run a command can use the [CLI](docs/reference/cli.md); agent
 Then open the app:
 
 - **Cadenza Hosted:** tap **Sign in to Cadenza Hosted** and sign in with an email code.
-- **Your own server:** in your signed-in browser, open **Settings → Clients → Approve a phone or browser** and scan
-  the QR code with the phone's camera. Then approve the phone under **Settings → Clients**
+- **Your own server:** in your signed-in browser, open **Settings → Devices → Approve device** and scan
+  the QR code with the phone's camera. Then approve the phone under **Settings → Devices**
   ([connect your phone](https://mutex.solutions/docs/cadenza/devices/connect-your-phone/)). To use it away from home,
   [reach your server over Tailscale](https://mutex.solutions/docs/cadenza/self-host/tailscale/).
 
@@ -268,7 +268,7 @@ flowchart LR
   S -. "public page" .-> P["Anyone with the link"]
 ```
 
-A server your apps use is a **source**. The phones, browsers and CLIs you let in are its **Clients**. More in
+A server your apps use is a **source**. The phones, browsers and CLIs you let in are its **Devices**. More in
 [how it works](https://mutex.solutions/docs/cadenza/concepts/how-it-works/).
 
 ## Documentation

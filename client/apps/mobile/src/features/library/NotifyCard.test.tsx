@@ -2,14 +2,21 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { AppState } from "react-native";
-import { PlainError, type Client } from "@cadenza/app-transport";
+import { ApiError, PlainError, type Client } from "@cadenza/app-transport";
 import { ShellContext, useShell, type Shell } from "../../app/shell";
 import { useNotifyAsk } from "../../app/useNotifyAsk";
 import type { Sources } from "../../app/useSources";
 import { NotAllowed } from "../../lib/notifyAsk";
 import type { DeviceRegistrations } from "../../lib/pushRegistration";
 import { createSourceStore, type SourceStore } from "../../lib/sourceStore";
-import { canNotify, enableNotifications, openPhoneSettings, systemLimit } from "../../native/notifications";
+import {
+  canNotify,
+  enableNotifications,
+  ensureNotifications,
+  openPhoneSettings,
+  pushProblem,
+  systemLimit,
+} from "../../native/notifications";
 import { screenReaderProblems } from "../../test/a11y";
 import { SafeArea } from "../../test/safeArea";
 import { aSource } from "../../test/shellSources";
@@ -20,14 +27,16 @@ import { NotifyCard } from "./NotifyCard";
 jest.mock("../../native/notifications", () => ({
   canNotify: jest.fn(),
   enableNotifications: jest.fn(),
+  ensureNotifications: jest.fn(),
   openPhoneSettings: jest.fn(),
+  pushProblem: jest.fn(),
   systemLimit: jest.fn(),
 }));
 
 const ASK = "Get a notification when an agent needs you";
 const HOME = aSource("http://cz.local", "Home");
 const WORK = aSource("https://work.example", "Work");
-const REFUSED = "iOS doesn't let Cadenza notify you. Allow notifications in this phone's settings, then come back.";
+const REFUSED = "Blocked by iOS";
 
 let allowed: boolean;
 let store: SourceStore;
@@ -46,6 +55,8 @@ beforeEach(() => {
   allowed = false;
   jest.mocked(systemLimit).mockImplementation(async () => (allowed ? null : { blocked: true, why: REFUSED }));
   jest.mocked(canNotify).mockReset().mockResolvedValue(true);
+  jest.mocked(ensureNotifications).mockReset().mockResolvedValue(undefined);
+  jest.mocked(pushProblem).mockReset().mockResolvedValue(null);
   jest.mocked(openPhoneSettings).mockReset().mockResolvedValue(undefined);
   jest
     .mocked(enableNotifications)
@@ -149,11 +160,11 @@ describe("the card about notifications", () => {
     jest.mocked(enableNotifications).mockRejectedValueOnce(new NotAllowed(REFUSED));
     await show(sourcesOf([HOME]));
     await fireEvent.press(await screen.findByTestId("notify-on"));
-    expect(await screen.findByText(REFUSED)).toBeTruthy();
+    expect(await screen.findByText(`${REFUSED}.`)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("notify-settings"));
     expect(openPhoneSettings).toHaveBeenCalledTimes(1);
     await comeBack();
-    expect(screen.getByText(REFUSED)).toBeTruthy();
+    expect(screen.getByText(`${REFUSED}.`)).toBeTruthy();
     expect(enableNotifications).toHaveBeenCalledTimes(1);
     allowed = true;
     await comeBack();
@@ -165,8 +176,8 @@ describe("the card about notifications", () => {
     await store.setDevice(HOME.id, { deviceId: "d1" });
     const sources = sourcesOf([HOME]);
     await show(sources);
-    expect(await screen.findByText("iOS doesn't let Cadenza notify you")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("notify-settings"));
+    expect(await screen.findByText(REFUSED)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Settings, Notifications, Blocked by iOS" }));
     expect(openPhoneSettings).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("notify-card")).toBeNull();
     await comeBack();
@@ -176,7 +187,7 @@ describe("the card about notifications", () => {
     await comeBack();
     allowed = false;
     await comeBack();
-    expect(await screen.findByText("iOS doesn't let Cadenza notify you")).toBeTruthy();
+    expect(await screen.findByText(REFUSED)).toBeTruthy();
   });
 
   it("asks nothing where they were on before a sign-out: they come back by themselves", async () => {
@@ -186,6 +197,35 @@ describe("the card about notifications", () => {
     await show(sourcesOf([HOME, WORK]));
     expect(await screen.findByText("From Work, on this phone.")).toBeTruthy();
     expect(canNotify).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why they broke, with the one thing that mends it, and that it worked", async () => {
+    allowed = true;
+    await store.setDevice(HOME.id, { deviceId: "d1" });
+    await store.signOut(HOME.id);
+    jest.mocked(ensureNotifications).mockRejectedValue(new ApiError("conflict", "no", 409));
+    await show(sourcesOf([HOME, WORK]));
+    await fireEvent.press(await screen.findByRole("button", { name: "Reconnect, Notifications, Home · Disconnected" }));
+    expect(await screen.findByText("Home · Reconnected")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("leaves a server out of reach to the library's own words", async () => {
+    allowed = true;
+    await store.setDevice(HOME.id, { deviceId: "d1" });
+    await store.signOut(HOME.id);
+    jest.mocked(ensureNotifications).mockRejectedValue(new ApiError("offline", "Can't reach the server", 0));
+    await show(sourcesOf([HOME]));
+    await waitFor(() => expect(ensureNotifications).toHaveBeenCalled());
+    expect(screen.queryByTestId("notify-card")).toBeNull();
+  });
+
+  it("says nothing while Allow notifications is off, also for a new source", async () => {
+    await store.setNotificationsOff(true);
+    await show(sourcesOf([HOME, WORK]));
+    await comeBack();
+    expect(screen.queryByTestId("notify-card")).toBeNull();
+    expect(canNotify).not.toHaveBeenCalled();
   });
 
   it("goes when they were turned on in Settings meanwhile", async () => {

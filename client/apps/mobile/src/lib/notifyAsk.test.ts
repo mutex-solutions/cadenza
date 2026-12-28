@@ -8,6 +8,7 @@ const source = (id: string, o: Partial<NotifySource> = {}): NotifySource => ({
   record: null,
   answer: null,
   canSend: async () => true,
+  fault: async () => null,
   ...o,
 });
 
@@ -33,6 +34,14 @@ describe("the library's card about notifications", () => {
     expect(await pickNotifyCard(list, "refused")).toEqual({ kind: "blocked", sources: ["home", "work"] });
     const told = list.map((s) => (s.record ? { ...s, answer: "told" as const } : s));
     expect(await pickNotifyCard(told, "refused")).toBeNull();
+  });
+});
+
+describe("the library's row about notifications that broke", () => {
+  it("says why a source that should send still doesn't, before asking about another", async () => {
+    const list = [source("new"), source("home", { record: "wanted", fault: async () => "disconnected" })];
+    expect(await pickNotifyCard(list, false)).toEqual({ kind: "fault", source: "home", fault: "disconnected" });
+    expect(await pickNotifyCard([source("home", { record: "wanted" })], false)).toBeNull();
   });
 });
 

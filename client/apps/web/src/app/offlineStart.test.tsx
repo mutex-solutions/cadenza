@@ -139,7 +139,7 @@ describe("the app opened while its server is away", () => {
     const pending = app.reconnect();
     await waitFor(() => expect(started).toBe(true));
     app.answer(() => ({ body: { mode: "local", features: [], discovery: { on: true } } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Approve a phone or browser" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve device" }));
     expect(await screen.findByText(/LAN discovery is on/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     const row = () => screen.queryByRole("link", { name: /Keys for agents/ });

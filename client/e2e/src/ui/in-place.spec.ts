@@ -33,7 +33,7 @@ test("why notifications can't be turned on stands apart from the cards around it
     Notification.requestPermission = async () => "denied";
   });
   await open(page, world, "/settings/notifications");
-  await page.getByRole("button", { name: "Send a test" }).click();
+  await page.getByRole("button", { name: "Test all devices" }).click();
   const gaps = await page.locator(".set-cells + .error").evaluate((line) => {
     const at = (el: Element) => el.getBoundingClientRect();
     return [at(line).top - at(line.previousElementSibling!).bottom, at(line.nextElementSibling!).top - at(line).bottom];

@@ -149,7 +149,7 @@ describe("the ? list", () => {
       "Library and lists",
       "Artifact",
       "When an agent asks",
-      "Settings, Clients and Admin",
+      "Settings, Devices and Admin",
       "Menus and dialogs",
     ]);
     const row = (label: string) => within(dlg).getAllByText(label)[0]?.parentElement?.textContent;

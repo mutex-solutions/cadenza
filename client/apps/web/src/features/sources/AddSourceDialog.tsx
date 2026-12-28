@@ -8,7 +8,7 @@ import { modeName } from "./wording.ts";
 import "./registry.ts";
 
 /**
- * Add a source: another Cadenza server's address, what else to use it for (settings sync, and public links when it
+ * Add server: another Cadenza server's address, what else to use it for (settings sync, and public links when it
  * is a Public source), then its sign-in in this tab.
  */
 export function AddSourceDialog() {
@@ -56,7 +56,7 @@ export function AddSourceDialog() {
   };
   if (found)
     return (
-      <Dialog title="Add a source" onClose={close} className="src-dlg">
+      <Dialog title="Add server" onClose={close} className="src-dlg">
         <form onSubmit={add} className="src-add-form">
           <p className="muted">
             {found.host} is a {modeName(found.mode) || "Cadenza"} source. You sign in there next. You can also use it for:
@@ -83,7 +83,7 @@ export function AddSourceDialog() {
     );
   if (sources.full.noSignIn)
     return (
-      <Dialog title="Add a source" onClose={close} className="src-dlg">
+      <Dialog title="Add server" onClose={close} className="src-dlg">
         <p role="alert">{sources.full.noSignIn}</p>
         <Button variant="pri" block onClick={close}>
           OK
@@ -91,7 +91,7 @@ export function AddSourceDialog() {
       </Dialog>
     );
   return (
-    <Dialog title="Add a source" onClose={close} className="src-dlg">
+    <Dialog title="Add server" onClose={close} className="src-dlg">
       <form onSubmit={(e) => void check(e)} className="src-add-form">
         <p className="muted">
           Another Cadenza server, like your company's. Type its address, then sign in there. Servers never see each other.

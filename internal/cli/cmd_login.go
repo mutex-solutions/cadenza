@@ -185,9 +185,9 @@ func waitForSetup(ctx context.Context, a *App, server, steps string, noBrowser b
 // server's own computer the code typed into a signed-in browser comes first.
 func approveSteps(server, name, link string) string {
 	if onThisComputer(server) {
-		return fmt.Sprintf("  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Clients → CLIs).\n", link)
+		return fmt.Sprintf("  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Devices → CLIs).\n", link)
 	}
-	return fmt.Sprintf("  Approve this computer in a browser already signed in to Cadenza: Settings → Clients →\n"+
+	return fmt.Sprintf("  Approve this computer in a browser already signed in to Cadenza: Settings → Devices →\n"+
 		"  Pair a CLI, then enter the code and the name %s.\n  Or open %s\n", name, link)
 }
 
@@ -266,7 +266,7 @@ func cmdLogout(_ context.Context, a *App, args []string) error {
 			return err
 		}
 	}
-	return a.print(map[string]string{"logged_out": dir, "note": "remove this CLI in Settings → Clients too, so its key stops working on the server"})
+	return a.print(map[string]string{"logged_out": dir, "note": "remove this CLI in Settings → Devices too, so its key stops working on the server"})
 }
 
 // maxLimitedPolls is how many rate-limited polls in a row login waits out

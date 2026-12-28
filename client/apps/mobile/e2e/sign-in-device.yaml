@@ -25,7 +25,7 @@ appId: solutions.mutex.cadenza
       id: "device-code"
     timeout: 15000
 - assertVisible: "Approve this phone"
-- assertVisible: ".*Settings → Clients and approve.*"
+- assertVisible: ".*Settings → Devices and approve.*"
 - assertVisible: "Waiting for approval…"
 - copyTextFrom:
     id: "device-code"

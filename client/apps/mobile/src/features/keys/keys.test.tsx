@@ -5,10 +5,11 @@ import { askKeys } from "@cadenza/app-state/keys/switch";
 import { shellOf } from "../../test/shellSources";
 import { fakeClient, InSource } from "../../test/source";
 import { useServerInfo } from "../settings/useServerInfo";
-import { KeysRow } from "./KeysRow";
 import { KeysScreen } from "./KeysScreen";
 import { screenOfKeyTap } from "./push";
+import { useKeysRow } from "./useKeysRow";
 
+const KeysRow = () => useKeysRow();
 const https = "https://cadenza.example.com";
 const on = { version: { features: ["agent-keys"] } };
 

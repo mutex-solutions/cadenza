@@ -55,10 +55,10 @@ The profiles in `eas.json` set `CADENZA_UPDATES=off`. Keep it, and set it for a 
 your app takes the official app's over-the-air updates, which replace its JavaScript and its Expo project id.
 
 Then open the app, enter your server address and password, and turn on
-notifications in Settings. "Send a test" goes to every device that has
-notifications on, so look for the alert on this phone; the delivery log below
-it shows every attempt and any error. On a server that cannot send to phones,
-Settings says to ask its owner instead, and quiet hours, what notifications show and
+notifications in Settings → Notifications. "Test all devices" goes to every
+device that has notifications on; its button says when the test reached this
+phone, and "Recent" lists what was sent and what failed. On a server that cannot
+send to phones the page says "Push not set up", and quiet hours, the preview and
 which kinds notify can still be changed.
 
 The official Android builds (the APK attached to releases, Firebase App
@@ -79,8 +79,8 @@ you own.
   `localhost`). A bare address gets `http://` on those and `https://`
   elsewhere. One rule (`isLanHost`/`checkServerUrl` in `@cadenza/app-state`)
   decides this for typed and discovered servers alike.
-- Connect your server (reached from the Welcome, Settings → Sources → Add a
-  source, or the empty library) looks for Cadenza servers on the same network
+- Connect your server (reached from the Welcome, Settings → Add server, or
+  the empty library) looks for Cadenza servers on the same network
   by mDNS (`_cadenza._tcp`: NsdManager on Android, Bonjour on iOS) and UDP
   multicast (`239.255.77.77:53320`), both in `modules/cadenza-discovery`,
   only while that screen is open, after a note saying why the phone will ask.

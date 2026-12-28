@@ -1,6 +1,6 @@
 /**
  * Signing this browser in with a code: it shows a code, a device that is already signed in approves it (Settings →
- * Clients, or `cadenza-server device approve <code>` in Local mode), and the poll signs it in.
+ * Devices, or `cadenza-server device approve <code>` in Local mode), and the poll signs it in.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -126,7 +126,7 @@ export function ConnectBrowser({ onDone, local }: { onDone: () => void; local: b
       <div className="connect-browser">
         <p className="msg">
           {local ? "On a device that's already signed in" : "On a phone or browser that's signed in to your account"}, open Cadenza →
-          Settings → Clients and approve <b>{browserName()}</b>
+          Settings → Devices and approve <b>{browserName()}</b>
           {local ? ". Check it shows this code." : " with this code."}
         </p>
         <p className="ob-code">

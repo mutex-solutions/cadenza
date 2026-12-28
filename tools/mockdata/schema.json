@@ -305,7 +305,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "description": "The phone or browser the owner added it from, by its name in Settings → Clients (\"Pixel 9 (Cadenza app)\"). Left out: the seed's own browser, \"Firefox on Linux\"."
+      "description": "The phone or browser the owner added it from, by its name in Settings → Devices (\"Pixel 9 (Cadenza app)\"). Left out: the seed's own browser, \"Firefox on Linux\"."
     },
     "readers": {
       "type": "object",

@@ -10,8 +10,8 @@ export interface SourceHooks {
   removed?: (id: string, elsewhere?: string) => void;
   /** Whether something written for the source was not sent, or may be. */
   waits?: (id: string) => Promise<boolean>;
-  /** Hears the name of a source that another device removed and that stays because of it. */
-  kept?: (name: string) => void;
+  /** Hears the name and id of a source that another device removed and that stays because of it. */
+  kept?: (name: string, id: string) => void;
 }
 
 export function removals(o: {
@@ -70,7 +70,7 @@ export function removals(o: {
       // Marked also during a sign-in: that takes it back at its end, and one that fails leaves it to the next sync.
       await change((now) => (now.includes(was) ? markRemovedElsewhere(now, id, true) : now));
       const marked = listNow.current.some((s) => s.id === id && s.removedElsewhere);
-      if (marked && !arriving.has(id)) on.kept?.(was.name);
+      if (marked && !arriving.has(id)) on.kept?.(was.name, id);
     },
   };
 }

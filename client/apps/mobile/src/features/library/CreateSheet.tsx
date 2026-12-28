@@ -71,7 +71,7 @@ export function CreateSheet(props: {
       ) : null}
       <OptionCard icon="globe" title="Open a link" hint="A Cadenza link someone sent you." onPress={run(props.onLink)} />
       <Text style={[styles.never, { color: colors.muted }]}>
-        Files and pages are only yours until you allow agents. How a note starts is under Settings → Notes.
+        Files and pages are only yours until you allow agents. How a note starts is under Settings → New notes.
       </Text>
     </Sheet>
   );

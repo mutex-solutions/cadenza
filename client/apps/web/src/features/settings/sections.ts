@@ -60,7 +60,7 @@ export function settingsGroups(ctx: SettingsContext): SettingsGroup[] {
   ];
   if (ctx.sources) browser.push({ key: "web-sources", label: "Sources", hint: "The servers this browser shows" });
   const source: SettingsSection[] = [
-    { key: "clients", label: "Clients", hint: "Phones, browsers and CLIs" },
+    { key: "clients", label: "Devices", hint: "Phones, browsers and CLIs" },
     { key: "access", label: "Agent access", hint: "What agents read without asking" },
     { key: "sharing", label: "Sharing", hint: "Where public pages go" },
   ];

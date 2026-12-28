@@ -12,7 +12,7 @@ export {
 } from "./image.ts";
 export type { ImageConverter } from "./image.ts";
 export { licenceParts } from "./licenceParts.ts";
-export { agentLabel, agentMark, agoText, repoName, statusLabel, timeAgo } from "./format.ts";
+export { agentLabel, agentMark, agoText, repoName, statusLabel, timeAgo, whenShort } from "./format.ts";
 export { clock, dayText, momentText, spellCode } from "./exactFormat.ts";
 export { fileSize } from "./fileSize.ts";
 export {
@@ -178,7 +178,6 @@ export {
   pairFromLink,
   sessionLine,
   sessionsOn,
-  shortPath,
 } from "./settings/machines.ts";
 export { grantRemovedMessage, grantedArtifacts, groupGrants, muteName, requestLine } from "./settings/permissions.ts";
 export { homePasswordControl } from "./settings/homePassword.ts";
@@ -195,11 +194,18 @@ export {
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
-export { SHOWS_TITLE, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "./notifications/shows.ts";
+export { SHOWS_TITLE, type Shows, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "./notifications/shows.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
 export { deviceKind } from "./notifications/deviceKind.ts";
 export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";
-export { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl, sharedOriginal } from "./notifications/relay.ts";
+export {
+  relayDeviceToken,
+  relayHandleRequest,
+  relayNotification,
+  relayProbeUrl,
+  sharedOriginal,
+  titleCarriers,
+} from "./notifications/relay.ts";
 export type { PhoneOS } from "./notifications/relay.ts";
 export type { SettingsState } from "./settings/store.ts";
 export { BOX_ROWS } from "./library/boxKeys.ts";
@@ -267,7 +273,6 @@ export {
   pendingLine,
   refusalText,
   requestApproval,
-  trustedLine,
   waitForApproval,
 } from "./devices/approval.ts";
 export type { DeviceSignIn } from "./devices/approval.ts";
@@ -463,4 +468,4 @@ export { forgetPerson } from "./recent/forgetPerson.ts";
 export { retryDelay } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
 export { mentionPattern, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
-export { pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";
+export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

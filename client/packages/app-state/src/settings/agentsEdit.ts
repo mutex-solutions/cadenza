@@ -1,20 +1,20 @@
-// Settings → Access → "Agents can edit": whether your agents edit each other's work without asking. A server before
+// Settings → Access → "Edit without asking": whether your agents edit each other's work without asking. A server before
 // 0.3.5 doesn't send the choice, and then the apps don't show it.
 
-/** One choice of "Agents can edit". */
+/** One choice of "Edit without asking". */
 export interface AgentsEditChoice {
   value: string;
   title: string;
   help: string;
 }
 
-export const agentsEditTitle = "Agents can edit";
+export const agentsEditTitle = "Edit without asking";
 
 export const AGENTS_EDIT: readonly AgentsEditChoice[] = [
-  { value: "own", title: "Only their own work", help: "Other sessions ask you first, including a new one after /clear." },
+  { value: "own", title: "Own work", help: "Other sessions ask you first, including a new one after /clear." },
   {
     value: "each_other",
-    title: "Each other's work too",
+    title: "Each other's work",
     help: "Agents can edit any agent's work they can read, without asking. Editing your notes always asks.",
   },
 ];

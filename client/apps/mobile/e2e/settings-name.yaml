@@ -1,4 +1,4 @@
-# Settings → People shows the @name kept for a new account, makes another one live, and changes it once: the old one
+# Settings → Sharing → @name shows the @name kept for a new account, makes another one live, and changes it once: the old one
 # stays the person's, and the next change has to wait. Inputs: PEOPLE_URL, PEOPLE_API, PEOPLE_TOKEN, MAIL_URL, TAG.
 appId: solutions.mutex.cadenza
 env:
@@ -21,18 +21,18 @@ env:
     id: "menu-settings"
 - scrollUntilVisible:
     element:
-      id: "source-.*"
+      id: "row-sharing"
     direction: DOWN
-    timeout: 60000
     centerElement: true
 - tapOn:
-    id: "source-.*"
+    id: "row-sharing"
 - scrollUntilVisible:
     element:
-      id: "your-name-change"
+      id: "row-name"
     direction: DOWN
-    timeout: 60000
     centerElement: true
+- tapOn:
+    id: "row-name"
 - assertVisible: ".*@settings.${TAG} is reserved for you.*"
 - takeScreenshot: settings-name-1-kept
 - tapOn:
@@ -47,11 +47,10 @@ env:
 - tapOn:
     id: "change-name-save"
 - extendedWaitUntil:
-    visible: ".*@first.${TAG} on .*"
+    visible: "@name, @first.${TAG}"
     timeout: 15000
-# The first choice was free: a change is still possible, and says what it does.
 - tapOn:
-    id: "your-name-change"
+    id: "row-name"
 - assertVisible: "You can change again in 30 days."
 - takeScreenshot: settings-name-2-change
 - tapOn:
@@ -63,14 +62,12 @@ env:
 - tapOn:
     id: "change-name-save"
 - extendedWaitUntil:
-    visible: ".*@second.${TAG} on .*"
+    visible: "@name, @second.${TAG}"
     timeout: 15000
-- scrollUntilVisible:
-    element: "You can change your @name again on .*"
-    direction: DOWN
-- scrollUntilVisible:
-    element: "Reserved for you until .*"
-    direction: DOWN
+- tapOn:
+    id: "row-name"
+- assertVisible: "You can change your @name again on .*"
+- assertVisible: ".*Reserved for you until .*"
 - assertNotVisible:
     id: "your-name-change"
 - takeScreenshot: settings-name-3-changed

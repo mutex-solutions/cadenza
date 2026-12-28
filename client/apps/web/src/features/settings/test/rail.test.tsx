@@ -38,7 +38,7 @@ describe("Settings rail", () => {
     history.replaceState(null, "", "/settings/machines?pair=AB12");
     const { services } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{ "*": "machines" }} />, services);
-    expect(await screen.findByRole("heading", { name: "Clients", level: 1 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Devices", level: 1 })).toBeTruthy();
     await waitFor(() => expect(location.pathname + location.search).toBe("/settings/clients?pair=AB12"));
   });
 
@@ -46,7 +46,7 @@ describe("Settings rail", () => {
     phone();
     const { services } = makeServices(settingsRoutes());
     const view = renderWith(<SettingsPage params={{}} />, services);
-    expect(await screen.findByRole("link", { name: /^Clients/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /^Devices/ })).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 1, name: "Appearance" })).toBeNull();
     view.unmount();
 

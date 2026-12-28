@@ -1,5 +1,5 @@
 export const settings = {
-  homePassword: "Password on the home network",
+  homePassword: "Password sign-in at home",
   homeConfirm: "Home sign-in",
   homeAlone: "Let other devices at home sign in with your password.",
   homeWithPasskey: "To sign in with your password, you also need a passkey.",
@@ -10,7 +10,6 @@ export const settings = {
   homeLocked: "Set by CADENZA_HOME_PASSWORD on the server.",
   homeBlocked: "The server and web addresses must use a private IP, localhost or a .local name.",
   mutedRequests: "Muted requests",
-  mutedHint: "Muted: can't ask you for anything",
   unmute: "Unmute",
   thisPhone: "This phone",
   removeDeviceQuestion: (name: string) => `Remove ${name}?`,

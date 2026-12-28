@@ -41,7 +41,7 @@ export interface SourcesState {
   /** The one source shown, "home" for this server, or null for all. */
   only: string | null;
   adding: boolean;
-  /** The address Add a source opens with. */
+  /** The address Add server opens with. */
   addingUrl: string;
   session: string;
 }

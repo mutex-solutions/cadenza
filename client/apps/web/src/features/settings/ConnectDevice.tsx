@@ -10,7 +10,7 @@ export function ConnectDevice({ actions, onClose }: { actions: PendingDevices; o
   const [code, setCode] = useState("");
   const { pending, approve, busy, error } = actions;
   return (
-    <Dialog title="Approve a phone or browser" onClose={onClose}>
+    <Dialog title="Approve device" onClose={onClose}>
       <ServerAddresses />
       <p className="set-hint">Then check the code the new device shows, and approve it here.</p>
       {pending.length === 0 && (

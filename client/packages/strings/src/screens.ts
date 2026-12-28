@@ -15,6 +15,7 @@ export { sharing } from "./screens/sharing.ts";
 export { shareOriginal } from "./screens/shareOriginal.ts";
 export { door } from "./screens/door.ts";
 export { settings } from "./screens/settings.ts";
+export { phoneSettings } from "./screens/phoneSettings.ts";
 export { accountEmail } from "./screens/accountEmail.ts";
 export { notifications } from "./screens/notifications.ts";
 export { menu } from "./screens/menu.ts";

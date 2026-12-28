@@ -49,6 +49,10 @@ export const STORE_KEYS = {
   signOutsOwed: "cadenza.signout-owed",
   /** The names of what is kept for each computer that may ask for a key (JSON). */
   keyPins: "cadenza.key-pins",
+  /** "1" while Allow notifications is off: no source sends to this phone, and each keeps its own choice. */
+  notificationsOff: "cadenza.notifications.off",
+  /** The last tests of notifications: which source, when, and whether they came (JSON). */
+  notificationTests: "cadenza.notifications.tests",
   /** Recently viewed: what this phone opened (JSON). */
   recent: "cadenza.recent",
 } as const;

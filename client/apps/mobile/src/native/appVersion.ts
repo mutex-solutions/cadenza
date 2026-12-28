@@ -14,7 +14,7 @@ export function runningVersion(): string | null {
  * The version: the installed build as the stores and TestFlight name it, "0.3.3 (1000032)", after the
  * release that came over the air, if any: "0.3.5, on 0.3.3 (1000032)".
  */
-function appVersion(): string {
+export function appVersion(): string {
   const version = nativeApplicationVersion ?? "unknown";
   const build = nativeBuildVersion ? `${version} (${nativeBuildVersion})` : version;
   const running = runningVersion();

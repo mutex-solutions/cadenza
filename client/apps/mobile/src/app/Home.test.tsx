@@ -113,7 +113,7 @@ describe("Home", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("opens artifacts, settings, sources and sign-in from the library and menu", async () => {
+  it("opens artifacts, settings, a server and sign-in from the library and menu", async () => {
     const { shell } = await renderHome();
     await act(() => last("Library").onOpen("cz.local", "t1"));
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "cz.local", id: "t1" });
@@ -121,10 +121,12 @@ describe("Home", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
     await act(() => last("Menu").onSettings());
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "settings" } });
-    await act(() => last("Menu").onSources());
-    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } });
-    await act(() => last("Menu").onAppearance("dark"));
-    expect(shell.setAppearance).toHaveBeenCalledWith("dark");
+    await act(() => last("Menu").onSource(HOME.id));
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: HOME.id } });
+    await act(() => last("Menu").onAddSource());
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source" } });
+    await act(() => last("Menu").onNotifications?.());
+    expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "notifications" } });
   });
 
   describe("where a new canvas goes", () => {

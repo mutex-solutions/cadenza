@@ -92,7 +92,7 @@ export function LibraryMenuItems(menu: MenuParts) {
             </MenuItem>
             {webSources && (
               <MenuItem hotkey="s" icon={<Icon name="machine" size={15} />} onSelect={run(() => sources.setAdding(true))}>
-                Add a source
+                Add server
               </MenuItem>
             )}
             {templates && (

@@ -248,7 +248,7 @@ describe("the ? list", () => {
       "Library and lists",
       "Artifact",
       "When an agent asks",
-      "Settings, Clients and Admin",
+      "Settings, Devices and Admin",
       "Menus and dialogs",
     ]);
     for (const g of rows) expect(g.rows.length).toBeGreaterThan(0);
@@ -270,7 +270,7 @@ describe("the ? list", () => {
   it("shows an action on every screen it works on", () => {
     expect(group("Library and lists").find((r) => r.label === "Star or unstar")?.keys).toEqual(["s", "*"]);
     expect(group("Artifact").find((r) => r.label === "Star or unstar")?.keys).toEqual(["s", "*"]);
-    expect(group("Settings, Clients and Admin").find((r) => r.label === "Move between sections")?.keys).toEqual(["j", "k", "↓", "↑"]);
+    expect(group("Settings, Devices and Admin").find((r) => r.label === "Move between sections")?.keys).toEqual(["j", "k", "↓", "↑"]);
   });
 
   it("lists every key that runs something, read from its combos", () => {

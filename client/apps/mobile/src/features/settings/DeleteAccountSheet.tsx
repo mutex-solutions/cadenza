@@ -76,7 +76,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
       </Text>
       <Button title="Open export in browser" onPress={props.onExport} testID="delete-export" />
       <Text style={[styles.hint, { color: colors.text2 }]}>
-        Export this source there first. Notes on this phone only aren&apos;t included.
+        Export this server there first. Notes on this phone only aren&apos;t included.
       </Text>
       <Field
         label={email ? `Type ${email} to confirm` : "Type your email to confirm"}

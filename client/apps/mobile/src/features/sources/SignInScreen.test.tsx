@@ -246,7 +246,7 @@ describe("SignInScreen: Connect your server", () => {
     discovery.mockReturnValue({ servers: [], failed: true });
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     expect(screen.queryByText("Looking for servers on your network…")).toBeNull();
-    expect(screen.getByText(/same Wi-Fi.*Settings → Clients → Approve a phone or browser/)).toBeTruthy();
+    expect(screen.getByText(/same Wi-Fi.*Settings → Devices → Approve device/)).toBeTruthy();
   });
 
   it("checks a known source's address straight away, without looking on the network", async () => {
@@ -314,7 +314,7 @@ describe("SignInScreen: the next step", () => {
     await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
     await connectWith("http://192.168.1.5:8080");
     expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
-    expect(screen.getByText(/open Cadenza → Settings → Clients and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
+    expect(screen.getByText(/open Cadenza → Settings → Devices and approve Pixel 9 \(Cadenza app\)/)).toBeTruthy();
     expect(await screen.findByLabelText("Code K Q 7, 4 X M")).toBeTruthy();
     expect(screen.getByText("Waiting for approval…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Use a password instead" })).toBeNull();

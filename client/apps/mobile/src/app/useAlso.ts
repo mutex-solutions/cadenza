@@ -33,8 +33,9 @@ async function apply(source: Source, also: Also, to: SourceConn, d: Deps): Promi
   }
   const sync = d.settingsSync;
   if (!also.sync || !sync || (sync.choice.on && sync.choice.through === source.url)) return;
-  // The source already holds other settings: Settings asks whose to keep.
-  if (await sync.turnOn(source.url, sync.choice.categories).catch(() => true)) d.nav({ type: "push", screen: { name: "settings" } });
+  // The source already holds other settings: Settings sync asks whose to keep.
+  if (await sync.turnOn(source.url, sync.choice.categories).catch(() => true))
+    d.nav({ type: "push", screen: { name: "setting", page: "sync" } });
 }
 
 /** useAlso answers the function to call with a source just added and what else it is for. */

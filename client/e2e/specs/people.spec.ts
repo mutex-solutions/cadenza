@@ -256,7 +256,7 @@ guideCase("pl-link", "Open a link", ["library", "artifact", "people"], async ({ 
   await app.gotoLibrary();
   await app.search.fill("example.com/p/x");
   await app.button("Add example.com as a source").click();
-  await expect(app.dialog("Add a source").getByRole("textbox", { name: "Address" })).toHaveValue("example.com");
+  await expect(app.dialog("Add server").getByRole("textbox", { name: "Address" })).toHaveValue("example.com");
   await page.keyboard.press("Escape");
   await app.search.fill(link);
   await app.button("Open this link").click();

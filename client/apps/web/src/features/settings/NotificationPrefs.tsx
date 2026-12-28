@@ -75,7 +75,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
       {prefs.quiet.on && (
         <div className="set-quiet">
           <label>
-            Start time
+            From
             <input
               className="field"
               type="time"
@@ -85,7 +85,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
             />
           </label>
           <label>
-            End time
+            Until
             <input
               className="field"
               type="time"

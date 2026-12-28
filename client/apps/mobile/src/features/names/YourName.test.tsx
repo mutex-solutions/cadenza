@@ -15,8 +15,9 @@ async function show(people: PeopleSettings, save: (handle: string) => unknown = 
   const client = fakeClient({ "people-set": (o) => save((o as { body: { handle: string } }).body.handle) });
   const onSaved = jest.fn();
   const onTakeBack = jest.fn();
-  await renderInApp(<YourName people={people} onSaved={onSaved} onTakeBack={onTakeBack} />, { client });
-  return { client, onSaved, onTakeBack };
+  const onClose = jest.fn();
+  await renderInApp(<YourName visible onClose={onClose} people={people} error="" onSaved={onSaved} onTakeBack={onTakeBack} />, { client });
+  return { client, onSaved, onTakeBack, onClose };
 }
 
 const change = () => fireEvent.press(screen.getByTestId("your-name-change"));
@@ -24,26 +25,24 @@ const change = () => fireEvent.press(screen.getByTestId("your-name-change"));
 describe("YourName", () => {
   it("says what a change does before it happens, and Cancel changes nothing", async () => {
     const s = await show(LIVE);
-    expect(screen.getByText("@long.dinh on cadenza.test")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Change your @name" }));
+    // Nothing to say first: the row that opened it shows the name.
     const d = S.names.dialog;
     for (const words of [d.atOnce, d.old("long.dinh"), d.again]) expect(screen.getByText(words)).toBeTruthy();
     expect(screen.getByTestId("change-name-save")).toBeDisabled();
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.changeText(screen.getByLabelText("New @name"), "long");
     await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByTestId("change-name-sheet")).toBeNull();
+    expect(s.onClose).toHaveBeenCalledTimes(1);
     expect(s.client.call).not.toHaveBeenCalled();
   });
 
   it("changes the name", async () => {
     const s = await show(LIVE);
-    await change();
     await fireEvent.changeText(screen.getByLabelText("New @name"), "long");
     await fireEvent.press(screen.getByRole("button", { name: "Change name" }));
     await waitFor(() => expect(s.onSaved).toHaveBeenCalledWith({ ...LIVE, handle: "long" }));
     expect(s.client.call).toHaveBeenCalledWith("people-set", { body: { handle: "long" } });
-    expect(screen.queryByTestId("change-name-sheet")).toBeNull();
+    expect(s.onClose).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the sheet open, and says so, when another name was chosen elsewhere meanwhile", async () => {
@@ -60,7 +59,6 @@ describe("YourName", () => {
     const s = await show(LIVE, () => {
       throw error;
     });
-    await change();
     await fireEvent.changeText(screen.getByLabelText("New @name"), "mai");
     await fireEvent.press(screen.getByTestId("change-name-save"));
     expect(await screen.findByText("@mai isn't available.")).toBeTruthy();
@@ -92,7 +90,7 @@ describe("YourName", () => {
     await show({ ...LIVE, handle: "long", handle_change_at: now + 27 * DAY, old_handles: old });
     expect(screen.getByText(/^Reserved for you until \d+ \w+\.$/)).toBeTruthy();
     expect(screen.getByText(/^You can change your @name again on /)).toBeTruthy();
-    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.queryAllByRole("button").map((b) => b.props.testID as string)).toEqual(["sheet-done"]);
   });
 
   it("takes an old name back once a change is possible", async () => {
@@ -103,9 +101,7 @@ describe("YourName", () => {
 
   it("gives a server from before @names the field in its old words", async () => {
     const s = await show({ handle: "", name: "Long" } as PeopleSettings);
-    expect(screen.getByText("Your @name")).toBeTruthy();
-    expect(screen.getByText(S.people.handleHint(""))).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Change your @name" }));
+    expect(screen.getByRole("header", { name: "Your @name" })).toBeTruthy();
     expect(screen.queryByText(/90 days/)).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Your @name"), "long");
     await fireEvent.press(screen.getByRole("button", { name: "Save" }));

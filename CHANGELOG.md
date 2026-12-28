@@ -7,15 +7,23 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### What you notice
 
+- **New settings on the phone.** Short pages of rows, each showing its value, where there was one long page. Every server has its own page with Account, Agent access, Devices, Sharing and Server, and the ways to leave it. All your choices stay as they were.
+- **Everything about notifications on one page.** Phone: **Allow notifications** pauses all your servers, and each keeps its own choice. Quiet hours are the same for all of them. If yours differed, opening the page sets one period that covers them all.
+- **A test that tells the truth.** Phone: **Test all devices** says "Arrived in 2 s" only when the test reached this phone. If it doesn't, one button mends it.
 - **The library by date.** Web, Phone: what needs you comes first, then Starred, then Today, Yesterday, Last 7 days and the months. This is the new default. If you chose Client or Author, it stays. **Date** replaces None in **Group by**.
 - **Every row says the same things at the same places.** Web, Phone: from whom, always with the full name, what it is, who can see it, what waits for you, and when. One sign says who can see it: only you, your agents, people, or anybody with the link. Words stand beside it only when it is not the usual.
 - **New means new.** Web, Phone: the library's button says how many artifacts are new and how many have an update, "1 new, 1 update · Show". By date, an artifact that changed keeps its place until you press **Show**. A row that changed says "Updated".
-- **Notifications say who and where, unless you choose otherwise.** "Claude Code asks a question", "On vm2.", never a title or the question. Our relay and Apple or Google can read those names. For the general text as before, choose **Nothing personal**. If you had turned Private titles off, you now have **Everything**: a notification then also shows the words of the question.
-- **Choose what a notification shows.** Web, Phone: **Settings → Notifications** has one choice in place of "Private titles": **Nothing personal**, **Who and where** or **Everything**, each with an example of the real words.
+- **Notifications say who and where, unless you choose otherwise.** "Claude Code asks a question", "On vm2.", never a title or the question. Our relay and Apple or Google can read those names. For the general text as before, choose **No names**. If you had turned Private titles off, you now have **Everything**: a notification then also shows the words of the question.
+- **Choose what a notification shows.** Web, Phone: **Settings → Notifications** has one choice in place of "Private titles": **No names**, **Who and where** or **Everything**, each with an example of the real words.
 - **Templates and blocks can have a title.** Give your own a title in any language, with accents and up to 80 characters: "Báo cáo tuần" in place of "Bao cao tuan". Cards, the template's page, the library and public pages show it. Agents and links go on using the short name.
 
 ### What got better
 
+- Phone: what needs you shows in red on the first page of Settings: a device waiting for approval, a publishing server that disconnected you, storage nearly full.
+- Phone: an old passkey, old recovery codes and a server that lost your phone each have one button that mends them.
+- Phone: **Devices** lists who gets notifications, and turns them off for a device you no longer use.
+- Phone: **Recent** takes the place of the delivery log and names the server.
+- Shorter words: Clients is now **Devices**, Add source **Add server**, "Send a test" **Test all devices**.
 - Web: when you paste a new template, type the title and Cadenza makes the short name from it. You can change the name.
 - Web, Phone: searching in Templates finds the title and the name, with or without accents.
 - A title belongs to a version of a template: go back to an earlier version and its title comes back. Pages you already made keep the title they were made with.
@@ -25,16 +33,18 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - Web, Phone: in large text, titles are no longer cut off, so you can tell two artifacts with similar names apart.
 - Web, Phone: an agent Cadenza doesn't know is called "Agent" instead of "other".
 - Web, Phone: when you share through another server, an @name says which server it is on, for example "@bao on Mutex": where you choose your own name and in the list of people.
-- Notifications end long texts after a whole word. The summary after quiet hours says what came last, unless you chose **Nothing personal**.
+- Notifications end long texts after a whole word. The summary after quiet hours says what came last, unless you chose **No names**.
 - Phone: the app's code is smaller. Nothing looks or works differently.
 
 ### Repairs
 
+- Phone: a double tap on **Unpublish** no longer skips the question.
+- Phone: Sharing says when the server can't be reached, instead of looking empty.
 - Web, Phone: **Next** after **Skip** goes to the next open question and no longer passes one by.
 - **Undo** after **Unpublish** opens the link in an emailed invitation again for the person who came by it, without a new email. Somebody who left can come back by that link too, as long as it is open and you didn't remove them.
-- Web: with **Nothing personal**, browser notifications no longer name the agent and the computer. Before, only the phone apps left them out.
+- Web: with **No names**, browser notifications no longer name the agent and the computer. Before, only the phone apps left them out.
 - Web: in **Settings → Server**, the keyboard's place no longer gets lost when the server answers slowly.
-- Web: under **What a notification shows**, the last choice counts, also if you change your mind while the first is still being saved.
+- Web: under **Preview**, the last choice counts, also if you change your mind while the first is still being saved.
 - Phone: a note that is only on your phone says **Saved on this phone** when you open it again, no longer "Saving…".
 - Phone: after you install the app again, nothing of an earlier sign-in stays behind, also if the first start was cut short.
 

@@ -6,7 +6,7 @@ import { PasskeysPanel } from "./PasskeysPanel.tsx";
 import { SecurityLog } from "./SecurityLog.tsx";
 
 /**
- * Your own sign-in on the Settings page: email, passkeys and the security log (what is signed in is under Clients).
+ * Your own sign-in on the Settings page: email, passkeys and the security log (what is signed in is under Devices).
  * Adding a passkey shows only when passkeys are a way in here; the ones you have stay manageable either way.
  */
 export function SigninSettings({ passkeys = true }: { passkeys?: boolean }) {

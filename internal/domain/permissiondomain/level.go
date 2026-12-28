@@ -16,7 +16,7 @@ func ParseLevel(n int) (Level, error) {
 	l := Level(n)
 	if l < LevelOwnWork || l > LevelEverything {
 		return 0, kernel.Invalid("access level %d does not exist", n).
-			WithFix("use 1 (own work), 2 (same computer), 3 (all agents' work) or 4 (everything)")
+			WithFix("use 1 (own work), 2 (same computer), 3 (agents' work) or 4 (everything)")
 	}
 	return l, nil
 }

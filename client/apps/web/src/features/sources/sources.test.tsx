@@ -423,7 +423,7 @@ describe("several sources in the library", () => {
     expect(within(work).queryByRole("link")).toBeNull();
   });
 
-  it("with web_sources off: one library, no source list, no Add a source, no tokens kept", async () => {
+  it("with web_sources off: one library, no source list, no Add server, no tokens kept", async () => {
     withWork();
     const { services } = makeServices(routes);
     act(() => {
@@ -440,7 +440,7 @@ describe("several sources in the library", () => {
     await screen.findByRole("link", { name: /^Checkout redesign/ });
     expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
-    expect(screen.queryByText("Add a source")).toBeNull();
+    expect(screen.queryByText("Add server")).toBeNull();
     expect(screen.queryByText("Other servers")).toBeNull();
     expect(localStorage.getItem("cadenza.source-token.work.example")).toBeNull();
   });
@@ -540,14 +540,14 @@ describe("a page opened by plain http on the network", () => {
     expect(within(work).queryByRole("button", { name: "Sign in" })).toBeNull();
   });
 
-  it("says in Add a source what to do, before any address is typed", () => {
+  it("says in Add server what to do, before any address is typed", () => {
     const { services } = makeServices(routes, LAN);
     act(() => {
       services.sources.setEnabled(true, "local");
       services.sources.setAdding(true);
     });
     renderWith(<AddSourceDialog />, services);
-    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
     expect(within(dialog).getByRole("alert").textContent).toMatch(said);
     expect(within(dialog).queryByLabelText("Address")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
@@ -555,7 +555,7 @@ describe("a page opened by plain http on the network", () => {
   });
 });
 
-describe("Add a source", () => {
+describe("Add server", () => {
   it("opens with the address it was asked to add", () => {
     const { services } = makeServices(routes);
     act(() => {
@@ -578,7 +578,7 @@ describe("Add a source", () => {
       services.sources.setAdding(true);
     });
     renderWith(<AddSourceDialog />, services);
-    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "hello" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     expect(await within(dialog).findByText("Can't reach hello. Check the address and that the server is running.")).toBeTruthy();
@@ -596,7 +596,7 @@ describe("Add a source", () => {
     });
     const signIn = vi.spyOn(services.sources.full, "signIn").mockResolvedValue();
     renderWith(<AddSourceDialog />, services);
-    const dialog = screen.getByRole("dialog", { name: "Add a source" });
+    const dialog = screen.getByRole("dialog", { name: "Add server" });
     fireEvent.change(within(dialog).getByLabelText("Address"), { target: { value: "work.example" } });
     press(within(dialog).getByRole("button", { name: "Continue" }));
     await within(dialog).findByText(/work\.example is a .* source\. You sign in there next\./);
@@ -649,7 +649,7 @@ describe("Add a source", () => {
   it("goes back to change the address without adding anything", async () => {
     const { services, signIn, dialog } = await found("public");
     fireEvent.click(within(dialog).getByRole("button", { name: "Change the address" }));
-    expect(within(screen.getByRole("dialog", { name: "Add a source" })).getByLabelText<HTMLInputElement>("Address").value).toBe(
+    expect(within(screen.getByRole("dialog", { name: "Add server" })).getByLabelText<HTMLInputElement>("Address").value).toBe(
       "work.example",
     );
     expect(services.sources.getState().sources).toHaveLength(0);
@@ -701,7 +701,7 @@ describe("Welcome to Cadenza", () => {
     services.sources.stop();
   });
 
-  it("starts with Pair a CLI, which opens Settings → Clients to pair", async () => {
+  it("starts with Pair a CLI, which opens Settings → Devices to pair", async () => {
     welcomePref.set("new");
     const { services } = makeServices({ ...routes, "GET /api/v1/library": () => libPage([]) });
     act(() => {

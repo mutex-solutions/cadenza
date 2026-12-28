@@ -89,7 +89,7 @@ func TestNotificationTestWithNoDeviceSaysWhatToDo(t *testing.T) {
 		t.Fatalf("no device: %d %+v", code, e)
 	}
 	// Only the phone app shows what was tried, under this name.
-	if !strings.Contains(e.Fix, "in the phone app, check Settings → Notifications → Delivery log") {
+	if !strings.Contains(e.Fix, "in the phone app, check Settings → Notifications") {
 		t.Fatalf("where to see why: %q", e.Fix)
 	}
 }

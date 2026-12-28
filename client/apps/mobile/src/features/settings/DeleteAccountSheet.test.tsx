@@ -36,7 +36,7 @@ describe("DeleteAccountSheet", () => {
   it("says that the export opens in the browser and leaves out notes on this phone only", async () => {
     await show();
     expect(screen.getByRole("button", { name: "Open export in browser" })).toBeTruthy();
-    expect(screen.getByText("Export this source there first. Notes on this phone only aren't included.")).toBeTruthy();
+    expect(screen.getByText("Export this server there first. Notes on this phone only aren't included.")).toBeTruthy();
   });
 
   it("requires a matching email ignoring case, deletes the account and returns to the library without the source", async () => {
@@ -61,7 +61,7 @@ describe("DeleteAccountSheet", () => {
     expect(sources.signOut).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     await fireEvent.press(again);
-    await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "sources" } }));
+    await waitFor(() => expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "source-settings", source: "home" } }));
     expect(sources.signOut).toHaveBeenCalledWith("home", true);
     expect(sources.remove).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);

@@ -93,7 +93,7 @@ On a Public server, someone who lost their passkey can use any of these:
   Sign-up and sign-in**. It then works for everyone who has confirmed an address.
 - **Company sign-in**, if they used it with this account before.
 - **A code from a signed-in device**, if a phone or browser of theirs is still signed in: **Use a code from a signed-in
-  device** on the sign-in page, approved on that device in **Settings → Clients**. This sign-in ends no later than the
+  device** on the sign-in page, approved on that device in **Settings → Devices**. This sign-in ends no later than the
   one that approved it, and it can't add a passkey.
 
 If the server allows **company sign-in only**, recovery codes, email codes and passkeys work for nobody but the
@@ -220,7 +220,7 @@ Without more, the server's settings and data and the CLI's pairings stay. Add `-
   and says so.
 - **The CLI:** the pairings in `~/.config/cadenza`, never your home folder. It always takes the guide out of your agents (`cadenza setup --remove`). What stays is the
   guide in projects you added it to, and the `.cadenza` folders beside your agents' work. A server lists this
-  computer until you remove it in **Settings → Clients**.
+  computer until you remove it in **Settings → Devices**.
 
 With Homebrew: `cadenza setup --remove && brew uninstall cadenza`, and `brew uninstall cadenza-server`. With Docker Compose:
 `docker compose down`, with `-v` to delete the data.
@@ -303,7 +303,7 @@ What to do by hand afterwards:
 - **Links removed by `open-links close` can't be opened again.** That also holds for a page that was taken down; its owner can't answer with a
   counter-notice then. A page of which only a file was taken down is removed as a whole. Owners share anew.
 - **Deleted accounts are disabled**, with everything in them back. Delete them again under **Admin → Users**.
-- **Check agent permissions and blocks by hand.** Ask everyone to review **Settings → Clients** and sign out
+- **Check agent permissions and blocks by hand.** Ask everyone to review **Settings → Devices** and sign out
   anything they don't recognize.
 - **Withdrawn server invites work again**, and people have their earlier account roles, so somebody who is no longer an admin is one again. Look
   through **Admin → Invites** and **Admin → Users**.

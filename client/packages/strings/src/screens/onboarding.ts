@@ -7,14 +7,13 @@ export const onboarding = {
   hostedHint: "Run by us at cadenza.mutex.solutions. No server to install.",
   hostedOff: (name: string) => `${name} has Cadenza Hosted turned off, so it isn't offered here.`,
   later: "Not now",
-  showAgain: "Show the welcome again",
   lanNote: "Cadenza looks for servers on your Wi-Fi. Your phone may ask for permission.",
   found: "Found on this network",
   looking: "Looking for servers on your network…",
   noneFound: "No server found on this network.",
   discoveryOff: "Couldn't look for servers: connect to Wi-Fi, and allow Cadenza to find devices on your network.",
   whereAddress:
-    "Use the same Wi-Fi as the server. For the address or QR code, open Settings → Clients → Approve a phone or browser in the web app, or check the server terminal.",
+    "Use the same Wi-Fi as the server. For the address or QR code, open Settings → Devices → Approve device in the web app, or check the server terminal.",
   retry: "Search again",
   searching: "Searching…",
   address: "Type the address",
@@ -23,7 +22,7 @@ export const onboarding = {
   continue: "Continue",
   cancel: "Cancel",
   approveTitle: "Approve this phone",
-  approveHow: (name: string) => `On your computer, open Cadenza → Settings → Clients and approve ${name}. Check it shows this code.`,
+  approveHow: (name: string) => `On your computer, open Cadenza → Settings → Devices and approve ${name}. Check it shows this code.`,
   waiting: "Waiting for approval…",
   askAgain: "Ask again",
   signedInAs: (account: string) => `You're signed in as ${account}.`,
@@ -32,7 +31,7 @@ export const onboarding = {
   useDeviceCode: "Use a code from a signed-in device",
   codeTitle: "Sign in with a code",
   codeHow:
-    "On a phone or browser that's signed in to your account, open Cadenza → Settings → Clients, choose Approve a phone or browser and type this code.",
+    "On a phone or browser that's signed in to your account, open Cadenza → Settings → Devices, choose Approve device and type this code.",
   signInTo: (host: string) => `Sign in to ${host}`,
   browserNote: (host: string) =>
     `Opens ${host} in your browser to sign in with a passkey, an emailed code or your company's sign-in, then comes back here.`,
@@ -56,6 +55,6 @@ export const onboarding = {
   passwordNote: (host: string) => `${host} still uses its owner password.`,
   password: "Password",
   emptyTitle: "No server yet",
-  emptyBody: "Connect your Cadenza server to see what your agents make. You can also do it any time from Settings → Sources.",
+  emptyBody: "Connect your Cadenza server to see what your agents make. You can also do it any time from Settings → Add server.",
   connectServer: "Connect a server",
 } as const;
