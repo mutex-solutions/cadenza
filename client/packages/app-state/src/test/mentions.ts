@@ -1,8 +1,8 @@
 /** Give every plausible handle a participant so a missing person cannot hide a bad match. */
 import cases from "../../../../../internal/kernel/mention/testdata/names.json";
 
-// All exclusions but the rows marked as not followed by the apps yet, plus positive controls that don't need a Markdown renderer.
-const prose = cases.filter((row) => !("apps" in row) && (!row.names.length || !/[<>|*_~`\n]/.test(row.text)));
+// All exclusions, plus positive controls that don't need a Markdown renderer.
+const prose = cases.filter((row) => !row.names.length || !/[<>|*_~`\n]/.test(row.text));
 export const mentionCases = prose.map(({ text, why, names }) => {
   const handles = new Set<string>();
   for (const [word] of text.matchAll(/@[a-z0-9_.-]+/gi)) {
@@ -10,3 +10,17 @@ export const mentionCases = prose.map(({ text, why, names }) => {
   }
   return { text, why, expected: names.map((name) => `@${name}`), handles: [...handles] };
 });
+
+/** What a post's page holds once its Markdown is drawn, and the names of @ma, @mai and @lan that light up in it. */
+export const drawnMentions: { html: string; lit: string[] }[] = [
+  { html: "@ma<strong>i</strong>", lit: [] },
+  { html: "<em>@ma</em>i", lit: [] },
+  { html: "@ma<!-- note -->i", lit: [] },
+  { html: "<strong><del>@ma</del></strong><span><em>i</em></span>", lit: [] },
+  { html: '@ma<a href="/u">i</a> @lan<b><code>h</code></b>', lit: [] },
+  { html: '@ma<img alt="i" src="x">', lit: [] },
+  { html: "@ma<em>-tran</em>", lit: [] },
+  { html: "<strong>@mai</strong>. Ask @lan<br>next", lit: ["@mai", "@lan"] },
+  { html: "<strong>@mai</strong> and <em>@lan</em>-- so", lit: ["@mai", "@lan"] },
+  { html: "<em>@mai</em>’s, <strong>@lan</strong>", lit: ["@mai", "@lan"] },
+];

@@ -38,6 +38,7 @@ func testShareHosts(t *testing.T, s Store) {
 	if _, err := st.GetShareHost(ctx, "o2", h.ID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another owner's host: %v", err)
 	}
+	keptNamesAreShownClean(t, st)
 	k, secret, err := sharingdomain.NewHostKey("o1", "Home", at)
 	if err != nil {
 		t.Fatal(err)

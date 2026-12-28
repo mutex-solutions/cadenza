@@ -470,5 +470,5 @@ export { RecentStore, type RecentState } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export { retryDelay } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
-export { mentionPattern, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
+export { mentionPattern, wordGoesOn, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
 export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

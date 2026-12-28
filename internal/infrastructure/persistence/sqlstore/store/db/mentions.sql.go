@@ -177,6 +177,51 @@ func (q *Queries) CloseMentionQuestions(ctx context.Context, arg CloseMentionQue
 	return err
 }
 
+const earlierMentions = `-- name: EarlierMentions :many
+SELECT earlier.seq, earlier.owner_id, earlier.artifact_id, earlier.first_place, earlier.by_kind, earlier.by_id, earlier.handle_text, earlier.excerpt, earlier.name_seq, earlier.level_at_save, earlier.created_at, earlier.pending, earlier.already_in FROM mention_asks m JOIN mention_asks earlier
+  ON earlier.owner_id = m.owner_id AND earlier.artifact_id = m.artifact_id
+  AND earlier.handle_text = m.handle_text AND earlier.pending AND earlier.seq < m.seq
+WHERE m.seq = ?1 ORDER BY earlier.seq
+`
+
+// The same word on the same artifact, saved before this one and still waiting.
+func (q *Queries) EarlierMentions(ctx context.Context, seq int64) ([]MentionAsk, error) {
+	rows, err := q.db.QueryContext(ctx, earlierMentions, seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MentionAsk{}
+	for rows.Next() {
+		var i MentionAsk
+		if err := rows.Scan(
+			&i.Seq,
+			&i.OwnerID,
+			&i.ArtifactID,
+			&i.FirstPlace,
+			&i.ByKind,
+			&i.ByID,
+			&i.HandleText,
+			&i.Excerpt,
+			&i.NameSeq,
+			&i.LevelAtSave,
+			&i.CreatedAt,
+			&i.Pending,
+			&i.AlreadyIn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expireMentions = `-- name: ExpireMentions :exec
 DELETE FROM mention_asks WHERE created_at <= ?1
 `
@@ -487,47 +532,6 @@ func (q *Queries) OwnerPrompts(ctx context.Context, arg OwnerPromptsParams) ([]O
 			&i.MentionAsk.Pending,
 			&i.MentionAsk.AlreadyIn,
 			&i.PersonID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const pendingMentions = `-- name: PendingMentions :many
-SELECT seq, owner_id, artifact_id, first_place, by_kind, by_id, handle_text, excerpt, name_seq, level_at_save, created_at, pending, already_in FROM mention_asks WHERE pending ORDER BY seq LIMIT 64
-`
-
-func (q *Queries) PendingMentions(ctx context.Context) ([]MentionAsk, error) {
-	rows, err := q.db.QueryContext(ctx, pendingMentions)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MentionAsk{}
-	for rows.Next() {
-		var i MentionAsk
-		if err := rows.Scan(
-			&i.Seq,
-			&i.OwnerID,
-			&i.ArtifactID,
-			&i.FirstPlace,
-			&i.ByKind,
-			&i.ByID,
-			&i.HandleText,
-			&i.Excerpt,
-			&i.NameSeq,
-			&i.LevelAtSave,
-			&i.CreatedAt,
-			&i.Pending,
-			&i.AlreadyIn,
 		); err != nil {
 			return nil, err
 		}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -59,6 +60,7 @@ ORDER BY 1, s.updated_at, s.id`)
 			if err := rows.Scan(&c.Host, &c.Name, &c.Owner, &c.Email, &c.ArtifactID, &c.Audience, &c.To, &c.Link, &c.RemoteID, &off, &ends, &made, &changed, &removed); err != nil {
 				return err
 			}
+			c.Name = sharingdomain.ShownHostName(c.Name, c.Host)
 			when := changed
 			switch {
 			case removed > 0:

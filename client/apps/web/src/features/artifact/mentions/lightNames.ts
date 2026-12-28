@@ -1,9 +1,27 @@
 /** Decorate only the viewer's prose, never raw markup or a lookup result. This does not grant access. */
-import { mentionPattern } from "@cadenza/app-state";
+import { mentionPattern, wordGoesOn } from "@cadenza/app-state";
 import type { SharedWith } from "@cadenza/app-transport/api";
 
 const prose = '.post-summary, .post-body [data-block="text"] .cz-md, .post-body [data-block="table"] .cz-table, .cz-reply-mention';
 const word = new RegExp(mentionPattern, "gu");
+const more = new RegExp(wordGoesOn, "u");
+
+const inline = "a,abbr,b,cite,code,del,em,font,i,ins,kbd,mark,q,s,samp,small,span,strike,strong,sub,sup,tt,u,var,wbr";
+
+/** Whether the word at the end of node goes on in the next mark or tag: the reader sees @ma and a bold i as @mai. */
+function goesOn(node: Node): boolean {
+  let seen = "";
+  let at: Node | null = node;
+  while (at) {
+    while (at && !at.nextSibling) at = at.parentElement?.matches(inline) ? at.parentElement : null;
+    at = at?.nextSibling ?? null;
+    while (at instanceof Element && at.matches(inline) && at.firstChild) at = at.firstChild;
+    if (at instanceof Element && !at.matches(inline)) return at.matches("img");
+    if (at instanceof Text) seen += at.data;
+    if (/[^-._]/.test(seen)) break;
+  }
+  return more.test(seen);
+}
 
 function mark(node: Text, people: Map<string, SharedWith>, show: (person: SharedWith) => void) {
   const text = node.data;
@@ -16,6 +34,7 @@ function mark(node: Text, people: Map<string, SharedWith>, show: (person: Shared
     const person = people.get(handle);
     if (!person) continue;
     const start = match.index + match[0].indexOf("@");
+    if (start + handle.length + 1 === text.length && goesOn(node)) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.className = person.state === "invited" ? "cz-mention waiting" : "cz-mention";

@@ -86,7 +86,7 @@ func testMentions(t *testing.T, s Store) {
 	must(t, r.SaveProfile(ctx, handled(guest, "eve")))
 	must(t, s.Library().QueueMention(ctx, word))
 	must(t, r.SaveProfile(ctx, handled(guest, "eve"))) // still the same handle
-	pending, err := r.PendingMentions(ctx)
+	pending, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(pending) != 2 || pending[0].Handle != "eve" {
 		t.Fatalf("pending: %+v", pending)
@@ -101,7 +101,7 @@ func testMentions(t *testing.T, s Store) {
 	checkMentionOrder(t, r, pending)
 	must(t, r.ForgetMention(ctx, pending[0].Seq))
 	must(t, r.ExpireMentions(ctx, t0.Add(time.Second)))
-	if jobs, err := r.PendingMentions(ctx); err != nil || len(jobs) != 0 {
+	if jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{}); err != nil || len(jobs) != 0 {
 		t.Fatalf("expired: %+v %v", jobs, err)
 	}
 	checkMentionRows(t, s, word, pending[1].NameSeq)
@@ -176,7 +176,7 @@ func testMentionCleanup(t *testing.T, s Store) {
 		must(t, s.Library().QueueMention(ctx, word))
 	}
 	must(t, w.lib.Delete(ctx, owner, id))
-	jobs, err := r.PendingMentions(ctx)
+	jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(jobs) != 1 || jobs[0].ArtifactID != other {
 		t.Errorf("delete left %d queued mentions, want only the other artifact", len(jobs))
@@ -190,7 +190,7 @@ func testMentionCleanup(t *testing.T, s Store) {
 		if len(rows) != 0 {
 			t.Fatal("purged artifact kept mentions")
 		}
-		jobs, err := r.PendingMentions(ctx)
+		jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 		must(t, err)
 		rows, err = r.ListMentions(ctx, owner, other)
 		must(t, err)
@@ -220,7 +220,7 @@ func testMentionDraft(t *testing.T, s Store) {
 	must(t, r.SaveProfile(ctx, handled("o_third", "chi")))
 	w.restart()
 	w.rest(library.KeepAfter)
-	jobs, err := r.PendingMentions(ctx)
+	jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(jobs) != 2 || jobs[0].NameSeq != jobs[1].NameSeq {
 		t.Fatalf("draft jobs: %+v", jobs)
@@ -248,7 +248,7 @@ func testMentionCopy(t *testing.T, s Store) {
 	must(t, rc.Decide(sharingdomain.ShareAcceptOnce, t0))
 	must(t, r.UpdateRecipient(ctx, rc))
 	must(t, s.Library().QueueMention(ctx, word))
-	jobs, err := r.PendingMentions(ctx)
+	jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(jobs) != 2 {
 		t.Fatalf("queued %d names", len(jobs))
@@ -316,7 +316,7 @@ func checkMentionOriginal(t *testing.T, s Store, word library.Mention, before in
 		t.Fatalf("accepted after save: %v %v", yes, err)
 	}
 	must(t, s.Library().QueueMention(ctx, word))
-	pending, err := r.PendingMentions(ctx)
+	pending, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(pending) != 1 {
 		t.Fatalf("pending after acceptance: %v", pending)
@@ -398,7 +398,7 @@ func testMentionPermission(t *testing.T, s Store) {
 	must(t, r.AllowMentions(ctx, owner, guest))
 	word.ArtifactID = "two"
 	must(t, s.Library().QueueMention(ctx, word))
-	jobs, err := r.PendingMentions(ctx)
+	jobs, err := r.PendingMentions(ctx, sharing.MentionTurn{})
 	must(t, err)
 	if len(jobs) != 2 {
 		t.Fatal(len(jobs))

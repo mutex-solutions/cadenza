@@ -2,6 +2,7 @@ package sharingdomain
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -41,22 +42,35 @@ func Skeleton(s string) string {
 
 // LooksLike returns the contact whose handle or name looks confusingly like
 // p's without being p, or "" when none does. Requests show it so a
-// stranger can't pass as someone you know.
+// stranger can't pass as someone you know. Signs nobody sees make no
+// difference here; the stored skeletons keep them.
 func LooksLike(p Profile, contacts []Profile) string {
 	for _, c := range contacts {
 		if c.Owner == p.Owner {
 			continue
 		}
 		for _, mine := range []string{p.Handle, p.Name} {
-			if mine == "" {
+			if mine = seenAlike(mine); mine == "" {
 				continue
 			}
 			for _, theirs := range []string{c.Handle, c.Name} {
-				if theirs != "" && Skeleton(mine) == Skeleton(theirs) {
+				if theirs = seenAlike(theirs); theirs != "" && Skeleton(mine) == Skeleton(theirs) {
 					return c.Handle
 				}
 			}
 		}
 	}
 	return ""
+}
+
+// seenAlike is a name as it is compared with another: also without the signs
+// a language may need between its letters, which nobody sees either, and with
+// every blank as one space.
+func seenAlike(name string) string {
+	return kernel.CleanName(strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cf, unicode.Variation_Selector) && !unicode.Is(unicode.Prepended_Concatenation_Mark, r) {
+			return -1
+		}
+		return r
+	}, kernel.SeenSigns(name)))
 }

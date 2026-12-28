@@ -56,6 +56,20 @@ func (h *hourly) giveBack(owner kernel.OwnerID) {
 	}
 }
 
+// spent are the accounts that have to wait now.
+func (h *hourly) spent() []kernel.OwnerID {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.forget(h.clock.Now())
+	var out []kernel.OwnerID
+	for owner, w := range h.seen {
+		if w.n >= h.limit {
+			out = append(out, owner)
+		}
+	}
+	return out
+}
+
 // forget drops the hours that are over. The caller holds mu.
 func (h *hourly) forget(now time.Time) {
 	for owner, w := range h.seen {
