@@ -63,6 +63,11 @@ func cmdSetup(_ context.Context, a *App, args []string) error {
 // setupPlanHook adds Claude Code's plan-check hook when --plan-check asks,
 // and takes it out with the guide on --remove; it reports where.
 func (a *App) setupPlanHook(f *flags, agents []string, dir string) (map[string]any, error) {
+	if f.bool("plan-check") || (f.bool("remove") && slices.Contains(agents, agentClaude)) {
+		if err := checkProjectFile(dir, a.claudeSettings(dir)); err != nil {
+			return nil, err
+		}
+	}
 	if !f.bool("plan-check") {
 		if !f.bool("remove") || !slices.Contains(agents, agentClaude) || !hasPlanHook(a.claudeSettings(dir)) {
 			return nil, nil
@@ -104,7 +109,11 @@ func (a *App) setupInstall(agents []string, dir string, extra map[string]any) er
 	changed := 0
 	var problems []string
 	for _, in := range asked {
-		for _, p := range a.placements(in.Agent, in.Dir) {
+		ps, err := a.checkedPlacements(in)
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
 			ok, err := place(p, a.Version)
 			if errors.Is(err, errNotOurs) {
 				problems = append(problems, failureLine(p.Path, err))
@@ -184,7 +193,11 @@ func (a *App) setupRemove(agents []string, dir string, extra map[string]any) err
 	}
 	removed := []string{}
 	for _, in := range gone {
-		for _, p := range a.placements(in.Agent, in.Dir) {
+		ps, err := a.checkedPlacements(in)
+		if err != nil {
+			return err
+		}
+		for _, p := range ps {
 			did, err := removeCopy(p, inUse[p.Path])
 			if err != nil {
 				return err

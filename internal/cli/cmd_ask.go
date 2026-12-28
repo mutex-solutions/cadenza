@@ -285,7 +285,7 @@ type replaced struct {
 // replacedNext says what to do when a new version, not a new question,
 // replaced a review: nothing waits for an answer any more.
 func replacedNext(by string) string {
-	if !strings.HasPrefix(by, "p_") {
+	if !strings.HasPrefix(by, "p_") || !hintID(by) {
 		return ""
 	}
 	return "a newer version (" + by + ") without --review closed this review, so nobody will answer it; " +
@@ -432,7 +432,7 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (a *App) warnResponseSave(replyID string, err error) {
-	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved: `cadenza files %s` tries again\n", err, replyID)
+	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved%s\n", err, filesRetry(replyID, ": "))
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain
@@ -460,4 +460,11 @@ func (a *App) exit(v any, code int) error {
 		return nil
 	}
 	return &exitError{code: code}
+}
+
+func filesRetry(id, sep string) string {
+	if !hintID(id) {
+		return ""
+	}
+	return sep + "`cadenza files " + id + "` tries again"
 }

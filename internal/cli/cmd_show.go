@@ -68,9 +68,15 @@ type posted struct {
 	Next string `json:"next,omitempty"`
 }
 
+// Only use single identifier words in command hints, including shorter ids from older servers.
+func hintID(id string) bool { return safePathPart(id) && id[0] != '-' }
+
 // postNext is waitNext for a post; an earlier post returned again, whose
 // question is closed, has nothing to wait for.
 func postNext(out spec.ShowOutput) string {
+	if !hintID(out.QuestionID) {
+		return ""
+	}
 	if out.QuestionStatus == "" {
 		return waitNext(out.QuestionID)
 	}
@@ -82,13 +88,17 @@ func postNext(out spec.ShowOutput) string {
 		next += ": your human closed it without an answer"
 	case spec.QuestionReplaced:
 		next += ": a newer version or question took its place"
+	case spec.QuestionWithdrawn, spec.QuestionOpen:
+		// The status alone describes the question.
+	default:
+		return ""
 	}
 	return next + ". To post it once more, add --retry-id <new id>"
 }
 
 // waitNext tells the agent how to get the answer to question id, if any.
 func waitNext(id string) string {
-	if id == "" {
+	if !hintID(id) {
 		return ""
 	}
 	return "keep working; run `cadenza wait " + id + "` in the background to get the answer"

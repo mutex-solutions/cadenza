@@ -206,8 +206,23 @@ func (c *client) postFiles(ctx context.Context, in spec.ShowInput, out *spec.Sho
 	return err
 }
 
+// File links can name the server itself or a separate object store.
+func fileRequest(ctx context.Context, method, link string, body io.Reader) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, method, link, body)
+	if err != nil {
+		return nil, err
+	}
+	if req.URL.Hostname() == "" || req.URL.User != nil || (req.URL.Scheme != "http" && req.URL.Scheme != "https") {
+		return nil, kernel.Invalid("file storage needs an HTTP or HTTPS address without credentials")
+	}
+	return req, nil
+}
+
 // put uploads one file, retrying twice on network errors and 5xx answers.
 func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCloser, error), size int64) error {
+	if up.Method != "" && up.Method != http.MethodPut {
+		return kernel.Invalid("file storage needs a PUT upload link")
+	}
 	var last error
 	for attempt := range 3 {
 		if attempt > 0 {
@@ -219,7 +234,7 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 		if err != nil {
 			return err
 		}
-		req, err := http.NewRequestWithContext(ctx, orDefault(up.Method, http.MethodPut), up.URL, body)
+		req, err := fileRequest(ctx, http.MethodPut, up.URL, body)
 		if err != nil {
 			body.Close()
 			return kernel.Internal(err, "bad upload link")
@@ -297,7 +312,7 @@ func (a *App) downloadCapped(ctx context.Context, url, dir, name string, limit i
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := fileRequest(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
 	}

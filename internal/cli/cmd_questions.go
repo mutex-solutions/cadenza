@@ -159,6 +159,9 @@ func questionsNext(out spec.ShowOutput) string {
 	if len(out.QuestionIDs) == 0 {
 		return postNext(out)
 	}
+	if !hintID(out.PostID) {
+		return ""
+	}
 	return "keep working; run `cadenza wait " + out.PostID + "` in the background to get the answers"
 }
 

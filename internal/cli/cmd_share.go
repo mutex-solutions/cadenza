@@ -65,6 +65,9 @@ type shared struct {
 func shareNext(out spec.AgentShareOutput) string {
 	switch out.Status {
 	case spec.ShareWaiting:
+		if !hintID(out.RequestID) {
+			return ""
+		}
 		return "your human must OK it; keep working and run `cadenza wait " + out.RequestID + "` in the background"
 	case spec.CopyPending:
 		return "sent; the person sees it once they accept copies from your human, and nothing tells you whether they did: carry on"
