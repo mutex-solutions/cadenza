@@ -77,7 +77,10 @@ func (a *App) refreshDue(in install) bool {
 // refreshInstall rewrites the copies of in that still exist. An older
 // setup's block is a copy too: it becomes the skill and the block goes.
 func (a *App) refreshInstall(in install) (int, []string) {
-	ps := a.placements(in.Agent, in.Dir)
+	ps, err := a.checkedPlacements(in)
+	if err != nil {
+		return 0, []string{failureLine(in.Dir, err)}
+	}
 	hadBlock := false
 	for _, p := range ps {
 		if p.Form == formRetired {
