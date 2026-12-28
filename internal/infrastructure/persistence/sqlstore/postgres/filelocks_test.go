@@ -187,6 +187,24 @@ func TestReceiveDuringAccountDeletion(t *testing.T) {
 	}, func() { waitForLockWait(context.Background(), t, s) })
 }
 
+// A machine paired while its account is being deleted goes too.
+func TestPairDuringAccountDeletion(t *testing.T) {
+	s := openEmpty(t)
+	storetest.PairDuringAccountDeletion(t, s, func(ctx context.Context, del account.Deletion) error {
+		_, err := deleteOnce(ctx, s, del)
+		return err
+	}, func() { waitForLockWait(context.Background(), t, s) })
+}
+
+// So does a key another server publishes with.
+func TestHostKeyDuringAccountDeletion(t *testing.T) {
+	s := openEmpty(t)
+	storetest.HostKeyDuringAccountDeletion(t, s, func(ctx context.Context, del account.Deletion) error {
+		_, err := deleteOnce(ctx, s, del)
+		return err
+	}, func() { waitForLockWait(context.Background(), t, s) })
+}
+
 // A file added while its account is being deleted goes too.
 func TestFileDuringAccountDeletion(t *testing.T) {
 	ctx, s := context.Background(), openEmpty(t)

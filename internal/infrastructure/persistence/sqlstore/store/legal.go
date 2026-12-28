@@ -52,6 +52,10 @@ func (r *repo) UpdateReport(ctx context.Context, x *legal.Report, from string) e
 	return nil
 }
 
+func (r *repo) MoveReports(ctx context.Context, from, to string) error {
+	return wrap(r.q.MoveReports(ctx, db.MoveReportsParams{FromPath: from, ToPath: to}), "move a page's reports")
+}
+
 func (r *repo) ListReports(ctx context.Context, limit int) ([]legal.Report, error) {
 	rs, err := r.q.ListReports(ctx, int64(limit))
 	if err != nil {

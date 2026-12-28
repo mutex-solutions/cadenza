@@ -199,6 +199,19 @@ func (q *Queries) CreateWebSession(ctx context.Context, arg CreateWebSessionPara
 	return err
 }
 
+const deleteOldPairings = `-- name: DeleteOldPairings :execrows
+DELETE FROM pairings WHERE expires_at < ?1 AND status <> 'approved'
+`
+
+// An approved pairing stays until its machine fetches the key.
+func (q *Queries) DeleteOldPairings(ctx context.Context, before int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOldPairings, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteOwnerWebSessions = `-- name: DeleteOwnerWebSessions :exec
 DELETE FROM web_sessions WHERE owner_id = ?1
 `

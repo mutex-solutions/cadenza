@@ -322,6 +322,7 @@ func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
 // first-share reads every version, a new device writes rows, and starting a
 // connection asks the address the account typed and keeps the answer for a
 // while.
+// app-code and passkey-add-start store a sign-in step for a while.
 var accountPerMinute = map[string]int{
 	"connection-start":       connectionsPerMinute,
 	"device-register":        registersPerMinute,
@@ -330,7 +331,12 @@ var accountPerMinute = map[string]int{
 	"shared-report":          reportsPerMinute,
 	"shared-artifact-report": reportsPerMinute,
 	"people-find":            findsPerMinute,
+	"app-code":               stepsPerMinute,
+	"passkey-add-start":      stepsPerMinute,
 }
+
+// stepsPerMinute is far more than a person signing apps in needs.
+const stepsPerMinute = 30
 
 // registersPerMinute lets every device an account may have register again at
 // once, as after an update.

@@ -63,9 +63,13 @@ func (s *Service) UseGate(g Gate) { s.gate = g }
 // checkGate refuses a suspended account's credentials.
 func (s *Service) checkGate(owner kernel.OwnerID) error {
 	if s.gate != nil && s.gate.Suspended(owner) {
-		return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+		return errSuspended()
 	}
 	return nil
+}
+
+func errSuspended() error {
+	return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
 }
 
 // person is the principal of a person signed in to account owner, in their
@@ -77,13 +81,17 @@ func (s *Service) person(ctx context.Context, owner kernel.OwnerID) (*accessdoma
 	}
 	me, err := s.gate.Me(ctx, owner)
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
+		return nil, errAccountGone()
 	}
 	if err != nil {
 		return nil, err
 	}
 	return &accessdomain.Principal{Role: accessdomain.PersonRole(me.Role), Owner: owner,
 		Details: &accessdomain.PersonDetails{Name: me.Name, Email: me.Email, PendingEmail: me.PendingEmail}}, nil
+}
+
+func errAccountGone() error {
+	return kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
 }
 
 // NewService returns the access service over its ports.
@@ -334,6 +342,11 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 	var out PairApproveOutput
 	batch := s.pub.Batch()
 	err = eventlog.InTx(ctx, batch, s.store.InTx, func(r Repo) error {
+		// Deleting an account takes its lock too: it is gone here, or finds
+		// this machine and removes it.
+		if err := r.LockOwner(ctx, owner); err != nil {
+			return err
+		}
 		p, err := r.GetPendingPairingByCode(ctx, code)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return kernel.NotFound("no pending pairing with code %s", code).WithFix("check the code shown by `cadenza login`; codes last 10 minutes")
@@ -344,6 +357,9 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		now := s.clock.Now()
 		if p.Expired(now) {
 			return kernel.Conflict("code %s expired", code).WithFix("run `cadenza login` again for a new code")
+		}
+		if err := s.checkStillThere(ctx, r, owner); err != nil {
+			return err
 		}
 		name = clipName(name)
 		if name == "" {
@@ -369,6 +385,23 @@ func (s *Service) PairApprove(ctx context.Context, owner kernel.OwnerID, code, n
 		return nil
 	})
 	return out, guessed(err)
+}
+
+// checkStillThere refuses an account that was deleted or suspended since the
+// request came in. With no gate (tests of this package alone) there are no
+// accounts to look for.
+func (s *Service) checkStillThere(ctx context.Context, r Repo, owner kernel.OwnerID) error {
+	if s.gate == nil {
+		return nil
+	}
+	a, err := r.Account(ctx, owner)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return errAccountGone()
+	}
+	if err == nil && a.Suspended {
+		return errSuspended()
+	}
+	return err
 }
 
 // PairPoll is the CLI checking on its pairing. The machine key is returned on

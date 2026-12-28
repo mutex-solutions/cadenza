@@ -93,6 +93,10 @@ UPDATE pairings SET status = sqlc.arg(status), owner_id = sqlc.arg(owner_id), ma
   machine_name = sqlc.arg(machine_name)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
+-- name: DeleteOldPairings :execrows
+-- An approved pairing stays until its machine fetches the key.
+DELETE FROM pairings WHERE expires_at < sqlc.arg(before) AND status <> 'approved';
+
 -- name: GetAgentSessionByExternal :one
 SELECT * FROM agent_sessions
 WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NULL;

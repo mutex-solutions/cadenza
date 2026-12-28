@@ -256,6 +256,23 @@ func (q *Queries) ListReports(ctx context.Context, rowLimit int64) ([]ListReport
 	return items, nil
 }
 
+const moveReports = `-- name: MoveReports :exec
+UPDATE reports SET path = CAST(?1 AS TEXT) || substr(path, length(CAST(?2 AS TEXT)) + 1)
+WHERE path = CAST(?2 AS TEXT)
+  OR substr(path, 1, length(CAST(?2 AS TEXT)) + 1) = CAST(?2 AS TEXT) || '/'
+`
+
+type MoveReportsParams struct {
+	ToPath   string
+	FromPath string
+}
+
+// The reports about a page and its files follow it to its new address.
+func (q *Queries) MoveReports(ctx context.Context, arg MoveReportsParams) error {
+	_, err := q.db.ExecContext(ctx, moveReports, arg.ToPath, arg.FromPath)
+	return err
+}
+
 const updateReport = `-- name: UpdateReport :execrows
 UPDATE reports SET status = ?1, note = ?2, decided_at = ?3,
   counter_name = ?4, counter_email = ?5,
