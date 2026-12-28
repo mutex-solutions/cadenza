@@ -107,7 +107,10 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
       settingsRoutes({
         "GET /api/v1/push/config": () => ownRelay,
         "GET /api/v1/notifications/settings": () => ({ body: DEFAULTS }),
-        "POST /api/v1/notifications/settings": () => ({ status: 400, body: { error: "That choice is gone", kind: "invalid" } }),
+        "POST /api/v1/notifications/settings": () => ({
+          status: 400,
+          body: { error: { kind: "invalid", message: "That choice is gone" } },
+        }),
       }),
     );
     renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
