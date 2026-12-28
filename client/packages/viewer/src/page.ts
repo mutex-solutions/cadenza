@@ -19,7 +19,9 @@ function hasScripts(html: string): boolean {
 
 /** The attachments the server wrote into the page; none without a list. */
 function listOf(doc: Document, id: string): AttachmentView[] {
-  const list = JSON.parse(doc.getElementById(id)?.textContent || "[]") as unknown;
+  const script = doc.getElementById(id);
+  if (script?.localName !== "script" || script.getAttribute("type") !== "application/json") return [];
+  const list = JSON.parse(script.textContent || "[]") as unknown;
   return Array.isArray(list) ? (list as AttachmentView[]) : [];
 }
 

@@ -68,6 +68,7 @@ module.exports = {
           "^packages/app-state/src/test/nameServer\\.ts$",
           "^packages/app-state/src/test/mentions\\.ts$",
           "^packages/note-editor/src/chunks\\.ts$",
+          "^packages/viewer/src/markdown\\.ts$",
           "^packages/note-editor/src/phone/bridge\\.ts$",
         ],
       },

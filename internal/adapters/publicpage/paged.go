@@ -17,7 +17,10 @@ var (
 
 // ownIDs are element ids the page itself uses; a page named like one gets
 // no id, so the page script still finds its own elements.
-var ownIDs = map[string]bool{"cz-view": true, "cz-post": true, "cz-fallback": true}
+var ownIDs = map[string]bool{
+	"cz-view": true, "cz-post": true, "cz-fallback": true, "cz-placed": true,
+	"cz-viewer-styles": true, "cz-pages-styles": true, "cz-media-styles": true,
+}
 
 // pagesHTML draws a view that has pages: every page under its title, a
 // folded part closed until opened. It reports false, and draws nothing,

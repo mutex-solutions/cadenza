@@ -96,3 +96,23 @@ describe("MarkerLayer", () => {
     expect([left, top, width, height]).toEqual(["75%", "50%", "25%", "25%"]);
   });
 });
+
+it("matches a stored part name literally without putting it into a selector", () => {
+  const s = section('<div class="cz-slot"><h3>Notes</h3></div>');
+  const block = "Notes\ncontinued";
+  s.firstElementChild!.setAttribute("data-slot", block);
+  const queries = vi.spyOn(s, "querySelector");
+  new MarkerLayer(document, s, [s], undefined).set([{ id: "a", label: "1", spot: { attachment: 0, block } }]);
+  expect(queries.mock.calls.flat()).not.toContainEqual(expect.stringContaining(block));
+  expect(s.querySelector(".cz-marker")).not.toBeNull();
+});
+
+it("looks for a pin's line by its number, whatever was stored as the line", () => {
+  const s = section('<div class="cz-line" data-line="7"><span class="cz-line-text">x = 1</span></div>');
+  const line = '7"], *\n' as unknown as number;
+  const queries = vi.spyOn(s, "querySelector");
+  new MarkerLayer(document, s, [s], undefined).set([{ id: "a", label: "1", spot: { attachment: 0, line } }]);
+  expect(queries.mock.calls.flat()).not.toContainEqual(expect.stringContaining("*"));
+  expect(s.querySelector(".cz-line .cz-marker")).toBeNull();
+  expect(s.querySelector(".cz-marker")).not.toBeNull();
+});

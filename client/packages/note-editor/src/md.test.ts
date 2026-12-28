@@ -110,3 +110,13 @@ describe("the Markdown line scanner", () => {
     expect(lineClass(scanLine("plain", ""))).toBe("");
   });
 });
+
+it("finds formatting after a long unfinished list of references", { timeout: 500 }, () => {
+  const references = "[draft ".repeat(14000);
+  expect(hidden(references + "**end**")).toBe("**|**");
+});
+
+it("keeps reading after an unfinished reference or a longer opening code mark", () => {
+  expect(hidden("[one] [two](here) and ``three`")).toBe("[|](here)|`|`");
+  expect(hidden("*one *two **three** and `four`")).toBe("*|*|`|`");
+});

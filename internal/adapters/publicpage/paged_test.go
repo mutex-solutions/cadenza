@@ -84,9 +84,11 @@ func TestPagesThatDontFitDrawFlat(t *testing.T) {
 // page script still finds the element it looks for.
 func TestPageNamedLikeThePagesOwnElementHasNoID(t *testing.T) {
 	raw := `{"slots":[{"name":"a","block":"text","label":"A","value":{"html":"<p>x</p>"}}],"pages":[{"id":"cz-view","title":"View","slots":["a"]}]}`
-	got := string(slotsHTML(json.RawMessage(raw), "/p/s"))
-	if !strings.Contains(got, `<section class="page"><h2>View</h2>`) || strings.Contains(got, `id="cz-view"`) {
-		t.Errorf("got:\n%s", got)
+	for _, id := range []string{"cz-view", "cz-placed", "cz-viewer-styles", "cz-pages-styles", "cz-media-styles"} {
+		got := string(slotsHTML(json.RawMessage(strings.Replace(raw, "cz-view", id, 1)), "/p/s"))
+		if !strings.Contains(got, `<section class="page"><h2>View</h2>`) || strings.Contains(got, `id="`+id+`"`) {
+			t.Errorf("%s: got:\n%s", id, got)
+		}
 	}
 }
 

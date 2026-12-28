@@ -1,3 +1,4 @@
+import { frameDocument } from "./frameDocument.ts";
 // Keep agent pages in an opaque frame. A srcdoc inherits the host CSP, so a host that pins its scripts gives the page its own frame document.
 
 export const WEBPAGE_CSP =
@@ -171,11 +172,7 @@ const LINK_SCRIPT = `(() => {
 
 /** Parse before prepending the policy so a comment or quoted attribute cannot swallow it. `look` is the text of the style our script keeps up to date: the reader's theme as variables. */
 export function sandboxSrcdoc(html: string, look = "", staticBlock = false): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  // None of these shows anything. A frame that may run our script would also follow a refresh, away from the block.
-  // A hint to connect is no request, so no policy stops it, and WebKit follows it.
-  for (const el of doc.querySelectorAll("link")) if (/preconnect|dns-prefetch/i.test(el.getAttribute("rel") ?? "")) el.remove();
-  if (staticBlock) for (const el of doc.querySelectorAll("meta,base,link,noscript")) el.remove();
+  const doc = frameDocument(html, staticBlock);
   const meta = doc.createElement("meta");
   meta.setAttribute("http-equiv", "Content-Security-Policy");
   meta.setAttribute("content", WEBPAGE_CSP);
