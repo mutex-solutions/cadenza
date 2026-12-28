@@ -52,8 +52,7 @@ func (s *Store) read(ctx context.Context, key string) (io.ReadCloser, error) {
 }
 
 // WriteBlob stores bytes from an opened .cadenza file under their SHA-256;
-// the store checks the checksum where it can, and the reader fails on a
-// mismatch otherwise.
+// without store checksums we check the bytes locally before sending them.
 func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error {
 	ctx, endSpan := tracework.Start(ctx, "storage.write")
 	defer endSpan()
@@ -67,8 +66,8 @@ func (s *Store) WriteBlob(ctx context.Context, sha256 string, size int64, r io.R
 		in.ChecksumSHA256 = aws.String(base64.StdEncoding.EncodeToString(raw))
 	}
 	// The SDK hashes HTTP request bodies before sending them and must rewind them.
-	if _, seekable := r.(io.Seeker); s.plainHTTP && !seekable {
-		return s.writeStreamBlob(ctx, in, size)
+	if _, seekable := r.(io.Seeker); s.checksum == ChecksumNone || s.plainHTTP && !seekable {
+		return s.writeStreamBlob(ctx, in, size, sha256)
 	}
 	damage := &damageReader{r: r}
 	if _, seekable := r.(io.Seeker); !seekable {

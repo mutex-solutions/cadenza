@@ -45,9 +45,10 @@ type LateDeleter interface {
 // UncheckedStore is what a BlobStore whose VerifiesHash is false (S3 with
 // CADENZA_S3_CHECKSUM=none) also does, so the server checks uploads itself:
 // it reads each upload back once and keeps it only if its bytes have the
-// file's hash. An upload of bytes already stored goes to a spare key, so it
-// can't replace them, and the answer looks the same as for a new file.
+// file's hash. Every upload goes to its own spare key.
 type UncheckedStore interface {
+	// WriteBlob checks size and hash before publishing any bytes. A mismatch is Invalid.
+	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
 	// PresignStagedPut is PresignPut to a spare key named by uploadID, never
 	// the file's own key.
 	PresignStagedPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (Upload, error)

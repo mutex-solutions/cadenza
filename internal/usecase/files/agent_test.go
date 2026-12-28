@@ -273,3 +273,49 @@ func TestAskingForAnUploadKeepsAnEarlierOne(t *testing.T) {
 		t.Fatalf("the upload was made and then refused: %v", err)
 	}
 }
+
+func TestUncheckedUploadsAlwaysStageAndPublishCheckedBytes(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		s, _, b := newSvc()
+		b.anyHash = true
+		data := []byte("page")
+		r := ref(hashOf(data), 4)
+		if existing {
+			b.putBytes(r.SHA256, []byte("old!"))
+		}
+		refs := []media.FileRef{r}
+		if _, err := s.PrepareUpload(t.Context(), "o_1", refs); err != nil {
+			t.Fatal(err)
+		}
+		if b.stagedFor[r.SHA256] == "" {
+			t.Error("new upload was not staged")
+		}
+		b.putBytes(r.SHA256, data)
+		if err := s.Confirm(t.Context(), "o_1", refs); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(b.data[r.SHA256], data) {
+			t.Error("confirmed bytes do not match the upload")
+		}
+	}
+}
+
+// Reading an upload back can fail halfway. That is no wrong upload: it stays for the next try.
+func TestUploadThatCouldNotBeReadBackStays(t *testing.T) {
+	s, _, b := newSvc()
+	b.anyHash = true
+	data := []byte("page")
+	refs := []media.FileRef{ref(hashOf(data), 4)}
+	if _, err := s.PrepareUpload(t.Context(), "o_1", refs); err != nil {
+		t.Fatal(err)
+	}
+	b.putBytes(refs[0].SHA256, data)
+	b.readBreaks = true
+	if err := s.Confirm(t.Context(), "o_1", refs); !kernel.Is(err, kernel.KindUnavailable) {
+		t.Fatalf("want storage not reachable, got %v", err)
+	}
+	b.readBreaks = false
+	if err := s.Confirm(t.Context(), "o_1", refs); err != nil {
+		t.Fatalf("the next try: %v", err)
+	}
+}

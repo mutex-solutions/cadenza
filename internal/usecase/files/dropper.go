@@ -154,7 +154,15 @@ func (d *Dropper) keepNamed(ctx context.Context, sha string) error {
 // out, and makes every new use look for the bytes.
 func (d *Dropper) dropIfUnused(ctx context.Context, sha string, imports uint64) error {
 	defer d.locks.lock(sha)()
-	if d.pins[d.locks.stripe(sha)] != 0 || d.imports.Load() != imports {
+	if d.imports.Load() != imports {
+		return nil
+	}
+	return d.dropUnheld(ctx, sha)
+}
+
+// dropUnheld runs under the stripe lock, including for a write being rolled back.
+func (d *Dropper) dropUnheld(ctx context.Context, sha string) error {
+	if d.pins[d.locks.stripe(sha)] != 0 {
 		return nil
 	}
 	n, err := d.repo.FileHolders(ctx, sha)

@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -241,7 +242,7 @@ func ownedFiles(f *cadenzafile.File) []media.FileRef {
 // file whose manifest only names a hash must not hand the owner someone
 // else's bytes.
 func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string) error {
-	_, ok, err := s.d.Blobs.Stat(ctx, sha)
+	ok, err := files.StoredBytes(ctx, s.d.Blobs.ReadBlob, sha, f.Size(sha))
 	if err != nil {
 		return err
 	}
