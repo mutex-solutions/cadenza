@@ -393,6 +393,25 @@ describe("full-page library", () => {
     await waitFor(() => expect(resultLine()?.textContent).toMatch(/1 of 2 match “check”/));
   });
 
+  it("does not put the previous agent's count next to a new agent while offline", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": (c) => {
+        if (c.url.includes("agent=gemini")) throw new TypeError("offline");
+        return libPage([libItem("a", { title: "Plan", agent: "codex" })], { matching: 1, total: 3 });
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Plan/ });
+    const choose = (agent: string) => act(() => services.library.setFilters((f) => ({ ...f, agent })));
+    choose("codex");
+    await waitFor(() => expect(resultLine()?.textContent).toMatch(/1 of 3.*Codex/));
+    choose("gemini");
+    await waitFor(() => expect(services.library.getState().error).toBeTruthy());
+    expect(resultLine()?.textContent).toContain("Gemini");
+    expect(resultLine()?.textContent).not.toContain("1 of 3");
+  });
+
   it("reads out no count for a search that failed", async () => {
     const { services } = makeServices({
       ...routes,

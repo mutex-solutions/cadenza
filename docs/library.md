@@ -51,6 +51,6 @@ hears that there is no such artifact.
 A person beside the words means only you. A person with an agent means that agents are allowed.
 
 To list what only you can open, choose **Filter** → **Only you** in the library, on the web or in the app. It
-finds your notes and your agents' work alike. Work whose title agents can see isn't in it. **Only you** goes off
+finds your notes and your agents' work alike. Your own work whose title agents can see isn't in it. **Only you** goes off
 when you choose **Public**, **Agents can read** or **Shared with you**. A server older than v0.3.18 says **This
 filter needs a newer server**.

@@ -73,5 +73,10 @@ export function agentOptions(counts: readonly (Partial<LibraryCounts> | undefine
   const ids = new Set(counts.flatMap((c) => c?.agents ?? []));
   if (ids.size < 2 && !chosen) return [];
   if (chosen) ids.add(chosen);
-  return [...ids].map((id) => ({ id, label: agentLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
+  const options = [...ids].map((id) => ({ id, label: agentLabel(id) }));
+  options.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+  return options.map(({ id, label }, i) => {
+    const repeated = options[i - 1]?.label === label || options[i + 1]?.label === label;
+    return { id, label: repeated ? `${label} (${id})` : label };
+  });
 }

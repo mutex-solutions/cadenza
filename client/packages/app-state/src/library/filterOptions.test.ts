@@ -33,6 +33,14 @@ describe("the agents to choose from", () => {
     expect(agentOptions([{ agents: ["codex"] }, { agents: ["codex"] }], "")).toEqual([]);
   });
 
+  it("distinguish agent IDs with the same name, even across servers", () => {
+    expect(agentOptions([{ agents: ["claude", "codex"] }, { agents: ["claude-code"] }], "")).toEqual([
+      { id: "claude", label: "Claude Code (claude)" },
+      { id: "claude-code", label: "Claude Code (claude-code)" },
+      { id: "codex", label: "Codex" },
+    ]);
+  });
+
   it("keep the chosen one when its last artifact is gone", () => {
     expect(agentOptions([{ agents: ["codex"] }], "gemini").map((a) => a.id)).toEqual(["codex", "gemini"]);
   });

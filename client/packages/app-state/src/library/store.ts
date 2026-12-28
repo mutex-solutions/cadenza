@@ -60,7 +60,7 @@ const EMPTY = {
   starred: [],
   counts: undefined,
   next: undefined,
-  searched: "",
+  answered: NO_FILTERS,
   ready: false,
   loading: false,
   loadingMore: false,
@@ -205,7 +205,7 @@ export class LibraryStore {
       this.seen.clear();
       this.moved++;
       this.show(view, {
-        searched: this.state.filters.q,
+        answered: this.state.filters,
         ready: true,
         loading: false,
         error: undefined,
@@ -234,8 +234,7 @@ export class LibraryStore {
     const { filters, view } = this.state;
     if (e instanceof OlderServer) {
       this.resort = true;
-      const answered = { searched: filters.q, loading: false, ready: true, error: undefined };
-      return this.show(olderView(view), { ...answered, older: true });
+      return this.show(olderView(view), { answered: filters, loading: false, ready: true, error: undefined, older: true });
     }
     const error = asApiError(e);
     const kept = error.offline ? await this.keptView() : undefined;

@@ -138,8 +138,8 @@ export function viewOf(
     status,
     needs: library?.counts?.needs_you ?? 0,
     total: library?.counts?.total ?? 0,
-    // A count is of the search it answered.
-    matching: (library?.searched === library?.filters.q && library?.counts?.matching) || 0,
+    // A count is of the filters the source answered, not just the search text.
+    matching: (library?.answered === library?.filters && library?.counts?.matching) || 0,
     starred: library?.counts?.starred ?? 0,
     waiting: library ? newsIn(library) : { fresh: 0, changed: 0 },
     ...(library && stillReading(library.filters.q, [library.view]) ? { reading: true } : {}),

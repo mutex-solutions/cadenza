@@ -112,7 +112,7 @@ describe("LibraryStore", () => {
     store.setFilters((f) => ({ ...f, q: "tapir" }));
     await vi.runAllTimersAsync();
     expect(store.getState().items[0]?.found).toBeTruthy();
-    expect(store.getState().searched).toBe("tapir");
+    expect(store.getState().answered.q).toBe("tapir");
     // Another filter on the same search: what the rows say still holds.
     store.setFilters((f) => ({ ...f, need: true }));
     expect(store.getState().items[0]?.found).toBeTruthy();
@@ -122,7 +122,7 @@ describe("LibraryStore", () => {
     await vi.runAllTimersAsync();
     expect(store.getState().error).toBeTruthy();
     expect(store.getState().items.map((i) => [i.id, i.found])).toEqual([["a", undefined]]);
-    expect(store.getState().searched).toBe("tapir");
+    expect(store.getState().answered.q).toBe("tapir");
   });
 
   it("keeps search pending when the prior page arrives during typing", async () => {
