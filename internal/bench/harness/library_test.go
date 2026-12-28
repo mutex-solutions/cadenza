@@ -67,8 +67,8 @@ func isSearchLookup(query string) bool {
 
 // The library is what the owner looks at most. Its statements are counted
 // here, sign-in included, so that a page that needs one more says so: the
-// rows, their facts with the access level, the received copies and the
-// counts; a search also reads the names of machines, agents and repos, and
+// rows, their facts with the access level, the received copies, the
+// counts and the agents that have work here; a search also reads the names of machines, agents and repos, and
 // where in the page's artifacts the words are.
 func TestALibraryPageReadsOnlyWhatItShows(t *testing.T) {
 	for _, eng := range waitEngines(os.Getenv) {
@@ -86,11 +86,12 @@ func TestALibraryPageReadsOnlyWhatItShows(t *testing.T) {
 				path string
 				want int64
 			}{
-				{"?", 6},
+				{"?", 7},
 				{"?cursor=" + s.w.queue[0], 5},
-				{"?who=agents&also=approved", 6},
-				{"?q=checkout", 8},
-				{"?q=fix+login", 8},
+				{"?who=agents&also=approved", 7},
+				{"?agent=codex&also=only_you", 6},
+				{"?q=checkout", 9},
+				{"?q=fix+login", 9},
 			} {
 				took := int64(math.MaxInt64)
 				for range 10 { // the least: the server's own work only adds to some

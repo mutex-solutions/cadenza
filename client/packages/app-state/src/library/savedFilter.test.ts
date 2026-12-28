@@ -8,6 +8,7 @@ const items = [
   libItem("other", { title: "Checkout", machine: "build-box", machine_id: "m2", agent: "codex", repo: "https://x/acme/api.git" }),
   libItem("ok", { title: "Done", status: "approved", public: true, access: { mode: "level", grants: 0 } }),
   yourItem("mine", { title: "My notes", access: { mode: "creator", grants: 1 } }),
+  libItem("alone", { title: "Alone", access: { mode: "only_you", grants: 0 } }),
   libItem("sent", { title: "From Ana", author: "shared", groups: { client: "shared", author: "shared" } }),
 ];
 
@@ -19,12 +20,15 @@ describe("filterSaved", () => {
   });
 
   it.each<[string, Partial<LibraryFilter>, string[]]>([
-    ["nothing set keeps every row", {}, ["refunds", "other", "ok", "mine", "sent"]],
+    ["nothing set keeps every row", {}, ["refunds", "other", "ok", "mine", "alone", "sent"]],
     ["needs you", { need: true }, ["refunds"]],
     ["starred", { star: true }, ["refunds"]],
     ["yours", { who: "yours" }, ["mine"]],
-    ["from agents", { who: "agents" }, ["refunds", "other", "ok"]],
+    ["from agents", { who: "agents" }, ["refunds", "other", "ok", "alone"]],
     ["shared with you", { who: "shared" }, ["sent"]],
+    ["one agent", { agent: "codex" }, ["other"]],
+    ["only you", { also: ["only_you"] }, ["alone"]],
+    ["one agent, only you", { agent: "claude-code", also: ["only_you"] }, ["alone"]],
     ["one machine", { where: { source: "home", machine: "m2" } }, ["other"]],
     ["public", { also: ["public"] }, ["ok"]],
     ["readable by agents", { also: ["readable"] }, ["mine"]],
@@ -80,6 +84,18 @@ describe("filterSaved", () => {
         expect(filterSaved(typed, { ...EMPTY_FILTER, q: search }).map((i) => i.id)).toEqual(want);
     }
   });
+});
+
+it("keeps under Only you no row with an open invitation or link, as its sign says", () => {
+  const access = { mode: "only_you", grants: 0 };
+  const saved = [
+    libItem("alone", { access }),
+    libItem("closed", { access, invited: 0, links: 0 }),
+    libItem("invited", { access, invited: 1 }),
+    libItem("link", { access, links: 1 }),
+    libItem("hidden", { access: { mode: "all", grants: 0 }, unpublished: true, links: 1 }),
+  ];
+  expect(filterSaved(saved, { ...EMPTY_FILTER, also: ["only_you"] }).map((i) => i.id)).toEqual(["alone", "closed"]);
 });
 
 it("no longer keeps a row as public once its last open page has ended", () => {

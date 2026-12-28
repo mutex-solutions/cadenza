@@ -22,6 +22,8 @@ export function Cell(props: {
   left?: ReactNode;
   right?: ReactNode;
   chevron?: boolean;
+  /** One of the row above it: lower, and further in. */
+  inner?: boolean;
   onPress?: () => void;
   tone?: "add" | "danger" | "ink";
   /** A selected radio cell: a check on the right in the accent. On a switch cell: on. */
@@ -62,7 +64,7 @@ export function Cell(props: {
       {props.icon ? <Icon name={props.icon} size={20} color={iconColor} /> : null}
       {props.left}
       <View
-        style={[styles.tx, large && styles.txLarge]}
+        style={[styles.tx, large && (props.inner ? styles.txInner : styles.txLarge)]}
         accessible={ownStop || undefined}
         accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}
       >
@@ -102,6 +104,7 @@ export function Cell(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.cell,
+        props.inner && styles.inner,
         large && styles.wrap,
         // A switch dims by itself: its words stay readable while a change is saved.
         { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: disabled && role !== "switch" ? 0.5 : 1 },
@@ -114,9 +117,12 @@ export function Cell(props: {
 
 const styles = StyleSheet.create({
   cell: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 54, paddingVertical: 10, paddingHorizontal: 16 },
+  inner: { minHeight: 48, paddingLeft: 32 },
   wrap: { flexWrap: "wrap" },
   tx: { flex: 1, minWidth: 0 },
   txLarge: { flexBasis: 220 },
+  // There is less room beside the words: the check still stands at their right.
+  txInner: { flexBasis: 160 },
   end: { flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 12, marginLeft: "auto" },
   title: { fontFamily: MONO, fontSize: 16, lineHeight: 24 },
   add: { fontWeight: "600" },

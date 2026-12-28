@@ -64,6 +64,7 @@ const (
 	WhoYours     = "yours"
 	WhoAgents    = "agents"
 	WhoShared    = "shared"
+	AlsoOnlyYou  = "only_you" // nobody else can open it: no person, no agent, no public page, no copy
 	AlsoPublic   = "public"   // has a public page anybody can open
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it

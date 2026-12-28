@@ -35,8 +35,9 @@ UPDATE templates SET blocks = sqlc.arg(blocks)
 WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) AND version = sqlc.arg(version);
 
 -- name: CatalogThreads :many
-SELECT DISTINCT t.id, t.title FROM threads t JOIN posts p ON p.thread_id=t.id JOIN attachments a ON a.post_id=p.id
-WHERE t.owner_id=sqlc.arg(owner_id) AND (a.template=sqlc.arg(name) OR a.view LIKE sqlc.arg(pattern) OR a.file LIKE sqlc.arg(pattern)) ORDER BY t.title,t.id;
+-- The artifacts that use a template or block, the newest use first.
+SELECT t.id, t.title FROM catalog_uses u JOIN threads t ON t.id = u.thread_id AND t.owner_id = u.owner_id
+WHERE u.owner_id = sqlc.arg(owner_id) AND u.name = sqlc.arg(name) ORDER BY u.used_at DESC, u.thread_id LIMIT CAST(sqlc.arg(max_rows) AS BIGINT);
 
 -- name: GetBlock :one
 SELECT * FROM blocks WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) AND version = sqlc.arg(version);

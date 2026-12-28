@@ -3,6 +3,30 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.18
+
+### What you notice
+
+- **Filter by one agent.** Web, Phone: **Filter** in the library names each of your agents. Choose Codex, and you see only what Codex made, from all its sessions and computers. The names appear once you have work from two agents or more.
+- **Only you.** Web, Phone: a new switch in **Filter** shows only what nobody else can open. It stands under **Access**, together with **Agents can read** and **Public**. Something with an open invitation or share link isn't in it, and its row shows the sign for people.
+
+### What got better
+
+- Web, Phone: a template's page and its form open at once, also with thousands of artifacts. The page lists the 100 artifacts that used the template last.
+
+### Repairs
+
+- Phone: what a filter or a search finds no longer stands under **Starred**, as if all of it were starred. The star is beside its row.
+- Phone: under **Settings → Notifications**, "Disconnected" and "Couldn't save" no longer come back after the server took your change, and no longer go away before it did.
+- Phone: **Quiet hours** stays on one line on narrow phones, and when your servers have different times.
+- Phone: while no server notifies this phone, **Quiet hours** shows the times of each server and no longer offers a change that would not be saved.
+
+### If you run your own server
+
+- **Back up before updating.** This version changes the database, and v0.3.17 doesn't start on it afterwards. Back up the bucket too if your files are in S3.
+- With PostgreSQL and more than about 10,000 artifacts, the library's **Public** filter opens about four times faster.
+- With PostgreSQL, `cadenza-server unused-files` no longer lists files that are in use when the database's search path names several schemas.
+
 ## v0.3.17
 
 ### What you notice

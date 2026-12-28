@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { AppState } from "react-native";
 import { heardFeatures } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Admin } from "@cadenza/app-transport/keysApi";
 import { playSteps, screenSteps, storyValues, type StoryStep } from "@cadenza/key-card/test/stories";
 import { trustingTools } from "@cadenza/key-card/test/trusting";
@@ -34,9 +34,11 @@ async function show(steps: StoryStep[], how: { phone?: KeyPhone; warn?: Admin; p
   const pin = { pub, server, user, name: "Studio", warn: how.warn ?? "no" } as const;
   if (how.paired !== false) await tools.pins.savePin(tools.store, row, pin, "compared");
   const { client: played, left } = playSteps(steps);
-  const call = jest.fn(async (name: string, options?: object) =>
-    name === "me" ? { owner_id: account } : (played.call as (name: string, options?: object) => Promise<unknown>)(name, options),
-  );
+  const network = { away: false };
+  const call = jest.fn(async (name: string, options?: object) => {
+    if (network.away) throw new ApiError("network", "Can't reach the server.", 0);
+    return name === "me" ? { owner_id: account } : (played.call as (name: string, options?: object) => Promise<unknown>)(name, options);
+  });
   const client = { baseUrl: played.baseUrl, call } as unknown as Client;
   heardFeatures(client, ["agent-keys"]);
   const fake = fakeKeyPhone();
@@ -49,10 +51,10 @@ async function show(steps: StoryStep[], how: { phone?: KeyPhone; warn?: Admin; p
   const view = await render(page(id));
   await act(async () => undefined);
   const count = (name: string) => call.mock.calls.filter(([called]) => called === name).length;
-  return { left, count, onOpenComputer, view, page, fake };
+  return { left, count, onOpenComputer, view, page, fake, network };
 }
 
-const field = () => screen.queryByLabelText("npm key");
+const field = () => screen.queryByLabelText("npm token");
 const type = (value: string) => fireEvent.changeText(field()!, value);
 const press = async (name: string) => {
   await fireEvent.press(screen.getByRole("button", { name }));
@@ -75,7 +77,7 @@ it("says what every request means, takes the key in a hidden field and sends it 
   const use = `Programs and agents on Studio can use this key at registry.npmjs.org until ${until} and see the replies. A reply could contain the key. Use a read-only key.`;
   expect(screen.getByText(use)).toBeTruthy();
   // That line is the web's.
-  expect(screen.queryByText(/A changed page/)).toBeNull();
+  expect(screen.queryByText(/Whoever runs|Don't type it/)).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   expect([fake.asked.length, fake.isHidden()]).toEqual([1, true]);
   expect(field()!.props).toMatchObject({ secureTextEntry: true, autoComplete: "off", autoCorrect: false, importantForAutofill: "no" });
@@ -112,7 +114,16 @@ it("empties the field when the warning grew, and sends only after another press"
 it("shows no field on a phone that can't hide its screen, or is not unlocked", async () => {
   await show(opening, { phone: phoneWithoutParts });
   expect(field()).toBeNull();
-  expect(screen.getByText(/can't keep the screen out of screenshots/)).toBeTruthy();
+  for (const words of [
+    "Studio asks to use a key",
+    "registry.npmjs.org",
+    "This app can't take a key. Answer in a browser, but not on the computer that asks.",
+  ])
+    expect(screen.getByText(words)).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Refuse" })).toBeTruthy();
+  await screen.unmount();
+  await show(opening.slice(0, 1), { phone: phoneWithoutParts, paired: false });
+  expect(screen.getByText("This app can't take a key. Answer in a browser, but not on the computer that asks.")).toBeTruthy();
   await screen.unmount();
   await show([...opening, ...opening.slice(1)], { phone: fakeKeyPhone({ unlock: "cancelled" }).phone });
   expect(field()).toBeNull();
@@ -150,6 +161,27 @@ it("refuses", async () => {
   await press("Refuse");
   expect(left()).toEqual([]);
   expect(screen.queryByTestId("key-card")).toBeNull();
+});
+
+it("says when it can't tell whether the key was sent, and then only reads", async () => {
+  const { network, count } = await show([...opening, ...back]);
+  await type(KEY);
+  network.away = true;
+  await press("Send");
+  expect(screen.getByText("Couldn't check whether it was sent.")).toBeTruthy();
+  expect([field(), screen.queryByRole("button", { name: "Refuse" })]).toEqual([null, null]);
+  network.away = false;
+  await press("Check again");
+  expect([field()!.props.value, count("key-answer")]).toEqual(["", 1]);
+  expect(screen.getByText("The key didn't arrive. Type it again.")).toBeTruthy();
+});
+
+it("offers no Refuse once the request's time is over", async () => {
+  jest.spyOn(Date, "now").mockReturnValue((deadline + 1) * 1000);
+  const { count } = await show(opening.slice(0, 1));
+  expect(screen.getByText("The time for this request is over, or the computer's clock is wrong.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Refuse" })).toBeNull();
+  expect(count("key-refuse")).toBe(0);
 });
 
 it("another request is another card with an empty field", async () => {

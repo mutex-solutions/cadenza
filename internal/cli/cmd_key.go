@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -28,7 +29,7 @@ const (
 // again.
 var keyPostPauses = []time.Duration{time.Second, 3 * time.Second}
 
-const keyHelp = `cadenza key: let a program use a key that your human sends from their phone or browser.
+const keyHelp = `cadenza key: let a program use a key that your human sends from their browser.
 
 Usage:
   cadenza key use <profile> [--task TEXT] [--why TEXT] -- <program> [args]
@@ -38,7 +39,8 @@ Usage:
 Profiles: npm (read packages from registry.npmjs.org)
 Example:  cadenza key use npm --why "read private packages" -- npm ci
 
-use waits for your human, up to ten minutes: run it in the background. The program gets a pass that works only through
+use waits for your human, up to ten minutes: run it in the background. It says on stderr where they answer: tell them.
+The program gets a pass that works only through
 the helper, only for reading, and only until it ends. npm runs no install scripts meanwhile.
 --task and --why (200 bytes each) are shown to your human as your words.
 use exits with the program's own exit code. Without a key it doesn't start the program: it exits 3 after "no key: ...",
@@ -217,7 +219,8 @@ func (a *App) askForKey(ctx context.Context, f *flags, profile keywire.Profile) 
 	}
 	// A request the server never gets keeps the helper busy for minutes, so
 	// first see that it answers this session.
-	if err := c.call(ctx, "key-context", nil, nil, nil, nil); err != nil {
+	var home keywire.Context
+	if err := c.call(ctx, "key-context", nil, nil, nil, &home); err != nil {
 		return nil, err
 	}
 	k, hello, err := a.keyHello(ctx)
@@ -236,6 +239,11 @@ func (a *App) askForKey(ctx context.Context, f *flags, profile keywire.Profile) 
 		return nil, err
 	}
 	a.warnKey(hello.Admin, signedAdmin(r.Request), posted.Warned)
+	where := home.Server // what a browser on any computer opens
+	if !keywire.CanonicalHTTPS(where) {
+		where = c.server
+	}
+	a.keyLine("waiting for your human, up to ten minutes: " + where + "/settings/agent-keys/" + url.PathEscape(r.ID))
 	got, err := k.Do(keywire.Control{Op: "wait", ID: r.ID})
 	if err != nil {
 		return nil, noKey{keyLost}
@@ -381,13 +389,21 @@ func endOf(p *os.ProcessState) int {
 	return p.ExitCode()
 }
 
-// used ends the request, and says how often the key was used.
+// used ends the request, and says how often the key was used, and whether the
+// person stopped it.
 func (g *keyGrant) used() string {
 	r, err := g.sock.Do(keywire.Control{Op: "end", ID: g.id})
 	switch {
 	case err != nil || !r.OK || r.Uses < 0:
 		return "last use not reported"
-	case r.Uses == 0:
+	case r.Why == keywire.EndStop:
+		return "stopped, " + timesUsed(r)
+	}
+	return timesUsed(r)
+}
+
+func timesUsed(r keywire.Reply) string {
+	if r.Uses == 0 {
 		return "key not used"
 	}
 	times := fmt.Sprintf("%d times", r.Uses)

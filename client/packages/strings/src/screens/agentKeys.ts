@@ -9,6 +9,7 @@ export const agentKeys = {
   show: "Show",
   computers: "Computers",
   history: "History",
+  toHistory: "All requests",
   states: { pending: "Not compared yet", approved: "Allowed", blocked: "Blocked" },
   compare: "Compare words",
   allow: (computer: string) => `Allow requests from ${computer}`,
@@ -25,7 +26,9 @@ export const agentKeys = {
   /** On every request. until: a time of day. */
   use: (computer: string, address: string, until: string) =>
     `Programs and agents on ${computer} can use this key at ${address} until ${until} and see the replies. A reply could contain the key. Use a read-only key.`,
-  webOnly: "A changed page can read what you type here. The phone app is safer.",
+  /** Above a browser's field. */
+  webOnly: (computer: string) =>
+    `Don't type it on ${computer}: agents there may read it. Whoever runs this server could read what you type.`,
   admin: {
     title: (computer: string) => `An agent on ${computer} can take this key.`,
     text: "Agents there run as an administrator, so the helper cannot keep the key from them. Send only a key you would give the agent itself.",

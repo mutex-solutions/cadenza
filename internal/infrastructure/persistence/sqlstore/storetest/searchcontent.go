@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -45,6 +46,7 @@ type content struct {
 	s   Store
 	th  *library.Thread
 	seq int
+	at  time.Time // when it posts
 }
 
 func newContent(t *testing.T, s Store, who kernel.OwnerID, title string) *content {
@@ -52,7 +54,7 @@ func newContent(t *testing.T, s Store, who kernel.OwnerID, title string) *conten
 	mID, sID := seed(t, s)
 	th := library.NewThread(library.Actor{Owner: who, SessionID: sID, MachineID: mID}, title, t0)
 	must(t, s.Library().CreateThread(ctx, th))
-	return &content{t: t, s: s, th: th}
+	return &content{t: t, s: s, th: th, at: t0}
 }
 
 // version adds a version with a summary and one filled template.
@@ -65,7 +67,10 @@ func (c *content) post(p library.Post) {
 	c.t.Helper()
 	c.seq++
 	p.ID, p.Owner, p.ThreadID, p.Seq, p.SessionID = kernel.NewID("p"), c.th.Owner, c.th.ID, c.seq, c.th.SessionID
-	p.RetryID, p.CreatedAt = kernel.NewID("retry"), t0
+	p.RetryID, p.CreatedAt = kernel.NewID("retry"), c.at
+	for i := range p.Attachments {
+		p.Attachments[i].Index = i
+	}
 	must(c.t, c.s.Library().CreatePost(ctx, &p))
 }
 

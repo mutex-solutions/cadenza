@@ -112,7 +112,7 @@ func TestApprovalsHaveALimit(t *testing.T) {
 }
 
 func TestStopAndRefuse(t *testing.T) {
-	for state, want := range map[keydomain.RequestState][2]string{keydomain.RequestWaiting: {"closed", "closed"}, keydomain.RequestSent: {"closed", "closed"},
+	for state, want := range map[keydomain.RequestState][2]string{keydomain.RequestWaiting: {"closed", "closed"}, keydomain.RequestSent: {"closed", kernel.ReasonJustAnswered},
 		keydomain.RequestLive: {"stopping", kernel.ReasonJustAnswered}, keydomain.RequestStopping: {"stopping", kernel.ReasonJustAnswered}} {
 		h := allowed(t)
 		stopped, refused := request(h, state), request(h, state)

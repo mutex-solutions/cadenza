@@ -8,14 +8,20 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { menuItems, moveFocus } from "./focus.ts";
+import { Icon } from "./Icon.tsx";
 import { MenuButton, type MenuParts } from "./MenuButton.tsx";
 import { useOpeningClick } from "./useOpeningClick.ts";
 
 /** What a menu keeps free between itself, its button and the window's edge, in px. */
 const EDGE = 12;
+
+/** What a long menu keeps free below itself, in px; with less room than MIN_ROOM it opens above its button. */
+const LONG_EDGE = 16;
+const MIN_ROOM = 200;
 
 const SHEET = "(max-width: 40rem)";
 
@@ -43,13 +49,15 @@ export interface MenuProps {
   title?: string;
   /** -1 keeps the button out of the Tab order (a row's menu opens with "." instead). */
   tabIndex?: number;
+  /** Many choices: it goes down to the window's edge, and a chevron stands there while there is more below. */
+  long?: boolean;
 }
 
 /**
  * A button that drops a menu down under itself (above it near the window's lower edge), or a sheet from the bottom on
  * a phone. A letter runs the item that shows it; Esc closes and returns focus to the button.
  */
-export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex }: MenuProps) {
+export function Menu({ label, button, children, buttonClass, open: openProp, onOpenChange, title, tabIndex, long }: MenuProps) {
   const [own, setOwn] = useState(false);
   const open = openProp ?? own;
   const id = useId();
@@ -67,19 +75,46 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
       <MenuButton {...parts} className={buttonClass} title={title} tabIndex={tabIndex}>
         {button}
       </MenuButton>
-      <MenuPopup {...parts}>{children}</MenuPopup>
+      <MenuPopup {...parts} long={long}>
+        {children}
+      </MenuPopup>
     </span>
   );
 }
 
+/** Whether the menu goes on below what shows: true while `end`, which stands after its last row, is out of sight. */
+function useMoreBelow(on: boolean, menu: RefObject<HTMLElement | null>) {
+  const end = useRef<HTMLElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    if (!on || !end.current || typeof IntersectionObserver !== "function") return;
+    const io = new IntersectionObserver((es) => setMore(!es.at(-1)?.isIntersecting), { root: menu.current });
+    io.observe(end.current);
+    return () => {
+      io.disconnect();
+      setMore(false);
+    };
+  }, [on, menu]);
+  return [end, more] as const;
+}
+
 /** What a menu's button opens; nothing while it is closed. Beside the button, in a .menu-wrap. */
-export function MenuPopup({ label, id, button: btn, open, setOpen, children }: MenuParts & Pick<MenuProps, "children">) {
+export function MenuPopup({
+  label,
+  id,
+  button: btn,
+  open,
+  setOpen,
+  children,
+  long = false,
+}: MenuParts & Pick<MenuProps, "children" | "long">) {
   const pop = useRef<HTMLDivElement>(null);
   const scrim = useRef<HTMLSpanElement>(null);
   const [flip, setFlip] = useState(false);
   const [up, setUp] = useState(false);
   const [room, setRoom] = useState<number>();
   const sheet = useSyncExternalStore(onSheetChange, isSheet);
+  const [end, more] = useMoreBelow(open && long, pop);
 
   useOpeningClick(open);
   const close = useCallback(() => {
@@ -93,6 +128,24 @@ export function MenuPopup({ label, id, button: btn, open, setOpen, children }: M
     setFlip(r.right > window.innerWidth);
     if (sheet || !btn.current) return;
     const b = btn.current.getBoundingClientRect();
+    if (long) {
+      // Its choices can still be on their way: it has the room, whatever it holds now.
+      const { top } = r;
+      const fit = () => {
+        const below = window.innerHeight - top - LONG_EDGE;
+        const above = b.top - LONG_EDGE;
+        const opensUp = below < MIN_ROOM && above > below;
+        setUp(opensUp);
+        setRoom(Math.min(opensUp ? above : below, window.innerHeight - 2 * LONG_EDGE));
+      };
+      fit();
+      window.addEventListener("resize", fit);
+      return () => {
+        window.removeEventListener("resize", fit);
+        setUp(false);
+        setRoom(undefined);
+      };
+    }
     const below = window.innerHeight - b.bottom - EDGE;
     const above = b.top - EDGE;
     const opensUp = r.height > below && above > below;
@@ -103,7 +156,7 @@ export function MenuPopup({ label, id, button: btn, open, setOpen, children }: M
       setUp(false);
       setRoom(undefined);
     };
-  }, [btn, open, sheet]);
+  }, [btn, open, sheet, long]);
 
   // On opening, and when the content changes under focus (a sub-page), focus the first item.
   useLayoutEffect(() => {
@@ -153,11 +206,19 @@ export function MenuPopup({ label, id, button: btn, open, setOpen, children }: M
         role="menu"
         aria-label={label}
         tabIndex={-1}
-        className={`menu${flip ? " menu-end" : ""}${up ? " menu-up" : ""}`}
+        className={`menu${flip ? " menu-end" : ""}${up ? " menu-up" : ""}${long ? " menu-long" : ""}${more ? " has-more" : ""}`}
         style={sheet ? undefined : { maxHeight: room }}
         onKeyDown={onKey}
       >
         {children(close)}
+        {long && (
+          <>
+            <i ref={end} />
+            <span className="mi-more" aria-hidden="true">
+              <Icon name="down" size={16} />
+            </span>
+          </>
+        )}
       </div>
     </>
   );
@@ -178,18 +239,21 @@ export interface MenuItemProps {
   hint?: string;
   danger?: boolean;
   icon?: ReactNode;
+  /** One of the row above it: its icon stands further in, and `label` says what the words alone don't. */
+  inner?: { label: string };
 }
 
 /** One row of a Menu. */
-export function MenuItem({ children, onSelect, hotkey, checked, multi, hint, danger, icon }: MenuItemProps) {
+export function MenuItem({ children, onSelect, hotkey, checked, multi, hint, danger, icon, inner }: MenuItemProps) {
   const radio = checked !== undefined;
   return (
     <button
       type="button"
       role={radio ? (multi ? "menuitemcheckbox" : "menuitemradio") : "menuitem"}
       aria-checked={radio ? checked : undefined}
+      aria-label={inner?.label}
       tabIndex={-1}
-      className={`mi${danger ? " danger" : ""}`}
+      className={`mi${danger ? " danger" : ""}${inner ? " in" : ""}`}
       data-hotkey={hotkey}
       onClick={onSelect}
     >

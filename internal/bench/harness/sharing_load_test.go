@@ -142,7 +142,7 @@ func checkReadLimit(t *testing.T, label string, statements int64) {
 	var limit int64
 	switch {
 	case strings.HasPrefix(label, "library?") && strings.Contains(label, "originals=true"):
-		limit = 8
+		limit = 9 // one of them the agents that have work here
 		if strings.Contains(label, "&q=") {
 			limit += 3
 		}

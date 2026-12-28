@@ -80,6 +80,8 @@ var rules = []rule{
 	{regexp.MustCompile(`^\.github/workflows/security-scan\.yml$|^\.trivyignore\.yaml$`), []Area{Go}},
 	{regexp.MustCompile(`^(web\.)?Dockerfile$|^\.dockerignore$`), []Area{Go, Web}},
 	{regexp.MustCompile(`^client/|^Makefile$`), []Area{Web, UI}},
+	// The owner's side of keys for agents: internal/e2e/keys runs it.
+	{regexp.MustCompile(`^client/(apps/web/src/features/keys|packages/key-card|packages/app-state/src/keys|packages/app-transport)/|^client/packages/strings/src/screens/agentKeys\.ts$`), []Area{Go}},
 	{regexp.MustCompile(`^tools/mockdata/`), []Area{Go, UI}},
 	{regexp.MustCompile(`^internal/app/(server|publicpages)\.go$`), []Area{UI}},
 	{regexp.MustCompile(`^internal/(spec|template|adapters/(httpapi|specmap|publicpage|webapp))/`), []Area{UI}},

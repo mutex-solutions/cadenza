@@ -28,6 +28,8 @@ function show(rows: LibraryRow[]): string[] {
     switch (r.kind) {
       case "starred":
         return "★ Starred";
+      case "newer":
+        return "newer server";
       case "day":
         return `= ${r.title}`;
       case "band":
@@ -97,6 +99,7 @@ describe("libraryRows with one source", () => {
       matching: 2,
       needs_you: 0,
       starred: 0,
+      agents: [],
       authors: [],
       clients: [
         { key: "m:m9", name: "old-box", total: 1, matching: 1, needs_you: 0 },
@@ -124,6 +127,7 @@ describe("libraryRows with phones and browsers", () => {
       matching: 4,
       needs_you: 0,
       starred: 0,
+      agents: [],
       authors: [],
       clients: [group("yours"), group("c:Chrome on macOS", "Chrome on macOS"), group("c:Pixel 9", "Pixel 9"), group("m:m1", "vm0")],
     };
@@ -166,6 +170,21 @@ describe("libraryRows with several sources", () => {
       "> Claude Code shop-web 9h",
       "x2",
     ]);
+  });
+  it("puts a filtered list in one box in its order: no heading says that all of it is starred", () => {
+    const libs = [lib("home", [libItem("a1"), libItem("a2", { starred: true }), libItem("a3")]), mutex];
+    for (const by of ["date", "none"] as const) {
+      expect(show(libraryRows(libs, by, { now: NOW, limited: false }))).toEqual([
+        "# Home — home.example · Local",
+        "a1",
+        "a2",
+        "a3",
+        "# Mutex — cadenza.mutex.solutions · Hosted · 1 needs you",
+        "x1",
+        "x2",
+      ]);
+    }
+    expect(show(libraryRows(libs, "none", { now: NOW, limited: true }))[0]).toBe("★ Starred");
   });
   it("shows a signed-out source as a band with nothing under it", () => {
     const rows = show(libraryRows([lib("home", [libItem("a1")]), { ...mutex, signedIn: false }], "none", { now: NOW }));

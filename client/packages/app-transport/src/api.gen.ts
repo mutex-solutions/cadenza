@@ -395,6 +395,7 @@ export interface CatalogItem {
   definition: unknown;
   versions: CatalogVersion[];
   used_in: CatalogThread[];
+  used_in_more?: boolean;
   blocks?: CatalogBlock[];
   titles?: Record<string, string>;
 }
@@ -1147,6 +1148,7 @@ export interface LibraryCounts {
   starred: number;
   clients: LibraryGroupCount[];
   authors: LibraryGroupCount[];
+  agents: string[];
 }
 
 export interface LibraryFound {
@@ -1204,6 +1206,7 @@ export interface LibraryQuery {
   who?: string;
   machine?: string;
   session?: string;
+  agent?: string;
   also?: string;
   archived?: boolean;
   sessions?: boolean;
@@ -1238,6 +1241,7 @@ export interface LibraryRowExtras {
   asked_by?: string;
   shared_with?: number;
   invited?: number;
+  links?: number;
   sent?: number;
 }
 

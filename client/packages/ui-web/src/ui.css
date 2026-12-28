@@ -494,6 +494,40 @@ a.cell {
   top: auto;
   bottom: calc(100% + 0.25rem);
 }
+/* A long one goes down to the window's edge (Menu.tsx measures it). */
+.menu-long {
+  max-height: none;
+}
+/* While there is more below: a chevron on the menu's own background. It takes no room, and a row reached by keyboard stops above it. */
+.mi-more {
+  position: sticky;
+  bottom: -0.25rem;
+  display: grid;
+  place-items: center;
+  height: 1.5rem;
+  margin-top: -1.5rem;
+  background: var(--sheet);
+  color: var(--text2);
+  visibility: hidden;
+}
+/* No line is cut in half: it fades. */
+.mi-more::before {
+  content: "";
+  position: absolute;
+  inset: -1rem 0 100%;
+  background: linear-gradient(transparent, var(--sheet));
+  pointer-events: none;
+}
+.mi-more .icon {
+  width: max(16px, 1rem);
+  height: max(16px, 1rem);
+}
+.has-more {
+  scroll-padding-bottom: 2.5rem;
+}
+.has-more .mi-more {
+  visibility: visible;
+}
 /* In a menu's place while its file can't be had. The menus that wait are at the right edge. */
 .menu-waits {
   position: absolute;
@@ -553,6 +587,7 @@ a.cell {
 .mi-tx {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }
@@ -590,6 +625,9 @@ a.cell {
     border-radius: 1.375rem 1.375rem 0 0;
     box-shadow: 0 -0.5rem 2.5rem rgb(0 0 0 / 0.22);
     animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .mi-more {
+    bottom: calc(-1rem - env(safe-area-inset-bottom, 0px)); /* the sheet's own padding */
   }
   .menu::before {
     content: "";
@@ -1023,6 +1061,9 @@ html:has(main.auth):not([data-text-size]) {
   flex: none;
   width: 1rem;
   color: var(--text2);
+}
+.mi.in .mi-ic {
+  margin-left: 0.75rem; /* a mark of 0.5rem in the middle of it stands 1rem further in than the words above */
 }
 
 /*

@@ -16,7 +16,7 @@ export interface EmptyMessage {
   tone?: "offline";
 }
 
-/** The empty message: offline when no source can be reached, else the filter's "Nothing …" or "Nothing here yet." */
+/** The empty message: offline when no source can be reached, else the filter's "Nothing found." or "Nothing here yet." */
 export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names: FilterNames): EmptyMessage {
   const signedIn = libs.filter((l) => l.signedIn);
   if (signedIn.length > 0 && signedIn.every((l) => !l.reachable)) {
@@ -24,8 +24,7 @@ export function emptyMessage(libs: SourceLibrary[], filter: LibraryFilter, names
     return { title: `Can't reach ${one}.`, body: "Check your connection. The library updates as soon as it's back.", tone: "offline" };
   }
   if (filter.q.trim()) return { title: `Nothing matches “${filter.q.trim()}”.`, body: S.libraryLater.searchTip };
-  if (filter.who === "shared" && !isFiltering({ ...filter, who: "all" })) return { title: "Nothing shared with you yet." };
-  if (isFiltering(filter)) return { title: `${sourceEmptyText(filter, names)}.`, body: "Remove a filter above, or clear them all." };
+  if (isFiltering(filter)) return { title: `${sourceEmptyText(filter, names)}.`, body: S.libraryLater.emptyHint };
   return { title: "Nothing here yet.", body: "Agents add artifacts with cadenza post." };
 }
 
@@ -47,9 +46,10 @@ export function listedPages(pages: ReceivedShare[], filter: LibraryFilter): Rece
   );
 }
 
-/** The rows to list: a search or filter that matches nothing shows the empty message alone, not empty source bands. */
+/** The rows to list: a search or filter that matches nothing shows the empty message alone, not empty source
+ * bands; a server too old for the filter keeps its band to say so. */
 export function listedRows(rows: LibraryRow[], filter: LibraryFilter): LibraryRow[] {
-  return isFiltering(filter) && !rows.some((r) => r.kind === "item") ? [] : rows;
+  return isFiltering(filter) && !rows.some((r) => r.kind === "item" || r.kind === "newer") ? [] : rows;
 }
 
 /** Needs you is on and the last one was answered: said above the rows that stay as Done. Only when every source could tell. */

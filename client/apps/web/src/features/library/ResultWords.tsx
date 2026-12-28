@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { filterTags, NO_FILTERS, removeTag, resultCount } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
@@ -13,15 +12,14 @@ export function ResultWords({ state, counts }: { state: LibraryState; counts: Al
   const machineName = useMachineName(state);
   const f = state.filters;
   const drafts = useDraftsFound(f.q.trim());
-  // Until this search is answered, also when it failed, the last count stays, or a wrong one would be read out.
-  const said = useRef("");
-  if (!state.loading && !state.error) said.current = resultCount({ matching: counts.matching + drafts, total: counts.total }, f.q);
+  // Keep the count during a refresh, but never read it out beside a different filter.
+  const count = state.answered === f ? resultCount({ matching: counts.matching + drafts, total: counts.total }, f.q) : "";
   return (
     <>
-      <span className="cnt">{said.current}</span>
-      {filterTags(f, machineName).map((t) => (
+      <span className="cnt">{count}</span>
+      {filterTags(f, machineName).map((t, i) => (
         <span key={t.key} className="tag">
-          {" · "}
+          {(count || i > 0) && " · "}
           {t.label}
           <button
             type="button"

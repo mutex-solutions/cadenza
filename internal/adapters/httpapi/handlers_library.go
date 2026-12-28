@@ -47,7 +47,7 @@ func (a *API) libraryHandlers() map[string]handler {
 // when given as 1 or true.
 func libraryQuery(v url.Values) (spec.LibraryQuery, error) {
 	q := spec.LibraryQuery{Cursor: v.Get("cursor"), Q: v.Get("q"), Who: v.Get("who"), Machine: v.Get("machine"),
-		Session: v.Get("session"), Also: v.Get("also")}
+		Session: v.Get("session"), Agent: v.Get("agent"), Also: v.Get("also")}
 	if s := v.Get("limit"); s != "" {
 		n, err := strconv.Atoi(s)
 		if err != nil {

@@ -35,7 +35,7 @@ const config: KnipConfig = {
     },
     "apps/web": {
       // The scripts generate files the build ships (token CSS, icons, the viewer copy).
-      entry: ["scripts/*.{ts,mjs}!", "src/**/*.test.{ts,tsx}"],
+      entry: ["scripts/*.{ts,mjs}!", "src/**/*.test.{ts,tsx}", "src/features/keys/test/device.ts"], // the last: internal/e2e/keys runs it
       project: ["src/**/*.{ts,tsx,css}!", "scripts/**/*.{ts,mjs}!", ...notTestSupport],
     },
     "apps/mobile": {

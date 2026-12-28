@@ -24,6 +24,8 @@ func testLibraryHostile(t *testing.T, s Store) {
 		"machine with NUL":  {Machine: "m\x00"},
 		"machine too long":  {Machine: long},
 		"session not UTF-8": {Session: "s\xfe"},
+		"agent not UTF-8":   {Agent: "a\xfe"},
+		"agent too long":    {Agent: long},
 		"cursor not UTF-8":  {Cursor: cursor("t_\xff")},
 		"cursor with NUL":   {Cursor: cursor("t_\x00")},
 		"cursor too long":   {Cursor: cursor(long)},
@@ -45,7 +47,7 @@ func testLibraryHostile(t *testing.T, s Store) {
 		}
 	}
 	for _, id := range []string{`m'1`, `m"1`, `%`, `_`} {
-		page, err := svc.Library(ctx, owner, library.Query{Machine: id, Session: id})
+		page, err := svc.Library(ctx, owner, library.Query{Machine: id, Session: id, Agent: id})
 		if err != nil || len(page.Items) != 0 {
 			t.Errorf("machine %q: %d items, %v", id, len(page.Items), err)
 		}

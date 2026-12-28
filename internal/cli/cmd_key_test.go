@@ -64,7 +64,7 @@ func newKeyHome(t *testing.T, server http.RoundTripper) *keyHome {
 	if err := h.saveSessionKey(keyTestServer, "claude-code", "sess-1", "session-key"); err != nil {
 		t.Fatal(err)
 	}
-	h.keys.on, h.keys.run = true, h.cmdKey
+	h.keys.on = true
 	return h
 }
 
@@ -123,6 +123,9 @@ type scripted struct {
 	asked []keywire.Control
 	conn  context.Context // that asked
 }
+
+// keyWaits is the line that says where the person answers aHelper's request.
+var keyWaits = "waiting for your human, up to ten minutes: " + keyTestServer + "/settings/agent-keys/" + exampleValues()["id"].(string) + "\n"
 
 // aHelper has a paired computer without a warning, whose person sends a key.
 func aHelper() *scripted {

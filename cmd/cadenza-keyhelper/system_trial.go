@@ -9,8 +9,12 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/keyhelper"
+	"github.com/mutex-solutions/cadenza/internal/keyhelper/grant"
 	"github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
@@ -23,6 +27,7 @@ import (
 //	self     the number of the account it runs under, as far as serve asks
 //	admin    what root's job would answer, read at each question
 //	service  the address that stands for every service
+//	later    seconds its two clocks are ahead, read at each look; none when missing
 //	authority.pem  whose certificates it trusts, instead of the system's
 //
 // Its control socket is the open file 3. The authority counts only with
@@ -69,5 +74,19 @@ func thisSystem() system {
 		}
 		return (&net.Dialer{}).DialContext(ctx, network, at)
 	}
+	s.clock = later{grant.NewClock(), func() time.Duration {
+		said, _ := read("later")
+		seconds, _ := strconv.Atoi(said)
+		return time.Duration(seconds) * time.Second
+	}}
 	return s
 }
+
+// later is a clock that is ahead.
+type later struct {
+	keyhelper.Clock
+	by func() time.Duration
+}
+
+func (l later) Now() time.Time       { return l.Clock.Now().Add(l.by()) }
+func (l later) Awake() time.Duration { return l.Clock.Awake() + l.by() }

@@ -89,6 +89,17 @@ func TestSystemdUnits(t *testing.T) {
 	}
 }
 
+// "allow" is the first thing after the installation, and refuses a computer
+// without the helper's folder. systemd would make it only when the service
+// starts, which is later.
+func TestTheInstallationMakesTheHelpersFolder(t *testing.T) {
+	p := places(t, "linux")
+	want := "d " + p.State + " 0755 cadenza-keyhelper cadenza-keyhelper -"
+	if folder := settings(t, "cadenza-keyhelper.tmpfiles.conf"); len(folder) != 1 || folder[0] != want {
+		t.Errorf("the folder: %q, want %q", folder, want)
+	}
+}
+
 // plist is a property list, or one of its values.
 type plist struct {
 	XMLName xml.Name

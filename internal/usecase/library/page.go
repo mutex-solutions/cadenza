@@ -30,7 +30,8 @@ type Filter struct {
 	Who       string // "" (all), spec.WhoYours, spec.WhoAgents or spec.WhoShared
 	MachineID string
 	SessionID string
-	Also      []string // spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved, spec.AlsoArchived; all must hold
+	Agent     string   // an agent's id: its own work, never the owner's or a copy
+	Also      []string // spec.AlsoOnlyYou, spec.AlsoPublic, spec.AlsoReadable, spec.AlsoApproved, spec.AlsoArchived; all must hold
 	// Words are the search terms, as SearchWords splits them; every one
 	// must match the title, a block name, the agent, the machine or the repo.
 	Words []string
@@ -133,12 +134,12 @@ func ParseFilter(q Query) (Filter, error) {
 	for _, c := range []struct {
 		field, v string
 		max      int
-	}{{"q", q.Q, kernel.MaxParamBytes}, {"machine", q.Machine, kernel.MaxIDBytes}, {"session", q.Session, kernel.MaxIDBytes}} {
+	}{{"q", q.Q, kernel.MaxParamBytes}, {"machine", q.Machine, kernel.MaxIDBytes}, {"session", q.Session, kernel.MaxIDBytes}, {"agent", q.Agent, kernel.MaxIDBytes}} {
 		if err := kernel.CheckText(c.field, c.v, c.max); err != nil {
 			return Filter{}, err
 		}
 	}
-	f := Filter{NeedsYou: q.NeedsYou, Starred: q.Starred, MachineID: q.Machine, SessionID: q.Session,
+	f := Filter{NeedsYou: q.NeedsYou, Starred: q.Starred, MachineID: q.Machine, SessionID: q.Session, Agent: q.Agent,
 		Archived: q.Archived, Originals: q.Originals, Words: SearchWords(q.Q)}
 	switch q.Who {
 	case "", librarydomain.WhoAll:
@@ -151,7 +152,7 @@ func ParseFilter(q Query) (Filter, error) {
 	for _, a := range strings.Split(q.Also, ",") {
 		switch a = strings.TrimSpace(a); a {
 		case "":
-		case librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved, librarydomain.AlsoArchived:
+		case librarydomain.AlsoOnlyYou, librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved, librarydomain.AlsoArchived:
 			if !contains(f.Also, a) {
 				f.Also = append(f.Also, a)
 			}
@@ -159,7 +160,7 @@ func ParseFilter(q Query) (Filter, error) {
 			f.Archived = f.Archived || a == librarydomain.AlsoArchived
 		default:
 			return Filter{}, kernel.Invalid("unknown also %q", a).
-				WithFix("use a comma-separated list of %s, %s, %s and %s", librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved, librarydomain.AlsoArchived)
+				WithFix("use a comma-separated list of %s, %s, %s, %s and %s", librarydomain.AlsoOnlyYou, librarydomain.AlsoPublic, librarydomain.AlsoReadable, librarydomain.AlsoApproved, librarydomain.AlsoArchived)
 		}
 	}
 	return f, nil

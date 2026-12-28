@@ -24,7 +24,7 @@ const signed = {
   id: "kr_1",
   helper: 1,
   address: "https://registry.npmjs.org:443",
-  fields: [{ label: "npm key" }],
+  fields: [{ label: "npm token" }],
   asked: NOW - 60,
   deadline: NOW + 540,
   admin: "no" as Admin,
@@ -117,7 +117,7 @@ it("a receipt says what a checked request was about, under the name this device 
   const { face } = await show(rowOf({ uses: 3, status: 200 }));
   expect(face).toMatchObject({ title: "In use", address: "registry.npmjs.org", warning: undefined });
   expect(face.lines.map((l) => l.name)).toEqual(["Computer", "Key", "Use", "Asked", "Until"]);
-  expect(face.lines.slice(0, 3).map((l) => l.value)).toEqual(["Studio", "npm key", "Used 3 times, last reply 200"]);
+  expect(face.lines.slice(0, 3).map((l) => l.value)).toEqual(["Studio", "npm token", "Used 3 times, last reply 200"]);
 });
 
 it.each<Admin>(["yes", "unknown"])("a request past its deadline still shows its own warning %s, and the pin keeps it", async (admin) => {
@@ -191,6 +191,22 @@ it("a helper compared while the warning is kept keeps its own name and warning, 
   expect(w.pin).toEqual(other);
 });
 
+it.each<Admin>(["no", "unknown", "yes"])(
+  "a key that was never opened could be taken by nobody, whatever the warning: %s",
+  async (warned) => {
+    const { w, show } = world();
+    const { face } = await show(rowOf({ state: "closed", result: "admin", warned }));
+    expect(face).toMatchObject({
+      title: "Not opened: Cadenza couldn't check this computer",
+      warning: undefined,
+      next: "The agent can ask again.",
+    });
+    // The next request still shows it.
+    expect(w.pin?.warn).toBe(warned);
+    expect((await show(rowOf({ state: "closed", result: "exit" }))).face.next).toBeUndefined();
+  },
+);
+
 it("says a warning that could not be kept, and why", async () => {
   const { w, receipt, show } = world();
   w.on.save = () => Promise.reject(new Error("no room"));
@@ -261,7 +277,7 @@ it("says that a key was sent only when it was", () => {
   expect(plain({ warned: "unknown", mine: false, state: "closed", result: "expired" }).warning).toBe("Could not check the computer.");
   expect(useLine({ mine: false, state: "closed", result: "refused" })).toBeUndefined();
   const sent = [{ mine: true }, { state: "sent" }, { state: "live" }, { state: "stopping" }, { uses: 1 }, { last_report_missing: true }];
-  const ends = ["stop", "admin", "echo", "lost", "unconfirmed"].map((result) => ({ result }));
+  const ends = ["stop", "echo", "lost", "unconfirmed"].map((result) => ({ result }));
   for (const over of [...sent, ...ends]) expect([over, warned(over)]).toEqual([over, "Sent to the computer, administrator."]);
 });
 
@@ -426,6 +442,80 @@ it("a history that can't be read says why, and is read again; one bad pin leaves
   void history.load();
   await vi.advanceTimersByTimeAsync(100);
   expect([history.getState().known.size, history.getState().error]).toEqual([2, undefined]);
+});
+
+it("the history is read again while it is on show, and checks only what is new", async () => {
+  const { w, source } = world();
+  w.requests = [past(1), past(2, { state: "sent" })];
+  const history = new RequestHistory(source);
+  const close = history.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(w.checked.length).toBe(2);
+  w.requests = [past(3, { state: "waiting" }), past(1), past(2, { state: "live" })];
+  await vi.advanceTimersByTimeAsync(5_000);
+  const { rows = [], known } = history.getState();
+  expect(rows.map((r) => [r.id, r.state])).toEqual([
+    ["kr_3", "waiting"],
+    ["kr_2", "live"],
+    ["kr_1", "closed"],
+  ]);
+  expect([known.size, w.checked.length]).toEqual([3, 3]);
+  // A warning that grew is one this device keeps.
+  w.requests = [past(1, { warned: "yes" })];
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(w.checked.length).toBe(4);
+  // A list that can't be read stays, says why, and is read again.
+  w.on["key-requests"] = () => Promise.reject(new Error("away"));
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect([history.getState().rows?.length, history.getState().error]).toEqual([1, new Error("away")]);
+  delete w.on["key-requests"];
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(history.getState().error).toBeUndefined();
+  close();
+  const before = w.count("key-requests");
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(w.count("key-requests")).toBe(before);
+});
+
+it("a hidden history isn't read, and is read once it is back", async () => {
+  const { w, source } = world();
+  const history = new RequestHistory(source);
+  const close = history.start();
+  await vi.advanceTimersByTimeAsync(100);
+  history.leave();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(w.count("key-requests")).toBe(1);
+  w.requests = [past(1)];
+  history.back();
+  await flush();
+  expect([w.count("key-requests"), history.getState().rows?.length]).toEqual([2, 1]);
+  await vi.advanceTimersByTimeAsync(5_100);
+  expect(w.count("key-requests")).toBeGreaterThan(2);
+  close();
+  // Opened in a tab nobody looks at yet.
+  const behind = world();
+  const unseen = new RequestHistory(behind.source);
+  unseen.leave();
+  unseen.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(behind.w.calls).toEqual([]);
+  unseen.back();
+  await flush();
+  expect(behind.w.count("key-requests")).toBe(1);
+});
+
+it("the history asks who one is once, and again only after that failed", async () => {
+  const { w, source } = world();
+  w.requests = [past(1)];
+  w.on.me = () => Promise.reject(new Error("away"));
+  const history = new RequestHistory(source);
+  history.start();
+  await vi.advanceTimersByTimeAsync(100);
+  expect([w.count("me"), history.getState().error]).toEqual([1, new Error("away")]);
+  delete w.on.me;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect([w.count("me"), history.getState().known.size, history.getState().error]).toEqual([2, 1, undefined]);
+  expect(w.count("key-requests")).toBeGreaterThan(4);
 });
 
 it("a list that comes late, or after the screen closed, is dropped", async () => {

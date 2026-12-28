@@ -329,3 +329,33 @@ test("sharing headings keep short words whole at double text size", async ({ app
   await press(/^Customer/);
   expect(await lines("Customer")).toBe(1);
 });
+
+test("an open link or invitation takes an artifact out of Only you, sign and filter together, until it is taken back", async ({
+  app,
+  page,
+  cadenza,
+}) => {
+  const { call } = cadenza.owner.client;
+  const id = await makeCanvas(cadenza.owner.client, "Letter to nobody", "Mine");
+  await call("artifact-access-set", { params: { id }, body: { rule: "owner", hidden: true } });
+  await cadenza.people!.join("thu", "Thu");
+  const row = app.row(/^Letter to nobody/);
+  const says = async (who: string, only: boolean) => {
+    await app.gotoLibrary();
+    await expect(row.locator(".see")).toHaveAttribute("title", `Who can see it: ${who}`);
+    await app.pickFilter(/^Only you/);
+    await page.keyboard.press("Escape");
+    await expect(app.resultLine).toContainText("Only you");
+    await expect(row).toHaveCount(only ? 1 : 0);
+    await app.resultLine.getByRole("button", { name: "Clear" }).click();
+    await expect(row).toBeVisible();
+  };
+  await says("you", true);
+  const link = await call("share-link-create", { params: { id }, body: { role: "view", send_id: "only-you-link" } });
+  await says("you, 1 open link", false);
+  await call("share-link-delete", { params: { id: link.id } });
+  const given = await call("share-give", { params: { id }, body: { to: "@thu", role: "view" } });
+  await says("you, 1 invited", false);
+  await call("share-person-set", { params: { id, person: given.with.person!.id }, body: { removed: true } });
+  await says("you", true);
+});

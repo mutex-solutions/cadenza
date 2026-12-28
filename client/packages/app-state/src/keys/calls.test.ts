@@ -1,7 +1,8 @@
 import { ApiError, createClient } from "@cadenza/app-transport";
+import type { KeyRequestRow } from "@cadenza/app-transport/keysApi";
 import { afterEach, expect, it, vi } from "vitest";
 import { askVersion, heardFeatures, whenHeard } from "../serverFeatures.ts";
-import { keyCalls, readKeyRequest } from "./calls.ts";
+import { keyCalls, readKeyRequest, type ReadRequest } from "./calls.ts";
 
 const baseUrl = "https://cadenza.example.com";
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -83,32 +84,45 @@ it("a 404 asks the source whether it still has keys, and another error doesn't",
   await vi.waitFor(() => expect(heard).toHaveBeenCalledWith(["share"]));
 });
 
-it("a request read for a screen that is gone, or that can't be read, shows nothing", async () => {
-  let status = 200;
-  const { client, fetch } = source(() => (status === 200 ? answer({ id: "kr_1" }) : answer(missing, status)));
+/** A screen that asked for kr_1, and what it has of it. */
+function reader(client: Parameters<typeof readKeyRequest>[0]) {
+  const has: { read: ReadRequest } = { read: {} };
+  const change = vi.fn((next: (before: ReadRequest) => ReadRequest) => void (has.read = next(has.read)));
+  return { has, change, read: () => readKeyRequest(client, "kr_1", change) };
+}
+
+it("a first reading that fails says why, and one that fails later leaves what was read", async () => {
+  let status = 409;
+  const { client } = source(() => (status === 200 ? answer({ id: "kr_1" }) : answer(missing, status)));
   heardFeatures(client, ["agent-keys"]);
-  const show = vi.fn();
-  readKeyRequest(client, "kr_1", show)();
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-  await new Promise((done) => setTimeout(done));
-  status = 409;
-  readKeyRequest(client, "kr_1", show);
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  await new Promise((done) => setTimeout(done));
-  expect(show).not.toHaveBeenCalled();
+  const { has, change, read } = reader(client);
+  read();
+  await vi.waitFor(() => expect(has.read).toMatchObject({ id: "kr_1", error: { status: 409 } }));
   status = 200;
-  readKeyRequest(client, "kr_1", show);
-  await vi.waitFor(() => expect(show).toHaveBeenCalledWith({ id: "kr_1" }));
+  read();
+  await vi.waitFor(() => expect(has.read).toEqual({ id: "kr_1", row: { id: "kr_1" } }));
+  status = 409;
+  read();
+  await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(3));
+  expect(has.read).toEqual({ id: "kr_1", row: { id: "kr_1" } });
 });
 
-it("a request that isn't there any more is told as nothing, but not to a screen that is gone", async () => {
-  const { client, fetch } = source((path) => (path === "/api/v1/version" ? answer({ features: ["agent-keys"] }) : answer(missing, 404)));
+it("a request that isn't there any more is told as nothing", async () => {
+  const { client } = source((path) => (path === "/api/v1/version" ? answer({ features: ["agent-keys"] }) : answer(missing, 404)));
   heardFeatures(client, ["agent-keys"]);
-  const gone = vi.fn();
-  readKeyRequest(client, "kr_1", gone)();
-  const show = vi.fn();
-  readKeyRequest(client, "kr_1", show);
-  await vi.waitFor(() => expect(show).toHaveBeenCalledWith(undefined));
-  expect(fetch).toHaveBeenCalled();
-  expect(gone).not.toHaveBeenCalled();
+  const { has, change, read } = reader(client);
+  has.read = { id: "kr_1", row: { id: "kr_1" } as KeyRequestRow };
+  read();
+  await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(1));
+  expect(has.read).toEqual({ id: "kr_1" });
+});
+
+it.each([200, 404, 409])("a screen that is gone hears nothing of an answer %s", async (status) => {
+  const { client, fetch } = source(() => answer(status === 200 ? { id: "kr_1" } : missing, status));
+  heardFeatures(client, ["agent-keys"]);
+  const { change, read } = reader(client);
+  read()();
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+  await new Promise((done) => setTimeout(done));
+  expect(change).not.toHaveBeenCalled();
 });

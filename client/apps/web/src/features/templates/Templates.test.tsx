@@ -260,6 +260,14 @@ it("shows both samples and accepts exactly the waiting version", async () => {
   fireEvent.click(use);
   await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 2 }));
 });
+it.each([true, undefined])("says when it lists only the newest uses: %s", async (used_in_more) => {
+  show("/item/block/weekly-numbers", [], true, {
+    ...versions,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({ body: { ...waiting, used_in_more } }),
+  });
+  await screen.findByText("Weekly report", {}, { timeout: 1700 });
+  expect(screen.queryAllByText("Only the 100 used last are listed.")).toHaveLength(used_in_more ? 1 : 0);
+});
 it("goes back to an earlier version and says what keeps this one", async () => {
   const f = show("/item/block/weekly-numbers", [], true, {
     ...versions,

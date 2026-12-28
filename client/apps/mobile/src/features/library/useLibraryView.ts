@@ -30,7 +30,8 @@ function totals(state: SourcesLibraryState): LibraryTotals {
   const t = { total: 0, shown: 0, needsYou: 0, starred: 0 };
   for (const lib of state.libs) {
     const c = lib.counts;
-    t.total += c?.total ?? lib.items.length;
+    // A server that is too old for the filter shows nothing to count from.
+    if (!lib.older) t.total += c?.total ?? lib.items.length;
     t.shown += c?.matching ?? lib.items.length;
     t.needsYou += c?.needs_you ?? 0;
     t.starred += c?.starred ?? 0;

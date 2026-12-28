@@ -37,12 +37,12 @@ describe("emptyMessage", () => {
     });
   });
   it("says what the filter left out", () => {
-    expect(emptyMessage([lib()], { ...EMPTY_FILTER, star: true }, names).title).toMatch(/^Nothing starred/);
-  });
-  it("advises no filter to remove when Shared with you is the only one", () => {
-    const shared = { ...EMPTY_FILTER, who: "shared" as const };
-    expect(emptyMessage([lib()], shared, names)).toEqual({ title: "Nothing shared with you yet." });
-    expect(emptyMessage([lib()], { ...shared, star: true }, names).body).toMatch(/^Remove a filter/);
+    const says = (f: Partial<typeof EMPTY_FILTER>) => emptyMessage([lib()], { ...EMPTY_FILTER, ...f }, names);
+    const body = "Try another filter.";
+    expect(says({ agent: "codex" })).toEqual({ title: "Nothing from Codex.", body });
+    expect(says({ where: { source: "Home" } })).toEqual({ title: "Nothing from Home.", body });
+    expect(says({ agent: "codex", star: true })).toEqual({ title: "Nothing found.", body });
+    expect(says({ who: "shared" })).toEqual({ title: "Nothing found.", body });
   });
 });
 
@@ -66,6 +66,11 @@ describe("listedRows", () => {
     expect(rows.map((r) => r.kind)).toEqual(["band", "band"]);
     expect(listedRows(rows, { ...EMPTY_FILTER, q: "zzzqq" })).toEqual([]);
   });
+  it("keeps the bands where a server is too old for the filter, to say so there", () => {
+    const rows = libraryRows([lib(), lib({ older: true })], "none", { now: 0 });
+    expect(rows.map((r) => r.kind)).toEqual(["band", "band", "newer"]);
+    expect(listedRows(rows, { ...EMPTY_FILTER, agent: "codex" })).toBe(rows);
+  });
   it("keeps the bands with the rows a search found, and when nothing is filtered", () => {
     const found = libraryRows([lib({ items: [libItem("a1")] }), two[1] as SourceLibrary], "none", { now: 0 });
     expect(listedRows(found, { ...EMPTY_FILTER, q: "a" })).toBe(found);
@@ -76,7 +81,8 @@ describe("listedRows", () => {
 
 describe("nothingNeedsYou", () => {
   const need = { ...EMPTY_FILTER, need: true };
-  const counted = (needs_you: number) => lib({ counts: { total: 4, matching: 0, needs_you, starred: 0, clients: [], authors: [] } });
+  const counted = (needs_you: number) =>
+    lib({ counts: { total: 4, matching: 0, needs_you, starred: 0, clients: [], agents: [], authors: [] } });
   it("is said once nothing waits on any source", () => {
     expect(nothingNeedsYou([counted(0), counted(0)], need)).toBe(true);
     expect(nothingNeedsYou([counted(0), counted(1)], need)).toBe(false);

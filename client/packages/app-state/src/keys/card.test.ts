@@ -21,7 +21,7 @@ function gate() {
 const signed = () => ({
   id: "kr_1",
   address: "https://registry.npmjs.org:443",
-  fields: [{ label: "npm key" }],
+  fields: [{ label: "npm token" }],
   asked: NOW,
   deadline: NOW + 600,
   admin: "no" as Admin,
@@ -103,8 +103,9 @@ function world(change: { request?: object; phone?: CardPhone } = {}) {
     },
     store: null,
   } satisfies CardTools<null>;
-  const reload = vi.fn();
-  const card = new RequestCard({ client, row, tools, strongest, phone: change.phone, reload, tell: (view) => w.views.push(view) });
+  const [reload, show] = [vi.fn(), vi.fn<(row: KeyRequestRow) => void>()];
+  const tell = (view: CardView) => void w.views.push(view);
+  const card = new RequestCard({ client, row, tools, strongest, phone: change.phone, reload, show, tell });
   const opened = async () => {
     void card.open();
     await flush();
@@ -116,7 +117,7 @@ function world(change: { request?: object; phone?: CardPhone } = {}) {
     await flush();
     return w.now();
   };
-  return { w, card, client, tools, reload, opened, send };
+  return { w, card, client, tools, reload, show, opened, send };
 }
 
 /** A phone that does as told, and says how often it was asked and whether its screen is hidden. */
@@ -154,7 +155,7 @@ it("shows a field after this device's approval was repeated and the request was 
   const until = new Date((NOW + 600) * 1000).toTimeString().slice(0, 5);
   const says = ["Claude", "To read packages"];
   // The name is the person's own, not the server's.
-  const face = { name: "Studio", address: "registry.npmjs.org", until, warn: "no", label: "npm key", says };
+  const face = { name: "Studio", address: "registry.npmjs.org", until, warn: "no", label: "npm token", says };
   expect(w.now()).toEqual({ step: "open", face, typed: "", error: undefined });
 });
 
@@ -212,11 +213,12 @@ it.each<[string, Partial<KeyRequestRow>, string]>([
   ["another computer", { machine: "m_2" }, "changed"],
   ["an answered one", { state: "sent" }, "over"],
 ])("shows no field when the second reading gives %s", async (_name, change, stop) => {
-  const { w, opened, reload } = world();
+  const { w, opened, reload, show } = world();
   w.on["key-helper-approve"] = () => void (w.row = { ...w.row, ...change });
   expect(await opened()).toMatchObject({ step: "stopped", stop });
   expect(w.views.some((v) => v.face)).toBe(false);
-  expect(reload).toHaveBeenCalledTimes(1);
+  // What was just read is shown without another reading.
+  expect([reload.mock.calls.length, show.mock.calls]).toEqual(stop === "over" ? [0, [[w.row]]] : [1, []]);
 });
 
 it("a request that is gone is over, and another failure can be tried again", async () => {
@@ -319,15 +321,128 @@ it("the server's stale shows the stronger warning and is not answered by itself"
   expect(w.bodies.at(-1)).toEqual([{ id: "kr_1" }, { sealed: "sealed", seen_warn: "unknown" }]);
 });
 
+const lost = () => Promise.reject(new ApiError("network", "no way", 0));
+
+it("shows an acknowledged answer as sent at once, without waiting for another reading", async () => {
+  const { w, opened, send, show, reload } = world();
+  await opened();
+  w.on["key-request"] = lost;
+  await send();
+  expect(show.mock.calls).toEqual([[{ ...w.row, state: "sent", mine: true }]]);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
 it("reads the request after a lost reply, and doesn't send again", async () => {
-  const { w, opened, send, reload } = world();
+  const { w, opened, send, show } = world();
   await opened();
   w.on["key-answer"] = () => {
     w.row = { ...w.row, state: "sent", mine: true };
-    return Promise.reject(new ApiError("network", "no way", 0));
+    return lost();
   };
   expect(await send()).toMatchObject({ stop: "over", typed: "" });
-  expect([w.count("key-answer"), reload.mock.calls.length]).toEqual([1, 1]);
+  expect([w.count("key-answer"), show.mock.calls]).toEqual([1, [[w.row]]]);
+});
+
+it.each([
+  ["no answer", new ApiError("network", "no way", 0)],
+  ["a server that failed", new ApiError("internal", "oh", 500)],
+])("after %s to Send it says that it is unsure, only reads, and offers nothing else", async (_name, error) => {
+  const { w, card, opened, send, show } = world();
+  await opened();
+  w.on["key-answer"] = () => Promise.reject(error);
+  w.on["key-request"] = lost;
+  expect(await send()).toEqual({ step: "stopped", stop: "unsure", typed: "" });
+  expect(stopLine("unsure")).toBe("Couldn't check whether it was sent.");
+  const before = w.calls.length;
+  // Neither by itself nor by hand does it do more than read. It takes no Refuse, which could end the person's own answer.
+  await vi.advanceTimersByTimeAsync(10_000);
+  void card.refuse();
+  void card.open();
+  await flush();
+  expect(w.calls.slice(before)).toEqual(["key-request", "key-request", "key-request"]);
+  expect(w.now().stop).toBe("unsure");
+  w.on = {};
+  w.row = { ...w.row, state: "live", mine: true };
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(show.mock.calls).toEqual([[w.row]]);
+  expect(w.count("key-answer")).toBe(1);
+});
+
+it("a key that didn't arrive is asked for again, in an empty field", async () => {
+  const { w, card, opened, send } = world();
+  await opened();
+  w.on = { "key-answer": lost, "key-request": lost };
+  await send();
+  w.on = {};
+  void card.open();
+  await flush();
+  expect(w.now()).toMatchObject({ step: "open", typed: "", error: { message: "The key didn't arrive. Type it again." } });
+  expect(w.count("key-answer")).toBe(1);
+  // Nothing left the device: there is nothing to be unsure of.
+  const offline = world();
+  await offline.opened();
+  const never = new ApiError("network", "no way", 0, undefined, undefined, { neverSent: true });
+  offline.w.on = { "key-answer": () => Promise.reject(never), "key-request": lost };
+  expect(await offline.send()).toMatchObject({ stop: "failed" });
+});
+
+it("becomes the receipt when it was answered elsewhere, and keeps what is typed until then", async () => {
+  const { w, card, opened, show } = world();
+  await opened();
+  card.type(KEY);
+  await vi.advanceTimersByTimeAsync(4_999);
+  expect(w.count("key-request")).toBe(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect([w.count("key-request"), w.now().typed]).toEqual([2, KEY]);
+  // No answer says nothing.
+  w.on["key-request"] = lost;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect([w.now().step, w.now().typed]).toEqual(["open", KEY]);
+  w.on = {};
+  w.row = { ...w.row, state: "live" };
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect([show.mock.calls, w.now().typed]).toEqual([[[w.row]], ""]);
+  // The receipt reads from here on.
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(w.count("key-request")).toBe(4);
+});
+
+it("reads as soon as the page is back, and not while it is hidden", async () => {
+  const { w, card, opened, show } = world();
+  await opened();
+  card.leave();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(w.count("key-request")).toBe(1);
+  w.row = { ...w.row, state: "sent" };
+  card.back();
+  await flush();
+  expect(show.mock.calls).toEqual([[w.row]]);
+});
+
+it("a card without a field becomes the receipt too", async () => {
+  const { w, opened, show } = world();
+  w.pin = undefined;
+  expect(await opened()).toMatchObject({ stop: "not-paired" });
+  w.row = { ...w.row, state: "sent" };
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(show.mock.calls).toEqual([[w.row]]);
+});
+
+it("a server that never ends a request is asked only so often", async () => {
+  const { w, opened } = world({ request: { deadline: NOW + 1e6 } });
+  await opened();
+  await vi.advanceTimersByTimeAsync(300 * 5_000);
+  expect(w.count("key-request")).toBe(201);
+});
+
+it("a Refuse after another device answered shows that answer, and ends nothing", async () => {
+  const { w, card, opened, show } = world();
+  await opened();
+  w.row = { ...w.row, state: "sent" };
+  w.on["key-refuse"] = () => Promise.reject(conflict("just_answered"));
+  void card.refuse();
+  await flush();
+  expect([w.count("key-refuse"), show.mock.calls]).toEqual([1, [[w.row]]]);
 });
 
 it.each([
@@ -362,6 +477,15 @@ it("the field goes at the deadline, and a late Send sends nothing", async () => 
   expect(await slept.send()).toMatchObject({ stop: "late" });
   await send();
   expect([slept.w.count("key-answer"), w.count("key-answer")]).toEqual([0, 0]);
+});
+
+it("a Refuse after the deadline asks the server nothing", async () => {
+  const { w, card, opened } = world();
+  await opened();
+  await vi.advanceTimersByTimeAsync(600_000);
+  void card.refuse();
+  await flush();
+  expect([w.now().stop, w.count("key-refuse")]).toEqual(["late", 0]);
 });
 
 it("a computer whose clock is 12 hours ahead gets no field", async () => {
@@ -480,6 +604,54 @@ it.each([
   expect(await opened()).toMatchObject({ step: "stopped", stop });
   await send();
   expect([p.asked, w.count("key-answer")]).toEqual([asked, 0]);
+});
+
+it.each([
+  [
+    "hide its screen",
+    { hides: false },
+    "cannot-hide",
+    "This app can't take a key. Answer in a browser, but not on the computer that asks.",
+  ],
+  [
+    "ask for its unlock",
+    { unlock: "unavailable" as const },
+    "cannot-unlock",
+    "This phone can't ask for its unlock. Answer in a browser, but not on the computer that asks.",
+  ],
+] as const)("a phone that can't %s says who asks and where to answer", async (_name, answer, stop, line) => {
+  const { w, opened } = world({ phone: phoneOf(answer).phone });
+  expect(await opened()).toMatchObject({ step: "stopped", stop, face: { name: "Studio", address: "registry.npmjs.org" } });
+  expect(stopLine(w.now().stop!)).toBe(line);
+});
+
+it.each([
+  ["cannot-hide", { hides: false }],
+  ["still-locked", { unlock: "cancelled" as const }],
+  ["cannot-unlock", { unlock: "unavailable" as const }],
+])("a card without a field, %s, says so when the request's time is over", async (stop, answer) => {
+  const { w, opened } = world({ phone: phoneOf(answer).phone });
+  expect((await opened()).stop).toBe(stop);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(w.now().stop).toBe("late");
+});
+
+it("a phone that takes no key sends nobody to compare words for it", async () => {
+  const phone = { ...phoneOf({ hides: false }).phone, takesKeys: false as const };
+  const { w, opened } = world({ phone });
+  w.pin = undefined;
+  expect(await opened()).toMatchObject({ step: "stopped", stop: "cannot-hide" });
+  expect([w.now().face, w.count("key-helper-approve")]).toEqual([undefined, 0]);
+});
+
+it("a phone that takes no key reads the request again when the app is back, for it may be answered elsewhere", async () => {
+  const { w, card, opened } = world({ phone: phoneOf({ hides: false }).phone });
+  await opened();
+  w.row.state = "sent";
+  card.leave();
+  card.back();
+  await flush();
+  expect(w.now().stop).toBe("over");
 });
 
 it("a phone hides its screen before the unlock and until the card closes", async () => {

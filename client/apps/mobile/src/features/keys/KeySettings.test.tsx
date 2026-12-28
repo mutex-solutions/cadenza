@@ -20,11 +20,11 @@ jest.mock("./KeyHistory", () => ({ KeyHistory: mockStand("history") }));
 jest.mock("./KeyCard", () => ({ KeyCard: mockStand("card") }));
 jest.mock("./KeyReceipt", () => ({ KeyReceipt: mockStand("receipt") }));
 
-async function open(at: { machine?: string; request?: string }) {
-  let state = "waiting";
+async function open(at: { machine?: string; request?: string }, state = "waiting") {
   const { client, call } = fakeClient({
     "key-request": () => {
       if (state === "missing") throw new ApiError("not_found", "no such request", 404);
+      if (state === "away") throw new ApiError("network", "Can't reach the server.", 0);
       return { id: "kr_1", state };
     },
     version: { features: ["agent-keys"] },
@@ -54,6 +54,18 @@ it("shows a request's card while it waits, its receipt after, and leads on to it
   expect([mockShown.slot, (mockShown.props as ComputerSlot).machine]).toEqual(["computers", "m_1"]);
 });
 
+it("offers another try when a request can't be read at first, and keeps a receipt when that happens later", async () => {
+  const { becomes } = await open({ request: "kr_1" }, "away");
+  expect(screen.getByText("Can't reach the server.")).toBeTruthy();
+  becomes("sent");
+  await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.getByTestId("receipt")).toBeTruthy();
+  becomes("away");
+  await act(async () => (mockShown.props as RequestSlot).reload());
+  expect(screen.getByTestId("receipt")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+});
+
 it("opens at a computer, and a request from the history", async () => {
   await open({ machine: "m_2" });
   expect([mockShown.slot, (mockShown.props as ComputerSlot).machine]).toEqual(["computers", "m_2"]);
@@ -61,6 +73,15 @@ it("opens at a computer, and a request from the history", async () => {
   expect(mockShown.slot).toBe("history");
   await act(async () => (mockShown.props as HistorySlot).onOpenRequest("kr_1"));
   expect(mockShown.slot).toBe("card");
+  await fireEvent.press(screen.getByRole("button", { name: "All requests" }));
+  expect([mockShown.slot, screen.queryByRole("button", { name: "All requests" })]).toEqual(["history", null]);
+});
+
+it("says before any words are compared that this app can't take a key", async () => {
+  await open({});
+  expect(screen.getByText("This app can't take a key. Answer in a browser, but not on the computer that asks.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("tab", { name: "History" }));
+  expect(screen.queryByText(/Answer in a browser/)).toBeNull();
 });
 
 it("closes a missing request's card even when the server still offers keys", async () => {

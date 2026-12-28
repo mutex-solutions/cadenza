@@ -37,7 +37,7 @@ func spied(fails error) (commands, *[]string) {
 
 func TestEverySubcommandDoesItsOwn(t *testing.T) {
 	for args, want := range map[string][]string{
-		"serve": {"serve"}, "recheck": {"recheck"}, "allow dana": {"allow dana", "words"}, "reset": {"reset"}, "remove": {"remove"}, "words": {"words"},
+		"serve": {"serve"}, "recheck": {"recheck"}, "allow dana": {"words", "allow dana", "words"}, "reset": {"reset"}, "remove": {"remove"}, "words": {"words"},
 	} {
 		c, called := spied(nil)
 		var out, errs strings.Builder
@@ -82,11 +82,30 @@ func TestWordsNameTheUserAndTheComputer(t *testing.T) {
 // The person compared words that name the first user, so the helper stays with
 // that one until it is reset.
 func TestAllowSaysWhenTheHelperIsAnotherUsers(t *testing.T) {
-	c, _ := spied(nil)
+	c, called := spied(nil)
 	var out, errs strings.Builder
-	if code := run(t.Context(), c, []string{"allow", "eve"}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "paired for the user dana") || out.Len() != 0 {
+	if code := run(t.Context(), c, []string{"allow", "eve"}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "paired for the user dana; for eve, an admin of this computer runs") || out.Len() != 0 {
 		t.Errorf("exit %d, said %q and %q", code, out.String(), errs.String())
 	}
+	// Changed first and refused later, the helper would be started for eve
+	// again and again, until the system starts it for nobody.
+	if slices.Contains(*called, "allow eve") {
+		t.Errorf("refused, and the helper was changed: %q", *called)
+	}
+	// It is paired for dana while eve is let in.
+	paired := false
+	c.words = func() (string, [8]string, error) {
+		if !paired {
+			return "", [8]string{}, fs.ErrNotExist
+		}
+		return "dana", [8]string{}, nil
+	}
+	c.allow = func(string) error { paired = true; return nil }
+	errs.Reset()
+	if code := run(t.Context(), c, []string{"allow", "eve"}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "paired for the user dana") || out.Len() != 0 {
+		t.Errorf("paired meanwhile: exit %d, said %q and %q", code, out.String(), errs.String())
+	}
+	c, _ = spied(nil)
 	c.words = func() (string, [8]string, error) { return "", [8]string{}, fs.ErrNotExist }
 	errs.Reset()
 	if code := run(t.Context(), c, []string{"allow", "eve"}, &out, &errs); code != 0 || errs.Len() != 0 {

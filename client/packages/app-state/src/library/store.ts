@@ -1,6 +1,6 @@
-import type { LibraryCounts, LibraryItem } from "@cadenza/app-transport/api";
+import type { LibraryItem } from "@cadenza/app-transport/api";
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
-import { askLibrary } from "./askLibrary.ts";
+import { askLibrary, OlderServer } from "./askLibrary.ts";
 import { BrowserRows, offlineCounts, type LibraryKeeper } from "./keptRows.ts";
 import { BOX_ROWS } from "./boxKeys.ts";
 import { boxTotal } from "./boxes.ts";
@@ -8,6 +8,7 @@ import { toShow, rowsOfBox } from "./spots.ts";
 import { bringRest, fillSessions, type ShownView } from "./bringRest.ts";
 import { fetchNeeding, fetchPages, fetchRow, fetchStarred, leftLibrary } from "./fetchView.ts";
 import { hasBoxes, isFiltered, NO_FILTERS, toQuery, type GroupBy, type LibraryFilters } from "./filters.ts";
+import type { LibraryState, LibraryStoreOptions } from "./storeState.ts";
 import {
   addPage,
   addStarred,
@@ -16,6 +17,7 @@ import {
   forgetFound,
   holdView,
   keepBrought,
+  olderView,
   openBox,
   patchRow,
   revealRow,
@@ -27,41 +29,6 @@ import {
   type Fresh,
   type LibraryView,
 } from "./view.ts";
-
-export interface LibraryState {
-  filters: LibraryFilters;
-  groupBy: GroupBy;
-  /** What the list shows and in which order: rows keep their place until a sort. */
-  view: LibraryView;
-  /** The rows shown, in the order they keep. */
-  items: LibraryItem[];
-  /** Starred rows further down than `items` goes; a row can be in both. */
-  starred: LibraryItem[];
-  /** Counts over the whole library, from the first page. */
-  counts?: LibraryCounts;
-  /** The search that `items` and `counts` answer; another than the filters' until the server has answered that one. */
-  searched: string;
-  /** The cursor of the next page; undefined when everything is loaded. */
-  next?: string;
-  /** True once the first page has arrived. */
-  ready: boolean;
-  loading: boolean;
-  loadingMore: boolean;
-  error?: ApiError;
-  /** The new artifact Show went to: its row shows whatever is folded, until you fold something or the order is new. */
-  brought?: string;
-}
-
-export interface LibraryStoreOptions {
-  client: Client;
-  kept?: LibraryKeeper;
-  /** Rows per page. Default 50. */
-  pageSize?: number;
-  /** Typing in search and bursts of changes are fetched once after this delay. Default 150 ms. */
-  debounceMs?: number;
-  groupBy?: GroupBy;
-  now?: () => number;
-}
 
 /** How long a new order waits at most for the rows that lie below its first page, so none comes in above the others. */
 const BELOW_MS = 3000;
@@ -93,10 +60,11 @@ const EMPTY = {
   starred: [],
   counts: undefined,
   next: undefined,
-  searched: "",
+  answered: NO_FILTERS,
   ready: false,
   loading: false,
   loadingMore: false,
+  older: undefined,
   brought: undefined,
 };
 
@@ -237,10 +205,11 @@ export class LibraryStore {
       this.seen.clear();
       this.moved++;
       this.show(view, {
-        searched: this.state.filters.q,
+        answered: this.state.filters,
         ready: true,
         loading: false,
         error: undefined,
+        older: undefined,
         ...(!had && { brought: undefined }),
       });
       if (!first) {
@@ -256,12 +225,22 @@ export class LibraryStore {
     } catch (e) {
       if (seq !== this.seq) return;
       this.sortSince = undefined;
-      const error = asApiError(e);
-      const kept = error.offline ? await this.keptView() : undefined;
-      if (seq !== this.seq) return;
-      if (kept) this.resort = false;
-      this.show(kept ?? this.state.view, { loading: false, ready: true, error });
+      await this.failed(e, seq);
     }
+  }
+
+  /** The first page didn't come: the server is too old for the filter, or what is at hand stays with the reason. */
+  private async failed(e: unknown, seq: number): Promise<void> {
+    const { filters, view } = this.state;
+    if (e instanceof OlderServer) {
+      this.resort = true;
+      return this.show(olderView(view), { answered: filters, loading: false, ready: true, error: undefined, older: true });
+    }
+    const error = asApiError(e);
+    const kept = error.offline ? await this.keptView() : undefined;
+    if (seq !== this.seq) return;
+    if (kept) this.resort = false;
+    this.show(kept ?? this.state.view, { loading: false, ready: true, error, older: undefined });
   }
 
   private keeping() {

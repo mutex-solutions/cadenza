@@ -163,9 +163,9 @@ func TestTheNewestRequestSaysHowTheLastOneEnded(t *testing.T) {
 	wantTotal(t, u, 6, 999)
 }
 
-func TestSixteenConnectionsWithoutAPass(t *testing.T) {
+func TestFortyConnectionsWithoutAPass(t *testing.T) {
 	u := grant.NewUse()
-	leave := make([]func(), 16)
+	leave := make([]func(), 40)
 	for i := range leave {
 		var ok bool
 		if leave[i], ok = u.Enter(); !ok {
@@ -173,7 +173,7 @@ func TestSixteenConnectionsWithoutAPass(t *testing.T) {
 		}
 	}
 	if _, ok := u.Enter(); ok {
-		t.Error("a seventeenth got in")
+		t.Error("one more got in")
 	}
 	leave[0]()
 	leave[0]()

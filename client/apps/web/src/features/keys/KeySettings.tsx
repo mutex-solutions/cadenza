@@ -3,7 +3,7 @@ import { useState } from "react";
 import { keyPins, type KeyPlace, type KeyTools } from "@cadenza/key-card";
 import { keyCrypto } from "@cadenza/key-card/seal";
 import { agentKeys } from "@cadenza/strings/agentKeys";
-import { Segmented } from "@cadenza/ui-web";
+import { Button, Icon, Segmented } from "@cadenza/ui-web";
 import { KeyComputers } from "./KeyComputers.tsx";
 import { KeyHistory } from "./KeyHistory.tsx";
 import { KeyRequest } from "./KeyRequest.tsx";
@@ -29,7 +29,12 @@ export function KeySettings({ part }: { part?: string }) {
     <section className="set-section" aria-label={agentKeys.title}>
       <Segmented label={agentKeys.show} options={VIEWS} value={at.view} onChange={(view) => setAt({ view })} />
       {at.request ? (
-        <KeyRequest {...tools} id={at.request} onOpenComputer={toComputer} />
+        <>
+          <Button variant="link" icon={<Icon name="back" size={18} />} onClick={() => setAt({ view: "history" })}>
+            {agentKeys.toHistory}
+          </Button>
+          <KeyRequest {...tools} id={at.request} onOpenComputer={toComputer} />
+        </>
       ) : at.view === "computers" ? (
         <KeyComputers {...tools} machine={at.machine} />
       ) : (

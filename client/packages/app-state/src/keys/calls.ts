@@ -39,6 +39,13 @@ export function keyCalls(client: Pick<Client, "call" | "baseUrl">): KeyCall {
   };
 }
 
+/** What a screen has of the request it asked for: the last row, or why the first reading failed. */
+export interface ReadRequest {
+  id?: string;
+  row?: KeyRequestRow;
+  error?: unknown;
+}
+
 /**
  * Reads one request for a screen. One that isn't there (any more) shows nothing, whatever the source says of keys. After
  * another failure what was read before stays: the source closes all of it when it has no keys any more. Returns how to
@@ -47,13 +54,14 @@ export function keyCalls(client: Pick<Client, "call" | "baseUrl">): KeyCall {
 export function readKeyRequest(
   client: Pick<Client, "call" | "baseUrl">,
   id: string,
-  show: (row: KeyRequestRow | undefined) => void,
+  change: (next: (before: ReadRequest) => ReadRequest) => void,
 ): () => void {
   let live = true;
   keyCalls(client)("key-request", { params: { id } }).then(
-    (row) => live && show(row),
-    (e: unknown) => {
-      if (live && e instanceof ApiError && e.status === 404) show(undefined);
+    (row) => live && change(() => ({ id, row })),
+    (error: unknown) => {
+      const gone = error instanceof ApiError && error.status === 404;
+      if (live) change((before) => (gone ? { id } : before.row?.id === id ? before : { id, error }));
     },
   );
   return () => {
