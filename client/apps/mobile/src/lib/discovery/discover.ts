@@ -6,6 +6,9 @@ import { ServerStore } from "./store";
 /** @internal Exported for its tests. How often expired servers are pruned while discovering. */
 export const PRUNE_INTERVAL_MS = 1_000;
 
+/** How many changes show at once between two prunes; those after them show together at the next one. */
+const REDRAWS_AT_ONCE = 10;
+
 interface DiscoverySubscription {
   remove(): void;
 }
@@ -50,7 +53,14 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
   let hasTimer = false;
   let started = false;
 
-  const emit = () => options.onServers(store.list());
+  // Any device on the network can announce, as often as it likes: the screen is not drawn anew for each.
+  let redraws = 0;
+  let waiting = false;
+  const emit = () => {
+    redraws++;
+    waiting = false;
+    options.onServers(store.list());
+  };
   const clearListeners = () => {
     for (const remove of removeListeners) remove();
     removeListeners = [];
@@ -61,7 +71,9 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
       if (stopped) return;
       const server = parseAnnounce(raw);
       if (!server) return;
-      if (store.record(server, now())) emit();
+      if (!store.record(server, now())) return;
+      if (redraws < REDRAWS_AT_ONCE) emit();
+      else waiting = true;
     });
     removeListeners.push(() => announceSubscription.remove());
     const errorSubscription = native.addListener("onError", (error) => {
@@ -73,7 +85,8 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
     started = true;
     timer = schedule(() => {
       if (stopped) return;
-      if (store.prune(now())) emit();
+      if (store.prune(now()) || waiting) emit();
+      redraws = 0;
     }, PRUNE_INTERVAL_MS);
     hasTimer = true;
   } catch (error) {

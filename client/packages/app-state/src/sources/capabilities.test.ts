@@ -44,6 +44,12 @@ describe("capabilitiesOf", () => {
     expect(capabilitiesOf({ signup: "invite", legal: { terms_version: "1" } }).termsVersion).toBe("");
   });
 
+  it("reads only a web address as where the terms are", () => {
+    const at = (terms_url: unknown) => capabilitiesOf({ legal: { terms_url } }).termsUrl;
+    for (const url of ["tel:123", "cadenza://add-source?url=https://x.test", "javascript:alert(1)", "/terms", 7]) expect(at(url)).toBe("");
+    expect(at("http://192.168.1.5:7380/terms")).toBe("http://192.168.1.5:7380/terms");
+  });
+
   it("survives garbage", () => {
     expect(capabilitiesOf(null).mode).toBe("local");
     expect(capabilitiesOf("x").signup).toBe("invite");

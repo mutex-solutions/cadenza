@@ -320,6 +320,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       ahead = undefined;
       return early ? early.catch(read) : read();
     },
+    /** Deletes a sign-in and words still here for a source that isn't in the list: an earlier install or removal left them. */
+    forgetLeftovers: (id: string) => allDone([dropToken(id), ...WORDS_KEYS.map((k) => store.deleteItemAsync(k(id)))]),
     saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),
     setToken,
     /** Signs this phone out of one source; the source stays in the list. ended: the server ended the sign-in, not the person. */

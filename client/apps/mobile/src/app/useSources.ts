@@ -122,8 +122,10 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
       return source;
     },
     async addSignedOut(url, name) {
+      const id = sourceId(url);
+      if (!find(id) && !arriving.has(id)) await store.forgetLeftovers(id);
       await change((now) => {
-        const here = now.find((s) => s.id === sourceId(url));
+        const here = now.find((s) => s.id === id);
         if (here) return here.removedElsewhere ? renameSource(markRemovedElsewhere(now, here.id, false), here.id, name ?? "") : now;
         const added = addSource(now, url, Date.now());
         if (!added.ok) return now;

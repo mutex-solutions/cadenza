@@ -8,11 +8,13 @@ import (
 	"os"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -49,6 +51,8 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	if err != nil {
 		return OpenFileOutput{}, err
 	}
+	// Shown beside the sender before the owner accepts them, and kept with the artifact.
+	f.Manifest.Artifact.Title = kernel.CleanTitle(f.Manifest.Artifact.Title)
 	m := f.Manifest
 	// Refused before the owner is asked about the sender and before any of the file's bytes are stored.
 	sender, err := checkManifest(m)
@@ -84,7 +88,7 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 }
 
 // checkManifest refuses files named like a secrets file, an artifact id no
-// server gives and a sender name with control characters, and returns the name as it may be shown. Text
+// server gives, a title longer than an artifact's and a sender name with control characters, and returns the name as it may be shown. Text
 // direction marks are taken out, not refused: earlier versions wrote them, and
 // Arabic and Hebrew keyboards type them.
 func checkManifest(m cadenzafile.Manifest) (string, error) {
@@ -94,6 +98,9 @@ func checkManifest(m cadenzafile.Manifest) (string, error) {
 	}
 	if len(m.Artifact.ID) > maxArtifactID {
 		return "", kernel.Invalid("not a valid Cadenza file: its artifact id is too long")
+	}
+	if utf8.RuneCountInString(textform.Compose(m.Artifact.Title)) > library.MaxTitle {
+		return "", kernel.Invalid("not a valid Cadenza file: its title is too long")
 	}
 	if err := artifactlang.Check(m.Artifact.Lang); err != nil {
 		return "", err

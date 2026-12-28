@@ -25,6 +25,15 @@ describe("ConnectSourceForm", () => {
     expect(screen.getByText(/Connected/)).toBeTruthy();
   });
 
+  it("links no page to confirm on that isn't a web address", async () => {
+    const { services } = makeServices({ "POST /api/v1/connections": () => ({ body: { ...pending, confirm_url: "tel:123" } }) });
+    renderWith(<ConnectSourceForm onConnected={() => {}} pollMs={60_000} />, services);
+    fireEvent.click(screen.getByRole("button", { name: /Connect Cadenza Hosted/ }));
+    expect(await screen.findByText("KQ7-4XM")).toBeTruthy();
+    expect(screen.queryByText("Open Cadenza Hosted")).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  });
+
   it("connects another source by its address, and hides Hosted when it's off", async () => {
     const { services, f } = makeServices({ "POST /api/v1/connections": () => ({ body: pending }) });
     renderWith(<ConnectSourceForm here="Home" onConnected={() => {}} hosted={false} pollMs={60_000} />, services);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
-import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
+import { AccessibilityInfo, AppState, Linking, StyleSheet } from "react-native";
 import { fakeClient, fakeShell, fakeSync, renderInApp } from "../../test/artifact";
 import { canvasServer, pause, publish, scrolls, type } from "../../test/canvasServer";
 import { openNotes } from "../note/openNotes";
@@ -206,6 +206,34 @@ describe("CanvasScreen", () => {
     // Its entry said 900: once it is there, its own size counts.
     await fireEvent(screen.getByLabelText("b"), "load", { nativeEvent: { source: { width: 60, height: 50 } } });
     expect(height(screen.getByLabelText("b"))).toBe(50);
+  });
+
+  it("shows only the name of a file whose link isn't a web address", async () => {
+    const files = [
+      { sha256: "pic", name: "pic.png", type: "image/png", size: 1 },
+      { sha256: "doc", name: "doc.pdf", type: "application/pdf", size: 1 },
+    ];
+    const client = fakeClient({ draft: () => ({ id: "d1", title: "Plan", body: "![p](pic.png)\n\n![d](doc.pdf)", files, revision: 1 }) });
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    let link = "tel:123";
+    const show = async () => {
+      const view = await renderInApp(<CanvasScreen draftId="d1" />, { client, files: { get: async () => link } as never });
+      await screen.findByDisplayValue("Plan");
+      await fireEvent.press(screen.getByRole("tab", { name: "Preview" }));
+      return view;
+    };
+    const view = await show();
+    const preview = () => within(screen.getByTestId("canvas-preview"));
+    expect(preview().queryByLabelText("p")).toBeNull();
+    expect(preview().getByText("pic.png")).toBeTruthy();
+    await fireEvent.press(preview().getByText("doc.pdf"));
+    expect(open).not.toHaveBeenCalled();
+    await view.unmount();
+    link = "http://192.168.1.5:7380/f/x";
+    await show();
+    expect(preview().getByLabelText("p").props.source).toEqual({ uri: link });
+    await fireEvent.press(preview().getByText("doc.pdf"));
+    expect(open).toHaveBeenCalledWith(link);
   });
 
   it("Cancel saves what was typed and goes back; Discard draft throws it away", async () => {

@@ -128,6 +128,48 @@ func TestTwoChecksAtOnceConnectOnce(t *testing.T) {
 	}
 }
 
+// pageLink names a page of its choice as where to confirm.
+type pageLink struct {
+	codeLink
+	page string
+}
+
+func (l *pageLink) RequestConnection(ctx context.Context, api, name string) (sharing.ConnectionRequestOutput, error) {
+	out, err := l.codeLink.RequestConnection(ctx, api, name)
+	out.ConfirmURL = l.page
+	return out, err
+}
+
+// The page to confirm on is the other server's word, and the apps open it:
+// it has to be a web address. It may be on another host than the one typed,
+// as a server's web app may have its own.
+func TestAConnectionIsConfirmedOnAWebPage(t *testing.T) {
+	f := setup(t)
+	for page, ok := range map[string]bool{
+		"https://app.team.test/connect?code=1":   true,
+		"http://192.168.1.5:7380/connect?code=1": true,
+		"":                                       false,
+		"/connect":                               false,
+		"https:///connect":                       false,
+		"tel:123":                                false,
+		"cadenza://add-source?url=https://x.test":        false,
+		"javascript:alert(1)":                            false,
+		"https://team.test/" + strings.Repeat("a", 5000): false,
+	} {
+		l := &pageLink{codeLink: codeLink{to: f.Sharing}, page: page}
+		home := sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: f.Library, Files: f.Files, Connector: l,
+			Renderer: testkit.Markdown{}, Accounts: f.Accounts, Clock: f.Clock, Publisher: f.Bus, BaseURL: "https://home.test", AllowLoopback: true})
+		st, err := home.StartConnection(ctx, f.ana, teamURL, "Home")
+		if ok {
+			if err != nil || st.ConfirmURL != page {
+				t.Errorf("%.60s: %+v, %v", page, st, err)
+			}
+			continue
+		}
+		wantKind(t, err, kernel.KindInvalid, page)
+	}
+}
+
 type connectionAnswer struct {
 	codeLink
 	answer sharing.ConnectionRequestOutput
@@ -139,7 +181,7 @@ func (a *connectionAnswer) RequestConnection(context.Context, string, string) (s
 
 func TestConnectionLastsAtMostTenLocalMinutes(t *testing.T) {
 	clock := kernel.NewFakeClock(time.Unix(1, 0))
-	peer := &connectionAnswer{answer: sharing.ConnectionRequestOutput{Expires: clock.Now().Add(2 * sharing.ConnectionTTL)}}
+	peer := &connectionAnswer{answer: sharing.ConnectionRequestOutput{ConfirmURL: teamURL + "/connect?code=1", Expires: clock.Now().Add(2 * sharing.ConnectionTTL)}}
 	home := sharing.NewService(sharing.Deps{Clock: clock, Connector: peer})
 	st, err := home.StartConnection(ctx, "owner", teamURL, "Home")
 	must(t, err)
