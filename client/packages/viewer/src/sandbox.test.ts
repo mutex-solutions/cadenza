@@ -438,3 +438,13 @@ describe("webpage attachments", () => {
     expect(el.querySelector(".cz-unavailable")!.textContent).toMatch(/Can't load this page/);
   });
 });
+
+it.each([true, false])("keeps nested content without connection hints (static: %s)", (still) => {
+  const hint = '<link rel="preconnect">';
+  const html = `<div><template shadowrootmode="open">${hint}Title</template></div><iframe srcdoc='${hint}Body'></iframe><noscript>Fallback</noscript>`;
+  const out = sandboxSrcdoc(html, "", still);
+  expect(out).not.toContain("preconnect");
+  expect(out).not.toContain("Fallback");
+  expect(out).toContain("Title");
+  expect(out).toContain("Body");
+});

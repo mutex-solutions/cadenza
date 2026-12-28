@@ -3,12 +3,23 @@
 // phone's WebView and other embedders may not, so the renderer drops every external reference itself. data: URLs
 // stay; they load nothing.
 
-const URL_ATTRS = ["src", "href", "xlink:href", "srcset", "poster", "background"];
+const URL_ATTRS = ["src", "href", "xlink:href", "poster", "background"];
 
 const external = (v: string) => !/^\s*(data:|#)/i.test(v) && v.trim() !== "";
 
 /** A CSS url() that isn't a fragment or data: reference. */
 const EXTERNAL_CSS_URL = /url\(\s*(?!['"]?\s*(?:#|data:))[^)]*\)/gi;
+
+const PAINT = ["style", "fill", "stroke", "filter", "clip-path", "mask", "marker", "marker-start", "marker-mid", "marker-end", "cursor"];
+
+function localCss(css: string): string {
+  // Check escaped names without changing a local selector's spelling.
+  const plain = css
+    .replace(/\/\*[^]*?(?:\*\/|$)/g, "")
+    .replace(/\\(?:([a-f\d]{1,6})\s?|([^]))/gi, (_, hex: string, other: string) => (hex ? String.fromCharCode(parseInt(hex, 16)) : other));
+  if (/image-set\s*\(/i.test(plain) || (plain !== css && /@import|url\s*\(\s*(?!["']?(?:#|data:))/i.test(plain))) return "";
+  return css.replace(/@import[^;]*;?/gi, "").replace(EXTERNAL_CSS_URL, "none");
+}
 
 /** Removes references to anything outside the SVG itself. */
 export function stripExternal(root: ParentNode): void {
@@ -25,10 +36,12 @@ export function stripExternal(root: ParentNode): void {
         el.removeAttribute(name);
       }
     }
-    const style = el.getAttribute("style");
-    if (style) el.setAttribute("style", style.replace(EXTERNAL_CSS_URL, "none"));
-    if (tag === "style" && el.textContent) {
-      el.textContent = el.textContent.replace(/@import[^;]*;?/gi, "").replace(EXTERNAL_CSS_URL, "none");
+    // A candidate list is not a single URL. Diagrams use src for embedded pictures.
+    el.removeAttribute("srcset");
+    for (const name of PAINT) {
+      const value = el.getAttribute(name);
+      if (value) el.setAttribute(name, localCss(value));
     }
+    if (tag === "style" && el.textContent) el.textContent = localCss(el.textContent);
   }
 }

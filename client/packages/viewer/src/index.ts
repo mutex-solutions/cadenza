@@ -5,6 +5,7 @@
 import { setLazyLoaders } from "./lazy.ts";
 
 export { commentHeadings, type HeadingButtons } from "./comment-buttons.ts";
+export { frameDocument } from "./frameDocument.ts";
 export { glide } from "./dom.ts";
 export { downloadFile } from "./media.ts";
 export { renderPost } from "./core.ts";

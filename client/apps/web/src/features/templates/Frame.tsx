@@ -1,4 +1,5 @@
 // A custom block's sample in a closed frame: nothing its author wrote runs, opens anything or loads anything.
+import { frameDocument } from "@cadenza/viewer";
 import { PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef } from "react";
 import { keepsPaper } from "@cadenza/app-state";
@@ -24,17 +25,11 @@ function head(html: string): string {
   );
 }
 
-/** The block without what shows nothing and could still leave the frame: WebKit connects where a link hints at, whatever the policy. */
-function shown(html: string): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  for (const el of doc.querySelectorAll("meta,base,link")) el.remove();
-  return doc.documentElement.outerHTML;
-}
-
 /** The small one of a card: a still picture that says nothing about its height. */
 export function CardFrame({ html, title }: { html: string; title: string }) {
   useLook();
-  return <iframe sandbox="" referrerPolicy="no-referrer" title={title} tabIndex={-1} srcDoc={head(html) + shown(html)} />;
+  const srcDoc = head(html) + frameDocument(html, true).documentElement.outerHTML;
+  return <iframe sandbox="" referrerPolicy="no-referrer" title={title} tabIndex={-1} srcDoc={srcDoc} />;
 }
 
 /**

@@ -1,7 +1,7 @@
 // The core's side of pages: it decides whether an attachment shows as pages, loads the code for them only then, and
 // passes the host's calls on. Until that code is there, and if it never comes, the parts show as one list.
 import { pageOfPart, pagesOf } from "@cadenza/app-state";
-import { h } from "./dom.ts";
+import { h, slotNamed } from "./dom.ts";
 import { loadPages } from "./lazy.ts";
 import type { Ctx, PageButton, PagedView, PagePlace, PostViewer, View } from "./types.ts";
 
@@ -49,7 +49,7 @@ export class PagedSection {
 
   /** Whether this attachment draws `part`. */
   has(part: string | undefined): boolean {
-    return !!part && !!this.section.querySelector(`.cz-slot[data-slot="${part.replace(/["\\]/g, "\\$&")}"]`);
+    return !!part && !!slotNamed(this.section, part);
   }
 
   open(place: PagePlace, how?: "push" | "replace"): boolean {

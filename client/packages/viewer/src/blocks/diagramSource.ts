@@ -50,21 +50,48 @@ function* schemes(text: string): Generator<[colon: number, start: number]> {
   }
 }
 
-/** The text without what matches, and where each of its characters was in the source. */
-function without(pattern: RegExp, text: string, was: number[]): [string, number[]] {
+// HTML, Mermaid and JSON can spell every character of a CSS escape, not only its backslash.
+const SPELLED =
+  /&?#x0*([\da-f]{1,6});?|&?#0*(\d{1,7});?|(?:&#?|#)(bsol|sol|colon|num|amp|Tab|NewLine);|\\(?:x([\da-f]{2})|u([\da-f]{4})|U([\da-f]{8}))/gi;
+const NAMED: Record<string, string> = { bsol: "\\", sol: "/", colon: ":", num: "#", amp: "&", tab: "\t", newline: "\n" };
+
+/** The character a spelling stands for, or the spelling itself when it is none a browser reads an address from. */
+function spelled(m: RegExpMatchArray): string {
+  const [all, hex, dec, name, x, u, long] = m;
+  if (name) return NAMED[name.toLowerCase()] ?? all;
+  const code = dec === undefined ? parseInt(hex ?? x ?? u ?? long ?? "", 16) : Number(dec);
+  return code < 128 ? String.fromCharCode(code) : all;
+}
+
+/** A text to look for addresses in, and where each of its characters starts and ends in the source. */
+type Reading = [text: string, from: number[], to: number[]];
+
+/** Skip matches, or replace each by the one character `as` reads it as, keeping the original offsets. */
+function mapped(pattern: RegExp, text: string, from: number[], to: number[], as?: (m: RegExpMatchArray) => string): Reading {
   let end = 0;
   let kept = "";
-  const places: number[] = [];
-  const keep = (to: number) => {
-    kept += text.slice(end, to);
-    for (let i = end; i < to; i++) places.push(was[i] ?? 0);
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const keep = (till: number) => {
+    kept += text.slice(end, till);
+    for (let i = end; i < till; i++) {
+      starts.push(from[i] ?? 0);
+      ends.push(to[i] ?? 0);
+    }
   };
   for (const m of text.matchAll(pattern)) {
+    const one = as?.(m) ?? "";
+    if (one === m[0]) continue;
     keep(m.index);
     end = m.index + m[0].length;
+    if (one) {
+      kept += one;
+      starts.push(from[m.index] ?? 0);
+      ends.push(to[end - 1] ?? 0);
+    }
   }
   keep(text.length);
-  return [kept, places];
+  return [kept, starts, ends];
 }
 
 /** The source with its web addresses broken, for mermaid only. Everything else stays as written. */
@@ -72,11 +99,20 @@ export function withoutAddresses(source: string): string {
   // A node's settings are YAML, where an address can follow a word.
   const yaml = /^[^\n@]*@[^\n]*\{/m.test(source);
   const breaks = new Set<number>();
-  const written: [string, number[]] = [source, Array.from({ length: source.length }, (_, i) => i)];
-  for (const [text, was] of [written, without(COMMENTS, ...without(SETTINGS, ...written)), without(COMMENTS_IN_SETTINGS, ...written)]) {
-    for (const [colon, start] of schemes(text)) if (yaml || startsAddress(text, start)) breaks.add(was[colon] ?? 0);
+  const places = Array.from({ length: source.length }, (_, i) => i);
+  const written: Reading = [source, places, places];
+  const readings = [written, mapped(COMMENTS, ...mapped(SETTINGS, ...written)), mapped(COMMENTS_IN_SETTINGS, ...written)];
+  // Each reading once more with its spellings read, and that one again: a spelling can itself be spelled.
+  for (let i = 0; i < readings.length && readings.length < 12; i++) {
+    const [text, from, to] = readings[i] ?? written;
+    const read = mapped(SPELLED, text, from, to, spelled);
+    if (read[0] !== text) readings.push(read);
+  }
+  for (const [text, from, to] of readings) {
+    for (const [colon, start] of schemes(text)) if (yaml || startsAddress(text, start)) breaks.add(from[colon] ?? 0);
     for (const { 0: slash, index } of text.matchAll(SLASHES)) {
-      if (yaml || startsAddress(text, index)) breaks.add((was[index + slash.length - 1] ?? 0) + 1);
+      // After all of the slash, also when it is written as a longer name.
+      if (yaml || startsAddress(text, index)) breaks.add((to[index + slash.length - 1] ?? 0) + 1);
     }
   }
   const parts: string[] = [];
