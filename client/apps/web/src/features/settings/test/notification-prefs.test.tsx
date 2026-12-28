@@ -74,6 +74,49 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
     await waitFor(() => expect(saved[3]?.quiet).toMatchObject({ on: true, start: "21:30", end: "06:45" }));
   });
 
+  it("the last pick counts, also while an earlier one is still being saved", async () => {
+    const saved: NotificationSettings[] = [];
+    let answer = () => {};
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/push/config": () => ownRelay,
+        "GET /api/v1/notifications/settings": () => ({ body: saved.at(-1) ?? DEFAULTS }),
+        "POST /api/v1/notifications/settings": async (req) => {
+          const body = req.body as NotificationSettings;
+          if (saved.length === 0) await new Promise<void>((done) => (answer = done));
+          saved.push(body);
+          return { body };
+        },
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    await screen.findByText("This server's relay and Apple or Google can read what a notification shows.");
+    fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "What a notification shows" }).getAttribute("aria-busy")).toBe("true"));
+    const nothing = screen.getByRole("radio", { name: /^Nothing personal/ }) as HTMLInputElement;
+    fireEvent.click(nothing);
+    expect(nothing.checked).toBe(true);
+    answer();
+    await waitFor(() => expect(saved.map((s) => s.shows)).toEqual(["everything", "nothing"]));
+    expect(await screen.findByText(/^Notifications show nothing personal/)).toBeTruthy();
+    expect(nothing.checked).toBe(true);
+  });
+
+  it("shows what is saved again when a pick can't be saved", async () => {
+    const { services } = makeServices(
+      settingsRoutes({
+        "GET /api/v1/push/config": () => ownRelay,
+        "GET /api/v1/notifications/settings": () => ({ body: DEFAULTS }),
+        "POST /api/v1/notifications/settings": () => ({ status: 400, body: { error: "That choice is gone", kind: "invalid" } }),
+      }),
+    );
+    renderWith(<SettingsPage params={{ "*": "notifications" }} />, services);
+    await screen.findByText("This server's relay and Apple or Google can read what a notification shows.");
+    fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
+    expect(await screen.findByText(/That choice is gone/)).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole("radio", { name: /^Who and where/ }) as HTMLInputElement).checked).toBe(true));
+  });
+
   it("can't show more before it says who can read it on the way", async () => {
     const answer = Promise.withResolvers<void>();
     const server = open(() => answer.promise.then(() => ownRelay), { ...DEFAULTS, shows: "nothing" });

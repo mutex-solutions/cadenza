@@ -46,7 +46,9 @@ export function FactLines({ facts, compact }: { facts: RowFacts; compact: boolea
           <Mark of={from} />
           <span>{from.name}</span>
         </span>
-        <span className="type">{facts.type}</span>
+        <span className="type" title={facts.type}>
+          {facts.type}
+        </span>
         <span className="fl">
           {inline
             ? wait && <Wait wait={wait} compact />

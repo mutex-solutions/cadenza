@@ -193,6 +193,19 @@ test("a full line keeps its special words and lets empty room go, and Public sta
   expect(await wordsOf(page, "Mine")).toContain("Public");
 });
 
+test("a long title of a template is shortened, not what is special about the row", async ({ page, world }) => {
+  const cart = LIBRARY_ROWS.find((r) => r.title.includes("the cart page"))!;
+  const row = {
+    ...cart,
+    id: "report",
+    title: "Mine",
+    template: "report",
+    template_title: "Báo cáo tuần của nhóm bán hàng miền Bắc và miền Trung ".repeat(2).slice(0, 80),
+  };
+  await open(page, world, "wide", "date", [row]);
+  expect(await wordsOf(page, "Mine")).toContain("Public");
+});
+
 test("the name and the type don't read as one phrase", async ({ page, world }) => {
   await open(page, world, "wide", "date");
   const row = list(page).locator(".lrow", { hasText: "Checkout: approve the mobile layout" });

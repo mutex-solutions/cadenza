@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
   mark: { width: 8, height: 8, borderRadius: 2 },
   round: { borderRadius: 4 },
   dashed: { borderStyle: "dashed" },
-  type: { flexShrink: 1, minWidth: 16 },
+  type: { flexShrink: 1, minWidth: 16, maxWidth: 190 }, // a template's title may be long
   details: {
     flex: 1,
     height: LINE,
