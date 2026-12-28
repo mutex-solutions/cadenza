@@ -28,8 +28,9 @@ func backoffAfter(n int) time.Duration {
 }
 
 // fail counts a failed sign-in for key. A full table drops expired
-// failures and then the oldest, so a flood of keys cannot make new
-// backoffs fail open.
+// failures, then the key with the fewest: a flood of keys that fail once
+// each churns among itself, can't make new backoffs fail open and can't end
+// the wait of a key that failed often.
 func (a *attempts) fail(key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -41,7 +42,7 @@ func (a *attempts) fail(key string) {
 			}
 		}
 		if len(a.failed) >= maxTracked {
-			a.evictOldestFailedLocked()
+			a.evictFewestFailedLocked()
 		}
 	}
 	f := a.failed[key]
@@ -53,17 +54,19 @@ func (a *attempts) fail(key string) {
 	a.failed[key] = f
 }
 
-func (a *attempts) evictOldestFailedLocked() {
-	var oldestKey string
-	var oldest time.Time
+// evictFewestFailedLocked forgets the key with the fewest failures, the
+// oldest of those.
+func (a *attempts) evictFewestFailedLocked() {
+	var key string
+	var fewest failure
 	first := true
 	for k, f := range a.failed {
-		if first || f.last.Before(oldest) || (f.last.Equal(oldest) && k < oldestKey) {
-			oldestKey, oldest, first = k, f.last, false
+		if first || f.n < fewest.n || (f.n == fewest.n && (f.last.Before(fewest.last) || (f.last.Equal(fewest.last) && k < key))) {
+			key, fewest, first = k, f, false
 		}
 	}
 	if !first {
-		delete(a.failed, oldestKey)
+		delete(a.failed, key)
 	}
 }
 

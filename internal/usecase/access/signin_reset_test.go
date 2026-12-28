@@ -70,14 +70,14 @@ func TestSameBrowserGetsNoSecondMail(t *testing.T) {
 func TestSameBrowserNewAccountGetsMail(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
-	_, _, err := ssoRound(t, e, browser(), "", "good-code")
+	_, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	must(t, err)
 	owner, _, err := e.sg.PasswordLogin(ctx, browser(), "correct horse battery")
 	must(t, err)
 	c := browser()
 	c.OldToken = owner.Token
 	before := len(e.SigninMail.Sent())
-	_, _, err = ssoRound(t, e, c, "", "good-code")
+	_, _, err = ssoRound(t, e, c, nil, "good-code")
 	must(t, err)
 	if sent := e.SigninMail.Sent()[before:]; len(sent) != 1 || sent[0].To != "mai@acme.dev" {
 		t.Error("want one notice for the other account")
@@ -91,4 +91,23 @@ func TestResetRollsBackRecoveryCodes(t *testing.T) {
 	wantKind(t, svc.ResetPassword(ctx, "replacement password"), kernel.KindUnavailable)
 	_, err := e.sg.RecoverySignin(ctx, browser(), codes[0])
 	must(t, err)
+}
+
+// A device approved before the reset that has not collected its sign-in yet
+// must not get one after it.
+func TestResetEndsApprovedDeviceRequest(t *testing.T) {
+	e, owner, _ := localEnv(t)
+	req, err := e.Access.RequestDevice(ctx, ask("Tablet"))
+	must(t, err)
+	_, err = e.Access.ApproveDevice(ctx, asOwner(owner), req.Code)
+	must(t, err)
+	must(t, e.Access.ResetPassword(ctx, "new owner password"))
+	poll, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret)
+	must(t, err)
+	if poll.Out.Status != access.DeviceDenied || poll.Out.Token != "" || poll.Cookie != "" {
+		t.Errorf("a device approved before the reset got %q after it", poll.Out.Status)
+	}
+	if list, err := e.Access.Devices(ctx, owner); err != nil || len(list.Devices) != 0 {
+		t.Errorf("devices after the reset: %+v %v", list.Devices, err)
+	}
 }

@@ -173,7 +173,8 @@ linters:
           # Use cases see the domain, the pure rules and each other's
           # services, and take and return their own types: the adapters map
           # them to and from spec (internal/adapters/specmap). argon2 is
-          # password hashing, a pure function. Never an adapter, the
+          # password hashing and idna spells host names as browsers do, both
+          # pure functions. Never an adapter, the
           # infrastructure or an SDK: declare a port instead.
           list-mode: strict
           files: ["**/internal/usecase/**", "!$test"]
@@ -189,6 +190,7 @@ linters:
             - github.com/mutex-solutions/cadenza/internal/cadenzafile
             - github.com/google/wire
             - golang.org/x/crypto/argon2
+            - golang.org/x/net/idna
           deny:
             - pkg: github.com/mutex-solutions/cadenza/internal/spec
               desc: use cases take and return their own types; the adapters map spec (internal/adapters/specmap)

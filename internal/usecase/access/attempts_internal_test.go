@@ -22,15 +22,16 @@ func TestAttemptsFloodDoesNotWipeCounters(t *testing.T) {
 	}
 }
 
-// The same for sign-in backoffs: a flood of failures from elsewhere must
-// not clear an active backoff.
+// The same for sign-in backoffs: a flood of later failures from elsewhere
+// must not clear an active backoff.
 func TestFailureFloodDoesNotWipeBackoffs(t *testing.T) {
 	clk := kernel.NewFakeClock(time.Unix(1000, 0))
 	a := newAttempts(clk)
-	for range 3 {
+	for range 9 { // a wait of 64 seconds
 		a.fail("victim")
 	}
 	for i := 0; i < maxTracked+50; i++ {
+		clk.Advance(time.Millisecond)
 		a.fail(fmt.Sprintf("flood-%d", i))
 	}
 	if a.waiting("victim") == 0 {
@@ -81,5 +82,32 @@ func TestAttemptsStayBounded(t *testing.T) {
 	}
 	if len(a.seen) != 1 || len(a.order) != 1 || len(a.single) != 1 {
 		t.Fatalf("after the flood expired: %d windows, %d in order, %d single", len(a.seen), len(a.order), len(a.single))
+	}
+}
+
+// Events that are given back leave one stamp per window, however often a key
+// is counted again, and the limit still holds.
+func TestRefundsLeaveOneStampPerWindow(t *testing.T) {
+	clk := kernel.NewFakeClock(time.Unix(1000, 0))
+	a := newAttempts(clk)
+	for range 100 {
+		clk.Advance(time.Millisecond)
+		refund, ok := a.take("key", 2)
+		if !ok {
+			t.Fatal("an event that was given back still counts")
+		}
+		refund()
+	}
+	if len(a.order) != 1 || len(a.single) > 1 {
+		t.Fatalf("one window left %d and %d stamps", len(a.order), len(a.single))
+	}
+	a.take("key", 2)
+	a.take("key", 2)
+	if _, ok := a.take("key", 2); ok {
+		t.Fatal("a third event passed a limit of 2")
+	}
+	clk.Advance(attemptWindow)
+	if _, ok := a.take("key", 2); !ok || len(a.seen) != 1 || len(a.order) != 1 {
+		t.Fatalf("a new window: counted %t, %d windows, %d stamps", ok, len(a.seen), len(a.order))
 	}
 }

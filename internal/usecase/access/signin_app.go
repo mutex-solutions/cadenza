@@ -2,11 +2,15 @@ package access
 
 import (
 	"context"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+
+	"golang.org/x/net/idna"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -120,14 +124,16 @@ func (s *Signin) AppCode(ctx context.Context, p *accessdomain.Principal, in AppC
 // a sign-in back (a web app with several servers): an https address with no
 // credentials or fragment, or plain http on this computer for development,
 // never on this server's own origin (where a signed file could read the
-// code). The code it gets works only from that origin, with the app's
-// verifier, after the person confirmed that origin.
+// code). A browser names its origin in ASCII, so a host with other letters is
+// refused: the browser could read it as another host than it was checked as.
+// The code it gets works only from that origin, with the app's verifier,
+// after the person confirmed that origin.
 func (s *Signin) webAppOrigin(u *url.URL) (string, bool) {
 	if u == nil || u.User != nil || u.Fragment != "" || u.Host == "" || u.Opaque != "" {
 		return "", false
 	}
 	o, ok := canonicalOrigin(u)
-	if !ok {
+	if !ok || !ascii(u.Host) {
 		return "", false
 	}
 	for _, own := range []string{s.d.BaseURL, s.d.WebURL} {
@@ -163,10 +169,45 @@ func (o origin) String() string {
 	return o.scheme + "://" + h
 }
 
-// canonicalOrigin is u's origin; false for an empty or invalid port.
+func ascii(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return r > unicode.MaxASCII }) < 0
+}
+
+// canonicalHost is host as a browser writes it: lowercase, no trailing dot,
+// an international name in its xn-- form and an IPv6 address in its short
+// one. False for an IPv4 address written any way but four plain numbers,
+// which a browser would rewrite.
+func canonicalHost(host string) (string, bool) {
+	if !ascii(host) {
+		var err error
+		if host, err = idna.Lookup.ToASCII(host); err != nil {
+			return "", false
+		}
+	}
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	last := host[strings.LastIndexByte(host, '.')+1:]
+	if strings.Contains(host, ":") || numeric(last) {
+		addr, err := netip.ParseAddr(host)
+		return addr.String(), err == nil
+	}
+	return host, host != ""
+}
+
+// numeric reports whether a host's last label makes a browser read the host
+// as an IPv4 address: digits, or 0x and hex digits.
+func numeric(label string) bool {
+	if hex, ok := strings.CutPrefix(label, "0x"); ok {
+		return strings.Trim(hex, "0123456789abcdef") == ""
+	}
+	return label != "" && strings.Trim(label, "0123456789") == ""
+}
+
+// canonicalOrigin is u's origin; false for a host or port that is empty or
+// invalid.
 func canonicalOrigin(u *url.URL) (origin, bool) {
-	o := origin{scheme: strings.ToLower(u.Scheme), host: strings.TrimSuffix(strings.ToLower(u.Hostname()), "."), port: u.Port()}
-	if o.host == "" || strings.HasSuffix(u.Host, ":") {
+	host, ok := canonicalHost(u.Hostname())
+	o := origin{scheme: strings.ToLower(u.Scheme), host: host, port: u.Port()}
+	if !ok || strings.HasSuffix(u.Host, ":") {
 		return origin{}, false
 	}
 	if o.port != "" {

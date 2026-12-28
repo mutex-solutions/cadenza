@@ -10,6 +10,16 @@ import (
 	"database/sql"
 )
 
+const cancelApprovedDeviceRequests = `-- name: CancelApprovedDeviceRequests :exec
+UPDATE device_requests SET status = 'cancelled' WHERE owner_id = ?1 AND status = 'approved'
+`
+
+// The requests an owner approved that no device has collected yet.
+func (q *Queries) CancelApprovedDeviceRequests(ctx context.Context, ownerID string) error {
+	_, err := q.db.ExecContext(ctx, cancelApprovedDeviceRequests, ownerID)
+	return err
+}
+
 const cancelDeviceRequestsFrom = `-- name: CancelDeviceRequestsFrom :exec
 UPDATE device_requests SET status = 'cancelled'
 WHERE install_hash = ?1 AND status IN ('pending', 'approved')

@@ -93,8 +93,9 @@ func (s SSOSettings) RoleFor(current AccountRole, fromSSO bool, groups []string)
 }
 
 // Apply returns the settings with an admin's changes, checked. An empty
-// client secret keeps the stored one. allowHTTP accepts an http issuer, for
-// a provider on the same machine while trying things out.
+// client secret keeps the stored one while the issuer stays. allowHTTP
+// accepts an http issuer, for a provider on the same machine while trying
+// things out.
 func (s Settings) Apply(in SigninSettings, allowHTTP bool) (Settings, error) {
 	next := Settings{HomePassword: s.HomePassword, Passkey: in.Passkey, EmailLink: in.EmailLink, Password: in.Password, SSO: s.SSO}
 	if in.SSO != nil {
@@ -122,13 +123,25 @@ func (s Settings) with(c SigninSettingsChange) SigninSettings {
 		Password: keep(c.Password, s.Password), SSO: c.SSO}
 }
 
+// secretFor is the client secret to use with issuer: the one given, or the
+// stored one while the issuer stays. The secret goes to the issuer's token
+// endpoint, so a stored one is never used with another issuer.
+func (s SSOSettings) secretFor(issuer, given string) (string, error) {
+	if given != "" || s.Secret == "" {
+		return given, nil
+	}
+	if issuer != s.Issuer {
+		return "", kernel.Invalid("another issuer needs its own client secret").WithFix("paste the client secret from the new provider, then save again")
+	}
+	return s.Secret, nil
+}
+
 func (s SSOSettings) apply(in SSOSettingsView, allowHTTP bool) (SSOSettings, error) {
 	next := SSOSettings{On: in.On, Name: strings.TrimSpace(in.Name), Issuer: strings.TrimRight(strings.TrimSpace(in.Issuer), "/"),
-		ClientID: strings.TrimSpace(in.ClientID), Secret: s.Secret, Group: strings.TrimSpace(in.Group),
+		ClientID: strings.TrimSpace(in.ClientID), Group: strings.TrimSpace(in.Group),
 		AdminGroup: strings.TrimSpace(in.AdminGroup), Only: in.Only && in.On}
-	if in.ClientSecret != "" {
-		next.Secret = in.ClientSecret
-	}
+	var secretErr error
+	next.Secret, secretErr = s.secretFor(next.Issuer, in.ClientSecret)
 	for _, d := range in.Domains {
 		if d = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(d), "@")); d != "" {
 			next.Domains = append(next.Domains, d)
@@ -142,6 +155,9 @@ func (s SSOSettings) apply(in SSOSettingsView, allowHTTP bool) (SSOSettings, err
 	}
 	if u, err := url.Parse(next.Issuer); err != nil || u.Host == "" || (u.Scheme != "https" && (!allowHTTP || u.Scheme != "http")) {
 		return s, kernel.Invalid("the issuer must be an https address").WithFix("copy the issuer URL from your provider, e.g. https://id.example.com/realms/acme")
+	}
+	if secretErr != nil {
+		return s, secretErr
 	}
 	if next.ClientID == "" || next.Secret == "" {
 		return s, kernel.Invalid("SSO needs a client ID and secret").WithFix("create a client for Cadenza at your provider and paste both")

@@ -17,6 +17,10 @@ func (s *Service) endOwnerAccess(ctx context.Context, r Repo, b *eventlog.Batch,
 	if _, err := r.EndOtherSigninDevices(ctx, owner, "", now); err != nil {
 		return err
 	}
+	// A device approved but not connected yet would sign in after the reset.
+	if err := r.CancelApprovedDeviceRequests(ctx, owner); err != nil {
+		return err
+	}
 	trusted, err := r.ListTrustedDevices(ctx, owner)
 	if err != nil {
 		return err
