@@ -23,6 +23,13 @@ type fakeNotifier struct {
 	countered []Report
 	// accounts are the reports about what a person was sent.
 	accounts []string
+	// more are the gathered emails, by how many reports each told about.
+	more []int
+}
+
+func (f *fakeNotifier) MoreReports(_ context.Context, n int) error {
+	f.more = append(f.more, n)
+	return f.fail
 }
 
 func (f *fakeNotifier) AccountReported(ctx context.Context, id string) error {

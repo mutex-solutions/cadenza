@@ -582,6 +582,7 @@ export interface CounterInput {
   good_faith_mistake: boolean;
   consent_jurisdiction: boolean;
   signature: string;
+  turnstile?: string;
 }
 
 export interface CounterOutput {
@@ -1972,6 +1973,7 @@ export interface Report {
   decided_at?: number;
   counter?: Counter;
   shown?: ShownPage;
+  more?: number;
   own?: boolean;
 }
 
@@ -1990,6 +1992,9 @@ export interface ReportInput {
 
 export interface ReportList {
   reports: Report[];
+  next?: string;
+  pending: number;
+  decided: number;
 }
 
 export interface ReportOutput {
@@ -2023,6 +2028,11 @@ export interface ReportView extends ReportSummary {
   copy_now?: string;
   shown_at?: number;
   seen_version?: number;
+}
+
+export interface ReportsQuery {
+  cursor?: string;
+  limit?: number;
 }
 
 export interface Response {
@@ -3141,6 +3151,7 @@ export interface EndpointQueries {
   "drafts": DraftsQuery;
   "draft-discard": DiscardDraftQuery;
   "draft-publish": PublishDraftQuery;
+  "reports": ReportsQuery;
   "account-export": ExportQuery;
   "account-export-status": ExportQuery;
   "account-import": ImportQuery;

@@ -159,6 +159,15 @@ func (r *repo) DeleteOldPairings(ctx context.Context, before time.Time) (int, er
 	return int(n), wrap(err, "delete old pairings")
 }
 
+func (r *repo) DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error) {
+	m, err := r.q.DeleteMachinesWithoutAccount(ctx)
+	if err != nil {
+		return 0, 0, wrap(err, "delete machines without an account")
+	}
+	k, err := r.q.DeleteHostKeysWithoutAccount(ctx)
+	return int(m), int(k), wrap(err, "delete host keys without an account")
+}
+
 func (r *repo) GetPairing(ctx context.Context, id string) (*accessdomain.Pairing, error) {
 	p, err := r.q.GetPairing(ctx, id)
 	if err := notFound(err, "pairing"); err != nil {

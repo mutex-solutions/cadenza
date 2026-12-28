@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { versionIn } from "@cadenza/app-state";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field, formProblems, Problems } from "./fields.tsx";
+import { Check, Field, Problems, useChecked } from "./fields.tsx";
 
 const REASONS: { value: string; label: string }[] = [
   { value: "copyright", label: "It copies my copyrighted work (takedown notice)" },
@@ -38,14 +38,7 @@ export default function ReportPage() {
       human.reset();
     }
   });
-  const [problems, setProblems] = useState<string[]>([]);
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const found = formProblems(e.currentTarget);
-    setProblems(found);
-    if (found.length) return;
-    void action.run();
-  };
+  const { problems, submit } = useChecked(action.run);
 
   if (sent) {
     return (

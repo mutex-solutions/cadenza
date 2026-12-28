@@ -19,6 +19,10 @@ const (
 	ListedText = 5000
 )
 
+// maxOpen is how many undecided reports about one page are kept with their
+// text; further ones are only counted, on the newest of them.
+const maxOpen = 20
+
 // WaitBusinessDays is how long a counter-noticed takedown stays down before
 // it may be restored: the reporter has this long to go to court (the DMCA
 // allows 10 to 14 business days; we restore after the first 10).
@@ -35,9 +39,12 @@ type Report struct {
 	Signature string
 	Status    string
 	Note      string    // the operator's reason for the last decision
+	More      int       // further reports counted on this one while it is undecided (maxOpen)
 	CreatedAt time.Time // when it arrived
 	DecidedAt time.Time // zero until the operator decides
-	Counter   *Counter  // nil until a counter-notice arrives
+	// Counter is nil until a counter-notice arrives. One the operator set
+	// aside stays on the disabled report until another replaces it.
+	Counter *Counter
 	// Shown is what the address showed when the report arrived. Its Version
 	// is 0 on reports from before this was kept.
 	Shown Shown
@@ -56,6 +63,13 @@ type Shown struct {
 	// Path is the page's lasting address when the reported one can change; a
 	// report is about that one, so a takedown holds. Empty otherwise.
 	Path string
+}
+
+// page is the address of the page a report is about, also when it names a
+// file under it: /p/abc.
+func (r *Report) page() string {
+	parts := strings.SplitN(r.Path, "/", 4) // "", "p", "abc", the rest
+	return strings.Join(parts[:min(len(parts), 3)], "/")
 }
 
 // keepShown records what the reported address shows now, and the version the
@@ -137,7 +151,8 @@ type Takedown struct {
 // TakesCounter reports whether the takedown still accepts a counter-notice.
 func (t Takedown) TakesCounter() bool { return takesCounter(t.Status) }
 
-// takesCounter: only a takedown in force can be countered, and only once.
+// takesCounter: only a takedown in force can be countered, and only once,
+// unless the operator opens it again.
 func takesCounter(status string) bool { return status == ReportDisabled }
 
 // AddCounter records a counter-notice.
@@ -184,7 +199,8 @@ func (r *Report) Decided(action string) bool {
 	return action == ActionDisable && r.Status == ReportDisabled ||
 		action == ActionReject && r.Status == ReportRejected ||
 		action == ActionRestore && r.Status == ReportRestored ||
-		action == ActionUphold && r.Status == ReportUpheld
+		action == ActionUphold && r.Status == ReportUpheld ||
+		action == ActionReopen && r.Status == ReportDisabled && r.Counter != nil
 }
 
 // next is the state action moves the report to, or why it can't.
@@ -197,20 +213,27 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 	case action == ActionRestore && r.Status == ReportDisabled:
 		return ReportRestored, nil
 	case action == ActionRestore && r.Status == ReportCountered:
-		if now.Before(r.Counter.RestoreAfter) {
-			return "", kernel.Conflict("the waiting period after the counter-notice runs until %s",
-				DateText(r.Counter.RestoreAfter)).
-				WithFix("restore it after that date, or uphold the takedown if the reporter went to court")
-		}
-		return ReportRestored, nil
+		return r.restoreCountered(now)
 	case action == ActionUphold && (r.Status == ReportDisabled || r.Status == ReportCountered):
 		return ReportUpheld, nil
+	case action == ActionReopen && r.Status == ReportCountered:
+		return ReportDisabled, nil
 	}
 	if !validAction(action) {
-		return "", kernel.Invalid("unknown action %q", action).WithFix("use disable, reject, restore or uphold")
+		return "", kernel.Invalid("unknown action %q", action).WithFix("use disable, reject, restore, uphold or reopen")
 	}
 	return "", kernel.Conflict("report %s can't be %s: %s", r.ID, pastTense(action), standing(r.Status)).
 		WithFix("reload the reports to see where it stands")
+}
+
+// restoreCountered restores countered content once its waiting period ended.
+func (r *Report) restoreCountered(now time.Time) (string, error) {
+	if now.Before(r.Counter.RestoreAfter) {
+		return "", kernel.Conflict("the waiting period after the counter-notice runs until %s",
+			DateText(r.Counter.RestoreAfter)).
+			WithFix("restore it after that date, or uphold the takedown if the reporter went to court")
+	}
+	return ReportRestored, nil
 }
 
 // DateText is a day as every email writes it: 5 January 2027 UTC.
@@ -237,7 +260,7 @@ func validReason(r string) bool {
 
 func validAction(a string) bool {
 	switch a {
-	case ActionDisable, ActionReject, ActionRestore, ActionUphold:
+	case ActionDisable, ActionReject, ActionRestore, ActionUphold, ActionReopen:
 		return true
 	}
 	return false
@@ -268,6 +291,8 @@ func pastTense(action string) string {
 		return "rejected"
 	case ActionRestore:
 		return "restored"
+	case ActionReopen:
+		return "opened for another counter-notice"
 	}
 	return "upheld"
 }

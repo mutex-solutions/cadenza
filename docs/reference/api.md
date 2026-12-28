@@ -147,9 +147,9 @@ A signed-in person: the web and phone apps.
 | `retention` | `GET /api/v1/retention` | owner-only | How long archived artifacts are kept, and whether agents may archive other agents' work. |  | `Retention` |
 | `retention-set` | `POST /api/v1/retention` | owner-only | Keep archived artifacts for good (0), or delete them 30 or 90 days after archiving; let agents archive other agents' work, or not. | `RetentionInput` | `Retention` |
 | `pictures-set` | `POST /api/v1/pictures` | owner-only | Keep new PNG pictures sharp, or make them smaller. Stored ones stay as they are. | `Pictures` | `Pictures` |
-| `reports` | `GET /api/v1/reports` | admin | Every report, newest first. Of a long page it has only the beginning. |  | `ReportList` |
+| `reports` | `GET /api/v1/reports` | admin | The reports, undecided ones first. Of a long page it has only the beginning. | `ReportsQuery` (query) | `ReportList` |
 | `report-view` | `GET /api/v1/reports/{id}` | admin | One report, with all of the text the page showed. |  | `Report` |
-| `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore or uphold. | `DecideReportInput` | `Report` |
+| `report-decide` | `POST /api/v1/reports/{id}/decide` | admin | Decide a report: disable, reject, restore, uphold, or reopen to take another counter-notice. | `DecideReportInput` | `Report` |
 | `access` | `GET /api/v1/access` | owner-only | The access level: what agents can read without asking, and what they may edit without asking. |  | `AccessSettings` |
 | `access-level` | `POST /api/v1/access/level` | owner-only | Set the access level. Explicit grants stay; the answer lists them. | `AccessLevelInput` | `AccessLevelOutput` |
 | `access-agents-edit` | `POST /api/v1/access/agents-edit` | owner-only | Set what your agents may edit without asking: only their own work, or each other's work too. | `AgentsEditInput` | `AccessSettings` |

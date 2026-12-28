@@ -23,7 +23,7 @@ func TestAReportKeepsWhatThePageShowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	page = Shown{Title: "Harmless", Summary: "Nothing here", Version: 4, At: monday}
-	list, err := s.List(ctx)
+	list, err := s.List(ctx, ReportsQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestALongPageIsWholeInItsReport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		list, err := s.List(ctx)
+		list, err := s.List(ctx, ReportsQuery{})
 		if err != nil {
 			t.Fatal(err)
 		}

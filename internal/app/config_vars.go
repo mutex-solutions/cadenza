@@ -136,7 +136,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_TURNSTILE_SITE_KEY", Shown: "empty: no Turnstile", Mode: InPublicMode, Group: GroupAccounts,
 		About: "Optional. The public site key of a Cloudflare Turnstile widget for the web app's host. With " +
 			"`CADENZA_TURNSTILE_SECRET`, the web app's public forms (asking for a sign-in code, owner setup, reporting " +
-			"content, accepting an invite) need Turnstile's check that a person sent them. Never the API's signed-in calls, " +
+			"content, sending a counter-notice, accepting an invite) need Turnstile's check that a person sent them. Never the API's signed-in calls, " +
 			"agents, the CLI, MCP or the phone app, which has stricter limits instead. Off in Local mode. When Cloudflare " +
 			"can't be reached, those forms are refused with a retryable error. With the web app on its own origin " +
 			"(`CADENZA_WEB_URL`), give the web image (`cadenza-web`) or the Pages build the same site key too, or its " +

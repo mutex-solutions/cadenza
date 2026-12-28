@@ -97,6 +97,12 @@ WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 -- An approved pairing stays until its machine fetches the key.
 DELETE FROM pairings WHERE expires_at < sqlc.arg(before) AND status <> 'approved';
 
+-- name: DeleteMachinesWithoutAccount :execrows
+DELETE FROM machines WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = machines.owner_id);
+
+-- name: DeleteHostKeysWithoutAccount :execrows
+DELETE FROM host_keys WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = host_keys.owner_id);
+
 -- name: GetAgentSessionByExternal :one
 SELECT * FROM agent_sessions
 WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NULL;

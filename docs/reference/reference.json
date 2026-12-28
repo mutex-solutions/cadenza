@@ -2321,7 +2321,8 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Every report, newest first. Of a long page it has only the beginning.",
+      "summary": "The reports, undecided ones first. Of a long page it has only the beginning.",
+      "query": "ReportsQuery",
       "output": "ReportList"
     },
     {
@@ -2341,7 +2342,7 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "Decide a report: disable, reject, restore or uphold.",
+      "summary": "Decide a report: disable, reject, restore, uphold, or reopen to take another counter-notice.",
       "input": "DecideReportInput",
       "output": "Report"
     },
@@ -4275,7 +4276,7 @@
         "shown_default": "empty: no Turnstile",
         "mode": "Public",
         "group": "Accounts and email",
-        "description": "Optional. The public site key of a Cloudflare Turnstile widget for the web app's host. With `CADENZA_TURNSTILE_SECRET`, the web app's public forms (asking for a sign-in code, owner setup, reporting content, accepting an invite) need Turnstile's check that a person sent them. Never the API's signed-in calls, agents, the CLI, MCP or the phone app, which has stricter limits instead. Off in Local mode. When Cloudflare can't be reached, those forms are refused with a retryable error. With the web app on its own origin (`CADENZA_WEB_URL`), give the web image (`cadenza-web`) or the Pages build the same site key too, or its security policy blocks the widget."
+        "description": "Optional. The public site key of a Cloudflare Turnstile widget for the web app's host. With `CADENZA_TURNSTILE_SECRET`, the web app's public forms (asking for a sign-in code, owner setup, reporting content, sending a counter-notice, accepting an invite) need Turnstile's check that a person sent them. Never the API's signed-in calls, agents, the CLI, MCP or the phone app, which has stricter limits instead. Off in Local mode. When Cloudflare can't be reached, those forms are refused with a retryable error. With the web app on its own origin (`CADENZA_WEB_URL`), give the web image (`cadenza-web`) or the Pages build the same site key too, or its security policy blocks the widget."
       },
       {
         "name": "CADENZA_TURNSTILE_SECRET",

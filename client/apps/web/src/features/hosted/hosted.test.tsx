@@ -55,6 +55,18 @@ describe("terms at first run", () => {
   });
 });
 
+/** Fills in the counter-notice form and sends it. */
+async function sendCounter() {
+  fireEvent.change(await screen.findByLabelText("Why the takedown is a mistake"), { target: { value: "I wrote it" } });
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Bo" } });
+  fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "bo@example.com" } });
+  fireEvent.change(screen.getByLabelText("Your postal address"), { target: { value: "1 Road" } });
+  fireEvent.click(screen.getByLabelText(/removed by mistake/));
+  fireEvent.click(screen.getByLabelText(/I consent to the jurisdiction/));
+  fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Bo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send counter-notice" }));
+}
+
 describe("report pages", () => {
   it("open without signing in and send a takedown notice with its statements", async () => {
     history.replaceState(null, "", "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fabc");
@@ -222,16 +234,38 @@ describe("report pages", () => {
       "POST /api/v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: restore } }),
     });
     renderWith(<App />, services);
-    fireEvent.change(await screen.findByLabelText("Why the takedown is a mistake"), { target: { value: "I wrote it" } });
-    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Bo" } });
-    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "bo@example.com" } });
-    fireEvent.change(screen.getByLabelText("Your postal address"), { target: { value: "1 Road" } });
-    fireEvent.click(screen.getByLabelText(/removed by mistake/));
-    fireEvent.click(screen.getByLabelText(/I consent to the jurisdiction/));
-    fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Bo" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send counter-notice" }));
+    await sendCounter();
     expect(await screen.findByText("Counter-notice received")).toBeTruthy();
-    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({ address: "1 Road", consent_jurisdiction: true });
+    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({
+      address: "1 Road",
+      consent_jurisdiction: true,
+      turnstile: "",
+    });
+  });
+
+  it("sends the human check's token with a counter-notice", async () => {
+    history.replaceState(null, "", "/report/counter?id=rp_1");
+    const actions: unknown[] = [];
+    vi.stubGlobal("turnstile", {
+      render: (_el: HTMLElement, o: Record<string, unknown>) => {
+        actions.push(o.action);
+        (o.callback as (token: string) => void)("tok-2");
+        return "w1";
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    });
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({
+        body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "site-key" },
+      }),
+      "POST /api/v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: Date.UTC(2026, 11, 28) } }),
+    });
+    renderWith(<App />, services);
+    await sendCounter();
+    expect(await screen.findByText("Counter-notice received")).toBeTruthy();
+    expect(actions).toEqual(["counter"]);
+    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({ turnstile: "tok-2" });
   });
 
   it("shows the server's error, such as an address on another server", async () => {

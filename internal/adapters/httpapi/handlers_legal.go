@@ -126,6 +126,12 @@ func (a *API) legalHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
+			// A form that was open while the server was updated has no check to send.
+			if in.Turnstile != nil {
+				if err := a.checkHuman(r, "report-counter", *in.Turnstile); err != nil {
+					return err
+				}
+			}
 			out, err := a.d.Legal.Counter(r.Context(), r.PathValue("id"), specmap.CounterInputFromSpec(in))
 			if err != nil {
 				return err
@@ -133,7 +139,11 @@ func (a *API) legalHandlers() map[string]handler {
 			return ok(w, specmap.CounterOutputToSpec(out))
 		},
 		"reports": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Legal.ListAs(r.Context(), p.Owner)
+			limit, err := queryNumber(r.URL.Query(), "limit")
+			if err != nil {
+				return err
+			}
+			out, err := a.d.Legal.ListAs(r.Context(), p.Owner, legal.ReportsQuery{Cursor: r.URL.Query().Get("cursor"), Limit: int(limit)})
 			if err != nil {
 				return err
 			}

@@ -26,6 +26,7 @@ const (
 	ActionReject  = "reject"  // received → rejected
 	ActionRestore = "restore" // disabled → restored at once; countered → restored after the waiting period
 	ActionUphold  = "uphold"  // disabled or countered → upheld
+	ActionReopen  = "reopen"  // countered → disabled: the counter-notice came from somebody else, a new one may be sent
 )
 
 // ReportInput is the public report form: a takedown notice or an abuse
@@ -92,11 +93,15 @@ type OperatorReport struct {
 	Note      string `json:"note,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	DecidedAt int64  `json:"decided_at,omitempty"`
-	// Counter is the counter-notice, once one arrives.
+	// Counter is the counter-notice, once one arrives; on a disabled report,
+	// one that was set aside.
 	Counter *OperatorCounter `json:"counter,omitempty"`
 	// Shown is what the address showed when the report arrived; nil on
 	// reports from before this was kept.
 	Shown *ShownPage `json:"shown,omitempty"`
+	// More counts further reports about the same page that came while it had
+	// many undecided ones: their text isn't kept.
+	More int `json:"more,omitempty"`
 	// Own is a report about a page of the admin who asks, for another admin to decide:
 	// who sent it and their words are left out.
 	Own bool `json:"own,omitempty"`
@@ -123,7 +128,16 @@ type OperatorCounter struct {
 	RestoreAfter int64  `json:"restore_after"`
 }
 
-// ReportList is every report, newest first.
+// ReportsQuery asks for one page of the reports.
+type ReportsQuery struct {
+	Cursor string `json:"cursor,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+// ReportList is one page of reports, the ones to decide first.
 type ReportList struct {
 	Reports []OperatorReport `json:"reports"`
+	Next    string           `json:"next,omitempty"` // the cursor of the following page
+	Pending int              `json:"pending"`
+	Decided int              `json:"decided"`
 }

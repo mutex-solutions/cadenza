@@ -75,6 +75,9 @@ type Repo interface {
 	// DeleteOldPairings deletes the pairings whose code expired before a time,
 	// except approved ones whose machine has not fetched its key.
 	DeleteOldPairings(ctx context.Context, before time.Time) (int, error)
+	// DeleteKeysWithoutAccount deletes the machines, with their keys, and the
+	// keys of other servers whose account doesn't exist, and counts both.
+	DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error)
 
 	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
 	// AgentSessionRevoked reports whether the person revoked a session of
