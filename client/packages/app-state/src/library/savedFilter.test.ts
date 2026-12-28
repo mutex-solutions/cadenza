@@ -86,6 +86,18 @@ describe("filterSaved", () => {
   });
 });
 
+it("keeps under Only you no row with an open invitation or link, as its sign says", () => {
+  const access = { mode: "only_you", grants: 0 };
+  const saved = [
+    libItem("alone", { access }),
+    libItem("closed", { access, invited: 0, links: 0 }),
+    libItem("invited", { access, invited: 1 }),
+    libItem("link", { access, links: 1 }),
+    libItem("hidden", { access: { mode: "all", grants: 0 }, unpublished: true, links: 1 }),
+  ];
+  expect(filterSaved(saved, { ...EMPTY_FILTER, also: ["only_you"] }).map((i) => i.id)).toEqual(["alone", "closed"]);
+});
+
 it("no longer keeps a row as public once its last open page has ended", () => {
   const until = (public_until: number) => libItem("page", { public: true, public_until });
   const kept = (it: ReturnType<typeof libItem>) => filterSaved([it], { ...EMPTY_FILTER, also: ["public"] }).length;

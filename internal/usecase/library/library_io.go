@@ -132,6 +132,7 @@ type RowExtras struct {
 	AskedBy       string        `json:"asked_by,omitempty"`
 	SharedWith    int           `json:"shared_with,omitempty"`
 	Invited       int           `json:"invited,omitempty"`
+	Links         int           `json:"links,omitempty"`
 	Sent          int           `json:"sent,omitempty"`
 }
 

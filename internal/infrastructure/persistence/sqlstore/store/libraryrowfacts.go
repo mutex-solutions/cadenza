@@ -14,7 +14,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
-	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // LibraryRowFacts reads what the rows say about each of ids in one
@@ -135,7 +134,7 @@ CAST(0 AS BIGINT), ` + empty + ` FROM sent_copies sc
 WHERE sc.owner_id = ` + owner + ` AND sc.artifact_id IN (` + in + `) AND ` + sqlstore.CopyStandsSQL + `
 GROUP BY sc.artifact_id`,
 		}
-		branches = append(branches, invitedFacts(owner, in, now)...)
+		branches = append(branches, lettingInFacts(owner, in, now)...)
 	}
 	// Start with the page IDs, not the history of each artifact. Seek to
 	// the last version once per thread and skip questions when none are open.
@@ -175,19 +174,17 @@ func pageKeysSQL(d sqlstore.Dialect, owner string, list []string, invited int) s
 	return "WITH page_keys(owner_id, thread_id) AS (VALUES " + strings.Join(pairs, ", ") + ") "
 }
 
-// invitedFacts count who is invited as the owner's list has them: a decline too,
-// which the owner is never told of, and an address by its link alone.
-func invitedFacts(owner, in, now string) []string {
-	const rest = `CAST(COUNT(*) AS TEXT), CAST('' AS TEXT), CAST('' AS TEXT), CAST('' AS TEXT), CAST(0 AS BIGINT), CAST('' AS TEXT)`
+// lettingInFacts count what still lets somebody in: who is invited, by name
+// and by address, and the open links. One pass over the links counts both.
+func lettingInFacts(owner, in, now string) []string {
+	const rest = `, CAST('' AS TEXT), CAST('' AS TEXT), CAST(0 AS BIGINT), CAST('' AS TEXT)`
+	count := func(cond string) string { return `CAST(SUM(CASE WHEN ` + cond + ` THEN 1 ELSE 0 END) AS TEXT)` }
 	return []string{
-		`SELECT 9, sp.artifact_id, ` + rest + ` FROM share_people sp
-WHERE sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `)
-AND sp.state IN ('` + librarydomain.ShareInvited + `', '` + librarydomain.ShareDeclined + `') AND (sp.ends_at = 0 OR sp.ends_at > ` + now + `)
-AND NOT (sp.came_by = '` + sharing.CameByEmail + `' AND sp.link_id <> '')
+		`SELECT 9, sp.artifact_id, CAST(COUNT(*) AS TEXT), CAST('0' AS TEXT)` + rest + ` FROM share_people sp
+WHERE sp.owner_id = ` + owner + ` AND sp.artifact_id IN (` + in + `) AND ` + sqlstore.InvitedSQL(now) + `
 GROUP BY sp.artifact_id`,
-		`SELECT 9, l.artifact_id, ` + rest + ` FROM share_links l
-WHERE l.owner_id = ` + owner + ` AND l.artifact_id IN (` + in + `) AND l.sent_to_sealed <> '' AND l.deleted_at = 0
-AND l.used_at = 0 AND (l.ends_at = 0 OR l.ends_at > ` + now + `)
+		`SELECT 9, l.artifact_id, ` + count(sqlstore.InvitedLinkSQL(now)) + `, ` + count(sqlstore.OpenLinkSQL(now)) + rest + ` FROM share_links l
+WHERE l.owner_id = ` + owner + ` AND l.artifact_id IN (` + in + `)
 GROUP BY l.artifact_id`,
 	}
 }
@@ -272,12 +269,17 @@ var rowFactScans = []func(c [4]string, f *library.RowFacts) error{
 		f.SharedWith = n
 		return nil
 	},
-	func(c [4]string, f *library.RowFacts) error { // who is invited, by name and by address
-		n, err := strconv.Atoi(c[0])
+	func(c [4]string, f *library.RowFacts) error { // who is invited, by name and by address, and the open links
+		invited, err := strconv.Atoi(c[0])
 		if err != nil {
 			return kernel.Internal(err, "read how many people are invited")
 		}
-		f.Invited += n
+		links, err := strconv.Atoi(c[1])
+		if err != nil {
+			return kernel.Internal(err, "read how many links are open")
+		}
+		f.Invited += invited
+		f.Links += links
 		return nil
 	},
 	func(c [4]string, f *library.RowFacts) error { // the copies sent to people

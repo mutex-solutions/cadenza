@@ -132,7 +132,7 @@ func (o *onlyYouWorld) askEverybody(things []*thing, level int) []answer {
 // wrong is what is not as it should be with a thing that Only you has or
 // leaves out, or "".
 func (x *thing) wrong(a answer, has bool) string {
-	never := x.theirs || x.deleted || x.sent
+	never := x.never()
 	opens := "it opens for " + strings.Join(a.who, ", ")
 	switch {
 	case !x.theirs && a.long == x.deleted:
@@ -146,12 +146,15 @@ func (x *thing) wrong(a answer, has bool) string {
 	case len(a.who) > 0:
 		return "Only you has it, and " + opens
 	case never:
-		return "Only you has it, and it was sent, deleted or isn't Long's"
+		return "Only you has it, and it was sent, deleted or isn't Long's, or an invitation or a link to it is open"
 	case a.seen && x.maker == "":
 		return "Only you has it, and agents see its title"
 	}
 	return ""
 }
+
+// never is whether Only you leaves a thing out whoever opens it now.
+func (x *thing) never() bool { return x.theirs || x.deleted || x.sent || x.waits }
 
 // goneFor is whether nobody opens a deleted thing, its pages aside if they stay.
 func (x *thing) goneFor(who []string) bool {
