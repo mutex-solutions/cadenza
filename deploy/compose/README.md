@@ -248,6 +248,6 @@ backup and restore.
 
 `deploy/docker-compose.yml` is another way in: one file with the server, Postgres and SeaweedFS (S3-compatible),
 for a server behind your own HTTPS proxy. Copy that file alone, change every value marked `CHANGE`, put
-`S3_SECRET_KEY` in `.env` (it does not start without one), and run `docker compose up -d`. The S3 access and secret
-keys are set once, at the top of the file; Cadenza and SeaweedFS both read them from there, so there is no second file and no second place to change. It is not in
+`S3_SECRET_KEY` in `.env` (it does not start without one) and, before the first start, `POSTGRES_PASSWORD`, and run
+`docker compose up -d`. The S3 access and secret keys are set once, at the top of the file; Cadenza and SeaweedFS both read them from there, so there is no second file and no second place to change. It is not in
 `cadenza-compose.tar.gz`: take it from the repository.

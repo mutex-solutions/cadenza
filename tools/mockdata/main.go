@@ -86,9 +86,10 @@ func cmdValidate(names []string, stdout io.Writer) error {
 
 func cmdSeed(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("seed", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	server := fs.String("server", "", "the server's URL, e.g. http://127.0.0.1:18480")
 	world := fs.String("world", "default", "a built-in world or a JSON file")
-	password := fs.String("password", os.Getenv("CADENZA_OWNER_PASSWORD"), "the owner's password (default $CADENZA_OWNER_PASSWORD)")
+	password := fs.String("password", "", "the owner's password (default $CADENZA_OWNER_PASSWORD)")
 	ids := fs.String("ids", "", "write the seeded ids (world key -> server id) to this JSON file")
 	work := fs.String("work", "", "keep the machines' CLI configs here (default: a temporary folder)")
 	smtpListen := fs.String("smtp-listen", "", "run a mail sink here (e.g. 127.0.0.1:2525) for members' sign-in codes; point the server's CADENZA_SMTP_URL at it")
@@ -102,7 +103,7 @@ func cmdSeed(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
-	opts := seedOptions{Server: *server, Password: *password, Work: *work, Log: stderr}
+	opts := seedOptions{Server: *server, Password: ownerPassword(*password), Work: *work, Log: stderr}
 	if *smtpListen != "" {
 		sink, err := startSMTPSink(*smtpListen)
 		if err != nil {
@@ -124,6 +125,15 @@ func cmdSeed(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return err
 	}
 	return report(stdout, res, *ids, "")
+}
+
+// ownerPassword is the flag's value, or else the environment's. The latter is
+// no default of the flag, because the flag package prints defaults.
+func ownerPassword(flag string) string {
+	if flag != "" {
+		return flag
+	}
+	return os.Getenv("CADENZA_OWNER_PASSWORD")
 }
 
 func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer) error {

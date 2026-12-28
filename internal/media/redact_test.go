@@ -37,6 +37,26 @@ func TestScanTextRules(t *testing.T) {
 	}
 }
 
+// Every key and token that lets somebody in is hidden. Invitations are links
+// that people pass on, so they stay.
+func TestEveryCadenzaKeyIsHidden(t *testing.T) {
+	random := strings.Repeat("aB3-_xY", 6) + "Z"
+	for _, kind := range []string{"mk", "sk", "hk", "ws", "at", "rt", "ck", "setup"} {
+		if got := Redact("it is cz_" + kind + "_" + random + " here"); got != "it is [redacted cadenza-key] here" {
+			t.Errorf("%s: %q", kind, got)
+		}
+		in := `{"a":"cz_` + kind + "_" + random + `"}`
+		if got := string(RedactJSON(json.RawMessage(in))); got != `{"a":"[redacted cadenza-key]"}` {
+			t.Errorf("%s in JSON: %q", kind, got)
+		}
+	}
+	for _, text := range []string{"https://c.example/invite/cz_inv_" + random, "https://c.example/i/cz_in_" + random, "#cz_join_" + random, "it starts with cz_setup_"} {
+		if got := Redact(text); got != text {
+			t.Errorf("%q became %q", text, got)
+		}
+	}
+}
+
 func TestScanTextAssignment(t *testing.T) {
 	val := "hunter2" + "hunter2"
 	for _, text := range []string{"password=" + val, `"api_key": "` + val + `"`, "DB_PASSWORD: " + val, "client-secret = " + val} {

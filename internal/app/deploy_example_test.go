@@ -33,4 +33,15 @@ func TestTeamExampleIsOneFile(t *testing.T) {
 			t.Errorf("%q is set %d times, want once", anchor, n)
 		}
 	}
+	// The database password too comes from .env, for both. A copy from before
+	// has a database with the old one, so without a value that stays.
+	const fromEnv = "${POSTGRES_PASSWORD:-cadenza}"
+	for _, line := range []string{
+		"CADENZA_DATABASE: postgres://cadenza:" + fromEnv + "@postgres:5432/", "POSTGRES_PASSWORD: " + fromEnv + "\n",
+		`echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env`,
+	} {
+		if !strings.Contains(text, line) {
+			t.Errorf("the example lacks %q", line)
+		}
+	}
 }
