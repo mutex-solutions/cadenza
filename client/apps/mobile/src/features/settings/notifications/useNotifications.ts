@@ -97,7 +97,13 @@ function useReading(signedIn: SourceConn[], store: Store, failed: RefObject<Fail
       store.onNotifySettings((id) => {
         const show = async () => {
           const now = await keptSettings(store, id, (await store.notifyKept(id)).record !== null);
-          setSources((was) => was?.map((s) => (s.id === id ? { ...s, ...now } : s)));
+          setSources((was) =>
+            was?.map((s) => {
+              if (s.id !== id) return s;
+              const answered = s.owed && !now.owed && s.trouble === "away";
+              return { ...s, ...now, trouble: answered ? undefined : s.trouble };
+            }),
+          );
         };
         void show().catch(() => undefined);
       }),
