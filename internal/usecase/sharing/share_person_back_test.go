@@ -188,3 +188,24 @@ func TestAChangedOfferIsToldToThePerson(t *testing.T) {
 		})
 	}
 }
+
+func TestUsedLinkKeepsTheNewInvitationRole(t *testing.T) {
+	f := setup(t)
+	link := f.opening(t, sharing.ShareLinkInput{Role: librarydomain.RoleEdit, OnePerson: true})
+	f.accept(t, f.bao, link.Address)
+	f.removes(t, string(f.bao))
+	f.gives(t, "@bao", librarydomain.RoleView)
+	f.accept(t, f.bao, link.Address)
+	f.wantRole(t, "new invitation", f.bao, librarydomain.RoleView)
+}
+
+func TestUsedEmailKeepsTheNewInvitationRole(t *testing.T) {
+	f := setup(t)
+	f.gives(t, "bao@example.com", librarydomain.RoleEdit)
+	token := tokenIn(t, f.lastMail(t))
+	f.accept(t, f.bao, token)
+	f.removes(t, string(f.bao))
+	f.gives(t, "bao@example.com", librarydomain.RoleView)
+	f.accept(t, f.bao, token)
+	f.wantRole(t, "new invitation", f.bao, librarydomain.RoleView)
+}

@@ -53,3 +53,16 @@ func TestUnopenedDrawingChecksShapesWithConfirmedReader(t *testing.T) {
 		t.Fatalf("line without points: %v, reads: %v", err, f.reads)
 	}
 }
+
+func TestUnopenedDrawingReadsEachSceneOnce(t *testing.T) {
+	f := drawingFiles{reads: map[string]int{}}
+	s := &Service{d: Deps{Files: f}}
+	a := library.AttachmentView{File: &media.FileRef{Name: "plan.excalidraw", Type: media.TypeOctetStream, SHA256: "scene"}}
+	c := CopyContent{Kind: librarydomain.KindDrawing, Post: library.PostView{Attachments: []library.AttachmentView{a, a}}}
+	if err := s.confirmCopy(t.Context(), "owner", c); err != nil {
+		t.Fatal(err)
+	}
+	if f.reads["scene"] != 1 {
+		t.Fatalf("reads: %v", f.reads)
+	}
+}

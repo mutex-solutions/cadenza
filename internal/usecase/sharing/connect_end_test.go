@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
@@ -124,5 +125,33 @@ func TestTwoChecksAtOnceConnectOnce(t *testing.T) {
 	must(t, err)
 	if after.Status != sharing.ConnConnected || len(hosts.Hosts) != 1 {
 		t.Fatalf("afterwards %q with %d sources", after.Status, len(hosts.Hosts))
+	}
+}
+
+type connectionAnswer struct {
+	codeLink
+	answer sharing.ConnectionRequestOutput
+}
+
+func (a *connectionAnswer) RequestConnection(context.Context, string, string) (sharing.ConnectionRequestOutput, error) {
+	return a.answer, nil
+}
+
+func TestConnectionLastsAtMostTenLocalMinutes(t *testing.T) {
+	clock := kernel.NewFakeClock(time.Unix(1, 0))
+	peer := &connectionAnswer{answer: sharing.ConnectionRequestOutput{Expires: clock.Now().Add(2 * sharing.ConnectionTTL)}}
+	home := sharing.NewService(sharing.Deps{Clock: clock, Connector: peer})
+	st, err := home.StartConnection(ctx, "owner", teamURL, "Home")
+	must(t, err)
+	if got := st.Expires.Sub(clock.Now()); got != sharing.ConnectionTTL {
+		t.Fatalf("lifetime = %s", got)
+	}
+}
+
+func TestConnectionKeepsOnlyASmallAnswer(t *testing.T) {
+	peer := &connectionAnswer{answer: sharing.ConnectionRequestOutput{Secret: strings.Repeat("a", 32<<10)}}
+	home := sharing.NewService(sharing.Deps{Clock: kernel.NewFakeClock(time.Unix(1, 0)), Connector: peer})
+	if _, err := home.StartConnection(ctx, "owner", teamURL, "Home"); err == nil {
+		t.Fatal("accepted a large connection answer")
 	}
 }

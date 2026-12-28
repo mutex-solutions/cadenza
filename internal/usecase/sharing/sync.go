@@ -92,6 +92,7 @@ func (s *Service) syncHost(ctx context.Context, host string, sent []sharingdomai
 	if host != "" && s.looks.silent(host, s.d.Clock.Now()) {
 		return 0
 	}
+	yieldAt := s.d.Clock.Now().Add(SyncEvery)
 	n := 0
 	for i := range sent {
 		if ctx.Err() != nil {
@@ -108,8 +109,9 @@ func (s *Service) syncHost(ctx context.Context, host string, sent []sharingdomai
 		updated, err := s.syncCopy(ctx, sent[i], st)
 		if err != nil {
 			s.log.WarnContext(ctx, "keep in sync: updating a copy failed", "copy", sent[i].ID, "error", err)
-			if host != "" && updated && ctx.Err() == nil && kernel.Is(err, kernel.KindUnavailable) {
-				s.looks.heard(host, false, s.d.Clock.Now())
+			now := s.d.Clock.Now()
+			if host != "" && updated && ctx.Err() == nil && (kernel.Is(err, kernel.KindUnavailable) || !now.Before(yieldAt)) {
+				s.looks.heard(host, false, now)
 				break
 			}
 			continue

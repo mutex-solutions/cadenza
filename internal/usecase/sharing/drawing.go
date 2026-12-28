@@ -144,14 +144,16 @@ func checkUnopened(ctx context.Context, read files.CopyReader, c CopyContent, kn
 	if c.Kind != librarydomain.KindDrawing {
 		return nil
 	}
+	checked := make(map[string]bool)
 	for _, a := range c.Post.Attachments {
 		f := a.File
 		if f == nil || f.Type != media.TypeOctetStream || !strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") {
 			continue
 		}
-		if _, ok := known[f.SHA256]; ok {
+		if _, ok := known[f.SHA256]; ok || checked[f.SHA256] {
 			continue
 		}
+		checked[f.SHA256] = true
 		b, err := read(ctx, f.SHA256, drawing.MaxScene)
 		if err != nil {
 			return err

@@ -59,14 +59,18 @@ type connStart struct {
 }
 
 type connections struct {
-	mu       sync.Mutex
-	requests map[string]*connRequest // by id, on B
-	starts   map[string]*connStart   // by id, on A
+	mu        sync.Mutex
+	nextPrune time.Time
+	byCode    map[string]*connRequest
+	requests  map[string]*connRequest // by id, on B
+	starts    map[string]*connStart   // by id, on A
 }
 
 func (s *Service) conns() *connections {
 	s.connOnce.Do(func() {
-		s.connState = &connections{requests: map[string]*connRequest{}, starts: map[string]*connStart{}}
+		s.connState = &connections{
+			requests: map[string]*connRequest{}, byCode: map[string]*connRequest{}, starts: map[string]*connStart{},
+		}
 	})
 	return s.connState
 }
@@ -98,6 +102,10 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 	c := s.conns()
 	c.mu.Lock()
 	c.prune(now)
+	for c.byCode[r.code] != nil {
+		r.code = accessdomain.NewPairingCode()
+	}
+	c.byCode[r.code] = r
 	c.requests[r.id] = r
 	c.mu.Unlock()
 	return ConnectionRequestOutput{ID: r.id, Code: r.code, Secret: secret, Expires: now.Add(ConnectionTTL),
@@ -156,10 +164,8 @@ func (s *Service) pendingByCode(code string) (*connRequest, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := s.d.Clock.Now()
-	for _, r := range c.requests {
-		if r.code == code && r.status == ConnPending && now.Before(r.created.Add(ConnectionTTL)) {
-			return r, nil
-		}
+	if r := c.byCode[code]; r != nil && r.status == ConnPending && now.Before(r.created.Add(ConnectionTTL)) {
+		return r, nil
 	}
 	return nil, kernel.NotFound("no server is waiting with code %s", code).WithFix("check the code on the other server; codes last 10 minutes")
 }
@@ -234,15 +240,30 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	if err := s.checkHosted(api); err != nil {
 		return StartConnectionOutput{}, err
 	}
+	api, err = sharingdomain.HostURL(api, s.d.AllowLoopback)
+	if err != nil {
+		return StartConnectionOutput{}, err
+	}
 	req, err := s.d.Connector.RequestConnection(ctx, api, name)
 	if err != nil {
 		return StartConnectionOutput{}, err
 	}
+	// A connection keeps just a few short strings and a confirmation link.
+	const maxStartBytes = 16 << 10
+	if len(req.ID)+len(req.Code)+len(req.Secret)+len(req.ConfirmURL)+len(api)+len(webURL) > maxStartBytes {
+		return StartConnectionOutput{}, kernel.Unavailable("the source sent too large a connection answer")
+	}
+	if end := s.d.Clock.Now().Add(ConnectionTTL); req.Expires.After(end) {
+		req.Expires = end
+	}
 	// The request landed here: the address, whatever it is called, is this server.
 	c := s.conns()
 	c.mu.Lock()
-	_, self := c.requests[req.ID]
-	delete(c.requests, req.ID)
+	local, self := c.requests[req.ID]
+	if self {
+		delete(c.byCode, local.code)
+		delete(c.requests, req.ID)
+	}
 	c.mu.Unlock()
 	if self {
 		return StartConnectionOutput{}, kernel.Invalid("that's this server").
@@ -337,8 +358,13 @@ func (st *connStart) view() StartConnectionOutput {
 
 // prune is called with mu held.
 func (c *connections) prune(now time.Time) {
+	if now.Before(c.nextPrune) {
+		return
+	}
+	c.nextPrune = now.Add(time.Minute)
 	for id, r := range c.requests {
 		if now.After(r.created.Add(2 * ConnectionTTL)) {
+			delete(c.byCode, r.code)
 			delete(c.requests, id)
 		}
 	}

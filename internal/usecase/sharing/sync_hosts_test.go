@@ -68,3 +68,31 @@ func TestAutoSyncIsolatesHostsAndBacksOff(t *testing.T) {
 		}
 	})
 }
+
+type busyHost struct {
+	sharing.Remote
+	clock *kernel.FakeClock
+	calls int
+}
+
+func (h *busyHost) Upload(context.Context, sharing.Conn, []sharing.FileSource) (bool, error) {
+	h.calls++
+	h.clock.Advance(sharing.SyncEvery)
+	return false, kernel.Conflict("try later")
+}
+
+func TestAutoSyncYieldsAfterASlowFailure(t *testing.T) {
+	clock := kernel.NewFakeClock(time.Unix(1, 0))
+	remote := &busyHost{clock: clock}
+	store := hostCopies{&mutatingStore{rows: []sharingdomain.Sent{
+		{ID: "sc_1", Owner: "o1", HostID: "busy", RemoteID: "c_1", ArtifactID: "t_1", Version: 1, Sync: sharingdomain.SyncAuto},
+		{ID: "sc_2", Owner: "o1", HostID: "busy", RemoteID: "c_2", ArtifactID: "t_2", Version: 1, Sync: sharingdomain.SyncAuto},
+	}}}
+	svc := sharing.NewService(sharing.Deps{Store: store, Artifacts: dueArtifacts{}, Clock: clock, Remote: remote, Publisher: eventlog.NewBus(0)})
+	if _, err := svc.SyncDue(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if remote.calls != 1 {
+		t.Fatalf("attempts = %d", remote.calls)
+	}
+}

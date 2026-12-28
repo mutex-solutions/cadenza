@@ -73,3 +73,23 @@ func TestNotificationTestIsRateLimited(t *testing.T) {
 		t.Fatal("other calls were limited")
 	}
 }
+
+// Starting a connection asks an address the account chose and keeps the
+// answer for a while, so each account gets a few a minute.
+func TestStartingConnectionsIsRateLimited(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	notAnAddress := spec.ConnectionStartInput{URL: "ftp://source.example"} // refused before any call goes out
+	for i := range 10 {
+		if code, _ := h.call(t, "POST", "/api/v1/connections", owner, notAnAddress, nil); code == http.StatusTooManyRequests {
+			t.Fatalf("limited after %d starts", i)
+		}
+	}
+	code, e := h.call(t, "POST", "/api/v1/connections", owner, notAnAddress, nil)
+	if code != http.StatusTooManyRequests || e.Kind != "rate_limited" || e.RetryAfter == 0 {
+		t.Fatalf("start 11: %d %+v", code, e)
+	}
+	if code, _ := h.call(t, "GET", "/api/v1/share-hosts", owner, nil, nil); code == http.StatusTooManyRequests {
+		t.Fatal("other calls were limited")
+	}
+}

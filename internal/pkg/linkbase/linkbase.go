@@ -35,7 +35,7 @@ func WithFiles(ctx context.Context, base string) context.Context {
 // Files is the address for file links: the one set for them, else the one
 // for every link.
 func Files(ctx context.Context) string {
-	if s, _ := ctx.Value(filesKey{}).(string); s != "" {
+	if s, ok := ctx.Value(filesKey{}).(string); ok {
 		return s
 	}
 	return From(ctx)
