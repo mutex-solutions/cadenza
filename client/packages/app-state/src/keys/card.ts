@@ -59,6 +59,8 @@ export interface CardTools<S> {
 export interface CardPhone {
   unlock(reason: string): Promise<"unlocked" | "cancelled" | "unavailable">;
   hideScreen(): Promise<(() => void) | undefined>;
+  /** False: this app takes no key at all, so nobody is sent to compare words for one. */
+  takesKeys?: false;
 }
 
 type WhyNot = "update" | "not-paired" | "changed" | "signature" | "malformed" | "late";
@@ -85,7 +87,7 @@ export interface CardFace {
 export interface CardView {
   /** Only "open" has a field to type in. "locked": the app left the front, and the phone asks for its unlock again. */
   step: "checking" | "locked" | "unlocking" | "open" | "sending" | "stopped";
-  /** There only for a request that passed every check. */
+  /** There only for a request that passed every check; also where only the phone itself stands in the way of the field. */
   face?: CardFace;
   typed: string;
   stop?: CardStop;
@@ -115,8 +117,8 @@ export const cardWords = {
     removed: (computer) => `${computer} was removed.`,
     conflict: (computer) => `${computer} was changed on another device just now.`,
     "still-locked": () => "Unlock the phone to type a key.",
-    "cannot-hide": () => "This app can't keep the screen out of screenshots here, so no key can be typed.",
-    "cannot-unlock": () => "This phone can't ask for its unlock, so no key can be typed.",
+    "cannot-hide": () => "This app can't take a key. Answer on a computer.",
+    "cannot-unlock": () => "This phone can't ask for its unlock. Answer on a computer.",
     failed: () => "",
     over: () => "This request doesn't wait any more.",
   } satisfies Record<CardStop, (computer: string) => string>,
@@ -133,6 +135,7 @@ class Stopped extends Error {
   constructor(
     readonly stop: CardStop,
     readonly computer?: string,
+    readonly face?: CardFace,
   ) {
     super(stop);
   }
@@ -234,7 +237,8 @@ export class RequestCard<S> {
 
   back(): void {
     this.away = false;
-    if (this.view.step === "locked") void this.open();
+    // What this phone can't answer may be answered elsewhere meanwhile.
+    if (this.view.step === "locked" || this.view.stop === "cannot-hide") void this.open();
   }
 
   close(): void {
@@ -290,6 +294,7 @@ export class RequestCard<S> {
     const place = { account: this.account, machine: row.machine };
     const pin = await pins.readPin(store, place);
     const checked = crypto.checkRequest(row.request, row.sig, pin, { ...place, id: row.id }, nowSeconds());
+    if (!checked.ok && checked.why === "not-paired" && this.o.phone?.takesKeys === false) throw new Stopped("cannot-hide");
     if (!checked.ok) throw new Stopped(checked.why, pin?.name);
     if (!pin) throw new Stopped("not-paired");
     const { request } = checked;
@@ -340,24 +345,25 @@ export class RequestCard<S> {
   private async showField(live: () => boolean, face: CardFace, error?: unknown): Promise<void> {
     const { phone } = this.o;
     if (phone) {
-      await this.cover(phone);
+      await this.cover(phone, face);
       if (!live()) return;
       if (!this.unlocked && this.away) return this.set({ step: "locked", face, typed: "" });
       if (!this.unlocked) {
         this.set({ step: "unlocking", face, typed: "" });
         const answer = await phone.unlock(cardWords.unlock);
         if (!live()) return;
-        if (answer !== "unlocked") throw new Stopped(answer === "cancelled" ? "still-locked" : "cannot-unlock");
+        if (answer === "unavailable") throw new Stopped("cannot-unlock", face.name, face);
+        if (answer !== "unlocked") throw new Stopped("still-locked");
         this.unlocked = true;
       }
     }
     this.set({ step: "open", face, typed: "", error });
   }
 
-  private async cover(phone: CardPhone): Promise<void> {
+  private async cover(phone: CardPhone, face: CardFace): Promise<void> {
     if (this.uncover) return;
     const uncover = await phone.hideScreen();
-    if (!uncover) throw new Stopped("cannot-hide");
+    if (!uncover) throw new Stopped("cannot-hide", face.name, face);
     // Closed, or covered by a later turn, while the phone was asked.
     if (this.closed || this.uncover) uncover();
     else this.uncover = uncover;
@@ -396,6 +402,7 @@ export class RequestCard<S> {
       step: "stopped",
       stop,
       name: e instanceof Stopped ? e.computer : undefined,
+      face: e instanceof Stopped ? e.face : undefined,
       typed: "",
       error: stop === "failed" ? e : stop === "over" ? undefined : before,
     });

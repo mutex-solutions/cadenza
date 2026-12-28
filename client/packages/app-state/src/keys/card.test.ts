@@ -482,6 +482,33 @@ it.each([
   expect([p.asked, w.count("key-answer")]).toEqual([asked, 0]);
 });
 
+it.each([
+  ["hide its screen", { hides: false }, "cannot-hide", "This app can't take a key. Answer on a computer."],
+  ["ask for its unlock", { unlock: "unavailable" as const }, "cannot-unlock", "This phone can't ask for its unlock. Answer on a computer."],
+] as const)("a phone that can't %s says who asks and where to answer", async (_name, answer, stop, line) => {
+  const { w, opened } = world({ phone: phoneOf(answer).phone });
+  expect(await opened()).toMatchObject({ step: "stopped", stop, face: { name: "Studio", address: "registry.npmjs.org" } });
+  expect(stopLine(w.now().stop!)).toBe(line);
+});
+
+it("a phone that takes no key sends nobody to compare words for it", async () => {
+  const phone = { ...phoneOf({ hides: false }).phone, takesKeys: false as const };
+  const { w, opened } = world({ phone });
+  w.pin = undefined;
+  expect(await opened()).toMatchObject({ step: "stopped", stop: "cannot-hide" });
+  expect([w.now().face, w.count("key-helper-approve")]).toEqual([undefined, 0]);
+});
+
+it("a phone that takes no key reads the request again when the app is back, for it may be answered elsewhere", async () => {
+  const { w, card, opened } = world({ phone: phoneOf({ hides: false }).phone });
+  await opened();
+  w.row.state = "sent";
+  card.leave();
+  card.back();
+  await flush();
+  expect(w.now().stop).toBe("over");
+});
+
 it("a phone hides its screen before the unlock and until the card closes", async () => {
   const { p, phone } = phoneOf();
   const asking = gate();

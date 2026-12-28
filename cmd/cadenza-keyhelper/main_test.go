@@ -84,7 +84,7 @@ func TestWordsNameTheUserAndTheComputer(t *testing.T) {
 func TestAllowSaysWhenTheHelperIsAnotherUsers(t *testing.T) {
 	c, called := spied(nil)
 	var out, errs strings.Builder
-	if code := run(t.Context(), c, []string{"allow", "eve"}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "paired for the user dana") || out.Len() != 0 {
+	if code := run(t.Context(), c, []string{"allow", "eve"}, &out, &errs); code != 1 || !strings.Contains(errs.String(), "paired for the user dana; for eve, an admin of this computer runs") || out.Len() != 0 {
 		t.Errorf("exit %d, said %q and %q", code, out.String(), errs.String())
 	}
 	// Changed first and refused later, the helper would be started for eve

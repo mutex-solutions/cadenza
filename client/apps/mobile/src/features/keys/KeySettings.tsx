@@ -1,9 +1,11 @@
 /** One source's Keys for agents. Loaded only for a source that offers it, with its words. */
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
+import { stopLine } from "@cadenza/app-state/keys/card";
 import { keyPins, type KeyPlace, type KeyTools } from "@cadenza/key-card";
 import { agentKeys } from "@cadenza/strings/agentKeys";
 import { useTheme } from "../../theme";
+import { Note } from "../../ui/Note";
 import { Segmented } from "../../ui/Segmented";
 import { ScreenBar } from "../settings/ScreenBar";
 import { KeyComputers } from "./KeyComputers";
@@ -35,7 +37,10 @@ export function KeySettings({ machine, request, onBack }: { machine?: string; re
         {at.request ? (
           <KeyRequest {...tools} phone={phoneWithoutParts} id={at.request} onOpenComputer={toComputer} />
         ) : at.view === "computers" ? (
-          <KeyComputers {...tools} machine={at.machine} />
+          <>
+            {phoneWithoutParts.takesKeys === false && <Note>{stopLine("cannot-hide")}</Note>}
+            <KeyComputers {...tools} machine={at.machine} />
+          </>
         ) : (
           <KeyHistory {...tools} onOpenComputer={toComputer} onOpenRequest={(request) => setAt({ view: "history", request })} />
         )}

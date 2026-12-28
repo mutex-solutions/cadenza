@@ -56,7 +56,7 @@ it("says what every request means, takes the key and sends it once", async () =>
   const until = new Date(deadline * 1000).toTimeString().slice(0, 5);
   const use = `Programs and agents on Studio can use this key at registry.npmjs.org until ${until} and see the replies. A reply could contain the key. Use a read-only key.`;
   expect(screen.getByText(use)).toBeTruthy();
-  const web = screen.getByText("A changed page can read what you type here. The phone app is safer.");
+  const web = screen.getByText("A changed page can read what you type here.");
   expect(web.compareDocumentPosition(field()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByRole("alert")).toBeNull();
   expect([field()!.type, field()!.autocomplete]).toEqual(["password", "off"]);
