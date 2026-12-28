@@ -212,8 +212,8 @@ describe("Settings → Sign-in", () => {
     renderWith(<SigninSettings />, services);
     expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
     expect(screen.getByText(/Until then, use old@acme.dev/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
-    expect(await screen.findByText("Verification email sent to new@acme.dev")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Resend link" }));
+    expect(await screen.findByText("Link sent to new@acme.dev")).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email/verify/resend")).toHaveLength(1);
   });
 
@@ -233,13 +233,13 @@ describe("Settings → Sign-in", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change email" }));
     const form = screen.getByRole("form", { name: "Change email" });
     fireEvent.change(within(form).getByLabelText("New email"), { target: { value: "not an address" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Send verification email" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Send link" }));
     expect(await within(form).findByText("Enter an email like you@acme.dev")).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email-address")).toHaveLength(0);
 
     fireEvent.change(within(form).getByLabelText("New email"), { target: { value: " new@acme.dev " } });
-    fireEvent.click(within(form).getByRole("button", { name: "Send verification email" }));
-    expect(await screen.findByText("Verification email sent to new@acme.dev. Open the link in it to finish.")).toBeTruthy();
+    fireEvent.click(within(form).getByRole("button", { name: "Send link" }));
+    expect(await screen.findByText("Link sent to new@acme.dev. Open it to finish.")).toBeTruthy();
     expect(f.of("POST", "/api/v1/auth/email-address")[0]?.body).toEqual({ email: "new@acme.dev" });
     expect(await screen.findByText(/Waiting for you to verify new@acme.dev/)).toBeTruthy();
     expect(screen.queryByRole("form", { name: "Change email" })).toBeNull();
@@ -295,7 +295,7 @@ describe("Settings → Sign-in", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Change email" }));
     fireEvent.change(screen.getByLabelText("New email"), { target: { value: "new@acme.dev" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send verification email" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send link" }));
     expect(await screen.findByText(/To change your email, sign in again first/)).toBeTruthy();
     expect(screen.queryByText(/This needs a sign-in/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));

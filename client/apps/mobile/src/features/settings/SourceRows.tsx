@@ -44,7 +44,7 @@ export function SourceRows(props: { onOpen: (screen: Screen) => void }) {
             facts.hostLost,
           )
         : null}
-      {row("server", "data", W.server, facts.used, facts.full)}
+      {row("server", "data", W.server, facts.full ?? facts.used, !!facts.full)}
     </CellGroup>
   );
 }

@@ -7,7 +7,7 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
-import { Sheet } from "../../ui/Sheet";
+import { SettingSheet } from "../../ui/SettingSheet";
 import { Text } from "../../ui/Text";
 import { useSignInAgain } from "./useSignInAgain";
 
@@ -53,7 +53,14 @@ export function ChangeEmailSheet(props: { title: string; visible: boolean; onClo
   }
 
   return (
-    <Sheet visible={props.visible} title={props.title} onClose={props.onClose} testID="change-email-sheet">
+    <SettingSheet
+      visible={props.visible}
+      title={props.title}
+      close={S.phoneSettings.cancel}
+      onClose={props.onClose}
+      testID="change-email-sheet"
+      act={<Button title={T.send} kind="primary" busy={busy} onPress={() => void send()} testID="change-email-send" />}
+    >
       <Text style={[styles.hint, { color: colors.text2 }]}>{T.hint}</Text>
       <Field
         label={T.field}
@@ -77,8 +84,7 @@ export function ChangeEmailSheet(props: { title: string; visible: boolean; onClo
           testID="change-email-signin"
         />
       ) : null}
-      <Button title={T.send} kind="primary" busy={busy} onPress={() => void send()} testID="change-email-send" />
-    </Sheet>
+    </SettingSheet>
   );
 }
 

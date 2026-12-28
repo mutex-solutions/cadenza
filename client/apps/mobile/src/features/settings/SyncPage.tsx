@@ -1,22 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
 import { PlainError } from "@cadenza/app-transport";
 import { whenShort, type JoinMode, type SyncCategory } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
-import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
-import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { FaultRow } from "../../ui/FaultRow";
 import { Note } from "../../ui/Note";
 import { PickSheet } from "../../ui/PickSheet";
 import { SettingSwitch } from "../../ui/SettingChoice";
 import { Gap, SettingPage } from "../../ui/SettingPage";
 import { SettingRow } from "../../ui/SettingRow";
-import { Sheet } from "../../ui/Sheet";
-import { Text } from "../../ui/Text";
+import { AskSheet, SettingSheet } from "../../ui/SettingSheet";
 import { syncPausedFor } from "./syncPaused";
 
 const W = S.phoneSettings;
@@ -36,7 +32,6 @@ const WHAT: { category: SyncCategory; title: string }[] = [
  */
 export function SyncPage() {
   const { settingsSync: sync, sources, nav } = useShell();
-  const { colors } = useTheme();
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -175,40 +170,35 @@ export function SyncPage() {
         onClose={() => setPicking(false)}
         testID="sync-choose"
       />
-      <Sheet
+      <SettingSheet
         visible={asking}
-        title="Which settings should this phone use?"
+        title={W.whoseSettings}
+        close={W.cancel}
         onClose={() => {
           setAsking(false);
           sync.setChoice({ ...choice, on: false, joined: false });
         }}
         testID="sync-join"
+        act={
+          <>
+            <Button title={W.useSynced} kind="primary" busy={busy} onPress={() => void answer("theirs")} testID="sync-join-theirs" />
+            <Button title={W.usePhones} disabled={busy} onPress={() => void answer("mine")} testID="sync-join-mine" />
+          </>
+        }
       >
-        <Text style={[styles.message, { color: colors.text2 }]}>
-          {name} already has settings from your other devices. Server lists are always combined: nothing is removed from either list.
-        </Text>
-        <View style={styles.actions}>
-          <Button title="Use synced settings" kind="primary" busy={busy} onPress={() => void answer("theirs")} testID="sync-join-theirs" />
-          <Button title="Use this device's settings" disabled={busy} onPress={() => void answer("mine")} testID="sync-join-mine" />
-        </View>
-      </Sheet>
-      <ConfirmSheet
+        <Note>{W.whoseLine(name)}</Note>
+      </SettingSheet>
+      <AskSheet
         visible={deleting}
-        title={`Stop syncing and delete synced settings on ${name}?`}
-        message={`This phone stops syncing and the synced copy on ${name} (${choice.through}) is deleted. Other phones and browsers keep their settings and save them again the next time they sync.`}
-        confirmLabel="Stop and delete"
-        cancelLabel="Keep syncing"
-        danger
+        title={W.deleteCopyAsk}
+        line={W.deleteCopyLine(picked ? `${name} (${choice.through.replace(/^https?:\/\//, "")})` : name)}
+        yes={W.stopAndDelete}
+        no={W.keepSyncing}
         busy={busy}
         error={error}
-        onConfirm={() => void deleteCopy()}
-        onCancel={() => setDeleting(false)}
+        onYes={() => void deleteCopy()}
+        onNo={() => setDeleting(false)}
       />
     </SettingPage>
   );
 }
-
-const styles = StyleSheet.create({
-  message: { fontFamily: MONO, fontSize: 15, lineHeight: 21, marginBottom: 16 },
-  actions: { gap: 10 },
-});

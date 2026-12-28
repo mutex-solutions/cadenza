@@ -8,6 +8,9 @@ import { AppState } from "react-native";
 import { accountUsage, askVersion, capabilitiesOf, type UsageView } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { ShareHost } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
+
+const W = S.phoneSettings;
 
 export interface ServerFacts {
   email?: string;
@@ -24,8 +27,8 @@ export interface ServerFacts {
   hostLost?: boolean;
   /** Stored files, "1.2 GB". */
   used?: string;
-  /** A limit is nearly used up. */
-  full?: boolean;
+  /** A limit is nearly or wholly used up, in words. */
+  full?: string;
 }
 
 const NONE: ServerFacts = {};
@@ -43,7 +46,13 @@ export function knowFacts(client: object, facts: ServerFacts): void {
 }
 
 /** What the row Server says of the usage. */
-export const usedFacts = (u: UsageView): ServerFacts => ({ used: u.used, full: u.near.artifacts || u.near.bytes });
+export const usedFacts = (u: UsageView): ServerFacts => ({
+  used: u.used,
+  full: u.rows.some((r) => (r.percent ?? 0) >= 100) ? W.full : u.near.artifacts || u.near.bytes ? W.almostFull : undefined,
+});
+
+/** The first thing wrong with a source, in the words and the order of its own rows. */
+export const troubleOf = (f: ServerFacts): string | undefined => (f.waiting ? W.waiting(f.waiting) : f.hostLost ? W.disconnected : f.full);
 
 export const hostFacts = (hosts: readonly ShareHost[]): ServerFacts => ({
   hosts: hosts.map((h) => h.name),

@@ -4,6 +4,7 @@ import { PlainError, type Client } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
 import { anAccessRequest, fakeShell, renderInApp } from "../../test/artifact";
 import { shellOf } from "../../test/shellSources";
+import { textAt } from "../../test/textSize";
 import { showPage } from "../../test/settingsPage";
 import { fakeClient } from "../../test/source";
 import { tap, withClock } from "../../test/tap";
@@ -106,6 +107,7 @@ describe("Settings → Sharing", () => {
   const show = (answers: Record<string, unknown>) => showPage(<SharingPage />, { "share-hosts": { hosts: [HOST] }, ...answers });
 
   it("counts the pages agents published, lists them and unpublishes one after asking", async () => {
+    textAt(1);
     let copies: unknown[] = [LINK];
     const { call } = await show(
       newer({
@@ -115,7 +117,9 @@ describe("Settings → Sharing", () => {
       }),
     );
     await fireEvent.press(await screen.findByRole("button", { name: "Agent links, 1" }));
-    expect(screen.getByText(/Codex on laptop · Mutex · version 7/)).toBeTruthy();
+    expect(screen.getByText("Codex · laptop · version 7")).toBeTruthy();
+    // The link has a line of its own, cut at its end.
+    expect(screen.getByText(/^mutex\.test\//).props.numberOfLines).toBe(1);
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByRole("button", { name: "Unpublish Plan" }));
     expect(call).not.toHaveBeenCalledWith("copy-remove", expect.anything());

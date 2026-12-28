@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import SettingsPage from "../SettingsPage.tsx";
@@ -178,11 +178,20 @@ describe("Settings → Access", () => {
     );
   });
 
+  it("doesn't say that nothing is readable when it couldn't be read", async () => {
+    const { services } = makeServices({ ...settingsRoutes(), "GET /api/v1/grants": () => ({ status: 500, body: {} }) });
+    renderWith(<SettingsPage params={{ "*": "access" }} />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
+    await act(async () => undefined);
+    expect(screen.getByRole("dialog", { name: "Access you gave" })).toBeTruthy();
+    expect(screen.queryByText("Nothing beyond your access level.")).toBeNull();
+  });
+
   it("says when nothing is readable beyond the level", async () => {
     const { services } = makeServices(settingsRoutes());
     renderWith(<SettingsPage params={{ "*": "access" }} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Review all access you gave" }));
-    expect(screen.getByText("Nothing beyond your access level.")).toBeTruthy();
+    expect(await screen.findByText("Nothing beyond your access level.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });

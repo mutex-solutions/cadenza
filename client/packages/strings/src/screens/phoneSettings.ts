@@ -4,6 +4,7 @@ export const phoneSettings = {
   back: "Back",
   done: "Done",
   keepIt: "Keep it",
+  cancel: "Cancel",
   stay: "Stay",
   // The first page
   notifications: "Notifications",
@@ -51,6 +52,15 @@ export const phoneSettings = {
   lastSynced: "Last synced",
   paused: "Paused",
   deleteCopy: "Delete synced copy",
+  deleteCopyAsk: "Delete synced copy?",
+  deleteCopyLine: (server: string) =>
+    `This phone stops syncing. The copy on ${server} is deleted. Other devices keep their settings and can sync them back.`,
+  stopAndDelete: "Stop and delete",
+  keepSyncing: "Keep syncing",
+  whoseSettings: "Which settings?",
+  whoseLine: (server: string) => `${server} has settings from another device. Both server lists will be combined.`,
+  useSynced: "Use synced settings",
+  usePhones: "Use this phone's",
   // About
   version: "Version",
   copyVersion: "Copy version",
@@ -76,7 +86,7 @@ export const phoneSettings = {
   thisPhone: "This phone",
   aDevice: "A device",
   approveDevice: "Approve device",
-  waits: "Waits for approval",
+  waits: "Waiting for approval",
   waiting: (n: number) => `${n} waiting`,
   check: "Check",
   signOutOthers: "Sign out everywhere else",
@@ -103,8 +113,6 @@ export const phoneSettings = {
   publicLinks: "Public links",
   copies: (n: number) => (n === 1 ? "1 copy" : `${n} copies`),
   disconnected: "Disconnected",
-  /** The publishing server ended it, this one can't. */
-  disconnectedYou: "It disconnected you",
   connect: "Connect",
   agentsPublish: "Agents can publish",
   agentLinks: "Agent links",
@@ -124,6 +132,9 @@ export const phoneSettings = {
   blockedPeople: "Blocked",
   // Server
   storage: "Storage",
+  /** Beside Server: a limit is nearly, or wholly, used up. */
+  almostFull: "Almost full",
+  full: "Full",
   artifacts: "Artifacts",
   homeLocked: "Set on the server itself",
   homeBlocked: "Needs a private address",

@@ -82,10 +82,15 @@ export function PersonSheet(props: { person: Person | null; onClose: () => void 
         ) : null}
         {page && !sent.length ? <SettingRow title={S.phoneSettings.none} /> : null}
       </CellGroup>
+      {sent.length ? <Note>They may already have seen it.</Note> : null}
       <SettingLabel>{`${first} sent you`}</SettingLabel>
       <CellGroup>
         {(page?.received ?? []).map((x) => (
-          <Cell key={x.id} title={x.title || "A shared artifact"} sub={x.state === "pending" ? "Waiting for your OK" : x.state} />
+          <Cell
+            key={x.id}
+            title={x.title || "A shared artifact"}
+            sub={x.state === "pending" ? "Waiting for your OK" : x.state.charAt(0).toUpperCase() + x.state.slice(1)}
+          />
         ))}
         {page && !page.received.length ? <SettingRow title={S.phoneSettings.none} /> : null}
       </CellGroup>
@@ -109,7 +114,6 @@ export function PersonSheet(props: { person: Person | null; onClose: () => void 
         />
       </CellGroup>
       {error ? <Note tone="error">{error}</Note> : null}
-      <Text style={[styles.hint, { color: colors.muted }]}>Removing takes it back from now on. They may have seen it already.</Text>
     </SettingSheet>
   );
 }

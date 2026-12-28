@@ -174,6 +174,9 @@ describe("Devices", () => {
     const asked = { id: "r1", name: "Fold", code: "KQ7-4XM", kind: "phone", where: "203.0.113.7", created_at: NOW, expires: NOW + 600_000 };
     const { call, shell } = await show({ "trusted-device-lookup": asked, "trusted-device-approve": { id: "d3", name: "Fold" } });
     await fireEvent.press(await screen.findByTestId("approve-device"));
+    expect(screen.getByText('On the new device, choose "Use a code from a signed-in device".')).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
     await fireEvent.changeText(screen.getByTestId("approve-device-code"), " kq7-4xm ");
     await fireEvent.press(screen.getByTestId("approve-device-look"));
     expect(await screen.findByRole("header", { name: "Approve this device?" })).toBeTruthy();
@@ -370,7 +373,7 @@ describe("Devices of a Local server", () => {
       "trusted-device-requests": () => ({ requests }),
       "trusted-device-approve": { name: asks.name },
     });
-    const check = await screen.findByRole("button", { name: "Check, Pixel 9 (Chrome), Waits for approval" });
+    const check = await screen.findByRole("button", { name: "Check, Pixel 9 (Chrome), Waiting for approval" });
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(check);
     expect(screen.getByTestId("pending-devices")).toBeTruthy();

@@ -36,7 +36,7 @@ export const notifications = {
   exampleApp: "Cadenza",
   exampleNobody: "An agent asks a question",
   exampleWho: "Claude Code asks a question",
-  exampleWhere: "On vm2",
+  exampleWhere: "On laptop",
   exampleQuestion: "Which queue for payments?",
   namesGo: (through: string) => `Names go through ${through}`,
   questionsGo: (through: string) => `Names and questions go through ${through}`,

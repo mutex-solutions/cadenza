@@ -10,7 +10,7 @@ import { useLargeText } from "./useLargeText";
 
 const W = S.phoneSettings;
 
-/** A sheet of the settings: its name, what scrolls, and Done, which stays in its place. */
+/** A sheet of the settings: its name, what scrolls, and under it Done, or what it does and Cancel. */
 export function SettingSheet(props: {
   visible: boolean;
   title: string;
@@ -18,6 +18,10 @@ export function SettingSheet(props: {
   children?: ReactNode;
   /** Done can't be pressed yet: what is typed can't be kept. */
   held?: boolean;
+  /** Instead of Done: closing drops what was typed. */
+  close?: string;
+  /** The button that does it, above the one that closes. */
+  act?: ReactNode;
   /** What the sheet shows, when it changes in place: a double tap must not press what comes there. */
   step?: string;
   testID?: string;
@@ -30,7 +34,12 @@ export function SettingSheet(props: {
       onClose={props.onClose}
       step={props.step}
       testID={props.testID}
-      footer={<QuietButton title={W.done} disabled={props.held} onPress={props.onClose} testID="sheet-done" />}
+      footer={
+        <>
+          {props.act}
+          <QuietButton title={props.close ?? W.done} disabled={props.held} onPress={props.onClose} testID="sheet-done" />
+        </>
+      }
     >
       {props.children}
     </Sheet>

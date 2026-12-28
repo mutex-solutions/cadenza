@@ -363,7 +363,7 @@ it("opens the open-source licences, and Back leaves them", async () => {
   await act(async () => mockShell.nav?.({ type: "push", screen: { name: "licences" } }));
   expect(screen.getByRole("header", { name: "Open-source licences" })).toBeTruthy();
   expect(await screen.findByText("npm react@19.3.1")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
   expect(screen.getByTestId("home")).toBeTruthy();
 });
 
@@ -375,7 +375,7 @@ it("comes back from the licences to the place in Settings", async () => {
     mockShell.nav?.({ type: "push", screen: { name: "licences" } });
   });
   expect(mockSettings.at).toBeUndefined();
-  await fireEvent.press(screen.getByRole("button", { name: "Back to Settings" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Back" }));
   expect(mockSettings.at).toBe(610);
 });
 

@@ -19,6 +19,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### What got better
 
+- Phone: with several servers, Settings shows beside a server's name what is wrong there: a device waiting, a publishing server that disconnected you, a limit almost reached.
 - Phone: what needs you shows in red on the first page of Settings: a device waiting for approval, a publishing server that disconnected you, storage nearly full.
 - Phone: an old passkey, old recovery codes and a server that lost your phone each have one button that mends them.
 - Phone: **Devices** lists who gets notifications, and turns them off for a device you no longer use.
@@ -38,6 +39,7 @@ current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Repairs
 
+- Web, Phone: the list of access you gave no longer says there is none when it couldn't be loaded.
 - Phone: a double tap on **Unpublish** no longer skips the question.
 - Phone: Sharing says when the server can't be reached, instead of looking empty.
 - Web, Phone: **Next** after **Skip** goes to the next open question and no longer passes one by.

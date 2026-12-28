@@ -91,6 +91,25 @@ describe("People", () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith("person-block", { params: { id: "p1" } }));
   });
 
+  it("says what a person did with what they sent, and under what you sent that they may have seen it", async () => {
+    const page = (sent: unknown[]) => ({ person: MAI, sent, received: [{ id: "r1", title: "Budget", state: "accepted" }] });
+    const seen = "They may already have seen it.";
+    const open = async (sent: unknown[]) => {
+      const { client } = fakeClient({ people: PEOPLE, person: page(sent) });
+      const view = await renderInApp(<PeopleRows />, { client, sync: fakeSync() });
+      await press("row-trusted");
+      await fireEvent.press(screen.getByText("Mai Tran"));
+      await screen.findByText("Accepted");
+      return view;
+    };
+    const view = await open([copy("c1", "Plan")]);
+    const all = screen.getAllByText(/^(Plan|They may already have seen it\.|Budget|Block Mai)$/).map((t) => t.props.children as string);
+    expect(all).toEqual(["Plan", seen, "Budget", "Block Mai"]);
+    await view.unmount();
+    await open([]);
+    expect(screen.queryByText(seen)).toBeNull();
+  });
+
   it("lists who you sent to, each opening their page", async () => {
     const { call } = await show();
     await press("row-sent");

@@ -290,6 +290,8 @@ describe("one setting for every source", () => {
     await show();
     await press(screen.getByTestId("preview"));
     expect(screen.getByText("Names go through our relay and Apple")).toBeTruthy();
+    // The example is anybody's computer; aloud, the choice itself says what it shows.
+    expect(screen.getAllByText("On laptop", { includeHiddenElements: true }).length).toBeGreaterThan(0);
     await press(screen.getByRole("radio", { name: "Everything. Names and questions go through our relay and Apple" }));
     expect(home.at.settings).toMatchObject({ shows: "everything", private_titles: false });
     await press(screen.getByRole("radio", { name: "No names" }));

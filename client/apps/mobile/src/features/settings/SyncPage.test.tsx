@@ -53,18 +53,27 @@ describe("Settings sync", () => {
   it("asks whose settings to use the first time, and joins with the answer", async () => {
     const { join } = await show(false, { asks: true });
     await press("settings-sync");
-    expect(await screen.findByText("Which settings should this phone use?")).toBeTruthy();
-    expect(screen.getByText(/Server lists are always combined/)).toBeTruthy();
+    // The whole question, however large the text: the title has no last line.
+    expect((await screen.findByRole("header", { name: "Which settings?" })).props.numberOfLines).toBeUndefined();
+    expect(screen.getByText(/has settings from another device\. Both server lists will be combined\.$/)).toBeTruthy();
     await fireEvent.press(screen.getByText("Use synced settings"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("theirs"));
   });
 
+  it("stays off when nobody answers whose settings to use", async () => {
+    const { join, setChoice } = await show(false, { asks: true });
+    await press("settings-sync");
+    await fireEvent.press(await screen.findByRole("button", { name: "Cancel" }));
+    expect(setChoice).toHaveBeenCalledWith(expect.objectContaining({ on: false, joined: false }));
+    expect(join).not.toHaveBeenCalled();
+  });
+
   it("asks whose settings to use for sync chosen while adding the source", async () => {
     const { turnOn, join } = await show(true, { asks: true, unanswered: true });
-    expect(await screen.findByText("Which settings should this phone use?")).toBeTruthy();
+    expect(await screen.findByText("Which settings?")).toBeTruthy();
     expect(turnOn).toHaveBeenCalledTimes(1);
     expect(turnOn).toHaveBeenCalledWith(HOME, ALL);
-    await fireEvent.press(screen.getByText("Use this device's settings"));
+    await fireEvent.press(screen.getByText("Use this phone's"));
     await waitFor(() => expect(join).toHaveBeenCalledWith("mine"));
   });
 
@@ -121,7 +130,13 @@ describe("Settings sync", () => {
   it("stops everywhere by deleting what was synced, after asking, and says why when it can't", async () => {
     const { setChoice, call } = await show(true);
     await press("sync-delete");
-    expect(screen.getByText("Stop syncing and delete synced settings on Home?")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Delete synced copy?" }).props.numberOfLines).toBeUndefined();
+    expect(
+      screen.getByText(
+        "This phone stops syncing. The copy on Home (192.168.1.5:20123) is deleted. Other devices keep their settings and can sync them back.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Keep syncing" })).toBeTruthy();
     expect(call).not.toHaveBeenCalled();
     call.mockRejectedValueOnce(new PlainError("Offline"));
     await fireEvent.press(screen.getByText("Stop and delete"));

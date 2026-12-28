@@ -29,12 +29,7 @@ export function ConnectSteps({
       return (
         <>
           <Note accessibilityLabel={how(spellCode(conn.code))}>{how(conn.code)}</Note>
-          <Button
-            title={`Open ${there} to confirm`}
-            kind="primary"
-            onPress={() => void Linking.openURL(conn.confirm_url)}
-            testID="connect-open"
-          />
+          <Button title={`Open ${there}`} kind="primary" onPress={() => void Linking.openURL(conn.confirm_url)} testID="connect-open" />
           {failed && onCheck ? <Button title="Check again" onPress={onCheck} testID="connect-check" /> : null}
         </>
       );

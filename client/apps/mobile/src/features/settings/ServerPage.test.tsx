@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { AppState, Linking } from "react-native";
+import { AppState, Linking, StyleSheet, type ViewStyle } from "react-native";
 import { sharpChoice } from "@cadenza/app-state";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { colorsFor } from "../../lib/palette";
@@ -204,13 +204,19 @@ describe("Password sign-in at home", () => {
   ])("says why it can't be switched: %s", async (why, settings) => {
     await show({ ...owner, "signin-settings": { ...home, ...settings } });
     expect(await screen.findByRole("switch", { name: `Password sign-in at home. ${why}` })).toBeDisabled();
-    expect(screen.getByText(why)).toBeTruthy();
+    // The reason is not dimmed with the switch.
+    const line = screen.getByText(why);
+    expect(line).toHaveStyle({ color: colorsFor("light", null).colors.muted });
+    for (let at: typeof line | null = line; at; at = at.parent)
+      expect(StyleSheet.flatten(at.props.style as ViewStyle | undefined)?.opacity ?? 1).toBe(1);
   });
 
   it("warns about network access in the confirmation to turn on", async () => {
     await show({ ...owner, "signin-settings": { ...home, home_password: false } });
     await fireEvent.press(await row(false));
     expect(screen.getByRole("header", { name: "Home sign-in" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
     expect(screen.getByText(/internet.*tunnel or proxy.*Without HTTPS/)).toHaveStyle({ fontWeight: "700" });
   });
 

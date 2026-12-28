@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { Source } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { SourceScope, useShell } from "../../app/shell";
 import type { Screen } from "../../lib/nav";
@@ -9,6 +10,7 @@ import { Gap, SettingLabel, SettingPage } from "../../ui/SettingPage";
 import { SettingRow } from "../../ui/SettingRow";
 import { LeaveRows } from "./LeaveRows";
 import { NotificationsRow } from "./NotificationsRow";
+import { troubleOf, useServerFacts } from "./serverFacts";
 import { SourceRows } from "./SourceRows";
 import { syncPausedFor } from "./syncPaused";
 import { useNotes } from "./useNotes";
@@ -74,15 +76,7 @@ export function SettingsScreen({ at = 0 }: { at?: number }) {
           <SettingLabel>{W.servers}</SettingLabel>
           <CellGroup>
             {list.map((s) => (
-              <SettingRow
-                key={s.id}
-                icon="server"
-                title={s.name}
-                value={sources.conns[s.id]?.signedIn ? sources.modes?.[s.id] : W.signedOut}
-                chevron
-                onPress={() => open({ name: "source-settings", source: s.id })}
-                testID={`source-${s.id}`}
-              />
+              <ServerRow key={s.id} source={s} onPress={() => open({ name: "source-settings", source: s.id })} />
             ))}
           </CellGroup>
         </>
@@ -122,5 +116,23 @@ export function SettingsScreen({ at = 0 }: { at?: number }) {
         </>
       ) : null}
     </SettingPage>
+  );
+}
+
+/** One of several servers: what is wrong there, or what it is. */
+function ServerRow({ source: s, onPress }: { source: Source; onPress: () => void }) {
+  const { sources } = useShell();
+  const conn = sources.conns[s.id];
+  const trouble = troubleOf(useServerFacts(conn?.signedIn ? conn.client : undefined));
+  return (
+    <SettingRow
+      icon="server"
+      title={s.name}
+      value={!conn?.signedIn ? W.signedOut : (trouble ?? sources.modes?.[s.id])}
+      bad={!!trouble}
+      chevron
+      onPress={onPress}
+      testID={`source-${s.id}`}
+    />
   );
 }

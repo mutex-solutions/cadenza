@@ -35,8 +35,8 @@ describe("strings", () => {
     expect(t.waiting("new@acme.dev")).toBe("Waiting for you to verify new@acme.dev");
     expect(t.waitingNote("old@acme.dev")).toBe("Check your inbox for the link. Until then, use old@acme.dev.");
     expect(t.waitingNote("")).toBe("Check your inbox for the link.");
-    expect(t.sent("new@acme.dev")).toBe("Verification email sent to new@acme.dev. Open the link in it to finish.");
-    expect(t.resent("new@acme.dev")).toBe("Verification email sent to new@acme.dev");
+    expect(t.sent("new@acme.dev")).toBe("Link sent to new@acme.dev. Open it to finish.");
+    expect(t.resent("new@acme.dev")).toBe("Link sent to new@acme.dev");
     expect(t.cancelled("old@acme.dev")).toBe("Change cancelled. Your email stays old@acme.dev.");
   });
 

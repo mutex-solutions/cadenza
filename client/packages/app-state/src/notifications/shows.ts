@@ -20,11 +20,11 @@ const NOTHING: ShowsChoice = {
 };
 const CHOICES: ShowsChoice[] = [
   NOTHING,
-  { value: "who", label: "Who and where", example: { title: "Claude Code asks a question", body: "On vm2." } },
+  { value: "who", label: "Who and where", example: { title: "Claude Code asks a question", body: "On laptop." } },
   {
     value: "everything",
     label: "Everything",
-    example: { title: "Claude Code asks on vm2", body: "Keep the promo field? · Checkout redesign" },
+    example: { title: "Claude Code asks on laptop", body: "Keep the promo field? · Checkout redesign" },
   },
 ];
 /** A server before this choice knows private titles on and off, and has its own words for off. */
@@ -33,7 +33,7 @@ const OLDER: ShowsChoice[] = [
   {
     value: "everything",
     label: "Everything",
-    example: { title: "Claude Code · vm2 — Checkout redesign", body: "Has a question for you." },
+    example: { title: "Claude Code · laptop — Checkout redesign", body: "Has a question for you." },
   },
 ];
 

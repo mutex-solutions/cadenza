@@ -34,6 +34,16 @@ describe("PairSheet", () => {
     expect(home.call).not.toHaveBeenCalledWith("pair-approve", expect.anything());
   });
 
+  it("is a sheet of the settings, with an example that is anybody's computer", async () => {
+    const { home, shell } = twoSources();
+    const onClose = jest.fn();
+    await renderInApp(<PairSheet visible onClose={onClose} />, { shell, client: home });
+    expect(screen.getByPlaceholderText("laptop")).toBeTruthy();
+    expect(screen.queryByTestId("sheet-close")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("says which command each Copy copies", async () => {
     const { home, shell } = twoSources();
     await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });

@@ -55,7 +55,7 @@ describe("Settings → Notifications: kinds, what they show and quiet hours", ()
 
     expect(await screen.findByText("This server's relay and Apple or Google can read what a notification shows.")).toBeTruthy();
     // Each choice says it in the words a phone gets.
-    expect(screen.getByRole("radio", { name: "Who and where Claude Code asks a question On vm2." })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Who and where Claude Code asks a question On laptop." })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("radio", { name: /^Everything/ }));
     expect(await screen.findByText("Notifications show everything")).toBeTruthy();

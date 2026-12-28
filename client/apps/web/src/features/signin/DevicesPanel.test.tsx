@@ -141,6 +141,7 @@ describe("Settings → Devices on a source people sign in to", () => {
     });
     renderWith(<DevicesPanel say={say} />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Approve device" }));
+    expect(screen.getByText('On the new device, choose "Use a code from a signed-in device".')).toBeTruthy();
     const approve = () => screen.queryByRole("button", { name: "Approve" });
     expect(approve()).toBeNull();
     fireEvent.change(screen.getByLabelText("Code on the new device"), { target: { value: " kq7-4xm " } });

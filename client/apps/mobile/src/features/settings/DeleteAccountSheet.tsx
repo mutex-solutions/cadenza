@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import { ApiError } from "@cadenza/app-transport";
+import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
-import { Sheet } from "../../ui/Sheet";
+import { SettingSheet } from "../../ui/SettingSheet";
 import { useSignInAgain } from "./useSignInAgain";
 
 /**
@@ -20,7 +21,7 @@ export function needsFreshSignIn(e: unknown): boolean {
 }
 
 /**
- * The "Delete your account?" sheet. The server wants the email typed and a sign-in from the last 10 minutes, so an older
+ * The "Delete account?" sheet. The server wants the email typed and a sign-in from the last 10 minutes, so an older
  * sign-in is offered a fresh one.
  */
 export function DeleteAccountSheet(props: { visible: boolean; onClose: () => void; onExport: () => void }) {
@@ -70,14 +71,19 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
   };
 
   return (
-    <Sheet visible={props.visible} title="Delete your account?" onClose={props.onClose} testID="delete-account-sheet">
+    <SettingSheet
+      visible={props.visible}
+      title="Delete account?"
+      close={S.phoneSettings.cancel}
+      onClose={props.onClose}
+      testID="delete-account-sheet"
+      act={<Button title="Delete account" kind="danger" disabled={!ok} busy={busy} onPress={() => void go()} testID="delete-go" />}
+    >
       <Text style={[styles.hint, { color: colors.text2 }]}>
         This deletes everything in your account: artifacts, files, devices, access you gave and contacts. Agents lose access right away.
       </Text>
       <Button title="Open export in browser" onPress={props.onExport} testID="delete-export" />
-      <Text style={[styles.hint, { color: colors.text2 }]}>
-        Export this server there first. Notes on this phone only aren&apos;t included.
-      </Text>
+      <Text style={[styles.hint, { color: colors.text2 }]}>Export first. Notes saved only on this phone aren&apos;t included.</Text>
       <Field
         label={email ? `Type ${email} to confirm` : "Type your email to confirm"}
         value={typed}
@@ -88,8 +94,7 @@ export function DeleteAccountSheet(props: { visible: boolean; onClose: () => voi
       />
       {error ? <Note tone="error">{error}</Note> : null}
       {stale ? <Button title="Sign in again" kind="primary" onPress={again} testID="delete-signin" /> : null}
-      <Button title="Delete account" kind="danger" disabled={!ok} busy={busy} onPress={() => void go()} testID="delete-go" />
-    </Sheet>
+    </SettingSheet>
   );
 }
 
