@@ -24,7 +24,15 @@ export function offlineCounts({ items, starred, counts }: KeptRows): LibraryCoun
       const group = rows.filter((i) => i.groups[by] === g.key);
       return group.length ? [{ ...g, ...count(group) }] : [];
     });
-  return { ...count(rows), starred: rows.filter((i) => i.starred).length, clients: groups("client"), authors: groups("author") };
+  const made = rows.flatMap((i) => (i.groups.author === "agents" ? i.agent : []));
+  return {
+    ...count(rows),
+    starred: rows.filter((i) => i.starred).length,
+    clients: groups("client"),
+    authors: groups("author"),
+    // Rows kept from an older server don't say that it knows its agents.
+    ...(counts?.agents && { agents: [...new Set(made)].sort() }),
+  } as LibraryCounts;
 }
 
 /** A removal can happen under a filter. Edit the unfiltered copy, never replace it with the filtered view. */

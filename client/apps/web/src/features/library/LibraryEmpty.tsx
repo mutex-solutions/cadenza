@@ -14,6 +14,7 @@ const TRY_PROMPT =
 export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: boolean }) {
   const machineName = useMachineName(state);
   const f = state.filters;
+  if (state.older) return <p className="src-why">{S.libraryLater.newerServer}</p>;
   if (!isFiltered(f))
     return (
       <ClosedNoteRows now={Date.now()}>
@@ -36,17 +37,10 @@ export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: b
         )}
       </ClosedNoteRows>
     );
-  const hint = f.q.trim()
-    ? S.libraryLater.searchTip
-    : f.need
-      ? "Questions, approvals and access requests show up here."
-      : f.who === "yours"
-        ? "Add a note or upload files with +."
-        : S.libraryLater.emptyHint;
   return (
     <div className="lib-empty">
       <b>{emptyText(f, machineName)}.</b>
-      <span>{hint}</span>
+      <span>{f.q.trim() ? S.libraryLater.searchTip : S.libraryLater.emptyHint}</span>
     </div>
   );
 }

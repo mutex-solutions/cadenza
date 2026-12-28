@@ -35,6 +35,31 @@ guideCase("lib-chips", "Public, Agents can read, Approved", ["library", "sharing
   }
 });
 
+guideCase("lib-one-agent", "One agent, and Only you", ["library", "sharing"], async ({ app, page, cadenza }) => {
+  const body = { rule: "owner", hidden: true };
+  await cadenza.owner.client.call("artifact-access-set", { params: { id: cadenza.seed.own.u2! }, body });
+  await app.gotoLibrary();
+  await app.pickFilter("Codex, agent");
+  await expect(app.resultLine).toContainText("Codex");
+  await expect(app.row(/Pick a job queue/)).toBeVisible();
+  await expect(app.row(/Checkout redesign/)).toBeHidden();
+  // What others can open and what only you can never stand together: the last choice wins, and it is said.
+  await app.pickFilter(/^Public/);
+  await app.pickFilter(/^Only you/);
+  await expect(page.getByText("Public is off.")).toBeAttached();
+  await expect(app.menu.getByRole("menuitemradio", { name: "Codex, agent" })).toHaveAttribute("aria-checked", "true");
+  await app.pickFilter("Yours");
+  await page.keyboard.press("Escape");
+  await expect(app.resultLine).toContainText("Yours");
+  await expect(app.resultLine).toContainText("Only you");
+  // The one row found has the sign that says so.
+  await expect(page.locator(".lib-list .see")).toHaveCount(1);
+  await expect(page.locator(".lib-list .see")).toHaveAttribute("title", "Who can see it: you");
+  await expect(app.row(/refunds-q4/)).toBeVisible();
+  await app.resultLine.getByRole("button", { name: "Clear" }).click();
+  await expect(app.row(/Checkout redesign/)).toBeVisible();
+});
+
 guideCase("lib-search", "Search", ["library"], async ({ app }) => {
   await app.gotoLibrary();
   await app.search.fill("check");

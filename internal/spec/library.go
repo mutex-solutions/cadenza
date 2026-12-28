@@ -25,8 +25,11 @@ type LibraryQuery struct {
 	Machine string `json:"machine,omitempty"`
 	// Session keeps one agent session's artifacts.
 	Session string `json:"session,omitempty"`
-	// Also is a comma-separated list of public, readable, approved and
-	// archived (archived artifacts only).
+	// Agent keeps one agent's own work, by its id: claude-code. A server whose
+	// counts have no agents ignores it.
+	Agent string `json:"agent,omitempty"`
+	// Also is a comma-separated list of only_you, public, readable, approved
+	// and archived (archived artifacts only).
 	Also string `json:"also,omitempty"`
 	// Archived includes archived artifacts.
 	Archived bool `json:"archived,omitempty"`
@@ -44,6 +47,7 @@ const (
 	WhoYours     = "yours"
 	WhoAgents    = "agents"
 	WhoShared    = "shared"
+	AlsoOnlyYou  = "only_you" // nobody else can open it: no person, no agent, no public page, no copy
 	AlsoPublic   = "public"   // has a public page anybody can open
 	AlsoReadable = "readable" // agents can read it beyond the level: a grant or a wider rule
 	AlsoApproved = "approved" // you approved it
@@ -245,6 +249,10 @@ type LibraryCounts struct {
 	Clients []LibraryGroupCount `json:"clients"`
 	// Authors are the Group by Author groups: yours, agents, shared.
 	Authors []LibraryGroupCount `json:"authors"`
+	// Agents are the ids of the agents with work of their own that isn't
+	// archived, whatever the filter keeps. A server that leaves them out can
+	// filter neither by agent nor by only_you.
+	Agents []string `json:"agents"`
 }
 
 // LibraryGroupCount is one group's heading. Groups with no artifacts at

@@ -82,6 +82,53 @@ describe("Menu", () => {
     }
   });
 
+  it("goes down to 16 px above the window's edge when it is long, and tells while there is more below", () => {
+    let button = { top: 100, bottom: 130 };
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const r = this.getAttribute("role") === "menu" ? { top: button.bottom + 4, height: 900 } : button;
+      return { left: 0, right: 100, width: 100, x: 0, y: 0, ...r } as DOMRect;
+    });
+    let seen: (es: { isIntersecting: boolean }[]) => void = () => {};
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(f: typeof seen) {
+          seen = f;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal("innerHeight", 768);
+    try {
+      render(
+        <Menu label="Filter" button="Filter" long>
+          {() => <MenuItem onSelect={() => {}}>All</MenuItem>}
+        </Menu>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      const menu = screen.getByRole("menu");
+      expect(menu.style.maxHeight).toBe("618px");
+      vi.stubGlobal("innerHeight", 600);
+      fireEvent(window, new Event("resize"));
+      expect(menu.style.maxHeight).toBe("450px");
+      act(() => seen([{ isIntersecting: false }]));
+      expect(menu.className).toContain("has-more");
+      expect(menu.querySelector(".mi-more")?.getAttribute("aria-hidden")).toBe("true");
+      act(() => seen([{ isIntersecting: true }]));
+      expect(menu.className).not.toContain("has-more");
+      // Hardly any room below: it opens above its button.
+      button = { top: 520, bottom: 550 };
+      fireEvent.keyDown(menu, { key: "Escape" });
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      expect(screen.getByRole("menu").className).toContain("menu-up");
+      expect(screen.getByRole("menu").style.maxHeight).toBe("504px");
+    } finally {
+      box.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("runs an item by its letter and closes", () => {
     const pick = vi.fn();
     render(<Demo onPick={pick} />);

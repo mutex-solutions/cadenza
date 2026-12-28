@@ -41,7 +41,10 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?
         if (auth !== `Bearer ${host}-access-${n}` && !auth?.startsWith(`Bearer ${host}-`)) {
           return json({ error: { kind: "unauthorized", message: "Sign in" } }, 401);
         }
-        return json({ items: [], counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, clients: [], authors: [] } });
+        return json({
+          items: [],
+          counts: { total: 3, needs_you: opts.needs?.[host] ?? 0, starred: 0, clients: [], agents: [], authors: [] },
+        });
       case "/api/v1/version":
         if (host === "web") return new Response("<html>a website</html>", { status: 200 });
         return json({ api: 1, mode: "public", web_sources: false });
@@ -225,7 +228,7 @@ describe("SourceRegistry: how many match a search", () => {
       const res = await answer(input, init);
       if (!String(input).includes("/api/v1/library")) return res;
       return new Response(
-        JSON.stringify({ items: [], counts: { total: 9, matching: 4, needs_you: 0, starred: 0, clients: [], authors: [] } }),
+        JSON.stringify({ items: [], counts: { total: 9, matching: 4, needs_you: 0, starred: 0, clients: [], agents: [], authors: [] } }),
       );
     }) as typeof fetch;
     const { r, opened } = registry(net);

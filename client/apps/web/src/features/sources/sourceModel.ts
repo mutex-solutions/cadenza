@@ -20,6 +20,10 @@ export interface SourceView {
   /** A search there may miss text: it still reads older artifacts. */
   reading?: boolean;
   starred: number;
+  /** The agents with work there; undefined from a server that doesn't say. */
+  agents?: string[];
+  /** The server is too old for the filter. */
+  older?: boolean;
   /** What waits behind the New button. */
   waiting: News;
   /** When the source last answered (ms), while it can't be reached. */
@@ -139,6 +143,8 @@ export function viewOf(
     starred: library?.counts?.starred ?? 0,
     waiting: library ? newsIn(library) : { fresh: 0, changed: 0 },
     ...(library && stillReading(library.filters.q, [library.view]) ? { reading: true } : {}),
+    ...(library?.counts?.agents && { agents: library.counts.agents }),
+    ...(library?.older && { older: true }),
     ...(mode ? { mode } : {}),
     ...(status === "offline" && lastOk ? { lastOk } : {}),
   };

@@ -1,7 +1,9 @@
 package sqlstore
 
 import (
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 )
 
 // The library facts that need arguments (see the fact constants in
@@ -63,4 +65,41 @@ func (b *sqlBuilder) readable(owner string) string {
 	return "(NOT t.unpublished AND (t.id IN (SELECT g.artifact_id FROM grants g WHERE g.owner_id = " + b.same(owner) + ")" +
 		" OR t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE aa.owner_id = " + b.same(owner) +
 		" AND aa.rule IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "'))))"
+}
+
+// madeBy is whether the artifact is the agent's own work, from any of its
+// sessions: never the owner's, nor a copy.
+func (b *sqlBuilder) madeBy(owner, agent string) string {
+	return "(" + factAuthor + " = '" + permissiondomain.AuthorAgent + "' AND t.session_id IN (SELECT ss.id FROM agent_sessions ss WHERE ss.owner_id = " +
+		b.same(owner) + " AND ss.agent = " + b.arg(agent) + "))"
+}
+
+// PeopleInSQL is the rows sp of share_people, under WHERE, of the people an
+// artifact is opened to that can open it now, as ListSharePeople tells with
+// closed. The row's sign and the filter Only you both ask it.
+const PeopleInSQL = `share_people sp JOIN accounts m ON m.id = sp.person_id AND m.suspended_at IS NULL
+WHERE sp.state = '` + librarydomain.ShareIn + `'
+AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
+AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)`
+
+// CopyStandsSQL is whether the row sc of sent_copies is a copy sent to people
+// that still stands.
+const CopyStandsSQL = `sc.audience <> '` + sharingdomain.AudiencePublic + `' AND sc.removed_at IS NULL AND sc.taken_down = 0`
+
+// onlyYou is whether nobody but the owner can open the artifact, which is
+// what its sign of one person says (rowAccess in usecase/library and seeOf in
+// the apps): no agent, nobody it is opened to, no copy that stands, no open
+// page. The owner's own work whose title agents see is not it. No subquery
+// names a column of t: SQLite would run it once a row.
+func (b *sqlBuilder) onlyYou(owner string, now int64) string {
+	of := func(alias string) string { return alias + ".owner_id = " + b.same(owner) }
+	return "(" + factAuthor + " <> '" + permissiondomain.AuthorShared + "'" +
+		" AND t.id NOT IN (SELECT sc.artifact_id FROM sent_copies sc WHERE " + of("sc") + " AND " + OpenPageSQL(b.same(now)) + ")" +
+		" AND t.id NOT IN (SELECT sc.artifact_id FROM sent_copies sc WHERE " + of("sc") + " AND " + CopyStandsSQL + ")" +
+		" AND t.id NOT IN (SELECT sp.artifact_id FROM " + PeopleInSQL + " AND " + of("sp") + ")" +
+		" AND (t.unpublished OR (t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +
+		" AND aa.hidden <> 0 AND aa.rule NOT IN ('" + permissiondomain.RuleMachine + "', '" + permissiondomain.RuleAllAgents + "'))" +
+		" OR " + factAuthor + " = '" + permissiondomain.AuthorAgent + "' AND t.id IN (SELECT aa.artifact_id FROM artifact_access aa WHERE " + of("aa") +
+		" AND aa.rule = '" + permissiondomain.RuleOwnerOnly + "'))" +
+		" AND t.id NOT IN (SELECT g.artifact_id FROM grants g WHERE " + of("g") + ")))"
 }

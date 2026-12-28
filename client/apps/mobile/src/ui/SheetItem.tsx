@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Cell } from "./Cell";
 import type { IconName } from "./icons";
 import { SwitchCell } from "./SwitchCell";
@@ -15,6 +16,8 @@ export function SheetItem(props: {
   checked?: boolean;
   danger?: boolean;
   disabled?: boolean;
+  /** One of the row above it: a mark before its words, and what a screen reader says for them. */
+  inner?: { mark: ReactNode; label: string };
   testID?: string;
 }) {
   const kind = props.kind ?? "item";
@@ -37,6 +40,9 @@ export function SheetItem(props: {
       title={props.label}
       sub={props.hint}
       icon={props.icon}
+      left={props.inner?.mark}
+      inner={!!props.inner}
+      accessibilityLabel={props.inner?.label}
       role={kind === "radio" ? "radio" : "menuitem"}
       checked={kind === "radio" ? !!props.checked : undefined}
       tone={props.danger ? "danger" : undefined}

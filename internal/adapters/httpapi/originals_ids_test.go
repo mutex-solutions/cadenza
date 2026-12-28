@@ -231,7 +231,7 @@ func over(base, m map[string]any, at string) map[string]any {
 // the field; one that starts with "the " is the caller's own thing.
 var plausible = map[string]string{"kind": "note", "scope": "machine", "send_id": "send-0001", "retry_id": "r-0001", "text": "hi", "title": "Trip",
 	"body": "x", "rule": "agents", "status": "archived", "to": "@bao", "reason": "other", "sha256": "the file", "name": "n", "email": "r@example.com", "details": "d",
-	"agent": "claude", "subject_id": "the machine", "artifact_id": "the page", "post_id": "the post", "question_id": "the question",
+	"agent": "claude-code", "subject_id": "the machine", "artifact_id": "the page", "post_id": "the post", "question_id": "the question",
 	"level": "none", "audience": "person"}
 
 // basic is a body with every plausible field of ty.

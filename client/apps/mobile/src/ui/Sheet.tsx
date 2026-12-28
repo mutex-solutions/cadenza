@@ -36,6 +36,8 @@ export function Sheet(props: {
   screen?: string;
   /** The least height of what scrolls, for a sheet whose words come later: it does not jump up when they do. */
   minBody?: number;
+  /** Android's scrollbar stays in sight, for a sheet that may look finished where it is cut off. */
+  scrollbar?: boolean;
   /** A sheet of the settings: no grip and no ×, for a button in the footer closes it. */
   plain?: boolean;
   /** Every title it can have while it is open: the tallest keeps its room, so nothing under it moves. */
@@ -139,6 +141,7 @@ export function Sheet(props: {
             {...scroller}
             testID={props.testID ? `${props.testID}-scroll` : undefined}
             keyboardShouldPersistTaps="handled"
+            persistentScrollbar={props.scrollbar}
           >
             <View
               ref={content}

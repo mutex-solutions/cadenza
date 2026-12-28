@@ -44,6 +44,37 @@ func (q *Queries) GetBlockNames(ctx context.Context, arg GetBlockNamesParams) (s
 	return block_names, err
 }
 
+const libraryAgents = `-- name: LibraryAgents :many
+SELECT a.agent FROM (SELECT DISTINCT d.agent FROM agent_sessions d WHERE d.owner_id = ?1 AND d.agent <> '') a
+WHERE EXISTS (SELECT 1 FROM agent_sessions s JOIN threads t ON t.session_id = s.id
+  WHERE s.owner_id = ?1 AND s.agent = a.agent AND t.owner_id = s.owner_id AND t.author = 'agent' AND t.status <> 'archived')
+`
+
+// The agents with work of their own that isn't archived. It stops at the
+// first artifact of each agent.
+func (q *Queries) LibraryAgents(ctx context.Context, ownerID string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, libraryAgents, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var agent string
+		if err := rows.Scan(&agent); err != nil {
+			return nil, err
+		}
+		items = append(items, agent)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const libraryPlaces = `-- name: LibraryPlaces :many
 SELECT 'machine' AS kind, m.id AS value, m.name FROM machines m WHERE m.owner_id = ?1
 UNION ALL

@@ -25,6 +25,11 @@ describe("combineCounts", () => {
     expect(combineCounts(home, state(two))).toEqual({ total: 22, matching: 5, needs_you: 8, starred: 3 });
   });
 
+  it("leaves out the library of a server too old for the filter, but not what needs you there", () => {
+    const old = { ...view("old", 9, 0, 2, 1), older: true };
+    expect(combineCounts(home, state([old]))).toEqual({ total: 10, matching: 3, needs_you: 2, starred: 2 });
+  });
+
   it("counts only the source picked", () => {
     expect(combineCounts(home, state(two, "team"))).toEqual({ total: 5, matching: 2, needs_you: 8, starred: 2 });
     expect(combineCounts(home, state(two, "home"))).toEqual(home);

@@ -128,19 +128,32 @@ func (b *sqlBuilder) filter(owner string, f library.Filter) string {
 	if f.SessionID != "" {
 		and("t.session_id = " + b.arg(f.SessionID))
 	}
+	if f.Agent != "" {
+		and(b.madeBy(owner, f.Agent))
+	}
 	for _, a := range f.Also {
-		switch a {
-		case librarydomain.AlsoPublic:
-			and(b.public(f.Now))
-		case librarydomain.AlsoReadable:
-			and(b.readable(owner))
-		case librarydomain.AlsoApproved:
-			and(factApproved)
-		case librarydomain.AlsoArchived:
-			and("t.status = '" + librarydomain.ThreadArchived + "'")
+		if cond := b.also(owner, a, f.Now); cond != "" {
+			and(cond)
 		}
 	}
 	return w.String()
+}
+
+// also is one of the filter's switches as a condition, or "" for a name it doesn't know.
+func (b *sqlBuilder) also(owner, name string, now int64) string {
+	switch name {
+	case librarydomain.AlsoOnlyYou:
+		return b.onlyYou(owner, now)
+	case librarydomain.AlsoPublic:
+		return b.public(now)
+	case librarydomain.AlsoReadable:
+		return b.readable(owner)
+	case librarydomain.AlsoApproved:
+		return factApproved
+	case librarydomain.AlsoArchived:
+		return "t.status = '" + librarydomain.ThreadArchived + "'"
+	}
+	return ""
 }
 
 // search is every word matching: the start of a word of the title, the

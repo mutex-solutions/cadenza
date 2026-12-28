@@ -80,7 +80,7 @@ guideCase("src-empty", "Empty results say why", ["library"], async ({ app, page 
   await app.pickFilter("Yours");
   await app.pickFilter("macbook");
   await page.keyboard.press("Escape");
-  await expect(app.library).toContainText("Nothing of yours on macbook");
+  await expect(app.library).toContainText("Nothing found.Try another filter.");
   await expect(app.resultLine.getByRole("button", { name: "Clear" })).toBeVisible();
   await app.resultLine.getByRole("button", { name: "Clear" }).click();
 });

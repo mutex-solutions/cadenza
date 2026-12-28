@@ -33,7 +33,7 @@ async function browser() {
       return Response.json({ access_token: `a${n}`, refresh_token: `r${n}`, expires: 9e12 });
     }
     if (url.includes("/api/v1/library"))
-      return Response.json({ items: [], counts: { total: 0, needs_you: 0, starred: 0, clients: [], authors: [] } });
+      return Response.json({ items: [], counts: { total: 0, needs_you: 0, starred: 0, clients: [], agents: [], authors: [] } });
     if (url.endsWith("/api/v1/version")) return Response.json({ api: 1, mode: "public", web_sources: false });
     return Response.json({ events: [], last: 0 });
   }) as typeof globalThis.fetch;

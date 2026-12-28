@@ -17,3 +17,10 @@ UPDATE threads SET block_names = sqlc.arg(block_names), block_words = sqlc.arg(b
 SELECT 'machine' AS kind, m.id AS value, m.name FROM machines m WHERE m.owner_id = sqlc.arg(owner_id)
 UNION ALL
 SELECT DISTINCT 'session', s.agent, s.repo FROM agent_sessions s WHERE s.owner_id = sqlc.arg(owner_id);
+
+-- name: LibraryAgents :many
+-- The agents with work of their own that isn't archived. It stops at the
+-- first artifact of each agent.
+SELECT a.agent FROM (SELECT DISTINCT d.agent FROM agent_sessions d WHERE d.owner_id = sqlc.arg(owner_id) AND d.agent <> '') a
+WHERE EXISTS (SELECT 1 FROM agent_sessions s JOIN threads t ON t.session_id = s.id
+  WHERE s.owner_id = sqlc.arg(owner_id) AND s.agent = a.agent AND t.owner_id = s.owner_id AND t.author = 'agent' AND t.status <> 'archived');

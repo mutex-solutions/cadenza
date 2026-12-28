@@ -78,6 +78,13 @@ export const EMPTY_VIEW: LibraryView = {
   turn: 0,
 };
 
+/** No rows of a server that doesn't know the filter; what it counts of its library stays. */
+export const olderView = (had: LibraryView): LibraryView => ({
+  ...EMPTY_VIEW,
+  turn: had.turn,
+  counts: had.counts && { ...had.counts, matching: 0 },
+});
+
 /** Whether a comes after b in the server's order: an older change, then the lower id. */
 export function olderThan(a: LibraryItem, b: LibraryItem): boolean {
   return a.updated_at < b.updated_at || (a.updated_at === b.updated_at && a.id < b.id);
