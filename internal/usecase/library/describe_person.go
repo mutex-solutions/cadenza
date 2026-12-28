@@ -21,7 +21,7 @@ func (s *Service) describePerson(ctx context.Context, e eventlogdomain.Event, in
 			return err
 		}
 		if p.Author != "" {
-			return s.describeWriter(ctx, info, p.Author, p.AuthorAgent, p.action())
+			return s.describeWriter(ctx, e.Owner, info, p.Author, p.AuthorAgent, p.action())
 		}
 		return nil
 	}
@@ -34,16 +34,16 @@ func (s *Service) describePerson(ctx context.Context, e eventlogdomain.Event, in
 			return err
 		}
 	}
-	return s.describeWriter(ctx, info, rep.Author, rep.AuthorAgent, replyAction(rep))
+	return s.describeWriter(ctx, e.Owner, info, rep.Author, rep.AuthorAgent, replyAction(rep))
 }
 
-func (s *Service) describeWriter(ctx context.Context, info *EventInfo, person kernel.OwnerID, agent, action string) error {
+func (s *Service) describeWriter(ctx context.Context, reader kernel.OwnerID, info *EventInfo, person kernel.OwnerID, agent, action string) error {
 	info.Did = action
 	if agent == "" {
 		info.Person = person
 		return nil
 	}
-	name, err := s.store.PersonName(ctx, person)
+	name, err := s.store.PersonName(ctx, reader, person)
 	if err != nil {
 		return err
 	}

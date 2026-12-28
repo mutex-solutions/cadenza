@@ -25,6 +25,8 @@ func handleTests() map[string]func(*testing.T, Store) {
 		"TakeHandle":         testTakeHandle,
 		"HeldAfterDeletion":  testHeldAfterDeletion,
 		"MovedAway":          testMovedAway,
+		"LibrarySenderKnown": testLibrarySenderKnown,
+		"WriterKnown":        testWriterKnown,
 		"HandleMadeOnceRace": testHandleMadeOnceRace,
 		"HandleClaimRace":    testHandleClaimRace,
 	}

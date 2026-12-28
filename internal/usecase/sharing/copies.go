@@ -417,21 +417,24 @@ func (s *Service) toNow(ctx context.Context, sent *sharingdomain.Sent) (string, 
 
 // handleFor is person's @handle as viewer may know it, "" when they have none.
 func (s *Service) handleFor(ctx context.Context, viewer, person kernel.OwnerID) (string, error) {
+	p, err := s.profileFor(ctx, viewer, person)
+	if err != nil || p.Handle == "" {
+		return "", err
+	}
+	return "@" + p.Handle, nil
+}
+
+// profileFor is person's profile with the handle viewer may know (MovedAway).
+func (s *Service) profileFor(ctx context.Context, viewer, person kernel.OwnerID) (sharingdomain.Profile, error) {
 	p, err := s.d.Store.GetProfile(ctx, person)
 	if err != nil {
-		return "", err
+		return p, err
 	}
 	away, err := s.d.Store.MovedAway(ctx, viewer)
-	if err != nil {
-		return "", err
-	}
 	if old, moved := away[person]; moved {
 		p.Handle = old
 	}
-	if p.Handle == "" {
-		return "", nil
-	}
-	return "@" + p.Handle, nil
+	return p, err
 }
 
 // sentWire is a sent copy with how far behind it is and what its

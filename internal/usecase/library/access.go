@@ -362,7 +362,7 @@ func (s *Service) readOwn(ctx context.Context, a Actor, row *ThreadRow, p *permi
 // description of an invited writer before the text.
 func (s *Service) publishedViews(ctx context.Context, reader kernel.OwnerID, t *Thread, posts []Post) ([]PostView, error) {
 	posts = published(*t, posts)
-	out, who := make([]PostView, 0, len(posts)), s.sayers()
+	out, who := make([]PostView, 0, len(posts)), s.sayersTo(reader)
 	for _, post := range posts {
 		pv := postView(post)
 		from, err := who.of(ctx, post.Author, post.AuthorAgent)

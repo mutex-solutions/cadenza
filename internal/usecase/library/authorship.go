@@ -81,14 +81,17 @@ func withWords(did, words string) string {
 	return did + ": " + words
 }
 
-// sayers names, for agents, the invited people who wrote something: each is
-// looked up once. The owner is "".
+// sayers names, for the agents of reader, the invited people who wrote
+// something: each is looked up once. The owner is "".
 type sayers struct {
-	s    *Service
-	seen map[kernel.OwnerID]PersonName
+	s      *Service
+	reader kernel.OwnerID
+	seen   map[kernel.OwnerID]PersonName
 }
 
-func (s *Service) sayers() *sayers { return &sayers{s, map[kernel.OwnerID]PersonName{}} }
+func (s *Service) sayersTo(reader kernel.OwnerID) *sayers {
+	return &sayers{s, reader, map[kernel.OwnerID]PersonName{}}
+}
 
 func (y *sayers) of(ctx context.Context, author kernel.OwnerID, agent string) (string, error) {
 	if author == "" {
@@ -97,7 +100,7 @@ func (y *sayers) of(ctx context.Context, author kernel.OwnerID, agent string) (s
 	name, ok := y.seen[author]
 	if !ok {
 		var err error
-		name, err = y.s.store.PersonName(ctx, author)
+		name, err = y.s.store.PersonName(ctx, y.reader, author)
 		if err != nil {
 			return "", err
 		}
