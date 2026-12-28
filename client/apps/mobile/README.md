@@ -22,7 +22,7 @@ pnpm --filter @cadenza/mobile start     # Expo dev server
 Configured **official** iOS and Android builds (made with the app's own
 Firebase/push credentials) get notifications through the Cadenza push relay at
 `https://push.mutex.solutions` by default (run by Mutex Solutions; it carries
-no text, only notification kind, id and badge count). A self-built app with
+the notification kind, id and badge count, and the text you let notifications show). A self-built app with
 **your own** Expo project and Firebase project sends through Expo/Firebase
 with your own credentials, not through the relay. On your Cadenza server set
 `CADENZA_PUSH_RELAY=off` so apps pick your own Firebase/Expo route instead of
@@ -58,7 +58,7 @@ Then open the app, enter your server address and password, and turn on
 notifications in Settings. "Send a test" goes to every device that has
 notifications on, so look for the alert on this phone; the delivery log below
 it shows every attempt and any error. On a server that cannot send to phones,
-Settings says to ask its owner instead, and quiet hours, private titles and
+Settings says to ask its owner instead, and quiet hours, what notifications show and
 which kinds notify can still be changed.
 
 The official Android builds (the APK attached to releases, Firebase App

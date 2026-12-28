@@ -3,13 +3,14 @@
  * they are chosen for, is up to the PeopleList it is given.
  */
 import { useLayoutEffect, useRef, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
-import { fullLine, peoplePlaceholder, TELL_PEOPLE, type PeopleList, type PersonBox } from "@cadenza/app-state";
+import { fullLine, nameOn, peoplePlaceholder, TELL_PEOPLE, type PeopleList, type PersonBox } from "@cadenza/app-state";
 import { composing, Icon } from "@cadenza/ui-web";
 import { inView, sendButton } from "../../app/inView.ts";
 import type { useOffers } from "../names/useOffers.tsx";
 
 export function PeopleField({
   people,
+  on,
   label,
   tell,
   input,
@@ -17,6 +18,8 @@ export function PeopleField({
   wrong,
 }: {
   people: PeopleList;
+  /** The server their @names are on, when it is another one. */
+  on?: string;
   /** What the field takes, for a screen reader. */
   label: string;
   /** They are told about something, and get nothing of their own. */
@@ -74,6 +77,7 @@ export function PeopleField({
               <Person
                 key={b.id}
                 box={b}
+                on={on}
                 busy={state.busy}
                 onChange={back(() => people.change(b.id))}
                 onRemove={back(() => people.remove(b.id))}
@@ -107,7 +111,19 @@ export function PeopleField({
   );
 }
 
-function Person({ box, busy, onChange, onRemove }: { box: PersonBox; busy: boolean; onChange: () => void; onRemove: () => void }) {
+function Person({
+  box,
+  on,
+  busy,
+  onChange,
+  onRemove,
+}: {
+  box: PersonBox;
+  on?: string;
+  busy: boolean;
+  onChange: () => void;
+  onRemove: () => void;
+}) {
   const why = box.wrong ?? box.failed;
   return (
     <li data-bad={why ? "" : undefined}>
@@ -117,7 +133,7 @@ function Person({ box, busy, onChange, onRemove }: { box: PersonBox; busy: boole
             {box.name}
           </button>
         ) : (
-          box.name
+          nameOn(box.name, on)
         )}
         {why && <small>{why}</small>}
       </span>

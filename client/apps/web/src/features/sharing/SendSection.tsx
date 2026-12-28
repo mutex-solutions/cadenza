@@ -62,7 +62,7 @@ export function SendSection({
           {/* Before the button that makes the name live. */}
           <SeenAs line={line} kind="send" host={hostId} here={addressOf(here.url)} />
           <div className="cz-send-row">
-            <PeopleField people={people} label={S.names.recipient} input={input} offers={offers} />
+            <PeopleField people={people} on={sending.on} label={S.names.recipient} input={input} offers={offers} />
             <button
               type="submit"
               className="btn pri"

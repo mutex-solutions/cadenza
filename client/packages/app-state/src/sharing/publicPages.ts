@@ -1,7 +1,7 @@
 /** The public pages of one artifact, for the list and for one page: which are open, and what each says about itself. */
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
-import { dayText } from "../format.ts";
+import { dayText } from "../exactFormat.ts";
 import { sourceId } from "../sources/address.ts";
 import type { ShareSource } from "./destinations.ts";
 

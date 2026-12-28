@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./agentKeys": "./src/screens/agentKeys.ts",
+    "./libraryNews": "./src/screens/libraryNews.ts",
     "./noteEditor": "./src/screens/noteEditor.ts"
   },
   "scripts": {

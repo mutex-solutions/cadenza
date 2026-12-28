@@ -36,19 +36,6 @@ func file(t *testing.T, e *testkit.Env, a library.Actor) library.AttachmentInput
 	return library.AttachmentInput{File: &ref}
 }
 
-func TestTitleFormat(t *testing.T) {
-	if got := notify.Title("Claude Code", "vm-03", "Checkout redesign: keep promo field visible?"); got != "Claude Code · vm-03 — Checkout redesign: keep promo field visible?" {
-		t.Fatalf("title %q", got)
-	}
-	if got := notify.Title("Hermes", "box", ""); got != "Hermes · box" {
-		t.Fatalf("title %q", got)
-	}
-	long := notify.Title("A", "b", strings.Repeat("x", 300))
-	if len([]rune(long)) != 120 || !strings.HasSuffix(long, "…") {
-		t.Fatalf("long titles are cut to 120 runes: %d", len([]rune(long)))
-	}
-}
-
 func TestRegisterValidatesAndUpserts(t *testing.T) {
 	e, owner, _ := setup(t)
 	if _, err := e.Notify.Register(ctx, owner, "", notify.DeviceInput{Provider: "expo", Token: json.RawMessage(`"x"`)}); !kernel.Is(err, kernel.KindInvalid) ||
@@ -100,7 +87,8 @@ func TestConfig(t *testing.T) {
 	}
 }
 
-func TestQuestionNotifiesWithAgentMachineAndTitle(t *testing.T) {
+// Who asks and from where, not the words the agent wrote for it.
+func TestAQuestionShowsWhoAndWhereByDefault(t *testing.T) {
 	e, _, a := setup(t)
 	sub := e.Bus.Subscribe(20)
 	defer sub.Close()
@@ -116,9 +104,9 @@ func TestQuestionNotifiesWithAgentMachineAndTitle(t *testing.T) {
 		t.Fatalf("want post + question notifications, got %d: %+v", len(msgs), msgs)
 	}
 	q := msgs[1]
-	if q.Title != "Claude Code is waiting for your answer · vm-03" || q.Body != "Open Cadenza to see it." || !strings.HasPrefix(q.URL, "/a/t_") ||
+	if q.Title != "Claude Code is waiting for your answer" || q.Body != "On vm-03." || !strings.HasPrefix(q.URL, "/a/t_") ||
 		q.Kind != notifydomain.KindQuestion || q.Badge != 1 {
-		t.Fatalf("question notification with private titles (the default) %+v", q)
+		t.Fatalf("question notification as by default %+v", q)
 	}
 }
 
@@ -153,7 +141,7 @@ func TestPostCooldownAndFinished(t *testing.T) {
 	}
 	drain(t, e, sub)
 	msgs := e.Push.Messages()
-	if len(msgs) != 3 || msgs[2].Title != "Claude Code has finished · vm-03" {
+	if len(msgs) != 3 || msgs[2].Title != "Claude Code has finished" {
 		t.Fatalf("finished notification: %+v", msgs)
 	}
 	// Replies and deliveries never notify.

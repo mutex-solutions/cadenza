@@ -231,8 +231,8 @@ test("Ctrl+Z with focus in the sidebar undoes and leaves focus on that row", asy
 });
 
 test("g n and g p open the next and the previous artifact; H goes to the sidebar and L hides it", async ({ app, page }) => {
-  await app.open("a5");
-  const here = `/a/${app.id("a5")}`;
+  await app.open("a4");
+  const here = `/a/${app.id("a4")}`;
   await expect(app.sidebar.locator("[data-row]").first()).toBeVisible();
   await press(page, "g", "n");
   await expect.poll(() => path(page)).not.toBe(here);
@@ -240,7 +240,7 @@ test("g n and g p open the next and the previous artifact; H goes to the sidebar
   await expect(title(page)).toBeFocused();
   await press(page, "g", "p");
   await expect.poll(() => path(page)).toBe(here);
-  await expect(title(page)).toHaveText("Refunds by country, Q4");
+  await expect(title(page)).toHaveText("Payment retry backoff");
 
   await press(page, "Shift+L");
   await expect(app.sidebar).toBeHidden();

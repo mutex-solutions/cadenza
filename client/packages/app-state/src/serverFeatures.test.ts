@@ -1,6 +1,7 @@
 import type { Client } from "@cadenza/app-transport";
 import { describe, expect, it, vi } from "vitest";
-import { askServerHas, askVersion, heardHas, lastHeard, readVersion, serverHas, whenHeard, whenServerSays } from "./serverFeatures.ts";
+import { askServerHas, askVersion, heardHas, lastHeard, readVersion, serverHas, whenHeard } from "./serverFeatures.ts";
+import { whenServerSays } from "./whenServerSays.ts";
 
 const server = (version: () => Promise<unknown>) => ({ call: vi.fn(version) }) as unknown as Pick<Client, "call">;
 

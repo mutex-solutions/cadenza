@@ -53,7 +53,7 @@ describe("LibraryScreen drawing", () => {
       ]);
       const view = await render(trace.wrap(<LibraryScreen {...props()} />), { wrapper: Wrapper });
       trace.step("500 results", 3);
-      expect(mockDrawn).toHaveLength(7);
+      expect(mockDrawn).toHaveLength(9);
       mockDrawn.length = 0;
       for (const y of [60, 600, 1200, 1800]) await fireEvent.scroll(screen.getByTestId("library"), scrolled(y));
       trace.step("scroll library", 2);

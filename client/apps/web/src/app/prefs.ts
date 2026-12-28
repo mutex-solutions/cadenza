@@ -100,6 +100,7 @@ export function applyTextSize(size = textSizePref.get(), root: HTMLElement = doc
 
 textSizePref.subscribe(() => applyTextSize());
 
-export const groupByPref = makePref<"client" | "author" | "none">("cadenza.groupBy", "client", (r) =>
-  ["client", "author", "none"].includes(r),
+/** Group by: by date for who never chose, and for who chose None, which it took the place of. */
+export const groupByPref = makePref<"date" | "client" | "author">("cadenza.groupBy", "date", (r) =>
+  ["date", "client", "author"].includes(r),
 );

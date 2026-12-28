@@ -22,9 +22,6 @@ import (
 // The policy is loaded before a transaction starts, never inside one: the
 // permission store is a separate connection, and SQLite in memory has only one.
 
-// maxListed is how many artifacts an agent's list shows, newest change first.
-const maxListed = 200
-
 func (a Actor) viewer() permissiondomain.Viewer {
 	return permissiondomain.Viewer{Owner: a.Owner, MachineID: a.MachineID, SessionID: a.SessionID}
 }
@@ -57,9 +54,17 @@ func (x Artifacts) Artifact(ctx context.Context, owner kernel.OwnerID, id string
 	return t.Artifact(), nil
 }
 
-// policy loads what decides a's reads: for one thread, or all when id is "".
-func (s *Service) policy(ctx context.Context, a Actor, id string) (*permissiondomain.Policy, error) {
-	return s.perms.Policy(ctx, a.viewer(), id)
+// policy loads what decides a's reads of the threads named.
+func (s *Service) policy(ctx context.Context, a Actor, ids ...string) (*permissiondomain.Policy, error) {
+	return s.perms.Policy(ctx, a.viewer(), ids...)
+}
+
+func rowIDs(rows []ThreadRow) []string {
+	ids := make([]string, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	return ids
 }
 
 // decide is what the policy allows a with t; a missing thread is Unseen.
@@ -72,36 +77,57 @@ func decide(p *permissiondomain.Policy, t *Thread) permissiondomain.Decision {
 
 // errNeedPolicy says a call reached a thread that is not the session's own
 // (or none): the permission policy must decide, so the caller loads it and
-// runs the call again (see checked).
+// runs the call again (see checked). A needPolicy names the thread.
 var errNeedPolicy = errors.New("library: the permission policy must decide")
+
+type needPolicy struct{ threadID string }
+
+func (needPolicy) Error() string { return errNeedPolicy.Error() }
+func (needPolicy) Unwrap() error { return errNeedPolicy }
 
 // gate is what decides whether an agent may continue a thread. On the first
 // run it has nothing loaded and passes only the session's own threads; the
-// second run has the policy.
+// next one has the policy for the thread the first one reached.
 type gate struct {
 	policy *permissiondomain.Policy
 }
 
-func (g *gate) loaded() bool { return g.policy != nil }
+// need is what a call returns that the gate can't decide yet, nil when it
+// can. A missing thread needs a policy too, so it costs what a hidden one does.
+func (g *gate) need(t *Thread) error {
+	id := ""
+	if t != nil {
+		id = t.ID
+	}
+	if g.policy != nil && (t == nil || g.policy.Knows(id)) {
+		return nil
+	}
+	return needPolicy{threadID: id}
+}
+
+// maxReached is how many threads one call can reach that aren't its own: the
+// one named, and those of the question and the post named.
+const maxReached = 4
 
 // checked runs fn first with nothing loaded, which is all it needs while it
 // reaches only the session's own work, the common case. If fn reaches
-// anything else it returns errNeedPolicy before writing, and runs again with
-// the policy for hint ("" for every artifact). A missing thread takes the
-// second run too, so it costs what a hidden one does.
-func (s *Service) checked(ctx context.Context, a Actor, hint string, fn func(g *gate) error) error {
-	err := fn(&gate{})
-	if !errors.Is(err, errNeedPolicy) {
-		return err
+// anything else it returns needPolicy before writing, and runs again with
+// the policy for that thread: never one for everything the owner has. A
+// missing thread takes the second run too, so it costs what a hidden one does.
+func (s *Service) checked(ctx context.Context, a Actor, fn func(g *gate) error) error {
+	g := &gate{}
+	var ids []string
+	for {
+		err := fn(g)
+		var need needPolicy
+		if !errors.As(err, &need) || len(ids) == maxReached {
+			return err
+		}
+		ids = append(ids, need.threadID)
+		if g.policy, err = s.policy(ctx, a, ids...); err != nil {
+			return err
+		}
 	}
-	if hint == LatestThread {
-		hint = ""
-	}
-	p, err := s.policy(ctx, a, hint)
-	if err != nil {
-		return err
-	}
-	return fn(&gate{policy: p})
 }
 
 // owns reports whether t is a's own work: the session that made it always
@@ -128,8 +154,8 @@ func mayWrite(g *gate, a Actor, t *Thread, id string) (hand, error) {
 	if t != nil && t.owns(a) {
 		return handOwn, nil
 	}
-	if !g.loaded() {
-		return 0, errNeedPolicy
+	if err := g.need(t); err != nil {
+		return 0, err
 	}
 	if t != nil && g.policy.MayEdit(t.Artifact()) {
 		return handEdit, nil
@@ -271,70 +297,6 @@ func getThreadForUpdate(ctx context.Context, r Repo, a Actor, id string) (*Threa
 		return nil, nil
 	}
 	return t, err
-}
-
-// maxListPages bounds how many pages Artifacts reads to fill its list when
-// many rows are hidden from the agent.
-const maxListPages = 10
-
-// Artifacts lists what the agent may see exists: the newest maxListed listed
-// artifacts, marked read or ask, never content. Hidden ones are left
-// out without taking a place: it reads more pages until the list is full.
-func (s *Service) Artifacts(ctx context.Context, a Actor) (ArtifactList, error) {
-	var p *permissiondomain.Policy
-	var err error
-	if a.Originals {
-		// Bind both the member and the machine to the live session, as on open.
-		p, err = s.store.SessionPolicy(ctx, a.Owner, a.SessionID, "", liveSince(s.clock.Now()))
-	} else {
-		p, err = s.policy(ctx, a, "")
-	}
-	if err != nil {
-		return ArtifactList{}, err
-	}
-	out, err := s.listVisible(ctx, a, p, maxListed)
-	if err != nil || !a.Originals {
-		return out, err
-	}
-	return s.includeOriginals(ctx, a, p, out)
-}
-
-// listVisible reads pages of want rows until want of them are visible to
-// the policy's viewer, the library ends, or maxListPages pass.
-func (s *Service) listVisible(ctx context.Context, a Actor, p *permissiondomain.Policy, want int) (ArtifactList, error) {
-	out := ArtifactList{Artifacts: []ArtifactEntry{}}
-	seen := map[string]bool{}
-	for page := 0; page < maxListPages && len(out.Artifacts) < want; page++ {
-		rows, err := s.store.ListThreadsPage(ctx, a.Owner, page*want, want)
-		if err != nil {
-			return ArtifactList{}, err
-		}
-		for i := range rows {
-			d := p.Decide(rows[i].Artifact())
-			if d == permissiondomain.Unseen || seen[rows[i].ID] || len(out.Artifacts) == want {
-				continue
-			}
-			seen[rows[i].ID] = true
-			out.Artifacts = append(out.Artifacts, entry(rows[i], d))
-		}
-		if len(rows) < want {
-			break
-		}
-	}
-	return out, nil
-}
-
-// entry is a listed artifact as an agent sees it.
-func entry(r ThreadRow, d permissiondomain.Decision) ArtifactEntry {
-	e := ArtifactEntry{ID: r.ID, Title: r.Title, Author: r.Author, UpdatedAt: kernel.Millis(r.UpdatedAt), Access: AccessAsk,
-		Kind: r.Kind, Version: r.LatestVersion}
-	if r.Author == permissiondomain.AuthorAgent {
-		e.Agent, e.Machine = r.Agent, r.MachineName
-	}
-	if d == permissiondomain.Read {
-		e.Access = AccessRead
-	}
-	return e
 }
 
 // ReadArtifact is a readable artifact's published content. Hidden or missing
@@ -483,11 +445,7 @@ func (s *Service) RequestAccess(ctx context.Context, a Actor, id, reason string,
 // that isn't stored. It downloads as name, the caller's own word for it: the
 // name on record may come from an artifact the agent can't read.
 func (s *Service) AgentFileURL(ctx context.Context, a Actor, sha256, name string) (files.FileURL, error) {
-	p, err := s.policy(ctx, a, "")
-	if err != nil {
-		return files.FileURL{}, err
-	}
-	ok, err := s.fileReadable(ctx, p, a, sha256)
+	ok, err := s.fileReadable(ctx, a, sha256)
 	if err != nil {
 		return files.FileURL{}, err
 	}

@@ -1,8 +1,10 @@
-// "3 new · Show": new artifacts wait behind this button, so rows never move under your hand. One for every source shown.
+// "3 new · Show": new artifacts and updates wait behind this button, so rows never move under your
+// hand. One for every source shown.
 import { useEffect, useState } from "react";
 import type { LibraryItem } from "@cadenza/app-transport/api";
+import { newsIn } from "@cadenza/app-state";
 import type { LibraryState, LibraryStore } from "@cadenza/app-state/web";
-import { S } from "@cadenza/strings";
+import { libraryNews } from "@cadenza/strings/libraryNews";
 import { Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { useSources } from "../sources/useSources.ts";
@@ -22,7 +24,9 @@ export function NewPill({ state }: { state: LibraryState }) {
   const [target, setTarget] = useState<{ id: string; list: Element }>();
   const home = st.only === null || st.only === "home";
   const others = st.sources.filter((v) => st.only === null || st.only === v.source.id);
-  const count = others.reduce((n, v) => n + v.waiting, home ? state.view.waiting.length : 0);
+  const news = [...(home ? [newsIn(state)] : []), ...others.map((v) => v.waiting)];
+  const fresh = news.reduce((n, w) => n + w.fresh, 0);
+  const changed = news.reduce((n, w) => n + w.changed, 0);
 
   useEffect(() => {
     if (!target) return;
@@ -32,12 +36,13 @@ export function NewPill({ state }: { state: LibraryState }) {
     row.scrollIntoView?.({ block: "center" });
   }, [target]);
 
-  if (!count) return null;
+  if (!fresh && !changed) return null;
+  const both = fresh > 0 && changed > 0;
   return (
     <button
       type="button"
       className="newpill"
-      aria-label={S.library.newShowLabel(count)}
+      aria-label={libraryNews.label(fresh, changed)}
       onClick={(e) => {
         const list = e.currentTarget.closest("main, aside");
         const own = home ? homeLibrary.sort() : undefined;
@@ -48,7 +53,11 @@ export function NewPill({ state }: { state: LibraryState }) {
       }}
     >
       <Icon name="up" size={16} />
-      {S.library.newShow(count)}
+      <span>
+        <span className={both ? "wide-only" : undefined}>{libraryNews.count(fresh, changed)}</span>
+        {both && <span className="narrow-only">{libraryNews.changes(fresh + changed)}</span>}
+        {libraryNews.show}
+      </span>
     </button>
   );
 }

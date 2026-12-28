@@ -386,6 +386,22 @@ test("a server for one person has no screen and no People in Settings", async ({
   await expect(page.getByRole("link", { name: /^People/ })).toHaveCount(0);
 });
 
+test("a made-up @name on another server says which one, and so does everybody in the field", async ({ app, cadenza }) => {
+  const there = new URL(cadenza.seed.host!.server.url).host;
+  await app.open("u1");
+  await app.moreMenu("Share");
+  const dialog = app.share;
+  const name = dialog.getByLabel("They will see you as");
+  await expect(name).toHaveAccessibleDescription(new RegExp(`^Choose the @name people on ${there} see`));
+  await name.fill("mai");
+  await expect(name).toHaveAccessibleDescription(`@mai on ${there}`);
+  await dialog.getByLabel("Email or @name").fill("@reader.8339, bao@example.com,");
+  await expect(dialog.getByRole("list", { name: "People added" }).getByRole("listitem")).toHaveText([
+    "@reader.8339 on Mutex share",
+    "bao@example.com",
+  ]);
+});
+
 // Local sends through another server: the @name is the one there. That server may also be older than @names.
 test("Share on a server for one person says the @name on the server it goes through, and nothing for an older one", async ({
   app,

@@ -343,7 +343,7 @@ type beforePolicy struct {
 	do func() error
 }
 
-func (p beforePolicy) Policy(_ context.Context, v permissiondomain.Viewer, _ string) (*permissiondomain.Policy, error) {
+func (p beforePolicy) Policy(_ context.Context, v permissiondomain.Viewer, _ ...string) (*permissiondomain.Policy, error) {
 	return permissiondomain.NewPolicy(v, permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel}), p.do()
 }
 

@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 import { forgetSource } from "./forgetSource.ts";
-import { artifactOpened, linkOpened, parseRecent } from "./recent.ts";
+import { parseRecent } from "./recent.ts";
+import { artifactOpened } from "./opened.ts";
+import { linkOpened } from "./recent.ts";
 import { RecentStore } from "./store.ts";
 
 it("drops what was opened on that source, keeps the rest, and saves it", async () => {

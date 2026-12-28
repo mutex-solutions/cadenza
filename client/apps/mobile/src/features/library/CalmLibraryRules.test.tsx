@@ -21,9 +21,9 @@ afterEach(() => {
 });
 
 describe("the calm library", () => {
-  it.each(["author", "none"])("keeps the order when you come back from an artifact, grouped by %s", async (by) => {
+  it.each(["author", "date"])("keeps the order when you come back from an artifact, grouped by %s", async (by) => {
     jest.mocked(secureStore.getItemAsync).mockImplementation(async (key) => (key === "cadenza.library.groupBy" ? by : null));
-    const { server, store, view, ui, Wrapper } = await setup(session("s1", 3));
+    const { server, store, view, ui, Wrapper } = await setup(session("s1", 3), { by: "kept" });
     await quiet(store);
     expect(shown()).toEqual(["s1-1", "s1-2", "s1-3"]);
     await view.unmount();

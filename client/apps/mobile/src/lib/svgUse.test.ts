@@ -13,6 +13,9 @@ declare global {
 const SHAPES_ONLY =
   /^(import type \{[A-Za-z, ]+\} from "react-native-svg";|export const [A-Za-z]+ = require\("react-native-svg\/src\/elements\/[A-Za-z]+"\)\.default as typeof [A-Za-z]+;)$/;
 
+/** What makes a shape take presses. */
+const PRESS = /\s(on(Press|PressIn|PressOut|LongPress)|disabled|delay(PressIn|PressOut|LongPress))(?=[\s=/>])/;
+
 /** Every way react-native-svg takes a transform that ends in the text readers: a text, or a list of steps. */
 const TRANSFORM = /\btransform\b|\b(rotate|translate|scale|skew[XY]|matrix)\(/;
 
@@ -38,12 +41,15 @@ describe("react-native-svg", () => {
     }
   });
 
-  it("draws nothing with a transform: the code that reads one is not in the app (metro/leaveOut.js)", () => {
+  it("draws nothing with a transform or to be pressed: the code for both is not in the app (metro/leaveOut.js)", () => {
     const drawing = Object.entries(FILES).filter(([, text]) => /["'][./\w]*(svgShapes|\/icons|\/Icon)["']/.test(text));
     expect(drawing.map(([path]) => path)).toContain("../ui/Icon.tsx");
     for (const [path, text] of drawing) {
       const elements = text.match(/<(Svg|Path|Circle|Rect|G|Icon|FermataIcon)\b[^>]*>/g) ?? [];
-      for (const element of elements) expect(element, path).not.toMatch(TRANSFORM);
+      for (const element of elements) {
+        expect(element, path).not.toMatch(TRANSFORM);
+        expect(element, path).not.toMatch(PRESS);
+      }
     }
     for (const path of ["../ui/icons.ts", "../ui/Icon.tsx"]) expect(FILES[path], path).not.toMatch(TRANSFORM);
   });

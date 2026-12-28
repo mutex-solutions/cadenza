@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -32,7 +33,7 @@ func TestLibraryReadsUseReaderPool(t *testing.T) {
 	if _, err := lib.LibraryRowFacts(ctx, "me", []string{"mine"}, time.Time{}, key); err != nil {
 		t.Errorf("shared rows needed the writer: %v", err)
 	}
-	if _, err := lib.ArtifactUpdatesPage(ctx, "me", "session", 0, 10); err != nil {
+	if _, err := lib.ArtifactUpdates(ctx, permissiondomain.Viewer{Owner: "me", MachineID: "machine", SessionID: "session"}, 10); err != nil {
 		t.Errorf("updates needed the writer: %v", err)
 	}
 }

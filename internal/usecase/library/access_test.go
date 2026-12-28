@@ -20,9 +20,9 @@ type countingPermissions struct {
 	loads int
 }
 
-func (c *countingPermissions) Policy(ctx context.Context, v permissiondomain.Viewer, id string) (*permissiondomain.Policy, error) {
+func (c *countingPermissions) Policy(ctx context.Context, v permissiondomain.Viewer, ids ...string) (*permissiondomain.Policy, error) {
 	c.loads++
-	return c.Service.Policy(ctx, v, id)
+	return c.Service.Policy(ctx, v, ids...)
 }
 
 // A session continuing its own thread needs no policy load; another thread,

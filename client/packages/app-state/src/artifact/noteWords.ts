@@ -2,7 +2,7 @@
 // when two wrote at once.
 import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
-import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "./access.ts";
+import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "./accessSign.ts";
 import { isAnothers } from "./authors.ts";
 import { agentOn } from "./editing.ts";
 

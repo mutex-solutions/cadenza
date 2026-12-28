@@ -109,8 +109,10 @@ func testMemberAgentUse(t *testing.T, s Store) {
 	must(t, err)
 	post, err := s.Library().LatestPost(ctx, owner, id)
 	must(t, err)
-	must(t, s.Library().RecordRead(ctx, owner, "s_reader", library.ReadVersion{ArtifactID: id, Version: 1}, t0))
-	ups, err := s.Library().ArtifactUpdates(ctx, owner, "s_reader", 10)
+	reader := permissiondomain.Viewer{Owner: owner, MachineID: "m_reader", SessionID: "s_reader"}
+	must(t, s.Permission().SetLevel(ctx, owner, permissiondomain.LevelEverything, t0))
+	must(t, s.Library().RecordRead(ctx, owner, reader.SessionID, library.ReadVersion{ArtifactID: id, Version: 1}, t0))
+	ups, err := s.Library().ArtifactUpdates(ctx, reader, 10)
 	must(t, err)
 	if len(ups) != 1 || ups[0].LatestVersion != 2 {
 		t.Fatalf("updates: %+v", ups)

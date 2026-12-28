@@ -4,7 +4,7 @@
  */
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Admin, KeyRequestRow } from "@cadenza/app-transport/keysApi";
-import { momentText } from "../format.ts";
+import { momentText } from "../exactFormat.ts";
 import { hostOf } from "./address.ts";
 import { keyCalls, type KeyCall } from "./calls.ts";
 

@@ -115,3 +115,10 @@ func TestPageNamesPartsNotKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestPageCallsABlockByItsTitle(t *testing.T) {
+	got := string(slotsHTML([]byte(`{"template":"note","slots":[{"name":"added_1","block":"webpage","label":"","value":{"file":{"name":"n.html","type":"text/html","block":{"name":"the-tuan","title":"Thẻ <tuần>","data":{"day":"Hai"}}}}}]}`), "/p/x"))
+	if !strings.Contains(got, "<h2>Thẻ &lt;tuần&gt;</h2>") || strings.Contains(got, "The tuan") {
+		t.Errorf("the page shows %s", got)
+	}
+}

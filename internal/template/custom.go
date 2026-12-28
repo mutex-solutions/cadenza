@@ -18,6 +18,7 @@ import (
 // CustomBlock is an account's reusable web page fragment and its form.
 type CustomBlock struct {
 	Name   string          `json:"name"`
+	Title  string          `json:"title,omitempty"` // what people read instead of the name
 	UseFor string          `json:"use_for,omitempty"`
 	Guide  string          `json:"guide,omitempty"`
 	Fields []Field         `json:"fields"`
@@ -45,6 +46,7 @@ func StoredBlock(name string, raw json.RawMessage) (CustomBlock, error) {
 	if json.Unmarshal(raw, &b) != nil || b.Name != name {
 		return b, kernel.Invalid("invalid stored block")
 	}
+	b.Title = cleanTitle(b.Title)
 	return b, nil
 }
 
@@ -63,15 +65,13 @@ func BlockSample(raw json.RawMessage, limit int) (CustomBlock, []byte, error) {
 	if !CustomName(b.Name) {
 		return b, nil, kernel.Invalid("choose a block name of 2 to 40 characters that is not built in")
 	}
-	switch {
-	case len(b.HTML) == 0 || len(b.HTML) > 64<<10:
-		return b, nil, kernel.Invalid("use 1 byte to 64 KB of block HTML")
-	case len(b.CSS) > 32<<10:
-		return b, nil, kernel.Invalid("use at most 32 KB of block CSS")
-	case len(b.Script) > 64<<10:
-		return b, nil, kernel.Invalid("use at most 64 KB of block script")
-	case strings.Contains(strings.ToLower(b.CSS), "</style") || strings.Contains(strings.ToLower(b.Script), "</script"):
-		return b, nil, kernel.Invalid("leave closing style and script tags out of the CSS and script")
+	title, ok := kernel.CatalogTitle(b.Title)
+	if !ok {
+		return b, nil, kernel.Invalid(titleProblem)
+	}
+	b.Title = title
+	if err := b.checkCode(); err != nil {
+		return b, nil, err
 	}
 	if !plainLine(b.UseFor, maxUseForChars) || !validGuide(b.Guide) {
 		return b, nil, kernel.Invalid("keep the description to one line of 200 characters and the guide to %d characters", maxGuideChars)
@@ -82,6 +82,21 @@ func BlockSample(raw json.RawMessage, limit int) (CustomBlock, []byte, error) {
 	}
 	page, _, err := fillPictures(b, b.Sample, limit, true)
 	return b, page, err
+}
+
+// checkCode checks a block's HTML, CSS and script by themselves.
+func (b CustomBlock) checkCode() error {
+	switch {
+	case len(b.HTML) == 0 || len(b.HTML) > 64<<10:
+		return kernel.Invalid("use 1 byte to 64 KB of block HTML")
+	case len(b.CSS) > 32<<10:
+		return kernel.Invalid("use at most 32 KB of block CSS")
+	case len(b.Script) > 64<<10:
+		return kernel.Invalid("use at most 64 KB of block script")
+	case strings.Contains(strings.ToLower(b.CSS), "</style") || strings.Contains(strings.ToLower(b.Script), "</script"):
+		return kernel.Invalid("leave closing style and script tags out of the CSS and script")
+	}
+	return nil
 }
 
 // CustomName excludes all built-in names, including the author guide.

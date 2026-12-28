@@ -1,7 +1,7 @@
 /**
  * The official phone apps' side of the push relay.
- * A server only ever holds a sealed handle, and a push carries no text unless the owner turned private titles off,
- * so the app shows a fixed sentence for its kind.
+ * A server only ever holds a sealed handle, and a push carries no text when the owner shows nothing personal,
+ * so the app then shows a fixed sentence for its kind.
  */
 import { PlainError } from "@cadenza/app-transport";
 import type { PushConfig } from "@cadenza/app-transport/api";
@@ -38,7 +38,7 @@ export function relayProbeUrl(cfg: PushConfig): string | null {
 }
 
 /**
- * Who can read a notification's title on its way to a phone, or "" when nobody can: only browsers are notified,
+ * Who can read what a notification shows on its way to a phone, or "" when nobody can: only browsers are notified,
  * and their pushes are encrypted. When the server can't say how it sends (null), it is the official relay, as on most
  * servers; before it answers (undefined), nobody is named, as it could be the wrong one.
  */
@@ -85,7 +85,7 @@ export function relayNotification(data: unknown): { title: string; body: string;
   // FCM data values are strings, APNs sends a number.
   const count = typeof d.badge === "string" && /^\d+$/.test(d.badge) ? Number(d.badge) : d.badge;
   const badge = typeof count === "number" && Number.isInteger(count) && count >= 0 ? count : null;
-  // The owner's own title and body arrive only with private titles off.
+  // The owner's own title and body arrive unless notifications show nothing personal.
   if (typeof d.title === "string" && d.title && typeof d.body === "string" && d.body) return { title: d.title, body: d.body, url, badge };
   const { title, body } = WORDING[kind] ?? { title: "Cadenza", body: "Open Cadenza to see it." };
   return { title, body, url, badge };

@@ -12,5 +12,5 @@ const client = createClient({ baseUrl: "https://cadenza.example.com" });
 await client.call("login", { body: { password } }); // name, params and body are typed from the spec
 ```
 
-The types in `src/api.gen.ts` are generated; regenerate them with `make gen`
+`src/api.gen.ts` and `src/api.later.gen.ts` are generated; regenerate them with `make gen`
 from the repository root.

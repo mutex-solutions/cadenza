@@ -175,7 +175,7 @@ func TestAKeyRequestSaysOnlyThatThereIsOne(t *testing.T) {
 	in := k.signIn(t)
 	k.register(t, in, "phone", true)
 	set := notifydomain.DefaultPreferences()
-	set.PrivateTitles = false
+	set.Shows, set.PrivateTitles = notifydomain.ShowsEverything, false
 	if _, err := k.svc.SaveSettings(ctx, k.owner, set); err != nil {
 		t.Fatal(err)
 	}

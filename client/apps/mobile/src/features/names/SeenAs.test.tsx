@@ -209,6 +209,18 @@ describe("SeenAs", () => {
     expect(s.send).toHaveBeenCalledWith("mai");
   });
 
+  it("says which server a made-up name is for when it goes through another one, also while you type yours", async () => {
+    await show(
+      { "share-host-handle": () => ({ suggested: "reader.8339", suggested_from: "nothing", server: "work.test" }) },
+      undefined,
+      "new",
+    );
+    const field = await screen.findByTestId("name-field");
+    expect(screen.getByText(/^Choose the @name people on work\.test see/)).toBeTruthy();
+    await fireEvent.changeText(field, "mai");
+    expect(screen.getByText("@mai on work.test")).toBeTruthy();
+  });
+
   it("leaves other failures to the card", async () => {
     await show(
       { people: () => KEPT },

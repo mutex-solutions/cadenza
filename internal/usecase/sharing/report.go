@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 )
@@ -99,7 +100,11 @@ func snapshotOf(c CopyContent) string {
 		case a.File != nil:
 			fmt.Fprintf(&b, "\n[file: %s, %s]", a.File.Name, a.File.Type)
 		case a.Template != "":
-			fmt.Fprintf(&b, "\n[filled template: %s]", a.Template)
+			name := template.ViewTitle(a.Data)
+			if name == "" {
+				name = a.Template
+			}
+			fmt.Fprintf(&b, "\n[filled template: %s]", name)
 		}
 	}
 	return b.String()

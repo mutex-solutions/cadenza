@@ -115,6 +115,7 @@ type RowExtras struct {
 	QuestionPosts int           `json:"question_posts,omitempty"`
 	QuestionOnly  *bool         `json:"question_only,omitempty"`
 	Template      string        `json:"template,omitempty"`
+	TemplateTitle string        `json:"template_title,omitempty"`
 	Files         *RowFiles     `json:"files,omitempty"`
 	CanvasVersion *int          `json:"canvas_version,omitempty"`
 	Access        *RowAccess    `json:"access,omitempty"`
@@ -129,6 +130,7 @@ type RowExtras struct {
 	AskedBy       string        `json:"asked_by,omitempty"`
 	SharedWith    int           `json:"shared_with,omitempty"`
 	Invited       int           `json:"invited,omitempty"`
+	Sent          int           `json:"sent,omitempty"`
 }
 
 // RowFiles sums up an upload's files, or the files an agent posted as they
@@ -151,6 +153,8 @@ type RowAccess struct {
 	FirstGrant string `json:"first_grant,omitempty"`
 	// TitleOnly tells your own listed work from what is hidden, when no agent reads it.
 	TitleOnly *bool `json:"title_only,omitempty"`
+	// Usual is whether this is what it would be if nobody had chosen.
+	Usual *bool `json:"usual,omitempty"`
 }
 
 // RowPublished is the agent that sent a live copy, and when (Unix ms).

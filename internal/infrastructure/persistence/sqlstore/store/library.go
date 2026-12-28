@@ -28,19 +28,6 @@ func toRow(r db.GetThreadRowRow) library.ThreadRow {
 	return library.ThreadRow{Thread: *t, MachineName: r.MachineName, Agent: r.Agent, Posts: int(r.PostCount)}
 }
 
-// listOnMachine lists a machine's open threads.
-func (r *repo) listOnMachine(ctx context.Context, owner kernel.OwnerID, machineID string, limit int) ([]library.ThreadRow, error) {
-	rs, err := r.q.ListThreadsOpenOnMachine(ctx, db.ListThreadsOpenOnMachineParams{OwnerID: string(owner), MachineID: machineID, RowLimit: int64(limit)})
-	if err != nil {
-		return nil, wrap(err, "list threads")
-	}
-	out := make([]library.ThreadRow, 0, len(rs))
-	for _, x := range rs {
-		out = append(out, toRow(db.GetThreadRowRow(x)))
-	}
-	return out, nil
-}
-
 func (r *repo) CreateThread(ctx context.Context, t *library.Thread) error {
 	if err := r.q.CreateThread(ctx, db.CreateThreadParams{ID: t.ID, OwnerID: string(t.Owner), SessionID: t.SessionID,
 		MachineID: t.MachineID, Title: t.Title, Status: t.Status, NextSeq: int64(t.NextSeq), CreatedAt: ms(t.CreatedAt),
@@ -112,26 +99,7 @@ func (r *repo) GetThreadRow(ctx context.Context, owner kernel.OwnerID, id string
 	return &out, nil
 }
 
-func (r *repo) ListThreadsPage(ctx context.Context, owner kernel.OwnerID, offset, limit int) ([]library.ThreadRow, error) {
-	rs, err := r.q.ListThreadsPage(ctx, db.ListThreadsPageParams{OwnerID: string(owner), RowLimit: int64(limit), RowOffset: int64(offset)})
-	if err != nil {
-		return nil, wrap(err, "list threads")
-	}
-	out := make([]library.ThreadRow, 0, len(rs))
-	for _, x := range rs {
-		row := toRow(db.GetThreadRowRow{ID: x.ID, OwnerID: x.OwnerID, SessionID: x.SessionID, MachineID: x.MachineID, Title: x.Title,
-			Status: x.Status, NextSeq: x.NextSeq, CreatedAt: x.CreatedAt, UpdatedAt: x.UpdatedAt, ReadAt: x.ReadAt, Author: x.Author,
-			Kind: x.Kind, Unpublished: x.Unpublished, Summary: x.Summary, MachineName: x.MachineName, Agent: x.Agent, PostCount: x.PostCount, OpenQuestions: x.OpenQuestions})
-		row.LatestVersion = int(x.LatestVersion)
-		out = append(out, row)
-	}
-	return out, nil
-}
-
-func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, machineID string, includeArchived bool, limit int) ([]library.ThreadRow, error) {
-	if machineID != "" {
-		return r.listOnMachine(ctx, owner, machineID, limit)
-	}
+func (r *repo) ListThreads(ctx context.Context, owner kernel.OwnerID, includeArchived bool, limit int) ([]library.ThreadRow, error) {
 	var rows []db.GetThreadRowRow
 	switch {
 	case includeArchived:

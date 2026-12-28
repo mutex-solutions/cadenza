@@ -247,7 +247,7 @@ func wantNothingAsked(t *testing.T, x askWorld, removed bool, works ...agentWork
 				t.Errorf("a request to read is left: %+v", r)
 			}
 		}
-		ths, err := x.s.Library().ListThreads(ctx, owner, w.a.MachineID, true, 10)
+		ths, err := x.s.Library().Continuable(ctx, permissiondomain.Viewer{Owner: owner, MachineID: w.a.MachineID, SessionID: w.a.SessionID}, 10)
 		must(t, err)
 		for _, th := range ths {
 			wantOpenQuestions(t, x.s, agentWork{thread: th.ID}, 0)

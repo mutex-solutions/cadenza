@@ -28,6 +28,8 @@ function show(rows: LibraryRow[]): string[] {
     switch (r.kind) {
       case "starred":
         return "★ Starred";
+      case "day":
+        return `= ${r.title}`;
       case "band":
         return `# ${r.name} — ${r.detail}${r.signedOut ? " [out]" : ""}`;
       case "group":

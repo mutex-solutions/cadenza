@@ -19,8 +19,8 @@ import (
 //     Ed25519 signature of the exact body bytes. The relay checks the
 //     signature, that the handle was made for this server, the time stamp,
 //     and its rate limits, then forwards kind, id and badge to Apple or Google.
-//     Only when the owner turned private titles off does a push also carry
-//     the notification's title and body; otherwise the relay shows fixed
+//     Unless the owner chose to show nothing personal, a push also carries
+//     the notification's title and body; without them the relay shows fixed
 //     wording for the kind.
 //   - 410 Gone means the handle's token is no longer registered or the handle
 //     expired; the server disables the device so the app registers again.
@@ -48,8 +48,9 @@ const (
 	MaxBodyBytes = 4096
 )
 
-// Push is the whole body of a push. Title and Body are set only with
-// private titles off; otherwise nothing an agent wrote leaves the server.
+// Push is the whole body of a push. Title and Body are what the owner lets
+// notifications show, by default who and where. Nothing an agent wrote is in
+// them unless the owner chose everything.
 // The relay refuses any other field.
 type Push struct {
 	V      int    `json:"v"`

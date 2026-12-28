@@ -32,6 +32,8 @@ export function useSections(state: LibraryState, also = "", currentId?: string):
   const { items, groupBy, counts, filters, searched, starred, view, brought } = state;
   // One source alone is a filter too.
   const oneSource = useSources().only !== null;
+  // By date the headings change at midnight.
+  const today = new Date().setHours(0, 0, 0, 0);
   return useMemo(() => {
     // Keep the current rows in their groups until the search results replace them.
     const answered = { ...filters, q: searched };
@@ -46,9 +48,10 @@ export function useSections(state: LibraryState, also = "", currentId?: string):
       view,
       boxes,
       always,
+      now: Math.max(today, Date.now()),
     });
     return { sections, rows: rowOrder(sections), limited: boxes, always };
-  }, [items, groupBy, counts, filters, searched, starred, view, brought, also, oneSource, currentId]);
+  }, [items, groupBy, counts, filters, searched, starred, view, brought, also, oneSource, currentId, today]);
 }
 
 /** A CLI's name for filter tags, from the counts the server sent. */

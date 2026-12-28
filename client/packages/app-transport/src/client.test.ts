@@ -1,6 +1,7 @@
-import { endpoints } from "./api.gen.ts";
+import { laterEndpoints } from "./api.later.gen.ts";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createClient, errorFromResponse, fillPath } from "./client.ts";
+import { ApiError, errorFromResponse, fillPath } from "./client.ts";
+import { createClient } from "./everyCall.ts";
 import { fakeFetch } from "./test/fakes.ts";
 
 describe("fillPath", () => {
@@ -17,7 +18,7 @@ describe("createClient", () => {
     let n = 0;
     const f = fakeFetch({
       "GET https://api.example.com/api/v1/me": () => ({ body: { owner_id: "o_" + ++n, csrf: "value" + n } }),
-      [`POST https://api.example.com${endpoints["invite-link-join"].path}`]: () => ({ body: {} }),
+      [`POST https://api.example.com${laterEndpoints["invite-link-join"].path}`]: () => ({ body: {} }),
       "POST https://api.example.com/api/v1/auth/passkeys/start": () => ({ body: {} }),
     });
     const c = createClient({ baseUrl: "https://api.example.com", fetch: f.fetch, csrf: () => undefined });

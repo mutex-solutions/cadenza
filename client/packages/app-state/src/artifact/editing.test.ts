@@ -1,8 +1,6 @@
 import type { Machine, Session } from "@cadenza/app-transport/api";
 import { describe, expect, it } from "vitest";
 import { requestLine, groupGrants } from "../settings/permissions.ts";
-import { rowStatus } from "../library/status.ts";
-import { libItem } from "../test/library.ts";
 import { decisionMessage, grantAgain, type Names } from "./access.ts";
 import { answerWords, notPickedUp } from "./wording.ts";
 import {
@@ -63,12 +61,9 @@ describe("a request to edit", () => {
     expect([request, read, old].map(wantsEdit)).toEqual([true, false, false]);
   });
 
-  it("is called that in Settings and in the library", () => {
+  it("is called that in Settings", () => {
     const words = { ...names, titles: new Map([["t1", "Plan"]]) };
     expect(requestLine(request, words)).toBe("Codex · code on vm-03 wants to edit “Plan”");
-    const row = (r: typeof request) =>
-      rowStatus(libItem("t1"), { showAgent: true, accessRequests: [r], agentOfSession: () => "codex" }).text;
-    expect([row(request), row(read)]).toEqual(["Codex wants to edit", "Codex wants to read"]);
   });
 
   it("says what was allowed", () => {

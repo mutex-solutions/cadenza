@@ -1,8 +1,18 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { endpoints } from "@cadenza/app-transport/api";
+import { laterEndpoints } from "@cadenza/app-transport/laterApi";
 import { build } from "vite";
 import { beforeAll, describe, expect, it } from "vitest";
 import config from "../vite.config.ts";
+
+/** The names in the first argument of each call() and send() of a file. */
+function callsOf(id) {
+  const source = readFileSync(id, "utf8").replace(/^\s*(\/\/|\/?\*).*$/gm, "");
+  const first = [...source.matchAll(/\b(?:call|send)\(([^,()]*)/g)].map((m) => m[1]);
+  return first.flatMap((arg) => [...arg.matchAll(/"([a-z-]+)"/g)].map((m) => m[1]));
+}
 
 describe("the first load", () => {
   let startup = [];
@@ -70,5 +80,31 @@ describe("the first load", () => {
       ),
     ];
     expect(later.filter(has)).toEqual([]);
+  });
+
+  it("has the address of every call it makes, and of no other: the rest comes beside the first later file", () => {
+    const used = startup.flatMap((c) => Object.entries(c.modules).filter(([, m]) => m.renderedLength > 0)).map(([id]) => id);
+    const made = new Set(used.filter((id) => /\/client\/.*\/src\/.*\.tsx?$/.test(id)).flatMap(callsOf));
+    // A call missing in the first table (cmd/cadenza-gen, startCalls) would fail in every browser.
+    expect([...made].filter((name) => name in laterEndpoints)).toEqual([]);
+    expect(Object.keys(endpoints).filter((name) => !made.has(name))).toEqual([]);
+  });
+
+  it("leaves out what only later screens call, draw or say", () => {
+    const used = startup.flatMap((c) => Object.entries(c.modules).filter(([, m]) => m.renderedLength > 0)).map(([id]) => id);
+    const later = [
+      "/app-transport/src/api.later.gen.ts",
+      "/app-state/src/artifact/access.ts",
+      "/app-state/src/exactFormat.ts",
+      "/app-state/src/library/filterOptions.ts",
+      "/app-state/src/library/searchWords.ts",
+      "/app-state/src/recent/opened.ts",
+      "/app-state/src/whenServerSays.ts",
+      "/strings/src/screens/libraryLater.ts",
+      "/ui-web/src/Icon.tsx",
+      "/ui-web/src/focus.ts",
+      "/features/sources/pictures.ts",
+    ];
+    expect(later.filter((file) => used.some((id) => id.endsWith(file)))).toEqual([]);
   });
 });

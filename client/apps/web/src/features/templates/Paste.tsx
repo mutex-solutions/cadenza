@@ -5,10 +5,10 @@ import { S } from "@cadenza/strings";
 import { Link, navigate } from "../../app/router.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Sample } from "./Sample.tsx";
-import { entryName, isRow, plainName } from "@cadenza/app-state";
+import { entryName, heardHas, isRow, plainName } from "@cadenza/app-state";
 import { ErrorText } from "@cadenza/ui-web";
 import { errorLine } from "@cadenza/app-transport";
-import { itemPath, problemsOf, wireName } from "./catalog.ts";
+import { itemPath, MAX_TITLE, nameOf, plainTitle, problemsOf, titleTooLong, wireName } from "./catalog.ts";
 import type { Definition } from "./fields.ts";
 const words = S.templates;
 /** Whether the text is a whole definition, right or wrong, and not a sentence or a part of one. */
@@ -24,6 +24,12 @@ export function Paste() {
   const [text, edit] = useState("");
   const [check, show] = useState<CatalogCheck>();
   const [name, rename] = useState("");
+  // An older server knows no titles: there the name is all, typed as words.
+  const titled = !!heardHas(client, "template-titles");
+  const [title, call] = useState("");
+  /** What the text itself says, before anybody changes it here. */
+  const [from, keep] = useState({ name: "", title: "" });
+  const [named, nameByHand] = useState(false);
   const [error, fail] = useState("");
   const [tries, again] = useState(0);
   const [unchecked, missed] = useState<unknown>();
@@ -38,7 +44,11 @@ export function Paste() {
         (v) => {
           if (live) {
             show(v);
-            rename(plainName(v.entry?.name ?? ""));
+            const own = v.entry?.name ?? "";
+            keep({ name: own, title: v.entry?.title ?? "" });
+            call(v.entry?.title || plainName(own));
+            rename(titled ? own : plainName(own));
+            nameByHand(!!v.exists);
           }
         },
         (e) => {
@@ -50,23 +60,32 @@ export function Paste() {
       live = false;
       clearTimeout(timer);
     };
-  }, [client, text, bytes, tries]);
+  }, [client, text, bytes, tries, titled]);
   const ok = check && !check.problems?.length && check.entry?.kind;
   const block = check?.entry?.kind === "block";
   const def = check?.definition as Definition | undefined;
   const count = (def?.fields ?? def?.slots)?.length ?? 0;
   // The name it came with stays as it is, unless somebody changes its words.
   const given = check?.entry?.name ?? "";
-  const chosen = name === plainName(given) ? given : wireName(name);
+  const chosen = !titled && name === plainName(given) ? given : wireName(name);
+  const shown = title.trim();
+  // The words of the name are no title: nothing to save as one.
+  const newTitle = titled && shown !== from.title && (from.title || shown !== plainName(from.name)) ? { title: shown } : {};
+  const long = titled && titleTooLong(title);
   async function save() {
-    if (!ok || busy || !chosen) return;
+    if (!ok || busy || !chosen || long) return;
     lock(true);
     fail("");
     try {
-      const body = { text, name: chosen };
+      const body = { text, name: chosen, ...newTitle };
       if (body.name !== check.entry.name) {
         const next = await client.call("catalog-check", { body });
-        if (next.problems?.length || next.warnings?.some((warning) => !check.warnings?.includes(warning))) {
+        if (next.problems?.length) {
+          fail(next.problems.map((p) => errorLine(p)).join(" "));
+          lock(false);
+          return;
+        }
+        if (next.warnings?.some((warning) => !check.warnings?.includes(warning))) {
           show(next);
           lock(false);
           return;
@@ -141,8 +160,41 @@ export function Paste() {
                   {w}
                 </p>
               ))}
+              {titled && (
+                <>
+                  <label htmlFor="title">Title</label>
+                  <input
+                    className="in"
+                    id="title"
+                    value={title}
+                    disabled={busy}
+                    onChange={(e) => {
+                      const typed = plainTitle(e.target.value);
+                      call(typed);
+                      if (!named) rename(nameOf(typed) || from.name);
+                    }}
+                  />
+                  {long && <p role="alert">{words.longTitle(MAX_TITLE)}</p>}
+                </>
+              )}
               <label htmlFor="name">Name</label>
-              <input className="in" id="name" value={name} required disabled={busy} onChange={(e) => rename(e.target.value)} />
+              <input
+                className="in"
+                id="name"
+                value={name}
+                required
+                disabled={busy}
+                aria-describedby={titled ? "name-hint" : undefined}
+                onChange={(e) => {
+                  nameByHand(true);
+                  rename(e.target.value);
+                }}
+              />
+              {titled && (
+                <p className="note" id="name-hint">
+                  {words.nameHint}
+                </p>
+              )}
             </>
           )}
           <div className="foot">
@@ -150,7 +202,7 @@ export function Paste() {
               {words.cancel}
             </Link>
             {ok && (
-              <button disabled={busy || !chosen} className="btn pri">
+              <button disabled={busy || !chosen || long} className="btn pri">
                 {block ? words.saveBlock : words.saveTemplate}
               </button>
             )}
@@ -158,7 +210,7 @@ export function Paste() {
         </form>
         <div className="box">
           <h2>{words.preview}</h2>
-          {ok && def && <Sample title={entryName(check.entry)} html={check.entry.html} definition={def} />}
+          {ok && def && <Sample title={shown || entryName(check.entry)} html={check.entry.html} definition={def} />}
           <p className="closed">{ok ? words.closed : words.nothing}</p>
         </div>
       </div>

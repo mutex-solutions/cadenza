@@ -113,6 +113,30 @@ test("a question the agent takes back says so while you read", async ({ app, pag
   await expect(bar).toContainText("1 left");
 });
 
+test("Next after Skip goes to the question on screen, not past it", async ({ app, page }) => {
+  const data = await exampleData("plan");
+  const [first, last] = [Object.keys(data)[0]!, Object.keys(data).at(-1)!];
+  const ask = JSON.stringify([
+    { text: "Which rate?", choices: ["Fixed", "Other"] },
+    { text: "Which day?", choices: ["Monday", "Friday"], at: first },
+    { text: "Who watches it?", choices: ["Lan", "Minh"], at: last },
+  ]);
+  const summary = Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of the plan.`).join("\n\n");
+  const args = ["post", "--new", "--title", "Skipped plan", "--template", "plan", "--summary", summary];
+  const posted = await app.agent("s1").json<Posted>([...args, "--data", JSON.stringify(data), "--ask", ask]);
+  await page.goto(`/a/${posted.thread}`);
+  const bar = page.getByRole("group", { name: "Questions" });
+  await page.locator("#requests").getByRole("button", { name: "Skip" }).click();
+  await expect(bar).toContainText("2 left");
+  await page.getByText("Which day?").evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().top - 300, behavior: "instant" }));
+  await expect(bar).toContainText("2 of 3");
+  const next = bar.getByRole("button", { name: "Next open question" });
+  await next.click();
+  await expect(page.locator("[data-question]:focus-within")).toContainText("Which day?");
+  await next.click();
+  await expect(page.locator("[data-question]:focus-within")).toContainText("Who watches it?");
+});
+
 test("the bar names the question on screen while you scroll", async ({ app, page }) => {
   const agent = app.agent("s1");
   const data = await exampleData("plan");

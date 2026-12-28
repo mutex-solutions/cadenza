@@ -70,7 +70,7 @@ describe("the app opened while its server is away", () => {
       "GET /api/v1/shared": () => ({ body: { items: [shared()] } }),
     };
     b.at.away = false;
-    const show = await screen.findByRole("button", { name: /1 new artifact\. Show/ });
+    const show = await screen.findByRole("button", { name: /1 new (or changed )?artifact\. Show/ });
     expect(screen.queryByRole("link", { name: /^New plan/ })).toBeNull();
     fireEvent.click(show);
     expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();

@@ -33,7 +33,7 @@ export function RowMenuItems({ item, close }: { item: LibraryItem; close: () => 
   };
   const copyLink = () => void copyRowLink(item.id, services);
   const archived = item.status === "archived";
-  const access = accessLabel(item, "agents");
+  const access = accessLabel(item);
   const run = (f: () => void) => () => {
     close();
     f();

@@ -1,14 +1,15 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { agentInitials, type LibraryRow } from "@cadenza/app-state";
+import { agentMark, type LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { agentColor, MONO, useTheme } from "../../theme";
-import { Icon } from "../../ui/Icon";
+import { MONO, useTheme } from "../../theme";
+import { FermataIcon, Icon } from "../../ui/Icon";
 import { useLargeText } from "../../ui/useLargeText";
 import { FoldHeading } from "./FoldHeading";
+import { Mark } from "./RowFactLines";
 import { WaitsText, waitsLabel } from "./WaitsText";
 
-type Heading = Extract<LibraryRow, { kind: "starred" | "band" | "group" | "session" }>;
+type Heading = Extract<LibraryRow, { kind: "starred" | "day" | "band" | "group" | "session" }>;
 
 /**
  * The headings between groups (★ Starred, sources, clients, sessions); the dots are hidden from screen readers.
@@ -20,9 +21,17 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
   const r = props.row;
   if (r.kind === "starred") {
     return (
-      <View style={styles.mach} accessible accessibilityRole="header" accessibilityLabel="Starred">
+      <View testID="day-starred" style={styles.mach} accessible accessibilityRole="header" accessibilityLabel="Starred">
         <Icon name="star" size={17} color={colors.warn} fill={colors.warn} />
         <Text style={[styles.h2, { color: colors.text }]}>Starred</Text>
+      </View>
+    );
+  }
+  if (r.kind === "day") {
+    return (
+      <View testID={`day-${r.key}`} style={styles.mach} accessible accessibilityRole="header" accessibilityLabel={r.title}>
+        {r.need ? <FermataIcon size={17} color={colors.accentInk} /> : null}
+        <Text style={[styles.h2, styles.yours, { color: r.need ? colors.accentInk : colors.text }]}>{r.title}</Text>
       </View>
     );
   }
@@ -90,7 +99,6 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
       </FoldHeading>
     );
   }
-  const tint = agentColor(colors, r.agentId);
   const old = r.open !== undefined;
   // Large text goes on in the next line instead of being cut.
   const lines = large ? undefined : 1;
@@ -102,9 +110,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
       open={r.open}
       onPress={old ? props.onFold : undefined}
     >
-      <View style={[styles.badge, { backgroundColor: `${tint}24` }]}>
-        <Text style={[styles.badgeText, { color: tint }]}>{agentInitials(r.agentId)}</Text>
-      </View>
+      <Mark of={agentMark(r.agentId)} />
       <View style={styles.words}>
         <View style={[styles.who, large && styles.wrap]}>
           <Text style={[styles.agent, large && styles.shrink, { color: colors.text }]} numberOfLines={lines}>
@@ -138,8 +144,6 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   who: { flexDirection: "row", alignItems: "center", gap: 8 },
   wrap: { flexWrap: "wrap" },
-  badge: { width: 30, height: 22, borderRadius: 6, alignItems: "center", justifyContent: "center" },
-  badgeText: { fontFamily: MONO, fontSize: 11, fontWeight: "700" },
   agent: { fontFamily: MONO, fontSize: 15, fontWeight: "600", flexShrink: 0 },
   repo: { fontFamily: MONO, fontSize: 15, flexShrink: 1 },
   when: { fontFamily: MONO, fontSize: 12, marginLeft: "auto", flexShrink: 0 },

@@ -19,7 +19,7 @@ export function FilterSheet(props: {
   const current = whereValue(f.where);
   return (
     <Sheet visible={props.visible} title={S.library.filter} onClose={props.onClose} testID="filter-sheet">
-      <SectionLabel inSheet>{S.library.who}</SectionLabel>
+      <SectionLabel inSheet>{S.libraryLater.who}</SectionLabel>
       <CellGroup>
         {WHO_OPTIONS.map((o) => (
           <SheetItem
@@ -31,7 +31,7 @@ export function FilterSheet(props: {
           />
         ))}
       </CellGroup>
-      <SectionLabel inSheet>{S.library.where}</SectionLabel>
+      <SectionLabel inSheet>{S.libraryLater.where}</SectionLabel>
       <CellGroup>
         {whereOptions(props.libs).map((o) => (
           <SheetItem
@@ -45,7 +45,7 @@ export function FilterSheet(props: {
           />
         ))}
       </CellGroup>
-      <SectionLabel inSheet>{S.library.also}</SectionLabel>
+      <SectionLabel inSheet>{S.libraryLater.also}</SectionLabel>
       <CellGroup>
         {ALSO_OPTIONS.map((o) => (
           <SheetItem
@@ -58,7 +58,7 @@ export function FilterSheet(props: {
           />
         ))}
       </CellGroup>
-      <Button title={S.library.clear} onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q })} />
+      <Button title={S.libraryLater.clear} onPress={() => props.onChange({ ...EMPTY_FILTER, q: f.q })} />
     </Sheet>
   );
 }

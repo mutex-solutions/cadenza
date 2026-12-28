@@ -8,15 +8,19 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Definition is a template: what it is for, how to fill it, and its slots.
 // Built-in templates and custom ones (made by an agent or the owner) share
 // this shape.
 type Definition struct {
-	blocks  BlockLookup
-	single  bool
-	Name    string `json:"name"`              // lowercase letters, digits and dashes, 2..40 chars
+	blocks BlockLookup
+	single bool
+	Name   string `json:"name"` // lowercase letters, digits and dashes, 2..40 chars
+	// Title is what people read instead of the name, in any language.
+	Title   string `json:"title,omitempty"`
 	Version int    `json:"version,omitempty"` // set by the store; built-ins are 1
 	UseFor  string `json:"use_for"`           // one line: when to pick this template
 	Guide   string `json:"guide"`             // markdown: how to fill it, with tips
@@ -106,7 +110,7 @@ func ParseDefinitionWith(raw json.RawMessage, blocks BlockLookup) (Definition, e
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&d); err != nil {
 		c.add("template definition is not valid: "+err.Error(),
-			"pass a JSON object with name, use_for, guide, slots (each with name and block) and example")
+			"pass a JSON object with name, title (if you like), use_for, guide, slots (each with name and block) and example")
 		return Definition{}, c.err("template definition")
 	}
 	if _, err := dec.Token(); err != io.EOF {
@@ -114,6 +118,11 @@ func ParseDefinitionWith(raw json.RawMessage, blocks BlockLookup) (Definition, e
 		return Definition{}, c.err("template definition")
 	}
 	d.blocks = blocks
+	title, ok := kernel.CatalogTitle(d.Title)
+	if !ok {
+		c.add(titleProblem, `shorten it or leave it out, e.g. "title": "Weekly report"`)
+	}
+	d.Title = title
 	d.fillLabels()
 	d.checkFields(c)
 	if !c.ok() {

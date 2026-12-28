@@ -61,7 +61,7 @@ func (s *Service) retryClaimed(ctx context.Context, r notifydomain.Entry) error 
 	if err != nil || !set.Wants(n.kind) || set.QuietAt(s.clock.Now()) {
 		return err
 	}
-	msg := n.message(set.PrivateTitles)
+	msg := n.message(set.Shows)
 	msg.question, msg.attempt = r.QuestionID, r.Attempt
 	if msg.Badge, err = s.counter.NeedsYou(ctx, r.Owner); err != nil {
 		return err

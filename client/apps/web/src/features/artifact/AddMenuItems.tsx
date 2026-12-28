@@ -7,7 +7,7 @@ import { S } from "@cadenza/strings";
 import { useFeature } from "../../app/useFeature.ts";
 import { artifactPath, NEW_CANVAS_PATH } from "./paths.ts";
 import { EditorWindow } from "./drawing/EditorWindow.tsx";
-import { chooseFilesToUpload } from "./upload/uploadRequests.ts";
+import { chooseFilesToUpload } from "./upload/chooseFiles.ts";
 
 // Opening a .cadenza file or a link is rare: their dialogs (and the file reader) load on use.
 const OpenFileDialog = lazy(() => import("./fileshare/OpenFileDialog.tsx").then((m) => ({ default: m.OpenFileDialog })));
@@ -42,7 +42,7 @@ export function AddMenuItems(menu: MenuParts) {
                 Upload files
               </MenuItem>
               {templates && <MenuItem onSelect={run(() => navigate("/templates/pick"))}>From a template</MenuItem>}
-              {enabled && <MenuItem onSelect={run(() => draw(true))}>{S.library.newDrawing}</MenuItem>}
+              {enabled && <MenuItem onSelect={run(() => draw(true))}>{S.libraryLater.newDrawing}</MenuItem>}
               {hasCamera() && <MenuItem onSelect={run(() => chooseFilesToUpload(true))}>Take a photo or video</MenuItem>}
               <MenuItem hint="An artifact someone exported for you" onSelect={run(() => setOpening("file"))}>
                 Open a .cadenza file

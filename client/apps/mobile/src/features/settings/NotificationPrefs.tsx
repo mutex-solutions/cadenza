@@ -3,8 +3,6 @@ import { View } from "react-native";
 import {
   changeNotificationSettings,
   KIND_SWITCHES,
-  privateTitlesLine,
-  privateTitlesWait,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -12,7 +10,7 @@ import {
   type TypedTimes,
   withQuietHours,
 } from "@cadenza/app-state";
-import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText, useApp } from "../../context";
 import { Field } from "../../ui/Field";
@@ -20,6 +18,7 @@ import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
 import { Note } from "../../ui/Note";
 import { SwitchCell } from "../../ui/SwitchCell";
+import { NotificationShows } from "./NotificationShows";
 import { useLoadError } from "./settingsErrors";
 
 type Change = (now: NotificationSettings) => NotificationSettings;
@@ -30,7 +29,6 @@ export function NotificationPrefs() {
   const { toast } = useShell();
   const [times, setTimes] = useState<TypedTimes | null>(null);
   const [prefs, setPrefs] = useState<NotificationSettings | null>(null);
-  const [push, setPush] = useState<PushConfig | null>();
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -44,8 +42,6 @@ export function NotificationPrefs() {
       },
       (e: unknown) => setLoadError(errorText(e)),
     );
-    // A server that can't say gets the words for the usual route.
-    client.call("push-config").then(setPush, () => setPush(null));
   }, [client]);
 
   async function save(change: Change) {
@@ -81,14 +77,8 @@ export function NotificationPrefs() {
           />
         ))}
       </CellGroup>
+      <NotificationShows prefs={prefs} busy={busy} onChange={(change) => void save(change)} />
       <CellGroup style={{ marginTop: 12 }}>
-        <SwitchCell
-          title="Private titles"
-          sub={privateTitlesLine(prefs, push)}
-          value={prefs.private_titles}
-          disabled={busy || privateTitlesWait(prefs, push)}
-          onChange={(on) => void save((now) => ({ ...now, private_titles: on }))}
-        />
         <SwitchCell
           title="Quiet hours"
           sub={quietLine(prefs)}

@@ -7,7 +7,7 @@ import { createServices, ServicesProvider } from "./app/services.tsx";
 import { applyTextSize } from "./app/prefs.ts";
 import { applyLook, watchSystemLook } from "./theme/look.ts";
 import { watchStaleChunks } from "./app/staleChunks.ts";
-import { watchBlockedPictures } from "./features/sources/pictures.ts";
+import { watchBlockedPictures } from "./features/sources/blockedPictures.ts";
 import "./theme/tokens.gen.css";
 import "./theme/fonts.css";
 import "./theme/shapes.css";

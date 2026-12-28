@@ -78,7 +78,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
       lock(false);
     }
   }
-  const title = entryName({ kind, name });
+  const title = entryName({ kind, name, title: item?.entry.title });
   const def = item?.definition as Definition | undefined;
   return (
     <>
@@ -105,7 +105,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
           {!!item.blocks?.length && (
             <div className="note">
               {item.blocks.map((b) => (
-                <p key={b.name}>{words.keepsBlock(plainName(b.name), b.version, b.in_use)}</p>
+                <p key={b.name}>{words.keepsBlock(item.titles?.[b.name] || plainName(b.name), b.version, b.in_use)}</p>
               ))}
               <button className="btn" disabled={busy} onClick={() => void act("update")}>
                 {words.update(item.blocks.some((b) => b.in_use < b.version))}
@@ -129,6 +129,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
             {pending && next && (
               <div className="box">
                 <h2>Version {pending} is ready</h2>
+                {(next.title ?? "") !== (item.entry.title ?? "") && <p>{words.newTitle(entryName({ kind, name, title: next.title }))}</p>}
                 <Sample html={html} title={`Version ${pending}`} definition={next} />
                 <div className="foot">
                   <button className="btn pri" disabled={busy} onClick={() => void act("use")}>
@@ -150,7 +151,7 @@ export function Item({ kind, name }: { kind: string; name: string }) {
                 <p className="row" key={f.name}>
                   {f.label || plainName(f.name)}{" "}
                   <small className="note">
-                    {typeName(f.of)}
+                    {typeName(f.of, item.titles)}
                     {f.required && ` · ${words.needed.toLowerCase()}`}
                   </small>
                 </p>

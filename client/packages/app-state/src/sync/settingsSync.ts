@@ -1,6 +1,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { saveNotificationChanges } from "../notifications/preferences.ts";
+import { syncedShows, withShows } from "../notifications/shows.ts";
 
 /**
  * Settings sync through one chosen source: the newest value of each key wins.
@@ -150,13 +151,14 @@ export function knowSources(list: { id: string }[], stamps: Stamps): Stamps {
   return out;
 }
 
-/** Notification choices as synced values: each kind, private titles and quiet hours are their own keys. */
+/** Notification choices as synced values: each kind, what shows and quiet hours are their own keys. Private titles say what shows to older apps. */
 export function notificationValues(s: NotificationSettings): Values {
   return {
     question: s.question,
     review: s.review,
     request: s.request,
     publish: s.publish,
+    ...(s.shows !== undefined && { shows: s.shows }),
     private_titles: s.private_titles,
     quiet: s.quiet,
   };
@@ -167,8 +169,8 @@ export function notificationValues(s: NotificationSettings): Values {
  * @internal Exported for its tests.
  */
 export function withNotifications(s: NotificationSettings, apply: Values): NotificationSettings {
-  const out = { ...s };
-  for (const k of ["question", "review", "request", "publish", "private_titles"] as const) {
+  const out = withShows(s, syncedShows(s, apply.shows, apply.private_titles));
+  for (const k of ["question", "review", "request", "publish"] as const) {
     if (typeof apply[k] === "boolean") out[k] = apply[k];
   }
   const q = apply.quiet as NotificationSettings["quiet"] | undefined;
@@ -198,7 +200,8 @@ export async function syncNotifications(
 ): Promise<NotifySyncState> {
   const current = await client.call("notification-settings");
   const values = notificationValues(current);
-  const own = state.seen ? stampChanges(state.seen, values, state.stamps, now) : state.stamps;
+  // A choice this app or its server didn't have at the last sync is nobody's change.
+  const own = state.seen ? stampChanges({ ...values, ...state.seen }, values, state.stamps, now) : state.stamps;
   const out = await syncCategory(through, "notifications", values, own, by);
   const synced = withNotifications(current, out.apply);
   if (Object.keys(out.apply).length) await saveNotificationChanges(client, current, synced);

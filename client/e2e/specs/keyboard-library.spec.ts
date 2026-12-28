@@ -156,6 +156,7 @@ test("/ finds, ↓ goes to the results, esc clears then leaves, and f opens the 
 });
 
 test("g then a letter goes to every screen, with focus on what the next key is for", async ({ app, page }) => {
+  await app.groupedBy("client");
   await app.open("a8");
   await press(page, "g", "i");
   await expect.poll(() => path(page)).toBe("/");

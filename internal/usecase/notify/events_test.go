@@ -24,7 +24,7 @@ func TestSettingsRoundTripAndDefaults(t *testing.T) {
 		t.Fatalf("defaults before anything is saved: %+v %v", got, err)
 	}
 	in := notifydomain.DefaultPreferences()
-	in.Question, in.PrivateTitles = false, false
+	in.Question, in.Shows, in.PrivateTitles = false, notifydomain.ShowsWho, true
 	in.Quiet = notifydomain.QuietHours{On: true, Start: "23:00", End: "06:30", TimeZone: "Europe/Berlin"}
 	if _, err := e.Notify.SaveSettings(ctx, owner, in); err != nil {
 		t.Fatal(err)
@@ -38,11 +38,19 @@ func TestSettingsRoundTripAndDefaults(t *testing.T) {
 	}
 }
 
+// hiding is nothing personal, or else everything.
+func hiding(private bool) string {
+	if private {
+		return notifydomain.ShowsNothing
+	}
+	return notifydomain.ShowsEverything
+}
+
 func TestPrivateTitlesKeepAgentTextOffTheLockScreen(t *testing.T) {
 	for _, private := range []bool{true, false} {
 		e, owner, a := setup(t)
 		set := notifydomain.DefaultPreferences()
-		set.PrivateTitles = private
+		set.Shows, set.PrivateTitles = hiding(private), private
 		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
 			t.Fatal(err)
 		}
@@ -186,7 +194,7 @@ func TestQuietHoursHoldThenSummarizeOnce(t *testing.T) {
 		}
 	}
 	msgs := e.Push.Messages()
-	if len(msgs) != 1 || msgs[0].Kind != notifydomain.KindSummary || !strings.HasSuffix(msgs[0].Body, "notifications are waiting in Cadenza.") {
+	if len(msgs) != 1 || msgs[0].Kind != notifydomain.KindSummary || msgs[0].Body != "Claude Code asks a question, and 1 more." {
 		t.Fatalf("one summary when quiet hours end: %+v", msgs)
 	}
 	log, _ := e.Notify.Log(ctx, owner)
@@ -237,17 +245,17 @@ func linkBy(t *testing.T, e *testkit.Env, a library.Actor, artifact string, sync
 }
 
 // A link's notification names the agent that made it, not the one that made
-// the artifact, and says when the link keeps up to date, with private titles
-// too, which show nothing of the artifact.
+// the artifact, and says when the link keeps up to date. Nothing personal names
+// neither.
 func TestLinkNotificationNamesItsMaker(t *testing.T) {
 	for _, c := range []struct {
 		private bool
 		want    [2][2]string // title and body: a frozen link, then one that keeps up to date
 	}{
-		{false, [2][2]string{{"Codex · macbook — Plan", "Made a public page to this."},
-			{"Codex · macbook — Plan", "Made a public page to this. It keeps up to date."}}},
-		{true, [2][2]string{{"Codex made a public page · macbook", "Open Cadenza to see it."},
-			{"Codex made a public page that keeps up to date · macbook", "Open Cadenza to see it."}}},
+		{false, [2][2]string{{"Codex made a public page on macbook", "Plan"},
+			{"Codex made a public page on macbook", "Plan. It keeps up to date."}}},
+		{true, [2][2]string{{"An agent made a public page", "Open Cadenza to see it."},
+			{"An agent made a public page that keeps up to date", "Open Cadenza to see it."}}},
 	} {
 		e, owner, a := setup(t)
 		show, err := e.Library.Show(ctx, a, library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{file(t, e, a)}})
@@ -255,7 +263,7 @@ func TestLinkNotificationNamesItsMaker(t *testing.T) {
 			t.Fatal(err)
 		}
 		set := notifydomain.DefaultPreferences()
-		set.PrivateTitles = c.private
+		set.Shows, set.PrivateTitles = hiding(c.private), c.private
 		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
 			t.Fatal(err)
 		}
@@ -353,13 +361,13 @@ func TestAPostThatAsksNotifiesOnce(t *testing.T) {
 	}
 }
 
-// With private titles off the message may show its text on a lock screen,
-// and says so, so the relay forwards it; with them on it never does.
-func TestTitledFollowsPrivateTitles(t *testing.T) {
+// A message that names somebody or something says so, so the relay gets its
+// text; with nothing personal it never does.
+func TestTitledFollowsWhatShows(t *testing.T) {
 	for _, private := range []bool{true, false} {
 		e, owner, a := setup(t)
 		set := notifydomain.DefaultPreferences()
-		set.PrivateTitles = private
+		set.Shows, set.PrivateTitles = hiding(private), private
 		if _, err := e.Notify.SaveSettings(ctx, owner, set); err != nil {
 			t.Fatal(err)
 		}

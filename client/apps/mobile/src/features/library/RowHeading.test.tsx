@@ -36,7 +36,7 @@ describe("RowHeading", () => {
     expect(screen.getByText("Yours")).toBeTruthy();
     expect(screen.queryByText(/#/)).toBeNull();
   });
-  it("reads a session as agent, repo and when, with the agent's badge and short id", async () => {
+  it("reads a session as agent, repo and when, with the agent's mark, as on its rows, and short id", async () => {
     const row = {
       kind: "session",
       key: "s",
@@ -50,7 +50,8 @@ describe("RowHeading", () => {
     } as const;
     await render(<RowHeading row={row} onSignIn={() => undefined} />);
     expect(screen.getByRole("header", { name: "Claude Code, shop-web, 2 h" })).toBeTruthy();
-    expect(screen.getByText("CC")).toHaveStyle({ color: "#B4530B" });
+    expect(screen.getByTestId("row-mark")).toHaveStyle({ backgroundColor: "#B4530B99" });
+    expect(screen.queryByText("CC")).toBeNull();
     expect(screen.getByText("3f2a · 2 h")).toBeTruthy();
   });
   it("says what waits in a computer without counting its artifacts, and folds on tap", async () => {

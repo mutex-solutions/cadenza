@@ -1,7 +1,7 @@
 // A source's recent templates first. Browse searches all groups, never the fields somebody filled.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { entryName, groupName, textHas, type Source } from "@cadenza/app-state";
+import { entryName, groupName, namesakes, textHas, type Source } from "@cadenza/app-state";
 import type { CatalogEntry, CatalogList } from "@cadenza/app-transport/api";
 import { useApp, errorText } from "../../context";
 import { Sheet } from "../../ui/Sheet";
@@ -43,6 +43,7 @@ export function TemplateSheet(props: { places: Source[]; onSource: (id: string) 
   }, [client]);
   const source = props.places.find((s) => s.id === sourceId)?.name;
   if (picked) return <PageForm entry={picked} source={source} onBack={() => setPicked(undefined)} onClose={props.onClose} />;
+  const alike = new Set([...namesakes(catalog?.items ?? [])].map((e) => `${e.kind}/${e.name}`));
   const groups = new Map<string, CatalogEntry[]>();
   for (const item of browse ? (catalog?.items ?? []) : (catalog?.recent ?? [])) {
     if (browse) {
@@ -91,7 +92,13 @@ export function TemplateSheet(props: { places: Source[]; onSource: (id: string) 
           <SectionLabel>{group}</SectionLabel>
           <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 10 }}>
             {items.map((item) => (
-              <TemplateCard key={item.kind + item.name} entry={item} wide={wide} onPick={setPicked} />
+              <TemplateCard
+                key={item.kind + item.name}
+                entry={item}
+                wide={wide}
+                alike={alike.has(`${item.kind}/${item.name}`)}
+                onPick={setPicked}
+              />
             ))}
           </View>
         </View>

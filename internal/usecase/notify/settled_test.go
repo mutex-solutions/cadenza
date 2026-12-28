@@ -1,7 +1,6 @@
 package notify_test
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -33,7 +32,7 @@ func TestSummaryCountsOnlyOpenQuestions(t *testing.T) {
 		e.Clock.Advance(time.Hour)
 		noErr(t, e.Notify.Tick(ctx))
 		ms := e.Push.Messages()
-		if all && len(ms) != 0 || !all && (len(ms) != 1 || !strings.HasPrefix(ms[0].Body, "1 notification ")) {
+		if all && len(ms) != 0 || !all && (len(ms) != 1 || ms[0].Body != "Claude Code asks a question.") {
 			t.Errorf("all settled=%v: %d summaries, want only open questions", all, len(ms))
 		}
 	}

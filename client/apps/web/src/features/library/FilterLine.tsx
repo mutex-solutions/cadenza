@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { LibraryState } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
-import { Icon } from "@cadenza/ui-web";
+import { StartIcon } from "@cadenza/ui-web";
 import { useKeys } from "../../app/keys.tsx";
 import { useServices } from "../../app/services.tsx";
 import { useAllCounts } from "./allCounts.ts";
@@ -36,7 +36,7 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
             library.setFilters((x) => ({ ...x, need: !x.need }));
           }}
         >
-          <Icon name="needs" size={14} />
+          <StartIcon name="needs" size={14} />
           {!compact && <span>{S.library.needsYou}</span>}
           <span className="n">{need}</span>
         </button>
@@ -52,7 +52,7 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
             library.setFilters((x) => ({ ...x, star: !x.star }));
           }}
         >
-          <Icon name="star" size={14} filled={f.star} />
+          <StartIcon name="star" size={14} filled={f.star} />
           <span className="n">{starred}</span>
         </button>
       )}
@@ -64,7 +64,7 @@ export function FilterLine({ state, compact }: { state: LibraryState; compact: b
           aria-label={`${S.library.recent}, ${opened.entries.length}`}
           onClick={() => recent.show(!opened.showing)}
         >
-          <Icon name="clock" size={14} />
+          <StartIcon name="clock" size={14} />
           {!compact && <span className="chip-l">{S.library.recentChip}</span>}
           <span className="n">{opened.entries.length}</span>
         </button>

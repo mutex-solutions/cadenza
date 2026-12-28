@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { ToastView } from "@cadenza/ui-web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeyProvider } from "../../app/keys.tsx";
-import { singleKeysPref } from "../../app/prefs.ts";
+import { groupByPref, singleKeysPref } from "../../app/prefs.ts";
 import { libItem, libPage, makeServices, renderWith } from "../../app/test/helpers.tsx";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
@@ -218,13 +218,17 @@ describe("the library from the keyboard", () => {
   describe("with Starred far above", () => {
     /** The rows of Starred are out of the window, all others in it. */
     beforeEach(() => {
+      groupByPref.set("client");
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
         return new DOMRect(0, this.closest("section[aria-label=Starred]") ? -5000 : 100, 300, 60);
       });
       // Pressed again within a second and a half, s takes its own star back: here no time passes unless a test says so.
       vi.spyOn(performance, "now").mockReturnValue(1000);
     });
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+      groupByPref.set("date");
+      vi.restoreAllMocks();
+    });
     const stars = () => screen.queryByRole("region", { name: "Starred" })?.querySelectorAll("[data-row]").length ?? 0;
     const undo = async () => fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
 

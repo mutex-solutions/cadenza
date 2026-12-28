@@ -75,10 +75,23 @@ function direct(code, filename, known) {
   });
 }
 
-/** directImports adds the step to a Metro config. Metro keeps what it made of each file: a changed index or step makes all of it new. */
+/** The files of every step of the build: this folder without its tests, and the small files that take the place of others. */
+const steps = () =>
+  [__dirname, path.join(__dirname, "empty")].flatMap((dir) =>
+    fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".js") && !f.endsWith(".test.js"))
+      .sort()
+      .map((f) => path.join(dir, f)),
+  );
+
+/**
+ * directImports adds the step to a Metro config. Metro keeps what it made of each file: a changed index or step makes all of
+ * it new. This has to be in cacheVersion: Expo's command line never asks our worker.js for its getCacheKey.
+ */
 function directImports(config) {
   const made = createHash("sha256");
-  for (const file of [__filename, path.join(__dirname, "worker.js"), ...indexes()]) made.update(fs.readFileSync(file));
+  for (const file of [...steps(), ...indexes()]) made.update(fs.readFileSync(file));
   return {
     ...config,
     transformerPath: path.join(__dirname, "worker.js"),
@@ -86,4 +99,4 @@ function directImports(config) {
   };
 }
 
-module.exports = { PACKAGE, direct, directImports, homes };
+module.exports = { PACKAGE, direct, directImports, homes, steps };

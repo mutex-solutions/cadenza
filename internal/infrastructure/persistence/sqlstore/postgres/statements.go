@@ -134,28 +134,6 @@ ORDER BY m.seq
 		return `-- name: AgentsArchiveOthers :one
 SELECT agents_archive_others FROM retention_settings WHERE owner_id = $1
 `
-	case "AllPolicyRows":
-		return `-- name: AllPolicyRows :many
-SELECT CAST('level' AS TEXT) AS kind, CAST('' AS TEXT) AS artifact_id, CAST('' AS TEXT) AS id, CAST(agents_edit AS TEXT) AS rule,
-  CAST('' AS TEXT) AS subject, CAST('' AS TEXT) AS origin, CAST('' AS TEXT) AS request_id, level AS num,
-  CAST(0 AS BIGINT) AS can_edit
-FROM access_levels WHERE access_levels.owner_id = $1
-UNION ALL
-SELECT 'setting', s.artifact_id, '', s.rule, s.machine_id, '', '', s.hidden, 0
-FROM artifact_access s
-WHERE s.owner_id = $1
-UNION ALL
-SELECT 'grant', g.artifact_id, g.id, g.scope, g.subject_id, g.origin, g.request_id, g.created_at,
-  CASE WHEN g.can_edit THEN 1 ELSE 0 END
-FROM grants g
-WHERE g.owner_id = $1
-  AND ((g.scope = 'session' AND g.subject_id = $2) OR (g.scope = 'machine' AND g.subject_id = $3))
-UNION ALL
-SELECT 'refused', x.artifact_id, '', '', x.session_id, '', '', 0, 0
-FROM access_requests x
-WHERE x.owner_id = $1
-  AND x.session_id = $2 AND x.status = 'denied' AND x.wants = 'edit'
-`
 	case "AllowMentions":
 		return `-- name: AllowMentions :exec
 INSERT INTO mention_permissions (owner_id, person_id, allowed) VALUES ($1, $2, TRUE)
@@ -241,29 +219,6 @@ SELECT id FROM grants WHERE owner_id = $1 AND artifact_id = $2
 	case "ArtifactOpenRequests":
 		return `-- name: ArtifactOpenRequests :many
 SELECT id FROM access_requests WHERE owner_id = $1 AND artifact_id = $2 AND status = 'open'
-`
-	case "ArtifactUpdates":
-		return `-- name: ArtifactUpdates :many
-SELECT u.id, u.owner_id, u.session_id, u.machine_id, u.title, u.status, u.next_seq, u.created_at, u.updated_at, u.read_at, u.author, u.kind, u.unpublished, u.summary, u.machine_name, u.agent, u.post_count, u.open_questions, u.known_version, u.latest_version, COALESCE(v.author_id, '') AS author_id, COALESCE(v.author_agent, '') AS author_agent,
-  CAST(COALESCE(v.restored_from, 0) AS BIGINT) AS restored_from, COALESCE(h.handle, '') AS handle
-FROM (
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions, r.version AS known_version,
-  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
-    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
-FROM artifact_reads r
-JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
-LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE r.owner_id = $1 AND r.session_id = $2 AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
-  ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version
-ORDER BY t.updated_at DESC, t.id DESC
-LIMIT CAST($4 AS BIGINT) OFFSET CAST($3 AS BIGINT)
-) u
-LEFT JOIN posts v ON v.owner_id = u.owner_id AND v.thread_id = u.id AND v.seq = u.latest_version
-LEFT JOIN share_profiles h ON h.owner_id = v.author_id
-ORDER BY u.updated_at DESC, u.id DESC
 `
 	case "AskedCopyInvite":
 		return `-- name: AskedCopyInvite :one
@@ -1468,7 +1423,7 @@ SELECT owner_id, name, version, source, definition, created_at, blocks FROM temp
 `
 	case "GetThread":
 		return `-- name: GetThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads WHERE owner_id = $1 AND id = $2
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words, agents_hidden FROM threads WHERE owner_id = $1 AND id = $2
 `
 	case "GetThreadRow":
 		return `-- name: GetThreadRow :one
@@ -1521,14 +1476,6 @@ SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM trace WHERE owner_id = $1 AND artifa
 	case "HostKeyByHash":
 		return `-- name: HostKeyByHash :one
 SELECT id, owner_id, label, key_hash, created_at, last_used_at FROM host_keys WHERE key_hash = $1
-`
-	case "InboxState":
-		return `-- name: InboxState :one
-SELECT CAST(COALESCE((SELECT c.acked_seq FROM session_cursors c WHERE c.session_id = $1), 0) AS BIGINT) AS acked_seq,
-  CAST(CASE WHEN EXISTS (SELECT 1 FROM artifact_reads r JOIN threads t ON t.id = r.artifact_id AND t.owner_id = r.owner_id
-    WHERE r.owner_id = $2 AND r.session_id = $1 AND CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
-      ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END > r.version)
-    THEN 1 ELSE 0 END AS BIGINT) AS updates
 `
 	case "InviteStopped":
 		return `-- name: InviteStopped :one
@@ -1605,7 +1552,7 @@ SELECT lang FROM posts WHERE owner_id = $1 AND thread_id = $2
 `
 	case "LatestOpenThread":
 		return `-- name: LatestOpenThread :one
-SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words FROM threads
+SELECT id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words, agents_hidden FROM threads
 WHERE owner_id = $1 AND session_id = $2 AND status <> 'archived'
 ORDER BY updated_at DESC LIMIT 1
 `
@@ -2017,32 +1964,6 @@ WHERE t.owner_id = $1 AND t.status <> 'archived'
 ORDER BY t.updated_at DESC
 LIMIT CAST($2 AS BIGINT)
 `
-	case "ListThreadsOpenOnMachine":
-		return `-- name: ListThreadsOpenOnMachine :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions
-FROM threads t
-LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = $1 AND t.machine_id = $2 AND t.status <> 'archived'
-ORDER BY t.updated_at DESC
-LIMIT CAST($3 AS BIGINT)
-`
-	case "ListThreadsPage":
-		return `-- name: ListThreadsPage :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.title, t.status, t.next_seq, t.created_at, t.updated_at, t.read_at, t.author,
-  t.kind, t.unpublished, t.summary, COALESCE(m.name, '') AS machine_name, COALESCE(s.agent, '') AS agent,
-  t.post_count, t.open_questions,
-  CAST(CASE WHEN t.question_posts = 0 THEN t.next_seq - 1
-    ELSE COALESCE((SELECT MAX(p.seq) FROM posts p WHERE p.thread_id = t.id AND NOT p.question), 0) END AS BIGINT) AS latest_version
-FROM threads t
-LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN agent_sessions s ON s.id = t.session_id
-WHERE t.owner_id = $1 AND NOT t.unpublished
-ORDER BY t.updated_at DESC, t.id
-LIMIT CAST($3 AS BIGINT) OFFSET CAST($2 AS BIGINT)
-`
 	case "ListTrace":
 		return `-- name: ListTrace :many
 SELECT x.seq, x.owner_id, x.artifact_id, x.actor_kind, x.actor_id, x.for_person, x.action, x.subject_kind, x.subject_id, x.link_id, x.version, x.question_no, x.role_from, x.role_to, x.at, CAST(COALESCE(s.agent, c.sent_by, '') AS TEXT) AS agent
@@ -2076,7 +1997,7 @@ WHERE s.owner_id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND m.removed_at IS
 	case "LockAndGetThread":
 		return `-- name: LockAndGetThread :one
 UPDATE threads SET next_seq = next_seq WHERE owner_id = $1 AND id = $2
-RETURNING id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words
+RETURNING id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, post_count, open_questions, author, block_names, kind, unpublished, summary, question_posts, client_id, client_name, title_words, block_words, agents_hidden
 `
 	case "LockDeletedArtifact":
 		return `-- name: LockDeletedArtifact :execrows
@@ -2667,14 +2588,15 @@ SELECT owner_id, thread_id FROM replies WHERE id = $1
 		return `-- name: RestoreThread :exec
 INSERT INTO threads (id, owner_id, session_id, machine_id, title, status, next_seq, created_at, updated_at, read_at, author,
   kind, unpublished, summary, client_id, client_name, title_words, block_names, block_words,
-  post_count, question_posts, open_questions)
+  post_count, question_posts, open_questions, agents_hidden)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12,
   $13, $14, $15, $16, $17,
   $18, $19,
   (SELECT COUNT(*) FROM posts p WHERE p.owner_id = $2 AND p.thread_id = $1),
   (SELECT COUNT(*) FROM posts p WHERE p.owner_id = $2 AND p.thread_id = $1 AND p.question),
-  (SELECT COUNT(*) FROM questions q WHERE q.owner_id = $2 AND q.thread_id = $1 AND q.status = 'open'))
+  (SELECT COUNT(*) FROM questions q WHERE q.owner_id = $2 AND q.thread_id = $1 AND q.status = 'open'),
+  EXISTS (SELECT 1 FROM artifact_access a WHERE a.owner_id = $2 AND a.artifact_id = $1 AND a.hidden <> 0 AND a.rule <> 'agents'))
 `
 	case "RetentionPolicies":
 		return `-- name: RetentionPolicies :many
@@ -3109,14 +3031,6 @@ WHERE s.owner_id = $1 AND s.id IN (
   SELECT p.session_id FROM replies p WHERE p.owner_id = $1 AND p.thread_id = $2
   UNION
   SELECT v.session_id FROM posts v WHERE v.owner_id = $1 AND v.thread_id = $2)
-`
-	case "ThreadsWithFile":
-		return `-- name: ThreadsWithFile :many
-SELECT t.id, t.owner_id, t.session_id, t.machine_id, t.author, t.unpublished
-FROM artifact_files f JOIN threads t ON t.id = f.thread_id AND t.owner_id = f.owner_id
-WHERE f.owner_id = $1 AND f.sha256 = $2 AND f.thread_id > $3
-ORDER BY f.thread_id
-LIMIT CAST($4 AS BIGINT)
 `
 	case "TouchAgentSession":
 		return `-- name: TouchAgentSession :exec

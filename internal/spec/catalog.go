@@ -26,6 +26,7 @@ type CatalogList struct {
 type CatalogEntry struct {
 	Kind           string `json:"kind"`
 	Name           string `json:"name"`
+	Title          string `json:"title,omitempty"`
 	Version        int    `json:"version"`
 	Group          string `json:"group"`
 	Source         string `json:"source"`
@@ -47,6 +48,8 @@ type CatalogItem struct {
 	Versions   []CatalogVersion `json:"versions"`
 	UsedIn     []CatalogThread  `json:"used_in"`
 	Blocks     []CatalogBlock   `json:"blocks,omitempty"`
+	// Titles are the titles of your own blocks a template uses, by name.
+	Titles map[string]string `json:"titles,omitempty"`
 }
 
 // CatalogBlock is a block of a template that keeps an earlier version of it.
@@ -75,10 +78,12 @@ type CatalogUseInput struct {
 	Version int `json:"version"`
 }
 
-// CatalogPasteInput optionally replaces the pasted name before checking.
+// CatalogPasteInput optionally replaces the pasted name and title before
+// checking. An empty title takes the pasted one away.
 type CatalogPasteInput struct {
-	Text string `json:"text"`
-	Name string `json:"name,omitempty"`
+	Text  string  `json:"text"`
+	Name  string  `json:"name,omitempty"`
+	Title *string `json:"title,omitempty"`
 }
 
 // CatalogCheck lists problems and addresses that cannot load in a block.
@@ -87,6 +92,8 @@ type CatalogCheck struct {
 	Problems   []string        `json:"problems,omitempty"`
 	Warnings   []string        `json:"warnings,omitempty"`
 	Definition json.RawMessage `json:"definition,omitempty"`
+	// Exists says that one of yours has this name already.
+	Exists bool `json:"exists,omitempty"`
 }
 
 // PagePreviewInput fills a page without storing it.

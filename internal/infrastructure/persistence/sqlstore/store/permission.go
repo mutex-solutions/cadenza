@@ -33,24 +33,12 @@ const (
 	policyRefused = "refused"
 )
 
-func (r *repo) policyRows(ctx context.Context, v permissiondomain.Viewer, id string) ([]db.AllPolicyRowsRow, error) {
-	if id == "" {
-		return r.q.AllPolicyRows(ctx, db.AllPolicyRowsParams{OwnerID: string(v.Owner), SessionID: v.SessionID, MachineID: v.MachineID})
-	}
-	one, err := r.q.PolicyRows(ctx, db.PolicyRowsParams{OwnerID: string(v.Owner), ArtifactID: id, SessionID: v.SessionID, MachineID: v.MachineID})
-	rows := make([]db.AllPolicyRowsRow, len(one))
-	for i, row := range one {
-		rows[i] = db.AllPolicyRowsRow(row)
-	}
-	return rows, err
-}
-
-func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactID string) (permissiondomain.PolicyData, error) {
-	rows, err := r.policyRows(ctx, v, artifactID)
+func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifactIDs ...string) (permissiondomain.PolicyData, error) {
+	rows, err := r.policyRows(ctx, v, artifactIDs)
 	if err != nil {
 		return permissiondomain.PolicyData{}, wrap(err, "load access policy")
 	}
-	d := permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel, AgentsEdit: permissiondomain.AgentsEditOwn}
+	d := permissiondomain.PolicyData{Level: permissiondomain.DefaultLevel, AgentsEdit: permissiondomain.AgentsEditOwn, For: append([]string{}, artifactIDs...)}
 	for _, x := range rows {
 		switch x.Kind {
 		case policyLevel:
@@ -74,6 +62,11 @@ func (r *repo) PolicyFor(ctx context.Context, v permissiondomain.Viewer, artifac
 // SessionPolicy is the policy of one live session for one artifact; nil,
 // which allows nothing, when the session ended or its machine was removed.
 func (r *repo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionID, artifactID string, usedSince time.Time) (*permissiondomain.Policy, error) {
+	return r.SessionPolicies(ctx, owner, sessionID, []string{artifactID}, usedSince)
+}
+
+// SessionPolicies is SessionPolicy for many artifacts.
+func (r *repo) SessionPolicies(ctx context.Context, owner kernel.OwnerID, sessionID string, artifactIDs []string, usedSince time.Time) (*permissiondomain.Policy, error) {
 	machine, err := r.q.LiveSessionMachine(ctx, db.LiveSessionMachineParams{OwnerID: string(owner), SessionID: sessionID, Since: ms(usedSince)})
 	if err := notFound(err, "agent session"); err != nil {
 		if kernel.Is(err, kernel.KindNotFound) {
@@ -82,7 +75,7 @@ func (r *repo) SessionPolicy(ctx context.Context, owner kernel.OwnerID, sessionI
 		return nil, err
 	}
 	v := permissiondomain.Viewer{Owner: owner, MachineID: machine, SessionID: sessionID}
-	d, err := r.PolicyFor(ctx, v, artifactID)
+	d, err := r.PolicyFor(ctx, v, artifactIDs...)
 	if err != nil {
 		return nil, err
 	}

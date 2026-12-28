@@ -44,16 +44,16 @@ async function setup(entries: RecentEntry[], state: Partial<SourcesLibraryState>
 }
 
 describe("new marks", () => {
-  it("announces new activity for dotted rows without opening history", async () => {
+  it("announces what is new for dotted rows without opening history", async () => {
     await setup([]);
-    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/, new activity$/);
-    expect(screen.getByTestId("row-a2").props.accessibilityLabel).not.toMatch(/new activity|changed since/);
-    expect(screen.getByTestId("row-sh1").props.accessibilityLabel).toMatch(/, new activity$/);
+    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/, new$/);
+    expect(screen.getByTestId("row-a2").props.accessibilityLabel).not.toMatch(/new$|updated/);
+    expect(screen.getByTestId("row-sh1").props.accessibilityLabel).toMatch(/, new$/);
     expect(screen.getAllByTestId("new-dot")).toHaveLength(2);
   });
   it("announces a change after opening an artifact on this phone", async () => {
     await setup([art]);
-    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/, changed since you opened it$/);
+    expect(screen.getByTestId("row-a1").props.accessibilityLabel).toMatch(/, updated since you opened it$/);
   });
   it("keeps a shared copy opened from its row, with its title, so its dot goes", async () => {
     const { recent, props } = await setup([]);
@@ -75,7 +75,7 @@ describe("Recently viewed", () => {
       libs: [sourceLib("home", [libItem("a1", { title: "Checkout", unread: true, updated_at: art.openedAt - 1 })])],
     });
     await act(async () => recent.show(true));
-    expect(screen.getByTestId("recent-0").props.accessibilityLabel).toMatch(/, new activity$/);
+    expect(screen.getByTestId("recent-0").props.accessibilityLabel).toMatch(/, new$/);
     expect(screen.getAllByTestId("new-dot")).toHaveLength(1);
   });
   it("shows what this phone opened, newest first, in place of the library", async () => {
@@ -86,7 +86,7 @@ describe("Recently viewed", () => {
       "Public page on cadenza.mutex.solutions, Public page · cadenza.mutex.solutions, opened 1m ago",
     );
     expect(screen.getByTestId("recent-1").props.accessibilityLabel).toBe(
-      "Checkout, Artifact · home, opened 1h ago, changed since you opened it",
+      "Checkout, Artifact · home, opened 1h ago, updated since you opened it",
     );
     expect(screen.queryByTestId("row-a2")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);

@@ -8,8 +8,12 @@ type NotificationSettings struct {
 	Review   bool `json:"review"`   // when an agent wants your OK
 	Request  bool `json:"request"`  // when an agent wants to read, edit or publish something of yours
 	Publish  bool `json:"publish"`  // when an agent publishes something
-	// PrivateTitles keeps agent text off lock screens: notifications say
-	// "Claude Code asks a question", never what it wrote. On by default.
+	// Shows is what a notification shows: "nothing" personal, "who" (the
+	// agent or person, and the computer; the default) or "everything" (the
+	// question or the title too).
+	Shows string `json:"shows,omitempty"`
+	// PrivateTitles is the older form of Shows: off is "everything". An app
+	// that knows only this one may leave Shows out or send it back unchanged.
 	PrivateTitles bool       `json:"private_titles"`
 	Quiet         QuietHours `json:"quiet"`
 }
@@ -30,6 +34,7 @@ type NotificationSettingsChange struct {
 	Review        *bool             `json:"review,omitempty"`
 	Request       *bool             `json:"request,omitempty"`
 	Publish       *bool             `json:"publish,omitempty"`
+	Shows         *string           `json:"shows,omitempty"`
 	PrivateTitles *bool             `json:"private_titles,omitempty"`
 	Quiet         *QuietHoursChange `json:"quiet,omitempty"`
 }

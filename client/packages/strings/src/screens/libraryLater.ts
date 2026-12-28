@@ -1,0 +1,32 @@
+import { UNTITLED_CANVAS } from "../untitledCanvas.ts";
+
+/** What the library's menus, filters, drafts and Recently viewed say: the web app loads it after the rows. */
+export const libraryLater = {
+  newDrawing: "New drawing",
+  loading: "Loading your library…",
+  signedOutOfAll: "You're signed out of all your sources.",
+  signedOutHint: "Sign in to see your library.",
+  searchTip: "Every word has to match. Try fewer words, or only the start of one.",
+  clear: "Clear",
+  remove: (what: string) => `Remove ${what}`,
+  who: "Who",
+  where: "Where",
+  also: "Also",
+  all: "All",
+  emptyHint: "Remove a filter above, or clear them all.",
+  rowMenu: (title: string) => `More for ${title}`,
+  note: "Note",
+  draft: "Draft",
+  draftRow: "Draft · not published",
+  onlyYouSee: "Who can see it: only you",
+  done: "Done",
+  untitledCanvas: UNTITLED_CANVAS,
+  onlyYou: "Only you",
+  recentEmpty: "Nothing opened yet",
+  recentEmptyHint: "Artifacts and public pages you open on this device show up here.",
+  recentNoMatch: (q: string) => `Nothing you opened matches “${q}”`,
+  recentClearAll: "Clear all",
+  recentCleared: "Cleared Recently viewed",
+  recentRemove: (title: string) => `Remove ${title} from Recently viewed`,
+  recentRemoved: "Removed from Recently viewed",
+} as const;

@@ -15,6 +15,7 @@ type TemplateSummary struct {
 	Group string `json:"group,omitempty"`
 
 	Name    string `json:"name"`
+	Title   string `json:"title,omitempty"` // what people call it
 	Version int    `json:"version"`
 	UseFor  string `json:"use_for"`
 	Source  string `json:"source"` // builtin, agent, owner
@@ -25,7 +26,10 @@ type TemplateInfo struct {
 	Kind  string `json:"kind,omitempty"`
 	Group string `json:"group,omitempty"`
 
-	Name       string          `json:"name"`
+	Name string `json:"name"`
+	// Title is here and not in the definition: a CLI before v0.3.17 refuses a
+	// definition with a field it doesn't know.
+	Title      string          `json:"title,omitempty"`
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`
 	Definition json.RawMessage `json:"definition"`

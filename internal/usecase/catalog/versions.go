@@ -100,7 +100,7 @@ func addressWarnings(text string) []string {
 	return warnings
 }
 
-func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawMessage, name string) (Check, error) {
+func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawMessage, name string, title *string) (Check, error) {
 	var out Check
 	var obj map[string]json.RawMessage
 	if len(raw) > template.MaxDataBytes || json.Unmarshal(raw, &obj) != nil || obj == nil {
@@ -110,6 +110,9 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 		obj["name"], _ = json.Marshal(name)
 		raw, _ = json.Marshal(obj)
 	}
+	if out.untitled = !setTitle(obj, title); !out.untitled {
+		raw, _ = json.Marshal(obj)
+	}
 	raw = media.RedactJSON(raw)
 	e := Entry{Group: "yours", Source: "pasted", Version: 1}
 	if obj["html"] != nil {
@@ -117,7 +120,7 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 		if err != nil {
 			return out, err
 		}
-		e.Kind, e.Name, e.UseFor = "block", b.Name, b.UseFor
+		e.Kind, e.Name, e.Title, e.UseFor = "block", b.Name, b.Title, b.UseFor
 		e.HTML = string(sample)
 		out.Warnings = addressWarnings(b.HTML + " " + b.CSS + " " + b.Script)
 		out.Definition = raw
@@ -127,7 +130,7 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 		if err != nil {
 			return out, err
 		}
-		e.Kind, e.Name, e.UseFor = "template", d.Name, d.UseFor
+		e.Kind, e.Name, e.Title, e.UseFor = "template", d.Name, d.Title, d.UseFor
 		e.HTML = sampleHTML(d)
 		out.Definition, _ = json.Marshal(d)
 		out.blocks = versionsOf(d, blocks)
@@ -139,19 +142,22 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 	return out, nil
 }
 
-// CheckPaste validates a proposed definition without saving it.
-func (s *Service) CheckPaste(ctx context.Context, owner kernel.OwnerID, text, name string) Check {
-	out, err := s.parse(ctx, owner, json.RawMessage(strings.TrimSpace(text)), name)
+// CheckPaste validates a proposed definition without saving it. A title that
+// is not nil replaces the one in the text.
+func (s *Service) CheckPaste(ctx context.Context, owner kernel.OwnerID, text, name string, title *string) Check {
+	out, err := s.parse(ctx, owner, json.RawMessage(strings.TrimSpace(text)), name, title)
 	if err == nil {
 		var h catalogdomain.Head
 		h, err = headForSave(ctx, s.repo, owner, out.Entry, 0)
 		if err == nil {
-			h, out.Entry.Version, _, err = planSave(ctx, s.repo, owner, out, h)
+			h, out.Entry.Version, _, err = planSave(ctx, s.repo, owner, &out, h)
 		}
+		out.Exists = h.Use != 0
+		what := out.Entry.called()
 		if err == nil && h.Deleted != 0 {
-			out.Warnings = append([]string{fmt.Sprintf("You deleted the %s %s. This waits as version %d until you choose it", out.Entry.Kind, out.Entry.Name, out.Entry.Version)}, out.Warnings...)
+			out.Warnings = append([]string{fmt.Sprintf("You deleted the %s %s. This waits as version %d until you choose it", out.Entry.Kind, what, out.Entry.Version)}, out.Warnings...)
 		} else if err == nil && h.Use != 0 && out.Entry.Version != h.Use && out.Entry.Version != h.Waiting {
-			out.Warnings = append([]string{fmt.Sprintf("Replaces your %s %s with version %d", out.Entry.Kind, out.Entry.Name, out.Entry.Version)}, out.Warnings...)
+			out.Warnings = append([]string{fmt.Sprintf("Replaces your %s %s with version %d", out.Entry.Kind, what, out.Entry.Version)}, out.Warnings...)
 		}
 	}
 	if err != nil {
@@ -162,14 +168,15 @@ func (s *Service) CheckPaste(ctx context.Context, owner kernel.OwnerID, text, na
 
 // Make adds a version under the name given in the definition.
 func (s *Service) Make(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage) (MakeTemplateOutput, error) {
-	return s.Save(ctx, owner, source, raw, "")
+	return s.Save(ctx, owner, source, raw, "", nil)
 }
 
 // Save selects a first version immediately but holds later agent proposals,
-// and whatever is added under a name the owner deleted.
-func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage, name string) (MakeTemplateOutput, error) {
+// and whatever is added under a name the owner deleted. A name that is not
+// empty and a title that is not nil replace the ones in the definition.
+func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string, raw json.RawMessage, name string, title *string) (MakeTemplateOutput, error) {
 	var out MakeTemplateOutput
-	check, err := s.parse(ctx, owner, raw, name)
+	check, err := s.parse(ctx, owner, raw, name, title)
 	if err != nil {
 		return out, err
 	}
@@ -191,7 +198,7 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 				return nil
 			}
 		}
-		h, version, existing, err := planSave(ctx, w, owner, check, h)
+		h, version, existing, err := planSave(ctx, w, owner, &check, h)
 		if err != nil {
 			return err
 		}
@@ -199,7 +206,7 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 			out = MakeTemplateOutput{Kind: e.Kind, Name: e.Name, Version: version, Waits: version == h.Waiting}
 			return nil
 		}
-		row.Version = version
+		row.Version, row.Definition = version, check.Definition
 		row.CreatedAt = notBefore(now, h.Deleted)
 		wait := version > 1 && source == catalogdomain.SourceAgent || h.Deleted != 0
 		if err = addVersion(ctx, w, h, row, wait); err != nil {
@@ -391,8 +398,9 @@ func currentVersions(ctx context.Context, r catalogdomain.CatalogReader, owner k
 }
 
 // planSave runs again under the account lock. Only active and waiting
-// versions are retries; a discarded version may be proposed again.
-func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, c Check, h catalogdomain.Head) (catalogdomain.Head, int, bool, error) {
+// versions are retries; a discarded version may be proposed again. c takes
+// the title in use when it says nothing about one.
+func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, c *Check, h catalogdomain.Head) (catalogdomain.Head, int, bool, error) {
 	rows, err := currentVersions(ctx, r, owner, h)
 	if err != nil {
 		return h, 0, false, err
@@ -412,6 +420,9 @@ func planSave(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 		if current = nil; again {
 			current = []int{h.Waiting}
 		}
+	}
+	if h.Deleted == 0 {
+		c.keepTitle(rows, h.Use)
 	}
 	for _, v := range current {
 		for _, row := range rows {

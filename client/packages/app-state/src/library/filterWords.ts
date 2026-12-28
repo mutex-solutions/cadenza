@@ -1,6 +1,7 @@
 // What the library says while it is filtered. Apart from the rows' words (wording.ts): the web app loads this after its rows.
 import type { LibraryCounts } from "@cadenza/app-transport/api";
-import { ALSO_OPTIONS, WHO_OPTIONS, type LibraryFilters } from "./filters.ts";
+import { type LibraryFilters } from "./filters.ts";
+import { ALSO_OPTIONS, WHO_OPTIONS } from "./filterOptions.ts";
 
 /** One filter in the result line, with the key that removes it. */
 export interface FilterTag {

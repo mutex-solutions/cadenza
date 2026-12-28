@@ -64,7 +64,7 @@ guideCase("v6-follow", "Follow my access level", ["artifact", "canvas"], async (
 guideCase("v6-notify", "Notification settings", ["settings", "notifyPrefs"], async ({ app, page }) => {
   await app.settings("notifications");
   await expect(app.heading("Notifications")).toBeVisible();
-  await expect(page.getByRole("switch", { name: "Private titles" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /^Who and where/ })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Quiet hours" })).toBeVisible();
   await expect(page.getByText(/share requests .* never notify/i)).toBeVisible();
 });

@@ -65,15 +65,16 @@ it("forgets only the missing artifact on this source", async () => {
 });
 
 describe("new marks", () => {
-  it("announces new activity for dotted rows without opening history", async () => {
+  it("announces what is new for dotted rows without opening history", async () => {
     page();
     const checkout = await screen.findByRole("link", { name: /^Checkout redesign/ });
     const old = screen.getByRole("link", { name: /^Old notes/ });
     const copy = screen.getByRole("link", { name: /^Pricing notes/ });
-    expect(checkout.getAttribute("aria-label")).toMatch(/, new activity$/);
-    expect(copy.getAttribute("aria-label")).toMatch(/, new activity$/);
-    expect(old.getAttribute("aria-label")).not.toMatch(/new activity|changed since/);
-    expect(checkout.querySelector(".new-dot")?.getAttribute("title")).toBe("new activity");
+    expect(checkout.getAttribute("aria-label")).toMatch(/, new$/);
+    expect(copy.getAttribute("aria-label")).toMatch(/, new$/);
+    expect(old.getAttribute("aria-label")).not.toMatch(/new$|updated/);
+    expect(checkout.querySelector(".wait .new-dot")).toBeTruthy();
+    expect(checkout.querySelector(".wait")?.textContent).toMatch(/^New/);
     expect(old.querySelector(".new-dot")).toBeNull();
     expect(copy.querySelector(".new-dot")).toBeTruthy();
   });
@@ -82,8 +83,8 @@ describe("new marks", () => {
     page();
     const checkout = await screen.findByRole("link", { name: /^Checkout redesign/ });
     const copy = screen.getByRole("link", { name: /^Pricing notes/ });
-    expect(checkout.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
-    expect(copy.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
+    expect(checkout.getAttribute("aria-label")).toMatch(/, updated since you opened it$/);
+    expect(copy.getAttribute("aria-label")).toMatch(/, updated since you opened it$/);
   });
   it("keeps a shared copy you open from its row, so its mark goes", async () => {
     const { services } = page();
@@ -117,8 +118,8 @@ describe("Recently viewed", () => {
       services.recent.show(true);
     });
     const row = within(await screen.findByRole("region", { name: "Recently viewed" })).getByRole("link", { name: /^Checkout redesign/ });
-    expect(row.getAttribute("aria-label")).toMatch(/, new activity$/);
-    expect(row.querySelector(".new-dot")?.getAttribute("title")).toBe("new activity");
+    expect(row.getAttribute("aria-label")).toMatch(/, new$/);
+    expect(row.querySelector(".new-dot")?.getAttribute("title")).toBe("new");
   });
 
   it("shows what you opened, newest first, in place of the library, with new marks", async () => {
@@ -129,7 +130,7 @@ describe("Recently viewed", () => {
     const list = await screen.findByRole("region", { name: "Recently viewed" });
     const rows = within(list).getAllByRole("link");
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
-      "Checkout redesign, Artifact · Home, opened 1h ago, changed since you opened it",
+      "Checkout redesign, Artifact · Home, opened 1h ago, updated since you opened it",
       "Release notes, Public page · cadenza.mutex.solutions, opened 3h ago",
     ]);
     expect(rows[0]?.getAttribute("href")).toBe("/a/t1");

@@ -1,24 +1,32 @@
-import { endpoints, type Endpoint, type EndpointName, type EndpointQueries, type EndpointTypes, type ErrorBody } from "./api.gen.ts";
+import {
+  endpoints,
+  type Endpoint,
+  type EndpointName,
+  type EndpointQueries,
+  type Endpoints,
+  type EndpointTypes,
+  type ErrorBody,
+} from "./api.gen.ts";
 import { ApiError, notSent, PlainError, unanswered, unreachable } from "./apiError.ts";
 import { answers, isAbort, lastWord } from "./leaving.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
 export { ApiError };
 
-/** Calls that stand apart from the table every app loads, such as those about keys for agents. */
-const added = new Map<string, Endpoint>();
+/** Every call known here: those of the web app's first screen, and what was added. */
+const known = new Map<string, Endpoint>(Object.entries(endpoints));
 
 /** Makes these calls known to every client. The code that makes them adds them; until then no client has them. */
 export function addEndpoints(more: Readonly<Record<string, Endpoint>>): void {
-  for (const [name, endpoint] of Object.entries(more)) added.set(name, endpoint);
+  for (const [name, endpoint] of Object.entries(more)) known.set(name, endpoint);
 }
 
-export const endpointOf = (name: EndpointName): Endpoint => endpoints[name] ?? (added.get(name) as Endpoint);
+export const endpointOf = (name: EndpointName): Endpoint => known.get(name) as Endpoint;
 
 /** Names of the `{param}` parts of a path, e.g. "/api/v1/threads/{id}" -> "id". */
 export type ParamNames<P extends string> = P extends `${string}{${infer Name}}${infer Rest}` ? Name | ParamNames<Rest> : never;
 
-type PathOf<N extends EndpointName> = (typeof endpoints)[N]["path"];
+type PathOf<N extends EndpointName> = Endpoints[N]["path"];
 export type Input<N extends EndpointName> = EndpointTypes[N]["input"];
 export type Output<N extends EndpointName> = EndpointTypes[N]["output"];
 
@@ -404,6 +412,7 @@ function initOf(name: EndpointName, o: RequestParts, headers: Record<string, str
 /** Whether a change asks if the server is there when the device says it is offline. A page that goes away has no time to. */
 const asksFirst = (name: EndpointName, o: RequestParts) => !o.keepalive && changes(name);
 
+/** A client for the calls known here. The web app starts with it; everything else takes the one with every call (everyCall.ts). */
 export function createClient(opts: ClientOptions = {}): Client {
   const baseUrl = (opts.baseUrl ?? "").replace(/\/+$/, "");
 

@@ -37,12 +37,12 @@ export function LibraryEmpty({ state, paired }: { state: LibraryState; paired: b
       </ClosedNoteRows>
     );
   const hint = f.q.trim()
-    ? S.library.searchTip
+    ? S.libraryLater.searchTip
     : f.need
       ? "Questions, approvals and access requests show up here."
       : f.who === "yours"
         ? "Add a note or upload files with +."
-        : S.library.emptyHint;
+        : S.libraryLater.emptyHint;
   return (
     <div className="lib-empty">
       <b>{emptyText(f, machineName)}.</b>

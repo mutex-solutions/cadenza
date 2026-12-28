@@ -19,14 +19,15 @@
         "retention_days": { "enum": [0, 30, 90], "description": "How long archived artifacts are kept; 0 keeps them." },
         "notifications": {
           "type": "object",
-          "description": "Which kinds notify, private titles and quiet hours (spec.NotificationSettings).",
+          "description": "Which kinds notify, what a notification shows and quiet hours (spec.NotificationSettings).",
           "additionalProperties": false,
           "properties": {
             "question": { "type": "boolean" },
             "review": { "type": "boolean" },
             "request": { "type": "boolean" },
             "publish": { "type": "boolean" },
-            "private_titles": { "type": "boolean" },
+            "shows": { "enum": ["nothing", "who", "everything"], "description": "What a notification shows: nothing personal, who and where (default), or everything." },
+            "private_titles": { "type": "boolean", "description": "The older form of shows: false is everything." },
             "quiet": {
               "type": "object",
               "additionalProperties": false,

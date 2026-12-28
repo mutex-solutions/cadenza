@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LibraryCounts } from "@cadenza/app-transport/api";
 import { libraryItem as item } from "@cadenza/app-transport/test/fakes";
-import { NO_FILTERS, isFiltered, menuFilterCount, toQuery, toggleAlso } from "./filters.ts";
+import { NO_FILTERS, isFiltered, menuFilterCount, toQuery } from "./filters.ts";
+import { toggleAlso } from "./filterOptions.ts";
 import { buildSections, rowOrder } from "./sections.ts";
 import { rowNeed } from "./rowkind.ts";
 import { emptyText, filterTags, removeTag, resultCount } from "./filterWords.ts";
-import { agentInitials, rowLabel, rowWhat, shortAgo, signedOutOf, spokenAgo, tabTitle } from "./wording.ts";
+import { shortAgo, signedOutOf, spokenAgo, tabTitle } from "./wording.ts";
+import { rowWhat } from "./rowWhat.ts";
 
 const counts = (extra: Partial<LibraryCounts> = {}): LibraryCounts => ({
   total: 12,
@@ -166,13 +168,23 @@ describe("wording", () => {
   it("says the day of an old row without a new formatter for each: a long list compares them all at every key", () => {
     const now = new Date(2027, 0, 20, 12).getTime();
     const days = Array.from({ length: 366 }, (_, i) => new Date(2026, 0, 1 + i, 12).getTime()).filter((at) => now - at >= 7 * 86_400_000);
-    const said = (month: "short" | "long") => days.map((at) => new Date(at).toLocaleDateString("en", { month, day: "numeric" }));
+    const said = (month: "short" | "long") =>
+      days.map((at) => new Date(at).toLocaleDateString("en", { month, day: "numeric", year: "numeric" }));
     const [short, long] = [said("short"), said("long")];
     const formatter = vi.spyOn(Date.prototype, "toLocaleDateString");
-    expect(days.map((at) => shortAgo(at, now))).toEqual(short);
-    expect(days.map((at) => spokenAgo(at, now))).toEqual(long);
+    // The one day of this year goes without it.
+    const thisYear = (all: string[]) => all.map((d) => d.replace(", 2027", ""));
+    expect(days.map((at) => shortAgo(at, now))).toEqual(thisYear(short));
+    expect(days.map((at) => spokenAgo(at, now))).toEqual(thisYear(long));
     expect(formatter).not.toHaveBeenCalled();
     formatter.mockRestore();
+  });
+
+  it("says the year of a day in another year", () => {
+    const now = new Date(2027, 0, 20, 12).getTime();
+    const at = [new Date(2026, 10, 23).getTime(), new Date(2027, 0, 2).getTime()];
+    expect(at.map((ms) => shortAgo(ms, now))).toEqual(["Nov 23, 2026", "Jan 2"]);
+    expect(at.map((ms) => spokenAgo(ms, now))).toEqual(["November 23, 2026", "January 2"]);
   });
 
   it("names the source you are signed out of", () => {
@@ -195,13 +207,6 @@ describe("wording", () => {
     expect(rowWhat(item("a", { author: "yours", posts: 2 }))).toBe("version 2");
   });
 
-  it("reads a row for screen readers", () => {
-    expect(rowLabel(item("a", { open_questions: 1, updated_at: now - 7_200_000 }), false, now)).toBe(
-      "Title a, Codex asks a question, vm0, 2 hours ago",
-    );
-    expect(rowLabel(item("a", { status: "approved", updated_at: now - 7_200_000 }), true, now)).toBe("Title a, Approved, 2 hours ago");
-  });
-
   it("makes the result line and removes tags", () => {
     const f = { ...NO_FILTERS, need: true, machine: "m1", also: ["public" as const] };
     const tags = filterTags(f, () => "vm0");
@@ -210,18 +215,6 @@ describe("wording", () => {
     expect(removeTag(f, "also:public").also).toEqual([]);
     expect(resultCount({ matching: 2, total: 12 }, "")).toBe("2 of 12");
     expect(resultCount({ matching: 3, total: 12 }, " check")).toBe("3 of 12 match “check”");
-  });
-
-  it("gives each known agent its own two letters", () => {
-    expect(["claude-code", "codex", "gemini", "opencode", "dsh", "aider", ""].map(agentInitials)).toEqual([
-      "CC",
-      "CX",
-      "GM",
-      "OC",
-      "DS",
-      "AI",
-      "AG",
-    ]);
   });
 
   it("says why the list is empty", () => {

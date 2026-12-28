@@ -25,7 +25,7 @@ func TestQuestionsSentWithAPostNotifyOnce(t *testing.T) {
 	if len(msgs) != 1 {
 		t.Fatalf("%d notifications for one post with questions, want 1: %+v", len(msgs), msgs)
 	}
-	if m := msgs[0]; m.Kind != notifydomain.KindQuestion || m.Title != "Claude Code asks 60 questions · vm-03" || m.Badge != 1 {
+	if m := msgs[0]; m.Kind != notifydomain.KindQuestion || m.Title != "Claude Code asks 60 questions" || m.Badge != 1 {
 		t.Fatalf("the notification: %+v", m)
 	}
 }

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { foldedPref } from "../../app/prefs.ts";
+import { foldedPref, groupByPref } from "../../app/prefs.ts";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import LibraryPage from "./LibraryPage.tsx";
 import { loadLate } from "./lazy.tsx";
@@ -22,6 +22,7 @@ beforeEach(() => {
   history.replaceState(null, "", "/");
   localStorage.clear();
   foldedPref.set("");
+  groupByPref.set("client");
 });
 
 describe("the New button", () => {

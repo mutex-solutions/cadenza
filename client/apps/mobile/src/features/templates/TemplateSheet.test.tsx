@@ -57,6 +57,18 @@ describe("the cards of templates and blocks", () => {
     expect(call.mock.calls.filter(([name]) => name === "catalog")).toHaveLength(1);
     expect(call.mock.calls.filter(([name]) => name !== "catalog" && name !== "version")).toEqual([]);
   });
+  it("shows and finds a block by the title somebody gave it, and names those that read the same", async () => {
+    const titled = { ...own, name: "the-tuan", title: "Thẻ tuần" };
+    await browse([titled, { ...titled, name: "the-hai" }, { ...own, title: "Báo cáo" }]);
+    await all();
+    expect(screen.getAllByText("Thẻ tuần")).toHaveLength(2);
+    expect(screen.getByText("Block · the-hai")).toBeTruthy();
+    for (const q of ["bao cao", "Báo", "week-card"]) {
+      await fireEvent.changeText(screen.getByLabelText("Search templates and blocks"), q);
+      expect(screen.getByText("Báo cáo")).toBeTruthy();
+      expect(screen.queryByText("Thẻ tuần")).toBeNull();
+    }
+  });
   it("draws a template from the sample its source sends", async () => {
     const html = "<style>b{}</style><section><b>What changed</b><br>Search is **quick** now</section>";
     await browse([{ ...block("release-notes"), kind: "template", html }]);

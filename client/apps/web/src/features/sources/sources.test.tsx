@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { RECENT_KEY, artifactOpened, connectionLine, parseRecent, serializeRecent } from "@cadenza/app-state";
 import LibraryPage from "../library/LibraryPage.tsx";
 import { Sidebar } from "../library/Sidebar.tsx";
@@ -14,7 +14,7 @@ import SourceArtifact from "./SourceArtifact.tsx";
 import { SourcesSettings } from "./SourcesSettings.tsx";
 import { AddSourceDialog } from "./AddSourceDialog.tsx";
 import { navigate, renameHere } from "../../app/router.tsx";
-import { foldedPref, welcomePref } from "../../app/prefs.ts";
+import { foldedPref, groupByPref, welcomePref } from "../../app/prefs.ts";
 import { made } from "../artifact/note/test/fakeEditor.ts";
 
 vi.mock("../artifact/note/loadEditor.ts", () => ({ loadEditor: () => import("../artifact/note/test/fakeEditor.ts") }));
@@ -56,12 +56,12 @@ describe("several sources in the library", () => {
     const work = await screen.findByRole("region", { name: "Work" });
     const home = await screen.findByRole("region", { name: "Home" });
     const row = await within(work).findByRole("link", { name: /^Checkout/ });
-    expect(row.getAttribute("aria-label")).toMatch(/, changed since you opened it$/);
+    expect(row.getAttribute("aria-label")).toMatch(/, updated since you opened it$/);
     expect(
       within(home)
         .getByRole("link", { name: /^Checkout/ })
         .getAttribute("aria-label"),
-    ).toMatch(/, new activity$/);
+    ).toMatch(/, new$/);
     services.sources.stop();
   });
 
@@ -208,6 +208,8 @@ describe("several sources in the library", () => {
   it("folds a group in one source only, and keeps what an earlier version folded", async () => {
     withWork();
     foldedPref.set("source:gone.example,m:old");
+    groupByPref.set("client");
+    onTestFinished(() => groupByPref.set("date"));
     const { services } = makeServices(routes);
     act(() => {
       services.sources.setEnabled(true, "local");
@@ -245,7 +247,7 @@ describe("several sources in the library", () => {
     await act(async () => {
       await Promise.all([services.library.reload(), services.sources.scope("work.example")?.library.reload()]);
     });
-    fireEvent.click(await screen.findByRole("button", { name: "7 new artifacts. Show them." }));
+    fireEvent.click(await screen.findByRole("button", { name: /^7 new (or changed )?artifacts\. Show them\.$/ }));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("n0"));
     expect(screen.getByRole("link", { name: /^Artifact h2/ })).toBeTruthy();
     expect(within(work).getAllByRole("link")).toHaveLength(5);
@@ -273,7 +275,7 @@ describe("several sources in the library", () => {
     expect(shown().map((l) => l.dataset.row)).toEqual(["w1"]);
     work.unshift(libItem("w9", { updated_at: Date.now() }));
     await act(async () => services.sources.scope("work.example")?.library.reload());
-    fireEvent.click(await screen.findByRole("button", { name: "1 new artifact. Show it." }));
+    fireEvent.click(await screen.findByRole("button", { name: /^1 new (or changed )?artifact\. Show it\.$/ }));
     await waitFor(() => expect(document.activeElement?.getAttribute("data-row")).toBe("w9"));
     expect(shown().map((l) => l.dataset.row)).toEqual(["w1", "w9"]);
     foldedPref.set("");

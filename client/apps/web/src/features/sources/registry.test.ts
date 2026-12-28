@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { NO_FILTERS } from "@cadenza/app-state";
 import { type TokenShelf } from "@cadenza/app-state/web";
+import { Toaster } from "@cadenza/ui-web";
 import { SourceRegistry } from "./registry.ts";
 import { CALLBACK_PATH } from "./sourcesStart.ts";
 import { signInBlock, sourceFilters, statusOf } from "./sourceModel.ts";
@@ -414,7 +415,8 @@ describe("SourceRegistry", () => {
   it("tells when more needs you on a source", async () => {
     const needs = { a: 1 };
     const net = servers({ needs });
-    const seen: string[] = [];
+    const toaster = new Toaster();
+    const says = vi.spyOn(toaster, "show");
     const s = shelf();
     const r = new SourceRegistry({
       shelf: s,
@@ -423,7 +425,7 @@ describe("SourceRegistry", () => {
       origin: HOME,
       crypto,
       pollMs: 60_000,
-      onNeedsYou: (name, n) => seen.push(`${name}:${n}`),
+      toaster,
     });
     r.setEnabled(true);
     r.add(A);
@@ -432,7 +434,7 @@ describe("SourceRegistry", () => {
     await r.scope("a.example")?.library.reload();
     needs.a = 3;
     await r.scope("a.example")?.library.reload();
-    expect(seen).toEqual(["A:3"]);
+    expect(says.mock.calls).toEqual([["3 need you on A"]]);
     r.stop();
   });
 

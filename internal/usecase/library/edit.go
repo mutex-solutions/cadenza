@@ -177,7 +177,7 @@ func (s *Service) canvasVersion(ctx context.Context, r Repo, t *Thread, pl *post
 // version. Report canvas errors only after the locked access and base checks.
 func (s *Service) prepareEdit(ctx context.Context, a Actor, pl *postPlan) error {
 	g, id := pl.target.gate, pl.target.id
-	if id == "" || id == LatestThread || !g.loaded() {
+	if id == "" || id == LatestThread || g.policy == nil {
 		return nil
 	}
 	t, err := s.store.GetThread(ctx, a.Owner, id)

@@ -19,6 +19,7 @@ type List struct {
 type Entry struct {
 	Kind           string `json:"kind"`
 	Name           string `json:"name"`
+	Title          string `json:"title,omitempty"`
 	Version        int    `json:"version"`
 	Group          string `json:"group"`
 	Source         string `json:"source"`
@@ -35,6 +36,8 @@ type Item struct {
 	Versions   []Version       `json:"versions"`
 	UsedIn     []Thread        `json:"used_in"`
 	Blocks     []Block         `json:"blocks,omitempty"`
+	// Titles are the titles of the owner's blocks a template uses, by name.
+	Titles map[string]string `json:"titles,omitempty"`
 }
 
 // Block is a block of a template that keeps an earlier version of it.
@@ -64,6 +67,10 @@ type Check struct {
 	Problems   []string        `json:"problems,omitempty"`
 	Warnings   []string        `json:"warnings,omitempty"`
 	Definition json.RawMessage `json:"definition,omitempty"`
+	Exists     bool            `json:"exists,omitempty"`
 
 	blocks map[string]int // the versions of the owner's blocks a template uses
+	// untitled is a definition that says nothing about a title, not even that it
+	// has none: a new version then keeps the one in use.
+	untitled bool
 }

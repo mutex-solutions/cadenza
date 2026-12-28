@@ -34,7 +34,7 @@ import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
 import { endSearches, hideOldSearches } from "./searchAddress.ts";
-import { byItself, quietly } from "./staleChunks.ts";
+import { byItself, quietly, withLaterCalls } from "./staleChunks.ts";
 import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
@@ -51,7 +51,7 @@ type Auth = "checking" | "setup" | "login" | "app" | "other" | "name" | "in" | "
 /** The screen for their @name when the server asks for it. Whatever goes wrong, or takes too long, leads to the library. */
 const nameScreenFor = (client: Client, role: string | undefined, onDone: () => void) =>
   Promise.race([
-    import("../features/names/afterSignUp.tsx").then((m) => m.afterSignUp(client, role, onDone)),
+    withLaterCalls(() => import("../features/names/afterSignUp.tsx")).then((m) => m.afterSignUp(client, role, onDone)),
     new Promise<undefined>((r) => setTimeout(r, NAME_WAIT_MS)),
   ]).catch(() => undefined);
 

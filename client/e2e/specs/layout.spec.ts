@@ -46,6 +46,7 @@ test("the options template stacks its cards at 390", async ({ cadenza, page }) =
 });
 
 test("the sidebar's machine heading keeps its name whole, with what waits on a second line", async ({ app }) => {
+  await app.groupedBy("client");
   await app.open("a1");
   const heading = app.sidebar.locator(".mach .fold", { hasText: "need you" }).first();
   await expect(heading).toBeVisible();
@@ -65,10 +66,11 @@ test("a draft row says it is a draft under its title, on one line", async ({ cad
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     const row = page.locator(".lib-main .lrow", { hasText: "Draft for layout" }).first();
-    await expect(row.locator(".what")).toBeVisible();
-    const [title, what] = await Promise.all([row.locator(".ttl").boundingBox(), row.locator(".what").boundingBox()]);
-    expect(what!.x).toBe(title!.x);
-    expect(what!.height).toBeLessThan(28);
+    await expect(row.locator(".facts")).toContainText("YouNote");
+    await expect(row.locator(".wait")).toContainText("Draft");
+    const [title, facts] = await Promise.all([row.locator(".ttl").boundingBox(), row.locator(".facts").boundingBox()]);
+    expect(facts!.x).toBe(title!.x);
+    expect(facts!.height).toBeLessThan(28);
   } finally {
     await client.call("draft-discard", { params: { id } });
   }

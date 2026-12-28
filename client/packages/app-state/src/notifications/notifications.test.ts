@@ -5,8 +5,6 @@ import {
   changeNotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS as D,
   KIND_SWITCHES,
-  privateTitlesLine,
-  privateTitlesWait,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -27,37 +25,9 @@ describe("notification settings", () => {
     expect(relayNotification({ kind: "request" }).title).toBe(`An agent ${words}`);
   });
 
-  it("default to every kind with private titles on and quiet hours off", () => {
+  it("default to every kind with quiet hours off", () => {
     expect(KIND_SWITCHES.every((k) => D[k.key])).toBe(true);
-    expect(D.private_titles).toBe(true);
     expect(quietLine(D)).toBe("Off");
-  });
-
-  it("say what shows with private titles, and who carries the titles without them", () => {
-    const off = { ...D, private_titles: false };
-    const shows = "Titles show on the lock screen: the agent's short title, never its work.";
-    const hides = "Lock screens show “An agent asks a question”, never what it wrote.";
-    const official: PushConfig = { providers: ["relay", "webpush"], relay_url: "https://push.mutex.solutions/" };
-    for (const push of [null, official]) {
-      expect(privateTitlesLine(D, push)).toBe(`${hides} If you turn this off, titles pass through our relay and Apple or Google.`);
-      expect(privateTitlesLine(off, push)).toBe(`${shows} They pass through our relay and Apple or Google.`);
-    }
-    // Before the server has answered, no carrier is named, as it could be the wrong one.
-    expect(privateTitlesLine(D, undefined)).toBe(hides);
-    expect(privateTitlesLine(off, undefined)).toBe(shows);
-    const own = { ...official, relay_url: "https://push.example.com" };
-    expect(privateTitlesLine(off, own)).toBe(`${shows} They pass through this server's relay and Apple or Google.`);
-    expect(privateTitlesLine(off, { providers: ["expo", "fcm"] })).toBe(`${shows} They pass through Expo and Apple or Google.`);
-    expect(privateTitlesLine(off, { providers: ["fcm", "webpush"] })).toBe(`${shows} They pass through Google.`);
-    expect(privateTitlesLine(off, { providers: ["webpush"] })).toBe(shows);
-    expect(privateTitlesLine(D, { providers: ["webpush"] })).toBe(hides);
-  });
-
-  it("can't show titles before the app knows who carries them, but can always hide them", () => {
-    const off = { ...D, private_titles: false };
-    expect(privateTitlesWait(D, undefined)).toBe(true);
-    for (const push of [null, { providers: ["webpush"] }]) expect(privateTitlesWait(D, push)).toBe(false);
-    for (const push of [undefined, null]) expect(privateTitlesWait(off, push)).toBe(false);
   });
 
   it("change on top of what the server holds now, not what a screen read earlier", async () => {
@@ -122,12 +92,6 @@ describe("notification settings", () => {
     expect(settingsToast(D, on)).toBe("Quiet hours on: 22:00 to 07:00");
     expect(settingsToast(on, withQuietHours(on, false, ""))).toBe("Quiet hours off");
   });
-
-  it("say what private titles do", () => {
-    expect(settingsToast(D, { ...D, private_titles: false })).toBe("Titles show on the lock screen");
-    expect(settingsToast({ ...D, private_titles: false }, D)).toBe("Private titles on");
-    expect(settingsToast(D, { ...D, question: false })).toBe("Saved");
-  });
 });
 
 describe("the push relay", () => {
@@ -158,15 +122,15 @@ describe("the push relay", () => {
     expect(() => relayDeviceToken({})).toThrow("Couldn't turn on notifications for this phone. Try again later.");
   });
 
-  it("shows the owner's own title and body when the push carries both (private titles off)", () => {
+  it("shows the owner's own title and body when the push carries both ", () => {
     const n = relayNotification({
       kind: "question",
       id: "t_1",
       badge: "3",
-      title: "Claude Code · vm2 — Rename the table?",
-      body: "Has a question for you.",
+      title: "Claude Code asks on vm2",
+      body: "Rename the table?",
     });
-    expect(n).toEqual({ title: "Claude Code · vm2 — Rename the table?", body: "Has a question for you.", url: "/a/t_1", badge: 3 });
+    expect(n).toEqual({ title: "Claude Code asks on vm2", body: "Rename the table?", url: "/a/t_1", badge: 3 });
   });
 
   it("shows fixed wording for the kind unless the push carries a title and body", () => {

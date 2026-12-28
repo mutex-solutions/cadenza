@@ -104,7 +104,7 @@ export function FilterLine(props: {
             hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
             style={styles.clearHit}
           >
-            <Text style={[styles.clear, { color: colors.accentInk }]}>{S.library.clear}</Text>
+            <Text style={[styles.clear, { color: colors.accentInk }]}>{S.libraryLater.clear}</Text>
           </Pressable>
         </View>
       ) : null}

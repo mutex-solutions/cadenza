@@ -30,7 +30,17 @@ type MailedLink struct {
 
 // waits reports whether the person can still come in by the link.
 func (l *MailedLink) waits(now time.Time) bool {
-	return !l.Closed && l.UsedAt.IsZero() && (l.EndsAt.IsZero() || now.Before(l.EndsAt))
+	return l.UsedAt.IsZero() && l.open(now)
+}
+
+func (l *MailedLink) open(now time.Time) bool {
+	return !l.Closed && (l.EndsAt.IsZero() || now.Before(l.EndsAt))
+}
+
+// leadsBack reports whether person came in by the link and may do so again
+// after they left, as with a link for one person (linkOpen).
+func (l *MailedLink) leadsBack(person kernel.OwnerID, now time.Time) bool {
+	return person != "" && l.UsedBy == person && l.open(now)
 }
 
 // GiveRepo stores what the owner gives by name and what the person answers.

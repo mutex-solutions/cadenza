@@ -17,6 +17,7 @@
     "./keys/receipt": "./src/keys/receipt.ts",
     "./keys/switch": "./src/keys/switch.ts",
     "./test/library": "./src/test/library.ts",
+    "./test/libraryRows": "./src/test/libraryRows.ts",
     "./test/png": "./src/test/png.ts",
     "./test/notes": "./src/test/noteServer.ts",
     "./test/mentions": "./src/test/mentions.ts",

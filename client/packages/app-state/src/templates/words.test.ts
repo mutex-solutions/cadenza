@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { describeSpot, postParts } from "../artifact/spots.ts";
 import { ApiError } from "@cadenza/app-transport";
-import { blockName, entryName, groupName, pageProblem, partName, plainName, typeName } from "./words.ts";
+import { blockName, entryName, groupName, namesakes, pageProblem, partName, plainName, typeName } from "./words.ts";
 
 describe("the words of templates", () => {
   it("reads a name in code as words", () => {
@@ -18,7 +18,28 @@ describe("the words of templates", () => {
     expect(pageProblem(new ApiError("offline", "Can't reach the Cadenza server.", 0))).toBe("Can't reach the Cadenza server.");
   });
   it("says what goes into a field", () => {
-    expect(["text", "long", "list", "weekly-numbers"].map(typeName)).toEqual(["Text", "Long text", "List", "Weekly numbers"]);
+    expect(["text", "long", "list", "weekly-numbers"].map((t) => typeName(t))).toEqual(["Text", "Long text", "List", "Weekly numbers"]);
+  });
+  it("calls a template, a block and a part by the title somebody gave it", () => {
+    expect(entryName({ kind: "template", name: "bao-cao-tuan", title: "Báo cáo tuần" })).toBe("Báo cáo tuần");
+    expect(entryName({ kind: "block", name: "the-tuan", title: "Thẻ tuần" })).toBe("Thẻ tuần");
+    expect(typeName("the-tuan", { "the-tuan": "Thẻ tuần" })).toBe("Thẻ tuần");
+    expect(typeName("constructor", {})).toBe("Constructor");
+    const value = { file: { block: { name: "the-tuan", title: "Thẻ tuần" } } };
+    expect(partName({ name: "added_1", block: "webpage", value })).toBe("Thẻ tuần");
+  });
+  it("finds those that read the same", () => {
+    const entry = (name: string, title?: string, kind = "template") => ({
+      kind,
+      name,
+      title,
+      version: 1,
+      group: "yours",
+      source: "agent",
+      use_for: "",
+    });
+    const all = [entry("a", "Báo cáo"), entry("b", "báo cáo".normalize("NFD")), entry("c", "Báo cáo", "block"), entry("d")];
+    expect([...namesakes(all)].map((e) => e.name)).toEqual(["a", "b"]);
   });
   it("names the groups, also one a newer server adds", () => {
     expect(groupName("reports")).toBe("Built in · for reports");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createClient } from "./client.ts";
+import { createClient } from "./everyCall.ts";
 import { base64Bytes, blobBytes, fileRef, sha256Hex, uploadFiles } from "./upload.ts";
 import { fakeFetch } from "./test/fakes.ts";
 

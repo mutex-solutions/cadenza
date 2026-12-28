@@ -1,13 +1,13 @@
 // The form of a block that is about to be added, or of a part that is already on a page.
 import type { Client } from "@cadenza/app-transport";
 import type { CatalogEntry, PostView } from "@cadenza/app-transport/api";
-import { entryName, partName, plainName } from "@cadenza/app-state";
+import { entryName, isServerName, partName, plainName } from "@cadenza/app-state";
 import type { Choice } from "./BlockForm.tsx";
 import { builtIn } from "./catalog.ts";
 import { asText, builtin, fieldsFor, valuesFor, type Definition, type Field, type Values } from "./fields.ts";
 import { dataOf, filled, single, templateOf, type Part } from "./refill.ts";
 
-export const titleOf = (part: Part) => part.label || plainName(partName(part));
+export const titleOf = (part: Part) => part.label || (isServerName(part.name) ? partName(part) : plainName(part.name));
 
 export async function addition(client: Client, { name }: CatalogEntry): Promise<Choice> {
   const item = await client.call("catalog-item", { params: { kind: "block", name } });
@@ -42,5 +42,12 @@ export async function correction(client: Client, post: PostView, part: Part): Pr
     item.entry.version === used.version ? item.definition : item.versions.find((v) => v.version === used.version)?.definition
   ) as Definition | undefined;
   if (!def?.fields) throw Error("This version isn't available.");
-  return { block: used.name, title: entryName(item.entry), fields: def.fields, bare: false, first: used.data as Values, changing: part };
+  return {
+    block: used.name,
+    title: used.title || entryName(item.entry),
+    fields: def.fields,
+    bare: false,
+    first: used.data as Values,
+    changing: part,
+  };
 }
