@@ -204,6 +204,31 @@ test("a library row can be read from its first moment, also when the browser is 
   expect(first).toEqual({ moves: 1, opacity: "1" });
 });
 
+test("a row of a long menu reached by keyboard stands above the chevron", async ({ app, page }) => {
+  await app.gotoLibrary();
+  // Where a row stops depends on the height.
+  for (const height of [408, 424, 440]) {
+    await page.setViewportSize({ width: 390, height });
+    await page.getByRole("button", { name: /^Filter/ }).click();
+    const rows = page.locator(".menu .mi");
+    await expect(rows.nth(3)).toBeVisible();
+    await expect(page.locator(".menu .mi-more")).toBeVisible();
+    for (let n = (await rows.count()) - 1; n > 0; n--) {
+      await page.keyboard.press("ArrowDown");
+      const covered = await page.evaluate(async () => {
+        // As painted: a menu says that it scrolled with the next frame.
+        await new Promise(requestAnimationFrame);
+        const more = document.querySelector(".mi-more")!;
+        const under = document.activeElement!.getBoundingClientRect().bottom - more.getBoundingClientRect().top;
+        const by = getComputedStyle(more).visibility === "visible" ? Math.max(0, Math.round(under)) : 0;
+        return by && `${document.activeElement!.textContent}: ${by}px`;
+      });
+      expect(covered, `at ${height}px`).toBe(0);
+    }
+    await page.keyboard.press("Escape");
+  }
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 

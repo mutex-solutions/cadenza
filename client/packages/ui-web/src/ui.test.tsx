@@ -43,8 +43,11 @@ describe("Menu", () => {
     expect(btn.getAttribute("aria-expanded")).toBe("true");
     const items = [...screen.getByRole("menu").querySelectorAll<HTMLElement>("[role^=menuitem]")];
     expect(document.activeElement).toBe(items[0]);
+    // Without a chevron, focus is enough. An extra scroll can move the page behind the menu.
+    const scroll = vi.spyOn(items[1]!, "scrollIntoView");
     fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(items[1]);
+    expect(scroll).not.toHaveBeenCalled();
     fireEvent.keyDown(items[1]!, { key: "ArrowDown" });
     expect(document.activeElement).toBe(items[0]);
     expect(screen.getByRole("menuitemradio", { name: /Machine/ }).getAttribute("aria-checked")).toBe("true");
@@ -84,21 +87,13 @@ describe("Menu", () => {
 
   it("goes down to 16 px above the window's edge when it is long, and tells while there is more below", () => {
     let button = { top: 100, bottom: 130 };
+    let end = 900;
     const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      const r = this.getAttribute("role") === "menu" ? { top: button.bottom + 4, height: 900 } : button;
+      const top = button.bottom + 4;
+      const menu = { top, height: 900, bottom: top + (parseInt(this.style.maxHeight) || 900) };
+      const r = this.getAttribute("role") === "menu" ? menu : this.tagName === "I" ? { top: end, bottom: end } : button;
       return { left: 0, right: 100, width: 100, x: 0, y: 0, ...r } as DOMRect;
     });
-    let seen: (es: { isIntersecting: boolean }[]) => void = () => {};
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        constructor(f: typeof seen) {
-          seen = f;
-        }
-        observe() {}
-        disconnect() {}
-      },
-    );
     vi.stubGlobal("innerHeight", 768);
     try {
       render(
@@ -112,10 +107,10 @@ describe("Menu", () => {
       vi.stubGlobal("innerHeight", 600);
       fireEvent(window, new Event("resize"));
       expect(menu.style.maxHeight).toBe("450px");
-      act(() => seen([{ isIntersecting: false }]));
       expect(menu.className).toContain("has-more");
       expect(menu.querySelector(".mi-more")?.getAttribute("aria-hidden")).toBe("true");
-      act(() => seen([{ isIntersecting: true }]));
+      end = 580;
+      fireEvent.scroll(menu);
       expect(menu.className).not.toContain("has-more");
       // Hardly any room below: it opens above its button.
       button = { top: 520, bottom: 550 };
@@ -126,6 +121,41 @@ describe("Menu", () => {
     } finally {
       box.mockRestore();
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("has its chevron as soon as rows that come late make it too long, before anything is painted", async () => {
+    // Every row is 100 px high, the menu at most 400.
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const rows = 100 * document.querySelectorAll(".mi").length;
+      const [top, bottom] = this.tagName === "I" ? [rows, rows] : [0, Math.min(rows, 400)];
+      return { left: 0, right: 100, width: 100, x: 0, y: 0, top, bottom, height: bottom - top } as DOMRect;
+    });
+    let come: (rows: number) => void = () => {};
+    function Rows() {
+      const [n, setN] = useState(0);
+      come = setN;
+      return Array.from({ length: n }, (_, i) => (
+        <MenuItem key={i} onSelect={() => {}}>
+          Row
+        </MenuItem>
+      ));
+    }
+    try {
+      render(
+        <Menu label="Filter" button="Filter" long>
+          {() => <Rows />}
+        </Menu>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+      const menu = screen.getByRole("menu");
+      expect(menu.className).not.toContain("has-more");
+      await act(async () => come(9));
+      expect(menu.className).toContain("has-more");
+      await act(async () => come(3));
+      expect(menu.className).not.toContain("has-more");
+    } finally {
+      box.mockRestore();
     }
   });
 
