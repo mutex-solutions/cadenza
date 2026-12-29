@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { unanswered } from "./unanswered.ts";
 import { storm } from "./storm.ts";
 import { wordsOf } from "./world.ts";
 
@@ -31,6 +32,26 @@ for (let part = 0; part < PARTS; part++)
       bad.push(...out.bad);
       if (out.twice.length) twice.add(seed);
     }
+    if (process.env.NOTE_STORM) process.stdout.write(`part ${part}: ${seeds} seeds, ${twice.size} twice, ${bad.length} failures\n`);
     expect(bad).toEqual([]);
     expect([...twice].length, `a line twice in seeds ${[...twice].join(" ")}`).toBeLessThanOrEqual(Math.max(1, seeds / 60));
+  });
+
+for (let part = 0; part < PARTS; part++)
+  it(`announces every undone unanswered edit (part ${part + 1})`, { timeout: 600_000 }, async () => {
+    let lost = 0;
+    let missed = 0;
+    let falseWarnings = 0;
+    const examples: number[] = [];
+    for (let seed = first + part; seed <= last; seed += PARTS) {
+      const out = await unanswered(seed);
+      if (out.lost) {
+        lost++;
+        if (!out.announced) missed++;
+      } else if (out.warned) falseWarnings++;
+      if ((out.lost ? !out.announced : out.warned) && examples.length < 5) examples.push(seed);
+    }
+    if (process.env.NOTE_STORM)
+      process.stdout.write(`part ${part}: ${lost} lost edits, ${missed} missed, ${falseWarnings} false warnings\n`);
+    expect({ missed, falseWarnings }, `seeds ${examples.join(" ")}`).toEqual({ missed: 0, falseWarnings: 0 });
   });

@@ -8,7 +8,7 @@
 // new difference there; it is stored beside the text, and ends only when the editor has it (show). Whether a version
 // holds the other side's lines is asked of the very text that was read, never of an earlier one: where none does,
 // both sides' lines stay, and that holds until the lines are shown. A save without an answer may be on the server, so
-// a draft is recognized by its text. Only a version with this editor's receipt can move the merge base forward.
+// a draft is recognized by its text. Only a version that shows such a save arrived can move the merge base forward.
 import type { Client } from "@cadenza/app-transport";
 import type { Draft, DraftOutput } from "@cadenza/app-transport/api";
 import { hasKind, isGone, madeUpId, mayHaveArrived, sameText, type DraftText } from "./draftTexts.ts";
@@ -17,7 +17,7 @@ import { arrivedSave, checkNoteAccess, refusedNote, saveAsMember, type NoteOwner
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { keepLiveDraft, saveLiveDraft, trying } from "./noteSave.ts";
-import { arrivedBody, findDraft, isUnkept, readNote, stripOf, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
+import { arrivedText, begunBody, findDraft, heldStrip, isUnkept, readNote, stripOf, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
 import { mergeStrip, type NoteStrip } from "./noteWords.ts";
 
@@ -432,10 +432,8 @@ export class NoteHold {
     if (d.artifact_id) {
       // It is a note with versions by now, and is read as one: an older app's private text may be in the draft. Under an
       // id only this editor has, somebody went on from a try of its own, and nobody knows which: all of theirs stays.
-      const first = !this.id;
       this.canvas = d.artifact_id;
-      const now = await this.readNow();
-      return this.merge(mine, now, first || isUnkept(now));
+      return this.merge(mine, await this.readNow(), !this.id);
     }
     return this.mergeDraft(mine, d);
   }
@@ -451,14 +449,16 @@ export class NoteHold {
   }
 
   /** Mine with the note's text now. Where both changed a line, theirs stays too when no version holds it. */
-  private merge(mine: DraftText, now: NoteNow, unkept = isUnkept(now)): Met {
+  private merge(mine: DraftText, now: NoteNow, first = false, unkept = first || isUnkept(now)): Met {
     const { theirs, version, view } = now;
-    const base = (this.member && arrivedSave(view, this.baseVersion, this.newId)) ?? (this.isOwn(theirs) ? theirs : this.base);
-    const { text, clashes } = mergeNote(base, mine, theirs, unkept, arrivedBody(now, this.snapshot()));
-    const replaced = this.savedOn !== undefined && wereReplaced(now, this.base, this.savedOn, text);
+    const receipt = this.member && arrivedSave(view, this.baseVersion, this.newId);
+    const arrived = arrivedText(now, this.snapshot());
+    const base = receipt ?? (this.isOwn(theirs) ? theirs : ((first ? undefined : arrived) ?? this.base));
+    const { text, clashes } = mergeNote(base, mine, theirs, unkept, arrived?.body ?? begunBody(now, this.snapshot()));
     const other = unkept ? undefined : stripOf(view, version, this.baseVersion, this.base, this.member);
+    const held = heldStrip(now, mine, text, this.base, this.savedOn, arrived);
+    const strip = held ?? (clashes ? (other ?? mergeStrip(undefined, 0)) : undefined);
     this.follow(now);
-    const strip = replaced ? mergeStrip(undefined, version) : clashes ? (other ?? mergeStrip(undefined, 0)) : undefined;
     return { text, same: sameText(text, theirs), strip, other, unkept };
   }
 
