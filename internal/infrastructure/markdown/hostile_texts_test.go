@@ -3,9 +3,6 @@ package markdown
 import (
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 )
 
 // Texts made to cost a renderer much, each as long as the longest canvas, are
@@ -57,48 +54,27 @@ func TestCostlyTextsRenderInProportion(t *testing.T) {
 	}
 }
 
-// The longest text takes about as long to render as four of a quarter of it, not
-// four times as long.
+// A longer text costs more in proportion to its length, not to its square.
 func TestRenderTimeGrowsWithTheText(t *testing.T) {
-	const parts = 4
 	r := New()
-	took := func(text string, times int) time.Duration {
-		start := time.Now()
-		for range times {
-			r.Render(text)
-		}
-		return time.Since(start)
-	}
 	for name, piece := range map[string]string{"quotes": ">", "quotes with spaces": "> ", "opened links": "[a](", "lists": "- ", "numbered lists": "1. "} {
 		// The last letter makes the marks before it a list, not a line.
-		text := func(n int) string { return strings.Repeat(piece, n/len(piece)-1) + "a" }
-		short, long := time.Hour, time.Hour
-		for range 15 { // in turns: a slow moment meets both
-			short, long = min(short, took(text(MaxInput/parts), parts)), min(long, took(text(MaxInput), 1))
-		}
-		t.Logf("%s: %.2f", name, float64(long)/float64(short))
-		if long > 3*short { // what grows with the square takes four times as long
-			t.Errorf("%s: %v for %d quarters of the longest text, %v for it whole", name, short, parts, long)
-		}
+		inProportion(t, name, func(n int) string { return strings.Repeat(piece, n/len(piece)-1) + "a" }, func(text string) { r.Render(text) })
 	}
 }
 
+// Each definition is taken out of the text once: many cost in proportion.
 func TestRepeatedLinkDefinitionsStayBounded(t *testing.T) {
 	r := New()
-	text := "[a]: https://example.org/first\n" + strings.Repeat("[a]: b\n", 14000) + "[last]: https://example.org/last\n\n[a] and [last]"
-	best := time.Hour
-	for range 3 {
-		start := time.Now()
+	const last = "[last]: https://example.org/last\n\n[a] and [last]"
+	inProportion(t, "repeated definitions", func(n int) string {
+		return "[a]: https://example.org/first\n" + strings.Repeat("[a]: b\n", (n-100)/7) + last
+	}, func(text string) {
 		got := r.Render(text)
-		best = min(best, time.Since(start))
 		if !strings.Contains(got, `href="https://example.org/first"`) || !strings.Contains(got, `href="https://example.org/last"`) || len(got) > 300 {
 			t.Fatalf("lost the first definition or the last link: %.300s", got)
 		}
-	}
-	t.Logf("14000 repeated definitions: %v", best.Round(time.Millisecond))
-	if limit := pace.Within(100 * time.Millisecond); best > limit {
-		t.Errorf("14000 repeated definitions took %v, want at most %v", best.Round(time.Millisecond), limit)
-	}
+	})
 }
 
 // A link's address can stand once in the text and be used by name many times.

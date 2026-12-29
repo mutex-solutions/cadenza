@@ -3,11 +3,11 @@ package harness
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"os"
 	"slices"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
@@ -40,12 +40,7 @@ func TestAWaitReadsOnlyWhatItsAnswerTakes(t *testing.T) {
 			reads := func(path, status, choice string, correction bool, want int64) {
 				t.Helper()
 				var out spec.WaitOutput
-				took := int64(math.MaxInt64)
-				for range 10 { // the least: the server's own work after an answer only adds to some
-					before := s.env.Counter.Statements()
-					send(Call{Method: "GET", Path: path, Token: s.w.probe.key, Then: func(b []byte) { out = spec.WaitOutput{}; err = json.Unmarshal(b, &out) }})
-					took = min(took, s.env.Counter.Statements()-before)
-				}
+				took := countCall(ctx, t, s, Call{Method: "GET", Path: path, Token: s.w.probe.key, Then: func(b []byte) { err = json.Unmarshal(b, &out) }})
 				if err != nil || out.Status != status || (choice != "") != (out.Answer != nil) ||
 					out.Answer != nil && (out.Answer.Choice != choice || out.Answer.Correction != correction) {
 					t.Fatalf("%s: %+v, answer %+v, %v", path, out, out.Answer, err)
@@ -63,6 +58,17 @@ func TestAWaitReadsOnlyWhatItsAnswerTakes(t *testing.T) {
 			reads(answered+"/wait?timeout=0", spec.QuestionAnswered, "b", true, 4)
 		})
 	}
+}
+
+// countCall sends c and counts its own statements: the server writes the words
+// search looks for meanwhile, for as long as the fixtures leave it some.
+func countCall(ctx context.Context, t *testing.T, s *session, c Call) int64 {
+	t.Helper()
+	call := new(sqlcount.Call)
+	if err := serveDirect(sqlcount.WithCall(ctx, call), s.env.Handler, c); err != nil {
+		t.Fatal(err)
+	}
+	return call.Statements()
 }
 
 // waitEngines is SQLite, and PostgreSQL only with the benchmarks' own opt-in:
