@@ -69,7 +69,7 @@ func discoveryNameFrom(host string, err error) string {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{HomePassword: c.HomePassword, HomePasswordBlocked: !c.homePasswordAllowed(),
 		Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
-		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
+		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, Contact: c.Hosted.Legal.SupportURL, SSOAllowHTTP: c.SSOAllowHTTP,
 		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail,
 		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff,
 		ReservedNames: c.Accounts.ReservedNames, OffersEverybody: c.Accounts.OffersEverybody}

@@ -29,6 +29,12 @@ WHERE status = 'received' AND (path = CAST(sqlc.arg(page) AS TEXT)
   OR substr(path, 1, length(CAST(sqlc.arg(page) AS TEXT)) + 1) = CAST(sqlc.arg(page) AS TEXT) || '/')
 ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
+-- name: CountOpenNotices :one
+-- The undecided legal notices about a page and its files (legal.IsNotice).
+SELECT COUNT(*) FROM reports
+WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST(sqlc.arg(page) AS TEXT)
+  OR substr(path, 1, length(CAST(sqlc.arg(page) AS TEXT)) + 1) = CAST(sqlc.arg(page) AS TEXT) || '/');
+
 -- name: CountOnReport :execrows
 -- An undecided report has no note of a decision: there the note holds how
 -- many further reports were counted on it.
@@ -36,9 +42,10 @@ UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END A
 WHERE id = sqlc.arg(id) AND status = 'received';
 
 -- name: ListReports :many
--- One page: undecided reports first, then counter-notices, then what else is
--- down, then the decided ones, each newest first. The page is picked before
--- its texts are read. The totals cover every page.
+-- One page: undecided legal notices first, then the other undecided reports,
+-- then counter-notices, then what else is down, then the decided ones, each
+-- newest first. The page is picked before its texts are read. The totals cover
+-- every page.
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
   r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
@@ -48,7 +55,8 @@ SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status
 FROM (
   SELECT q.id, q.place FROM (
     SELECT id, created_at,
-      CASE status WHEN 'received' THEN 1 WHEN 'countered' THEN 2 WHEN 'disabled' THEN 3 ELSE 4 END AS place
+      CASE WHEN status = 'received' AND reason IN ('copyright', 'illegal') THEN 1 WHEN status = 'received' THEN 2
+        WHEN status = 'countered' THEN 3 WHEN status = 'disabled' THEN 4 ELSE 5 END AS place
     FROM reports
   ) q
   WHERE q.place > CAST(sqlc.arg(after_place) AS BIGINT)

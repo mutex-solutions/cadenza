@@ -262,11 +262,14 @@ func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 		{difference{where: "settings.value", kind: changed, was: `{"armed_at":1}`, is: `{"armed_at":2}`, row: row{"key": "update_check_wait"}}, rowRules, ""},
 		{difference{where: "mai /templates templates[] use_for", kind: changed, was: "A plan.", is: "A plan. Ask with it."}, answerRules, "v0.3.16"},
 		{difference{where: "mai /templates templates[] use_for", kind: changed, was: "A plan.", is: "A report."}, answerRules, ""},
+		{difference{where: "mai /reports reports", kind: changed, was: oneOrder, is: "another"}, answerRules, "v0.3.19"},
+		{difference{where: "mai /reports reports", kind: changed, was: "[]", is: "[1]"}, answerRules, ""},
+		{difference{where: "mai /reports reports[]", kind: lost, was: "{}"}, answerRules, ""},
 		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
 		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
 		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},
 	} {
-		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10"} {
+		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10", "v0.3.18", "v0.3.19"} {
 			want := 1
 			if c.by != "" && older(release, c.by) {
 				want = 0

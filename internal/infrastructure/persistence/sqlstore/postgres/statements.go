@@ -543,6 +543,12 @@ WHERE owner_id = $2 AND machine_id = $3 AND status = 'open' AND expires_at > $4
 		return `-- name: CountOpenAccountReports :one
 SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 `
+	case "CountOpenNotices":
+		return `-- name: CountOpenNotices :one
+SELECT COUNT(*) FROM reports
+WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST($1 AS TEXT)
+  OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
+`
 	case "CountOpenQuestionsOfSession":
 		return `-- name: CountOpenQuestionsOfSession :one
 SELECT COUNT(*) FROM questions WHERE owner_id = $1 AND session_id = $2 AND status = 'open'
@@ -1928,7 +1934,8 @@ SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status
 FROM (
   SELECT q.id, q.place FROM (
     SELECT id, created_at,
-      CASE status WHEN 'received' THEN 1 WHEN 'countered' THEN 2 WHEN 'disabled' THEN 3 ELSE 4 END AS place
+      CASE WHEN status = 'received' AND reason IN ('copyright', 'illegal') THEN 1 WHEN status = 'received' THEN 2
+        WHEN status = 'countered' THEN 3 WHEN status = 'disabled' THEN 4 ELSE 5 END AS place
     FROM reports
   ) q
   WHERE q.place > CAST($1 AS BIGINT)

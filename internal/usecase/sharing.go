@@ -55,7 +55,7 @@ type LegalPorts struct {
 // tells the account it concerns, and the copies they sent show it.
 func NewLegal(ctx context.Context, s Settings, p LegalPorts) (*legal.Service, error) {
 	svc, err := legal.NewService(ctx, legal.Deps{Store: p.Store, CheckTarget: p.Sharing.CheckReportTarget, Clock: p.Clock, Log: p.Log,
-		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown,
+		Hosts: s.Hosts, TermsVersion: s.TermsVersion, Contact: s.Contact, Notify: p.Notify, TellTakenDown: p.Sharing.TellTakenDown,
 		PageOwner: p.Sharing.PageOwner, OtherAdmin: p.Accounts.OtherAdmin, CheckAdmin: p.Accounts.CheckAdmin,
 		TellReaders: p.Sharing.TellReaders, TraceTakedown: p.Sharing.TraceTakedown})
 	if err != nil {

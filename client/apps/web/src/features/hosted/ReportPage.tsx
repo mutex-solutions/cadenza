@@ -40,6 +40,16 @@ export default function ReportPage() {
   });
   const { problems, submit } = useChecked(action.run);
 
+  if (sent?.status === "counted") {
+    return (
+      <AuthPage title="Already being looked at">
+        <p className="auth-lede" role="status">
+          We have many reports about this page and are looking at it. Yours was counted, but what you wrote was not kept, so you won't get a
+          reply.
+        </p>
+      </AuthPage>
+    );
+  }
   if (sent) {
     return (
       <AuthPage title="Report received">
@@ -52,7 +62,7 @@ export default function ReportPage() {
   }
   return (
     <AuthPage title="Report content">
-      <p className="auth-lede">Tell us what is wrong with a page or file on this server. We read every report.</p>
+      <p className="auth-lede">Tell us what is wrong with a page or file on this server.</p>
       <form className="form" noValidate onSubmit={submit}>
         <Field id="rp-url" label="Address of the content" type="url" value={form.url} onChange={(url) => set({ url })} />
         <Select

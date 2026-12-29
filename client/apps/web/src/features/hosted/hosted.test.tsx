@@ -74,6 +74,7 @@ describe("report pages", () => {
     renderWith(<App />, services);
     const url = (await screen.findByLabelText("Address of the content")) as HTMLInputElement;
     expect(url.value).toBe("https://cadenza.example.com/p/abc");
+    expect(screen.queryByText(/We read every report/)).toBeNull();
     fireEvent.change(screen.getByLabelText("What is wrong"), { target: { value: "copyright" } });
     fireEvent.change(screen.getByLabelText("Which work it copies, and where the original is"), { target: { value: "my photo" } });
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
@@ -94,6 +95,45 @@ describe("report pages", () => {
       accurate: true,
       signature: "Ana Example",
     });
+  });
+
+  /** Sends a report for the reason, with everything the form asks for. */
+  async function sendReport(reason: "copyright" | "malware") {
+    history.replaceState(null, "", "/report?url=https%3A%2F%2Fc.test%2Fp%2Fabc");
+    fireEvent.change(await screen.findByLabelText("What is wrong"), { target: { value: reason } });
+    const details = screen.getByLabelText(reason === "copyright" ? /Which work it copies/ : "Details");
+    fireEvent.change(details, { target: { value: "my words" } });
+    fireEvent.change(screen.getByLabelText("Address of the content"), { target: { value: "https://c.test/p/abc" } });
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "ana@example.com" } });
+    if (reason === "copyright") {
+      for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+      fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Ana" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+  }
+
+  it("says that a report was only counted, never that it was received", async () => {
+    history.replaceState(null, "", "/report");
+    const { services } = makeServices({ "POST /api/v1/reports": () => ({ body: { id: "rp_other", status: "counted" } }) });
+    renderWith(<App />, services);
+    await sendReport("malware");
+    expect(await screen.findByText("Already being looked at")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("what you wrote was not kept");
+    expect(screen.queryByText("Report received")).toBeNull();
+    expect(document.body.textContent).not.toContain("rp_other");
+  });
+
+  it("says that a notice was not stored and where to send it, and keeps the words", async () => {
+    history.replaceState(null, "", "/report");
+    const error = { kind: "conflict", message: "your report was not stored: full", fix: "send your notice to help@example.com instead" };
+    const { services } = makeServices({ "POST /api/v1/reports": () => ({ status: 409, body: { error } }) });
+    renderWith(<App />, services);
+    await sendReport("copyright");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Your report was not stored: full.Send your notice to help@example.com instead.");
+    expect((screen.getByLabelText(/Which work it copies/) as HTMLTextAreaElement).value).toBe("my words");
+    expect(screen.queryByText("Report received")).toBeNull();
   });
 
   it("sends the version the page showed, but not with another address", async () => {

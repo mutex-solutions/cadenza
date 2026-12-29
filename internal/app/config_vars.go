@@ -205,7 +205,8 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_PRIVACY_URL", Mode: InAnyMode, Group: GroupHosted,
 		About: "Your privacy policy, linked from the apps."},
 	{Name: "CADENZA_SUPPORT_URL", Mode: InAnyMode, Group: GroupHosted,
-		About: "Where people get help: an `https://` or `mailto:` address."},
+		About: "Where people get help: an `https://` or `mailto:` address. " +
+			"Someone whose copyright notice the report form can't store any more is told to write there."},
 	{Name: "CADENZA_SECURITY_CONTACT", Shown: "`CADENZA_SUPPORT_URL`", Mode: InAnyMode, Group: GroupHosted,
 		About: "Where security problems are reported: an `https://` or `mailto:` address. " +
 			"Serves `/.well-known/security.txt`; with neither set it answers 404."},

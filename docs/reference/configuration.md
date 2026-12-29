@@ -89,7 +89,7 @@ Every environment variable the server and the `cadenza` CLI read. The server rea
 | `CADENZA_TERMS_URL` |  | Public | Your terms of service. Set it with `CADENZA_TERMS_VERSION`; the owner accepts that version when setting the server up. |
 | `CADENZA_TERMS_VERSION` |  | Public | The version of your terms the owner accepts at first-run setup and, with `CADENZA_SIGNUP=open`, each new account at its first sign-in, recorded with the acceptance. Accounts made by invite or company sign-in aren't asked to accept it, and changing it doesn't ask existing accounts again. |
 | `CADENZA_PRIVACY_URL` |  | Both | Your privacy policy, linked from the apps. |
-| `CADENZA_SUPPORT_URL` |  | Both | Where people get help: an `https://` or `mailto:` address. |
+| `CADENZA_SUPPORT_URL` |  | Both | Where people get help: an `https://` or `mailto:` address. Someone whose copyright notice the report form can't store any more is told to write there. |
 | `CADENZA_SECURITY_CONTACT` | `CADENZA_SUPPORT_URL` | Both | Where security problems are reported: an `https://` or `mailto:` address. Serves `/.well-known/security.txt`; with neither set it answers 404. |
 | `CADENZA_STATUS_URL` |  | Both | Your status page, linked from the apps. |
 
