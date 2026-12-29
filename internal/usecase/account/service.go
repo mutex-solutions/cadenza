@@ -22,7 +22,7 @@ type Config struct {
 	// chooses the mode.
 	DefaultMode string
 	PublicURL   string
-	// PublicAddress names the public URL or listen address setting when the
+	// PublicAddress names the public URL, web app or listen address setting when the
 	// server is reachable publicly, or "" when both are private.
 	PublicAddress string
 	// OpenSignup is CADENZA_SIGNUP=open: in Public mode an emailed code

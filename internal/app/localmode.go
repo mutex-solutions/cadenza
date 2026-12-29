@@ -123,8 +123,25 @@ func (c *Config) publicAddress() string {
 
 // plainHTTP reports a public address without HTTPS.
 func (c *Config) plainHTTP() bool {
-	u, err := url.Parse(c.PublicURL)
+	return plainPublic(c.PublicURL)
+}
+
+// webPlainHTTP reports the same of a web app at another address.
+func (c *Config) webPlainHTTP() bool { return c.Split() && plainPublic(c.Hosted.WebURL) }
+
+func plainPublic(raw string) bool {
+	u, err := url.Parse(raw)
 	return err == nil && u.Scheme == "http" && !privateHost(u.Hostname())
+}
+
+// publicWebURL names the web app's address when it is public, or "". It does
+// not settle the startup mode: a server that runs with such an address keeps
+// its mode and starts, with a warning in Local mode.
+func (c *Config) publicWebURL() string {
+	if u, err := url.Parse(c.Hosted.WebURL); err == nil && !privateHost(u.Hostname()) {
+		return "CADENZA_WEB_URL " + c.Hosted.WebURL
+	}
+	return ""
 }
 
 // Local reports whether the server runs in Local mode.

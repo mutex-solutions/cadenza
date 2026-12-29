@@ -25,7 +25,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/mail/smtpmail"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
-	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
@@ -265,19 +264,6 @@ func (s *Server) ShowBanner(w io.Writer) { s.banner = w }
 func (s *Server) stopStreams() {
 	if s.api != nil {
 		s.api.StopStreams()
-	}
-}
-
-// warnAboutSettings logs settings that start but leave the server open or
-// its web app unusable.
-func (s *Server) warnAboutSettings() {
-	if s.cfg.plainHTTP() {
-		s.log.Warn("passwords and sign-ins reach this server unencrypted; put HTTPS in front and set CADENZA_PUBLIC_URL to the https address",
-			"public_url", s.cfg.PublicURL)
-	}
-	s.warnAboutTwoNames()
-	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
-		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
 	}
 }
 

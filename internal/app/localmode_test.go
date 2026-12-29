@@ -216,7 +216,7 @@ func TestHomePasswordConfig(t *testing.T) {
 		{"on", "https://example.org", "", false},
 		{"on", "http://localhost", "https://web.example.org", false},
 		{"on", "http://box.test", "", false},
-		{"yes", "http://localhost", "", false},
+		{"maybe", "http://localhost", "", false},
 	} {
 		env := map[string]string{"CADENZA_HOME_PASSWORD": tt.value, "CADENZA_PUBLIC_URL": tt.server, "CADENZA_WEB_URL": tt.web}
 		c, err := LoadConfig(func(k string) string { return env[k] })

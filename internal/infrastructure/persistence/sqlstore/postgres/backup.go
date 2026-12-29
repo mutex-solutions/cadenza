@@ -25,7 +25,7 @@ const migrationsTable = "schema_migrations"
 // not Cadenza's is refused: no restore would take the copy. So is one a later
 // version updated.
 func Snapshot(ctx context.Context, url, dir string, fingerprint ...*string) (int64, []string, []string, error) {
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := connectOne(ctx, url)
 	if err != nil {
 		return 0, nil, nil, fmt.Errorf("connect to postgres: %w", err)
 	}
