@@ -174,6 +174,8 @@ it("opens a picture in a canvas's text the same way", async () => {
   openArtifact({ ...first, posts: [post] }, withFiles());
   const dialog = await openPicture("The new header");
   expect(dialog.getAttribute("aria-label")).toBe("Picture: The new header");
+  await loaded(dialog);
+  expect(within(dialog).getByRole("button", { name: "Comment" })).toBeTruthy();
 });
 
 const writeOn = async (dialog: HTMLElement) => {

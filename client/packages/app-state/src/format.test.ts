@@ -31,6 +31,7 @@ describe("format", () => {
     expect(timeAgo(now - 2 * 86400_000, now)).toBe("2 d");
     expect(timeAgo(new Date(1970, 0, 5).getTime(), now)).toBe("1970-01-05");
     expect(fileSize(500)).toBe("500 B");
+    expect(fileSize(1024)).toBe("1.0 KB");
     expect(fileSize(1536)).toBe("1.5 KB");
     expect(fileSize(50 * 1024 * 1024)).toBe("50 MB");
     expect(clock(65_400)).toBe("1:05");

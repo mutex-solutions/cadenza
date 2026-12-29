@@ -23,6 +23,16 @@ function store(extra: Parameters<typeof fakeFetch>[0] = {}) {
 }
 
 describe("SettingsStore", () => {
+  it("explains when a session can still edit after its permission is removed", async () => {
+    const { s } = store({
+      "GET /api/v1/grants": () => ({ body: { grants: [grant, { ...grant, id: "g2", scope: "session", subject_id: "s1" }] } }),
+      "DELETE /api/v1/grants/g2": () => ({}),
+      "GET /api/v1/artifacts/a1/access": () => ({ body: { editors: [{ session_id: "s1", by: "setting" }] } }),
+    });
+    await s.load();
+    expect(await s.removeGrant("g2")).toContain("can still edit");
+  });
+
   it("loads machines, access and titles, telling subscribers", async () => {
     const { s } = store();
     let told = 0;

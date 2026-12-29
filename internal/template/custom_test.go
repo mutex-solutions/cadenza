@@ -16,6 +16,29 @@ func exampleBlock(markup string) CustomBlock {
 	return CustomBlock{Name: "week-card", HTML: markup, Fields: []Field{{Name: "title", Type: "text"}, {Name: "url", Type: "link"}, {Name: "rows", Type: "list", Fields: []Field{{Name: "line", Type: "text"}}}}, Sample: json.RawMessage(`{"title":"Week"}`)}
 }
 
+func TestBlockSampleFitsBothCharacterLimits(t *testing.T) {
+	b := exampleBlock("{{title}}")
+	b.UseFor = strings.Repeat("é", 200)
+	b.Fields[0].Max = 4
+	raw, _ := json.Marshal(b)
+	if _, err := ParseBlock(raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBlockSampleKeptWhenItJustFits(t *testing.T) {
+	b := exampleBlock("{{title}}")
+	raw, _ := json.Marshal(b)
+	want, err := Fill(b, b.Sample)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, got, err := BlockSample(raw, len(want))
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("sample: %q, %v", got, err)
+	}
+}
+
 func TestBlockGuideAllowsLinesButNotControlCharacters(t *testing.T) {
 	block := exampleBlock("{{title}}")
 	block.Guide = "First line\r\n\tSecond line"

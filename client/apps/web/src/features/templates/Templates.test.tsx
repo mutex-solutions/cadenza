@@ -609,6 +609,8 @@ it("draws a template's card as it looks filled, without field names, JSON or Mar
   const text = picture("Plan").textContent!;
   for (const word of ["Verdict", "2 of 214 tests failed", "Passed", "210", "Method", "Ran make test", "Week 51", "Revenue", "₫412M", "+8%"])
     expect(text).toContain(word);
+  expect(picture("Plan").querySelector("b")?.textContent).toBe("2 of 214");
+  expect(picture("Plan").querySelector("code")?.textContent).toBe("make test");
   expect(text).not.toMatch(/[{}[\]"`]|\*\*|##|tone|danger|week_of|file|\.\/shots/);
   expect(picture("Key numbers").textContent).toContain("12,840");
   expect(picture("Key numbers").textContent).not.toMatch(/[{}"]|good|before/);

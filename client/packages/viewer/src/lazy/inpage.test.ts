@@ -286,6 +286,19 @@ describe("one page", () => {
     return { p, wrap, line, full, post, first, args, box, frame };
   }
 
+  it("applies the last height after a burst, even without another message", () => {
+    vi.useFakeTimers();
+    const { p, wrap } = page();
+    for (let at = 600; at <= 800; at += 10) {
+      p.say({ want: at, at });
+      p.say({ want: at + 10, at });
+    }
+    vi.advanceTimersByTime(9_999);
+    expect(wrap.style.getPropertyValue("--cz-page-h")).toBe("800px");
+    vi.advanceTimersByTime(1);
+    expect(wrap.style.getPropertyValue("--cz-page-h")).toBe("810px");
+  });
+
   it("shows the page when its height is quiet, with no line under it", () => {
     const { p, wrap, line, post } = page();
     p.say({ want: 900, at: 600, wide: false });

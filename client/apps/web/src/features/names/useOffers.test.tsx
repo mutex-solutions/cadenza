@@ -69,8 +69,10 @@ it("brings Send and the list into sight when the list opens, and the field after
     seen.push(this.getAttribute("role") ?? this.getAttribute("type"));
   };
   try {
-    await show();
+    const { field } = await show();
     expect(seen).toEqual(["submit", "listbox", "combobox"]);
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(seen.at(-1)).toBe("option");
   } finally {
     HTMLElement.prototype.scrollIntoView = had;
   }
