@@ -7,6 +7,7 @@ export const onboarding = {
   hostedHint: "Run by us at cadenza.mutex.solutions. No server to install.",
   hostedOff: (name: string) => `${name} has Cadenza Hosted turned off, so it isn't offered here.`,
   later: "Not now",
+  nowAt: (host: string) => `This server's address is now ${host}.`,
   lanNote: "Cadenza looks for servers on your Wi-Fi. Your phone may ask for permission.",
   found: "Found on this network",
   looking: "Looking for servers on your network…",

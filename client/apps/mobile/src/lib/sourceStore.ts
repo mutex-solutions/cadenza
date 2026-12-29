@@ -375,6 +375,8 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       const person = ended ? [] : [store.deleteItemAsync(signInKey(id)), settings.forget(id)];
       await allDone([left(id, ended), dropToken(id), device, ...person]);
     },
+    /** Whether account is the one last signed in to the source. */
+    isAccount: (id: string, account: string) => samePerson(store, id, account),
     /**
      * Notes the account signing in to a source ("" when the server didn't say). True when someone else may have used
      * the source here before (listed: it was in the list already): how they shared is forgotten, and onLeft hears.

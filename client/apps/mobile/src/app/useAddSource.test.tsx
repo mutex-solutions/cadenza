@@ -44,7 +44,11 @@ const NEW: PeopleSettings = {
 };
 
 /** Signs in from a screen, and gives what the app was told to show, in order. */
-async function signIn(top: Screen, add: () => Promise<object> = async () => ({ id: "cz.test", name: "Work", url: URL_ })) {
+async function signIn(
+  top: Screen,
+  add: (...a: unknown[]) => Promise<object> = async () => ({ id: "cz.test", name: "Work", url: URL_ }),
+  given?: string,
+) {
   const nav = jest.fn<(a: NavAction) => void>();
   const toast = jest.fn();
   const ref: { current?: ReturnType<typeof useAddSource> } = {};
@@ -68,7 +72,7 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
     </ShellContext.Provider>
   );
   const { rerender } = await render(ui(shell()));
-  const done = ref.current!(URL_, TOKEN, NO_ALSO);
+  const done = ref.current!(URL_, TOKEN, NO_ALSO, given);
   done.catch(() => undefined);
   await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
   /** The new source has its connection. */
@@ -101,6 +105,12 @@ describe("useAddSource", () => {
     const again = await signIn({ name: "library" });
     expect(again.toast).toHaveBeenCalledTimes(1);
     expect(again.toast).toHaveBeenCalledWith("Signed in to Work");
+  });
+
+  it("says which address the person gave, so that a source they have from there moves along", async () => {
+    const add = jest.fn(async (..._a: unknown[]) => ({ id: "cz.test", name: "Work", url: URL_ }));
+    await signIn({ name: "library" }, add, "https://old.test");
+    expect(add).toHaveBeenCalledWith(URL_, TOKEN, "https://old.test");
   });
 
   it("asks beside the sign-in at the source only", async () => {

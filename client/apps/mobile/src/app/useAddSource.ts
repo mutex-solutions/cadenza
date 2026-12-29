@@ -24,7 +24,7 @@ async function recoveryReminder(client: Client, source: string) {
   return () => secureStore.setItemAsync(STORE_KEYS.recoverySeen, `${id}\n${seen}`);
 }
 
-export function useAddSource(top: Screen): (url: string, token: SourceToken, also: Also) => Promise<void> {
+export function useAddSource(top: Screen): (url: string, token: SourceToken, also: Also, given?: string) => Promise<void> {
   const { sources, nav, toast } = useShell();
   const alsoUse = useAlso();
   const { open } = useLinkOpener();
@@ -35,11 +35,11 @@ export function useAddSource(top: Screen): (url: string, token: SourceToken, als
     setNext(undefined);
     open(next.link);
   }, [there, next, open]);
-  return async (url, token, also) => {
+  return async (url, token, also, given) => {
     // Asked beside the sign-in, so that the library doesn't show for a moment first. The sign-in doesn't wait for it.
     const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token), fetch: homeFetch() });
     const asked = nameToAsk(client, top.name === "add-source" && !!top.toOpen);
-    const s = await sources.add(url, token);
+    const s = await sources.add(url, token, given);
     toast(`Signed in to ${s.name}`);
     void inTime(recoveryReminder(client, s.id).catch(() => null)).then((remember) => {
       if (!remember || !sources.isSignedIn(s.id, token)) return;

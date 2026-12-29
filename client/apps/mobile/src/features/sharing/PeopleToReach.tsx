@@ -1,7 +1,7 @@
 /** The field for people with those its server offers under it, wherever what it is for goes. */
 import { useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { sourceId, type NameLine, type PeopleList, type ShareCopies } from "@cadenza/app-state";
+import { sourceForUrl, type NameLine, type PeopleList, type ShareCopies } from "@cadenza/app-state";
 import { useShell } from "../../app/shell";
 import { useApp } from "../../context";
 import { useSheetScroll } from "../../ui/sheetScroll";
@@ -36,7 +36,8 @@ export function PeopleToReach(props: {
   const show = useSheetScroll();
   // People belong to the server it goes through: only a source you are signed in to here can say who they are.
   const host = props.hosts.find((h) => h.id === props.hostId);
-  const conn = host ? sources.conns[sourceId(host.url)] : undefined;
+  const all = Object.values(sources.conns).map((c) => c.source);
+  const conn = host && sources.conns[sourceForUrl(all, host.url)?.id ?? ""];
   const asks = host ? (conn?.signedIn ? conn.client : undefined) : client;
   return (
     <View ref={who} testID="share-who" collapsable={false} style={styles.who} onLayout={() => typing && show(who.current)}>

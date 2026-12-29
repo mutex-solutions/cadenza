@@ -262,6 +262,7 @@ export {
   removeSource,
   renameSource,
   serializeSources,
+  moveSource,
   sourceForUrl,
   sourceHint,
 } from "./sources/sources.ts";

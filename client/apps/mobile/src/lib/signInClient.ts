@@ -1,4 +1,4 @@
-// Signing in asks only the address the person chose. A server that is at https by now is asked there from the start.
+// Signing in asks only the address it starts at. A server that is at another address by now is asked there from the start.
 import { createClient, type Client } from "@cadenza/app-transport";
 import { homeFetch, SentAway, sameAddress } from "./homeFetch";
 
@@ -30,12 +30,4 @@ export function signInClient(url: string): Client {
     }
   }) as Client["call"];
   return { ...client, call };
-}
-
-/** The server at url by the https address of the same name that its answer named; undefined when err says no such thing. */
-export function onHttps(url: string, err: unknown): string | undefined {
-  const from = new URL(url);
-  if (!(err instanceof SentAway) || from.protocol !== "http:") return undefined;
-  if (err.to.protocol !== "https:" || err.to.hostname !== from.hostname) return undefined;
-  return err.to.origin + from.pathname.replace(/\/+$/, "");
 }

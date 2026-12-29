@@ -6,6 +6,10 @@ import type { SourceToken } from "./sourceStore";
 
 export interface SourceAuthDeps {
   origin: string;
+  /** Where the server is by now: what an open page still sends goes there too. The origin when not given. */
+  at?(): string;
+  /** Told with every answer whether the server sends the app to another address. */
+  heard?(away: boolean): void;
   /** The token now; changes when it is refreshed. */
   get(): SourceToken | null;
   /** Whether the person is still the one this is for, whatever sign-in they have by now; always when not given. */
@@ -41,11 +45,13 @@ export function sourceAuth(d: SourceAuthDeps): {
   session: () => RequestSession;
 } {
   const mine = d.mine ?? (() => true);
-  const home = homeFetch(d.fetch);
+  const home = homeFetch(d.fetch, undefined, d.heard);
   let pending: { of: SourceToken; done: Promise<void> } | null = null;
+  const at = () => d.at?.() ?? d.origin;
+  const there = (input: string) => (input.startsWith(d.origin) ? at() + input.slice(d.origin.length) : input);
 
   async function refresh(t: SourceToken & { kind: "app" }): Promise<void> {
-    const next: SourceToken = { kind: "app", ...(await refreshTokens(home, d.origin, t.refresh)) };
+    const next: SourceToken = { kind: "app", ...(await refreshTokens(home, at(), t.refresh)) };
     // Signed out meanwhile, or somebody else is signed in: theirs is not written over.
     if (d.get() !== t) return;
     cameFrom.set(next, t);
@@ -92,7 +98,7 @@ export function sourceAuth(d: SourceAuthDeps): {
       throw err;
     }
     still();
-    const res = await home(input, { ...init, ...last?.(), headers: { ...headers, Authorization: `Bearer ${token()}` } });
+    const res = await home(there(String(input)), { ...init, ...last?.(), headers: { ...headers, Authorization: `Bearer ${token()}` } });
     if (res.status === 401) still();
     return res;
   };

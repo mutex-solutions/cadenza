@@ -4,8 +4,9 @@ import { ApiError, PlainError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { NO_ALSO, type Also } from "../../app/useAlso";
 import { errorText } from "../../context";
+import { addressNow } from "../../lib/addressNow";
 import { SentAway } from "../../lib/homeFetch";
-import { onHttps, signInClient } from "../../lib/signInClient";
+import { signInClient } from "../../lib/signInClient";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { newAppKey } from "../../native/appKey";
@@ -33,7 +34,11 @@ interface Target {
   /** Open sign-up with terms: the version an email sign-in accepts, and where to read them. */
   terms?: { version: string; url: string };
   warning?: string;
+  /** The address the person gave, when the server is at another host by now. */
+  asked?: string;
 }
+
+const UNREACHED = "Couldn't reach this server. Check the address and try again.";
 
 /** Where the screen starts: a server the person chose (a known source, the hosted one) or one a link named. */
 export interface StartAt {
@@ -59,7 +64,7 @@ export function SignInScreen(props: {
   /** Start on the Welcome. */
   welcome?: boolean;
   start?: StartAt;
-  onDone: (url: string, token: SourceToken, also: Also) => Promise<void>;
+  onDone: (url: string, token: SourceToken, also: Also, asked?: string) => Promise<void>;
   /** The names of the signed-in Local sources that can publish their public links on a Public source. */
   publishers?: string[];
   onCancel?: () => void;
@@ -68,12 +73,16 @@ export function SignInScreen(props: {
   /** A source whose server has Cadenza Hosted turned off: the Welcome doesn't offer it. */
   hostedOffBy?: string;
 }) {
-  const { onDone, start } = props;
+  const { onDone: finish, start } = props;
   const [step, setStep] = useState<Step>(props.welcome && !start ? "welcome" : "connect");
   // Where Back from the next step goes: the Welcome for the hosted option, else Connect.
   const [from, setFrom] = useState<"welcome" | "connect">("connect");
   const [target, setTarget] = useState<Target | null>(null);
   const [also, setAlso] = useState<Also>(NO_ALSO);
+  const onDone = useCallback(
+    (to: Target, token: SourceToken) => finish(to.url, token, also, ...(to.asked ? [to.asked] : [])),
+    [finish, also],
+  );
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -117,12 +126,15 @@ export function SignInScreen(props: {
       if (!live(id)) return;
       nextAttempt.current = id;
       const at = checkServerUrl(found.url);
-      setTarget({ ...found, warning: at.ok ? at.warning : undefined });
+      const { host } = new URL(found.url);
+      const moved = host !== new URL(check.url).host;
+      const said = [moved && S.onboarding.nowAt(host), at.ok && at.warning].filter(Boolean).join(" ");
+      setTarget({ ...found, warning: said || undefined, asked: moved ? check.url : undefined });
       setAlso(NO_ALSO);
       setFrom(origin);
       setStep("next");
     } catch (err) {
-      if (live(id)) setError(errorText(err, "Couldn't reach this server. Check the address and try again."));
+      if (live(id)) setError(errorText(err, UNREACHED));
     } finally {
       if (live(id)) {
         working.current = false;
@@ -144,15 +156,11 @@ export function SignInScreen(props: {
       if (!target || !live(id)) return;
       // A Public mode server signs the phone in like the browser sign-in does, with tokens it renews.
       if (s.refreshToken) {
-        return onDone(target.url, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0 }, also);
+        return onDone(target, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0 });
       }
-      await onDone(
-        target.url,
-        s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token },
-        also,
-      );
+      await onDone(target, s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token });
     },
-    [target, onDone, also],
+    [target, onDone],
   );
 
   async function run(how: () => Promise<SourceToken | null>) {
@@ -163,7 +171,7 @@ export function SignInScreen(props: {
     setBusy(true);
     try {
       const token = await how();
-      if (token && live(id)) await onDone(target.url, token, also);
+      if (token && live(id)) await onDone(target, token);
     } catch (err) {
       if (!live(id)) return;
       if (err instanceof PasskeyNeeded) {
@@ -303,16 +311,17 @@ export function SignInScreen(props: {
  * methods (404) is assumed to take its v0.1 password; any other failure leaves the password out rather than offering
  * it to, say, an SSO-only server that is briefly down.
  */
-async function probe(url: string): Promise<Omit<Target, "warning">> {
+async function probe(url: string): Promise<Omit<Target, "warning" | "asked">> {
   const client = signInClient(url);
   let v: Awaited<ReturnType<typeof readVersion>>;
   try {
     v = await readVersion(client);
   } catch (err) {
-    // From here on everything goes to its https address, so nothing the person types leaves unencrypted first.
-    const https = onHttps(url, err);
-    if (https) return probe(https);
-    throw err;
+    if (!(err instanceof SentAway)) throw err;
+    // From here on everything goes to where the server is, and nothing the person types to the address before.
+    const now = await addressNow(url);
+    if (!now || now === url) throw new PlainError(UNREACHED);
+    return probe(now);
   }
   const methods = await client.call("signin-methods").then(
     (m: unknown) => {

@@ -5,6 +5,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { NameRow } from "../../ui/NameRow";
 import { Gap, SettingPage } from "../../ui/SettingPage";
 import { breaksAtDots, SettingRow } from "../../ui/SettingRow";
+import { MovedNotice } from "../sources/MovedNotice";
 import { LeaveRows } from "./LeaveRows";
 import { SourceRows } from "./SourceRows";
 
@@ -21,6 +22,7 @@ export function SourceScreen({ sourceId }: { sourceId: string }) {
         <NameRow name={source.name} onType={setTyped} onSave={(name) => void sources.rename(sourceId, name)} testID="server-name" />
         <SettingRow title={S.phoneSettings.address} value={breaksAtDots(new URL(source.url).host)} testID="server-address" />
       </CellGroup>
+      <MovedNotice source={source} />
       <Gap />
       {sources.conns[sourceId]?.signedIn ? (
         <SourceScope sourceId={sourceId}>

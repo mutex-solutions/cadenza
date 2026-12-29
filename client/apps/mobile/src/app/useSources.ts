@@ -12,6 +12,7 @@ import { connect, type SourceConn } from "./connections";
 import { endOnServer, removals, type SourceHooks } from "./leaveSource";
 import { useBadgeShare } from "./useBadgeShare";
 import { useNotificationRenewal } from "./useNotificationRenewal";
+import { useMovedSources } from "./useMovedSources";
 import { useOwedNotifySettings } from "./useOwedNotifySettings";
 import { useSourceModes, type SourceAbout } from "./useSourceModes";
 
@@ -25,8 +26,13 @@ export interface Sources extends SourceAbout {
   /** Whether the person is signed in to it now, also before the next render; as: with the sign-in that began with this token. */
   isSignedIn(id: string, as?: SourceToken): boolean;
   library: SourcesLibraryStore;
-  /** Adds a source signed in with token (or updates the token of one already there). */
-  add(url: string, token: SourceToken): Promise<Source>;
+  /** Where each source moved whose server sends the app to another host, until the person uses that address. */
+  movedTo: Record<string, string>;
+  /**
+   * Adds a source signed in with token (or updates the token of one already there). asked: the address the person gave
+   * when its server is at another one: the same account's source moves along.
+   */
+  add(url: string, token: SourceToken, asked?: string): Promise<Source>;
   /** Adds a source not signed in yet (one settings sync brought); it shows Sign in. One kept after a removal is ordinary again. */
   addSignedOut(url: string, name?: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
@@ -54,7 +60,8 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
   const filterRef = useRef<LibraryFilter>(EMPTY_FILTER);
   const changes = useChangeListeners();
-  const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf, recent: on.recent });
+  const { movedTo, heard } = useMovedSources(listNow, savedSources.change);
+  const conns = useConnections(store, savedSources, { libraryRef, changes, diskOf, heard, recent: on.recent });
 
   const list = useMemo(() => (saved ? orderSources(saved.sources) : undefined), [saved]);
   const library = useLibraryStore(list, conns, { libraryRef, filterRef, diskOf });
@@ -83,6 +90,7 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
       return !!find(id) && !!now && (!as || isOf(bearerOf(as), now));
     },
     ...about,
+    movedTo,
     library,
     ...arrivals({
       ...{ store, savedSources, diskOf, arriving },
@@ -111,10 +119,11 @@ function useConnections(
     changes: ReturnType<typeof useChangeListeners>;
     recent: SourceHooks["recent"];
     diskOf: (id: string) => Disk;
+    heard: (source: Source, away: boolean) => void;
   },
 ): Record<string, SourceConn> {
-  const { saved, tokens, signedOut, personOf } = savedSources;
-  const { libraryRef, changes, diskOf, recent } = o;
+  const { saved, listNow, tokens, signedOut, personOf } = savedSources;
+  const { libraryRef, changes, diskOf, recent, heard } = o;
   const connectionFor = useMemo(() => {
     const bySource = new WeakMap<Source, SourceConn>();
     return (s: Source) => {
@@ -124,6 +133,8 @@ function useConnections(
         recent,
         token: (id) => tokens.current[id] ?? null,
         person: personOf,
+        address: (id) => listNow.current.find((x) => x.id === id)?.url,
+        heard,
         saveToken: async (id, t) => {
           tokens.current[id] = t;
           await store.setToken(id, t);
@@ -146,7 +157,7 @@ function useConnections(
       bySource.set(s, conn);
       return conn;
     };
-  }, [store, signedOut, tokens, personOf, changes, diskOf, libraryRef, recent]);
+  }, [store, listNow, signedOut, tokens, personOf, changes, diskOf, libraryRef, recent, heard]);
   return useMemo(() => Object.fromEntries((saved?.sources ?? []).map((s) => [s.id, connectionFor(s)])), [saved, connectionFor]);
 }
 
