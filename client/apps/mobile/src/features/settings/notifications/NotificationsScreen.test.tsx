@@ -472,6 +472,25 @@ describe("one setting for every source", () => {
     expect(quietOf(home, work)).toEqual(["22:00–07:00", "22:00–07:00"]);
   });
 
+  it("a choice to show more on a page that is behind saves nothing there, shows the newer one and says so", async () => {
+    for (const s of [home, work]) s.at.settings.shows_rev = 5;
+    const shell = await show([HOME, WORK]);
+    await press(screen.getByTestId("preview"));
+    // Another device chose "No names" at one of them while the sheet is open.
+    Object.assign(work.at.settings, { shows: "nothing", private_titles: true, shows_rev: 6 });
+    await press(screen.getByRole("radio", { name: /^Everything/ }));
+    expect([home.at.settings.shows, work.at.settings.shows]).toEqual(["everything", "nothing"]);
+    expect(within(screen.getByTestId("preview-sheet")).getByText("Not saved. Try again.")).toBeTruthy();
+    expect(shell.toast).toHaveBeenCalledWith("Not saved. Try again.");
+    expect(screen.queryByText("Couldn't save")).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+    // Chosen again, on what the page shows now.
+    home.at.settings.shows_rev = 6;
+    await press(screen.getByRole("radio", { name: /^Everything/ }));
+    expect([home.at.settings.shows, work.at.settings.shows]).toEqual(["everything", "everything"]);
+    expect(screen.queryByText("Not saved. Try again.")).toBeNull();
+  });
+
   it("counts a server out of reach with what it had when last seen", async () => {
     work.at.settings.quiet = { ...NIGHT };
     await show([HOME, WORK]);

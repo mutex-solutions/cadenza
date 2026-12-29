@@ -41,8 +41,8 @@ export interface Notifications {
   allow: (on: boolean) => void;
   turn: (id: string, on: boolean) => void;
   mend: (id: string) => Promise<void>;
-  /** Sets it at every source that notifies this phone. */
-  change: (change: NotifyChange) => void;
+  /** Sets it at every source that notifies this phone. onLate: somebody chose since what the page showed, and that stays. */
+  change: (change: NotifyChange, onLate?: () => void) => void;
   reload: () => void;
 }
 
@@ -213,10 +213,16 @@ export function useNotifications(): Notifications {
       const now = sources?.find((s) => s.id === id);
       if (conn && now) await press((at) => mendOne(at, conn, now, allowed));
     },
-    change: (next) => {
-      const ids = new Set(sources?.flatMap((s) => (s.on ? [s.id] : [])));
-      const those = signedIn.filter((c) => ids.has(c.source.id));
-      void press((at) => changeAll(at, those, next).catch(() => toast(words.failed)));
+    change: (next, onLate) => {
+      const shownAt = new Map(sources?.flatMap((s) => (s.on ? [[s.id, s.settings]] : [])));
+      const those = signedIn.filter((c) => shownAt.has(c.source.id));
+      const work = async (at: Desk) => {
+        if (!(await changeAll(at, those, next, shownAt))) return;
+        onLate?.();
+        // Seen once the sheet is closed.
+        toast(words.choseSince);
+      };
+      void press((at) => work(at).catch(() => toast(words.failed)));
     },
     reload,
   };

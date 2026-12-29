@@ -198,9 +198,15 @@ export function PreviewSheet(props: {
   pushes: readonly (PushConfig | null | undefined)[];
   busy: boolean;
   onClose: () => void;
-  onChange: (change: NotifyChange) => void;
+  onChange: (change: NotifyChange, onLate: () => void) => void;
 }) {
   const now = showsNow(props.settings);
+  /** The last choice came after a newer one, which shows now. */
+  const [late, setLate] = useState(false);
+  const pick = (shows: Shows) => {
+    setLate(false);
+    props.onChange({ shows }, () => setLate(true));
+  };
   // They stay until the sheet closes, so nothing moves under the finger that chose for all.
   const [named] = useState(props.varies);
   const choices = showsChoices(props.settings);
@@ -229,12 +235,12 @@ export function PreviewSheet(props: {
               checked={!props.varies && now === c.value}
               // Nobody shows more before the page can say who carries it.
               disabled={props.busy || props.pushes.some((p) => showsWaits(c.value, p))}
-              onPick={() => props.onChange({ shows: c.value })}
+              onPick={() => pick(c.value)}
             />
           ))}
         </RadioGroup>
         <KeepRoom ghosts={choices.flatMap((c) => (way(c.value) ? [<Note key={c.value}>{way(c.value)}</Note>] : []))}>
-          {way(now) ? <Note>{way(now)}</Note> : null}
+          {late ? <Note tone="error">{words.choseSince}</Note> : way(now) ? <Note>{way(now)}</Note> : null}
         </KeepRoom>
       </View>
     </SettingSheet>
