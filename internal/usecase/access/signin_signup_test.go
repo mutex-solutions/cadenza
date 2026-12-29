@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -43,7 +44,7 @@ func newSignupEnv(t *testing.T, open bool) *signupEnv {
 
 func (e *signupEnv) accounts(t *testing.T) int {
 	t.Helper()
-	l, err := e.Accounts.Accounts(ctx)
+	l, err := e.Accounts.Accounts(ctx, accessdomain.SingletonOwnerID)
 	must(t, err)
 	return len(l.Accounts)
 }

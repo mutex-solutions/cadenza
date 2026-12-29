@@ -31,6 +31,15 @@ type Repo interface {
 	// notice (IsNotice) first, each oldest first. It fills ID, Reason, Path and
 	// CreatedAt.
 	MissingReports(ctx context.Context, limit int) ([]Report, error)
+	// CountMissingReports counts those reports up to limit.
+	CountMissingReports(ctx context.Context, limit int) (int, error)
+	// MissingReportsAfter returns the next of them after the one that arrived at
+	// at with this id, of any reason, oldest first, at most limit.
+	MissingReportsAfter(ctx context.Context, at time.Time, id string, limit int) ([]Report, error)
+	// ReportShows records on such a report that its address, now path, shows
+	// something at at: it is none of them any more. One decided or gone by now
+	// stays as it is.
+	ReportShows(ctx context.Context, id, path string, at time.Time) error
 	// DropMissingReport deletes such a report; false when it is decided or
 	// gone by now.
 	DropMissingReport(ctx context.Context, id string) (bool, error)

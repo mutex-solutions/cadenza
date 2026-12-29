@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -30,7 +31,7 @@ func TestACopysPageSaysSinceWhenToListen(t *testing.T) {
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(func() { srv.Close(); s.Close() })
 	token := setupPublicOwner(t, s, srv)
-	all, err := s.accounts.Accounts(context.Background())
+	all, err := s.accounts.Accounts(context.Background(), accessdomain.SingletonOwnerID)
 	if err != nil {
 		t.Fatal(err)
 	}

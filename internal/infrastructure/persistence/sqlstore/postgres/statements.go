@@ -547,6 +547,13 @@ SELECT COUNT(*) FROM machines WHERE owner_id = $1 AND removed_at IS NULL
 		return `-- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id
 `
+	case "CountMissingReports":
+		return `-- name: CountMissingReports :one
+SELECT COUNT(*) FROM (
+  SELECT id FROM reports WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  LIMIT CAST($1 AS BIGINT)
+) m
+`
 	case "CountMutes":
 		return `-- name: CountMutes :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
@@ -2332,6 +2339,14 @@ SELECT id, reason, path, created_at FROM reports
 WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
 ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST($1 AS BIGINT)
 `
+	case "MissingReportsAfter":
+		return `-- name: MissingReportsAfter :many
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  AND created_at >= CAST($1 AS BIGINT)
+  AND (created_at > CAST($1 AS BIGINT) OR id > CAST($2 AS TEXT))
+ORDER BY created_at, id LIMIT CAST($3 AS BIGINT)
+`
 	case "MoveReports":
 		return `-- name: MoveReports :exec
 UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
@@ -2756,6 +2771,11 @@ FOR UPDATE OF g
 	case "ReplyPlace":
 		return `-- name: ReplyPlace :one
 SELECT owner_id, thread_id FROM replies WHERE id = $1
+`
+	case "ReportShows":
+		return `-- name: ReportShows :exec
+UPDATE reports SET path = $1, shown_at = $2 WHERE id = $3
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
 `
 	case "ReportWithText":
 		return `-- name: ReportWithText :many

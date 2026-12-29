@@ -62,6 +62,26 @@ SELECT id, reason, path, created_at FROM reports
 WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
 ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
+-- name: CountMissingReports :one
+SELECT COUNT(*) FROM (
+  SELECT id FROM reports WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  LIMIT CAST(sqlc.arg(row_limit) AS BIGINT)
+) m;
+
+-- name: MissingReportsAfter :many
+-- The next of them after one of them, of any reason, oldest first.
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  AND created_at >= CAST(sqlc.arg(after_at) AS BIGINT)
+  AND (created_at > CAST(sqlc.arg(after_at) AS BIGINT) OR id > CAST(sqlc.arg(after_id) AS TEXT))
+ORDER BY created_at, id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: ReportShows :exec
+-- The address of one of them shows something by now. shown_version stays 0:
+-- nobody knows what was there when the report arrived.
+UPDATE reports SET path = sqlc.arg(path), shown_at = sqlc.arg(shown_at) WHERE id = sqlc.arg(id)
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/';
+
 -- name: DropMissingReport :execrows
 DELETE FROM reports WHERE id = sqlc.arg(id)
   AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/';

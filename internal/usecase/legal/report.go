@@ -73,7 +73,10 @@ type Report struct {
 type Shown struct {
 	Title, Summary string
 	Version        int
-	At             time.Time // since when it showed that version
+	// At is since when it showed that version. With no version it only says that
+	// the address shows something: one that keeps none, or one that showed
+	// nothing yet when the report arrived.
+	At time.Time
 	// Path is the page's lasting address when the reported one can change; a
 	// report is about that one, so a takedown holds. Empty otherwise.
 	Path string

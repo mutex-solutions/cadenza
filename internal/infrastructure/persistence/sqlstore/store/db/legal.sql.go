@@ -44,6 +44,20 @@ func (q *Queries) AcceptedTerms(ctx context.Context, subject string) (AcceptedTe
 	return i, err
 }
 
+const countMissingReports = `-- name: CountMissingReports :one
+SELECT COUNT(*) FROM (
+  SELECT id FROM reports WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  LIMIT CAST(?1 AS BIGINT)
+) m
+`
+
+func (q *Queries) CountMissingReports(ctx context.Context, rowLimit int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countMissingReports, rowLimit)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOnReport = `-- name: CountOnReport :execrows
 UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END AS BIGINT) + 1 AS TEXT)
 WHERE id = ?1 AND status = 'received'
@@ -391,6 +405,56 @@ func (q *Queries) MissingReports(ctx context.Context, rowLimit int64) ([]Missing
 	return items, nil
 }
 
+const missingReportsAfter = `-- name: MissingReportsAfter :many
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  AND created_at >= CAST(?1 AS BIGINT)
+  AND (created_at > CAST(?1 AS BIGINT) OR id > CAST(?2 AS TEXT))
+ORDER BY created_at, id LIMIT CAST(?3 AS BIGINT)
+`
+
+type MissingReportsAfterParams struct {
+	AfterAt  int64
+	AfterID  string
+	RowLimit int64
+}
+
+type MissingReportsAfterRow struct {
+	ID        string
+	Reason    string
+	Path      string
+	CreatedAt int64
+}
+
+// The next of them after one of them, of any reason, oldest first.
+func (q *Queries) MissingReportsAfter(ctx context.Context, arg MissingReportsAfterParams) ([]MissingReportsAfterRow, error) {
+	rows, err := q.db.QueryContext(ctx, missingReportsAfter, arg.AfterAt, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MissingReportsAfterRow{}
+	for rows.Next() {
+		var i MissingReportsAfterRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reason,
+			&i.Path,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveReports = `-- name: MoveReports :exec
 UPDATE reports SET path = CAST(?1 AS TEXT) || substr(path, length(CAST(?2 AS TEXT)) + 1)
 WHERE path = CAST(?2 AS TEXT)
@@ -443,6 +507,24 @@ func (q *Queries) OpenReportsOf(ctx context.Context, arg OpenReportsOfParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const reportShows = `-- name: ReportShows :exec
+UPDATE reports SET path = ?1, shown_at = ?2 WHERE id = ?3
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+`
+
+type ReportShowsParams struct {
+	Path    string
+	ShownAt int64
+	ID      string
+}
+
+// The address of one of them shows something by now. shown_version stays 0:
+// nobody knows what was there when the report arrived.
+func (q *Queries) ReportShows(ctx context.Context, arg ReportShowsParams) error {
+	_, err := q.db.ExecContext(ctx, reportShows, arg.Path, arg.ShownAt, arg.ID)
+	return err
 }
 
 const reportWithText = `-- name: ReportWithText :many

@@ -4,6 +4,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -66,7 +67,7 @@ func TestSignUpRacesEndInOneAccount(t *testing.T) {
 	if n := e.Accounts.SignedUp(); n != 1 {
 		t.Fatalf("%d sign-ups counted for one new account", n)
 	}
-	list, err := e.Accounts.Accounts(ctx)
+	list, err := e.Accounts.Accounts(ctx, accessdomain.SingletonOwnerID)
 	must(t, err)
 	if len(list.Accounts) != 3 {
 		t.Fatalf("%d accounts, want owner, mai and race", len(list.Accounts))
