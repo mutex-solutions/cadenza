@@ -18,6 +18,8 @@ export function SheetItem(props: {
   disabled?: boolean;
   /** One of the row above it: a mark before its words, and what a screen reader says for them. */
   inner?: { mark: ReactNode; label: string };
+  /** What a screen reader says instead of the label and the hint. */
+  said?: string;
   testID?: string;
 }) {
   const kind = props.kind ?? "item";
@@ -42,7 +44,7 @@ export function SheetItem(props: {
       icon={props.icon}
       left={props.inner?.mark}
       inner={!!props.inner}
-      accessibilityLabel={props.inner?.label}
+      accessibilityLabel={props.said ?? props.inner?.label}
       role={kind === "radio" ? "radio" : "menuitem"}
       checked={kind === "radio" ? !!props.checked : undefined}
       tone={props.danger ? "danger" : undefined}

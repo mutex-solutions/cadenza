@@ -82,7 +82,7 @@ describe("UploadSheet", () => {
     const { shell } = shellWith(ONE);
     const file = { uri: "file:///a.pdf", name: "a.pdf", type: "application/pdf", size: 1 };
     await renderInApp(<UploadSheet pending={{ files: [file] }} {...props()} />, { shell });
-    const tile = screen.getByText("PDF").parent;
+    const tile = screen.getByText("PDF", { includeHiddenElements: true }).parent;
     expect(tile).toHaveStyle({ minWidth: 38, minHeight: 44 });
     expect(tile).not.toHaveStyle({ width: 38 });
     expect(tile).not.toHaveStyle({ height: 44 });
@@ -210,9 +210,9 @@ describe("UploadSheet", () => {
       ],
     };
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
-    expect(screen.getByText("FILE")).toBeTruthy();
+    expect(screen.getByText("FILE", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByText("File · 12 B")).toBeTruthy();
-    expect(screen.getByText("MARK")).toBeTruthy();
+    expect(screen.getByText("MARK", { includeHiddenElements: true })).toBeTruthy();
   });
 
   it("takes a file off the list; the name follows the files left, and the last one closes the sheet", async () => {
@@ -227,7 +227,7 @@ describe("UploadSheet", () => {
     };
     await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
     expect(screen.getByText("Looks like a secret (prod.env). Not uploaded.")).toBeTruthy();
-    expect(screen.queryByLabelText("prod.env uploaded")).toBeNull();
+    expect(screen.queryByLabelText(/^prod.env uploaded/)).toBeNull();
     expect(screen.getByLabelText("Name").props.value).toBe("note.txt and 1 more");
     await fireEvent.press(screen.getByRole("button", { name: "Remove prod.env" }));
     expect(screen.queryByText("prod.env")).toBeNull();
@@ -274,8 +274,8 @@ describe("UploadSheet", () => {
     expect(publish).toHaveBeenCalledWith(client("a"), REFS, "note.txt", expect.anything(), expect.any(String));
     expect(shell.toast).toHaveBeenCalledWith("File added. Not uploaded: deploy.cfg");
     expect(screen.getByText("deploy.cfg looks like a secrets file; Cadenza does not store it. Not uploaded.")).toBeTruthy();
-    expect(screen.queryByLabelText("deploy.cfg uploaded")).toBeNull();
-    expect(screen.getByLabelText("note.txt uploaded")).toBeTruthy();
+    expect(screen.queryByLabelText(/^deploy.cfg uploaded/)).toBeNull();
+    expect(screen.getByLabelText(/^note.txt uploaded/)).toBeTruthy();
     expect(screen.getByTestId("upload-done").props.accessibilityState).toMatchObject({ disabled: false, busy: false });
   });
 
@@ -422,7 +422,7 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
     expect(await screen.findByText("Too many files.")).toBeTruthy();
-    expect(screen.getByLabelText("shot.png uploaded")).toBeTruthy();
+    expect(screen.getByLabelText(/^shot.png uploaded/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Remove shot.png"));
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n8"));

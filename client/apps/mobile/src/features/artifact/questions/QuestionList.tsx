@@ -58,7 +58,12 @@ export function QuestionList(props: { questions: Questions; post?: PostView; vis
   };
   const footer = (
     <>
-      {qs.failed ? <Note tone="error">{qs.failed}</Note> : null}
+      {/* The bar under this sheet says it. */}
+      {qs.failed ? (
+        <Note tone="error" quiet>
+          {qs.failed}
+        </Note>
+      ) : null}
       {qs.offline || qs.held ? <Note>{qs.offline || qs.held}</Note> : null}
       {approvals.approved ? <ApprovedLine count={approvals.approved} onUndo={approvals.undo} /> : null}
       {recommended ? (

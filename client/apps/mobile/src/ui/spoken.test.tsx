@@ -5,10 +5,11 @@ import { UpdateNotice } from "../app/UpdateNotice";
 import { EmptyState } from "../features/library/EmptyState";
 import { FilterLine } from "../features/library/FilterLine";
 import { NewPill } from "../features/library/NewPill";
+import { UploadRow, type Row } from "../features/upload/UploadRow";
 import { EMPTY_FILTER } from "@cadenza/app-state";
 import { Message } from "./Message";
 import { Note } from "./Note";
-import { LiveText } from "./spoken";
+import { ErrorLine, LiveText } from "./spoken";
 
 const say = jest.spyOn(AccessibilityInfo, "announceForAccessibilityWithOptions");
 const said = () => say.mock.calls.map((c) => c[0]);
@@ -56,6 +57,49 @@ describe("what a screen reader says by itself", () => {
       </>,
     );
     expect(said()).toEqual(["Pixel 9 is approved", "Wrong code."]);
+  });
+  it.each(["ios", "android"] as const)("covers each file of an upload: its turn, its end and a refusal, on %s", async (os) => {
+    phone(os);
+    const row = (change: Partial<Row>) => (
+      <UploadRow
+        busy
+        onRemove={jest.fn()}
+        row={{ key: 0, file: { uri: "", name: "plan.pdf", type: "application/pdf", size: 9 }, problem: null, state: "waiting", ...change }}
+      />
+    );
+    await render(row({}));
+    expect(said()).toEqual([]);
+    expect(screen.getByLabelText("plan.pdf, PDF · 9 B")).toBeTruthy();
+    await screen.rerender(row({ state: "uploading" }));
+    expect(screen.getByLabelText("plan.pdf is uploading, PDF · 9 B")).toBeTruthy();
+    await screen.rerender(row({ state: "done" }));
+    await screen.rerender(row({ problem: "Too big. Not uploaded.", refusedBy: "home" }));
+    expect(said()).toEqual(["plan.pdf is uploading", "plan.pdf uploaded", "plan.pdf. Too big. Not uploaded."]);
+  });
+  it.each(["ios", "android"] as const)("an error is said once when it comes and once for each change, on %s", async (os) => {
+    phone(os);
+    const line = (error: string | null, hidden = false) => <ErrorLine testID="line" error={error} hidden={hidden} />;
+    await render(line(null));
+    expect(said()).toEqual([]);
+    await screen.rerender(line("Server down."));
+    await screen.rerender(line("Server down."));
+    expect(said()).toEqual(["Server down."]);
+    // A live region would say it a second time on Android.
+    expect(["none", undefined]).toContain(screen.getByTestId("line").props.accessibilityLiveRegion);
+    await screen.rerender(line("Server down.", true));
+    expect(screen.queryByTestId("line")).toBeNull();
+    await screen.rerender(line("Server down."));
+    expect(said()).toEqual(["Server down."]);
+    await screen.rerender(line("Not now."));
+    await screen.rerender(line(null));
+    await screen.rerender(line("Not now."));
+    expect(said()).toEqual(["Server down.", "Not now.", "Not now."]);
+  });
+  it("an error that comes while it is hidden is said when it shows", async () => {
+    await render(<ErrorLine error="Server down." hidden />);
+    expect(said()).toEqual([]);
+    await screen.rerender(<ErrorLine error="Server down." />);
+    expect(said()).toEqual(["Server down."]);
   });
   it("covers the library's boxes: an update, new artifacts, an empty list, a filter's result", async () => {
     const line = (total?: number) => (

@@ -9,6 +9,7 @@ import { notePage } from "../../test/notePage";
 import { HOME, source } from "../../test/noteSource";
 import { shellOf } from "../../test/shellSources";
 import { renderTrace } from "../../test/renderTrace";
+import { notRead } from "../../ui/spoken";
 import { NoteScreen } from "./NoteScreen";
 
 type Mocks = typeof import("../../test/noteMocks");
@@ -38,6 +39,29 @@ it("keeps the editor connected across edits", async () => {
   await act(async () => notePage.type("First"));
   await act(async () => notePage.type("First word"));
   expect(notePage.got.slice(count).map((m) => m.type)).toEqual([]);
+});
+
+it("has no stop for a screen reader where nothing is said yet", async () => {
+  const s = source();
+  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: s.client });
+  await render(<NoteScreen at={{ place: HOME.id }} place={s.place} />, { wrapper: Wrapper });
+  await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+  const status = screen.getByTestId("note-status");
+  expect([status.props.accessibilityLabel, status.props.accessible]).toEqual(["", false]);
+});
+
+it("reads the note's state as a text, never dimmed, and passes over the dot between place and readers", async () => {
+  const s = source();
+  const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: s.client });
+  await render(<NoteScreen at={{ place: HOME.id }} place={s.place} />, { wrapper: Wrapper });
+  await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+  expect(screen.getByTestId("note-status")).toBeEnabled();
+  await act(async () => notePage.type("First"));
+  const status = screen.getByTestId("note-status");
+  expect(status.props).toMatchObject({ accessible: true, accessibilityRole: "text", accessibilityLabel: expect.stringMatching(/./) });
+  expect(status).toBeEnabled();
+  expect(screen.queryByText("·")).toBeNull();
+  expect(screen.getByText("·", { includeHiddenElements: true }).props).toMatchObject(notRead);
 });
 
 it("shows Tick on a checklist line only", async () => {

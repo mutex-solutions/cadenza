@@ -1,27 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../../ui/Text";
-import { fileKind, onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
+import { StyleSheet, View } from "react-native";
+import { onlyYouAudience, retryDelay, sharpChoice, uploadProblem, uploadTitle } from "@cadenza/app-state";
 import { ApiError, uploadFiles, type UploadItem, PlainError } from "@cadenza/app-transport";
-import type { FileRef, Machine } from "@cadenza/app-transport/api";
+import type { Machine } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import { readFiles } from "../../native/files";
 import { Button } from "../../ui/Button";
 import { CellGroup } from "../../ui/CellGroup";
 import { Field } from "../../ui/Field";
-import { Icon } from "../../ui/Icon";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { Sheet } from "../../ui/Sheet";
 import { SheetItem } from "../../ui/SheetItem";
-import { MONO, useTheme } from "../../theme";
 import { placesOf, startPlace } from "../../lib/newPlace";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
 import { useChosenSource } from "../sources/useChosenSource";
 import { AlsoLinks } from "../sharing/AlsoLinks";
-import { fileLine, publishUpload, uploadAudienceApplied, uploadRetryId, type PendingFile, type UploadAudience } from "./uploads";
+import { UploadRow, type Row } from "./UploadRow";
+import { publishUpload, uploadAudienceApplied, uploadRetryId, type PendingFile, type UploadAudience } from "./uploads";
 
 /** Files to upload: picked, shared into Cadenza, or photos already converted. */
 export interface PendingUpload {
@@ -29,19 +27,6 @@ export interface PendingUpload {
   photos?: UploadItem[];
   /** The title to use instead of the first file's name (a camera upload's "Photo, 20 Dec 14:05"). */
   title?: string;
-}
-
-/** One row of the sheet: a file, why it can't go (if so), and how far it got. */
-interface Row {
-  key: number;
-  file: PendingFile;
-  photo?: UploadItem;
-  problem: string | null;
-  /** The source that refused it, when the problem is that source's answer: another source may take the file. */
-  refusedBy?: string;
-  state: "waiting" | "uploading" | "done";
-  /** Where the file went and what the source stored it as: a second Done does not send it again. */
-  sent?: { to: string; refs: FileRef[] };
 }
 
 function rowsOf(p: PendingUpload | null): Row[] {
@@ -67,9 +52,6 @@ function addedText(added: number, refused: string[]): string {
   return refused.length ? `${base}. Not uploaded: ${refused.join(", ")}` : base;
 }
 
-/** The mark in a file's tile, e.g. PDF: the word its line says, cut to fit. */
-const markOf = (file: PendingFile) => fileKind(file).toUpperCase().slice(0, 4);
-
 /** Who reads the upload: only you, all your agents, or the agents on one CLI (its id). */
 type Choice = "owner" | "agents" | { machine: string };
 
@@ -79,7 +61,6 @@ type Choice = "owner" | "agents" | { machine: string };
  * row and can be taken off the list; the others still go.
  */
 export function UploadSheet(props: { pending: PendingUpload | null; onClose: () => void; onDone: (source: string, id: string) => void }) {
-  const { colors } = useTheme();
   const { sources, toast } = useShell();
   const targets = placesOf(sources);
   const saved = useSavedPlace(props.pending);
@@ -237,45 +218,7 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     >
       <View style={styles.list}>
         {rows.map((r) => (
-          <View key={r.key} style={[styles.up, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
-            <View
-              style={[
-                styles.xt,
-                r.problem
-                  ? { backgroundColor: colors.dangerSoft, borderColor: colors.dangerSoft }
-                  : { backgroundColor: colors.sheet, borderColor: colors.lineStrong },
-              ]}
-            >
-              <Text style={[styles.xtText, { color: r.problem ? colors.danger : colors.text2 }]}>{markOf(r.file)}</Text>
-            </View>
-            <View style={styles.tx}>
-              <Text style={[styles.name, { color: colors.text }]}>{r.file.name}</Text>
-              <Text style={[styles.small, { color: r.problem ? colors.danger : colors.muted }]}>{r.problem ?? fileLine(r.file)}</Text>
-              {!r.problem && busy && r.state !== "done" ? (
-                <View style={[styles.bar, { backgroundColor: colors.surface }]}>
-                  <View
-                    testID={r.state === "uploading" ? "upload-progress" : undefined}
-                    style={[styles.barFill, { backgroundColor: colors.accent, width: r.state === "uploading" ? "50%" : "0%" }]}
-                  />
-                </View>
-              ) : null}
-            </View>
-            {r.state === "done" && !r.problem ? (
-              <View accessibilityLabel={`${r.file.name} uploaded`} style={[styles.ok, { backgroundColor: colors.good }]}>
-                <Icon name="check" size={14} color={colors.bg} strokeWidth={2.8} />
-              </View>
-            ) : null}
-            {!busy ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remove ${r.file.name}`}
-                onPress={() => remove(r.key)}
-                style={styles.remove}
-              >
-                <Icon name="close" size={18} color={r.problem ? colors.danger : colors.muted} />
-              </Pressable>
-            ) : null}
-          </View>
+          <UploadRow key={r.key} row={r} busy={busy} onRemove={() => remove(r.key)} />
         ))}
       </View>
       {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
@@ -325,23 +268,4 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
 
 const styles = StyleSheet.create({
   list: { gap: 8 },
-  up: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1 },
-  xt: {
-    minWidth: 38,
-    minHeight: 44,
-    paddingHorizontal: 3,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "flex-end",
-    paddingBottom: 6,
-  },
-  xtText: { fontFamily: MONO, fontSize: 10, fontWeight: "600" },
-  tx: { flex: 1, minWidth: 0, gap: 2 },
-  name: { fontFamily: MONO, fontSize: 14.5, fontWeight: "600" },
-  small: { fontFamily: MONO, fontSize: 12.5 },
-  bar: { height: 3, borderRadius: 2, overflow: "hidden", marginTop: 4 },
-  barFill: { height: "100%" },
-  ok: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  remove: { width: 44, height: 44, marginRight: -8, alignItems: "center", justifyContent: "center" },
 });

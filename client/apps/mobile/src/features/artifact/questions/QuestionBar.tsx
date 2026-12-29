@@ -3,7 +3,7 @@ import { questionWords, waitingLine } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../../theme";
 import { IconButton } from "../../../ui/IconButton";
 import { LinkButton } from "../../../ui/LinkButton";
-import { LiveText } from "../../../ui/spoken";
+import { ErrorLine, LiveText, notRead } from "../../../ui/spoken";
 import { Text } from "../../../ui/Text";
 
 /**
@@ -63,7 +63,9 @@ export function QuestionBar(props: {
             accessibilityLabel={`${waitingLine(waiting)} to be sent. Show them`}
             onPress={props.onList}
           />
-          <Text style={{ color: colors.muted, fontFamily: MONO }}>·</Text>
+          <Text {...notRead} style={{ color: colors.muted, fontFamily: MONO }}>
+            ·
+          </Text>
           <LinkButton
             testID="question-send-all"
             label={questionWords.sendAll}
@@ -74,12 +76,8 @@ export function QuestionBar(props: {
       ) : paged ? null : (
         <LinkButton testID="question-list" label={questionWords.questions} onPress={props.onList} />
       )}
-      {props.error ? (
-        <Text accessibilityRole="alert" style={[styles.error, { color: colors.danger }]}>
-          {props.error}
-        </Text>
-      ) : null}
-      {props.note ? <LiveText style={[styles.error, { color: colors.muted }]}>{props.note}</LiveText> : null}
+      <ErrorLine error={props.error} accessibilityRole="alert" style={[styles.error, { color: colors.danger }]} />
+      <ErrorLine error={props.note} style={[styles.error, { color: colors.muted }]} />
     </View>
   );
 }

@@ -19,7 +19,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { IconButton } from "../../ui/IconButton";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
-import { useSpokenOnIOS } from "../../ui/spoken";
+import { notRead, useSpokenOnIOS } from "../../ui/spoken";
 import { useKeyboardCover } from "../../ui/useKeyboardHeight";
 import { AccessSheet } from "../artifact/AccessSheet";
 import { NotePlace } from "./NotePlace";
@@ -143,6 +143,27 @@ function useVersionChoice() {
   return { busy, choose };
 }
 
+/** Where the note is kept, and the way to try again when it could not be sent. */
+function NoteStatus(props: { status: string; failed: boolean; notSaved: boolean; onRetry: () => void }) {
+  const { colors } = useTheme();
+  const { status, failed } = props;
+  return (
+    <Pressable
+      testID="note-status"
+      accessible={!!status}
+      accessibilityRole={failed ? "button" : "text"}
+      accessibilityLabel={status}
+      accessibilityLiveRegion="polite"
+      // Not disabled when there is nothing to press: it would be read as dimmed, and it is only a text.
+      focusable={failed}
+      onPress={failed ? props.onRetry : undefined}
+      style={styles.status}
+    >
+      <Text style={[styles.statusText, { color: props.notSaved ? colors.danger : colors.muted }]}>{status}</Text>
+    </Pressable>
+  );
+}
+
 /**
  * A note: one full page to write on. It saves itself, on the phone first, and has no Publish. `place` is absent for
  * a note that lives on this phone only.
@@ -232,17 +253,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
     <AboveKeyboard>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
         <IconButton icon="back" label="Back" onPress={back} testID="note-back" />
-        <Pressable
-          testID="note-status"
-          accessibilityRole={failed ? "button" : "text"}
-          accessibilityLabel={status}
-          accessibilityLiveRegion="polite"
-          disabled={!failed}
-          onPress={() => n.session.current?.retry()}
-          style={styles.status}
-        >
-          <Text style={[styles.statusText, { color: notSaved ? colors.danger : colors.muted }]}>{status}</Text>
-        </Pressable>
+        <NoteStatus status={status} failed={failed} notSaved={notSaved} onRetry={() => n.session.current?.retry()} />
         <IconButton icon="dots" label="More" onPress={() => setSheet("menu")} testID="note-more" />
       </View>
       {owner ? (
@@ -264,7 +275,9 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             disabled={busy || moving}
             onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
           />
-          <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
+          <Text {...notRead} style={[styles.metaText, { color: colors.muted }]}>
+            ·
+          </Text>
           <NoteWho
             onAgents={setAgentAccess}
             people={mentions}
