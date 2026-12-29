@@ -92,7 +92,7 @@ func TestTheSlowestPackagesAreWeighed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for pkg, least := range map[string]float64{
-		"internal/adapters/httpapi": 300, "internal/bench/harness": 300, "internal/app": 180, "internal/infrastructure/backup": 150,
+		"internal/adapters/httpapi": 300, "internal/bench/harness": 200, "internal/bench/selftest": 120, "internal/app": 180, "internal/infrastructure/backup": 150,
 		"internal/infrastructure/persistence/sqlstore/sqlite": 150, "internal/infrastructure/persistence/sqlstore": 150,
 	} {
 		if got := w["github.com/mutex-solutions/cadenza/"+pkg]; got < least {

@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { agentMark, type LibraryRow } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
@@ -43,9 +44,9 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
         accessible
         accessibilityLabel={[r.name, r.detail].filter(Boolean).join(", ")}
       >
-        <Text style={[styles.h2, styles.shrink, { color: colors.text }]}>
+        <Title words={r.name} style={[styles.h2, styles.name, { color: colors.text }]}>
           {r.name} <Text style={[styles.detail, { color: colors.muted }]}>{r.detail}</Text>
-        </Text>
+        </Title>
         {r.signedOut ? (
           <Pressable
             accessibilityRole="button"
@@ -84,7 +85,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
         )}
         <View style={styles.words}>
           {/* No line limit: the number of sessions at its end is never cut off. */}
-          <Text style={[styles.h2, { color: colors.text }]}>
+          <Title words={r.title} style={[styles.h2, { color: colors.text }]}>
             <Text style={r.online === undefined ? styles.yours : null}>{r.title}</Text>
             {r.detail ? (
               <Text style={[styles.detail, { color: colors.muted }]}>
@@ -93,7 +94,7 @@ export function RowHeading(props: { row: Heading; onSignIn: (sourceId: string) =
                 {rest.length ? ` · ${rest.join(" · ")}` : ""}
               </Text>
             ) : null}
-          </Text>
+          </Title>
           {waits ? <WaitsText waits={waits} /> : null}
         </View>
       </FoldHeading>
@@ -133,6 +134,7 @@ const styles = StyleSheet.create({
   mach: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 22, paddingBottom: 10, paddingHorizontal: 16 },
   band: { paddingTop: 26 },
   shrink: { flexShrink: 1 },
+  name: { flex: 1 },
   h2: { fontFamily: MONO, fontSize: 16, lineHeight: 22, fontWeight: "500" },
   yours: { fontWeight: "700" },
   detail: { fontFamily: MONO, fontSize: 13, fontWeight: "400" },

@@ -57,6 +57,16 @@ describe("library rows (U-31 to U-34)", () => {
     expect(screen.queryByText(/wants your OK/)).toBeNull();
   });
 
+  it("fits a whole drawing in its thumbnail", async () => {
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([libItem("t1", { title: "Map", kind: "drawing", thumb_url: "/api/v1/threads/t1/files/abc" })]),
+    });
+    const { container } = renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Map/ });
+    expect(container.querySelector(".thumb.drawing img")).not.toBeNull();
+  });
+
   it("shows an agent's image small, says who can read its work, and that a review wants your OK", async () => {
     const { services } = makeServices({
       ...routes,

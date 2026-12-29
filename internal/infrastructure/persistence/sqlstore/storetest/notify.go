@@ -240,7 +240,7 @@ func testNotify(t *testing.T, s Store) {
 	}
 	testDeviceChanges(t, n)
 	testDeviceKeys(t, n)
-	last, err := n.LastSentForThread(ctx, owner, "t_1", "")
+	last, err := n.LastDueForThread(ctx, owner, "t_1", "")
 	must(t, err)
 	if !last.IsZero() {
 		t.Fatal("no sends yet")
@@ -249,14 +249,26 @@ func testNotify(t *testing.T, s Store) {
 		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, DeviceID: "d_1", Provider: "expo",
 			Title: "x", ThreadID: "t_1", Status: st, CreatedAt: t0.Add(time.Duration(i) * time.Minute)}))
 	}
-	last, _ = n.LastSentForThread(ctx, owner, "t_1", "")
+	last, _ = n.LastDueForThread(ctx, owner, "t_1", "")
 	if !last.Equal(t0) {
 		t.Fatalf("failed sends do not count: last = %v", last)
 	}
-	last, err = n.LastSentForThread(ctx, owner, "t_1", "writing")
+	last, err = n.LastDueForThread(ctx, owner, "t_1", "writing")
 	must(t, err)
 	if !last.IsZero() {
 		t.Fatal("a different kind of send counted as writing")
+	}
+	// One sent long after it was due counts from when it was due, also beside
+	// one that doesn't say when that was.
+	for id, want := range map[string]time.Time{"t_late": t0.Add(3 * time.Minute), "t_both": t0.Add(5 * time.Minute)} {
+		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: "o_due", ThreadID: id, Status: notifydomain.StatusSent,
+			CreatedAt: t0.Add(9 * time.Minute), DueAt: t0.Add(3 * time.Minute)}))
+		if id == "t_both" {
+			must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: "o_due", ThreadID: id, Status: notifydomain.StatusSent, CreatedAt: want}))
+		}
+		if last, err = n.LastDueForThread(ctx, "o_due", id, ""); err != nil || !last.Equal(want) {
+			t.Fatalf("%s: last due %v, %v; want %v", id, last, err, want)
+		}
 	}
 	log, err := n.ListNotifications(ctx, owner, 10)
 	must(t, err)
@@ -266,7 +278,7 @@ func testNotify(t *testing.T, s Store) {
 }
 
 func notifyRetry(t *testing.T, r notifydomain.Repo) {
-	e := notifydomain.Entry{ID: "n_retry", Owner: "o_retry", DeviceID: "d_1", ThreadID: "t_1", QuestionID: "q_1", Attempt: 2, Status: notifydomain.StatusFailed, CreatedAt: notifyNow}
+	e := notifydomain.Entry{ID: "n_retry", Owner: "o_retry", DeviceID: "d_1", ThreadID: "t_1", QuestionID: "q_1", Attempt: 2, Status: notifydomain.StatusFailed, CreatedAt: notifyNow, DueAt: notifyNow.Add(-time.Minute)}
 	must(t, r.CreateNotification(ctx, &e))
 	log, err := r.ListNotifications(ctx, e.Owner, 1)
 	must(t, err)
@@ -275,7 +287,7 @@ func notifyRetry(t *testing.T, r notifydomain.Repo) {
 	}
 	rows, err := r.PendingQuestionRetries(ctx, notifyNow, 40)
 	must(t, err)
-	if len(rows) != 1 || rows[0].QuestionID != e.QuestionID || rows[0].Attempt != 2 || rows[0].DeviceID != e.DeviceID {
+	if len(rows) != 1 || rows[0].QuestionID != e.QuestionID || rows[0].Attempt != 2 || rows[0].DeviceID != e.DeviceID || !rows[0].DueAt.Equal(e.DueAt) {
 		t.Fatalf("pending: %+v", rows)
 	}
 	for _, want := range []bool{true, false} {

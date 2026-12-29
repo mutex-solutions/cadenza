@@ -40,6 +40,7 @@ func ownKey() string { return PublicKey(key().Public().(ed25519.PublicKey)) }
 // more memory than its text.
 func TestOpenCountsAListBeforeItIsMade(t *testing.T) {
 	long := "[" + strings.Repeat("{},", 400_000) + "{}]"
+	numbers := "[" + strings.Repeat("0,", 1_000_000) + "0]"
 	for name, artifact := range map[string]string{
 		"files":                      `{"files":` + long + `}`,
 		"blocks":                     `{"blocks":` + long + `}`,
@@ -47,6 +48,8 @@ func TestOpenCountsAListBeforeItIsMade(t *testing.T) {
 		"pictures of a file":         `{"files":[{"block":{"pictures":` + long + `}}]}`,
 		"pictures of a block's view": `{"blocks":[{"view":{"block":{"pictures":` + long + `}}}]}`,
 		"pictures of a drawing":      `{"files":[{"drawing":{"inside":` + long + `}}]}`,
+		"box of a drawing":           `{"files":[{"drawing":{"box":` + numbers + `}}]}`,
+		"box in a block's view":      `{"blocks":[{"view":{"drawing":{"box":` + numbers + `}}}]}`,
 		"a list named twice":         `{"files":` + long + `,"files":[]}`,
 		"a list named in capitals":   `{"FILES":` + long + `}`,
 		"a list beside a wrong type": `{"blocks":[{"index":"one"}],"files":` + long + `}`,

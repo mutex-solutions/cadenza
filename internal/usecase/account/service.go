@@ -110,7 +110,7 @@ type Service struct {
 	updatePause func(context.Context, time.Duration) error
 	// importing are the accounts with an import running (StartImport).
 	importMu  sync.Mutex
-	importing map[kernel.OwnerID]bool
+	importing map[kernel.OwnerID]*importPlace
 	// importCheckTime replaces importCheckTime in tests.
 	importCheckTime time.Duration
 }
@@ -143,7 +143,7 @@ func NewService(d Deps) *Service {
 		exports:   map[kernel.OwnerID][]*lastExport{},
 		exporting: map[kernel.OwnerID]string{},
 		deleting:  map[kernel.OwnerID]bool{},
-		importing: map[kernel.OwnerID]bool{}}
+		importing: map[kernel.OwnerID]*importPlace{}}
 	s.mode.Store(s.defaultMode())
 	return s
 }

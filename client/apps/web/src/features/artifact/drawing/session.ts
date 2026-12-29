@@ -91,7 +91,7 @@ export class Session {
       retry: retry(),
     };
   }
-  async open() {
+  async open(left?: AbortSignal) {
     const kept = this.store.read();
     if (kept) {
       const mended = (scene: Scene): Scene => ({ ...scene, elements: mend(scene.elements) });
@@ -100,7 +100,7 @@ export class Session {
       this.resume = this.dirty = true;
       return;
     }
-    if (this.start.diagram) this.draft.scene = await (await loadDrawing()).convert(this.start.diagram.source);
+    if (this.start.diagram) this.draft.scene = await (await loadDrawing(left)).convert(this.start.diagram.source);
     // Out of reach: the remembered version is all there is, and Save asks if there is a newer one.
     const fresh = await this.start.fresh?.().catch(() => undefined);
     if (fresh) this.draft.version = fresh.version;

@@ -1,6 +1,7 @@
 import { laterEndpoints } from "./api.later.gen.ts";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, errorFromResponse, fillPath } from "./client.ts";
+import { ApiError, fillPath } from "./client.ts";
+import { errorFromResponse } from "./errorResponse.ts";
 import { createClient } from "./everyCall.ts";
 import { fakeFetch } from "./test/fakes.ts";
 
@@ -26,6 +27,18 @@ describe("createClient", () => {
     await c.call("invite-link-join", { body: { token: "link", name: "Bo" } });
     await c.call("passkey-add-start", { body: {} });
     expect(f.calls.at(-1)?.headers["X-Cadenza-CSRF"]).toBe("value2");
+  });
+
+  it("sends a change for one session with that session's value, whatever it knows of the current one", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/me": () => ({ body: { owner_id: "o_2", csrf: "newer" } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    const c = createClient({ fetch: f.fetch, csrf: () => undefined });
+    await c.call("logout", { session: "older" });
+    await c.call("me");
+    await c.call("logout", { session: "older" });
+    expect(f.calls.map((x) => x.headers["X-Cadenza-CSRF"])).toEqual(["older", undefined, "older"]);
   });
 
   it("puts what is chosen last into the body as the request leaves", async () => {
@@ -530,6 +543,42 @@ describe("a browser whose session changes", () => {
     await b.client.call("me");
     await b.answer();
     expect(b.answers()).toBe(1);
+  });
+
+  /** As WebKit at a bare IPv6 address: the server has the session's cookie, the page can't read it. */
+  function hidden() {
+    const at = { session: "ana-1" };
+    const f = fakeFetch({
+      "GET /api/v1/me": () => ({ body: { owner_id: at.session.split("-")[0]!, csrf: at.session } }),
+      "POST /api/v1/auth/login": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "wrong password" } } }),
+      "POST /api/v1/questions/q_1/answer": () => ({ body: { reply: "r_1" } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    const client = createClient({ fetch: f.fetch, csrf: () => undefined });
+    const answer = () => client.call("answer", { params: { id: "q_1" }, body: { choice: "yes" } });
+    const sent = (path: string) => f.calls.filter((c) => c.url.endsWith(path)).map((c) => c.headers["X-Cadenza-CSRF"]);
+    const wrongPassword = () => client.call("login", { body: { password: "x" } }).catch(() => undefined);
+    return { at, client, answer, sent, wrongPassword };
+  }
+
+  it("asks the server for its value when the page can't read the cookie of its own address", async () => {
+    const b = hidden();
+    await b.answer();
+    await b.answer();
+    expect(b.sent("/answer")).toEqual(["ana-1", "ana-1"]);
+    expect(b.sent("/me")).toHaveLength(1);
+  });
+
+  it("sends no change of one person as somebody else when the page can't read the cookie", async () => {
+    const b = hidden();
+    await b.client.call("me");
+    await b.wrongPassword();
+    b.at.session = "ben-1";
+    for (let i = 0; i < 2; i++) await expect(b.answer()).rejects.toThrow("Someone else signed in");
+    expect(b.sent("/answer")).toEqual([]);
+    // Sign out still signs this browser out.
+    await b.client.call("logout");
+    expect(b.sent("/logout")).toEqual(["ben-1"]);
   });
 
   it("sends the changes of a person who signed in again", async () => {

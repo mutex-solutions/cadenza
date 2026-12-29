@@ -4,7 +4,7 @@ import { answerWords, askedText, attachArtifactWords, canSend, questionWords, wo
 import { choicesOf, wordsLabel } from "../../../lib/questionCard";
 import { MONO, SANS, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
-import { Field } from "../../../ui/Field";
+import { SheetField } from "../../../ui/SheetField";
 import { Note } from "../../../ui/Note";
 import { RichText } from "../../../ui/RichText";
 import { Sheet } from "../../../ui/Sheet";
@@ -108,7 +108,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
         </>
       ) : null}
       {ended ? null : (
-        <Field
+        <SheetField
           testID="answer-text"
           label={label}
           titleId={again ? undefined : titleId}
@@ -123,7 +123,7 @@ export function AnswerSheet(props: { questions: Questions; sheet: QuestionSheet 
         />
       )}
       {!ended && q.proposal_html && words.decision === "change" ? (
-        <Field
+        <SheetField
           testID="answer-why"
           label={questionWords.addReason}
           multiline

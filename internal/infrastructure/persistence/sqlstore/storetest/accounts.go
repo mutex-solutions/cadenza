@@ -53,16 +53,30 @@ func testCheckAccount(t *testing.T, r account.Store) {
 	}
 }
 
+// testCheckAdmin: the owner o_1 is an admin who can act, and o_2 is one or is refused with want.
+func testCheckAdmin(t *testing.T, r account.Store, want kernel.Kind) {
+	t.Helper()
+	svc := account.NewService(account.Deps{Store: r})
+	if err := svc.CheckAdmin(ctx, "o_1"); err != nil {
+		t.Errorf("the owner as an admin: %v", err)
+	}
+	if err := svc.CheckAdmin(ctx, "o_2"); want == "" && err != nil || want != "" && !kernel.Is(err, want) {
+		t.Errorf("o_2 as an admin: %v, want %q", err, want)
+	}
+}
+
 func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, err := r.SetRole(ctx, "o_1", account.RoleMember); err != nil || ok {
 		t.Fatalf("the owner's role must not change: %v %v", ok, err)
 	}
+	testCheckAdmin(t, r, kernel.KindForbidden)
 	if ok, err := r.SetRole(ctx, "o_2", account.RoleAdmin); err != nil || !ok {
 		t.Fatalf("set role: %v %v", ok, err)
 	}
 	if a, err := r.GetAccount(ctx, "o_2"); err != nil || a.Role != account.RoleAdmin {
 		t.Fatalf("account role: %+v %v", a, err)
 	}
+	testCheckAdmin(t, r, "")
 	at := t0.Add(time.Hour)
 	if ok, _ := r.SetSuspended(ctx, "o_1", &at); ok {
 		t.Fatal("the owner can't be suspended")
@@ -70,6 +84,7 @@ func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, _ := r.SetSuspended(ctx, "o_2", &at); !ok {
 		t.Fatal("suspend")
 	}
+	testCheckAdmin(t, r, kernel.KindForbidden)
 	testCheckAccount(t, r)
 	ids, err := r.SuspendedAccounts(ctx)
 	must(t, err)
@@ -149,6 +164,28 @@ func testOpenedTextTakesRoom(t *testing.T, s Store) {
 	if got := usage() - before; got != 3+10+7+8+2+2 {
 		t.Errorf("the opened artifact takes %d bytes, want 32", got)
 	}
+	testDeletedTextTakesRoom(t, s, usage)
+}
+
+// A deleted artifact's text stays stored until the purge, and counts until then.
+func testDeletedTextTakesRoom(t *testing.T, s Store, usage func() int64) {
+	t.Helper()
+	lib := s.Library()
+	before := usage()
+	th, err := library.NewOwnerArtifact(owner, librarydomain.KindUpload, "deleted", t0)
+	must(t, err)
+	must(t, lib.CreateThread(ctx, th))
+	must(t, lib.CreatePost(ctx, &library.Post{ID: "p_deleted", Owner: owner, ThreadID: th.ID, Seq: 1, RetryID: "deleted", Summary: "cà", SummaryHTML: "<p>cà</p>", CreatedAt: t0}))
+	must(t, s.Settings().SetSetting(ctx, "file_origin:"+string(owner)+":"+th.ID, "{}"))
+	must(t, lib.RemoveArtifact(ctx, th, t0))
+	if got := usage() - before; got != 3+10 {
+		t.Errorf("deleted, the opened artifact takes %d bytes, want 13", got)
+	}
+	_, err = lib.PurgeArtifact(ctx, owner, th.ID, library.ContentFiles{})
+	must(t, err)
+	if got := usage(); got != before {
+		t.Errorf("purged, the opened artifact takes %d bytes", got-before)
+	}
 }
 
 // Every version of a template or block counts, by its bytes, beside the 1024
@@ -202,6 +239,7 @@ func testQuotas(t *testing.T, r account.Store) {
 
 func testInvites(t *testing.T, s Store) {
 	r := s.Account()
+	must(t, r.CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleOwner, CreatedAt: t0}))
 	open := &account.Invite{ID: "iv_1", TokenHash: "h1", Email: "a@x.dev", Role: account.RoleMember, InvitedBy: owner, CreatedAt: t0,
 		ExpiresAt: t0.Add(account.InviteTTL)}
 	old := &account.Invite{ID: "iv_2", TokenHash: "h2", Email: "b@x.dev", Role: account.RoleAdmin, InvitedBy: owner,
@@ -221,10 +259,10 @@ func testInvites(t *testing.T, s Store) {
 	if n, _ := r.CountInvitesSince(ctx, owner, t0.Add(-24*time.Hour)); n != 1 {
 		t.Fatalf("invites today = %d", n)
 	}
-	if ok, _ := r.CloseInvite(ctx, "iv_1", "o_9", t0); !ok {
-		t.Fatal("close")
+	if ok, _ := r.AcceptInvite(ctx, "iv_1", "o_9", t0); !ok {
+		t.Fatal("accept")
 	}
-	if ok, _ := r.CloseInvite(ctx, "iv_1", "o_9", t0); ok {
+	if ok, _ := r.CloseInvite(ctx, "iv_1", t0); ok {
 		t.Fatal("an invite closes once")
 	}
 	if got, _ := r.GetInviteByToken(ctx, "h1"); got.AcceptedBy != "o_9" || got.Usable(t0) {
@@ -238,6 +276,24 @@ func testInvites(t *testing.T, s Store) {
 	}
 	if stopped, _ := r.InviteStopped(ctx, "a@x.dev"); stopped {
 		t.Fatal("only the stopped address")
+	}
+}
+
+// Lifting a stop takes only that address's, and it can be stopped again.
+func testInviteStopLifted(t *testing.T, s Store) {
+	r := s.Account()
+	must(t, r.AddInviteStop(ctx, "b@x.dev", t0))
+	must(t, r.AddInviteStop(ctx, "c@x.dev", t0))
+	must(t, r.RemoveInviteStop(ctx, "b@x.dev"))
+	must(t, r.RemoveInviteStop(ctx, "b@x.dev"))
+	for email, want := range map[string]bool{"b@x.dev": false, "c@x.dev": true} {
+		if stopped, err := r.InviteStopped(ctx, email); err != nil || stopped != want {
+			t.Fatalf("after b's stop is lifted, %s stopped = %v %v", email, stopped, err)
+		}
+	}
+	must(t, r.AddInviteStop(ctx, "b@x.dev", t0))
+	if stopped, _ := r.InviteStopped(ctx, "b@x.dev"); !stopped {
+		t.Fatal("stopped again after it was lifted")
 	}
 }
 

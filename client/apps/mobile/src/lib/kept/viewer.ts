@@ -58,6 +58,8 @@ async function script(o: Options, url: string, mark: string): Promise<string | u
 
 export class KeptViewer {
   private text: string | undefined;
+  /** The script in use couldn't be written: the kept one is an earlier one, and the kept parts are that one's. */
+  private unwritten = false;
   private asking: Promise<void> | undefined;
   /** The parts being read or fetched right now. */
   private parts = new Map<string, Promise<string | undefined>>();
@@ -93,21 +95,23 @@ export class KeptViewer {
   }
 
   private async loadPart(name: string): Promise<string | undefined> {
-    const kept = await this.o.disk.read(partFile(name)).catch(() => undefined);
+    const kept = this.unwritten ? undefined : await this.o.disk.read(partFile(name)).catch(() => undefined);
     if (kept !== undefined) return kept;
     const text = await script(this.o, new URL(partFile(name), this.o.url).href, "CadenzaViewerLazy");
-    if (text !== undefined) await this.o.disk.write(partFile(name), text).catch(() => undefined);
+    if (text !== undefined && !this.unwritten) await this.o.disk.write(partFile(name), text).catch(() => undefined);
     return text;
   }
 
   private async ask(): Promise<void> {
     const text = await script(this.o, this.o.url, "CadenzaViewer");
     if (text === undefined) return;
-    if (text !== (await this.get())) {
+    if (text !== (await this.get()) || this.unwritten) {
       // Gone until the earlier parts are: what fails before that is done again the next time.
       await this.o.disk.remove(OWN);
       this.text = text;
+      this.unwritten = true;
       await this.o.disk.write(VIEWER, text);
+      this.unwritten = false;
     } else if ((await this.o.disk.read(OWN).catch(() => undefined)) !== undefined) return;
     // The parts go with the script they came with: a new script gets its own parts when it needs them.
     this.parts.clear();

@@ -17,6 +17,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -29,7 +30,10 @@ import (
 // Count each request separately from fixture writes and last-use bookkeeping.
 func TestSharedReadsBatchTheirQueries(t *testing.T) {
 	for _, n := range []int{1, 50, 500} {
-		t.Run(fmt.Sprint(n), func(t *testing.T) { measureSharing(t, n, "sqlite:"+t.TempDir()+"/sharing.db") })
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			t.Parallel() // each has a server, a database and a count of its own
+			measureSharing(t, n, "sqlite:"+t.TempDir()+"/sharing.db")
+		})
 	}
 }
 
@@ -43,7 +47,7 @@ func measureSharing(t *testing.T, n int, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(t.Context(), cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
+	s, err := app.New(t.Context(), cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(countPrepared(counter)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +85,7 @@ func measureSharing(t *testing.T, n int, path string) {
 	s = nil
 	seedOriginals(t, path, people, ids)
 	t.Run("summary", func(t *testing.T) { checkSummary(t, path, people[0], ids) })
-	s, err = app.New(t.Context(), cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
+	s, err = app.New(t.Context(), cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(countPrepared(counter)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,6 +234,9 @@ func (p readProbe) run(people []sharingAccount, agent, machine string, ids, owne
 func readAccounts(t testing.TB, path string, n int) ([]sharingAccount, string, string) {
 	t.Helper()
 	ctx := t.Context()
+	if file, ok := strings.CutPrefix(path, "sqlite:"); ok {
+		migrated.File(t, file)
+	}
 	st, err := openSharingStore(ctx, path, nil)
 	if err != nil {
 		t.Fatal(err)

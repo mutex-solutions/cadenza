@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
+import { Title } from "./Title";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
@@ -68,9 +69,9 @@ export function Cell(props: {
         accessible={ownStop || undefined}
         accessibilityLabel={ownStop ? props.accessibilityLabel : undefined}
       >
-        <Text numberOfLines={props.oneLine ? 1 : props.titleLines} style={[styles.title, { color }, props.tone === "add" && styles.add]}>
+        <Title numberOfLines={props.oneLine ? 1 : props.titleLines} style={[styles.title, { color }, props.tone === "add" && styles.add]}>
           {props.title}
-        </Text>
+        </Title>
         {sub}
       </View>
       {large && end ? <View style={styles.end}>{end}</View> : end}

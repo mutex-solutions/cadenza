@@ -162,6 +162,7 @@ type Invite struct {
 	InvitedBy string `json:"invited_by"` // the inviter's name or email
 	CreatedAt int64  `json:"created_at"`
 	ExpiresAt int64  `json:"expires_at"`
+	Ended     bool   `json:"ended,omitempty"` // whoever sent it is suspended or no admin: it doesn't work until they are one again
 }
 
 // InviteOutput is a new invite. Link is shown once, in case delivery fails.
@@ -218,6 +219,19 @@ type InviteJoinOutput struct {
 // InviteTokenInput names an invite by the token in its link.
 type InviteTokenInput struct {
 	Token string `json:"token"`
+}
+
+// StoppedInvites says whether your own address stopped all invites.
+type StoppedInvites struct {
+	// Email is your confirmed address while it takes no invites; left out
+	// when it takes them.
+	Email string `json:"email,omitempty"`
+}
+
+// AllowInvitesInput names the address StoppedInvites said, which has to be
+// your account's confirmed one still.
+type AllowInvitesInput struct {
+	Email string `json:"email"`
 }
 
 // InviteInfo is what the sign-up page shows for an invite link.
@@ -321,13 +335,15 @@ type ImportOutput struct {
 	// them was added without them.
 	Missing int `json:"missing_files,omitempty"`
 	// LeftOut are the templates and blocks the import left out, or a version
-	// of them, because this server couldn't use their definition; at most 100.
+	// of them, because this server couldn't use their definition, and the
+	// attachments an artifact has more than one can have; at most 100 of each.
 	LeftOut []LeftOut `json:"left_out,omitempty"`
 }
 
-// LeftOut names a template or block an import left out.
+// LeftOut names a template or block an import left out, or says which
+// attachments of an artifact it did.
 type LeftOut struct {
-	Kind string `json:"kind"` // "template" or "block"
+	Kind string `json:"kind"` // "template", "block" or "attachments"
 	Name string `json:"name"`
 }
 

@@ -446,8 +446,10 @@ func (s *Service) viewable(c *Copy) CopyContent {
 	out := c.Content
 	out.Post.SummaryHTML = s.shownHTML(c.Content)
 	out.Summary, out.Post.Summary = "", ""
-	out.Post.Attachments = make([]library.AttachmentView, 0, len(c.Content.Post.Attachments))
-	for _, a := range c.Content.Post.Attachments {
+	kept, _ := library.WithinLimit(c.Content.Post.Attachments)
+	out.Post.Attachments = make([]library.AttachmentView, 0, len(kept))
+	for _, a := range kept {
+		a.Template = template.CleanViewName(a.Template)
 		if a.File != nil {
 			f := a.File.ForViewer()
 			a.File = &f

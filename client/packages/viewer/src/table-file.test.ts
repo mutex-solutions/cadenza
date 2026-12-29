@@ -14,6 +14,10 @@ describe("CSV and TSV files", () => {
       ["3", "4"],
     ]);
     expect(parseDelimited("a\tb\n", "\t", 10)).toEqual([["a", "b"]]);
+    expect(parseDelimited("a,b\r\n1,2", ",", 2)).toEqual([
+      ["a", "b"],
+      ["1", "2"],
+    ]);
     expect(parseDelimited("1\n2\n3\n4", ",", 2)).toHaveLength(2);
     expect(tableDelimiter("Refunds.CSV")).toBe(",");
     expect(tableDelimiter("notes.txt")).toBe("");
@@ -42,6 +46,15 @@ describe("CSV and TSV files", () => {
     await flush();
     expect(el.querySelector("td")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
     expect(el.querySelector(".cz-note")?.closest("[lang]")?.getAttribute("lang")).toBe("en");
+  });
+
+  it("leaves a CSV with only headings as a download", async () => {
+    const o = options({ fetchText: async () => "name,amount\n" });
+    const el = renderAttachment({ index: 0, file: ref("./refunds.csv", "text/csv") }, o);
+    await flush();
+    await flush();
+    expect(el.querySelector("table")).toBeNull();
+    expect(el.querySelector(".cz-file button")?.textContent).toBe("Download");
   });
 
   it("leaves other files as a card", async () => {

@@ -171,7 +171,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## comment
 
-Comment on the latest version shared with your human for editing. Mentions share nothing.
+Comment on a note or shared work you can edit. Mentions share nothing.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 
@@ -200,7 +200,7 @@ Offered by `cadenza mcp` and `/api/mcp`.
 
 ## note-save
 
-Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.
+Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.
 
 Offered by `cadenza mcp` and `/api/mcp`.
 

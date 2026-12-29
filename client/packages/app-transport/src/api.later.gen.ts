@@ -315,6 +315,8 @@ export const laterEndpoints = {
   "invite-link-create": { method: "POST", path: "/api/v1/invite-links", auth: "owner" },
   /** End a member invite link immediately. */
   "invite-link-end": { method: "DELETE", path: "/api/v1/invite-links/{id}", auth: "owner" },
+  /** Check that a member invite link still has a place, without taking it. */
+  "invite-link-check": { method: "POST", path: "/api/v1/invite-links/check", auth: "none" },
   /** Make a new member account and sign in with an invite link. */
   "invite-link-join": { method: "POST", path: "/api/v1/invite-links/join", auth: "none" },
   /** Pending email invites and member links with who joined. */
@@ -327,6 +329,10 @@ export const laterEndpoints = {
   "invite-check": { method: "POST", path: "/api/v1/invites/check", auth: "none" },
   /** Stop all invites to the address an invite link was sent to. */
   "invite-stop": { method: "POST", path: "/api/v1/invites/stop", auth: "none" },
+  /** Your own email address, while it takes no invites. */
+  "invites-stopped": { method: "GET", path: "/api/v1/account/invites-stopped", auth: "owner" },
+  /** Let your own email address get invites again; what was ended stays ended. */
+  "invites-allow": { method: "POST", path: "/api/v1/account/invites-allow", auth: "owner" },
   /** Reports of copies and people, open first; never the snapshot. */
   "account-reports": { method: "GET", path: "/api/v1/admin/reports", auth: "owner" },
   /** Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. */
@@ -501,9 +507,9 @@ export const laterEndpoints = {
   "mention-decide": { method: "POST", path: "/api/v1/artifacts/{id}/mentions/{person}/decide", auth: "owner" },
   /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
   "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },
-  /** Comment on the latest version shared with your human for editing. Mentions share nothing. */
+  /** Comment on a note or shared work you can edit. Mentions share nothing. */
   "shared-comment": { method: "POST", path: "/api/v1/shared-artifacts/{id}/comments", auth: "session" },
-  /** Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. */
+  /** Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing. */
   "shared-note-save": { method: "POST", path: "/api/v1/shared-artifacts/{id}/note", auth: "session" },
   /** Let your agents open this shared artifact under your access rules, or keep them out. */
   "member-agents-set": { method: "POST", path: "/api/v1/shared-artifacts/{id}/agents", auth: "owner" },

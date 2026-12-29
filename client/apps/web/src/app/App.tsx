@@ -1,10 +1,10 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { lazy } from "./lazy.ts";
+import { lazy, LoadingBoundary } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
-import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
+import { ApiError, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { flushSync } from "react-dom";
@@ -20,18 +20,21 @@ const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })))
 const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
 const SigninFailed = lazy(() => signin().then((m) => ({ default: m.SigninFailed })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
+// Files dropped before it is here are kept by start.js.
+const NoFiles = lazy(() => import("../features/artifact/upload/NoFiles.tsx").then((m) => ({ default: m.NoFiles })), byItself());
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
 /** Waits quietly for a lazy screen: the page background, no flash of text. */
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
-import { stopEarlyDrops } from "../features/artifact/upload/earlyFiles.ts";
+import { countLostDrops } from "../features/artifact/upload/earlyFiles.ts";
 import { enterAccount } from "./account.ts";
-import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
-import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
+import { forgetWords } from "./unsentWords.ts";
+import { useUnsavedCanvases } from "./useUnsavedCanvases.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
@@ -39,6 +42,7 @@ import { endSearches, hideOldSearches } from "./searchAddress.ts";
 import { byItself, quietly, withLaterCalls } from "./staleChunks.ts";
 import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
+import { cookieValue, noteSession, oweSignOut, useOwedSignOut } from "./useOwedSignOut.ts";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 import { loadSourceParts } from "../features/sources/lazy.tsx";
 
@@ -60,30 +64,46 @@ const nameScreenFor = (client: Client, role: string | undefined, onDone: () => v
 export function App() {
   const path = usePath();
   const match = matchRoute(ROUTES, path);
-  const open = path === "/account/verify-email" || !!match?.route.public;
-  useEffect(() => {
-    if (open) stopEarlyDrops();
-  }, [open]);
+  useEffect(countLostDrops, []);
   if (path === "/account/verify-email") {
     return (
-      <ShellErrorBoundary resetKey={path}>
-        <Lazy>
-          <VerifyEmailPage />
-        </Lazy>
-      </ShellErrorBoundary>
+      <>
+        <NoFiles />
+        <ShellErrorBoundary resetKey={path}>
+          <Lazy>
+            <VerifyEmailPage />
+          </Lazy>
+        </ShellErrorBoundary>
+      </>
     );
   }
   if (match?.route.public) {
     const Screen = match.route.component;
     return (
-      <ShellErrorBoundary resetKey={path}>
-        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
-          <Screen params={match.params} />
-        </Suspense>
-      </ShellErrorBoundary>
+      <>
+        <NoFiles />
+        <ShellErrorBoundary resetKey={path}>
+          <LoadingBoundary fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+            <Screen params={match.params} />
+          </LoadingBoundary>
+        </ShellErrorBoundary>
+      </>
     );
   }
   return <SignedIn />;
+}
+
+/**
+ * A screen before the app takes no files. One dropped before it showed waits for the library, unless this sign-in is
+ * for an app or leads to another address: then it can't come along.
+ */
+function BeforeApp({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <NoFiles keep={!appRequest(location.search) && !new URLSearchParams(location.search).has("return")} />
+      <Lazy>{children}</Lazy>
+    </>
+  );
 }
 
 /** Who is signed in now, asked again when the answer is about before they signed in, e.g. in another tab. */
@@ -104,36 +124,15 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
   setMe(me);
+  noteSession(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
 
 /** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
-function AtSignIn({ onDone }: { onDone: () => void }) {
+function AtSignIn({ onDone, back }: { onDone: () => void; back: number }) {
   const [link] = useState(() => location.pathname === "/signin/email");
-  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} />;
-}
-
-/** Note text that could not be saved, also before the browser was closed, is saved in the background. */
-function useUnsavedCanvases(signedIn: boolean, services: Services): void {
-  useEffect(() => {
-    if (!signedIn) return;
-    let stop: (() => void) | undefined;
-    let live = true;
-    const load = () => {
-      off();
-      void quietly(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
-        if (live) stop = m.saveUnsavedDrafts(services);
-      });
-    };
-    const off = onUnsaved(load);
-    if (hasUnsaved()) load();
-    return () => {
-      live = false;
-      off();
-      stop?.();
-    };
-  }, [signedIn, services]);
+  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} back={back} />;
 }
 
 /** The server describes itself at startup or, when it was away then, on reconnect. */
@@ -183,6 +182,7 @@ function useReconnect(
         if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
         services.sources.setAccount(me.owner_id);
         setMe(me);
+        noteSession(me);
         setUnheard(false);
       } catch {
         // The next change tries again.
@@ -258,6 +258,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
     write(SIGNED_IN, null);
+    write(SESSION_KEY, null);
     setMe(undefined);
     setUnheard(false);
     endSearches();
@@ -315,8 +316,7 @@ function SignedIn() {
     try {
       const v = await hear();
       if (v.setup_needed) return setAuth("setup");
-      if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
-        return await resetSession();
+      if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, cookieValue()))) return await resetSession();
       // An emailed link signs its own person in, whoever is signed in here; opening the app would drop it.
       if (location.pathname === "/signin/email" && location.hash.includes("token=")) return setAuth("login");
       const now = await enter(true);
@@ -348,12 +348,9 @@ function SignedIn() {
     return () => window.removeEventListener("storage", elsewhere);
   }, [auth, check, resetSession, sync]);
 
-  useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
+  const back = useOwedSignOut(client, auth, check);
 
-  // Whoever has to sign in finds what they dropped before that in the library.
-  useEffect(() => {
-    if (["setup", "login", "app", "other", "failed"].includes(auth)) stopEarlyDrops();
-  }, [auth]);
+  useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
   useEffect(() => {
     if (auth !== "in" || !later) return;
@@ -395,10 +392,11 @@ function SignedIn() {
     const logout = async () => {
       // First: an editor or a send that fails on the way out would keep its words again.
       forgetWords();
+      oweSignOut();
       // Without the module (out of reach before it loaded) the server is still asked.
       await signedOut()
         .then(
-          (m) => m.signOut(client, csrfFromCookies(document.cookie)),
+          (m) => m.signOut(client),
           () => client.call("logout"),
         )
         .catch(() => undefined);
@@ -420,7 +418,7 @@ function SignedIn() {
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
       return (
-        <Lazy>
+        <BeforeApp>
           {version?.setup_by_email ? (
             <OwnerSetup legal={version?.legal} onDone={signedIn} />
           ) : (
@@ -432,7 +430,7 @@ function SignedIn() {
               onDone={signedIn}
             />
           )}
-        </Lazy>
+        </BeforeApp>
       );
     case "app":
     case "other":
@@ -442,7 +440,7 @@ function SignedIn() {
         setAuth("in");
       };
       return (
-        <Lazy>
+        <BeforeApp>
           {auth === "app" ? (
             <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
           ) : auth === "other" ? (
@@ -450,25 +448,27 @@ function SignedIn() {
           ) : (
             <SigninFailed onStay={stay} />
           )}
-        </Lazy>
+        </BeforeApp>
       );
     }
     case "name":
-      return <Lazy>{nameScreen}</Lazy>;
+      return <BeforeApp>{nameScreen}</BeforeApp>;
     case "login":
       return (
-        <Lazy>
-          <AtSignIn onDone={signedIn} />
-        </Lazy>
+        <BeforeApp>
+          <AtSignIn onDone={signedIn} back={back} />
+        </BeforeApp>
       );
     case "error":
       return (
-        <AuthPage title="Can't open Cadenza">
-          <ErrorText error={error} />
-          <Button variant="pri" block className="auth-act" onClick={() => void check()}>
-            Try again
-          </Button>
-        </AuthPage>
+        <BeforeApp>
+          <AuthPage title="Can't open Cadenza">
+            <ErrorText error={error} />
+            <Button variant="pri" block className="auth-act" onClick={() => void check()}>
+              Try again
+            </Button>
+          </AuthPage>
+        </BeforeApp>
       );
     case "in":
       return (

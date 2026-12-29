@@ -1,6 +1,6 @@
 import type { ComponentRef, Ref } from "react";
 import { StyleSheet, type Text as NativeText } from "react-native";
-import { Text } from "./Text";
+import { Title } from "./Title";
 import { MONO, useTheme } from "../theme";
 
 /**
@@ -18,13 +18,13 @@ export function SectionLabel(props: {
 }) {
   const { colors } = useTheme();
   return (
-    <Text
+    <Title
       ref={props.ref}
       accessibilityRole="header"
       style={[styles.lbl, props.first && styles.first, props.inSheet && styles.sheet, props.sub && styles.sub, { color: colors.muted }]}
     >
       {props.children}
-    </Text>
+    </Title>
   );
 }
 

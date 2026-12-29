@@ -24,6 +24,8 @@ export interface SplitStack {
   readonly dir: string;
   readonly mail: MailSink;
   log(): string;
+  /** Stops the API while during runs, then starts it again with the same data. The web app's host stays. */
+  outage(during: () => Promise<void>): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -37,41 +39,55 @@ export async function startSplit(hosts = { api: "api.cadenza.localhost", web: "a
   const web = `http://${hosts.web}:${webPort}`;
   const apiLocal = `http://127.0.0.1:${apiPort}`;
   const mail = await startMailSink();
-  const proc = spawn(serverBin(), ["serve"], {
-    env: {
-      ...process.env,
-      CADENZA_ADDR: `127.0.0.1:${apiPort}`,
-      CADENZA_PUBLIC_URL: api,
-      CADENZA_WEB_URL: web,
-      CADENZA_MODE: "public",
-      CADENZA_DATA_DIR: join(dir, "data"),
-      CADENZA_DATABASE: `sqlite:${join(dir, "data", "cadenza.db")}`,
-      CADENZA_SMTP_URL: `smtp://127.0.0.1:${mail.port}`,
-      CADENZA_SMTP_FROM: "Cadenza <cadenza@cadenza.localhost>",
-      CADENZA_LOG_LEVEL: "warn",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
   const output: string[] = [];
-  proc.stdout?.on("data", (b: Buffer) => output.push(b.toString()));
-  proc.stderr?.on("data", (b: Buffer) => output.push(b.toString()));
   const log = () => output.join("");
+  const start = async () => {
+    const proc = spawn(serverBin(), ["serve"], {
+      env: {
+        ...process.env,
+        CADENZA_ADDR: `127.0.0.1:${apiPort}`,
+        CADENZA_PUBLIC_URL: api,
+        CADENZA_WEB_URL: web,
+        CADENZA_MODE: "public",
+        CADENZA_DATA_DIR: join(dir, "data"),
+        CADENZA_DATABASE: `sqlite:${join(dir, "data", "cadenza.db")}`,
+        CADENZA_SMTP_URL: `smtp://127.0.0.1:${mail.port}`,
+        CADENZA_SMTP_FROM: "Cadenza <cadenza@cadenza.localhost>",
+        CADENZA_LOG_LEVEL: "warn",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    proc.stdout?.on("data", (b: Buffer) => output.push(b.toString()));
+    proc.stderr?.on("data", (b: Buffer) => output.push(b.toString()));
+    try {
+      await waitHealthy(apiLocal, proc);
+    } catch (e) {
+      proc.kill("SIGKILL");
+      throw new Error(`cadenza-server did not start: ${(e as Error).message}\n${log()}`, { cause: e });
+    }
+    return proc;
+  };
   const site = await serveWebApp(webPort, api);
-  try {
-    await waitHealthy(apiLocal, proc);
-  } catch (e) {
-    proc.kill("SIGKILL");
+  let proc = await start().catch((e: unknown) => {
     site.close();
     mail.close();
-    throw new Error(`cadenza-server did not start: ${(e as Error).message}\n${log()}`, { cause: e });
-  }
+    throw e;
+  });
+  const outage = async (during: () => Promise<void>) => {
+    await stopProcess(proc);
+    try {
+      await during();
+    } finally {
+      proc = await start();
+    }
+  };
   const stop = async () => {
     await stopProcess(proc);
     await new Promise((r) => site.close(r));
     mail.close();
     await rm(dir, { recursive: true, force: true });
   };
-  return { api, apiLocal, web, dir, mail, log, stop };
+  return { api, apiLocal, web, dir, mail, log, outage, stop };
 }
 
 /**

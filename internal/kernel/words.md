@@ -66,7 +66,7 @@ area renames it, keeping a deprecated alias at the API edge so old clients and a
 | **Reset link** | Another link for a share link or a public page; the old one stops for good. Nobody who joined is removed. On screen a link is never an "address": that word is for an email or a server. | "new address" |
 | **tell** | Let a person know about a public page: an email, and the page in their Shared with you. The page is as public as before. | — |
 | **@name** | A person's address in Cadenza, like @mai. | `handle` |
-| **invite** | Ask somebody by email to join the server. **Stop all invites to this address** ends them for good on that server. | — |
+| **invite** | Ask somebody by email to join the server. **Stop all invites to this address** ends them on that server, until the person with the address presses **Allow again** in Settings. | — |
 | **origin** | Where a copy came from: source, artifact id, version, author and when. A copy keeps its origin and can open the original. | — |
 | **mention** | An `@name` in running text, found by `internal/kernel/mention`. Never one in code, a link, an address or HTML. | — |
 | **share host** | A server that holds public pages, and copies for the people who have an account there. Screens show its name. | — |

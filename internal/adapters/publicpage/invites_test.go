@@ -301,6 +301,26 @@ func TestAnInvitationSaysWhoAndUntilWhen(t *testing.T) {
 	}
 }
 
+// Somebody the sender blocked reads the name and handle they knew, also with
+// another address than the invitation went to.
+func TestAnInvitationNamesABlockerAsTheyWereKnown(t *testing.T) {
+	c := newInviteClaim(t)
+	other, token := c.Member(t, "other@acme.dev", account.RoleMember)
+	if err := c.Sharing.Block(t.Context(), c.ana, string(other), true); err != nil {
+		t.Fatal(err)
+	}
+	name, handle := "Quiet Person", "quiet.place"
+	if _, err := c.Sharing.SetPeople(t.Context(), c.ana, sharing.PeopleInput{Name: &name, Handle: &handle}); err != nil {
+		t.Fatal(err)
+	}
+	if body := c.open(token).Body.String(); !strings.Contains(body, "@ana on cadenza.test") || strings.Contains(body, name) || strings.Contains(body, handle) {
+		t.Errorf("signed in: %s", body)
+	}
+	if body := c.open(c.danToken).Body.String(); !strings.Contains(body, "@quiet.place on cadenza.test") {
+		t.Errorf("somebody else: %s", body)
+	}
+}
+
 // Somebody signed in to another account hears why the invite doesn't open and
 // what to do, not that something broke here.
 func TestAnInviteToAnotherAddressSaysSo(t *testing.T) {

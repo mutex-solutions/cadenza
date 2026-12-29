@@ -154,3 +154,25 @@ func TestWhenAWaitAsksAgainAfterADelete(t *testing.T) {
 		}
 	}
 }
+
+func TestShortWaitSeesDeletionAtDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newCLIHarness(t)
+		h.pair("https://example.test")
+		var stderr strings.Builder
+		a := h.app(io.Discard, &stderr)
+		a.Sleep = nil
+		a.HTTP = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Query().Get("timeout") != "0" {
+				<-r.Context().Done()
+				return nil, r.Context().Err()
+			}
+			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"error":{"kind":"not_found","reason":"deleted","message":"the owner deleted the artifact"}}`))}, nil
+		})}
+		start := time.Now()
+		code := a.Run([]string{"wait", "q_1", "--timeout", "2s"})
+		if code != spec.ExitNotFound || !strings.Contains(stderr.String(), "the owner deleted the artifact") || time.Since(start) > 2*time.Second {
+			t.Fatalf("after %v: exit %d, error %v", time.Since(start), code, stderr.String())
+		}
+	})
+}

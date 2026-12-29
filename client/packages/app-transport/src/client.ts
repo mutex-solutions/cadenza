@@ -1,13 +1,6 @@
-import {
-  endpoints,
-  type Endpoint,
-  type EndpointName,
-  type EndpointQueries,
-  type Endpoints,
-  type EndpointTypes,
-  type ErrorBody,
-} from "./api.gen.ts";
+import { endpoints, type Endpoint, type EndpointName, type EndpointQueries, type Endpoints, type EndpointTypes } from "./api.gen.ts";
 import { ApiError, notSent, PlainError, unanswered, unreachable } from "./apiError.ts";
+import { errorFromResponse } from "./errorResponse.ts";
 import { answers, isAbort, lastWord } from "./leaving.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 import { inTurns } from "./turns.ts";
@@ -49,6 +42,8 @@ type CallOptions<N extends EndpointName> = ParamsArg<N> &
     signal?: AbortSignal;
     /** Lets the request finish after the page is gone, when it is small enough for the browser to allow it. */
     keepalive?: boolean;
+    /** Only for the session with this CSRF value: the server refuses the change when the browser has another one by then. */
+    session?: string;
     /**
      * Called in the step in which the request leaves, after all it waited for: a check of the connection, a fresh token.
      * What it returns goes into the body; what it throws is the call's error, and nothing is sent.
@@ -209,36 +204,6 @@ function queryString(query?: object): string {
   return s ? `?${s}` : "";
 }
 
-/** Turns a non-2xx response into an ApiError, using the server's error body when there is one. */
-export async function errorFromResponse(res: globalThis.Response): Promise<ApiError> {
-  let body: { error?: ErrorBody } | undefined;
-  try {
-    body = (await res.json()) as { error?: ErrorBody };
-  } catch {
-    body = undefined;
-  }
-  const e = body?.error;
-  const wait = e?.retry_after || retryAfterHeader(res.headers.get("Retry-After"));
-  if (e && typeof e.message === "string") {
-    return new ApiError(e.kind || "error", e.message, res.status, e.fix || undefined, e.artifact_id || undefined, {
-      ...e,
-      retryAfter: wait,
-    });
-  }
-  if (res.status === 429) {
-    // A proxy in front of the server (Cloudflare) limits too, with its own body.
-    const secs = wait ?? 60;
-    return new ApiError("rate_limited", "too many attempts", 429, `try again in ${secs} s`, undefined, { retryAfter: secs });
-  }
-  const version = res.headers.get("Cadenza-Server-Version");
-  if (res.status === 404 && version) {
-    // A Cadenza server that doesn't know the /api paths predates v0.2.9: say so instead of a bare 404.
-    const v = /^\d/.test(version) ? ` (v${version})` : "";
-    return new ApiError("server_outdated", `this server runs an older Cadenza${v}`, 404, "update the server to use this app");
-  }
-  return new ApiError(res.status === 401 ? "unauthorized" : "http", `Server error (${res.status})`, res.status);
-}
-
 /** What a proxy says while the server behind it is away; Traefik answers 404, Cloudflare 520 to 530. */
 const isAway = (status: number) => status === 404 || (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
 
@@ -246,12 +211,6 @@ const isAway = (status: number) => status === 404 || (status >= 502 && status <=
 const answeredByAnother = (name: EndpointName) =>
   // The proxy may have passed a change on before it gave up.
   onlyReads(name) ? new ApiError("offline", "The Cadenza server isn't responding right now", 0, "try again in a moment") : noAnswer(name);
-
-/** Seconds from a Retry-After header given in seconds; undefined when missing or unreadable. */
-function retryAfterHeader(h: string | null): number | undefined {
-  if (!h || !/^\s*\d+\s*$/.test(h)) return undefined;
-  return Number(h);
-}
 
 /** Bearer mode sends no cookies; cookie mode sends the session cookie, also to an API on another origin (split mode). */
 function credentialsFor(baseUrl: string, token?: ClientOptions["token"]): RequestCredentials {
@@ -277,6 +236,7 @@ interface CallParts {
   query?: object;
   signal?: AbortSignal;
   keepalive?: boolean;
+  session?: string;
   last?: () => object | undefined;
 }
 
@@ -296,7 +256,8 @@ type SentParts = RequestParts & { same: (accepted: boolean) => boolean; fetch: R
  * is learned. The browser adds whatever session it has by then, also one another tab started for somebody else.
  */
 function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{ owner_id?: string }>) {
-  // A web app on another origin than the API can't read its CSRF cookie, so it keeps the value /api/v1/me returned.
+  // A web app on another origin than the API can't read its CSRF cookie, nor can one that WebKit opened by a bare IPv6
+  // address, so it keeps the value /api/v1/me returned.
   let learned: string | undefined;
   /** Whose session it was when the server last said so. */
   let known: { session: string; owner: string } | undefined;
@@ -320,13 +281,15 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
       if (endpointOf(name).auth !== "none" && name !== "logout") await samePerson(fromCookie);
       return fromCookie;
     }
-    // Only an API on another origin keeps its cookie out of reach. Calls that need no sign-in are not checked;
-    // every other change is, also the ones under /api/v1/auth/ (adding a passkey, signing out).
-    if (baseUrl && !learned && endpointOf(name).auth !== "none") {
-      try {
-        await askMe();
-      } catch {
-        // signed out: the change itself gets the server's answer
+    // The cookie is out of reach, or there is none. Calls that need no sign-in are not checked; every other change is,
+    // also the ones under /api/v1/auth/ (adding a passkey, signing out).
+    if ((baseUrl || opts.csrf) && !learned && endpointOf(name).auth !== "none") {
+      const was = known;
+      // Signed out: the change itself gets the server's answer.
+      await askMe().catch(() => undefined);
+      if (was && known && known.owner !== was.owner && name !== "logout") {
+        [known, learned] = [was, undefined]; // this page is still the other person's
+        throw someoneElse();
       }
     }
     return learned;
@@ -337,7 +300,7 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
   /** The server said who is signed in. */
   const heard = (me: { csrf?: string; owner_id?: string }) => {
     learned = me.csrf || undefined;
-    const session = opts.csrf?.();
+    const session = opts.csrf?.() || learned;
     if (me.owner_id) known = session ? { session, owner: me.owner_id } : undefined;
   };
   /** After a sign-in or a sign-out nobody is known until the server says who. */
@@ -445,7 +408,7 @@ export function createClient(opts: ClientOptions = {}): Client {
     const features = shownFeatures(name, shows(name), !!opts.showsDrawings && acceptsDrawings, templates);
     if (features) headers[SHOWS_HEADER] = features;
     if (opts.beforeRead && endpointOf(name).method === "GET" && name !== "events" && name !== "version") await opts.beforeRead();
-    const csrfValue = await csrf.valueFor(name);
+    const csrfValue = o.session ?? (await csrf.valueFor(name));
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
     if (o.unlimited) return exchange(name, sent, headers);
     const once = () => inTime(name, (signal) => exchange(name, { ...sent, signal }, headers), o.signal);

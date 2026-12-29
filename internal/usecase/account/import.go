@@ -95,6 +95,7 @@ func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.R
 	if out.LeftOut, err = keepUsableCatalog(ctx, tables); err != nil {
 		return nil, nil, out, err
 	}
+	out.LeftOut = append(out.LeftOut, keepAttachmentLimit(tables)...)
 	renameDrafts(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
 		return nil, nil, out, err
@@ -198,6 +199,9 @@ func readTables(ctx context.Context, zr *zip.Reader) ([]Table, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := checkLists(name, rows); err != nil {
+			return nil, err
+		}
 		out = append(out, Table{Name: name, Rows: rows})
 	}
 	return out, nil
@@ -237,13 +241,6 @@ func readRows(ctx context.Context, f *zip.File, left *budget) ([]Row, error) {
 		return nil, kernel.Invalid("the export is damaged: %s: %v", f.Name, err)
 	}
 	return rows, nil
-}
-
-// countValues is an upper bound on the values a JSON line decodes to: one
-// per separator or opening bracket, plus one.
-func countValues(line []byte) int {
-	return bytes.Count(line, []byte{','}) + bytes.Count(line, []byte{':'}) + bytes.Count(line, []byte{'['}) +
-		bytes.Count(line, []byte{'{'}) + 1
 }
 
 // fileEntries are the files/<sha256> entries with a well-formed name. Each

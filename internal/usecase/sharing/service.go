@@ -36,7 +36,7 @@ type Service struct {
 	down func(link string) bool
 	// refused are the sources that disconnected this server.
 	refused *refusals
-	// asking bounds the questions to sources an account has open at once.
+	// asking bounds the questions to sources an account asks each minute and has open at once.
 	asking asking
 	// looks orders what sources say of the copies they hold.
 	looks *looks
@@ -46,13 +46,13 @@ type Service struct {
 	reserved sharingdomain.Reserved
 	// notFree and nobody count handles tried that aren't free, and sends to
 	// handles nobody has: many are a search for who is here.
-	notFree, nobody *hourly
+	notFree, nobody *accountWindow
 	// agentNobody is nobody for what an owner's own agents write.
-	agentNobody *hourly
+	agentNobody *accountWindow
 	// mentionAfter is the owner whose mention was looked up last.
 	mentionAfter atomic.Pointer[kernel.OwnerID]
 	// toldAgain counts tellings of an address used for the same page before.
-	toldAgain *hourly
+	toldAgain *accountWindow
 	// mails are the emails going out behind an answer.
 	mails sync.WaitGroup
 }
@@ -120,6 +120,7 @@ func NewService(d Deps) *Service {
 		log = slog.New(slog.DiscardHandler)
 	}
 	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
+		asking:   newAsking(d.Clock),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
 		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), agentNobody: newHourly(d.Clock, sharingdomain.AgentNobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
 }

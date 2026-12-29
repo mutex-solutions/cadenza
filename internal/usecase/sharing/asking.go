@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -11,10 +12,19 @@ import (
 // A source that is slow to answer holds a connection for each.
 const asksAtOnce = 4
 
+// HostAsksPerMinute leaves room for a connection checked every two seconds
+// and a fresh check for each send whose answer was lost.
+const HostAsksPerMinute = 60
+
+func newAsking(clock kernel.Clock) asking {
+	return asking{minute: newAccountWindow(clock, HostAsksPerMinute, time.Minute)}
+}
+
 // asking counts the open questions to sources by account.
 type asking struct {
-	mu sync.Mutex
-	by map[kernel.OwnerID]*askSlots
+	minute *accountWindow
+	mu     sync.Mutex
+	by     map[kernel.OwnerID]*askSlots
 }
 
 type askSlots struct {
@@ -25,6 +35,9 @@ type askSlots struct {
 // enter waits until owner has fewer than asksAtOnce questions open. The caller
 // calls leave when its own is answered.
 func (a *asking) enter(ctx context.Context, owner kernel.OwnerID) (leave func(), err error) {
+	if err := a.minute.take(owner); err != nil {
+		return nil, err
+	}
 	a.mu.Lock()
 	if a.by == nil {
 		a.by = map[kernel.OwnerID]*askSlots{}

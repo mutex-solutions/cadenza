@@ -18,26 +18,34 @@ func (s *Service) Readable(c *Copy) CopyContent {
 	out := c.Content
 	out.Post.SummaryHTML = s.shownHTML(c.Content)
 	out.Summary, out.Post.Summary = "", ""
-	out.Post.Attachments = make([]library.AttachmentView, 0, len(c.Content.Post.Attachments))
+	kept, cut := library.WithinLimit(c.Content.Post.Attachments)
+	out.Post.Attachments = make([]library.AttachmentView, 0, len(kept)+1)
 	r := pageRenderer(s.d.Renderer)
-	filled := 0
-	for _, a := range c.Content.Post.Attachments {
+	for _, a := range kept {
+		a.Template = template.CleanViewName(a.Template)
 		if len(a.Data) > 0 {
-			if filled++; filled > library.MaxAttachments+1 {
-				continue // the one before says that there was more
-			}
-			a.Data = readableView(r, a, filled > library.MaxAttachments)
+			a.Data = readableView(r, a)
 		}
 		out.Post.Attachments = append(out.Post.Attachments, a)
+	}
+	if cut {
+		out.Post.Attachments = append(out.Post.Attachments, library.AttachmentView{Index: len(kept), Template: "left_out", Data: shownLeftOut(r)})
 	}
 	return out
 }
 
-func readableView(r template.Renderer, a library.AttachmentView, tooMany bool) json.RawMessage {
-	view, err := a.Data, error(nil)
-	if tooMany {
-		view = template.LeftOut(a.Template, r)
-	} else if view, err = template.Rerender(view, r); kernel.Is(err, kernel.KindInvalid) { // too much once it is laid out
+// shownLeftOut stands in place of the attachments over their number.
+func shownLeftOut(r template.Renderer) json.RawMessage {
+	view, err := template.WithoutSource(template.LeftOut("left_out", r))
+	if err != nil {
+		return nil
+	}
+	return view
+}
+
+func readableView(r template.Renderer, a library.AttachmentView) json.RawMessage {
+	view, err := template.Rerender(a.Data, r)
+	if kernel.Is(err, kernel.KindInvalid) { // too much once it is laid out
 		view, err = template.LeftOut(a.Template, r), nil
 	}
 	if err == nil {

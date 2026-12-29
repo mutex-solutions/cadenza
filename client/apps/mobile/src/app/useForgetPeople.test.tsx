@@ -22,6 +22,8 @@ jest.mock("../native/heldFiles", () => ({ heldFiles: { forget: jest.fn(), sweep:
 jest.mock("../native/notifications", () => ({ ensureNotifications: async () => undefined }));
 jest.mock("expo-notifications", () => ({
   dismissAllNotificationsAsync: jest.fn(async () => undefined),
+  dismissNotificationAsync: jest.fn(async () => undefined),
+  getPresentedNotificationsAsync: jest.fn(async () => []),
   setBadgeCountAsync: jest.fn(async () => true),
 }));
 
@@ -36,6 +38,7 @@ const opened = [HOME, WORK].map((s) => ({
 /** A phone signed in to both sources as ana, on servers where a token is the account's name ("gone" is refused). */
 async function phone() {
   jest.mocked(Notifications.dismissAllNotificationsAsync).mockClear();
+  jest.mocked(Notifications.dismissNotificationAsync).mockClear();
   /** When on, the home server says the sign-in has ended. */
   const state = { ended: false };
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
@@ -56,6 +59,7 @@ async function phone() {
   for (const s of [HOME, WORK]) {
     await store.setToken(s.id, tokenOf("ana"));
     await store.signedInAs(s.id, "ana", false);
+    await store.setDevice(s.id, { deviceId: s.id, route: "relay", relayServer: `relay-${s.name}` });
   }
   const disk = fakeDisk();
   const diskOf = () => disk;
@@ -67,17 +71,42 @@ async function phone() {
   });
   await waitFor(() => expect(result.current.list).toHaveLength(2));
   const titles = () => recent.getState().entries.map((e) => e.title);
-  return { result, titles, data, state };
+  return { result, titles, data, state, store };
 }
 
 it("signing out of a source drops what was opened there, and signing out of the last one drops it all", async () => {
   const { result, titles, data } = await phone();
   await act(() => result.current.signOut(HOME.id));
   expect(titles()).toEqual(["Ana's Work plan"]);
-  expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
   await act(() => result.current.remove(WORK.id));
+  expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalledTimes(1);
   expect(titles()).toEqual([]);
   await waitFor(() => expect(data.get(STORE_KEYS.recent)).toBe("[]"));
+});
+
+/** The phone shows a notification of each of these servers, or one that names none. */
+const shows = (...servers: (string | undefined)[]) =>
+  jest.mocked(Notifications.getPresentedNotificationsAsync).mockResolvedValue(
+    servers.map((server) => ({
+      request: { identifier: server ?? "unnamed", content: { data: { kind: "question", ...(server ? { server } : {}) } } },
+    })) as unknown as Notifications.Notification[],
+  );
+
+it("signing out of a source takes its notifications off the screen and leaves the other source's", async () => {
+  const { result } = await phone();
+  shows("relay-Home", "relay-Work", undefined);
+  await act(() => result.current.signOut(HOME.id));
+  await waitFor(() => expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([["relay-Home"], ["unnamed"]]));
+  expect(Notifications.dismissAllNotificationsAsync).not.toHaveBeenCalled();
+});
+
+it("signing out of one of two addresses of the same server takes that server's notifications", async () => {
+  const { result, store } = await phone();
+  await store.setDevice(WORK.id, { deviceId: "w", route: "relay", relayServer: "relay-Home" });
+  shows("relay-Home");
+  await act(() => result.current.signOut(HOME.id));
+  await waitFor(() => expect(jest.mocked(Notifications.dismissNotificationAsync).mock.calls).toEqual([["relay-Home"]]));
 });
 
 it("signing out drops what was written there and not sent, and keeps the other source's", async () => {

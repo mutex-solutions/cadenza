@@ -19,6 +19,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
+	"github.com/mutex-solutions/cadenza/internal/pkg/jsonlist"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
@@ -234,6 +235,9 @@ func wantsJSON(r *http.Request, e spec.Endpoint) bool {
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	name := "usecase." + e.Name
 	params := pathParams(e.Path)
+	if e.Guard == spec.GuardAdmin && e.Method == http.MethodGet {
+		h = a.adminRead(h)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := a.checkClient(r, e); err != nil {
@@ -406,6 +410,17 @@ func decode(r *http.Request, v any) error {
 	return decodeBody(r, v, false)
 }
 
+// decodeSent is decode for what another server sends: its lists are counted
+// before they are made.
+func decodeSent(r *http.Request, v any) error {
+	return decodeBody(r, v, false, func(raw []byte) error {
+		if jsonlist.Check(raw) != nil {
+			return kernel.Invalid("the copy has too many lists, objects or values").WithFix("send an artifact with less data in it")
+		}
+		return nil
+	})
+}
+
 // decodeOptional is decode for a call with OptionalInput.
 func decodeOptional(r *http.Request, v any) error {
 	if r.ContentLength == 0 {
@@ -414,7 +429,7 @@ func decodeOptional(r *http.Request, v any) error {
 	return decode(r, v)
 }
 
-func decodeBody(r *http.Request, v any, strict bool) error {
+func decodeBody(r *http.Request, v any, strict bool, checks ...func(raw []byte) error) error {
 	raw, err := io.ReadAll(http.MaxBytesReader(nil, r.Body, maxBody))
 	var mbe *http.MaxBytesError
 	if errors.As(err, &mbe) {
@@ -425,6 +440,11 @@ func decodeBody(r *http.Request, v any, strict bool) error {
 	}
 	if kernel.JSONHasNUL(raw) {
 		return errNUL()
+	}
+	for _, check := range checks {
+		if err := check(raw); err != nil {
+			return err
+		}
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	if strict {

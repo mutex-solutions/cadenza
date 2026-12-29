@@ -12,6 +12,7 @@ import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { SeenAs } from "../names/SeenAs";
 import { sendAs, useNameLine } from "../names/useNameLine";
@@ -84,9 +85,9 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
       <ScreenBar title="" onBack={onBack} />
       <ScrollView testID="share-door" contentContainerStyle={styles.content}>
         {title ? (
-          <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          <Title ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
             {title}
-          </Text>
+          </Title>
         ) : null}
         {says ? <LiveText style={text}>{says.how}</LiveText> : null}
         {words ? (

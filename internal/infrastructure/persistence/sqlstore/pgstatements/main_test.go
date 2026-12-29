@@ -42,3 +42,20 @@ func TestOnlyTheOrderOfAModelsFieldsMayDiffer(t *testing.T) {
 		t.Error("a field of another type passed")
 	}
 }
+
+func TestUsingAnInvitationLocksItsSender(t *testing.T) {
+	use := func(arg, where string) map[string]string {
+		return map[string]string{"t.sql.go": "package db\n\nconst acceptInvite = `-- name: AcceptInvite :execrows\nUPDATE invites SET id = " + arg + " WHERE " + where + "\n`\n"}
+	}
+	const sender = "EXISTS (SELECT 1 FROM accounts a WHERE a.suspended_at IS NULL)"
+	src, err := statements(use("?1", sender), use("$1", sender))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "a.suspended_at IS NULL FOR SHARE)") {
+		t.Errorf("the sender isn't locked:\n%s", src)
+	}
+	if _, err := statements(use("?1", "id = 1"), use("$1", "id = 1")); err == nil || !strings.Contains(err.Error(), "AcceptInvite") {
+		t.Errorf("got %v, want an error that names the query without a sender", err)
+	}
+}

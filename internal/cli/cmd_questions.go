@@ -135,6 +135,9 @@ func (c *client) version(ctx context.Context) (spec.Version, error) {
 	err := c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v)
 	if err == nil {
 		c.capabilities = &v
+		if v.LinksAt != nil {
+			c.a.places.Store(c.server, v.LinksAt)
+		}
 	}
 	return v, err
 }
@@ -210,7 +213,7 @@ func (c *client) waitAnswers(ctx context.Context, id string, limit time.Duration
 	var seen spec.PostAnswers // the last state the server gave
 	for {
 		var out spec.PostAnswers
-		last, err := c.pollPost(ctx, id, pollWindow{deadline, !forever, retry.deleted}, &out)
+		last, err := c.pollAnswers(ctx, "post-answers", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status)
 		if kernel.Is(err, kernel.KindNotFound) && !kernel.HasReason(err, kernel.ReasonDeleted) {
 			// An older server doesn't know the call. Asked only now: a server
 			// that restarts must not end the wait.
@@ -247,28 +250,6 @@ func lastSeen(seen *spec.PostAnswers, out spec.PostAnswers) spec.PostAnswers {
 		*seen = out
 	}
 	return *seen
-}
-
-// A post may already have answers while the server waits for the rest.
-// Reserve part of the last hold for one unheld read before the deadline.
-// Otherwise the local timeout can discard every answer the server has.
-func (c *client) pollPost(ctx context.Context, id string, window pollWindow, out *spec.PostAnswers) (last bool, err error) {
-	left := time.Until(window.deadline)
-	if !window.limited || window.immediate || left <= 0 || left > serverWait {
-		return false, c.poll(ctx, "post-answers", id, window, out, &out.Status)
-	}
-	hold := window
-	hold.deadline = window.deadline.Add(-min(left/4, 500*time.Millisecond))
-	err = c.poll(ctx, "post-answers", id, hold, out, &out.Status)
-	if err != nil || out.Status != spec.AnswersOpen || time.Now().Before(hold.deadline) {
-		return false, err
-	}
-	if out.Items != nil || !time.Now().Before(window.deadline) {
-		return true, nil
-	}
-	window.immediate = true
-	*out = spec.PostAnswers{} // discard the synthetic status before decoding
-	return true, c.poll(ctx, "post-answers", id, window, out, &out.Status)
 }
 
 // pickUp saves the files of out's answers and acknowledges all of them, or

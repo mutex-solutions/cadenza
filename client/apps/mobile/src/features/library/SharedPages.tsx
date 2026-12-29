@@ -8,6 +8,7 @@ import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { MenuSheet } from "../../ui/MenuSheet";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { ReportSheet } from "../shared/ReportSheet";
 import { useRemoveReceived } from "../shared/useRemoveReceived";
 import { useOpenOn } from "./useOpenOn";
@@ -59,9 +60,9 @@ export function SharedPages(props: {
               {...onHold(() => setMenu(p))}
               style={({ pressed }) => [styles.open, { backgroundColor: pressed ? colors.surface : "transparent" }]}
             >
-              <Text numberOfLines={2} style={[styles.title, { color: colors.text }]}>
+              <Title numberOfLines={2} style={[styles.title, { color: colors.text }]}>
                 {receivedTitle(item)}
-              </Text>
+              </Title>
               <View style={styles.meta}>
                 <Icon name="globe" size={15} color={colors.muted} />
                 <Text style={[styles.line, { color: colors.muted }]}>

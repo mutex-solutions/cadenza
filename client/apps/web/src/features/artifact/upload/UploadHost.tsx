@@ -1,10 +1,11 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { S } from "@cadenza/strings";
-import { lazy } from "../../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
+import { useServices } from "../../../app/services.tsx";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { onKeptDrawing, type KeptRequest } from "../drawing/keptRequests.ts";
-import { takeEarlyDrops } from "./earlyFiles.ts";
+import { lostDrops, takeEarlyDrops } from "./earlyFiles.ts";
 import { onUploadRequest } from "./uploadRequests.ts";
 import { useFileDrop } from "./useFileDrop.ts";
 
@@ -28,6 +29,7 @@ function Waiting({ files }: { files: File[] }) {
  * dialog's: a name copied from a spreadsheet comes with a picture of it, and belongs in the Name field.
  */
 export function UploadHost() {
+  const { toaster } = useServices();
   const [{ nth, waiting }, setFiles] = useState<{ nth: number; waiting: File[][] }>({ nth: 0, waiting: [] });
   const files = waiting[0];
   const [drawing, setDrawing] = useState<KeptRequest>();
@@ -37,6 +39,10 @@ export function UploadHost() {
   }, []);
   const over = useFileDrop(take, !files);
   useEffect(() => takeEarlyDrops().forEach(take), [take]);
+  useEffect(() => {
+    const lost = lostDrops();
+    if (lost) toaster.show(S.app.notUploaded(lost));
+  }, [toaster]);
   useEffect(() => onUploadRequest(take), [take]);
   useEffect(() => onKeptDrawing(setDrawing), []);
   // One closed while it still sends says so again when it is done: that must not close the next.
@@ -54,9 +60,9 @@ export function UploadHost() {
         </Suspense>
       )}
       {files && (
-        <Suspense fallback={<Waiting files={files} />}>
+        <LoadingBoundary fallback={<Waiting files={files} />}>
           <UploadDialog key={nth} files={files} onClose={close} />
-        </Suspense>
+        </LoadingBoundary>
       )}
     </>
   );

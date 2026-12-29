@@ -54,6 +54,11 @@ signing are in `README.md`.
   one stops and names the file: take it off the list.
 - `metro/latePatterns.js`: a pattern with Unicode classes (`/\p{L}/u`) is up to 13 KB of tables in the app's code. In a release
   one inside a function is made when it is first needed, so write such a pattern in a function, not at the top of a file.
+- `metro/statePairs.js`: `const [a, setA] = useState()` becomes two reads by place in a release (`useState`, `useReducer` and
+  `useTransition` imported from React): 28 KB less. Write it as always.
+- `metro/shortModules.js`: in a release `require(_dependencyMap[2])` has the module's number instead, and the mark of a file with
+  exports is short: 59 KB less. Don't list a whole module (`Object.keys(x)` after `import * as x`): the mark is among the names.
+  `metro/wholeModules.js` stops a build that does, with the file and the line.
 - `metro/pageScripts.js`: the scripts in `src/lib/host*.ts` lose their comments and indents in a release.
 - `assets/fonts/`: Geist Mono (regular, bold; SIL OFL), embedded by the
   expo-font plugin in `app.json` as the family `MONO` names on both platforms.

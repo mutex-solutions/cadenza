@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
@@ -36,7 +37,8 @@ type Message struct {
 	attempt  int
 	question string // never part of the push payload
 	about    notifydomain.About
-	activity string // storage-only kind for comment and note cooldowns
+	activity string    // storage-only kind for comment and note cooldowns
+	due      time.Time // when it should have been sent, for the pause after it; zero for now
 }
 
 // ErrDeliveryUnknown means the provider accepted the request but lost the

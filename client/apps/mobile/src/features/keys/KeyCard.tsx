@@ -12,6 +12,7 @@ import { Field } from "../../ui/Field";
 import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import type { RequestSlot } from "./slots";
 
 /** Whether the app left the front. A phone that can't say yet is starting the app, in front. */
@@ -118,9 +119,9 @@ function Asked({ face }: { face: CardFace }) {
   const warning = face.warn === "no" ? undefined : agentKeys[face.warn === "yes" ? "admin" : "unknown"];
   return (
     <>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Title accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         {cardWords.asks(face.name)}
-      </Text>
+      </Title>
       <Text style={[styles.address, { color: colors.text, backgroundColor: colors.sheet2, borderColor: colors.line }]}>{face.address}</Text>
       <Text style={[styles.text, { color: colors.text }]}>{agentKeys.use(face.name, face.address, face.until)}</Text>
       {warning && (

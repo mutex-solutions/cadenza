@@ -12,32 +12,14 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
 
-// Upload bodies get a bounded read time scaled to the signed size: a
-// minimum rate plus a grace period, capped so a slow link cannot hold a
-// connection forever.
-const (
-	uploadGrace      = 30 * time.Second
-	uploadMinRate    = 1 << 20 // bytes per second
-	uploadMaxTimeout = 10 * time.Minute
-)
-
-func uploadTimeout(size int64) time.Duration {
-	if size < 0 {
-		size = 0
-	}
-	secs := (size + uploadMinRate - 1) / uploadMinRate
-	d := uploadGrace + time.Duration(secs)*time.Second
-	if d > uploadMaxTimeout {
-		return uploadMaxTimeout
-	}
-	return d
-}
+// cutOff is what a client reads when its upload stopped arriving. How long an
+// upload may take is the listener's rule (connlimit).
+const cutOff = "The connection was too slow or was lost. Try again."
 
 // Handler serves signed links: PUT stores a file, GET and HEAD read one
 // (with Range support). Mount it at PathPrefix, e.g.
@@ -86,10 +68,6 @@ func (s *Store) put(w http.ResponseWriter, r *http.Request, sha string) {
 	// Bytes already stored are read and checked like new ones: the upload
 	// is how an account shows it has the file (files.storedNew), so
 	// answering 200 unread would hand anyone a file by its hash.
-	if err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(uploadTimeout(l.size))); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		http.Error(w, "cannot accept the upload", http.StatusInternalServerError)
-		return
-	}
 	body := http.MaxBytesReader(w, r.Body, l.size)
 	code, msg := s.store(body, sha, l.size, l.upload)
 	if code != http.StatusOK {
@@ -109,15 +87,19 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 	}
 	defer os.Remove(tmp.Name()) // no-op after a successful rename
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), body)
+	dst := &fileWriter{w: io.MultiWriter(tmp, h)}
+	n, err := io.Copy(dst, body)
 	var tooBig *http.MaxBytesError
 	switch {
 	case errors.As(err, &tooBig):
 		tmp.Close()
 		return http.StatusRequestEntityTooLarge, "file is larger than the link allows"
+	case dst.failed:
+		tmp.Close()
+		return http.StatusInternalServerError, "writing file failed"
 	case err != nil:
 		tmp.Close()
-		return http.StatusBadRequest, "reading upload failed"
+		return http.StatusBadRequest, cutOff
 	case n != size:
 		tmp.Close()
 		return http.StatusBadRequest, "upload size does not match the signed size"
@@ -147,6 +129,19 @@ func (s *Store) store(body io.Reader, sha string, size int64, uploadID string) (
 		return http.StatusInternalServerError, "recording upload proof failed"
 	}
 	return http.StatusOK, ""
+}
+
+// fileWriter notes that the file couldn't be written, such as on a full disk:
+// that isn't the client's connection.
+type fileWriter struct {
+	w      io.Writer
+	failed bool
+}
+
+func (f *fileWriter) Write(p []byte) (int, error) {
+	n, err := f.w.Write(p)
+	f.failed = f.failed || err != nil
+	return n, err
 }
 
 func (s *Store) get(w http.ResponseWriter, r *http.Request, sha string) {

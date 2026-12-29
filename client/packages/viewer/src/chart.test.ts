@@ -108,6 +108,7 @@ describe("sizedToContainer", () => {
     };
     expect(drawnIn(700, "16px")).toEqual([11, 11, undefined, 0]);
     expect(drawnIn(350, "16px")).toEqual([11, 11, "bottom", 0]);
+    expect(drawnIn(350, "22.1px")).toEqual([14, 14, "bottom", 0]);
     expect(drawnIn(700, "34px")).toEqual([22, 22, "bottom", -45]);
     document.documentElement.style.fontSize = "";
     el.remove();

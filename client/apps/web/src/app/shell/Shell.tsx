@@ -1,6 +1,6 @@
 import { Component, Suspense, useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { lazy } from "../lazy.ts";
+import { lazy, LoadingBoundary } from "../lazy.ts";
 import { tabTitle } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ToastView } from "@cadenza/ui-web";
@@ -103,9 +103,9 @@ export function Shell() {
   else {
     const Screen = match.route.component;
     const screen = (
-      <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+      <LoadingBoundary fallback={inLibrary ? null : <p className="muted lib-msg">{S.app.loading}</p>}>
         <Screen params={match.params} />
-      </Suspense>
+      </LoadingBoundary>
     );
     body = page ? (
       <main id="main" className="page-main">

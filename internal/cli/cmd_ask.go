@@ -90,88 +90,6 @@ func checkRetryID(id string) error {
 // serverWait is how long one wait request is held by the server.
 const serverWait = 25 * time.Second
 
-// Retry backoff for a poll that failed with a transient error, such as a
-// server restart or a proxy's 502, 503 or 504 meanwhile. An update can take a
-// few minutes, so the capped number of failures adds up to about five; after
-// that the server counts as unreachable.
-const (
-	waitRetryInitial = time.Second
-	waitRetryMax     = 30 * time.Second
-	waitMaxFailures  = 15
-)
-
-// undoOffered is how long after hearing of a delete a wait asks once more: by
-// then the apps no longer offer Undo.
-const undoOffered = 10 * time.Second
-
-// pollRetry tracks consecutive transient failures of one wait loop.
-type pollRetry struct {
-	delay    time.Duration
-	failures int
-	told     bool
-	deleted  bool // the server said so when last asked
-}
-
-// fail prints a notice on the first failure and sleeps before the next try.
-// A server that takes no more calls for now is asked again when it says, for
-// as long as the wait lasts, and one that says the artifact was deleted once
-// more, in case the owner undoes it. fail returns the original error when it
-// is not transient, or the retry cap or the deadline is reached.
-func (r *pollRetry) fail(ctx context.Context, a *App, what string, err error, deadline time.Time, limited bool) error {
-	pause := r.delay
-	var ke *kernel.Error
-	switch {
-	case errors.As(err, &ke) && ke.Kind == kernel.KindRateLimited:
-		pause = max(pause, ke.RetryAfter)
-	case kernel.Is(err, kernel.KindUnavailable):
-		if r.failures++; r.failures >= waitMaxFailures {
-			return err
-		}
-		r.delay = min(r.delay*2, waitRetryMax)
-		pause = a.restartPause(pause)
-	case kernel.HasReason(err, kernel.ReasonDeleted) && !r.deleted:
-		r.deleted = true
-		pause = undoOffered
-	default:
-		return err
-	}
-	if limited {
-		left := time.Until(deadline)
-		if left <= 0 {
-			return err
-		}
-		pause = min(pause, left)
-	}
-	if !r.told {
-		r.told = true
-		a.notice(fmt.Sprintf("%s failed: %v; retrying", what, err))
-	}
-	if serr := a.sleep(ctx, pause); serr != nil || (limited && !r.deleted && !time.Now().Before(deadline)) {
-		return err
-	}
-	return nil
-}
-
-func (r *pollRetry) ok() {
-	*r = pollRetry{delay: waitRetryInitial}
-}
-
-// untilBack makes a call of a wait that is not held, again while the server is
-// away, with the same pauses and limits as the wait itself. Only calls that
-// may run twice go through it.
-func (a *App) untilBack(ctx context.Context, what string, deadline time.Time, limited bool, call func() error) error {
-	retry := pollRetry{delay: waitRetryInitial}
-	for {
-		err := call()
-		if !kernel.Is(err, kernel.KindUnavailable) {
-			return err
-		}
-		if rerr := retry.fail(ctx, a, what, err, deadline, limited); rerr != nil {
-			return rerr
-		}
-	}
-}
-
 // The server holds for whole seconds. A local wait can end first, before the
 // server returns its still-waiting response. Never acknowledge on this path.
 func stillWaiting(id string, out any) {
@@ -308,6 +226,27 @@ func (a *App) waitClient(ctx context.Context, f *flags, limit time.Duration, for
 	}
 }
 
+// Reserve part of the last hold for one unheld read. A local timeout
+// can hide a deletion or discard the answers already in on a post.
+func (c *client) pollAnswers(ctx context.Context, name, id string, window pollWindow, out any, status *string) (last bool, err error) {
+	left := time.Until(window.deadline)
+	if !window.limited || window.immediate || left <= 0 || left > serverWait {
+		return false, c.poll(ctx, name, id, window, out, status)
+	}
+	hold := window
+	hold.deadline = window.deadline.Add(-min(left/4, 500*time.Millisecond))
+	err = c.poll(ctx, name, id, hold, out, status)
+	if err != nil || *status != spec.QuestionOpen || time.Now().Before(hold.deadline) {
+		return false, err
+	}
+	if post, ok := out.(*spec.PostAnswers); ok && post.Items != nil || !time.Now().Before(window.deadline) {
+		return true, nil
+	}
+	window.immediate = true
+	*status = "" // discard the synthetic status before decoding
+	return true, c.poll(ctx, name, id, window, out, status)
+}
+
 // waitAnswer waits until question id is no longer open, or limit passes
 // unless forever, one held call at a time; an answer's files are saved. A
 // poll that fails because the server is briefly unreachable is retried with
@@ -319,7 +258,8 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 	refused, reread := "", false
 	for {
 		var out spec.WaitOutput
-		if err := c.poll(ctx, "wait", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status); err != nil {
+		last, err := c.pollAnswers(ctx, "wait", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status)
+		if err != nil {
 			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
 				return out, rerr
 			}
@@ -331,7 +271,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			}
 			out.NextStep = media.WithFilesStep(out.NextStep, len(out.Answer.Files)) // an older server doesn't say it
 			err := c.deliverAnswer(ctx, &out, &got)
-			if kernel.Is(err, kernel.KindUnavailable) {
+			if away(err) {
 				// Not picked up, so the next poll gives the answer again.
 				if rerr := picking.fail(ctx, c.a, "picking up the answer", err, deadline, !forever); rerr != nil {
 					return out, rerr
@@ -359,7 +299,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		}
 		retry.ok()
 		picking.ok()
-		if !forever && !time.Now().Before(deadline) {
+		if last || !forever && !time.Now().Before(deadline) {
 			return out, nil
 		}
 	}

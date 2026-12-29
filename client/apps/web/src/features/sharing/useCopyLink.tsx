@@ -6,6 +6,7 @@ import { newId } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
 import { copyText } from "../../app/clipboard.ts";
+import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { LinkRow } from "./LinkRow.tsx";
 import { UntilField } from "./original/ShareFields.tsx";
@@ -28,6 +29,7 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
     if (!link) {
       if (press.current?.choice !== choice) press.current = { choice, id: newId(), end: endsAfter(days) };
       const { id, end } = press.current;
+      await picturesStored();
       const result = await line.go(async (as) =>
         client.call("copy-link-create", {
           params: { id: what.id },

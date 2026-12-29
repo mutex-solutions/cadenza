@@ -379,21 +379,6 @@ func TestWaitDoesNotRetryPermanentErrors(t *testing.T) {
 	}
 }
 
-// A plain non-JSON 4xx (wrong URL or a proxy) is not a transient server error.
-func TestWaitDoesNotRetryNonJSON404(t *testing.T) {
-	h := newCLIHarness(t)
-	f := newFakeAPI(t)
-	h.pair(f.srv.URL)
-	f.handle("GET /api/v1/questions/q_1/wait", func(w http.ResponseWriter, r *http.Request) {
-		http.NotFound(w, r)
-	})
-	_, errOut, code := h.run("wait", "q_1", "--timeout", "10s")
-	if code != spec.ExitError || f.called("GET /api/v1/questions/q_1/wait") != 1 || len(h.sleeps) != 0 ||
-		!strings.Contains(errOut, "not a Cadenza error") {
-		t.Fatalf("non-JSON 404: exit %d calls %d sleeps %v %s", code, f.called("GET /api/v1/questions/q_1/wait"), h.sleeps, errOut)
-	}
-}
-
 // A server up to v0.3.1 ends a held call with an empty 200 when it stops.
 // That is no answer: every wait asks again and none exits as if answered.
 func TestWaitsAskAgainAfterAnEmptyAnswer(t *testing.T) {

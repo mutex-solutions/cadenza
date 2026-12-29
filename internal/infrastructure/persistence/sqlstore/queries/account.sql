@@ -39,14 +39,17 @@ SELECT owner_id, COUNT(*) AS n FROM (
 
 -- name: SumStoredBytesByAccount :many
 -- Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
--- a small file can unfold to much of it.
+-- a small file can unfold to much of it. Deleted artifacts keep their posts until the purge.
 SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
   SELECT owner_id, size FROM files
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
   UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
 ) AS stored GROUP BY owner_id;
 
 -- name: CountMachinesByAccount :many
@@ -68,7 +71,10 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.ar
     + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS definitions,
   CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
 
 -- name: SumAllStoredBytes :one
@@ -99,7 +105,10 @@ VALUES (sqlc.arg(id), sqlc.arg(token_hash), sqlc.arg(email), sqlc.arg(role), sql
   sqlc.arg(expires_at), '', NULL);
 
 -- name: GetInviteByToken :one
-SELECT * FROM invites WHERE token_hash = sqlc.arg(token_hash);
+-- by_admin is 1 while whoever sent it is an admin who isn't suspended.
+SELECT sqlc.embed(invites), (SELECT COUNT(*) FROM accounts a WHERE a.id = invites.invited_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) AS by_admin
+FROM invites WHERE token_hash = sqlc.arg(token_hash);
 
 -- name: ListOpenInvites :many
 SELECT * FROM invites WHERE closed_at IS NULL AND expires_at > sqlc.arg(now) ORDER BY created_at DESC, id;
@@ -108,14 +117,23 @@ SELECT * FROM invites WHERE closed_at IS NULL AND expires_at > sqlc.arg(now) ORD
 SELECT COUNT(*) FROM invites WHERE invited_by = sqlc.arg(invited_by) AND created_at >= sqlc.arg(since);
 
 -- name: CloseInvite :execrows
+UPDATE invites SET closed_at = sqlc.arg(closed_at) WHERE id = sqlc.arg(id) AND closed_at IS NULL;
+
+-- name: AcceptInvite :execrows
+-- Only while whoever sent it is an admin who isn't suspended. PostgreSQL locks
+-- the sender's account too (pgstatements).
 UPDATE invites SET closed_at = sqlc.arg(closed_at), accepted_by = sqlc.arg(accepted_by)
-WHERE id = sqlc.arg(id) AND closed_at IS NULL;
+WHERE invites.id = sqlc.arg(id) AND closed_at IS NULL
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invites.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL);
 
 -- name: CloseInvitesTo :exec
 UPDATE invites SET closed_at = sqlc.arg(closed_at) WHERE email = sqlc.arg(email) AND closed_at IS NULL;
 
 -- name: InviteStopped :one
 SELECT COUNT(*) FROM invite_stops WHERE email = sqlc.arg(email);
+
+-- name: RemoveInviteStop :exec
+DELETE FROM invite_stops WHERE email = sqlc.arg(email);
 
 -- name: AddInviteStop :exec
 INSERT INTO invite_stops (email, created_at) VALUES (sqlc.arg(email), sqlc.arg(created_at)) ON CONFLICT (email) DO NOTHING;

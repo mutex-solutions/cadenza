@@ -17,10 +17,12 @@ func checkCopyRef(f media.FileRef) error {
 	return f.Validate()
 }
 
-// confirmIncoming checks what another server sent: its filled templates have
-// the bounds of those written here, and its files are stored.
+// confirmIncoming checks what another server sent: it has as much attached as
+// an artifact made here, and its files are stored.
 func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c CopyContent) error {
-	filled := 0
+	if err := library.CheckAttachments(c.Post.Attachments); err != nil {
+		return err
+	}
 	for _, a := range c.Post.Attachments {
 		if a.File != nil {
 			f := a.File.Stored()
@@ -33,12 +35,6 @@ func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c C
 			}
 		}
 		if len(a.Data) > 0 {
-			if filled++; filled > library.MaxAttachments {
-				return kernel.Invalid("at most %d filled templates per copy", library.MaxAttachments)
-			}
-			if err := template.CheckBounds(a.Data); err != nil {
-				return err
-			}
 			if err := template.CheckViewFiles(a.Data, checkCopyRef); err != nil {
 				return err
 			}

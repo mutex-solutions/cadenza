@@ -318,7 +318,8 @@ func (b *backend) Upload(ctx context.Context, refs []media.FileRef) (any, error)
 }
 
 func (b *backend) sharedEditor(ctx context.Context, id string) (library.Reach, error) {
-	return b.d.Library.Resolve(ctx, library.Caller{Account: b.p.Owner, SessionID: b.p.SessionID}, id, spec.RoleEdit)
+	return b.d.Library.Resolve(ctx, library.Caller{Account: b.p.Owner, SessionID: b.p.SessionID,
+		MachineID: b.p.MachineID, MachineName: b.p.MachineName, Agent: b.p.Agent}, id, spec.RoleEdit)
 }
 
 func (b *backend) Comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error) {

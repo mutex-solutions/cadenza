@@ -1069,10 +1069,11 @@
 }
 
 /* A row eases in when it first appears; rows already shown don't move again, since React keeps them by id. It can be
-   read from the start: on a busy computer the first step of a movement can stay on the screen for seconds. */
+   read from the start: on a busy computer the first step of a movement can stay on the screen for seconds. The movement
+   ends with its last step: one that stays in effect costs work for every row at each step of a scroll. */
 @media (prefers-reduced-motion: no-preference) {
   .lib-list:not(.compact) .lrow {
-    animation: lrow-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation: lrow-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   @keyframes lrow-in {
     from {

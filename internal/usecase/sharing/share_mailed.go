@@ -95,10 +95,10 @@ func (s *Service) mailLink(ctx context.Context, r Repo, g giving) (l MailedLink,
 	return l, token, r.CreateMailedLink(ctx, l)
 }
 
-// askByMail asks the account behind an address, if there is one; reaches is
-// whether the email goes out.
+// askByMail asks the account behind an address, if there is one and it didn't
+// stop all invites; reaches is whether the email goes out.
 func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had SharePerson, g giving, l *MailedLink) (reaches bool, err error) {
-	if g.to.person.Owner == "" {
+	if g.to.person.Owner == "" || g.to.stopped {
 		return true, nil
 	}
 	if had.State == librarydomain.ShareIn {

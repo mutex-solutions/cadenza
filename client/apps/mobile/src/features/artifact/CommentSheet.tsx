@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
 import {
@@ -13,6 +13,7 @@ import {
   endSpotTry,
   filesMayWait,
   isPicture,
+  madeByPerson,
   onDevice,
   onSpots,
   placeName,
@@ -46,6 +47,7 @@ import { SentReply } from "./reply/SentReply";
 import { RecipientLine, useRecipient } from "./Recipient";
 import { useSpotDraft } from "./useSpotDraft";
 import { useWordsStore } from "./useWords";
+import { WritersContext } from "./writers";
 
 /** Where a comment goes: one post, and the spot picked on it, or the part or heading whose comment button was tapped. */
 export interface CommentTarget {
@@ -94,7 +96,9 @@ export function CommentSheet(props: {
   const { colors } = useTheme();
   const { client } = useApp();
   const { toast } = useShell();
-  const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access) : undefined), props.target);
+  const { yours, reader } = useContext(WritersContext);
+  const to = useRecipient((access) => (props.post ? commentRecipient(props.post, access, reader) : undefined), props.target);
+  const agentReads = !to.line.who?.toPeople && (!yours || !madeByPerson(props.post) || !!to.sessionId);
   const { target } = props;
   const place = useMemo(() => target && placeOf(target), [target]);
   const draft = useMemo(() => target && place && { postId: target.postId, spot: draftSpot(place) }, [target, place]);
@@ -132,7 +136,7 @@ export function CommentSheet(props: {
       await onDevice(store);
       stillThere(await to.sent(client.call("add-reply", { body })));
       const maker = props.post?.made_by?.agent && agentLabel(props.post.made_by.agent);
-      toast(to.line.who?.sharedDrawing ? "Comment added" : `Comment sent to ${to.other ?? (maker || props.agent)}`);
+      toast(to.line.who?.toPeople ? "Comment added" : `Comment sent to ${to.other ?? (maker || props.agent)}`);
       endSpotTry(store, postId, spot, body.send_id, words);
       attached.sent();
       props.onSent();
@@ -205,7 +209,7 @@ export function CommentSheet(props: {
       {comments}
       <Text style={[styles.hint, { color: colors.text2 }]}>
         {place && !named ? `${whereLine(place, props.post)}. ` : ""}
-        {!to.line.who?.sharedDrawing && "The agent reads it with this version."}
+        {agentReads && "The agent reads it with this version."}
       </Text>
       <Field label="Comment" value={text} onChangeText={setText} multiline placeholder="Write a comment" testID="comment-text" />
       {props.onPoint && !props.overPicture && props.post && place && isPicture(props.post, place) ? (

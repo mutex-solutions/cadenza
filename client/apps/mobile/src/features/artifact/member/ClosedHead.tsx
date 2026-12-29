@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { closedWords, type Membership } from "@cadenza/app-state";
 import { MONO, useTheme } from "../../../theme";
 import { LiveText } from "../../../ui/spoken";
-import { Text } from "../../../ui/Text";
+import { Title } from "../../../ui/Title";
 
 /** In place of somebody else's artifact once it doesn't open any more. */
 export function ClosedHead({ owner }: { owner: Membership["owner"] }) {
@@ -10,9 +10,9 @@ export function ClosedHead({ owner }: { owner: Membership["owner"] }) {
   const { title, message } = closedWords(owner);
   return (
     <View testID="artifact-closed" style={styles.head}>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Title accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         {title}
-      </Text>
+      </Title>
       <LiveText style={[styles.message, { color: colors.text2 }]}>{message}</LiveText>
     </View>
   );

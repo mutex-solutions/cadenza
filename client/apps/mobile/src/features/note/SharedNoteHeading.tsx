@@ -12,6 +12,7 @@ import { MemberLine } from "../artifact/member/MemberLine";
 import { PeopleRows } from "../sharing/PeopleRows";
 import { MONO, SANS, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 
 interface Place {
   name: string;
@@ -37,7 +38,7 @@ export function SharedNoteHeading(props: { owner: NoteOwner; closed: boolean; ti
             <MemberLine member={{ owner: props.owner, role: "edit" }} onPress={() => setOpen(true)} />
           )}
         </View>
-        <Text
+        <Title
           accessibilityRole="header"
           accessibilityState={{ expanded: whole }}
           accessibilityHint={whole ? "Collapse title" : "Show full title"}
@@ -46,7 +47,7 @@ export function SharedNoteHeading(props: { owner: NoteOwner; closed: boolean; ti
           style={[styles.title, { color: colors.text }]}
         >
           {props.title}
-        </Text>
+        </Title>
       </ScrollView>
       {open && !props.closed && props.place && props.id ? (
         <NotePeople place={props.place} id={props.id} close={() => setOpen(false)} />

@@ -9,8 +9,11 @@ import { keepOwed, readOwed, type Owed } from "./sourcesKept.ts";
 /** A sign-in unused for this long is over on its server, so nothing is owed after it. */
 const OWED_MAX_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** An answer that settles nothing: the server failed, or said to try again later. */
-const later = (status: number) => status === 0 || status === 429 || status >= 500;
+/**
+ * An answer that settles nothing: the server failed, said to try again later, or a proxy answered 404 in its place while
+ * it starts. One that is gone for good is asked until OWED_MAX_MS.
+ */
+const later = (status: number) => status === 0 || status === 404 || status === 429 || status >= 500;
 
 export class OwedSignOuts {
   private readonly d: Pick<RegistryDeps, "shelf" | "fetch" | "exclusive">;

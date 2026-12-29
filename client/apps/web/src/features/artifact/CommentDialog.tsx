@@ -84,9 +84,9 @@ export function CommentDialog({
   const at = on ? draftSpot(on.place) : spot;
   const keepAs = at ? wordsKey.spot(post.id, at) : wordsKey.comment(post.id);
   const [begun] = useState(() => answers.read(keepAs).part);
-  const { owner } = useContext(WritersContext);
-  // Who else can get it is only told to the owner; somebody else's goes to the artifact's agent.
-  const goes = useGoes(commentRecipient(post, access.access ?? (owner && {})));
+  const { owner, reader } = useContext(WritersContext);
+  // Who else can get it is only told to the owner; somebody else's goes to the artifact's agent, or its owner reads it.
+  const goes = useGoes(commentRecipient(post, access.access ?? (owner && {}), reader));
   const failed = !!access.error && !access.access;
   useEffect(() => {
     // Who can get it couldn't be loaded with the page: asked again, or this could never be sent.

@@ -386,6 +386,27 @@ describe("moving the attached files", () => {
     expect(from.dropped()).toBe(false);
   });
 
+  it("goes on sending a file for as long as the upload itself does", async () => {
+    vi.useFakeTimers();
+    const s = stores();
+    let sending = false;
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      if (init?.method !== "PUT") return s.fetch(input, init);
+      sending = true;
+      return new Promise(() => undefined);
+    };
+    const from = home(links);
+    let error: unknown;
+    void move(from, work().client, { text: () => withPhoto, fetch }).done.catch((e: unknown) => (error = e));
+    // Hashing the file takes real time.
+    await vi.waitFor(() => expect(sending).toBe(true));
+    await vi.advanceTimersByTimeAsync(2 * DRAFT_REQUEST_WAIT_MS);
+    expect(error).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(String(error)).toContain("too slow or was lost");
+    expect(from.dropped()).toBe(false);
+  });
+
   it("gives a big file longer than a small one", async () => {
     vi.useFakeTimers();
     const big = { ...withPhoto, files: [{ ...photo, size: 25_000_000 }] };

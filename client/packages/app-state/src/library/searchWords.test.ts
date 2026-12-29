@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import cases from "../../../../../internal/pkg/searchtext/testdata/words.json";
-import { hasWord, indexWords, queryWords, searchName, textHas } from "./searchWords.ts";
+import { fitsPerson, hasWord, indexWords, queryWords, searchName, textHas } from "./searchWords.ts";
 
 const FORMS = ["NFC", "NFD"];
 
@@ -43,4 +43,11 @@ it("finds words anywhere in a text, in any order and spelling, and everything fo
   for (const q of ["", "  ", "umber", "numbers week", "weekly-numbers", "hoà", "bao cao", "cáo BÁO"])
     for (const form of FORMS) expect(textHas(text.normalize(form), q.normalize(form)), `${form} ${q}`).toBe(true);
   for (const q of ["hoá", "weekly plan"]) expect(textHas(text, q), q).toBe(false);
+});
+
+it("fits a person by the start of each word of their @name or name, as the server does", () => {
+  const who = { handle: "thu.pham", name: "Thu Phạm Đỗ" };
+  const fits = (q: string) => fitsPerson(who, q);
+  expect(["", " ", "th", "THU", "thu.ph", "phạm", "pham thu", "do", "Đ"].filter((q) => !fits(q))).toEqual([]);
+  expect(["ham", "thu le", "thup", "!!", "phamm"].filter(fits)).toEqual([]);
 });

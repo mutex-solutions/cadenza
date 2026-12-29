@@ -45,6 +45,9 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 	}
 	out := m.out
 	if err != nil {
+		if m.refund != nil {
+			m.refund()
+		}
 		out = SessionKeyOutput{}
 	}
 	call.out, call.err = out, err
@@ -53,7 +56,8 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 }
 
 // Limits for the sessions one machine starts: far above what a hundred agents
-// at work need. A session that asks for its key again counts against neither.
+// at work need. A session in use that asks for its key again counts against
+// neither; one unused for SessionKeyIdleTTL counts like a new one.
 const (
 	sessionsPerMinute = 300
 	maxLiveSessions   = 20_000 // not ended, and used in the last SessionKeyIdleTTL
@@ -63,6 +67,7 @@ const (
 // returned.
 type mintAttempt struct {
 	started  *attempts
+	refund   func() // Only a new session whose transaction commits counts.
 	machine  *accessdomain.Principal
 	in       SessionKeyInput
 	agent    string
@@ -88,6 +93,11 @@ func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
 	as, err := r.GetAgentSessionByExternal(ctx, m.machine.MachineID, m.agent, m.external)
 	switch {
 	case err == nil:
+		if !as.Usable(m.now) {
+			if err := m.wake(ctx, r); err != nil {
+				return err
+			}
+		}
 		// A revoke committed since the read leaves nothing to rekey.
 		ok, err := r.RekeyAgentSession(ctx, Rekey{SessionID: as.ID, KeyHash: kernel.HashSecret(m.key), Cwd: clip(m.in.Cwd, 512),
 			Repo: clip(m.in.Repo, 512), At: m.now})
@@ -101,7 +111,7 @@ func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
 	}
 	// The machine key must not undo a revoke: the agent session id stays
 	// refused on this machine, and pairing again gives a new machine.
-	before, err := r.BeforeNewSession(ctx, m.machine.MachineID, m.agent, m.external, m.now.Add(-accessdomain.SessionKeyIdleTTL))
+	before, err := m.before(ctx, r)
 	if err != nil {
 		return err
 	}
@@ -118,12 +128,28 @@ func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
 	return r.CreateAgentSession(ctx, as)
 }
 
+// wake refuses an idle session where a new one would be refused. Its key has
+// stopped working already, and it stays as it is.
+func (m *mintAttempt) wake(ctx context.Context, r Repo) error {
+	before, err := m.before(ctx, r)
+	if err != nil {
+		return err
+	}
+	return m.room(before.Live)
+}
+
+func (m *mintAttempt) before(ctx context.Context, r Repo) (BeforeNewSession, error) {
+	return r.BeforeNewSession(ctx, m.machine.MachineID, m.agent, m.external, m.now.Add(-accessdomain.SessionKeyIdleTTL))
+}
+
 // room refuses one more session on a machine that started too many this
 // minute, or has too many live ones.
 func (m *mintAttempt) room(live int) error {
-	if _, ok := m.started.take(m.machine.MachineID, sessionsPerMinute); !ok {
+	refund, ok := m.started.take(m.machine.MachineID, sessionsPerMinute)
+	if !ok {
 		return kernel.RateLimited(m.started.left(m.machine.MachineID))
 	}
+	m.refund = refund
 	if live >= maxLiveSessions {
 		return kernel.Forbidden("this computer has %d agent sessions in use, the most allowed", live).
 			WithFix("end sessions you no longer need in Settings, or go on in one that exists")

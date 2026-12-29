@@ -265,6 +265,9 @@ func importedBlocks(f *cadenzafile.File) ([]library.ImportedBlock, error) {
 		if err := json.Unmarshal(raw, &bf); err != nil {
 			return nil, kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
 		}
+		if jsonlist.Check(bf.Data) != nil || jsonlist.Check(bf.View) != nil {
+			return nil, kernel.Invalid("not a valid Cadenza file: a filled template %s", library.TooManyLists)
+		}
 		if err := checkViewParts(bf.View); err != nil {
 			return nil, err
 		}

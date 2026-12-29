@@ -75,7 +75,7 @@ func exportQuery(t ArchiveTable, cols []Column, d Dialect) string {
 	for i, c := range cols {
 		names[i] = "x." + c.Name
 		if t.carriesCredit() && c.Name == otherAuthor {
-			names[i] = "x.author_id <> ''"
+			names[i] = "(x.author_id <> '' OR x.author_agent <> '')"
 		}
 	}
 	colsSQL := strings.Join(names, ", ")

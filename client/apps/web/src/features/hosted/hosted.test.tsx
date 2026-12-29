@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../app/App.tsx";
 import { apiUrl } from "../../app/config.ts";
@@ -119,7 +119,7 @@ describe("report pages", () => {
     renderWith(<App />, services);
     await sendReport("malware");
     expect(await screen.findByText("Already being looked at")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("what you wrote was not kept");
+    expect(within(screen.getByRole("main")).getByRole("status").textContent).toContain("what you wrote was not kept");
     expect(screen.queryByText("Report received")).toBeNull();
     expect(document.body.textContent).not.toContain("rp_other");
   });

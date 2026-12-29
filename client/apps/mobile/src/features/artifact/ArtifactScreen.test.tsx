@@ -23,7 +23,7 @@ import type { AppContextValue } from "../../context";
 import { shareFile } from "../../native/shareFile";
 import { screenReaderOn } from "../../test/reader";
 import { EDGE_SWIPE_WIDE_WIDTH } from "../../ui/EdgeSwipe";
-import { pageSays as viewerSays } from "../../test/openArtifact";
+import { openArtifact, pageSays as viewerSays } from "../../test/openArtifact";
 import { ArtifactScreen } from "./ArtifactScreen";
 import { settle } from "./useSettled";
 import { screenReaderProblems } from "../../test/a11y";
@@ -680,4 +680,16 @@ describe("ArtifactScreen", () => {
       expect(within(screen.getByTestId("artifact-bar")).getByLabelText("Page 2 of 2")).toBeTruthy();
     });
   });
+});
+
+it.each([
+  ["shows a name taken from the note's first line once, in the text", false, { height: 1 }],
+  ["shows a title somebody wrote, also when the first line says the same", true, { fontSize: 24 }],
+])("%s", async (_, titled, look) => {
+  const view = aView({ titled });
+  view.thread = { ...view.thread, kind: "canvas", agent: "", title: "Shopping" };
+  view.posts = view.posts.map((p) => ({ ...p, title: "Shopping", summary: "Shopping\nmilk" }));
+  await openArtifact(view);
+  expect(screen.getByTestId("artifact-title")).toHaveStyle(look);
+  expect(screen.getByRole("header", { name: "Shopping" })).toBeTruthy();
 });

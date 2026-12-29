@@ -31,6 +31,14 @@ func (s *Signin) NewInviteLink(ctx context.Context, actor kernel.OwnerID, in acc
 	return s.d.Invites.NewInviteLink(ctx, actor, s.d.WebURL, in)
 }
 
+// CheckInviteLink tells the join page only whether the link can still be used.
+func (s *Signin) CheckInviteLink(ctx context.Context, token string) error {
+	if _, err := s.inviteLinkSettings(ctx, s.d.Store); err != nil {
+		return err
+	}
+	return s.d.Invites.CheckInviteLink(ctx, token)
+}
+
 // LinkSignup is what a member confirms in the browser.
 type LinkSignup struct {
 	Token, Name, Terms string

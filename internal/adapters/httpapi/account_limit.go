@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 // accountLimit counts a signed-in account's call to a costly endpoint
@@ -149,8 +150,8 @@ var accountPerMinute = map[string]int{
 	"shared-report":          reportsPerMinute,
 	"shared-artifact-report": reportsPerMinute,
 	"people-find":            findsPerMinute,
-	"share-host-can":         hostAsksPerMinute,
-	"share-host-handle":      hostAsksPerMinute,
+	"share-host-can":         sharing.HostAsksPerMinute,
+	"share-host-handle":      sharing.HostAsksPerMinute,
 	"app-code":               stepsPerMinute,
 	"artifact-file-open":     opensPerMinute,
 	"passkey-add-start":      stepsPerMinute,
@@ -195,10 +196,6 @@ const draftSearchesPerMinute = 240
 
 // connectionsPerMinute is enough for somebody who mistypes an address a few times.
 const connectionsPerMinute = 10
-
-// hostAsksPerMinute is far more than the apps ask, which is once each time
-// something is shared, and again, ever more slowly, while a source is away.
-const hostAsksPerMinute = 60
 
 // findsPerMinute is enough for somebody typing a name.
 const findsPerMinute = 60

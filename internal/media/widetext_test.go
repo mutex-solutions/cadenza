@@ -34,8 +34,8 @@ func TestWideText(t *testing.T) {
 			for _, mark := range []string{"", "\ufeff"} {
 				for bits, enc := range map[string]func(binary.AppendByteOrder, string) []byte{"16": wide16, "32": wide32} {
 					b := enc(o, mark+text)
-					read := WideText(b)
-					if read == nil || string(read(b)) != text {
+					w := WideText(b)
+					if texts := w.Texts(b); !w.Sure() || len(texts) == 0 || string(texts[0]) != text {
 						t.Errorf("%s as UTF-%s, %s endian, mark %q: not read", name, bits, order, mark)
 					}
 				}
@@ -59,7 +59,7 @@ func TestWideTextLeavesOtherFiles(t *testing.T) {
 		"zeros": make([]byte, 64), "random": random, "numbers": numbers,
 		"a ZIP": []byte("PK\x03\x04\x14\x00\x08\x00\x08\x00\x00\x00\x00\x00\x00\x00\x00\x00"),
 	} {
-		if WideText(b) != nil {
+		if w := WideText(b); w.Sure() || len(w.Texts(b)) > 0 {
 			t.Errorf("%s was taken for wide text", name)
 		}
 	}

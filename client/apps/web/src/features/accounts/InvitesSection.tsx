@@ -120,8 +120,8 @@ export function InvitesSection({ owner = false }: { owner?: boolean }) {
                 <span className="set-tx">
                   <span className="set-ink">{i.email}</span>
                   <small>
-                    {i.role === "admin" ? "Admin" : "Member"} · invited by {i.invited_by} {dayLabel(i.created_at)} · expires{" "}
-                    {inviteExpiry(i.expires_at)}
+                    {i.role === "admin" ? "Admin" : "Member"} · invited by {i.invited_by} {dayLabel(i.created_at)} ·{" "}
+                    {i.ended ? "Ended" : `expires ${inviteExpiry(i.expires_at)}`}
                   </small>
                 </span>
                 {/* An admin's invite is the owner's to resend or cancel (as an admin's account is). */}

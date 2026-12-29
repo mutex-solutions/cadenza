@@ -14,6 +14,8 @@ export type NotifyChange = Partial<Pick<NotificationSettings, "question" | "revi
 export interface KeptNotify {
   seen?: NotificationSettings;
   owed?: NotifyChange;
+  /** Beside an owed choice of what shows: the number of the settings it was made on (shows_rev). */
+  owedOn?: number;
 }
 
 export function parseKeptNotify(text: string | null): KeptNotify {

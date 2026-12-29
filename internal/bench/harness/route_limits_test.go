@@ -8,6 +8,15 @@ type routeLimit struct {
 	sqlite, postgres int64
 }
 
+// lookedAtLast are the admins' reads with one statement more than their limit
+// below: the reader's account, read again right before the answer goes out, so
+// that who stopped being an admin meanwhile gets nothing. The limits of
+// "reports" and "report-view", the other two, count it already.
+var lookedAtLast = map[string]bool{
+	"account-report": true, "account-reports": true, "accounts": true, "admin-log": true, "admin-status": true, "discover-pending": true,
+	"invites": true, "signin-settings": true, "trusted-device-requests": true, "update-check": true,
+}
+
 var routeLimits = map[string]routeLimit{
 	"access":                       {200, 4, 4},
 	"access-agents-edit":           {400, 2, 2},
@@ -129,9 +138,12 @@ var routeLimits = map[string]routeLimit{
 	"invite-create":                {400, 2, 2},
 	"invite-link-create":           {200, 8, 10},
 	"invite-link-end":              {404, 4, 4},
+	"invite-link-check":            {404, 2, 2},
 	"invite-link-join":             {400, 2, 2}, // the link is looked at before the name
 	"invite-revoke":                {404, 4, 4},
 	"invite-stop":                  {404, 1, 1},
+	"invites-allow":                {409, 3, 4},
+	"invites-stopped":              {200, 3, 3},
 	"invites":                      {200, 5, 5},
 	"library":                      {200, 7, 7},
 	"link-resolve":                 {400, 0, 0},
@@ -227,12 +239,12 @@ var routeLimits = map[string]routeLimit{
 	"share-wait":                   {404, 3, 3},
 	"shared":                       {200, 7, 7},
 	"shared-artifact-report":       {404, 4, 4},
-	"shared-comment":               {404, 3, 3},
+	"shared-comment":               {404, 5, 5}, // also asks about a note of the agent's own human, as archive does
 	"shared-copy":                  {200, 8, 8},
 	"shared-decide":                {404, 4, 4},
 	"shared-file":                  {404, 3, 3},
 	"shared-leave":                 {404, 4, 4},
-	"shared-note-save":             {404, 3, 3},
+	"shared-note-save":             {404, 5, 5}, // the same
 	"shared-remove":                {404, 3, 3},
 	"shared-report":                {404, 3, 3},
 	"shared-title":                 {200, 4, 4},

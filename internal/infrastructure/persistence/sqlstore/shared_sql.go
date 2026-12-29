@@ -32,12 +32,17 @@ func (b *sqlBuilder) shown(person, from string) string {
 	return sql + ` AND NOT EXISTS (
   SELECT 1 FROM copy_heads o JOIN copy_recipients q ON q.copy_id = o.copy_id AND q.person_id = r.person_id
   WHERE h.artifact_id <> '' AND o.artifact_id = h.artifact_id AND ` + b.anotherHead("o", "h") + ` AND o.owner_id = h.owner_id AND o.key_id = h.key_id AND o.source = h.source
-    AND ` + seen("o", "q") + ` AND ` + b.place("o", "q") + ` < ` + b.place("h", "r") + `)`
+    AND ` + seen("o", "q") + ` AND ` + b.place("o", "q") + ` < ` + b.place("h", "r") + `) AND ` + b.personActive(person)
 }
 
 // senderActive is whether the sender of a copy isn't suspended.
 func senderActive(head string) string {
 	return "NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = " + head + ".owner_id AND a.suspended_at IS NOT NULL)"
+}
+
+// personActive is whether the person who reads isn't suspended.
+func (b *sqlBuilder) personActive(person string) string {
+	return "NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = " + b.arg(person) + " AND a.suspended_at IS NOT NULL)"
 }
 
 // anotherHead is whether two rows of copy_heads are not the same one. Most
@@ -85,7 +90,7 @@ func SharedPagesSQL(d Dialect, person, from string, after *sharing.SharedCursor,
 	sql := `SELECT h.copy_id, h.owner_id, h.slug, c.audience, h.title, h.kind, h.posts, h.updated_at, c.ends_at, c.off_at,
   r.state, r.created_at, 0
 FROM shared_pages r JOIN copy_heads h ON h.copy_id = r.copy_id JOIN copies c ON c.id = r.copy_id
-WHERE r.person_id = ` + b.arg(person) + " AND r.state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + "') AND c.removed_at IS NULL"
+WHERE r.person_id = ` + b.arg(person) + " AND " + b.personActive(person) + " AND r.state IN ('" + sharingdomain.ShareRequest + "', '" + sharingdomain.ShareAccepted + "') AND c.removed_at IS NULL"
 	if from != "" {
 		sql += " AND r.from_id = " + b.arg(from)
 	}

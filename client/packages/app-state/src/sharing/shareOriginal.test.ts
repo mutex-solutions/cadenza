@@ -1,6 +1,6 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { ArtifactSharing, FirstShare, SentCopy, ShareLink, SharedWith } from "@cadenza/app-transport/api";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NameLine } from "../names/nameLine.ts";
 import { PeopleList } from "../people/peopleList.ts";
 import { firstShareWords, neverShared } from "./firstShare.ts";
@@ -105,6 +105,26 @@ describe("before the first share", () => {
     expect(said({ where: "draft" })).not.toMatch(/copy/);
   });
 
+  it("names the title, a reply or a question, and what helps there", () => {
+    const said = (c: Partial<FirstShare["check"]>, versions = 3) =>
+      firstShareWords({ ...first, versions, check: { state: "found", ...c } }).check;
+    expect(said({ where: "title", kind: "api-key" })).toBe(
+      "The title seems to contain an API key. Remove it before you share, and change it wherever it's used.",
+    );
+    expect(said({ where: "reply" })).toBe(
+      "A reply seems to contain a password or key. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
+    );
+    expect(said({ where: "question", kind: "private-key" }, 1)).toBe(
+      "A question seems to contain a private key. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
+    );
+    // No version to copy, or none that was looked at yet.
+    for (const line of [said({ where: "question" }, 0), said({ where: "question", version: 4 })])
+      expect(line).toBe("A question seems to contain a password or key. They'll see it. Change it wherever it's used.");
+    // A place a later server names reads as before.
+    for (const where of ["later", "toString"])
+      expect(said({ where })).toBe("An older version seems to contain a password or key. They'll see it. Change it wherever it's used.");
+  });
+
   it("is the first until somebody is in, invited, or could come by a link", () => {
     expect(neverShared({ people: [], links: [] })).toBe(true);
     expect(neverShared({ people: [hoa], links: [] })).toBe(false);
@@ -113,6 +133,14 @@ describe("before the first share", () => {
 });
 
 describe("links", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("was made on the reader's day and expires on the server's (UTC)", () => {
+    vi.stubEnv("TZ", "Asia/Ho_Chi_Minh");
+    const night = Date.parse("2026-12-29T17:30:00Z");
+    const one = link({ name: "", created_at: night - 20 * DAY, ends_at: night });
+    expect(shareLinkLine(one, [], NOW)).toContain("created 10\u00a0Dec");
+    expect(shareLinkStateLine(one, NOW)).toBe("Anyone with the link can join. Expires 29\u00a0Dec.");
+  });
   it("says the choices in force", () => {
     expect(shareChoicesLine(SHARE_START, NOW)).toEqual({
       line: "Can view",

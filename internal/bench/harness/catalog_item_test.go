@@ -14,13 +14,15 @@ import (
 func TestATemplatesPageDoesNotReadWhatWasPosted(t *testing.T) {
 	for _, eng := range waitEngines(os.Getenv) {
 		t.Run(eng.Name, func(t *testing.T) {
-			o := smallOptions(t)
-			o.Shape = o.Shape.Scaled(500)
-			s, err := open(t.Context(), o, eng, "catalog-item")
+			s, err := open(t.Context(), smallOptions(t), eng, "catalog-item")
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer s.close()
+			// More artifacts of the template than the page names.
+			if err := s.w.giveEveryAgentThreads(t.Context(), 60); err != nil {
+				t.Fatal(err)
+			}
 			a, _ := byName("catalog-item")
 			var out struct {
 				UsedIn []spec.CatalogThread `json:"used_in"`

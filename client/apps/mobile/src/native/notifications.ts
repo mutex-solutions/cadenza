@@ -35,7 +35,6 @@ import {
 } from "../lib/pushRegistration";
 import type { PushRoute } from "../lib/push";
 import { S } from "@cadenza/strings";
-import { setAppBadge } from "./badge";
 import { DEV_APP } from "./devApp";
 import { PHONE_SYSTEM } from "./phoneSystem";
 
@@ -150,9 +149,9 @@ export async function ensureNotifications(client: Client, devices: DeviceRegistr
 /**
  * Shows a relay push that arrived as data only (foreground fallback): what
  * the relay would show, the server's title and body, or with "No names"
- * fixed wording for its kind, and the badge count. A request for a key says nothing here: no source has confirmed it.
+ * fixed wording for its kind. onBadge gets its badge count, with the relay's id of its server. A request for a key says nothing here: no source has confirmed it.
  */
-export function onRelayPush(): () => void {
+export function onRelayPush(onBadge: (n: number, server: string | undefined) => void): () => void {
   const sub = addNotificationReceivedListener((n) => {
     const data = n.request.content.data;
     if (n.request.content.title || !data || typeof data.kind !== "string" || data.kind === "key") return;
@@ -161,7 +160,7 @@ export function onRelayPush(): () => void {
       content: { title: shown.title, body: shown.body, data: { ...data, url: shown.url } },
       trigger: null,
     });
-    if (shown.badge !== null) setAppBadge(shown.badge);
+    if (shown.badge !== null) onBadge(shown.badge, typeof data.server === "string" && data.server ? data.server : undefined);
   });
   return () => sub.remove();
 }

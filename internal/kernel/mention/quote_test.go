@@ -23,6 +23,7 @@ const plan = "Kế hoạch ra mắt trang thanh toán mùa xuân cho cả nhóm 
 
 func TestQuoteReadsAsASentence(t *testing.T) {
 	cases := []struct{ why, text, want string }{
+		{"name first", "@mai please review", "@mai please review"},
 		{"a heading and a list", "# Ghi chú giá\n\n- [ ] Nhờ @mai xem\n- xong", "Ghi chú giá Nhờ @mai xem xong"},
 		{"no space before the closing mark", "Chị @mai xem lại giúp. \n", "Chị @mai xem lại giúp."},
 		{"bold, code, struck and links", "**Ask** _@mai_ about `prices` ~~now~~ in [the *plan*](https://x.test/a_(b)) <br>", "Ask @mai about prices now in the plan"},

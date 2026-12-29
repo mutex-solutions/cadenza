@@ -77,6 +77,18 @@ describe("the library kept for a start without the server", () => {
     expect(s.getState().libs[0]?.reachable).toBe(true);
   });
 
+  it("says of the kept rows that they are from an earlier run, until the server has answered", async () => {
+    const kept = keptIn({ home: { items: [libItem("old")], machines: [], at: NOW - 60_000 } });
+    const s = store(client(page([libItem("new")])), kept);
+    const seen: boolean[] = [];
+    s.subscribe(() => {
+      const lib = s.getState().allLibs[0];
+      if (lib && seen[seen.length - 1] !== !!lib.fromKept) seen.push(!!lib.fromKept);
+    });
+    await s.setFilter(EMPTY_FILTER);
+    expect(seen).toEqual([true, false]);
+  });
+
   it("shows the kept rows as saved, with the error, when the server answers with an error", async () => {
     const kept = keptIn({ home: { items: [libItem("a1")], machines: [], at: NOW - 3 * 3600_000 } });
     const s = store(client(new ApiError("internal", "Something went wrong", 500)), kept);

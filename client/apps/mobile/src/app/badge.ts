@@ -11,6 +11,15 @@ export function badgeFor(libs: { counts?: { needs_you?: number } | null }[]): nu
   return known.reduce((n, l) => n + (l.counts?.needs_you ?? 0), 0);
 }
 
+/**
+ * The signed-in sources that have not said in this run of the app what needs you there: their part of a total may be an
+ * older one, or missing. With one source there is no other to mistake it for.
+ */
+export function unheard(libs: (Counted & { reachable?: boolean; fromKept?: boolean })[], signedIn: string[]): string[] {
+  if (signedIn.length < 2) return [];
+  return signedIn.filter((id) => !libs.some((l) => l.source.id === id && l.counts && l.reachable && !l.fromKept));
+}
+
 /** For each source that has answered: what needs you on the others, which its pushes add to its own count. */
 export function badgeShares(libs: Counted[]): Map<string, number> {
   const total = badgeFor(libs) ?? 0;

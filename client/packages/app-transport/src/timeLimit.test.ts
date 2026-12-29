@@ -81,7 +81,7 @@ describe("a time limit", () => {
     expect(seen).toEqual({});
   });
 
-  it("gives an upload longer the bigger the file is", async () => {
+  it("gives an upload nobody can follow as long as the server would at most", async () => {
     const sha = (n: string) => ({ sha256: n, method: "PUT", url: `https://files.test/${n}`, headers: {} });
     const stored = (async (...a: Parameters<typeof globalThis.fetch>) => {
       const { files } = JSON.parse(String(a[1]?.body)) as { files: { sha256: string }[] };
@@ -97,7 +97,7 @@ describe("a time limit", () => {
     const item = { data: new Blob([new Uint8Array(960_000)]), name: "a.bin", type: "application/octet-stream" };
     const seen = watch(uploadFiles(createClient({ fetch: stored }), [item], { fetch }));
     await put;
-    await vi.advanceTimersByTimeAsync(119_000);
+    await vi.advanceTimersByTimeAsync(599_000);
     expect(seen.error).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
     expect((seen.error as ApiError).offline).toBe(true);

@@ -173,6 +173,10 @@ type CopyRepo interface {
 	// GetPageReader is where a public page stands for somebody who was told
 	// about it; UpdateRecipient stores it too (Recipient.Page).
 	GetPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
+	// GetOpenRecipient and GetOpenPageReader are the same for the person who
+	// reads: a NotFound error while their account is suspended.
+	GetOpenRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
+	GetOpenPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error)
 	// TellByHandle records when a reader of a page (SavePageReader) was first
 	// told about it by handle; a later call changes nothing.
 	TellByHandle(ctx context.Context, copyID string, person kernel.OwnerID, at time.Time) error

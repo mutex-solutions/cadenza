@@ -110,7 +110,8 @@ describe("Admin → Invites", () => {
     fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "mai@acme.dev" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "admin" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
-    expect((await screen.findByText(/The invite email failed/)).textContent).toContain("Joining still requires a sign-in email");
+    const failed = (await screen.findByText(/The invite email to mai@acme.dev as Admin failed/)).textContent;
+    expect(failed).toContain("Joining still requires a sign-in email");
     expect(f.of("POST", "/api/v1/invites")[0]?.body).toEqual({ email: "mai@acme.dev", role: "admin" });
   });
 
@@ -153,6 +154,19 @@ describe("Admin → Invites", () => {
     expect(screen.queryByRole("button", { name: "Revoke the invite to bo@acme.dev" })).toBeNull();
   });
 
+  it("says that an invite whose sender is no admin any more ended, and still offers to resend or revoke it", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/invites": () => ({ body: { invites: [{ ...pending, ended: true }] } }),
+      "GET /api/v1/auth/settings": () => ({ body: settings }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    const row = (await screen.findByText("bo@acme.dev")).closest("li")!;
+    expect(row.textContent).toContain("Ended");
+    expect(row.textContent).not.toContain("expires");
+    expect(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke the invite to bo@acme.dev" })).toBeTruthy();
+  });
+
   it("revokes a pending invite", async () => {
     const { services, f } = setup(true);
     renderWith(<InvitesSection owner />, services);
@@ -166,9 +180,70 @@ describe("Admin → Invites", () => {
     const { services, f } = setup(true);
     renderWith(<InvitesSection owner />, services);
     fireEvent.click(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" }));
-    expect(await screen.findByText("Sent a new invite to bo@acme.dev")).toBeTruthy();
+    expect(await screen.findByText("Sent a new invite to bo@acme.dev as Admin")).toBeTruthy();
     expect(f.of("DELETE", "/api/v1/invites/iv_1")).toHaveLength(1);
     expect(f.of("POST", "/api/v1/invites")[0]?.body).toEqual({ email: "bo@acme.dev", role: "admin" });
+  });
+});
+
+/** Fills in the invite form as the owner and sends it; without a role, whatever the form has stays. */
+async function invite(email: string, as?: string) {
+  fireEvent.change(await screen.findByLabelText("Email"), { target: { value: email } });
+  if (as) fireEvent.change(role(), { target: { value: as } });
+  fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+}
+const role = () => screen.getByLabelText<HTMLSelectElement>("Role");
+
+describe("the role of an invite", () => {
+  it("is Member again for the next person after an admin was invited, and the receipt says it", async () => {
+    const { services, f } = setup(true);
+    renderWith(<InvitesSection owner />, services);
+    await invite("mai@acme.dev", "admin");
+    expect(await screen.findByText("Invite sent to mai@acme.dev as Admin")).toBeTruthy();
+    expect(role().value).toBe("member");
+    await invite("chi@acme.dev");
+    expect(await screen.findByText("Invite sent to chi@acme.dev as Member")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/invites").map((c) => c.body)).toEqual([
+      { email: "mai@acme.dev", role: "admin" },
+      { email: "chi@acme.dev", role: "member" },
+    ]);
+  });
+
+  it.each([
+    ["is Member again once the server refused the invite", 409, "conflict", "member"],
+    ["stays as chosen when too many were sent just now", 429, "rate_limited", "admin"],
+    ["stays as chosen when the sign-in ended meanwhile", 401, "unauthorized", "admin"],
+    ["stays as chosen when the request took too long", 408, "timeout", "admin"],
+    ["stays as chosen when the server failed", 500, "internal", "admin"],
+  ])("%s", async (_, status, kind, then) => {
+    const { services } = makeServices({
+      "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+      "POST /api/v1/invites": () => ({ status, body: { error: { kind, message: "not now" } } }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    await invite("mai@acme.dev", "admin");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(role().value).toBe(then);
+    expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("mai@acme.dev");
+  });
+
+  it("stays as chosen when the server couldn't be reached, and goes out with the next try", async () => {
+    let online = false;
+    const { services, f } = makeServices({
+      "GET /api/v1/invites": () => ({ body: { invites: [] } }),
+      "POST /api/v1/invites": (c) => {
+        if (!online) throw new TypeError("Failed to fetch");
+        return { body: { ...pending, ...(c.body as object), link: "https://cadenza.test/invite/x", emailed: true } };
+      },
+    });
+    renderWith(<InvitesSection owner />, services);
+    await invite("mai@acme.dev", "admin");
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    online = true;
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(await screen.findByText("Invite sent to mai@acme.dev as Admin")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/invites").at(-1)?.body).toEqual({ email: "mai@acme.dev", role: "admin" });
+    expect(role().value).toBe("member");
   });
 });
 

@@ -1,10 +1,11 @@
 import { useContext } from "react";
 import {
   attachArtifactWords,
+  commentState,
+  madeByPerson,
   isAnothers,
   wordsListed,
   describeSpot,
-  notPickedUp,
   spotOnPart,
   timeAgo,
   type CommentPlace,
@@ -44,7 +45,8 @@ export function ReplyItem({
    */
   listed?: CommentPlace;
 }) {
-  const by = useContext(WritersContext).who(r);
+  const { who, yours } = useContext(WritersContext);
+  const by = who(r);
   const author = by && isAnothers(by) ? by : undefined;
   const kind = r.verdict ? verdictText(r.verdict) : !listed && (Object.hasOwn(KIND, r.kind) ? KIND[r.kind] : r.kind);
   // The server keeps what an app sent beside a reply without reading it.
@@ -78,7 +80,7 @@ export function ReplyItem({
         {r.choice && <span className="pill">{r.choice}</span>}
         {!listed && <span className="spacer" />}
         <span className="delivered">
-          {timeAgo(r.created_at)} · {r.delivered ? "Agent has it" : notPickedUp(r)}
+          {[timeAgo(r.created_at), commentState(r, !!yours && madeByPerson(post))].filter(Boolean).join(" · ")}
         </span>
       </div>
       {r.text && (

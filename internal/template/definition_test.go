@@ -43,6 +43,15 @@ func TestParseDefinitionOK(t *testing.T) {
 	}
 }
 
+// A slot may use all forty characters of its name, like a block of a page.
+func TestParseDefinitionAllowsAFortyCharacterSlotName(t *testing.T) {
+	long := strings.Repeat("a", 40)
+	slot := map[string]any{"name": long, "block": "text", "required": true}
+	if _, err := ParseDefinition(defJSON(t, map[string]any{"slots": slots(slot), "example": map[string]any{long: "x"}})); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestParseDefinitionKeepsGivenLabel(t *testing.T) {
 	d, err := ParseDefinition(defJSON(t, map[string]any{"slots": []any{
 		map[string]any{"name": "summary", "block": "text", "required": true, "label": "TL;DR", "hint": "one line"},

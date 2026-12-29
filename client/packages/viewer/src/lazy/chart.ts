@@ -54,7 +54,12 @@ export function sizedToContainer(spec: unknown): unknown {
 const takeDown = new WeakMap<HTMLElement, () => void>();
 
 /** `look` gives the colors and type to draw with. An older viewer.js gives none: then the chart brings its own page. */
-export async function renderChart(el: HTMLElement, spec: unknown, look?: () => Record<string, unknown>): Promise<void> {
+export async function renderChart(
+  el: HTMLElement,
+  spec: unknown,
+  look?: () => Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<void> {
   takeDown.get(el)?.();
   const drawn = await embed(el, sizedToContainer(withoutUsermeta(spec)) as Parameters<typeof embed>[1], {
     // No eval: with ast: true, vega-embed runs expressions through its bundled vega-interpreter, so charts work
@@ -71,5 +76,14 @@ export async function renderChart(el: HTMLElement, spec: unknown, look?: () => R
     drawn.finalize();
     throw new Error("the chart makes too many rows");
   }
-  takeDown.set(el, () => drawn.finalize());
+  const stop = () => {
+    signal?.removeEventListener("abort", stop);
+    takeDown.delete(el);
+    drawn.finalize();
+  };
+  if (signal?.aborted) stop();
+  else {
+    takeDown.set(el, stop);
+    signal?.addEventListener("abort", stop);
+  }
 }

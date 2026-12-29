@@ -17,11 +17,25 @@ func (s *Store) Legal() legal.Repo { return s.base() }
 
 var _ legal.Repo = (*repo)(nil)
 
+// CreateReport keeps the page's text only when no earlier report has it. Two at
+// the same moment can both keep it, which only takes room: a report never
+// names one whose text isn't stored.
 func (r *repo) CreateReport(ctx context.Context, x *legal.Report) error {
+	text, from := x.Shown.Summary, ""
+	if text != "" && x.Shown.Version > 0 {
+		first, err := r.q.ReportWithText(ctx, db.ReportWithTextParams{Page: x.Page(), ShownVersion: int64(x.Shown.Version),
+			ShownAt: msOrZero(x.Shown.At), ShownSummary: text})
+		if err != nil {
+			return wrap(err, "look for the reported text")
+		}
+		if len(first) > 0 {
+			text, from = "", first[0]
+		}
+	}
 	return wrap(r.q.CreateReport(ctx, db.CreateReportParams{ID: x.ID, Reason: x.Reason, Path: x.Path, Name: x.Name,
 		Email: x.Email, Details: x.Details, Signature: x.Signature, Status: x.Status, CreatedAt: ms(x.CreatedAt),
-		ShownTitle: x.Shown.Title, ShownSummary: x.Shown.Summary, ShownVersion: int64(x.Shown.Version), ShownAt: msOrZero(x.Shown.At),
-		SeenVersion: int64(x.SeenVersion)}), "create report")
+		ShownTitle: x.Shown.Title, ShownSummary: text, ShownVersion: int64(x.Shown.Version), ShownAt: msOrZero(x.Shown.At),
+		SeenVersion: int64(x.SeenVersion), TextFrom: from}), "create report")
 }
 
 func (r *repo) GetReport(ctx context.Context, id string) (*legal.Report, error) {
@@ -29,7 +43,10 @@ func (r *repo) GetReport(ctx context.Context, id string) (*legal.Report, error) 
 	if err := notFound(err, "report"); err != nil {
 		return nil, err
 	}
-	out := toReport(x)
+	if x.Report.TextFrom != "" {
+		x.Report.ShownSummary = x.FirstText
+	}
+	out := toReport(x.Report)
 	return &out, nil
 }
 
@@ -79,6 +96,24 @@ func (r *repo) MissingReports(ctx context.Context, limit int) ([]legal.Report, e
 		out = append(out, legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Status: legal.ReportReceived, CreatedAt: tm(x.CreatedAt)})
 	}
 	return out, wrap(err, "list reports about nothing")
+}
+
+func (r *repo) CountMissingReports(ctx context.Context, limit int) (int, error) {
+	n, err := r.q.CountMissingReports(ctx, int64(limit))
+	return int(n), wrap(err, "count reports about nothing")
+}
+
+func (r *repo) MissingReportsAfter(ctx context.Context, at time.Time, id string, limit int) ([]legal.Report, error) {
+	rs, err := r.q.MissingReportsAfter(ctx, db.MissingReportsAfterParams{AfterAt: ms(at), AfterID: id, RowLimit: int64(limit)})
+	out := make([]legal.Report, 0, len(rs))
+	for _, x := range rs {
+		out = append(out, legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Status: legal.ReportReceived, CreatedAt: tm(x.CreatedAt)})
+	}
+	return out, wrap(err, "list the next reports about nothing")
+}
+
+func (r *repo) ReportShows(ctx context.Context, id, path string, at time.Time) error {
+	return wrap(r.q.ReportShows(ctx, db.ReportShowsParams{ID: id, Path: path, ShownAt: ms(at)}), "record that a reported address shows something")
 }
 
 func (r *repo) DropMissingReport(ctx context.Context, id string) (bool, error) {

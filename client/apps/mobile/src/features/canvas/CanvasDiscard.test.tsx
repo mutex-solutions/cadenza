@@ -5,7 +5,7 @@ import { AppState } from "react-native";
 import { pickFiles, readFiles } from "../../native/files";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { CanvasScreen } from "./CanvasScreen";
-import { forgetUnsavedCanvases } from "./unsavedCanvases";
+import { forgetUnsavedCanvases, unsavedCanvases, unsavedOnPhone } from "./unsavedCanvases";
 import { SAVE_AFTER_MS } from "./useCanvasDraft";
 
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
@@ -40,6 +40,29 @@ describe("Discard canvas draft", () => {
     await view.unmount();
     await act(async () => jest.advanceTimersByTime(SAVE_AFTER_MS));
     expect(client.call).not.toHaveBeenCalledWith("draft-save", expect.anything());
+  });
+
+  it.each(["t1", undefined])("keeps the text again on Undo, with the letters typed right before (canvas: %s)", async (artifactId) => {
+    const client = fakeClient({
+      "artifact-access": () => ({ readers: 1 }),
+      draft: () => ({ id: "d1", artifact_id: artifactId, title: "Plan", body: "saved draft", files: [], revision: 1, base_version: 1 }),
+      "draft-discard": () => undefined,
+    });
+    const shell = fakeShell();
+    const view = await renderInApp(<CanvasScreen artifactId={artifactId} draftId="d1" />, { client, shell });
+    await screen.findByDisplayValue("saved draft");
+    await fireEvent.changeText(screen.getByTestId("canvas-body"), "last letters");
+    await fireEvent.press(screen.getByText("Discard draft"));
+    expect(shell.toast).toHaveBeenCalledWith("Draft discarded", expect.any(Function));
+    await view.unmount();
+    expect(unsavedOnPhone("src1")).toEqual([]);
+    const undo = jest.mocked(shell.toast).mock.calls[0]?.[1];
+    await act(async () => undo?.());
+    expect(shell.toast).toHaveBeenLastCalledWith("“Plan” is back");
+    expect(unsavedOnPhone("src1")).toEqual(["last letters"]);
+    const [kept] = unsavedCanvases.waiting(unsavedCanvases.owner("src1"), client);
+    expect(kept?.key).toBe(artifactId ? "a:t1" : "new");
+    expect(kept?.draft.hold.id).toBeUndefined();
   });
 
   it("waits for the save on its way before Discard and sends no more saves if the app goes to the background", async () => {
@@ -179,6 +202,7 @@ describe("Discard canvas draft", () => {
     await view.unmount();
     await act(async () => finishDiscard());
     expect(shell.nav).not.toHaveBeenCalled();
+    expect(shell.toast).toHaveBeenCalledWith("Draft discarded", expect.any(Function));
     expect(client.call).not.toHaveBeenCalledWith("draft-save", expect.anything());
   });
 

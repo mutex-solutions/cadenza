@@ -40,7 +40,7 @@ func TestStoppingInvitesEndsEveryInvitationToTheAddress(t *testing.T) {
 			wantKind(t, err, kernel.KindNotFound, "the invitation to make an account")
 			dan, _ := f.Member(t, to, account.RoleMember)
 			for what, token := range map[string]string{"copy": ofCopy, "artifact": ofArtifact} {
-				_, err := f.Sharing.LookInvite(ctx, token)
+				_, err := f.Sharing.LookInvite(ctx, "", token)
 				wantKind(t, err, kernel.KindNotFound, "looking at the invitation to the "+what)
 				_, err = f.Sharing.ClaimInvite(ctx, dan, token)
 				wantKind(t, err, kernel.KindNotFound, "claiming the invitation to the "+what)

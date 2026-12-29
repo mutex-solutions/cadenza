@@ -14,6 +14,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -111,6 +112,7 @@ type sharingAccount struct{ name, id, token string }
 func sharingAccounts(t testing.TB, path string) []sharingAccount {
 	t.Helper()
 	ctx := t.Context()
+	migrated.File(t, path)
 	st, err := sqlite.Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

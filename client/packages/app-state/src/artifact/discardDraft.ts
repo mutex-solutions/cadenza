@@ -13,11 +13,14 @@ export const canvasLeft = (read: Promise<unknown>): Promise<{ left: Left }> => r
 
 const discard = (client: Client, id: string, revision: number) => client.call("draft-discard", { params: { id }, query: { revision } });
 
-/** Deletes the draft while it has this revision; one that is gone already is fine. */
-export async function dropDraft(client: Client, id: string, revision: number): Promise<void> {
-  await discard(client, id, revision).catch((e: unknown) => {
+/** Deletes the draft while it has this revision; one that is gone already is fine. Gives the canvas it had become, which stays. */
+export async function dropDraft(client: Client, id: string, revision: number): Promise<string | undefined> {
+  try {
+    return (await discard(client, id, revision)).artifact_id || undefined;
+  } catch (e) {
     if (!isGone(e)) throw e;
-  });
+    return undefined;
+  }
 }
 
 /** The same, and says what is left. canvas: the one that stays, with its versions. */

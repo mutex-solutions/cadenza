@@ -149,19 +149,18 @@ func (r *run) timeMigrations(ctx context.Context, b before) {
 func (r *run) interrupt(ctx context.Context, b before, whole tables, ran []int64) {
 	had := b.rows.versions()
 	previous := had[len(had)-1]
-	for _, v := range ran {
+	for i, v := range ran {
+		next := int64(0)
+		if i+1 < len(ran) {
+			next = ran[i+1]
+		}
 		for _, at := range []moment{firstChange, beforeEnd, justAfter} {
-			if b.site.pg == nil && at != beforeEnd {
-				continue // SQLite can only be held there; killAnywhere tries the rest
-			}
-			took, err := r.interruptAt(ctx, b, whole, v, previous, at)
-			for errors.Is(err, errNeverHeld) && b.site.pg == nil && r.busy < longestBusy {
-				r.busy *= 2 // the computer was too slow to get there in time
-				took, err = r.interruptAt(ctx, b, whole, v, previous, at)
-			}
+			took, err := r.interruptAt(ctx, b, whole, place{version: v, previous: previous, next: next, at: at})
 			switch {
+			case errors.Is(err, errNeverHeld) && at == firstChange && b.site.pg == nil:
+				r.report.say("migration %d writes no row, so there is no kill at its first change", v)
 			case errors.Is(err, errNeverHeld) && at == firstChange:
-				r.report.say("migration %d changes no table's shape, so there is no kill after its first change", v)
+				r.report.say("migration %d changes no table's shape, so there is no kill at its first change", v)
 			case err != nil:
 				r.report.problem("migration %d killed %s (the next start took %s): %v", v, at, took, err)
 			default:
@@ -172,20 +171,28 @@ func (r *run) interrupt(ctx context.Context, b before, whole tables, ran []int64
 	}
 }
 
-func (r *run) interruptAt(ctx context.Context, b before, whole tables, version, previous int64, at moment) (time.Duration, error) {
-	s, err := b.site.clone(ctx, fmt.Sprintf("rehearsal_kill%d", version))
+// place is where the upgrade is killed: a migration, those before and after it (0: the last), and when in it.
+type place struct {
+	version, previous, next int64
+	at                      moment
+}
+
+func (r *run) interruptAt(ctx context.Context, b before, whole tables, p place) (time.Duration, error) {
+	s, err := b.site.clone(ctx, fmt.Sprintf("rehearsal_kill%d", p.version))
 	if err != nil {
 		return 0, err
 	}
 	defer r.drop(ctx, s)
 	var srv *server
 	switch {
+	case s.pg == nil && p.at == justAfter:
+		srv, err = r.killSQLiteAfter(ctx, s, p)
 	case s.pg == nil:
-		srv, err = r.killSQLite(ctx, s, version, previous)
-	case at == justAfter:
-		srv, err = r.killBetween(ctx, s, version, previous)
+		srv, err = r.killSQLite(ctx, s, p)
+	case p.at == justAfter:
+		srv, err = r.killBetween(ctx, s, p.version, p.previous)
 	default:
-		srv, err = r.killPostgres(ctx, s, version, previous, at)
+		srv, err = r.killPostgres(ctx, s, p.version, p.previous, p.at)
 	}
 	if err != nil {
 		return 0, err
@@ -233,33 +240,91 @@ func (r *run) answers(ctx context.Context) bool {
 	return status == 200
 }
 
-// How long SQLite is held inside a migration: long enough for a start to get
-// there and be killed, and longer after a start that didn't.
-const (
-	firstBusy   = 3 * time.Second
-	longestBusy = 48 * time.Second
-)
-
-// killSQLite kills the server while SQLite is busy inside a migration.
-func (r *run) killSQLite(ctx context.Context, s site, version, previous int64) (*server, error) {
-	end := time.Now().Add(r.busy)
-	if err := s.exec(ctx, endlessUntil(version, end)...); err != nil {
+// killSQLite kills the server while SQLite counts inside a migration.
+func (r *run) killSQLite(ctx context.Context, s site, p place) (*server, error) {
+	db, err := s.open()
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	tables, err := tableNames(ctx, db, s.engine())
+	if err != nil {
+		return nil, err
+	}
+	tables = slices.DeleteFunc(tables, func(name string) bool { return name == versionsTable })
+	if err := execAll(ctx, db, endless(p.version, p.previous, p.at, tables)); err != nil {
+		return nil, err
+	}
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA busy_timeout = 0`); err != nil {
 		return nil, err
 	}
 	srv, err := r.host.spawn(r.newServer, s)
 	if err != nil {
 		return nil, err
 	}
-	for s.at(ctx, previous) != nil && srv.running() && time.Now().Before(end) {
-		time.Sleep(poll)
+	defer srv.kill()
+	// A migration that counts writes for ever; one that only works for a while is over then.
+	for since := time.Now(); time.Since(since) < time.Second; time.Sleep(poll) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !srv.running() {
+			return nil, fmt.Errorf("the server ended by itself (%w): %s", srv.err, srv.tail())
+		}
+		if r.answers(ctx) {
+			return nil, errNeverHeld
+		}
+		if s.at(ctx, p.previous) != nil || !writing(ctx, conn) {
+			since = time.Now()
+		}
 	}
-	time.Sleep(time.Second) // well into the migration, which can't end before the time is up
-	alive := srv.running() && !r.answers(ctx)
 	srv.kill()
-	if err := s.at(ctx, previous); err != nil || !alive || time.Now().After(end) {
-		return nil, fmt.Errorf("%w (%w)", errNeverHeld, err)
+	if err := errors.Join(conn.Close(), db.Close()); err != nil { // so that whoever opens it next finds it as after a crash
+		return nil, err
 	}
-	time.Sleep(time.Until(end) + time.Second)
+	if err := s.at(ctx, p.previous); err != nil {
+		return nil, err
+	}
+	return r.again(ctx, s)
+}
+
+// killSQLiteAfter kills the server just after SQLite has kept a migration. The
+// next one is held, so the server can't be past it; after the last one it is
+// killed the moment the migration shows.
+func (r *run) killSQLiteAfter(ctx context.Context, s site, p place) (*server, error) {
+	if p.next != 0 {
+		if err := s.exec(ctx, endless(p.next, p.version, beforeEnd, nil)...); err != nil {
+			return nil, err
+		}
+	}
+	srv, err := r.host.spawn(r.newServer, s)
+	if err != nil {
+		return nil, err
+	}
+	defer srv.kill()
+	for s.at(ctx, p.version) != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !srv.running() {
+			return nil, fmt.Errorf("the server ended by itself (%w): %s", srv.err, srv.tail())
+		}
+		time.Sleep(poll / 10)
+	}
+	srv.kill()
+	return r.again(ctx, s)
+}
+
+// again starts the server on what a kill in SQLite left.
+func (r *run) again(ctx context.Context, s site) (*server, error) {
+	if err := s.endEndless(ctx); err != nil {
+		return nil, err
+	}
 	return r.host.spawn(r.newServer, s)
 }
 

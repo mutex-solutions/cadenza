@@ -146,12 +146,32 @@ func (p readProbe) probeRoutes(t *testing.T, people []sharingAccount, k routeKey
 			if v, ok := bodies[e.Name]; ok {
 				body = v
 			}
-			checkRoute(t, p.h, e.Name, Call{Method: e.Method, Path: path, Body: body, Token: token}, postgres)
+			checkRoute(t, p.h, e, Call{Method: e.Method, Path: path, Body: body, Token: token}, postgres)
+			checkMemberRefused(t, p.h, e, Call{Method: e.Method, Path: path, Body: body, Token: member.token})
 		})
 	}
 }
 
-func checkRoute(t *testing.T, h http.Handler, name string, request Call, postgres bool) {
+// checkMemberRefused: who is no admin is refused an admin route by the sign-in alone.
+func checkMemberRefused(t *testing.T, h http.Handler, e spec.Endpoint, request Call) {
+	if e.Guard != spec.GuardAdmin {
+		return
+	}
+	call := traceCall()
+	r, err := newRequest(sqlcount.WithCall(t.Context(), &call.Call), "", request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.RemoteAddr = "127.0.0.1:40000"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	if rec.Code != http.StatusForbidden || call.Statements() > 2 {
+		t.Errorf("a member: status %d, %d statements; want status 403, at most 2", rec.Code, call.Statements())
+	}
+}
+
+func checkRoute(t *testing.T, h http.Handler, e spec.Endpoint, request Call, postgres bool) {
+	name := e.Name
 	limit, ok := routeLimits[name]
 	if !ok {
 		t.Fatal("missing SQL budget")
@@ -177,18 +197,26 @@ func checkRoute(t *testing.T, h http.Handler, name string, request Call, postgre
 	if postgres {
 		maxSQL = limit.postgres
 	}
+	if lookedAtLast[name] {
+		maxSQL++
+	}
 	if rec.Code != limit.status || call.Statements() > maxSQL {
 		t.Errorf("%s: status %d, %d statements; want status %d, at most %d", name, rec.Code, call.Statements(), limit.status, maxSQL)
 	}
 	if repeats > 0 && !allowedRepeats(name, call, postgres) {
 		t.Errorf("%s: %d repeated statements", name, repeats)
 	}
+	if e.Guard == spec.GuardAdmin && e.Method == http.MethodGet {
+		if all := call.executions(); statementName(all[len(all)-1].SQL) != "GetAccount" {
+			t.Errorf("%s: the account is not the last thing read before the answer", name)
+		}
+	}
 }
 
 // Exact exceptions, once each. Keep the checks under lock, the re-read
 // after a write or remote call, and the retry after adopting an old owner.
 func allowedRepeats(name string, call *tracedCall, postgres bool) bool {
-	allowed := map[string]bool{}
+	allowed := map[string]bool{"GetAccount": lookedAtLast[name]}
 	switch name {
 	case "done", "archive":
 		if postgres {
@@ -216,7 +244,7 @@ func allowedRepeats(name string, call *tracedCall, postgres bool) bool {
 	case "artifact-people": // Check access again before returning the roster.
 		allowed["PolicyRows"] = true
 		allowed["GetThreadRow"] = true
-	case "invite-link-create", "passkey-add-start", "account-export", "account-suspend", "account-remove", "account-quota", "account-handle-remove", "invite-revoke", "person-always", "person-block", "invite-claim",
+	case "invite-link-create", "passkey-add-start", "account-export", "account-suspend", "account-remove", "account-quota", "account-handle-remove", "invite-revoke", "invites-allow", "person-always", "person-block", "invite-claim",
 		"invite-link-end", "report-decide", "reports", "report-view",
 		"signin-settings-set", "signin-settings-change",
 		"pair-approve":

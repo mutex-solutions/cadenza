@@ -2,6 +2,7 @@ import { createClient } from "@cadenza/app-transport";
 import { describe, expect, it } from "vitest";
 import { CODEX, noteServer } from "../test/noteServer.ts";
 import { NoteHold } from "./noteHold.ts";
+import { namedByItsText } from "./noteTitle.ts";
 
 const note = (body: string, title: string) => ({ title, body, files: [] });
 
@@ -85,5 +86,28 @@ describe("a title that is also the first line", () => {
     await h.keep();
     server.agentPost("t_1", "milk");
     expect((await hold({ artifactId: "t_1" }).open()).text).toEqual(note("milk", ""));
+  });
+});
+
+describe("a name taken from the text", () => {
+  const canvas = (title: string, titled?: boolean, kind = "canvas") => ({ thread: { kind, title }, titled });
+
+  it.each([
+    ["the first line", "Shopping", "Shopping\nmilk", true],
+    ["a heading under empty lines", "Aaa first", "\n\n## Aaa first\nmore", true],
+    ["a line longer than a title may be", "a".repeat(200), "a".repeat(230), true],
+    ["a title of its own", "Plan", "Shopping\nmilk", false],
+    ["no text at all", "photo.png", "", false],
+    ["no text and no name", "", "", false],
+    ["a name kept letter by letter, with its accent apart", "Cafe\u0301", "Caf\u00e9\nmilk", true],
+  ])("is known by its words: %s", (_, title, summary, is) => {
+    expect(namedByItsText(canvas(title), { summary })).toBe(is);
+    expect(namedByItsText(canvas(title, false), { summary })).toBe(is);
+  });
+
+  it("is none when somebody wrote it, nor on anything but a note", () => {
+    expect(namedByItsText(canvas("Plan", true), { summary: "Plan\nmore" })).toBe(false);
+    expect(namedByItsText(canvas("Plan", undefined, "page"), { summary: "Plan" })).toBe(false);
+    expect(namedByItsText(canvas("Plan"), undefined)).toBe(false);
   });
 });

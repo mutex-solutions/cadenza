@@ -1,10 +1,10 @@
 /** The parts of the library that load just after its rows show (bundle budget). */
-import { Suspense, useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { GROUP_OPTIONS } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { StartIcon } from "@cadenza/ui-web";
 import { useFirstScreen } from "../../app/firstScreen.ts";
-import { lazy } from "../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import { byItself } from "../../app/staleChunks.ts";
 
 type Late = typeof import("./late.ts");
@@ -32,7 +32,9 @@ function part<P extends object>(
     // One or the other for as long as it is on screen: changing it would close an open menu.
     const [Part] = useState(() => (late ? pick(late) : Loading));
     const loads = useFirstScreen() || needed || Part !== Loading;
-    return <Suspense fallback={meanwhile?.(props)}>{loads ? <Part {...props} /> : meanwhile?.(props)}</Suspense>;
+    // Only this part's own file has the stand-in: what a part that is here asks for later has a place of its own.
+    const waiting = Part === Loading ? meanwhile?.(props) : null;
+    return <LoadingBoundary fallback={waiting}>{loads ? <Part {...props} /> : meanwhile?.(props)}</LoadingBoundary>;
   };
 }
 

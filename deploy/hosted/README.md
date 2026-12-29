@@ -163,7 +163,7 @@ are shown for reference and are not enforced as account quotas.
 
 | Limit | Hosted target | Self-hosted default |
 |---|---|---|
-| Storage per account (files after dedupe, templates and blocks, the text of opened `.cadenza` files) | 2 GB (`CADENZA_QUOTA_MB=2048`) | none |
+| Storage per account (files after dedupe, templates and blocks, the text of opened `.cadenza` files until it is deleted for good) | 2 GB (`CADENZA_QUOTA_MB=2048`) | none |
 | Artifacts per account | 10,000 (`CADENZA_QUOTA_ARTIFACTS=10000`) | none |
 | Invites per account per day | 20 (`CADENZA_INVITES_PER_DAY=20`) | 20 |
 | Reports and counter-notices per address | 5 a minute | 5 a minute (built in) |

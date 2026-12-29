@@ -10,7 +10,8 @@ import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices, type Services } from "../../../app/services.tsx";
 import { loadEditor } from "./loadEditor.ts";
 import { notesStartPref, notesVimPref } from "../../../app/notePrefs.ts";
-import { NoteSession, type NotePaper, type NoteView } from "./noteSession.ts";
+import { NoteSession } from "./noteSession.ts";
+import type { NotePaper, NoteView } from "./noteView.ts";
 import { startNote, type NoteStart } from "./noteStart.ts";
 
 /** The server's news that may change an open note. */

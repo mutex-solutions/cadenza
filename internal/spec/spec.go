@@ -65,7 +65,7 @@ const (
 // PublicEndpoints are the only calls that need no credentials.
 var PublicEndpoints = []string{"pair-start", "pair-poll", "version", "setup", "setup-email", "login",
 	"signin-methods", "passkey-login-start", "passkey-login-finish", "email-link", "email-link-finish", "email-code",
-	"recovery-signin", "sso-start", "app-token", "invite-link-join", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
+	"recovery-signin", "sso-start", "app-token", "invite-link-check", "invite-link-join", "invite-check", "invite-stop", "report", "report-counter", "link-resolve",
 	"trusted-device-request", "trusted-device-poll", "trusted-device-cancel", "connection-request", "connection-poll"}
 
 // Endpoint is one HTTP call.
@@ -282,6 +282,11 @@ const (
 	FeatureGive = "give"
 	// FeatureMemberAgents: invited people can let their agents open an artifact.
 	FeatureMemberAgents = "member-agents"
+	// FeatureInviteLinkCheck: a member invite can be checked before asking for a name.
+	FeatureInviteLinkCheck = "invite-link-check"
+	// FeatureAgentNotes: shared-comment and shared-note-save also work on a note
+	// of the agent's own person that it may edit.
+	FeatureAgentNotes = "agent-notes"
 	// FeatureShare: Share opens the same artifact for other people (share-give,
 	// share links, shared with what=original).
 	FeatureShare = "share"
@@ -300,8 +305,8 @@ const (
 func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
-		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
-		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
+		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt, FeatureInviteLinkCheck,
+		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureAgentNotes, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
 }
 
 // Discovery is whether the server announces itself on the local network.

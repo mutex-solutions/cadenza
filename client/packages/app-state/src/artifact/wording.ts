@@ -53,6 +53,18 @@ export function notPickedUp(r: Pick<ReplyView, "correction" | "session_ended" | 
   return (r.correction || r.to) && r.session_ended ? "Not picked up: the agent's session has ended" : "Not picked up yet";
 }
 
+/**
+ * Whether the agent has a comment. toPeople: no agent made what it is on, so nothing is said until one has it. An answer
+ * is for the agent that asked, wherever it stands.
+ */
+export function commentState(
+  r: Pick<ReplyView, "delivered" | "correction" | "session_ended" | "to" | "question">,
+  toPeople: boolean,
+): string {
+  if (r.delivered) return "Agent has it";
+  return toPeople && !r.to && !r.question ? "" : notPickedUp(r);
+}
+
 /** What you can say to a proposal. */
 export const decisionNames = { approve: "Approve", change: "Change", reject: "Reject" };
 

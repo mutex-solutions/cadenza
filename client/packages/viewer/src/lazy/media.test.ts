@@ -56,6 +56,13 @@ describe("a tap on a picture", () => {
     expect(details.textContent).toContain("g2.png");
   });
 
+  it("opens a picture on a browser without ResizeObserver", async () => {
+    vi.stubGlobal("ResizeObserver", undefined);
+    await draw([{ index: 0, file: file("a.png") }]);
+    await open();
+    expect(shown().getAttribute("aria-label")).toBe("Picture: a.png");
+  });
+
   it("opens it over the page and not in a new tab", async () => {
     const { opts } = await draw([{ index: 0, file: file("a.png") }]);
     await open();

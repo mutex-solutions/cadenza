@@ -3,7 +3,6 @@ import { AppState } from "react-native";
 import {
   addsVersion,
   DraftConflict,
-  DRAFT_REQUEST_WAIT_MS,
   DraftHold,
   draftKey,
   DraftMoved,
@@ -14,16 +13,14 @@ import {
   type DraftText,
   type InFront,
 } from "@cadenza/app-state";
-import { ApiError, type SyncEngine, PlainError } from "@cadenza/app-transport";
-import { S } from "@cadenza/strings";
+import { type SyncEngine, PlainError } from "@cadenza/app-transport";
 import { errorText, useApp } from "../../context";
 import { randomBytes } from "../../native/randomBytes";
 import { useOnScreen } from "../note/useOnScreen";
 import { unsavedCanvases } from "./unsavedCanvases";
+import { discarded, EMPTY, useDiscarding } from "./useDiscarding";
 import { useDraftRow } from "./useDraftRow";
 import { useMoving } from "./useMoving";
-
-const EMPTY: DraftText = { title: "", body: "", files: [] };
 
 /**
  * How long typing pauses before the draft saves.
@@ -259,49 +256,6 @@ function useKeptText(hold: DraftHold, kept: Kept, saving: ReturnType<typeof useS
   }, [hold, kept, show, dirty, failed, chain, save]);
 }
 
-function useDiscarding(hold: DraftHold, saving: ReturnType<typeof useSaving>, open: MutableRefObject<boolean>, onGone: () => void) {
-  const { discarding, settled, show, setStopped, loaded, dirty, failed, shelve, done } = saving;
-  async function discard() {
-    if (discarding.current) return undefined;
-    const ctl = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // Let an active write settle before deleting, but don't start any more saves.
-    discarding.current = true;
-    try {
-      await settled();
-      // Also when the answer gets lost: it must not come back by itself.
-      done();
-      timer = setTimeout(() => ctl.abort(), DRAFT_REQUEST_WAIT_MS);
-      await hold.discard(ctl.signal);
-      onGone();
-      if (!open.current) return undefined;
-      show(EMPTY, false);
-      setStopped(undefined);
-      if (hold.canvas) loaded.current = false;
-      return hold.canvas;
-    } catch (e) {
-      if (!open.current) return undefined;
-      const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
-      if (!refused || ctl.signal.aborted) dirty.current = true;
-      const outcome = refused ? S.canvas.discardRefused : S.canvas.discardUnconfirmed;
-      failed(e, ctl.signal.aborted ? S.canvas.discardTimedOut : `${outcome} ${errorText(e)}`);
-      return undefined;
-    } finally {
-      clearTimeout(timer);
-      discarding.current = false;
-      if (open.current) shelve();
-    }
-  }
-
-  function leaveDuringDiscard() {
-    if (!discarding.current) return false;
-    open.current = false;
-    loaded.current = false;
-    return true;
-  }
-  return { discard, leaveDuringDiscard };
-}
-
 /** Saves when the app goes to the background and when the editor closes; text that can't be saved then is kept. */
 function useSaveOnLeaving(flush: () => Promise<void>, shelve: () => void, keep: (e: unknown) => void) {
   const open = useRef(false);
@@ -472,7 +426,7 @@ export function useCanvasDraft(
 
   const row = useDraftRow(start.draftId);
   const publish = row.published(usePublishing(hold, saving));
-  const discard = useDiscarding(hold, saving, open, row.drop);
+  const discard = useDiscarding(hold, saving, open, row.drop, (text) => discarded(text, { client, owner, hold }));
   const move = row.moved(useMoving(hold, owner, saving));
   const choose = useChoosing(hold, saving);
   const empty = !content.title.trim() && !content.body.trim() && content.files.length === 0;

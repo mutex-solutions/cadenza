@@ -78,6 +78,7 @@ export function sourceLibrary(conn: SourceConnection, l: Loaded, now: number): S
     source: { id: conn.source.id, name: conn.source.name, host: hostOf(conn.source.url), ...(mode && { mode }) },
     signedIn: l.signedIn,
     reachable: l.reachable,
+    ...(l.fromKept ? { fromKept: true } : {}),
     ...(staleFor ? { staleFor } : {}),
     ...(l.older ? { older: true } : {}),
     items: view.items,

@@ -12,6 +12,12 @@ VALUES ($1, $2, 'accepted', '', 0, 0, $3, $3, $3)
 ON CONFLICT (copy_id, person_id) DO UPDATE SET state = excluded.state, prev_state = excluded.prev_state, updated_at = excluded.updated_at
 WHERE copy_recipients.state <> 'taken_out'
 `
+	case "AcceptInvite":
+		return `-- name: AcceptInvite :execrows
+UPDATE invites SET closed_at = $1, accepted_by = $2
+WHERE invites.id = $3 AND closed_at IS NULL
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invites.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL FOR SHARE)
+`
 	case "AcceptShareInvite":
 		return `-- name: AcceptShareInvite :execrows
 UPDATE share_people SET state = 'in', accepted_at = $1
@@ -370,8 +376,7 @@ RETURNING copies.id
 `
 	case "CloseInvite":
 		return `-- name: CloseInvite :execrows
-UPDATE invites SET closed_at = $1, accepted_by = $2
-WHERE id = $3 AND closed_at IS NULL
+UPDATE invites SET closed_at = $1 WHERE id = $2 AND closed_at IS NULL
 `
 	case "CloseInvitesTo":
 		return `-- name: CloseInvitesTo :exec
@@ -547,6 +552,13 @@ SELECT COUNT(*) FROM machines WHERE owner_id = $1 AND removed_at IS NULL
 		return `-- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id
 `
+	case "CountMissingReports":
+		return `-- name: CountMissingReports :one
+SELECT COUNT(*) FROM (
+  SELECT id FROM reports WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  LIMIT CAST($1 AS BIGINT)
+) m
+`
 	case "CountMutes":
 		return `-- name: CountMutes :one
 SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
@@ -574,6 +586,7 @@ SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 		return `-- name: CountOpenInviteLinks :one
 SELECT COUNT(*) FROM invite_links
 WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
 `
 	case "CountOpenNotices":
 		return `-- name: CountOpenNotices :one
@@ -743,9 +756,9 @@ ON CONFLICT (owner_id, scope, subject_id) DO NOTHING
 `
 	case "CreateNotification":
 		return `-- name: CreateNotification :exec
-INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
+INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11)
+  $7, $8, $9, $10, $11, $12)
 `
 	case "CreateOwner":
 		return `-- name: CreateOwner :exec
@@ -817,10 +830,10 @@ VALUES ($1, $2, $3, $4, $5, $6,
 	case "CreateReport":
 		return `-- name: CreateReport :exec
 INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
-  shown_title, shown_summary, shown_version, shown_at, seen_version)
+  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9,
-  $10, $11, $12, $13, $14)
+  $10, $11, $12, $13, $14, $15)
 `
 	case "CreateSSOIdentity":
 		return `-- name: CreateSSOIdentity :exec
@@ -1137,6 +1150,33 @@ DELETE FROM agent_archives WHERE owner_id = $1 AND artifact_id = $2
 		return `-- name: EndInviteLink :execrows
 UPDATE invite_links SET ended = 1 WHERE id = $1 AND ended = 0
 `
+	case "EndMailedCopies":
+		return `-- name: EndMailedCopies :many
+UPDATE copy_recipients SET state = 'declined', prev_state = '', updated_at = $1
+WHERE state = 'request' AND copy_id IN (SELECT i.copy_id FROM share_invites i WHERE i.email = $2 AND i.email_only = 1)
+RETURNING person_id, copy_id
+`
+	case "EndMailedPages":
+		return `-- name: EndMailedPages :many
+UPDATE shared_pages SET state = 'declined', prev_state = '', updated_at = $1
+WHERE state = 'request' AND told_at = 0
+  AND copy_id IN (SELECT i.copy_id FROM share_invites i WHERE i.email = $2 AND i.email_only = 1)
+  AND person_id IN (SELECT a.id FROM accounts a WHERE a.email = $2)
+RETURNING person_id, copy_id
+`
+	case "EndMailedPeople":
+		return `-- name: EndMailedPeople :many
+
+UPDATE share_people SET
+  state = CASE WHEN came_by = 'email' THEN 'declined' ELSE state END,
+  ends_at = CASE WHEN came_by = 'email' THEN $1 ELSE ends_at END,
+  link_id = CASE WHEN came_by = 'email' THEN link_id ELSE '' END,
+  sent_to_sealed = CASE WHEN came_by = 'email' THEN sent_to_sealed ELSE '' END
+WHERE state IN ('invited', 'declined') AND (came_by <> 'email' OR ends_at = 0 OR ends_at > $1)
+  AND artifact_id IN (SELECT l.artifact_id FROM share_invites i JOIN share_links l ON l.id = i.copy_id WHERE i.email = $2 AND i.email_only = 1)
+  AND link_id IN (SELECT i.copy_id FROM share_invites i WHERE i.email = $2 AND i.email_only = 1)
+RETURNING person_id, artifact_id
+`
 	case "EndQuestionRetries":
 		return `-- name: EndQuestionRetries :exec
 UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < $1
@@ -1347,7 +1387,9 @@ SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created
 `
 	case "GetInviteByToken":
 		return `-- name: GetInviteByToken :one
-SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at FROM invites WHERE token_hash = $1
+SELECT invites.id, invites.token_hash, invites.email, invites.role, invites.invited_by, invites.created_at, invites.expires_at, invites.accepted_by, invites.closed_at, (SELECT COUNT(*) FROM accounts a WHERE a.id = invites.invited_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) AS by_admin
+FROM invites WHERE token_hash = $1
 `
 	case "GetKeepSharp":
 		return `-- name: GetKeepSharp :one
@@ -1393,6 +1435,16 @@ SELECT id, owner_id, scope, subject_id, created_at FROM mutes WHERE owner_id = $
 	case "GetNotifySettings":
 		return `-- name: GetNotifySettings :one
 SELECT settings FROM notify_settings WHERE owner_id = $1
+`
+	case "GetOpenPageReader":
+		return `-- name: GetOpenPageReader :one
+SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = $1 AND person_id = $2
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = shared_pages.person_id AND a.suspended_at IS NOT NULL)
+`
+	case "GetOpenRecipient":
+		return `-- name: GetOpenRecipient :one
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = $1 AND person_id = $2
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = copy_recipients.person_id AND a.suspended_at IS NOT NULL)
 `
 	case "GetOwner":
 		return `-- name: GetOwner :one
@@ -1461,7 +1513,8 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 `
 	case "GetReport":
 		return `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version, page_start FROM reports WHERE id = $1
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+FROM reports r WHERE r.id = $1
 `
 	case "GetRetention":
 		return `-- name: GetRetention :one
@@ -1612,16 +1665,16 @@ SELECT owner_id, CAST(MAX(at) AS BIGINT) AS n FROM (
   UNION ALL SELECT owner_id, last_used_at AS at FROM agent_sessions
 ) AS seen GROUP BY owner_id
 `
+	case "LastDueForThread":
+		return `-- name: LastDueForThread :one
+SELECT CAST(COALESCE(MAX(CASE WHEN due_at > 0 THEN due_at ELSE created_at END), 0) AS BIGINT) AS last_at FROM notifications
+WHERE owner_id = $1 AND thread_id = $2 AND status = 'sent'
+  AND (kind = $3 OR $3 = '')
+`
 	case "LastFailedNotificationForDevice":
 		return `-- name: LastFailedNotificationForDevice :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = $1 AND device_id = $2 AND kind = $3 AND status = 'failed'
-`
-	case "LastNotificationForThread":
-		return `-- name: LastNotificationForThread :one
-SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
-WHERE owner_id = $1 AND thread_id = $2 AND status = 'sent'
-  AND (kind = $3 OR $3 = '')
 `
 	case "LatestEventSeq":
 		return `-- name: LatestEventSeq :one
@@ -1864,7 +1917,7 @@ ORDER BY id LIMIT CAST($3 AS BIGINT)
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC LIMIT CAST($2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC LIMIT CAST($2 AS BIGINT)
 `
 	case "ListOldHandles":
 		return `-- name: ListOldHandles :many
@@ -1974,15 +2027,11 @@ SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at,
 		return `-- name: ListReplies :many
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq, created_at, id
 `
-	case "ListReplyFiles":
-		return `-- name: ListReplyFiles :many
-SELECT kind, files FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq
-`
 	case "ListReports":
 		return `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
-  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -2331,6 +2380,14 @@ SELECT id, reason, path, created_at FROM reports
 WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
 ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST($1 AS BIGINT)
 `
+	case "MissingReportsAfter":
+		return `-- name: MissingReportsAfter :many
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+  AND created_at >= CAST($1 AS BIGINT)
+  AND (created_at > CAST($1 AS BIGINT) OR id > CAST($2 AS TEXT))
+ORDER BY created_at, id LIMIT CAST($3 AS BIGINT)
+`
 	case "MoveReports":
 		return `-- name: MoveReports :exec
 UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
@@ -2417,8 +2474,8 @@ WHERE owner_id = $1 AND artifact_id = $2 AND removed_at IS NULL
 `
 	case "PendingQuestionRetries":
 		return `-- name: PendingQuestionRetries :many
-SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
-  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at, r.due_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at, n.due_at,
     ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
   FROM notifications n WHERE n.status = 'retry' AND n.created_at <= $1) r
 WHERE r.nth <= CAST($2 AS BIGINT)
@@ -2683,6 +2740,10 @@ DELETE FROM share_contacts WHERE owner_id = $1 AND person_id = $2
 		return `-- name: RemoveCopy :exec
 UPDATE copies SET removed_at = CAST($1 AS BIGINT) WHERE id = $2 AND removed_at IS NULL
 `
+	case "RemoveInviteStop":
+		return `-- name: RemoveInviteStop :exec
+DELETE FROM invite_stops WHERE email = $1
+`
 	case "RemoveMachine":
 		return `-- name: RemoveMachine :execrows
 UPDATE machines SET removed_at = $1
@@ -2755,6 +2816,20 @@ FOR UPDATE OF g
 	case "ReplyPlace":
 		return `-- name: ReplyPlace :one
 SELECT owner_id, thread_id FROM replies WHERE id = $1
+`
+	case "ReportShows":
+		return `-- name: ReportShows :exec
+UPDATE reports SET path = $1, shown_at = $2 WHERE id = $3
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+`
+	case "ReportWithText":
+		return `-- name: ReportWithText :many
+SELECT f.id FROM (
+  SELECT id, shown_summary FROM reports
+  WHERE text_from = '' AND shown_version > 0 AND page_start = substr(CAST($1 AS TEXT), 1, 100)
+    AND shown_version = CAST($2 AS BIGINT) AND shown_at = CAST($3 AS BIGINT)
+  ORDER BY created_at, id LIMIT 1
+) f WHERE f.shown_summary = CAST($4 AS TEXT)
 `
 	case "RestoreThread":
 		return `-- name: RestoreThread :exec
@@ -3160,7 +3235,10 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0)
     + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = $1), 0) AS BIGINT) AS definitions,
   CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = $1), 0) AS BIGINT) AS opened
 `
 	case "SumStoredBytesByAccount":
@@ -3171,7 +3249,10 @@ SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
   UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
 ) AS stored GROUP BY owner_id
 `
 	case "SyncAgentLink":
@@ -3201,6 +3282,7 @@ RETURNING attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_
 		return `-- name: TakeInvitePlace :execrows
 UPDATE invite_links SET used = used + 1
 WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL FOR SHARE)
 `
 	case "TakeQuestionRetry":
 		return `-- name: TakeQuestionRetry :execrows

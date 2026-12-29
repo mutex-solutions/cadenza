@@ -339,7 +339,7 @@ func writeAttachments(w io.Writer, indent string, list []any) {
 			name = title + " (" + name + ")"
 		}
 		fmt.Fprintf(w, "%s- %s\n", indent, name)
-		writeLines(w, indent+"  ", template.ViewText(a.Data))
+		writeLines(w, indent+"  ", template.ViewTextWithHTML(a.Data))
 	}
 }
 

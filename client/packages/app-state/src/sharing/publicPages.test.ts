@@ -1,6 +1,6 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   endLine,
   hostCan,
@@ -73,6 +73,13 @@ describe("a public page's state", () => {
 });
 
 describe("a public page's words", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("was made on the reader's day and expired on the server's (UTC)", () => {
+    vi.stubEnv("TZ", "Asia/Ho_Chi_Minh");
+    const night = Date.parse("2026-12-09T17:30:00Z");
+    expect(pageLine(page({ created_at: night }), NOW)).toBe("version 3 · created 10 Dec");
+    expect(endLine(night, NOW)).toBe("Expired 9 Dec");
+  });
   it("says when a page ends", () => {
     const at = (left: number) => endLine(NOW + left, NOW);
     expect(endLine(0, NOW)).toBe("Never expires");
@@ -91,10 +98,11 @@ describe("a public page's words", () => {
   it("names a page by its name, else by its place, and says one line about it", () => {
     expect(pageTitle(page({ name: "Customer" }), { name: "Acme" })).toBe("Customer");
     expect(pageTitle(page(), { name: "Acme" })).toBe("Page on Acme");
-    expect(pageLine(page({ behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
-      "version 3 of 4 · created 1 Jan 1970 · expires in 6 days · by Codex",
+    const created_at = new Date(2026, 11, 16, 12).getTime();
+    expect(pageLine(page({ created_at, behind: 1, ends_at: NOW + 6 * DAY, sent_by: "Codex" }), NOW)).toBe(
+      "version 3 of 4 · created 16 Dec · expires in 6 days · by Codex",
     );
-    expect(pageLine(page({ ends_at: NOW - 1 }), NOW)).toBe("version 3 · created 1 Jan 1970");
+    expect(pageLine(page({ created_at, ends_at: NOW - 1 }), NOW)).toBe("version 3 · created 16 Dec");
     // A name tells it from the others by itself.
     expect(pageLine(page({ name: "Customer" }), NOW)).toBe("version 3");
   });

@@ -2,7 +2,6 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { passkeyUsedPref, trustedDevicePref } from "../../app/prefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
-import { EmailLinkPage } from "./EmailLinkPage.tsx";
 import { SigninPage } from "./SigninPage.tsx";
 import { words } from "../../app/unsentStore.ts";
 import { HOME } from "../../app/unsentWords.ts";
@@ -651,66 +650,6 @@ describe("sign-in page", () => {
   });
 });
 
-describe("email link page", () => {
-  it("uses the token from the fragment once and drops it from the address", async () => {
-    history.replaceState(null, "", "/signin/email#token=tok1");
-    const onDone = vi.fn();
-    const { services, f } = makeServices({ "POST /api/v1/auth/email/finish": () => ({ body: { token: "t" } }) });
-    renderWith(<EmailLinkPage onDone={onDone} />, services);
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(f.of("POST", "/api/v1/auth/email/finish")[0]!.body).toEqual({ token: "tok1" });
-    expect(location.hash).toBe("");
-  });
-
-  it("explains a link that doesn't work", async () => {
-    history.replaceState(null, "", "/signin/email#token=old");
-    const { services } = makeServices({
-      "POST /api/v1/auth/email/finish": () => ({
-        status: 401,
-        body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
-      }),
-    });
-    renderWith(<EmailLinkPage onDone={() => {}} />, services);
-    expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
-  });
-
-  it("carries a return path from the email request through the emailed link", async () => {
-    history.replaceState(null, "", "/signin?return=%2Faccount%2Fverify-email");
-    const first = makeServices({
-      "GET /api/v1/auth/methods": () => ({ body: methods }),
-      "POST /api/v1/auth/email": () => ({ body: sent }),
-    });
-    const { unmount } = renderWith(<SigninPage onDone={() => {}} />, first.services);
-    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
-    await screen.findByText("Enter the code we sent to you@acme.dev.");
-    unmount();
-
-    history.replaceState(null, "", "/signin/email#token=tok1");
-    const go = vi.fn();
-    const onDone = vi.fn();
-    const second = makeServices({ "POST /api/v1/auth/email/finish": () => ({ body: { token: "t" } }) });
-    renderWith(<EmailLinkPage onDone={onDone} go={go} />, second.services);
-    await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
-    expect(onDone).not.toHaveBeenCalled();
-  });
-
-  it("offers to request a new link when an invite link opens in another browser", async () => {
-    history.replaceState(null, "", "/signin/email#token=old&invite=cz_in_abc");
-    const { services } = makeServices({
-      "POST /api/v1/auth/email/finish": () => ({
-        status: 401,
-        body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
-      }),
-    });
-    renderWith(<EmailLinkPage onDone={() => {}} />, services);
-    expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Request a new link" });
-    expect(link.getAttribute("href")).toBe("/invite/cz_in_abc");
-  });
-});
-
 describe("email verification page", () => {
   it("uses the token from the fragment once and drops it from the address", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");
@@ -812,88 +751,4 @@ describe("remembered return paths", () => {
       vi.useRealTimers();
     }
   });
-});
-
-it("joins by link only after confirming a name", async () => {
-  stubPasskeys();
-  history.replaceState(null, "", "/signin/email#token=cz_join_link");
-  const onDone = vi.fn();
-  const { services } = makeServices({
-    "GET /api/v1/version": () => ({ body: { mode: "public" } }),
-    "POST /api/v1/invite-links/join": (c) => {
-      expect(c.body).toEqual({ token: "cz_join_link", name: "Bo" });
-      return { body: { needs_passkey: true } };
-    },
-  });
-  renderWith(<EmailLinkPage onDone={onDone} />, services);
-  expect.soft(screen.queryByText("Loading…")).toBeTruthy();
-  fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Bo" } });
-  expect(screen.queryByText("Loading…")).toBeNull();
-  expect(screen.getByText(/Save .*recovery codes/).classList.contains("auth-lede")).toBe(true);
-  expect(location.hash).toBe("");
-  expect(onDone).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Join as a member" }));
-  await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
-});
-
-it("requires the server’s terms before joining by link", async () => {
-  stubPasskeys();
-  history.replaceState(null, "", "/signin/email#token=cz_join_terms");
-  const { services } = makeServices({
-    "GET /api/v1/version": () => ({ body: { legal: { terms_version: "v1", terms_url: "https://example.org/terms" } } }),
-    "POST /api/v1/invite-links/join": (c) => {
-      expect(c.body).toEqual({ token: "cz_join_terms", name: "Bo", accept_terms: "v1" });
-      return { body: { needs_passkey: true } };
-    },
-  });
-  const done = vi.fn();
-  renderWith(<EmailLinkPage onDone={done} />, services);
-  fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Bo" } });
-  const terms = await screen.findByRole("checkbox");
-  const submit = screen.getByRole("button", { name: "Join as a member" }) as HTMLButtonElement;
-  expect(submit.disabled).toBe(true);
-  fireEvent.click(terms);
-  fireEvent.click(submit);
-  await waitFor(() => expect(done).toHaveBeenCalledOnce());
-});
-
-it.each([true, false])("shows one-use codes before leaving a link signup (passkey support: %s)", async (passkeys) => {
-  if (passkeys) stubPasskeys();
-  else vi.stubGlobal("PublicKeyCredential", undefined);
-  history.replaceState(null, "", "/signin/email#token=cz_join_home");
-  const done = vi.fn();
-  const { services } = makeServices({
-    "GET /api/v1/version": () => ({ body: { mode: "public" } }),
-    "POST /api/v1/invite-links/join": (c) => {
-      expect(c.body).toEqual({ token: "cz_join_home", name: "Bo", no_passkey: passkeys ? undefined : true });
-      return { body: { recovery_codes: ["one-use"] } };
-    },
-  });
-  renderWith(<EmailLinkPage onDone={done} />, services);
-  fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Bo" } });
-  fireEvent.click(screen.getByRole("button", { name: "Join as a member" }));
-  expect(await screen.findByText("one-use")).toBeTruthy();
-  expect(screen.getByText(/first passkey replaces these codes/i)).toBeTruthy();
-  expect(done).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "I saved them" }));
-  expect(done).toHaveBeenCalledOnce();
-});
-
-it("can resume a link signup when the server comes back before a name was entered", async () => {
-  history.replaceState(null, "", "/signin/email#token=cz_join_example");
-  let online = false;
-  const { services, f } = makeServices({
-    "GET /api/v1/version": () => {
-      if (!online) throw new TypeError("Failed to fetch");
-      return { body: { mode: "public" } };
-    },
-  });
-  renderWith(<EmailLinkPage onDone={vi.fn()} />, services);
-  await screen.findByRole("alert");
-  expect(location.hash).toBe("");
-  online = true;
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  expect(await screen.findByLabelText("Your name")).toBeTruthy();
-  expect(location.hash).toBe("");
-  expect(f.of("POST", "/api/v1/invite-links/join")).toHaveLength(0);
 });

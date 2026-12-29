@@ -273,7 +273,7 @@
     {
       "name": "comment",
       "usage": "comment ID \"text\"",
-      "summary": "Comment on work shared with Can edit. @names share nothing.",
+      "summary": "Comment on notes and shared work you can edit. @names share nothing.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -289,7 +289,7 @@
     {
       "name": "note-save",
       "usage": "note-save ID VERSION \"text\"",
-      "summary": "Shared note: replace the text, keep pictures. Use the version from open.",
+      "summary": "Note: replace the text, keep pictures. Use the version from open.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -954,7 +954,7 @@
     },
     {
       "name": "comment",
-      "description": "Comment on the latest version shared with your human for editing. Mentions share nothing.",
+      "description": "Comment on a note or shared work you can edit. Mentions share nothing.",
       "remote_only": false,
       "arguments": [
         {
@@ -1010,7 +1010,7 @@
     },
     {
       "name": "note-save",
-      "description": "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.",
+      "description": "Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.",
       "remote_only": false,
       "arguments": [
         {
@@ -2919,6 +2919,16 @@
       "summary": "End a member invite link immediately."
     },
     {
+      "name": "invite-link-check",
+      "method": "POST",
+      "path": "/api/v1/invite-links/check",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Check that a member invite link still has a place, without taking it.",
+      "input": "InviteTokenInput"
+    },
+    {
       "name": "invite-link-join",
       "method": "POST",
       "path": "/api/v1/invite-links/join",
@@ -2979,6 +2989,26 @@
       "agent": false,
       "summary": "Stop all invites to the address an invite link was sent to.",
       "input": "InviteTokenInput"
+    },
+    {
+      "name": "invites-stopped",
+      "method": "GET",
+      "path": "/api/v1/account/invites-stopped",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Your own email address, while it takes no invites.",
+      "output": "StoppedInvites"
+    },
+    {
+      "name": "invites-allow",
+      "method": "POST",
+      "path": "/api/v1/account/invites-allow",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Let your own email address get invites again; what was ended stays ended.",
+      "input": "AllowInvitesInput"
     },
     {
       "name": "account-reports",
@@ -3891,7 +3921,7 @@
       "guard": "shared",
       "role": "edit",
       "agent": true,
-      "summary": "Comment on the latest version shared with your human for editing. Mentions share nothing.",
+      "summary": "Comment on a note or shared work you can edit. Mentions share nothing.",
       "input": "SharedCommentInput",
       "output": "SharedCommentOutput"
     },
@@ -3903,7 +3933,7 @@
       "guard": "shared",
       "role": "edit",
       "agent": true,
-      "summary": "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.",
+      "summary": "Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.",
       "input": "SharedNoteInput",
       "output": "NoteSaved"
     },
@@ -4308,7 +4338,7 @@
         "shown_default": "`0`: no limit",
         "mode": "Public",
         "group": "Accounts and email",
-        "description": "The default stored megabytes per account, counting each file once, all versions of templates and blocks, and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."
+        "description": "The default stored megabytes per account, counting each file once, all versions of templates and blocks, and the text of artifacts opened from `.cadenza` files until they are deleted for good. Admins can change it for one account."
       },
       {
         "name": "CADENZA_IMPORT_MAX_MB",
@@ -4391,7 +4421,7 @@
         "shown_default": "`CADENZA_PUBLIC_URL`",
         "mode": "Both",
         "group": "Web address, links and legal",
-        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Both must be under one parent domain, such as `cadenza.example.com` and `cadenza-api.example.com`: on unrelated domains nobody can sign in, and the server warns when it starts. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."
+        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Both must be under one parent domain, such as `cadenza.example.com` and `cadenza-api.example.com`: on unrelated domains nobody can sign in, and the server warns when it starts. In Safari and on iPhones signing in works only when both lie below a real domain (`example.com`). With home names (`.lan`, `.local`, `.internal`), use one name for both and let the proxy send `/api` to the server. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."
       },
       {
         "name": "CADENZA_CORS_ORIGINS",

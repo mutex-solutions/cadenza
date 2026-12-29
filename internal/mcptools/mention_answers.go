@@ -35,7 +35,7 @@ func ReplyAnswer(text string) map[string]any {
 	return out
 }
 
-// CommentAnswer explains why a guest session always gets an empty list.
+// CommentAnswer explains why a comment always gets an empty list.
 func CommentAnswer(out spec.SharedCommentOutput, text string) any {
 	if len(mention.Find(text)) == 0 {
 		return out
@@ -43,5 +43,5 @@ func CommentAnswer(out spec.SharedCommentOutput, text string) any {
 	return struct {
 		spec.SharedCommentOutput
 		Next string `json:"next"`
-	}{out, "A comment by a guest’s agent invites nobody. Only the owner can choose Invite in Share."}
+	}{out, "A comment by an agent invites nobody. Only the owner can choose Invite in Share."}
 }

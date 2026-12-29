@@ -50,6 +50,46 @@ describe("NoteScreen", () => {
       expect(await notes.of(PHONE).list()).toEqual([]);
     });
 
+    const remove = async () => {
+      await fireEvent.press(screen.getByTestId("note-more"));
+      await fireEvent.press(screen.getByTestId("note-delete"));
+      expect(screen.queryByText(/can't be undone/)).toBeNull();
+      await fireEvent.press(screen.getByTestId("confirm-action"));
+    };
+
+    it("comes back with Undo as it was, with its history and the letters typed right before", async () => {
+      const s = source();
+      const versions = [{ at: 1, text: { title: "Secret", body: "older", files: [] } }];
+      await notes.of(PHONE).put({ key: "n1", text: { title: "Secret", body: "plan", files: [] }, updatedAt: 1, versions });
+      const view = await show({ place: PHONE, noteKey: "n1" }, undefined, s.client);
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      await type("Secret\nplan, last");
+      // No pause before Delete: these are not in the file yet.
+      await act(async () => notePage.type("Secret\nplan, last letters"));
+      await remove();
+      await waitFor(() => expect(view.shell.toast).toHaveBeenCalledWith("Deleted “Secret”", expect.any(Function)));
+      expect(view.shell.nav).toHaveBeenCalledWith({ type: "pop" });
+      await view.unmount();
+      expect(await notes.of(PHONE).list()).toEqual([]);
+      const undo = jest.mocked(view.shell.toast).mock.calls[0]?.[1] as (() => void) | undefined;
+      await act(async () => undo?.());
+      expect(view.shell.toast).toHaveBeenLastCalledWith("“Secret” is back");
+      const back = await notes.of(PHONE).list();
+      expect(back).toHaveLength(1);
+      expect(back[0]).toMatchObject({ key: "n1", text: { title: "Secret", body: "plan, last letters" }, versions });
+    });
+
+    it("goes without a word when there is nothing in it", async () => {
+      const s = source();
+      const view = await show({ place: PHONE }, undefined, s.client);
+      await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+      await remove();
+      await waitFor(() => expect(view.shell.nav).toHaveBeenCalledWith({ type: "pop" }));
+      expect(view.shell.toast).not.toHaveBeenCalled();
+      await view.unmount();
+      expect(await notes.of(PHONE).list()).toEqual([]);
+    });
+
     it("writes the note to the phone and asks no server", async () => {
       const s = source();
       await show({ place: PHONE }, undefined, s.client);

@@ -1,6 +1,7 @@
 // A file the app loads later can fail for two reasons, and the app's own page tells them apart. When that page can't be
 // had, the server is away: wait for it, then ask for the file again. When it names another build, a deploy removed the
 // file: only a reload helps. The sync engine can't tell, as it asks the API, which may be on another host.
+import { passOver } from "./loadAgain.ts";
 import { notLoaded } from "./notLoaded.ts";
 
 const KEY = "cadenza.reloadedForChunk";
@@ -13,6 +14,8 @@ const ANSWER_WITHIN_MS = 10_000;
  * before it counts as away.
  */
 const SLOW_MS = 2_000;
+/** How long no file may arrive before one that is on its way counts as hanging, though the server answers. */
+const HANGS_MS = 60_000;
 
 /** Why something the person opened isn't there: the server is away, another page answers for it, or only a reload by hand gets it. */
 type Trouble = "away" | "elsewhere" | "reload" | null;
@@ -20,32 +23,41 @@ type Trouble = "away" | "elsewhere" | "reload" | null;
 /** The server has this page's build: at once, or after a wait. Or it has another, and the file is gone. */
 type Answer = "here" | "back" | "old";
 
-/** A part that loads by itself: nothing is said of it, and nothing reloads for it, until somebody asks for it. */
+/**
+ * A part that loads by itself: nothing is said of it, and nothing reloads for it, until somebody asks for it. shared:
+ * the shared message then says that it waits; any other part says so in its own place.
+ */
 export interface Part {
   ask: () => void;
   asked: Promise<void>;
+  shared: boolean;
 }
 
-export function byItself(): Part {
+export function byItself(shared = false): Part {
   let ask = () => {};
   const asked = new Promise<void>((r) => (ask = r));
-  return { ask, asked };
+  return { ask, asked, shared };
 }
+
+/** A file that neither came nor failed. */
+class Hangs extends Error {}
+/** Gives up waiting for each file that is on its way, so that it is asked for again. */
+const underWay = new Set<() => void>();
 
 /** What was last heard of the server, for whatever waits for it. */
 let server: "away" | "elsewhere" | null = null;
 /** How many files wait that somebody pressed or opened something for. */
 let wanted = 0;
 let reloads = false;
-/** The errors of parts that load by themselves. */
-const quiet = new WeakSet<Error>();
+/** Errors already handled by a loader, including imports that fail after their screen was left. */
+const handled = new WeakSet<Error>();
 const listeners = new Set<() => void>();
 /** Something was typed or a file picked since the page loaded. Not all of it is kept, so then only the person reloads. */
 let typed = false;
 let failed = false;
 let loading = 0;
 let old = false;
-let answer: Promise<Answer> | undefined;
+let question: { controller: AbortController; answer: Promise<Answer>; users: number } | undefined;
 let leaving: Promise<void> | undefined;
 
 export const getTrouble = (): Trouble => (reloads ? "reload" : wanted ? server : null);
@@ -114,20 +126,20 @@ function entryOf(page: Document): string | null {
   return page.querySelector('script[src="/config.js"]') && entry && entry.getAttribute("src");
 }
 
-/** True for something this address sent: not a file of another one, and not one that failed. */
-const arrived = (e: PerformanceEntry): boolean =>
-  e.name.startsWith(`${location.origin}/`) && (e as PerformanceResourceTiming).responseStart > 0;
+/** True for something this address sent from that folder: not a file of another one, and not one that failed. */
+const arrived = (e: PerformanceEntry, folder: string): boolean =>
+  e.name.startsWith(location.origin + folder) && (e as PerformanceResourceTiming).responseStart > 0;
 
 /**
  * Calls `say` once nothing has come from this address for a while: no answer, and no other file. WebKit can leave the
  * question waiting behind files that wait. Behind files that only load slowly it waits as well, but those keep arriving.
  */
-function onSilence(say: () => void): () => void {
-  let timer = setTimeout(say, SLOW_MS);
+function onSilence(say: () => void, ms = SLOW_MS, folder = "/"): () => void {
+  let timer = setTimeout(say, ms);
   const arrivals = new PerformanceObserver((list) => {
-    if (!list.getEntries().some(arrived)) return;
+    if (!list.getEntries().some((e) => arrived(e, folder))) return;
     clearTimeout(timer);
-    timer = setTimeout(say, SLOW_MS);
+    timer = setTimeout(say, ms);
   });
   arrivals.observe({ entryTypes: ["resource"] });
   return () => {
@@ -137,17 +149,26 @@ function onSilence(say: () => void): () => void {
 }
 
 /** The entry script the server has now; "" when another page answers in its place, null when it is away. */
-async function askForEntry(): Promise<string | null> {
+async function askForEntry(signal: AbortSignal): Promise<string | null> {
   const stop = onSilence(() => heard("away"));
+  const request = new AbortController();
+  const cancel = () => {
+    stop();
+    request.abort();
+  };
+  signal.addEventListener("abort", cancel);
+  const timeout = setTimeout(cancel, ANSWER_WITHIN_MS);
   try {
     // Cadenza never redirects "/": a proxy that does wants something of the person, such as a new sign-in.
-    const res = await fetch("/", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
+    const res = await fetch("/", { cache: "no-store", redirect: "manual", signal: request.signal });
     // Traefik answers 404 while the server restarts.
     if (res.status >= 500 || res.status === 404) return null;
     return entryOf(new DOMParser().parseFromString(await res.text(), "text/html")) ?? "";
   } catch {
     return null;
   } finally {
+    signal.removeEventListener("abort", cancel);
+    clearTimeout(timeout);
     stop();
   }
 }
@@ -159,10 +180,11 @@ export function retryChunks(): void {
   wake?.();
 }
 
-async function untilAnswer(): Promise<Answer> {
-  let entry = await askForEntry();
+async function untilAnswer(signal: AbortSignal): Promise<Answer> {
+  let entry = await askForEntry(signal);
+  // A silence notice alone does not mean the request failed.
   const waited = !entry;
-  for (let ms = FIRST_WAIT_MS; !entry; ms = Math.min(ms * 2, MAX_WAIT_MS)) {
+  for (let ms = FIRST_WAIT_MS; !entry && !signal.aborted; ms = Math.min(ms * 2, MAX_WAIT_MS)) {
     heard(entry === "" ? "elsewhere" : "away");
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, ms);
@@ -171,57 +193,96 @@ async function untilAnswer(): Promise<Answer> {
         resolve();
       };
     });
+    if (signal.aborted) break;
     wake = undefined;
-    entry = await askForEntry();
+    entry = await askForEntry(signal);
   }
+  if (signal.aborted) return "here";
   heard(null);
   if (entry !== entryOf(document)) return "old";
-  return waited ? "back" : "here";
+  if (!waited) return "here";
+  for (const giveUp of [...underWay]) giveUp();
+  return "back";
 }
 
-/** One question at a time, for every file. */
-const askOnce = (): Promise<Answer> => (answer ??= untilAnswer().finally(() => (answer = undefined)));
-
-/** The same for a file that failed. */
-function askServer(): Promise<Answer> {
-  failed = true;
-  return askOnce();
-}
-
-/** The same for what somebody wants: the shared message shows as long as it waits. */
-async function askAloud(): Promise<Answer> {
-  wanted++;
-  changed();
+/** One question at a time. The last file to leave stops both an open request and a wait between requests. */
+async function askOnce(signal?: AbortSignal): Promise<Answer> {
+  if (!question) {
+    const controller = new AbortController();
+    const answer = untilAnswer(controller.signal).finally(() => {
+      if (question?.controller === controller) question = undefined;
+    });
+    question = { controller, answer, users: 0 };
+  }
+  const current = question;
+  current.users++;
+  const release = () => {
+    if (--current.users || current !== question) return;
+    question = undefined;
+    current.controller.abort();
+    wake?.();
+    wake = undefined;
+    heard(null);
+  };
+  signal?.addEventListener("abort", release, { once: true });
   try {
-    return await askServer();
+    return await current.answer;
   } finally {
-    wanted--;
-    changed();
+    signal?.removeEventListener("abort", release);
+    if (!signal?.aborted) release();
   }
 }
 
-/**
- * Loads a file that somebody waits for. When the server goes away while many files load, WebKit fails some and leaves
- * the others waiting, without an error. So for a slow one the server is asked too, and the shared message can show.
- */
-async function loadAloud<T>(load: () => Promise<T>): Promise<T> {
-  let slow = false;
-  const timer = setInterval(() => {
-    if (!slow) {
-      slow = true;
-      wanted++;
-      changed();
-    }
-    void askOnce();
-  }, SLOW_MS);
+/** Shows the shared message while the server is away: at once, or for a part once somebody asks for it. Returns how to stop. */
+function want(part?: Part): () => void {
+  let held = false;
+  let over = false;
+  const hold = () => {
+    if (over) return;
+    held = true;
+    wanted++;
+    changed();
+  };
+  if (!part) hold();
+  else if (part.shared) void part.asked.then(hold);
+  return () => {
+    over = true;
+    if (!held) return;
+    held = false;
+    wanted--;
+    changed();
+  };
+}
+
+/** A slow file can come while the question about it is still waiting. */
+async function orHangs<T>(file: Promise<T>, retry: boolean, signal: AbortSignal, part?: Part): Promise<T> {
+  let giveUp = () => {};
+  const hangs = new Promise<never>((_, reject) => (giveUp = () => reject(new Hangs())));
+  if (!retry) underWay.add(giveUp);
+  const stopListening = onSilence(giveUp, retry ? ANSWER_WITHIN_MS : HANGS_MS, "/assets/");
+  const checks = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let unwant: (() => void) | undefined;
+  const askLater = () => {
+    if (checks.signal.aborted) return;
+    timer = setTimeout(async () => {
+      unwant ??= want(part);
+      if ((await askOnce(checks.signal)) === "old") giveUp();
+      else askLater();
+    }, SLOW_MS);
+  };
+  if (part) void part.asked.then(askLater);
+  else askLater();
+  signal.addEventListener("abort", giveUp);
   try {
-    return await withLaterCalls(load);
+    return await Promise.race([file, hangs]);
   } finally {
-    clearInterval(timer);
-    if (slow) {
-      wanted--;
-      changed();
-    }
+    signal.removeEventListener("abort", giveUp);
+    checks.abort();
+    clearTimeout(timer);
+    stopListening();
+    underWay.delete(giveUp);
+    unwant?.();
   }
 }
 
@@ -267,30 +328,63 @@ export async function withLaterCalls<T>(load: () => Promise<T>): Promise<T> {
 
 /**
  * Loads a file, again when the server is back if it was away. Rejects with the file's own error, or when nothing helped.
- * With `part`, for one that loads by itself, it waits without a word.
+ * One that hangs is asked for again too. With `part`, for one that loads by itself, it waits without a word.
  */
-export async function untilLoaded<T>(load: () => Promise<T>, part?: Part): Promise<T> {
+export async function untilLoaded<T>(load: () => Promise<T>, part?: Part, left?: AbortSignal): Promise<T> {
+  left?.throwIfAborted();
   loading++;
+  const checks = new AbortController();
+  const { signal } = checks;
+  let arrive!: (value: T) => void;
+  const late = new Promise<T>((resolve) => (arrive = resolve));
+  const cancel = () => checks.abort();
+  left?.addEventListener("abort", cancel);
   try {
+    return await Promise.race([late, attempt()]);
+  } finally {
+    left?.removeEventListener("abort", cancel);
+    cancel();
+    loading--;
+    settle();
+  }
+
+  async function attempt(): Promise<T> {
+    let retried = false;
     for (let tries = 0; ; tries++) {
+      signal.throwIfAborted();
+      const file = withLaterCalls(load);
+      void file.catch((e: unknown) => {
+        if (notLoaded(e)) handled.add(e);
+      });
       try {
-        return await (part ? withLaterCalls(load) : loadAloud(load));
+        return await orHangs(file, retried, signal, part);
       } catch (e) {
-        if (!notLoaded(e)) throw e;
-        if (part) quiet.add(e);
-        const said = await (part ? askServer() : askAloud());
-        if (said === "here" && tries === 1) await askAgain(e);
-        // Gone, or the server has it and asking again didn't help: only a new page can load it.
-        else if (said === "old" || (said === "here" && tries)) {
+        const hangs = e instanceof Hangs;
+        if (!hangs && !notLoaded(e)) throw e;
+        signal.throwIfAborted();
+        if (hangs) {
+          // A late success still wins during a probe, the retry, or the wait for somebody to ask.
+          void file.then(arrive, () => {});
+          passOver();
+        }
+        failed = true;
+        const stop = want(part);
+        signal.addEventListener("abort", stop);
+        const said = await askOnce(signal).finally(() => {
+          signal.removeEventListener("abort", stop);
+          stop();
+        });
+        signal.throwIfAborted();
+        if (said === "here" && tries === 1 && !hangs && !retried) await askAgain(e);
+        else if (said === "old" || retried || (!hangs && said === "here" && tries)) {
           await part?.asked;
+          signal.throwIfAborted();
           await leave();
           throw e;
         }
+        if (hangs) retried = true;
       }
     }
-  } finally {
-    loading--;
-    settle();
   }
 }
 
@@ -313,7 +407,9 @@ export function watchStaleChunks(): void {
     if (!notLoaded(error)) return;
     // After whoever loads it has had the error too, and said whether it loads by itself.
     setTimeout(async () => {
-      if (!quiet.has(error) && (await askServer()) === "old") await leave();
+      if (handled.has(error)) return;
+      failed = true;
+      if ((await askOnce()) === "old") await leave();
     });
   });
   window.addEventListener("input", keepPage, true);

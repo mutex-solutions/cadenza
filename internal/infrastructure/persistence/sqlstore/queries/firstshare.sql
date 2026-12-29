@@ -15,6 +15,3 @@ ORDER BY p.seq DESC, a.idx;
 -- name: CountVersions :one
 SELECT COUNT(*) FROM posts
 WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND seq <= sqlc.arg(seq) AND NOT question;
-
--- name: ListReplyFiles :many
-SELECT kind, files FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) ORDER BY seq;
