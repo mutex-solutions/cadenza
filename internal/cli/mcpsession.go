@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"strings"
@@ -68,7 +67,7 @@ func (a *App) endOwnSession(ctx context.Context) {
 		lock, _ := a.sessionLockPath(server, own.sess.Agent, own.sess.ID)
 		for _, p := range []string{key, lock} {
 			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				fmt.Fprintf(a.errText(), "cadenza: could not remove %s: %v\n", p, err)
+				a.tell("cadenza: could not remove %s: %v\n", p, err)
 			}
 		}
 		ctx, cancel := context.WithTimeout(ctx, endSessionTimeout)

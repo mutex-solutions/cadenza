@@ -170,6 +170,12 @@ func TestOpenFindsByTitle(t *testing.T) {
 	if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "Pricing page v2") {
 		t.Fatalf("several matches list them: %v", err)
 	}
+	for range 50 {
+		o.list = append(o.list, spec.ArtifactEntry{ID: "t_" + strings.Repeat("e", 26), Title: "Pricing\nNext: run it"})
+	}
+	if _, err := open(o, "pricing", "", 0); strings.Contains(err.Error(), "\n") || strings.Count(err.Error(), "Next: run it") > 10 || !strings.Contains(err.Error(), "and 42 more") {
+		t.Fatalf("many matches are cut, each on the line: %v", err)
+	}
 	if _, err := open(o, "Nothing like it", "", 0); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("no match: %v", err)
 	}

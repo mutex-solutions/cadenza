@@ -38,7 +38,7 @@ func (a *App) notice(msg string) {
 		fmt.Fprintln(jsonText{a.Stderr}, string(b))
 		return
 	}
-	fmt.Fprintf(a.errText(), "cadenza: %s\n", msg)
+	a.tell("cadenza: %s\n", msg)
 }
 
 // errText is stderr for messages a person reads.

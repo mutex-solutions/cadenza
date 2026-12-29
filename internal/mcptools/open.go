@@ -166,6 +166,10 @@ func hintID(id string) string {
 	return id
 }
 
+// maxNamedMatches is how many artifacts with a title like the one asked for
+// are named.
+const maxNamedMatches = 10
+
 // resolve finds the artifact ref names: an id as it is, or a title among
 // the listed artifacts (MatchTitle).
 // Several matches return the list to choose from.
@@ -188,12 +192,15 @@ func resolve(ctx context.Context, o Opener, ref string) (string, error) {
 	case 1:
 		return matches[0].ID, nil
 	}
-	names := make([]string, len(matches))
-	for i, m := range matches {
+	names := make([]string, min(len(matches), maxNamedMatches))
+	for i, m := range matches[:len(names)] {
 		names[i] = fmt.Sprintf("%s %q", m.ID, m.Title)
 		if m.Notice != "" {
 			names[i] = m.Notice + " " + names[i]
 		}
+	}
+	if more := len(matches) - len(names); more > 0 {
+		names = append(names, fmt.Sprintf("and %d more", more))
 	}
 	return "", kernel.Invalid("%q matches %d artifacts: %s", ref, len(matches), strings.Join(names, ", ")).
 		WithFix("open one of them by id")

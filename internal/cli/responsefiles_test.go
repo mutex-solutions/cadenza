@@ -17,11 +17,11 @@ func TestAFileNamedLikeInstructionsIsSavedUnderAnotherName(t *testing.T) {
 		if renamed {
 			want = "sent-" + name
 		}
-		if got := uniqueName(name, map[string]bool{}); got != want {
+		if got := uniqueName(name, map[string]int{}); got != want {
 			t.Errorf("%q is saved as %q, want %q", name, got, want)
 		}
 	}
-	used := map[string]bool{}
+	used := map[string]int{}
 	if uniqueName("CLAUDE.md.", used); !strings.HasPrefix(uniqueName("CLAUDE.md.", used), "sent-") {
 		t.Error("a second one is saved as an agent's instructions")
 	}

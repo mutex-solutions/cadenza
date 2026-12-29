@@ -64,9 +64,9 @@ func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput,
 		return out, err
 	}
 	var transient error
-	files := 0
+	var files []string
 	for i := range out.Items {
-		files += len(out.Items[i].Files)
+		files = append(files, media.SentBy(out.Items[i].From, len(out.Items[i].Files))...)
 		if err := c.saveResponseFiles(ctx, &out.Items[i]); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				if transient == nil {

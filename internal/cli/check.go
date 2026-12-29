@@ -142,10 +142,10 @@ func (rep checkReport) write(w io.Writer) {
 		if c.Project != "" && where == "" {
 			where = c.Project
 		}
-		fmt.Fprintf(w, "  %-12s %-22s %s\n", c.Status, what, where)
+		fmt.Fprintf(w, "  %-12s %-22s %s\n", c.Status, what, oneLine(where))
 	}
 	for _, f := range rep.Fixes {
-		fmt.Fprintf(w, "\nFix: %s\n", f)
+		fmt.Fprintf(w, "\nFix: %s\n", inside(f))
 	}
 	if rep.Remove != "" {
 		fmt.Fprintf(w, "Or, %s\n", rep.Remove)

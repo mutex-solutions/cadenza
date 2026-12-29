@@ -104,7 +104,7 @@ func firstOf(text string, n int) string {
 }
 
 func printableID(id string) string {
-	if strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+	if strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) || r == ' ' || r == '"' }) >= 0 {
 		return strconv.Quote(id)
 	}
 	return id

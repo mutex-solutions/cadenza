@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -74,6 +76,29 @@ func TestFilesSavesAReplysFilesAgain(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(res.cwd, out.Files[0].Path)); err != nil || string(b) != "photo" {
 		t.Errorf("%q %v", b, err)
+	}
+}
+
+func TestSavedPathStaysCopyable(t *testing.T) {
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	ref := media.FileRef{Name: strings.Repeat("a", 202) + ".png", Type: media.TypePNG,
+		Size: int64(raw.Len()), SHA256: fmt.Sprintf("%x", sha256.Sum256(raw.Bytes()))}
+	if err := ref.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	f := newFakeAPI(t)
+	f.handle("GET /photo", serve(raw.String()))
+	f.answer(filesCall, spec.ReplyFiles{ReplyID: "r_1", Files: []spec.ResponseFile{{FileRef: ref, URL: f.srv.URL + "/photo"}}})
+	res := f.runText("files", "r_1")
+	want := filepath.Join(".cadenza", "responses", "r_1", ref.Name)
+	if res.code != 0 || !strings.Contains(res.out.String(), want) {
+		t.Fatalf("exit %d, missing full saved path: %s %s", res.code, res.out.String(), res.errOut.String())
+	}
+	if got, err := os.ReadFile(filepath.Join(res.cwd, want)); err != nil || !bytes.Equal(got, raw.Bytes()) {
+		t.Fatalf("saved PNG differs or cannot be read: %v", err)
 	}
 }
 

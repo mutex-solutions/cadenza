@@ -216,7 +216,7 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 	if err != nil {
 		return out, err
 	}
-	used := map[string]bool{}
+	used := map[string]int{}
 	for i := range latest {
 		for _, ref := range postFiles(latest[i]) {
 			u, err := c.openedFile(ctx, ct.Artifact, ref.SHA256)
