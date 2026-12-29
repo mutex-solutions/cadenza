@@ -20,7 +20,7 @@ const AFTER_START = new RegExp(
   "/client/(?:apps/web/src/app/laterCalls|packages/(?:" +
     [
       "app-transport/src/(?:api\\.later\\.gen|sync/(?:deviceChange|emptyState))",
-      "app-state/src/(?:exactFormat|fileSize|whenServerSays|retry|artifact/(?:access|offlineHint)|library/filterOptions|recent/opened|sharing/theirLine|sources/hosts)",
+      "app-state/src/(?:exactFormat|fileSize|whenServerSays|retry|artifact/(?:access|offlineHint|tooLong)|library/(?:filterOptions|searchWords)|links/webAddress|recent/opened|signin/appSignIn|sharing/theirLine|sources/hosts)",
       "strings/src/(?:untitledCanvas|screens/(?:libraryLater|menu))",
       "ui-web/src/(?:Icon|focus)",
     ].join("|") +
