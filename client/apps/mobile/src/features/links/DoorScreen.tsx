@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
+import { systemScreen } from "../../native/systemScreen";
 import { doorUrl, letYourselfIn, newestOnly } from "@cadenza/app-state";
 import type { SharedItem } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -105,7 +106,7 @@ export function DoorScreen(props: { origin: string; token: string; onBack: () =>
             <LinkButton
               label={S.door.report}
               disabled={busy}
-              onPress={() => void WebBrowser.openBrowserAsync(doorUrl({ origin: props.origin, token }))}
+              onPress={() => void systemScreen(() => WebBrowser.openBrowserAsync(doorUrl({ origin: props.origin, token })))}
               testID="door-report"
             />
           </View>

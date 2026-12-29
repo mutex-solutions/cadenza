@@ -114,3 +114,15 @@ appId: solutions.mutex.cadenza
     visible: ".*Ship Public mode.*"
     timeout: 20000
 - takeScreenshot: 7-note
+- tapOn:
+    id: "back"
+- extendedWaitUntil:
+    visible:
+      id: "library"
+    timeout: 20000
+- waitForAnimationToEnd
+
+- runFlow:
+    file: menu-share.yaml
+    env:
+      TITLE: "Q1 priorities"
