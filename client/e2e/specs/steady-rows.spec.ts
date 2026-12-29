@@ -270,6 +270,30 @@ test("the last row of a library of one page shows when the line goes, in large t
   await lastRowShows(page);
 });
 
+// The room kept free at the window's edges is what stops a row under the header, the line or a note in the corner.
+test("what scrolls into view stays clear of the header and the line in every text size", async ({ app, page, cadenza }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await app.gotoLibrary();
+  await expect(app.row(/Checkout redesign/).first()).toBeVisible();
+  /** The room at the top and at the bottom, for a text size: in letters' heights. */
+  const room = (size: string) =>
+    page.evaluate((s) => {
+      document.documentElement.style.setProperty("font-size", s, "important");
+      const { fontSize, scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+      return [scrollPaddingTop, scrollPaddingBottom].map((px) => parseFloat(px) / parseFloat(fontSize));
+    }, size);
+  // A note in the corner, whichever it is.
+  await page.evaluate(() => document.body.append(Object.assign(document.createElement("div"), { className: "corner-note" })));
+  for (const size of ["14px", "16px", "18px", "32px"]) expect(await room(size), `note, ${size}`).toEqual([4, 12]);
+  await page.evaluate(() => document.querySelector("body > .corner-note")!.remove());
+  await takeAway(page, cadenza.server.url);
+  await postNew(cadenza.owner.client);
+  await expect(page.locator(".lib-offline")).toBeVisible();
+  for (const size of ["14px", "16px", "18px"]) expect(await room(size), `line, ${size}`).toEqual([4, 5]);
+  // There the line stands higher, above the place of the button for news.
+  expect(await room("32px")).toEqual([4, 9]);
+});
+
 for (const size of sizes) {
   test(`the line's words start where the titles of the rows start at ${size.width}`, async ({ app, page, cadenza }) => {
     await page.setViewportSize(size);
