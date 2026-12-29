@@ -25,8 +25,9 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
     readText(ctx, f)
       .then((text) => {
         if (!text.trim()) return;
-        const more = text.length > MAX_CHARS;
-        const pre = h(ctx.doc, "pre", { text: more ? clipChars(text, MAX_CHARS) : text });
+        const shown = clipChars(text, MAX_CHARS);
+        const more = shown.length < text.length;
+        const pre = h(ctx.doc, "pre", { text: shown });
         box.append(
           h(
             ctx.doc,
