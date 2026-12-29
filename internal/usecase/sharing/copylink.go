@@ -122,6 +122,13 @@ func (s *Service) CopyReaders(ctx context.Context, owner kernel.OwnerID, id, aft
 	if err != nil {
 		return CopyReaders{}, err
 	}
+	if !s.isHere(conn.URL) {
+		leave, err := s.asking.enter(ctx, owner)
+		if err != nil {
+			return CopyReaders{}, err
+		}
+		defer leave()
+	}
 	look := s.looks.start(sent.ID)
 	defer look.end()
 	out, err := r.Readers(ctx, conn, sent.RemoteID, after)
