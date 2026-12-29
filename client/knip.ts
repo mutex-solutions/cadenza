@@ -95,6 +95,7 @@ const config: KnipConfig = {
         "src/{ui,perf,together}/*.spec.ts",
         "src/{ui,perf,together}/playwright.config.ts",
         "src/modes/seed-stack.ts",
+        "src/perf/librarySize.ts", // run by hand
         "src/rehearsal/old-tab.ts",
         "src/rehearsal/old-editor.ts",
       ],
