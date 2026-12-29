@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { readVersion, signinButtons } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
+import { S } from "@cadenza/strings";
 import type { Output } from "@cadenza/app-transport";
 import type { SigninMethods } from "@cadenza/app-transport/api";
 import { AuthPage, Button, ErrorText, Icon, useAction } from "@cadenza/ui-web";
@@ -14,6 +15,7 @@ import { OwnerSignin } from "./OwnerSignin.tsx";
 import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
 import { rememberReturn, safeReturn } from "./returnPath.ts";
+import { cookieDropped, twoAddresses } from "./twoAddresses.ts";
 import { getPasskey } from "./webauthn.ts";
 import { onServerComputer } from "./where.ts";
 
@@ -22,6 +24,8 @@ export interface SigninProps {
   onDone: () => void;
   /** Another number when the server answers again: what the page could not ask it before is asked then. */
   back?: number;
+  /** The server accepted a sign-in here and then knew nobody. */
+  dropped?: boolean;
   /** Where the browser goes next (SSO, an app); tests pass a fake. */
   go?: (url: string) => void;
   /** Whether this page is open on the server's own computer; tests set it. */
@@ -33,7 +37,7 @@ export interface SigninProps {
  * this browser by code; on a Public server, the emailed code, unless this browser used a passkey before; else the
  * passkey, which a Local server offers only once its owner has one.
  */
-export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), here = onServerComputer() }: SigninProps) {
+export function SigninPage({ onDone, back = 0, dropped, go = (u) => location.assign(u), here = onServerComputer() }: SigninProps) {
   const { client } = useServices();
   const [methods, setMethods] = useState<SigninMethods | null>(null);
   const [say, setSay] = useState("");
@@ -74,11 +78,13 @@ export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), h
     );
   }, [client, back]);
 
-  const finish = () => {
+  const finish = async () => {
     rememberReturn(undefined);
+    const app = appRequest(location.search);
+    if ((app || returnTo) && (await cookieDropped(client))) return onDone();
     // An app waiting for this sign-in gets its code only after the person
     // confirms, even when they just signed in themselves.
-    if (appRequest(location.search)) {
+    if (app) {
       setConsenting(true);
       return;
     }
@@ -88,13 +94,14 @@ export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), h
     }
     onDone();
   };
+  const done = () => void finish();
   const passkey = useAction(async () => {
     setSay("Your device asks for your fingerprint, face or PIN…");
     const start = await client.call("passkey-login-start");
     const response = await getPasskey(start.options);
     await client.call("passkey-login-finish", { body: { ceremony_id: start.ceremony_id, response } });
     passkeyUsedPref.set(true);
-    finish();
+    await finish();
   });
   const sso = useAction(async () => {
     rememberReturn(undefined);
@@ -127,7 +134,7 @@ export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), h
     </Button>
   );
   const emailForm = b?.email && (
-    <EmailForm returnTo={returnTo} legal={claimTerms} primary={emailFirst || (!connectFirst && !b.passkey && !b.sso)} onDone={finish} />
+    <EmailForm returnTo={returnTo} legal={claimTerms} primary={emailFirst || (!connectFirst && !b.passkey && !b.sso)} onDone={done} />
   );
   const others = b && (b.passkey || b.sso) && (b.email || b.password);
   return (
@@ -152,8 +159,13 @@ export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), h
           {callbackError}
         </p>
       )}
+      {dropped && twoAddresses(client) && (
+        <p className="error" role="alert">
+          {S.signin.noCookie}
+        </p>
+      )}
       <ErrorText error={loadError} />
-      {connectFirst && <ConnectBrowser local onDone={finish} />}
+      {connectFirst && <ConnectBrowser local onDone={done} />}
       {connectFirst && (b?.passkey || b?.email) && <div className="or">or</div>}
       {emailFirst && emailForm}
       {emailFirst && b?.passkey && <div className="or">or</div>}
@@ -169,17 +181,17 @@ export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), h
       <ErrorText error={passkey.error ?? sso.error} />
       {!emailFirst && !connectFirst && others && <div className="or">or</div>}
       {!emailFirst && emailForm}
-      {b?.password && <PasswordForm folded={!!(b.email || b.passkey || b.sso)} onDone={finish} onSecondFactor={() => void passkey.run()} />}
-      {b && !ssoOnly && !fresh && <CodeForm onDone={finish} />}
-      {connect && !connectFirst && <ConnectBrowser local onDone={finish} />}
-      {b && modeKnown && !local && !connect && !fresh && <ConnectBrowser local={false} onDone={finish} />}
+      {b?.password && <PasswordForm folded={!!(b.email || b.passkey || b.sso)} onDone={done} onSecondFactor={() => void passkey.run()} />}
+      {b && !ssoOnly && !fresh && <CodeForm onDone={done} />}
+      {connect && !connectFirst && <ConnectBrowser local onDone={done} />}
+      {b && modeKnown && !local && !connect && !fresh && <ConnectBrowser local={false} onDone={done} />}
       {ssoOnly && (
         <OwnerSignin
           sso={b.sso ?? ""}
           returnTo={returnTo}
           legal={claimTerms}
           passkey={{ canUse: !insecure && !fresh, busy: passkey.busy, run: () => void passkey.run() }}
-          onDone={finish}
+          onDone={done}
         />
       )}
     </AuthPage>
