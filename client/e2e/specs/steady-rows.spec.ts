@@ -449,6 +449,31 @@ test("in the sidebar the last row shows when all below it goes, in large text", 
   await expect(list.locator(".lrow").last()).toBeInViewport({ ratio: 0.9 });
 });
 
+// A row of the sidebar has less room below its words than one of the page.
+test("in the sidebar the list stays while the last row can still be read, in large text", async ({ app, page, cadenza }) => {
+  await app.open("a1");
+  const list = page.locator(".side-list");
+  await expect(list.locator(".lrow").first()).toBeVisible();
+  // So low that the room of the line alone can fill it.
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await largeText(page);
+  await settled(page);
+  const back = await takeAway(page, cadenza.server.url);
+  await postNew(cadenza.owner.client);
+  await expect(list.locator(".lib-offline")).toBeVisible();
+  /** How much of the last row is below the list's upper edge. */
+  const shows = () =>
+    list.evaluate((el) => [...el.querySelectorAll(".lrow")].at(-1)!.getBoundingClientRect().bottom - el.getBoundingClientRect().top);
+  // Half of its last line, and the room below that.
+  await list.evaluate((el, part) => el.scrollBy({ top: part - 30, behavior: "instant" }), await shows());
+  const before = await shows();
+  expect(Math.abs(before - 30), `${before}`).toBeLessThan(2);
+  await back();
+  await tryAgain(page);
+  await expect(list.locator(".lib-offline")).toBeHidden();
+  expect(await shows()).toBeCloseTo(before, 0);
+});
+
 test("in the sidebar the line ends the list: no row shows in part beside it, and none moves", async ({ app, page, cadenza }) => {
   await app.open("a1");
   const list = page.locator(".side-list");

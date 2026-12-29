@@ -2,14 +2,27 @@
 // src/features/artifact/upload/earlyFiles.ts.
 (() => {
   const files = [];
-  const take = (e) => {
-    if (!e.dataTransfer?.types.includes("Files")) return;
+  const has = (e) => e.dataTransfer?.types.includes("Files");
+  const over = (e) => has(e) && e.preventDefault();
+  const keep = (e) => {
+    if (!has(e) || e.defaultPrevented) return;
     e.preventDefault();
-    if (e.type === "drop" && e.dataTransfer.files.length) files.push([...e.dataTransfer.files]);
+    if (e.dataTransfer.files.length) files.push([...e.dataTransfer.files]);
   };
-  const kinds = ["dragover", "drop"];
-  for (const k of kinds) addEventListener(k, take);
-  window.cadenzaDropped = { files, stop: () => kinds.forEach((k) => removeEventListener(k, take)) };
+  // Listens anew as each drop begins, so after the app's own listeners: the app of a version before, which doesn't
+  // call stop, skips a drop that is taken already.
+  const last = () => {
+    removeEventListener("drop", keep);
+    addEventListener("drop", keep);
+  };
+  addEventListener("dragover", over);
+  addEventListener("drop", last, true);
+  const stop = () => {
+    removeEventListener("dragover", over);
+    removeEventListener("drop", last, true);
+    removeEventListener("drop", keep);
+  };
+  window.cadenzaDropped = { files, stop };
 })();
 // Asks for what shows first, before the app has loaded: see src/app/early.ts.
 (() => {
