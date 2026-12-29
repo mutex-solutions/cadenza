@@ -1,5 +1,6 @@
 // What depends on the browser's engine: where the keys go after a click, what a busy one shows, when a page zooms. It
 // runs in Chromium, Firefox and WebKit (Safari's engine).
+import type { Page } from "@playwright/test";
 import { canvasText, canvasTexts, expectSaved, makeCanvas, newVersion, writeCanvas } from "../src/canvas.ts";
 import { emptyTest, expect, test } from "../src/fixtures.ts";
 
@@ -42,6 +43,16 @@ emptyTest.describe("without the service worker, whose requests a test can't hold
   });
 });
 
+/** Drops a file on the page. Whether dragging it over and letting it go were taken: if not, the browser would leave the page for the file. */
+const dropFile = (page: Page) =>
+  page.evaluate(() => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["hello"], "notes.txt", { type: "text/plain" }));
+    return ["dragover", "drop"].map(
+      (kind) => !document.body.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true })),
+    );
+  });
+
 emptyTest.describe("a file dropped as the library opens", () => {
   // Requests must reach page.route.
   emptyTest.use({ serviceWorkers: "block" });
@@ -55,14 +66,7 @@ emptyTest.describe("a file dropped as the library opens", () => {
     await page.route("**/assets/UploadDialog-*.js", (r) => sheet.then(() => r.continue()));
     await page.goto("/");
     await expect(page.getByText("Loading…")).toBeVisible();
-    const taken = await page.evaluate(() => {
-      const dataTransfer = new DataTransfer();
-      dataTransfer.items.add(new File(["hello"], "notes.txt", { type: "text/plain" }));
-      // Not taken, the browser would leave the page for the file.
-      return ["dragover", "drop"].map(
-        (kind) => !document.body.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true })),
-      );
-    });
+    const taken = await dropFile(page);
     expect(taken).toEqual([true, true]);
     signIn();
     await expect(page.getByText("Getting ready to upload 1 file…")).toBeVisible();
@@ -74,6 +78,68 @@ emptyTest.describe("a file dropped as the library opens", () => {
     await page.getByRole("button", { name: "Not now", exact: true }).click();
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(page.getByRole("heading", { name: "notes.txt" }).first()).toBeVisible();
+  });
+});
+
+emptyTest.describe("a file dropped where none is taken", () => {
+  // Requests must reach page.route.
+  emptyTest.use({ serviceWorkers: "block" });
+
+  /** Opens an address and drops a file before the app has loaded. */
+  async function dropEarly(page: Page, address: string) {
+    let send = () => {};
+    const sent = new Promise<void>((done) => (send = done));
+    await page.route("**/assets/index-*.js", (r) => sent.then(() => r.continue()));
+    await page.goto(address, { waitUntil: "commit" });
+    // Not waitForFunction, which looks once per frame: WebKit draws none before the app is there.
+    await expect.poll(() => page.evaluate(() => "cadenzaDropped" in window && !!document.body)).toBe(true);
+    expect(await dropFile(page)).toEqual([true, true]);
+    send();
+  }
+
+  for (const [address, heading] of [
+    ["/report", /report/i],
+    ["/report/counter", /./],
+    ["/signin/preview", "Sign in"],
+    ["/account/verify-email", "Couldn't verify this email"],
+  ] as const) {
+    emptyTest(`is said not to be uploaded on ${address}, before the page has loaded and after`, async ({ page }) => {
+      await dropEarly(page, address);
+      // Where the app's messages show, in the window whatever the page's length.
+      const said = page.locator("#notices").getByText("1 file not uploaded");
+      await expect(said).toBeVisible();
+      await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible();
+      await expect(said).toBeHidden();
+      expect(await dropFile(page)).toEqual([true, true]);
+      await expect(said).toBeVisible();
+    });
+  }
+
+  emptyTest("is said not to be uploaded before a sign-in that leads to another address", async ({ page, context }) => {
+    await context.clearCookies();
+    await dropEarly(page, "/signin?return=%2Fsettings");
+    await expect(page.getByText("1 file not uploaded")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  });
+
+  emptyTest("is said not to be uploaded after the company's sign-in, once", async ({ page, context }) => {
+    const cookies = await context.cookies();
+    await context.clearCookies();
+    await page.route("**/api/v1/auth/methods", (r) =>
+      r.fulfill({ json: { passkey: false, email_link: false, password: true, sso: { name: "Acme SSO" } } }),
+    );
+    await page.route("**/api/v1/auth/sso/start", (r) => r.fulfill({ json: { url: "https://id.acme.test/" } }));
+    await page.route("https://id.acme.test/", (r) => r.fulfill({ contentType: "text/html", body: "<h1>Acme</h1>" }));
+    await dropEarly(page, "/");
+    await page.getByRole("button", { name: "Continue with Acme SSO" }).click();
+    await expect(page.getByRole("heading", { name: "Acme" })).toBeVisible();
+    await context.addCookies(cookies);
+    await page.goto("/");
+    const said = page.getByText("1 file not uploaded");
+    await expect(said).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Not now", exact: true })).toBeVisible();
+    await expect(said).toBeHidden();
   });
 });
 

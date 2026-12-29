@@ -35,6 +35,7 @@ afterEach(() => {
   cleanup();
   groupByPref.set("client");
   window.cadenzaDropped?.stop();
+  sessionStorage.clear();
   delete window.cadenzaEarly;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -55,28 +56,114 @@ describe("a file dropped before the app has loaded", () => {
     expect((await screen.findByRole("dialog", { name: "Upload 1 file" })).textContent).toContain("notes.txt");
   });
 
-  it("is kept through sign-in, whose page takes no more", async () => {
-    const signedOut: Routes = {
-      ...routes,
-      "GET /api/v1/me": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "no credentials", fix: "log in" } } }),
-      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
-    };
+  const signedOut: Routes = {
+    ...routes,
+    "GET /api/v1/me": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "no credentials", fix: "log in" } } }),
+    "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+  };
+  const said = "1 file not uploaded";
+
+  it("is kept through sign-in, whose page takes no more and says so", async () => {
     const { services } = open(fakeFetch(signedOut), signedOut);
     expect(drop()).toBe(true);
     renderWith(<App />, services);
     await screen.findByRole("heading", { name: "Sign in" });
-    expect(drop()).toBe(false);
+    expect(screen.queryByText(said)).toBeNull();
+    expect(drop()).toBe(true);
+    expect(await screen.findByText(said)).toBeTruthy();
     expect(window.cadenzaDropped?.files).toHaveLength(1);
   });
 
-  it("is the browser's again on a page that takes no files, as the one an email link opens", async () => {
-    history.replaceState(null, "", "/account/verify-email#token=tok1");
-    const verify: Routes = { ...routes, "POST /api/v1/auth/email/verify": () => ({ body: {} }) };
-    const { services } = open(fakeFetch(verify), verify);
+  it.each(["return=%2Fsettings", "app_challenge=c&app_redirect=cadenza%3A%2F%2Fsignin"])(
+    "is said not to be uploaded where the sign-in leads elsewhere: %s",
+    async (search) => {
+      history.replaceState(null, "", `/signin?${search}`);
+      const { services } = open(fakeFetch(signedOut), signedOut);
+      expect(drop()).toBe(true);
+      renderWith(<App />, services);
+      expect(await screen.findByText(said)).toBeTruthy();
+      expect(window.cadenzaDropped?.files).toHaveLength(0);
+    },
+  );
+
+  describe.each(["/account/verify-email", "/report", "/report/counter", "/signin/preview"])("on %s, which takes none,", (path) => {
+    it.each(["before", "after"])("is said not to be uploaded, dropped %s the page shows", async (when) => {
+      history.replaceState(null, "", path);
+      const { services } = open(fakeFetch(signedOut), signedOut);
+      if (when === "before") expect(drop()).toBe(true);
+      renderWith(<App />, services);
+      if (when === "after") {
+        await screen.findByRole("heading", { level: 1 });
+        expect(screen.queryByText(said)).toBeNull();
+        expect(drop()).toBe(true);
+      }
+      expect(await screen.findByText(said)).toBeTruthy();
+    });
+  });
+
+  it.each(["/account/verify-email", "/report"])(
+    "is said where the app's messages show, on %s too, whose first screen comes with that place",
+    async (path) => {
+      history.replaceState(null, "", path);
+      const { services } = open(fakeFetch(signedOut), signedOut);
+      expect(drop()).toBe(true);
+      renderWith(
+        <>
+          <App />
+          <div id="notices" />
+        </>,
+        services,
+      );
+      expect((await screen.findByText(said)).closest("#notices")).not.toBeNull();
+    },
+  );
+
+  it("doesn't break the page that got an older server's start.js, which can't listen again", async () => {
+    const { services } = open(fakeFetch(signedOut), signedOut);
+    delete window.cadenzaDropped?.start;
+    const page = renderWith(<App />, services);
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(() => page.unmount()).not.toThrow();
+  });
+
+  it("is said not to be uploaded on the page after the one it waited on, once, and only its number is kept", async () => {
+    const away = open(fakeFetch(signedOut), signedOut);
+    expect(drop()).toBe(true);
+    const page = renderWith(<App />, away.services);
+    await screen.findByRole("heading", { name: "Sign in" });
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sessionStorage.getItem("cadenza.filesLost")).toBe("1");
+    page.unmount();
+    window.cadenzaDropped?.stop();
+    renderWith(<App />, open().services);
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(sessionStorage.getItem("cadenza.filesLost")).toBeNull();
+  });
+
+  it("is still kept while the app tries again after it could not open", async () => {
+    let answer: () => unknown = () => ({ status: 500, body: { error: { kind: "internal", message: "broken" } } });
+    const app: Routes = { ...routes, "GET /api/v1/me": () => answer() as never };
+    const { services } = open(fakeFetch(app), app);
+    renderWith(<App />, services);
+    const again = await screen.findByRole("button", { name: "Try again" });
+    const signIn = Promise.withResolvers<unknown>();
+    answer = () => signIn.promise;
+    fireEvent.click(again);
+    await screen.findByText("Loading…");
+    expect(drop()).toBe(true);
+    signIn.resolve(me);
+    expect((await screen.findByRole("dialog", { name: "Upload 1 file" })).textContent).toContain("notes.txt");
+  });
+
+  it("is not said to be lost when the browser goes back to the page that still has it", async () => {
+    const { services } = open(fakeFetch(signedOut), signedOut);
     expect(drop()).toBe(true);
     renderWith(<App />, services);
-    await screen.findByRole("heading", { name: "Email verified" });
-    expect(drop()).toBe(false);
+    await screen.findByRole("heading", { name: "Sign in" });
+    window.dispatchEvent(new Event("pagehide"));
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    expect(sessionStorage.getItem("cadenza.filesLost")).toBeNull();
+    expect(window.cadenzaDropped?.files).toHaveLength(1);
   });
 });
 

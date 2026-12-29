@@ -26,7 +26,8 @@ const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmai
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
-import { stopEarlyDrops } from "../features/artifact/upload/earlyFiles.ts";
+import { countLostDrops } from "../features/artifact/upload/earlyFiles.ts";
+import { NoFiles } from "../features/artifact/upload/NoFiles.tsx";
 import { enterAccount } from "./account.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
@@ -60,30 +61,46 @@ const nameScreenFor = (client: Client, role: string | undefined, onDone: () => v
 export function App() {
   const path = usePath();
   const match = matchRoute(ROUTES, path);
-  const open = path === "/account/verify-email" || !!match?.route.public;
-  useEffect(() => {
-    if (open) stopEarlyDrops();
-  }, [open]);
+  useEffect(countLostDrops, []);
   if (path === "/account/verify-email") {
     return (
-      <ShellErrorBoundary resetKey={path}>
-        <Lazy>
-          <VerifyEmailPage />
-        </Lazy>
-      </ShellErrorBoundary>
+      <>
+        <NoFiles />
+        <ShellErrorBoundary resetKey={path}>
+          <Lazy>
+            <VerifyEmailPage />
+          </Lazy>
+        </ShellErrorBoundary>
+      </>
     );
   }
   if (match?.route.public) {
     const Screen = match.route.component;
     return (
-      <ShellErrorBoundary resetKey={path}>
-        <LoadingBoundary fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
-          <Screen params={match.params} />
-        </LoadingBoundary>
-      </ShellErrorBoundary>
+      <>
+        <NoFiles />
+        <ShellErrorBoundary resetKey={path}>
+          <LoadingBoundary fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+            <Screen params={match.params} />
+          </LoadingBoundary>
+        </ShellErrorBoundary>
+      </>
     );
   }
   return <SignedIn />;
+}
+
+/**
+ * A screen before the app takes no files. One dropped before it showed waits for the library, unless this sign-in is
+ * for an app or leads to another address: then it can't come along.
+ */
+function BeforeApp({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <NoFiles keep={!appRequest(location.search) && !new URLSearchParams(location.search).has("return")} />
+      <Lazy>{children}</Lazy>
+    </>
+  );
 }
 
 /** Who is signed in now, asked again when the answer is about before they signed in, e.g. in another tab. */
@@ -350,11 +367,6 @@ function SignedIn() {
 
   useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
-  // Whoever has to sign in finds what they dropped before that in the library.
-  useEffect(() => {
-    if (["setup", "login", "app", "other", "failed"].includes(auth)) stopEarlyDrops();
-  }, [auth]);
-
   useEffect(() => {
     if (auth !== "in" || !later) return;
     quietly(signedOut).catch(() => undefined);
@@ -420,7 +432,7 @@ function SignedIn() {
       return <p className="muted lib-msg">{S.app.loading}</p>;
     case "setup":
       return (
-        <Lazy>
+        <BeforeApp>
           {version?.setup_by_email ? (
             <OwnerSetup legal={version?.legal} onDone={signedIn} />
           ) : (
@@ -432,7 +444,7 @@ function SignedIn() {
               onDone={signedIn}
             />
           )}
-        </Lazy>
+        </BeforeApp>
       );
     case "app":
     case "other":
@@ -442,7 +454,7 @@ function SignedIn() {
         setAuth("in");
       };
       return (
-        <Lazy>
+        <BeforeApp>
           {auth === "app" ? (
             <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
           ) : auth === "other" ? (
@@ -450,25 +462,27 @@ function SignedIn() {
           ) : (
             <SigninFailed onStay={stay} />
           )}
-        </Lazy>
+        </BeforeApp>
       );
     }
     case "name":
-      return <Lazy>{nameScreen}</Lazy>;
+      return <BeforeApp>{nameScreen}</BeforeApp>;
     case "login":
       return (
-        <Lazy>
+        <BeforeApp>
           <AtSignIn onDone={signedIn} />
-        </Lazy>
+        </BeforeApp>
       );
     case "error":
       return (
-        <AuthPage title="Can't open Cadenza">
-          <ErrorText error={error} />
-          <Button variant="pri" block className="auth-act" onClick={() => void check()}>
-            Try again
-          </Button>
-        </AuthPage>
+        <BeforeApp>
+          <AuthPage title="Can't open Cadenza">
+            <ErrorText error={error} />
+            <Button variant="pri" block className="auth-act" onClick={() => void check()}>
+              Try again
+            </Button>
+          </AuthPage>
+        </BeforeApp>
       );
     case "in":
       return (

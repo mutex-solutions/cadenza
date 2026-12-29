@@ -74,7 +74,7 @@ it("leaves what is pasted into the open dialog to its Name field", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("leaves files to the browser once the page takes none", () => {
+it("takes nothing itself once the page's own listeners are to take what is dropped", () => {
   stopEarlyDrops();
   expect(drop("notes.txt")).toBe(false);
 });
