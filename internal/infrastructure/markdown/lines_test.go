@@ -9,7 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/testkit/pace"
 )
 
 var update = flag.Bool("update", false, "write testdata/note-lines.json again")
@@ -176,30 +177,27 @@ func TestNoteLinesFile(t *testing.T) {
 	}
 }
 
-// Many lines at the margin cost no more than in proportion. Both sides render as
-// many bytes, so that a busy machine slows them alike.
+// Many lines at the margin cost no more than in proportion.
 func TestCostlyNotesRenderInProportion(t *testing.T) {
-	const parts = 4
 	r := New()
 	for name, piece := range map[string]string{"lines": "a\n", "under items": "- a\nb\n", "under quotes": "> a\nb\n", "numbers": "1. a\nb\n",
 		"deep": strings.Repeat("> ", 40) + "a\nb\n", "ticks": "`a\n", "pictures": "![a\n", "rules": "- a\nb\n---\n"} {
-		took := func(n, times int) time.Duration {
-			text := strings.Repeat(piece, n/len(piece))
-			start := time.Now()
-			for range times {
-				if out := r.RenderNote(text, nil); len(out) > 24*len(text) {
-					t.Fatalf("%s: %d bytes became %d", name, len(text), len(out))
-				}
+		inProportion(t, name, func(n int) string { return strings.Repeat(piece, n/len(piece)) }, func(text string) {
+			if out := r.RenderNote(text, nil); len(out) > 24*len(text) {
+				t.Fatalf("%s: %d bytes became %d", name, len(text), len(out))
 			}
-			return time.Since(start)
-		}
-		short, long := time.Hour, time.Hour
-		for range 5 { // in turns: a slow moment meets both
-			short, long = min(short, took(MaxInput/parts, parts)), min(long, took(MaxInput, 1))
-		}
-		if long > 3*short { // what grows with the square takes four times as long
-			t.Errorf("%s: %v for %d quarters of the longest note, %v for it whole", name, short, parts, long)
-		}
+		})
+	}
+}
+
+// inProportion checks that the longest text costs at most twice as much for
+// each character as a sixteenth of it.
+func inProportion(t *testing.T, name string, text func(n int) string, render func(string)) {
+	t.Helper()
+	const parts = 16
+	short, long := text(MaxInput/parts), text(MaxInput)
+	if g := pace.Growth(parts, func() { render(short) }, func() { render(long) }); g > 2 {
+		t.Errorf("%s: a character of the longest text costs %.1f times one of a text %d times shorter", name, g, parts)
 	}
 }
 

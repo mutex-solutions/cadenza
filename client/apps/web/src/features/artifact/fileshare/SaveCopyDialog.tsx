@@ -6,6 +6,7 @@ import { fileFrom } from "@cadenza/app-state";
 import { downloadCopy, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { picturesStored } from "../../../app/drawnPictures.ts";
 import { navigate } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { useSources } from "../../sources/useSources.ts";
@@ -16,6 +17,7 @@ export function SaveCopyDialog({ id, title, onClose }: { id: string; title: stri
   const home = services.home ?? services;
   const { homeName } = useSources();
   const save = useAction(async () => {
+    await picturesStored();
     const out = await services.client.call("artifact-export", { params: { id }, body: {} });
     const { client, source } = services;
     const places = { from: source?.url, own: home.client.baseUrl || location.origin };

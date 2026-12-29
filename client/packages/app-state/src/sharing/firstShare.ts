@@ -35,15 +35,27 @@ const FOUND: Record<string, string> = {
   "secret-file": "a file with passwords or keys",
 };
 
+/** Where a password can be outside the versions. A server that is older names none of these. */
+const OUTSIDE: Record<string, string> = {
+  draft: "your draft",
+  title: "the title",
+  reply: "a reply",
+  question: "a question",
+};
+
 function foundLine({ check: c, versions }: { check: SecretCheck; versions: number }): string {
   const version = c.number ? `version ${c.number}` : "an older version";
-  const where = c.where === "draft" ? "your draft" : c.where === "file" ? `a file in ${version}` : version;
+  const place = c.where ?? "";
+  const outside = Object.hasOwn(OUTSIDE, place) ? OUTSIDE[place] : undefined;
+  const where = outside ?? (place === "file" ? `a file in ${version}` : version);
   const line = `${where} seems to contain ${FOUND[c.kind ?? ""] ?? "a password or key"}.`;
   const said = `${line.charAt(0).toUpperCase()}${line.slice(1)}`;
-  // A draft is not shared: they see it once it is a version.
-  if (c.where === "draft") return `${said} Remove it before you share, and change it wherever it's used.`;
-  // The newest is looked at first, so what an older one holds is not in the latest.
-  const copy = c.number && c.number < versions ? ", or send a copy of the latest version instead" : "";
+  // Both can still be changed, and a draft is not shared: they see it once it is a version.
+  if (place === "draft" || place === "title") return `${said} Remove it before you share, and change it wherever it's used.`;
+  // The newest is looked at first, so what an older one holds is not in the latest. A copy is without replies and
+  // questions; one that is a post of its own (it has a version) is found before the latest version is looked at.
+  const without = outside ? versions > 0 && !c.version : c.number && c.number < versions;
+  const copy = without ? ", or send a copy of the latest version instead" : "";
   return `${said} They'll see it. Change it wherever it's used${copy}.`;
 }
 

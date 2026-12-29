@@ -126,6 +126,14 @@ describe("a draft changed in two places", () => {
     expect(c.h.conflict).toBe(false);
   });
 
+  it("asks before replacing a text that fell out of the last nineteen unanswered saves", async () => {
+    // The gateway answers the first 21 saves, so each may have arrived; the last one meets the second of them.
+    const c = await hold((b) => (b.body === text.body ? error(409, "conflict") : error(502, "bad_gateway")));
+    for (let i = 1; i <= 21; i++) await expect(c.h.save({ ...text, body: `try ${i}` })).rejects.toMatchObject({ status: 502 });
+    Object.assign(c.on, { body: "try 2", revision: 2 });
+    await expect(c.h.save(text)).rejects.toBeInstanceOf(DraftConflict);
+  });
+
   it("is no conflict when the other save was my own, its answer lost on the way", async () => {
     let lost = true;
     const c = await hold((b) => {

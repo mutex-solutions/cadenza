@@ -5,6 +5,7 @@ import start from "../../../../public/start.js?raw";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { stopEarlyDrops } from "./earlyFiles.ts";
 import { UploadHost } from "./UploadHost.tsx";
+import { useFileDrop } from "./useFileDrop.ts";
 
 /** Set by a test to hold the dialog's file back. */
 let comes: Promise<void> | undefined;
@@ -13,9 +14,9 @@ vi.mock("./UploadDialog.tsx", async (real) => {
   return real();
 });
 
-/** Drops a file; true when the page took it, false when the browser would open it. */
-function drop(name: string): boolean {
-  const e = new Event("drop", { bubbles: true, cancelable: true });
+/** Drops a file, or drags it over the page; true when the page took it, false when the browser would open it. */
+function drop(name: string, kind = "drop"): boolean {
+  const e = new Event(kind, { bubbles: true, cancelable: true });
   Object.assign(e, { dataTransfer: { types: ["Files"], files: [new File(["x"], name)] } });
   act(() => void document.body.dispatchEvent(e));
   return e.defaultPrevented;
@@ -73,7 +74,28 @@ it("leaves what is pasted into the open dialog to its Name field", async () => {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
-it("leaves files to the browser once the page takes none", () => {
+it("takes nothing itself once the page's own listeners are to take what is dropped", () => {
   stopEarlyDrops();
   expect(drop("notes.txt")).toBe(false);
+});
+
+it("lets a file be dragged over the page for as long as it would keep it", () => {
+  expect(drop("notes.txt", "dragover")).toBe(true);
+  stopEarlyDrops();
+  expect(drop("notes.txt", "dragover")).toBe(false);
+});
+
+// During an update a page can get this start.js with the app of the version before, which never calls stop.
+it("leaves files to an app that listens without taking over, and keeps none of them", () => {
+  const taken: string[] = [];
+  function Before() {
+    useFileDrop((files) => taken.push(...files.map((f) => f.name)));
+    return null;
+  }
+  expect(drop("early.txt")).toBe(true);
+  renderWith(<Before />, services());
+  expect(drop("first.txt")).toBe(true);
+  expect(drop("second.txt")).toBe(true);
+  expect(taken).toEqual(["first.txt", "second.txt"]);
+  expect(window.cadenzaDropped?.files.flat().map((f) => f.name)).toEqual(["early.txt"]);
 });

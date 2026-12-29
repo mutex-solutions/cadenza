@@ -171,7 +171,7 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false, 
         </section>
       )}
       {/* Every row under Needs you is answered, and no new one waits: they stay, as Done. */}
-      {state.view.done.length > 0 && state.view.done.length === state.items.length && !state.view.waiting.length && (
+      {state.filters.need && state.view.done.length > 0 && state.view.done.length === state.items.length && !state.view.waiting.length && (
         <p className="lib-zero" role="status">
           {S.library.nothingNeedsYou}
         </p>

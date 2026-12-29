@@ -121,10 +121,15 @@ CADENZA_TEST_POSTGRES='postgres://…' CADENZA_BENCH_ALLOW_DESTRUCTIVE=1 \
   go run ./cmd/cadenza-bench run -engine postgres -destructive-db
 go run ./cmd/cadenza-bench compare -base 'main-*.json' -head 'pr-*.json' -min-runs 5
 go run ./cmd/cadenza-bench prune                  # drop cached data sets unused for 2 h
+go run ./cmd/cadenza-bench serve -artifacts 2000  # keep a library up, to look at or for the script below
 ```
 
 `run` exits 1 when a budget or health check fails. `-only thread-view,library`
 limits the actions. An unknown name stops the run before server startup.
+
+**The web library by its size.** `client/e2e/src/perf/librarySize.ts` drives the web app on such a library, as on a
+slow phone and on an ordinary computer: the first load, the first tap, search, a long scroll, opening and coming back,
+with requests, statements and processor time. It is run by hand, after `make web`; its first lines say how.
 
 **Finding a cause.** `CADENZA_BENCH_TRACE=<folder>` makes `run` also write, for each action, its CPU profile
 (`<action>.pprof`, for `go tool pprof`) and its SQL statements with calls and time per call (`<action>.sql`),
@@ -193,9 +198,10 @@ request and updated on each push.
 ## Proving the suite works
 
 `-inject-slow thread-view=5ms` delays one endpoint and `-inject-leak 65536`
-keeps 64 KB per request. Both are caught: the tests in
-`internal/bench/harness` run them on a small library (the comparison flags
-only the slowed action; the soak flags the leak and not the clean server).
+keeps 64 KB per request. Both are caught, on a small library: the test in
+`internal/bench/selftest` shows that the comparison flags only the slowed
+action, the one in `internal/bench/harness` that the soak flags the leak and
+not the clean server.
 
 ## When the binary grows
 

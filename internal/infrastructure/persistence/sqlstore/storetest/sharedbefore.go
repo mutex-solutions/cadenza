@@ -351,17 +351,17 @@ func expiredInvite(t *testing.T, s Store, svc *sharing.Service) {
 	must(t, s.Sharing().CreateShareInvite(ctx, inv))
 	inv, open := sharingdomain.NewInvite("ana", "late@acme.dev", "c_invited", sharedNow)
 	must(t, s.Sharing().CreateShareInvite(ctx, inv))
-	if look, err := svc.LookInvite(ctx, open); err != nil || look.From.ID != "ana" || !look.Expires.Equal(inv.ExpiresAt) {
+	if look, err := svc.LookInvite(ctx, "", open); err != nil || look.From.ID != "ana" || !look.Expires.Equal(inv.ExpiresAt) {
 		t.Errorf("an open invite: %+v %v", look, err)
 	}
-	if _, err := svc.LookInvite(ctx, expired); !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonExpired) {
+	if _, err := svc.LookInvite(ctx, "", expired); !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonExpired) {
 		t.Errorf("an invite that ran out: %v", err)
 	}
 	if _, err := svc.ClaimInvite(ctx, "thu", expired); !kernel.Is(err, kernel.KindNotFound) || !kernel.HasReason(err, kernel.ReasonExpired) {
 		t.Errorf("collecting an invite that ran out: %v", err)
 	}
 	for what, token := range map[string]string{"a used one": used, "a stop link": stop, "one to an address that stopped them": stopped, "a wrong link": "cz_in_wrong"} {
-		if _, err := svc.LookInvite(ctx, token); !kernel.Is(err, kernel.KindNotFound) || kernel.HasReason(err, kernel.ReasonExpired) {
+		if _, err := svc.LookInvite(ctx, "", token); !kernel.Is(err, kernel.KindNotFound) || kernel.HasReason(err, kernel.ReasonExpired) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}

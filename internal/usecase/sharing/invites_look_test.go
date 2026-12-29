@@ -37,11 +37,11 @@ func TestAnInvitationNamesItsSenderWhileItBringsSomething(t *testing.T) {
 			id := c.send(f, t)
 			f.Sharing.FinishMail()
 			token := tokenIn(t, f.Mail.Last().Text)
-			if look, err := f.Sharing.LookInvite(ctx, token); err != nil || look.From.Handle != "ana" {
+			if look, err := f.Sharing.LookInvite(ctx, "", token); err != nil || look.From.Handle != "ana" {
 				t.Fatalf("before: %+v %v", look, err)
 			}
 			must(t, c.end(f, id))
-			look, err := f.Sharing.LookInvite(ctx, token)
+			look, err := f.Sharing.LookInvite(ctx, "", token)
 			wantKind(t, err, kernel.KindNotFound, "after")
 			if look != (sharing.InviteLook{}) {
 				t.Errorf("it still names %+v", look.From)
@@ -57,17 +57,17 @@ func TestAUsedInvitationNamesItsSenderUntilThePersonIsRemoved(t *testing.T) {
 	f.gives(t, "bao@example.com", librarydomain.RoleView)
 	token := tokenIn(t, f.lastMail(t))
 	f.accept(t, f.bao, token)
-	if look, err := f.Sharing.LookInvite(ctx, token); err != nil || look.From.Handle != "ana" {
+	if look, err := f.Sharing.LookInvite(ctx, "", token); err != nil || look.From.Handle != "ana" {
 		t.Errorf("while in: %+v %v", look, err)
 	}
 	x, err := f.Library.Resolve(ctx, library.Caller{Account: f.bao}, f.artifact, librarydomain.RoleView)
 	must(t, err)
 	must(t, f.Sharing.Leave(ctx, x))
-	if look, err := f.Sharing.LookInvite(ctx, token); err != nil || look.From.Handle != "ana" {
+	if look, err := f.Sharing.LookInvite(ctx, "", token); err != nil || look.From.Handle != "ana" {
 		t.Errorf("after leaving: %+v %v", look, err)
 	}
 	f.accept(t, f.bao, token)
 	f.removes(t, string(f.bao))
-	_, err = f.Sharing.LookInvite(ctx, token)
+	_, err = f.Sharing.LookInvite(ctx, "", token)
 	wantKind(t, err, kernel.KindNotFound, "after they were removed")
 }

@@ -1,9 +1,9 @@
 // Keep the editor reachable (and dismissible) even before its code has arrived.
-import { Suspense, useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { Icon, trapTab } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
-import { lazy } from "../../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
 import { getTrouble, onTrouble } from "../../../app/staleChunks.ts";
 import { ToolsStatus } from "./ToolsStatus.tsx";
 import "../ui/ui.css";
@@ -56,9 +56,9 @@ export function EditorWindow(props: ComponentProps<typeof Editor>) {
   return createPortal(
     <div className="draw-page" role="dialog" aria-modal="true" aria-label={S.drawing.name} ref={box} tabIndex={-1}>
       <NeedsReload />
-      <Suspense fallback={waiting}>
+      <LoadingBoundary fallback={waiting}>
         <Editor {...props} />
-      </Suspense>
+      </LoadingBoundary>
     </div>,
     document.body,
   );

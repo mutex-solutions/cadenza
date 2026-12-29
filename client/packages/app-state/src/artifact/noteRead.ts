@@ -1,9 +1,10 @@
 // Reading the text a note has now, for the hold: its draft when that holds more than the latest version, else that.
 import { PlainError, type Client } from "@cadenza/app-transport";
 import type { NoteDraft, ThreadView } from "@cadenza/app-transport/api";
-import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
+import { isGone, latestOf, sameBodyAndFiles, type DraftText } from "./draftTexts.ts";
 import { NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
+import { lostLines } from "./noteEdits.ts";
 import { mergeStrip } from "./noteWords.ts";
 import type { NoteHoldState, OldDraft } from "./noteHoldState.ts";
 import { withoutBorrowedTitle } from "./noteTitle.ts";
@@ -60,14 +61,34 @@ export async function readNote(
 export const isUnkept = ({ draft }: NoteNow): boolean => !!draft?.live && !!draft.dirty;
 
 /**
- * The body of a save that got no answer, when a version the owner made after this one has just that: so it arrived. The
- * same line in any other text may be somebody else's. An invited person's save is known by its receipt alone: the
- * owner's text is never theirs.
+ * The text of a save that got no answer, when a version the owner made after this one has its body: so it arrived. The
+ * same line in any other text may be somebody else's. A title or files that version doesn't have stay as in the base.
+ * An invited person's save is known by its receipt alone: the owner's text is never theirs.
  */
-export function arrivedBody({ view }: NoteNow, { baseVersion, unanswered, unansweredFirst, member }: NoteHoldState): string | undefined {
+export function arrivedText({ view }: NoteNow, state: NoteHoldState): (DraftText & { version: number }) | undefined {
+  const { base, baseVersion, unanswered, unansweredFirst, member } = state;
   if (member) return undefined;
-  const tries = [unanswered?.body, unansweredFirst?.body];
-  return view.posts.find((p) => p.seq > baseVersion && p.made_by?.kind === "owner" && !p.author && tries.includes(p.summary))?.summary;
+  for (const p of view.posts) {
+    if (p.seq <= baseVersion || p.made_by?.kind !== "owner" || p.author) continue;
+    const mine = [unanswered, unansweredFirst].find((t) => t && t.body === p.summary);
+    if (!mine) continue;
+    const { text } = latestOf({ ...view, posts: [p] });
+    return {
+      version: p.seq,
+      title: p.title?.normalize() === mine.title.normalize() ? mine.title : base.title,
+      body: mine.body,
+      files: sameBodyAndFiles(text, mine) ? mine.files : base.files,
+    };
+  }
+  return undefined;
+}
+
+/**
+ * The body of the save that began this live draft without an answer: the draft has the id only this editor sent, and
+ * just one text went out with it. No version may hold it, so it says which lines are the same, and is no base.
+ */
+export function begunBody({ draft }: NoteNow, { draftId, newId, unanswered, unansweredFirst }: NoteHoldState): string | undefined {
+  return !draftId && draft?.live && draft.id === newId && !unansweredFirst ? unanswered?.body : undefined;
 }
 
 /** The text of a version. */
@@ -80,13 +101,34 @@ const AT_ONCE_MS = 60_000;
  * Whether lines of `mine`, the last text saved here, are now only in the version that was kept when the other side's
  * save met it: `after` doesn't have them. before: the version mine was saved on.
  */
-export function wereReplaced(now: NoteNow, mine: DraftText, before: number, after: DraftText): boolean {
+function wereReplaced(now: NoteNow, mine: DraftText, before: number, after: DraftText): boolean {
   const { view, version, draft } = now;
   if (version <= before || !draft || !isUnkept(now) || bodyOf(view, version) !== mine.body) return false;
   const kept = view.posts.find((p) => p.seq === version)?.created_at ?? 0;
   if (draft.updated_at - kept > AT_ONCE_MS) return false;
   const still = new Set([...bodyOf(view, before).split("\n"), ...after.body.split("\n")]);
   return mine.body.split("\n").some((line) => line.trim() && !still.has(line));
+}
+
+/** An edit in the unanswered save counts only while the editor still has it. */
+function lostEdit(base: DraftText, arrived: DraftText, mine: DraftText, after: DraftText): boolean {
+  const title = arrived.title.normalize();
+  if (title && title !== base.title.normalize() && title === mine.title.normalize() && title !== after.title.normalize()) return true;
+  if (arrived.body === base.body || arrived.body === after.body || mine.body === after.body) return false;
+  return lostLines(base.body, arrived.body, mine.body, after.body);
+}
+
+/** What is said when a version holds my edit but the merged note no longer does. */
+export function heldStrip(
+  now: NoteNow,
+  mine: DraftText,
+  after: DraftText,
+  base: DraftText,
+  savedOn?: number,
+  arrived?: DraftText & { version: number },
+) {
+  if (savedOn !== undefined && wereReplaced(now, base, savedOn, after)) return mergeStrip(undefined, now.version);
+  return arrived && lostEdit(base, arrived, mine, after) ? mergeStrip(undefined, arrived.version) : undefined;
 }
 
 /** What is said when lines of mine and of this version met. */

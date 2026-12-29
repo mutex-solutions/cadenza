@@ -12,6 +12,7 @@ const ts = createRequire(join(import.meta.dirname, "../../../package.json"))("ty
 const GIVEN = {
   "ui/Text.tsx": [],
   "ui/spoken.tsx": ["LiveText"],
+  "ui/Title.tsx": ["Title"],
   "ui/RichText.tsx": ["RichText"],
   "features/artifact/FollowingLines.tsx": ["FollowingLines"],
 };

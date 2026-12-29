@@ -1,11 +1,13 @@
 package httpapi
 
 import (
+	"context"
 	"maps"
 	"net/http"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -18,14 +20,19 @@ func (a *API) peopleHandlers() map[string]handler {
 	hs := map[string]handler{
 		"shared": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			q := r.URL.Query()
-			if what := q.Get("what"); what != "" {
-				return respond(w)(specmap.Result(specmap.SharedListToSpec)(sh.SharedWhat(r.Context(), p.Owner, q.Get("from"), what)))
-			}
 			list := sh.Shared
-			if q.Get("pages") == "true" {
+			if what := q.Get("what"); what != "" {
+				list = func(ctx context.Context, owner kernel.OwnerID, from string) (sharing.SharedList, error) {
+					return sh.SharedWhat(ctx, owner, from, what)
+				}
+			} else if q.Get("pages") == "true" {
 				list = sh.SharedWithPages
 			}
-			return respond(w)(specmap.Result(specmap.SharedListToSpec)(list(r.Context(), p.Owner, q.Get("from"))))
+			out, err := list(r.Context(), p.Owner, q.Get("from"))
+			if err != nil {
+				return err
+			}
+			return readingJSON(w, r, specmap.SharedListToSpec(out))
 		},
 		"shared-copy": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return respond(w)(specmap.Result(specmap.SharedCopyToSpec)(sh.SharedCopy(r.Context(), p.Owner, r.PathValue("id"))))

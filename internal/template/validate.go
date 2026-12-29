@@ -102,7 +102,7 @@ func (d Definition) checkWith(c *checker, data json.RawMessage) map[string]any {
 	}
 	out := d.checkSlots(c, obj)
 	if n := c.files(); d.tooManyFiles(n) {
-		c.add(fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles), "show fewer files, or post a second artifact")
+		c.add(overPagedFiles(n), "show fewer files, or post a second artifact")
 	}
 	return out
 }

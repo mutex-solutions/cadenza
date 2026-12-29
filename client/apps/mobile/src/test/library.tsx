@@ -91,7 +91,13 @@ export function shellWith(
     listeners.add(f);
     return () => void listeners.delete(f);
   };
-  const all = Object.fromEntries(Object.entries(conns).map(([id, c]) => [id, { drafts: keptDrafts(c as object, id), ...(c as object) }]));
+  const sync = { getState: () => ({ connection: "polling" }), subscribe: () => () => undefined };
+  const all = Object.fromEntries(
+    Object.entries(conns).map(([id, c]) => [
+      id,
+      { drafts: keptDrafts(c as object, id), ...(c as object), sync: { ...sync, ...(c as { sync?: object }).sync } },
+    ]),
+  );
   const nav = jest.fn();
   const shell = { nav, sources: { library, list: sources, conns: all, onChange, ...about }, toast, recent } as unknown as Shell;
   /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */

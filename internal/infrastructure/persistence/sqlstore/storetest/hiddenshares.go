@@ -11,6 +11,25 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
+// Nor does a person whose own account is suspended see it.
+func testSuspendedReader(t *testing.T, s Store, id string, want func(string, int)) {
+	t.Helper()
+	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleMember, CreatedAt: fixtureNow}))
+	want("the person has an account", 1)
+	_, err := s.Account().SetSuspended(ctx, owner, &fixtureNow)
+	must(t, err)
+	want("the person is suspended", 0)
+	if _, err := s.Sharing().GetOpenRecipient(ctx, id, owner); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("a suspended person's copy: %v", err)
+	}
+	_, err = s.Account().SetSuspended(ctx, owner, nil)
+	must(t, err)
+	want("the person's suspension ended", 1)
+	if _, err := s.Sharing().GetOpenRecipient(ctx, id, owner); err != nil {
+		t.Errorf("once it ended: %v", err)
+	}
+}
+
 // A copy an admin took down, or whose sender is suspended, is in no list,
 // search or count of the person it was sent to, for as long as that lasts. A
 // report nobody decided, or about one file of the copy, hides nothing.
@@ -69,6 +88,7 @@ func testHiddenShares(t *testing.T, s Store) {
 	_, err = s.Account().SetSuspended(ctx, "o_sender", nil)
 	must(t, err)
 	want("suspension ended", 1)
+	testSuspendedReader(t, s, id, want)
 
 	// While the copy to show is down, another of the same original is shown.
 	for _, c := range []sharedCopySpec{{id: "c_first", version: 3}, {id: "c_second", version: 2}} {

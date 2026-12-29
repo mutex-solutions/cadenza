@@ -20,6 +20,7 @@ type mintFakeStore struct {
 	inTx      int
 	rekeys    int
 	before    BeforeNewSession
+	createErr error
 }
 
 func (*mintFakeStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
@@ -52,6 +53,13 @@ func (s *mintFakeStore) BeforeNewSession(context.Context, string, string, string
 func (s *mintFakeStore) CreateAgentSession(_ context.Context, as *accessdomain.AgentSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.createErr != nil {
+		return s.createErr
+	}
+	if s.winnerKey == "" {
+		s.winner = as
+		return nil
+	}
 	if s.winner == nil {
 		s.winner = &accessdomain.AgentSession{ID: "s_winner", Owner: as.Owner, MachineID: as.MachineID, Agent: as.Agent,
 			ExternalID: as.ExternalID, Cwd: as.Cwd, Repo: as.Repo, KeyHash: kernel.HashSecret(s.winnerKey),
@@ -142,8 +150,85 @@ func TestMintSessionKeyStopsAtTheMostLiveSessions(t *testing.T) {
 	if _, err := svc.MintSessionKey(context.Background(), machine, in); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("one session past the most: %v", err)
 	}
-	store.winner = &accessdomain.AgentSession{ID: "s_1", MachineID: "m_1"}
+	store.winner = &accessdomain.AgentSession{ID: "s_1", MachineID: "m_1", LastUsedAt: svc.clock.Now()}
 	if out, err := svc.MintSessionKey(context.Background(), machine, in); err != nil || out.SessionID != "s_1" {
 		t.Fatalf("a session that exists: %+v %v", out, err)
+	}
+}
+
+func TestOnlyStartedSessionsCountTowardsTheMinute(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		live      int
+		createErr error
+		want      kernel.Kind
+	}{
+		{"machine full", maxLiveSessions, nil, kernel.KindForbidden},
+		{"insert failed", 0, kernel.Conflict("insert failed"), kernel.KindConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mintFakeStore{before: BeforeNewSession{Live: tc.live}, createErr: tc.createErr}
+			svc := NewService(store, kernel.NewFakeClock(time.Unix(100, 0)), nil)
+			machine := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: "o_1", MachineID: "m_1"}
+			in := SessionKeyInput{Agent: "claude-code", AgentSessionID: "one"}
+			for range sessionsPerMinute {
+				if _, err := svc.MintSessionKey(t.Context(), machine, in); !kernel.Is(err, tc.want) {
+					t.Fatalf("refused session: %v, want %v", err, tc.want)
+				}
+			}
+			store.before.Live, store.createErr = 0, nil
+			if _, err := svc.MintSessionKey(t.Context(), machine, in); err != nil {
+				t.Fatalf("starting a session once there is room: %v", err)
+			}
+		})
+	}
+}
+
+// A session nobody used for so long that its key stopped working counts like
+// a new one when it wakes up: under the limit it gets a key, past it none, and
+// its old key stays as it was.
+func TestAnIdleSessionWakesUpOnlyUnderTheLimit(t *testing.T) {
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	machine := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: "o_1", MachineID: "m_1"}
+	in := SessionKeyInput{Agent: "claude-code", AgentSessionID: "one"}
+	for name, tc := range map[string]struct {
+		idle    time.Duration
+		live    int
+		refused bool
+	}{
+		"idle, one place left":         {accessdomain.SessionKeyIdleTTL, maxLiveSessions - 1, false},
+		"idle, no place left":          {accessdomain.SessionKeyIdleTTL, maxLiveSessions, true},
+		"nearly idle, no place left":   {accessdomain.SessionKeyIdleTTL - time.Millisecond, maxLiveSessions, false},
+		"in use, far past the limit":   {time.Minute, 2 * maxLiveSessions, false},
+		"idle for long, no place left": {80 * 24 * time.Hour, maxLiveSessions, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &mintFakeStore{before: BeforeNewSession{Live: tc.live},
+				winner: &accessdomain.AgentSession{ID: "s_1", MachineID: "m_1", KeyHash: "old", LastUsedAt: now.Add(-tc.idle)}}
+			out, err := NewService(store, kernel.NewFakeClock(now), nil).MintSessionKey(t.Context(), machine, in)
+			if tc.refused {
+				if !kernel.Is(err, kernel.KindForbidden) || store.winner.KeyHash != "old" || out.SessionKey != "" {
+					t.Fatalf("%+v %v, key %s; want it refused and nothing changed", out, err, store.winner.KeyHash)
+				}
+				return
+			}
+			if err != nil || out.SessionID != "s_1" || store.winner.KeyHash != kernel.HashSecret(out.SessionKey) {
+				t.Fatalf("%+v %v, want a new key for the same session", out, err)
+			}
+		})
+	}
+}
+
+// Sessions that wake up count against how many a machine starts a minute.
+func TestWakingSessionsShareTheLimitOfAMinute(t *testing.T) {
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	store := &mintFakeStore{winner: &accessdomain.AgentSession{ID: "s_1", MachineID: "m_1", LastUsedAt: now.Add(-accessdomain.SessionKeyIdleTTL)}}
+	svc := NewService(store, kernel.NewFakeClock(now), nil)
+	machine := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: "o_1", MachineID: "m_1"}
+	for i := range sessionsPerMinute + 1 { // the store leaves the session idle
+		_, err := svc.MintSessionKey(t.Context(), machine, SessionKeyInput{Agent: "claude-code", AgentSessionID: "one"})
+		if refused := kernel.Is(err, kernel.KindRateLimited); refused != (i == sessionsPerMinute) || err != nil && !refused {
+			t.Fatalf("waking session %d: %v", i+1, err)
+		}
 	}
 }

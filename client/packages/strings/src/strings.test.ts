@@ -39,6 +39,8 @@ describe("strings", () => {
     expect(t.sent("new@acme.dev")).toBe("Link sent to new@acme.dev. Open it to finish.");
     expect(t.resent("new@acme.dev")).toBe("Link sent to new@acme.dev");
     expect(t.cancelled("old@acme.dev")).toBe("Change cancelled. Your email stays old@acme.dev.");
+    expect(t.invitesStopped).toBe("Invites to this address are stopped.");
+    expect(t.invitesAllowed("mai@acme.dev")).toBe("Invites to mai@acme.dev are allowed again");
   });
 
   it("puts nothing before a line about agents that is a sentence", () => {

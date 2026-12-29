@@ -39,8 +39,8 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
-| `shared-comment` | `POST /api/v1/shared-artifacts/{id}/comments` | shared, edit | Comment on the latest version shared with your human for editing. Mentions share nothing. | `SharedCommentInput` | `SharedCommentOutput` |
-| `shared-note-save` | `POST /api/v1/shared-artifacts/{id}/note` | shared, edit | Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. | `SharedNoteInput` | `NoteSaved` |
+| `shared-comment` | `POST /api/v1/shared-artifacts/{id}/comments` | shared, edit | Comment on a note or shared work you can edit. Mentions share nothing. | `SharedCommentInput` | `SharedCommentOutput` |
+| `shared-note-save` | `POST /api/v1/shared-artifacts/{id}/note` | shared, edit | Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing. | `SharedNoteInput` | `NoteSaved` |
 | `draw` | `POST /api/v1/artifacts/{id}/draw` | artifact | Add, set or remove shapes using the ids and version from open. | `DrawInput` | `NoteSaved` |
 | `artifact-people` | `GET /api/v1/artifacts/{id}/people` | artifact | Handles and roles on one artifact you can open. Not a directory. |  | `ArtifactPeople` |
 
@@ -199,6 +199,8 @@ A signed-in person: the web and phone apps.
 | `invites` | `GET /api/v1/invites` | admin | Pending email invites and member links with who joined. |  | `InviteList` |
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
+| `invites-stopped` | `GET /api/v1/account/invites-stopped` | owner-only | Your own email address, while it takes no invites. |  | `StoppedInvites` |
+| `invites-allow` | `POST /api/v1/account/invites-allow` | owner-only | Let your own email address get invites again; what was ended stays ended. | `AllowInvitesInput` |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
 | `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
@@ -326,6 +328,7 @@ No credentials.
 | `recovery-signin` | `POST /api/v1/auth/recovery` | public | Sign in with a recovery code; each works once. | `RecoveryInput` | `SigninOutput` |
 | `sso-start` | `POST /api/v1/auth/sso/start` | public | Start a company SSO sign-in; the browser goes to the returned address. | `SSOStartInput` | `SSOStartOutput` |
 | `app-token` | `POST /api/v1/auth/app/token` | public | An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out. | `AppTokenInput` | `AppTokenOutput` |
+| `invite-link-check` | `POST /api/v1/invite-links/check` | public | Check that a member invite link still has a place, without taking it. | `InviteTokenInput` |  |
 | `invite-link-join` | `POST /api/v1/invite-links/join` | public | Make a new member account and sign in with an invite link. | `InviteJoinInput` | `InviteJoinOutput` |
 | `invite-check` | `POST /api/v1/invites/check` | public | What an invite link is for, for the sign-up page. | `InviteTokenInput` | `InviteInfo` |
 | `invite-stop` | `POST /api/v1/invites/stop` | public | Stop all invites to the address an invite link was sent to. | `InviteTokenInput` |  |

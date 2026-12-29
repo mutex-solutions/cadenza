@@ -171,6 +171,52 @@ describe("service worker", () => {
     expect(await e.responded).toBe(shell);
   });
 
+  it("gives the server's start script, and the kept one when the server is away or something else answers", async () => {
+    const script = (body) => new Response(body, { headers: { "content-type": "text/javascript" } });
+    let answer = async () => script("new");
+    const { handlers, store, cache } = load({ fetchImpl: () => answer() });
+    const ask = async () => {
+      const e = event({ request: { url: "https://cz.test/start.js", method: "GET", mode: "no-cors" } });
+      handlers.fetch(e);
+      const text = await (await e.responded).clone().text();
+      await Promise.all(e.waits);
+      return text;
+    };
+    store.set("/start.js", script("old"));
+    expect(await ask()).toBe("new");
+    expect(cache.put).toHaveBeenCalledWith("/start.js", expect.anything());
+    for (const away of [
+      async () => Promise.reject(new TypeError("offline")),
+      async () => new Response("Bad gateway", { status: 502 }),
+      async () => new Response("<h1>Back soon</h1>", { headers: { "content-type": "text/html" } }),
+    ]) {
+      answer = away;
+      expect(await ask()).toBe("new");
+    }
+  });
+
+  it("gives the start script before its copy is kept: the page reads nothing else until it has it", async () => {
+    const { handlers, cache } = load({ fetchImpl: async () => new Response("new", { headers: { "content-type": "text/javascript" } }) });
+    let keep = () => {};
+    cache.put = vi.fn(() => new Promise((done) => (keep = done)));
+    const e = event({ request: { url: "https://cz.test/start.js", method: "GET", mode: "no-cors" } });
+    let answer;
+    handlers.fetch(e);
+    void e.responded.then((res) => (answer = res));
+    await vi.waitFor(() => expect(cache.put).toHaveBeenCalledWith("/start.js", expect.anything()));
+    // Everything that can go on while the copy is still being written.
+    await new Promise((turn) => setTimeout(turn));
+    expect(await answer?.text()).toBe("new");
+    // The worker lives until the copy is kept.
+    let kept = false;
+    void Promise.all(e.waits).then(() => (kept = true));
+    await new Promise((turn) => setTimeout(turn));
+    expect(e.waits).toHaveLength(1);
+    expect(kept).toBe(false);
+    keep();
+    await vi.waitFor(() => expect(kept).toBe(true));
+  });
+
   it("uses the saved shell on gateway errors only for the app, and only if available", async () => {
     const shell = new Response('<div id="root"></div>');
     for (const status of [502, 503, 504, 522, 404]) {

@@ -76,21 +76,19 @@ export default function DrawingEditor({
   );
   useEffect(() => {
     if (!held || engine) return;
-    let live = true;
-    Promise.all([loadDrawing(), s.open()]).then(
+    const request = new AbortController();
+    Promise.all([loadDrawing(request.signal), s.open(request.signal)]).then(
       ([e]) => {
-        if (live) setEngine(e);
+        if (!request.signal.aborted) setEngine(e);
       },
       (e: unknown) => {
-        if (live) {
+        if (!request.signal.aborted) {
           s.error = e instanceof DrawingError ? e.message : text.failed;
           notify();
         }
       },
     );
-    return () => {
-      live = false;
-    };
+    return () => request.abort();
   }, [s, held, attempt, engine]);
   const gone = useLeaving(s, notify);
   // Done pressed again while a save hangs closes the editor: the first press must not close, and go somewhere, once more.

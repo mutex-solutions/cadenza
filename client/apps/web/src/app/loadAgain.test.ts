@@ -65,3 +65,61 @@ it("leaves a file's own error alone", async () => {
   await expect(loadLater("Page.js", own)).rejects.toThrow("x is not a function");
   expect(own).toHaveBeenCalledTimes(2);
 });
+
+it("asks for a file that never came under another address, and for one just asked for under its own", async () => {
+  vi.useFakeTimers();
+  try {
+    const waits = vi.fn((file: string) => (file.includes("?") ? Promise.resolve(file) : new Promise(() => {})));
+    const { untilLoaded } = await import("./staleChunks.ts");
+    const html = '<script type="module" src="/assets/index.js"></script><script src="/config.js"></script>';
+    const built = new DOMParser().parseFromString(html, "text/html");
+    vi.spyOn(document, "querySelector").mockImplementation((q: string) => built.querySelector(q));
+    vi.stubGlobal("fetch", async () => new Response(html));
+    const got = vi.fn();
+    const screen = () => untilLoaded(() => loadLater("Page.js", waits));
+    void Promise.all([screen(), screen()]).then(got);
+    await vi.advanceTimersByTimeAsync(59_000);
+    void loadLater("New.js", waits);
+    await vi.advanceTimersByTimeAsync(1_000);
+    void loadLater("New.js", waits);
+    // A dependency can hang too. It must not hold up the retry forever.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(got).toHaveBeenCalledExactlyOnceWith(["Page.js?again=1", "Page.js?again=1"]);
+    expect(waits.mock.calls.map(([f]) => f)).toEqual(["Page.js", "New.js", "part.js", "Page.js?again=1"]);
+    // Whoever asks later gets the same one, so it runs once.
+    const later = loadLater("Page.js", waits);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await later).toBe("Page.js?again=1");
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("shares a late original with a new screen that joined during the retry", async () => {
+  const { passOver } = await import("./loadAgain.ts");
+  vi.useFakeTimers();
+  try {
+    let arrive!: (value: string) => void;
+    const stalled = vi.fn(
+      (file: string) =>
+        new Promise<string>((resolve) => {
+          if (file === "Page.js") arrive = resolve;
+        }),
+    );
+    void loadLater("Page.js", stalled);
+    await vi.advanceTimersByTimeAsync(3000);
+    passOver();
+    const got = vi.fn();
+    void loadLater("Page.js", stalled).then(got);
+    await vi.advanceTimersByTimeAsync(72_000);
+    arrive("original");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toHaveBeenCalledExactlyOnceWith("original");
+    expect(await loadLater("Page.js", stalled)).toBe("original");
+    expect(stalled).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

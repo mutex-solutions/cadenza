@@ -1,7 +1,7 @@
 // What one library shows and in which order. A quiet answer changes rows where they stand; only a sort makes the order new.
 import type { LibraryCounts, LibraryItem, LibraryPage, LibrarySessionCount } from "@cadenza/app-transport/api";
 import { BOX_ROWS, boxKey, olderKey } from "./boxKeys.ts";
-import { dayBoxes, rowsOfBox, spotsFor, type Spots } from "./spots.ts";
+import { dayBoxes, NEEDS_YOU, rowsOfBox, spotsFor, type Spots } from "./spots.ts";
 import type { GroupBy } from "./filters.ts";
 import { starredRows } from "./starred.ts";
 
@@ -216,8 +216,10 @@ export function holdView(v: LibraryView, fresh: Fresh, o: HoldOptions): LibraryV
   const done: string[] = [];
   for (const it of v.items) {
     const now = have.get(it.id);
-    if (now) items.push(now);
-    else if (o.need && !o.gone?.has(it.id)) {
+    if (now) {
+      items.push(now);
+      if (o.by === "date" && v.spots[it.id] === NEEDS_YOU && !now.needs_you) done.push(it.id);
+    } else if (o.need && !o.gone?.has(it.id)) {
       items.push(finished(it));
       done.push(it.id);
     }

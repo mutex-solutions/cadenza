@@ -10,6 +10,28 @@ import (
 	"database/sql"
 )
 
+const acceptInvite = `-- name: AcceptInvite :execrows
+UPDATE invites SET closed_at = ?1, accepted_by = ?2
+WHERE invites.id = ?3 AND closed_at IS NULL
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invites.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
+`
+
+type AcceptInviteParams struct {
+	ClosedAt   sql.NullInt64
+	AcceptedBy string
+	ID         string
+}
+
+// Only while whoever sent it is an admin who isn't suspended. PostgreSQL locks
+// the sender's account too (pgstatements).
+func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, acceptInvite, arg.ClosedAt, arg.AcceptedBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const addAdminAction = `-- name: AddAdminAction :exec
 INSERT INTO admin_log (id, at, actor, action, target, detail)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -113,18 +135,16 @@ func (q *Queries) CloseAccountReport(ctx context.Context, arg CloseAccountReport
 }
 
 const closeInvite = `-- name: CloseInvite :execrows
-UPDATE invites SET closed_at = ?1, accepted_by = ?2
-WHERE id = ?3 AND closed_at IS NULL
+UPDATE invites SET closed_at = ?1 WHERE id = ?2 AND closed_at IS NULL
 `
 
 type CloseInviteParams struct {
-	ClosedAt   sql.NullInt64
-	AcceptedBy string
-	ID         string
+	ClosedAt sql.NullInt64
+	ID       string
 }
 
 func (q *Queries) CloseInvite(ctx context.Context, arg CloseInviteParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, closeInvite, arg.ClosedAt, arg.AcceptedBy, arg.ID)
+	result, err := q.db.ExecContext(ctx, closeInvite, arg.ClosedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -477,22 +497,31 @@ func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountRepor
 }
 
 const getInviteByToken = `-- name: GetInviteByToken :one
-SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at FROM invites WHERE token_hash = ?1
+SELECT invites.id, invites.token_hash, invites.email, invites.role, invites.invited_by, invites.created_at, invites.expires_at, invites.accepted_by, invites.closed_at, (SELECT COUNT(*) FROM accounts a WHERE a.id = invites.invited_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) AS by_admin
+FROM invites WHERE token_hash = ?1
 `
 
-func (q *Queries) GetInviteByToken(ctx context.Context, tokenHash string) (Invite, error) {
+type GetInviteByTokenRow struct {
+	Invite  Invite
+	ByAdmin int64
+}
+
+// by_admin is 1 while whoever sent it is an admin who isn't suspended.
+func (q *Queries) GetInviteByToken(ctx context.Context, tokenHash string) (GetInviteByTokenRow, error) {
 	row := q.db.QueryRowContext(ctx, getInviteByToken, tokenHash)
-	var i Invite
+	var i GetInviteByTokenRow
 	err := row.Scan(
-		&i.ID,
-		&i.TokenHash,
-		&i.Email,
-		&i.Role,
-		&i.InvitedBy,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.AcceptedBy,
-		&i.ClosedAt,
+		&i.Invite.ID,
+		&i.Invite.TokenHash,
+		&i.Invite.Email,
+		&i.Invite.Role,
+		&i.Invite.InvitedBy,
+		&i.Invite.CreatedAt,
+		&i.Invite.ExpiresAt,
+		&i.Invite.AcceptedBy,
+		&i.Invite.ClosedAt,
+		&i.ByAdmin,
 	)
 	return i, err
 }
@@ -839,6 +868,15 @@ func (q *Queries) QuotaFor(ctx context.Context, ownerID string) (QuotaForRow, er
 	return i, err
 }
 
+const removeInviteStop = `-- name: RemoveInviteStop :exec
+DELETE FROM invite_stops WHERE email = ?1
+`
+
+func (q *Queries) RemoveInviteStop(ctx context.Context, email string) error {
+	_, err := q.db.ExecContext(ctx, removeInviteStop, email)
+	return err
+}
+
 const setAccountRole = `-- name: SetAccountRole :execrows
 UPDATE accounts SET role = ?1, role_from_sso = ?2 WHERE id = ?3 AND role <> 'owner'
 `
@@ -892,7 +930,10 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = ?1), 0)
     + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = ?1), 0) AS BIGINT) AS definitions,
   CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = ?1), 0) AS BIGINT) AS opened
 `
 
@@ -916,7 +957,10 @@ SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
   UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
 ) AS stored GROUP BY owner_id
 `
 
@@ -926,7 +970,7 @@ type SumStoredBytesByAccountRow struct {
 }
 
 // Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
-// a small file can unfold to much of it.
+// a small file can unfold to much of it. Deleted artifacts keep their posts until the purge.
 func (q *Queries) SumStoredBytesByAccount(ctx context.Context) ([]SumStoredBytesByAccountRow, error) {
 	rows, err := q.db.QueryContext(ctx, sumStoredBytesByAccount)
 	if err != nil {

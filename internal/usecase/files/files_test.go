@@ -199,6 +199,7 @@ type fakeBlobs struct {
 	getTTL     time.Duration     // the lifetime of the last signed download
 	anyHash    bool              // takes any bytes under a hash, like S3 without checksums
 	data       map[string][]byte // bytes under a hash, when a test put them (putBytes)
+	putTTL     time.Duration     // the lifetime of the latest upload link
 	staged     map[string][]byte // bytes at an upload's spare key
 	stagedFor  map[string]string // sha -> upload id of the latest upload signed to a spare key
 	readBreaks bool              // reading a spare key back fails halfway
@@ -211,6 +212,7 @@ func (f *fakeBlobs) PresignPut(_ context.Context, uploadID string, ref media.Fil
 		return Upload{}, errors.New("down")
 	}
 	f.puts++
+	f.putTTL = ttl
 	if f.lastUpload == nil {
 		f.lastUpload = map[string]string{}
 	}

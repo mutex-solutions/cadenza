@@ -299,3 +299,14 @@ describe("routes and menus", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
+
+it.each([
+  ["shows a name taken from the note's first line once, in the text", false, "sr-only"],
+  ["shows a title somebody wrote, also when the first line says the same", true, ""],
+])("%s", async (_, titled, look) => {
+  const view = ownView("canvas", { title: "Shopping" });
+  const posts = view.posts.map((p) => ({ ...p, title: "Shopping", summary: "Shopping\nmilk", summary_html: "<p>Shopping<br>milk</p>" }));
+  openArtifact({ ...view, posts, titled });
+  const heading = await screen.findByRole("heading", { level: 1, name: "Shopping" });
+  expect(heading.className).toBe(look);
+});

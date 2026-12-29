@@ -2,7 +2,7 @@ import type { Machine, Session } from "@cadenza/app-transport/api";
 import { describe, expect, it } from "vitest";
 import { requestLine, groupGrants } from "../settings/permissions.ts";
 import { decisionMessage, grantAgain, type Names } from "./access.ts";
-import { answerWords, notPickedUp } from "./wording.ts";
+import { answerWords, commentState, notPickedUp } from "./wording.ts";
 import {
   agentOn,
   canSwitchEditing,
@@ -10,6 +10,7 @@ import {
   correctionRecipient,
   grantRole,
   madeByAgent,
+  madeByPerson,
   makerRow,
   recipient,
   settingEditors,
@@ -286,6 +287,37 @@ describe("who gets what you write", () => {
     });
     expect(commentRecipient({ made_by: { kind: "agent" } }, undefined)?.blocked).toBe(true); // not loaded yet
     expect(commentRecipient({}, a)).toBeUndefined(); // an older server
+  });
+
+  it("is, for a comment on what a person made without an agent, whoever shared it with you", () => {
+    const mine = { made_by: { kind: "owner" } };
+    expect(commentRecipient(mine, {}, "Long")).toEqual({
+      toPeople: true,
+      line: "Long can read your comment here.",
+      blocked: false,
+      choices: [],
+    });
+    expect(commentRecipient({ made_by: { kind: "agent" } }, {}, "Long")).toBeUndefined();
+    // The owner is told that no agent made it, and can still pick one that edits it.
+    expect(commentRecipient(mine, can())?.line).toBe(
+      "No agent made this version. No other agent can edit this, so there's no one to send it to.",
+    );
+    expect(commentRecipient(mine, can(codex))).toMatchObject({ line: "No agent made this version. Send to:", blocked: true });
+  });
+
+  it("says nothing of an agent beside a comment that went to people", () => {
+    expect(commentState({ delivered: false }, true)).toBe("");
+    expect(commentState({ delivered: false, to: codex }, true)).toBe("Not picked up yet");
+    expect(commentState({ delivered: true }, true)).toBe("Agent has it");
+    expect(commentState({ delivered: false }, false)).toBe("Not picked up yet");
+  });
+
+  it("still says whether the agent has an answer, and a comment on a version nobody is known to have made", () => {
+    expect(commentState({ delivered: false, question: "q_1" }, true)).toBe("Not picked up yet");
+    // An older server doesn't say who made a version: then no person is taken for its maker.
+    expect(
+      [{ made_by: { kind: "owner" } }, { made_by: { kind: "person" } }, { made_by: { kind: "agent" } }, {}, undefined].map(madeByPerson),
+    ).toEqual([true, true, false, false, false]);
   });
 
   it("never says that an answer waits for another session once its own has ended", () => {

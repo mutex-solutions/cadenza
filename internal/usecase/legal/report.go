@@ -73,15 +73,18 @@ type Report struct {
 type Shown struct {
 	Title, Summary string
 	Version        int
-	At             time.Time // since when it showed that version
+	// At is since when it showed that version. With no version it only says that
+	// the address shows something: one that keeps none, or one that showed
+	// nothing yet when the report arrived.
+	At time.Time
 	// Path is the page's lasting address when the reported one can change; a
 	// report is about that one, so a takedown holds. Empty otherwise.
 	Path string
 }
 
-// page is the address of the page a report is about, also when it names a
+// Page is the address of the page a report is about, also when it names a
 // file under it: /p/abc.
-func (r *Report) page() string {
+func (r *Report) Page() string {
 	parts := strings.SplitN(r.Path, "/", 4) // "", "p", "abc", the rest
 	return strings.Join(parts[:min(len(parts), 3)], "/")
 }
@@ -127,7 +130,7 @@ func NewReport(in ReportInput, hosts []string, now time.Time) (*Report, error) {
 	if err := checkFields(reportFields(in)); err != nil {
 		return nil, err
 	}
-	in.Name, in.Signature = kernel.CleanName(in.Name), kernel.CleanName(in.Signature)
+	in.Name, in.Signature = plainLine(in.Name), plainLine(in.Signature)
 	path, err := TargetPath(in.URL, hosts)
 	if err != nil {
 		return nil, err
@@ -179,7 +182,7 @@ func (r *Report) AddCounter(in CounterInput, now time.Time) error {
 	if err := checkFields(counterFields(in)); err != nil {
 		return err
 	}
-	in.Name, in.Address, in.Signature = kernel.CleanName(in.Name), kernel.CleanName(in.Address), kernel.CleanName(in.Signature)
+	in.Name, in.Address, in.Signature = plainLine(in.Name), plainLine(in.Address), plainLine(in.Signature)
 	if err := requireAll(counterFields(in)); err != nil {
 		return err
 	}

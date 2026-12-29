@@ -268,3 +268,132 @@ func TestLocalBlockLimitsOnArrival(t *testing.T) {
 		})
 	}
 }
+
+// Names are drawn as one short line that hides nothing, and a page still finds
+// its parts under them.
+func TestNamesOfAViewFromElsewhereAreDrawnClean(t *testing.T) {
+	for name, want := range map[string]string{
+		"week_of":                     "week_of",
+		"a\u202eb\u200b\nc":           "ab c",
+		strings.Repeat("&", 100_000):  strings.Repeat("&", MaxShortChars),
+		"\u202e\u200b":                "value",
+		strings.Repeat("\u200b", 999): "value",
+	} {
+		slots := []ViewSlot{{Name: name, Block: BlockText, Value: "x"}, {Name: "last", Block: BlockText, Value: "y"}}
+		in, err := encode(View{Template: name, Slots: slots, Pages: []Page{{ID: "a", Title: "A", Slots: []string{name}}, {ID: "b", Title: "B", Slots: []string{"last"}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := Rerender(in, upper{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v View
+		if err := json.Unmarshal(out, &v); err != nil {
+			t.Fatal(err)
+		}
+		if v.Slots[0].Name != want || len(v.Pages) != 2 || v.Pages[0].Slots[0] != want || strings.Contains(string(out), leftOut) {
+			t.Errorf("%.40q: %.300s", name, out)
+		}
+		if want == "value" {
+			want = "template"
+		}
+		if v.Template != want {
+			t.Errorf("%.40q: the template is called %.40q, want %.40q", name, v.Template, want)
+		}
+	}
+}
+
+// The files on all pages are counted, as in a template filled here: one part
+// too many gives way to a sentence, also beside a part no page lists because
+// this server doesn't know its block. Added parts are filled on their own.
+func TestAViewFromElsewhereHasAsManyFilesOnItsPages(t *testing.T) {
+	view := func(files int, extra string) json.RawMessage {
+		var slots, names []string
+		for i := range files {
+			names = append(names, fmt.Sprintf(`"s%d"`, i))
+			slots = append(slots, fmt.Sprintf(`{"name":"s%d","block":"file","label":"F","value":{"file":%s}}`, i, pdf))
+		}
+		return raw(`{"template":"book","slots":[` + strings.Join(slots, ",") + extra + `],"pages":[{"id":"a","title":"A","slots":[` + names[0] +
+			`]},{"id":"b","title":"B","slots":[` + strings.Join(names[1:], ",") + `]}]}`)
+	}
+	unknown := `,{"name":"new","block":"hologram","value":{}}`
+	for _, tc := range []struct {
+		in   json.RawMessage
+		over int
+	}{{view(MaxPagedFiles, ""), 0}, {view(MaxPagedFiles+1, ""), 1}, {view(MaxPagedFiles+3, unknown), 3}, {view(MaxPagedFiles, unknown), 0}} {
+		if err := CheckBounds(tc.in); (err != nil) != (tc.over > 0) {
+			t.Errorf("%d over: %v", tc.over, err)
+		}
+		out, err := Rerender(tc.in, upper{})
+		if n := strings.Count(string(out), strings.ToUpper(leftOut)); err != nil || n != tc.over || !strings.Contains(string(out), `"pages"`) {
+			t.Errorf("%d over: %d parts left out, %v", tc.over, n, err)
+		}
+	}
+	added := raw(`{"template":"t","slots":[{"name":"x","block":"file","value":{"file":` + pdf + `}}]}`)
+	v, err := EditView(view(MaxPagedFiles, ""), added, true, 1)
+	if err == nil {
+		err = CheckBounds(v)
+	}
+	if err != nil {
+		t.Errorf("a part added to pages with every file they can have: %v", err)
+	}
+}
+
+// What stands beside the file of a filled block is data like any other; the
+// record of the file itself is not.
+func TestDataBesideAFileCounts(t *testing.T) {
+	picture := `{"sha256":"` + strings.Repeat("a", 64) + `","size":1,"type":"image/webp","name":"` + strings.Repeat("p", 251) + `.webp"}`
+	record := func(more string) string {
+		return `{"sha256":"` + strings.Repeat("a", 64) + `","size":1,"type":"text/html","name":"` + strings.Repeat("n", 250) + `.html"` + more
+	}
+	block := `,"block":{"name":"card","version":1,"title":"Card","pictures":` + items(10, picture) + `,"data":{"a":"` + strings.Repeat("d", MaxDataBytes-len(`{"a":""}`)) + `"}`
+	much := `"` + strings.Repeat("&", MaxDataBytes) + `"`
+	for name, tc := range map[string]struct {
+		value string
+		ok    bool
+	}{
+		"the most data":         {`{"file":` + record(block+`}}`) + `}`, true},
+		"beside the file":       {`{"file":` + record(`,"block":{"name":"card","version":1,"data":{}}}`) + `,"more":` + much + `}`, false},
+		"in the file":           {`{"file":` + record(`,"more":`+much+`,"block":{"name":"card","version":1,"data":{}}}`) + `}`, false},
+		"in the block":          {`{"file":` + record(`,"block":{"name":"card","version":1,"more":`+much+`,"data":{}}}`) + `}`, false},
+		"a long title":          {`{"file":` + record(`,"block":{"name":"card","version":1,"title":`+much+`,"data":{}}}`) + `}`, false},
+		"a little from a newer": {`{"file":` + record(`,"new":1,"block":{"name":"card","version":1,"data":{}}}`) + `}`, true},
+	} {
+		view := raw(`{"template":"card","slots":[{"name":"block","block":"webpage","value":` + tc.value + `}]}`)
+		if err := CheckBounds(view); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+		out, err := Rerender(view, upper{})
+		if err != nil || strings.Contains(string(out), strings.ToUpper(leftOut)) == tc.ok || !tc.ok && len(out) > 1000 {
+			t.Errorf("%s: drawn as %d bytes, %v", name, len(out), err)
+		}
+	}
+}
+
+// A list of pages that fits only what stays once the parts over their number
+// were cut is not kept: the files of those parts were never counted.
+func TestPagesThatFitOnlyWhatIsLeftAreNotKept(t *testing.T) {
+	var slots, names []string
+	for i := range MaxSlots + 1 {
+		slots = append(slots, fmt.Sprintf(`{"name":"s%d","block":"file","label":"F","value":{"file":%s}}`, i, pdf))
+		names = append(names, fmt.Sprintf(`"s%d"`, i))
+	}
+	names[MaxSlots] = `"left_out"`
+	view := raw(`{"template":"book","slots":[` + strings.Join(slots, ",") + `],"pages":[{"id":"a","title":"A","slots":[` + names[0] +
+		`]},{"id":"b","title":"B","slots":[` + strings.Join(names[1:], ",") + `]}]}`)
+	out, err := Rerender(view, upper{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v View
+	if err := json.Unmarshal(out, &v); err != nil {
+		t.Fatal(err)
+	}
+	if files := strings.Count(string(out), `"block":"file"`); len(v.Pages) != 0 || files != MaxSlots {
+		t.Errorf("%d pages with %d files, want no pages and the %d files below each other", len(v.Pages), files, MaxSlots)
+	}
+	if len(v.Slots) != MaxSlots+1 || v.Slots[MaxSlots].Name != "left_out" {
+		t.Errorf("%d parts, want %d and a sentence for the rest", len(v.Slots), MaxSlots)
+	}
+}

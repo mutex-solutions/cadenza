@@ -18,7 +18,7 @@ export interface NoteMerge {
 }
 
 /** Above this many pairs of lines to compare, the middle of two texts counts as one changed place. */
-const MAX_PAIRS = 4_000_000;
+export const MAX_PAIRS = 4_000_000;
 
 /** Lines `from` to `to` of the base became `lines`. */
 interface Change {
@@ -28,7 +28,7 @@ interface Change {
 }
 
 /** Gives each different line a number, kept in texts, and a text as the numbers of its lines. */
-function numbering(texts: string[]): (text: string) => number[] {
+export function numbering(texts: string[]): (text: string) => number[] {
   const words = new Map<string, number>();
   return (text) =>
     text.split("\n").map((line) => {
@@ -258,7 +258,7 @@ function side(base: number[], from: number, to: number, changed: Change[]): numb
 }
 
 /** The changes that turn a into b, in order, with an unchanged line between any two. */
-function changes(a: number[], b: number[]): Change[] {
+export function changes(a: number[], b: number[]): Change[] {
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let endA = a.length;

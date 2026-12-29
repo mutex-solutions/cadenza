@@ -54,10 +54,11 @@ async function library(page: Page): Promise<void> {
  * Waits until the files that load by themselves after the rows are there. WebKit remembers for as long as the page is
  * open that one of them failed, and then only a reload loads what needs it.
  */
-async function lateFiles(page: Page, open: () => Promise<void>): Promise<void> {
+async function lateFiles(page: Page, open: () => Promise<void>, held?: RegExp): Promise<void> {
   let asked = 0;
   let answered = 0;
-  const count = (r: { url: () => string }, f: () => void) => new URL(r.url()).pathname.startsWith("/assets/") && f();
+  const count = (r: { url: () => string }, f: () => void) =>
+    !held?.test(r.url()) && new URL(r.url()).pathname.startsWith("/assets/") && f();
   page.on("request", (r) => count(r, () => asked++));
   page.on("requestfinished", (r) => count(r, () => answered++));
   await open();
@@ -281,6 +282,109 @@ test.describe("when a part of the drawing editor can't be had", () => {
       await expect(editor.locator(".draw-bar [role=status]")).toHaveText(/^Saved · version/);
       expect(loads()).toBe(0);
     });
+});
+
+test.describe("when a file neither comes nor fails", () => {
+  // Requests must reach page.route.
+  test.use({ serviceWorkers: "block" });
+
+  /** Leaves the first request for each of these files without an answer, and the server away until back is called. */
+  async function hang(page: Page, files: RegExp) {
+    let gone = true;
+    const held = new Set<string>();
+    await page.route(files, (r) => {
+      const { pathname, search } = new URL(r.request().url());
+      if (search || (!gone && !held.has(pathname))) return r.continue();
+      held.add(pathname);
+    });
+    await page.route(`${server.url}/`, (r) => (gone && !r.request().isNavigationRequest() ? r.abort() : r.continue()));
+    await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+    return { held, back: () => (gone = false) };
+  }
+
+  test("Filter and Group use the original file even after its retry went silent", async ({ page }) => {
+    await page.clock.install();
+    let release!: () => void;
+    const waiting = new Promise<void>((done) => (release = done));
+    const requests: string[] = [];
+    const file = /\/assets\/late-[^/]*\.js/;
+    await page.route(file, async (route) => {
+      requests.push(route.request().url());
+      if (requests.length > 1) return;
+      await waiting;
+      await route.continue();
+    });
+    await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+    // The minute of silence starts with the last other file that arrived.
+    await lateFiles(
+      page,
+      async () => {
+        await page.goto(server.url);
+        await expect.poll(() => requests.length).toBe(1);
+      },
+      file,
+    );
+    const filter = page.getByRole("button", { name: "Filter", exact: true });
+    const group = page.getByRole("button", { name: /^Group by/ });
+    await expect(filter).toBeDisabled();
+    await expect(group).toBeDisabled();
+    await page.clock.fastForward(61_000);
+    await expect.poll(() => requests.length).toBe(2);
+    await page.clock.fastForward(15_000);
+    await expect(filter).toBeDisabled();
+    release();
+    await expect(filter).toBeEnabled();
+    await expect(group).toBeEnabled();
+  });
+
+  test("a screen opens without a reload when the server is back, and the page stops asking for it", async ({ page }) => {
+    await page.clock.install();
+    const { held, back } = await hang(page, /\/assets\/ArtifactPage-[^/]*\.js/);
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+    const loads = pageLoads(page);
+    await searchBox(page).fill("plan");
+    await openRow(page, "First plan");
+    await expect(away(page)).toBeVisible();
+    expect(held.size).toBe(1);
+    back();
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+    await expect(searchBox(page)).toHaveValue("plan");
+    let asked = 0;
+    page.on("request", (r) => r.url() === `${server.url}/` && asked++);
+    // Longer than the time between two questions.
+    await page.clock.runFor(3_000);
+    expect(asked).toBe(0);
+    expect(loads()).toBe(0);
+  });
+
+  test("a menu that loads by itself says so once it is pressed, and opens", async ({ page }) => {
+    const { held, back } = await hang(page, /\/assets\/LibraryMenuItems-[^/]*\.js/);
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+    await expect.poll(() => held.size).toBe(1);
+    await page.getByRole("button", { name: "More", exact: true }).first().click();
+    await expect(away(page)).toHaveText("Can't reach the server. Cadenza keeps trying.");
+    back();
+    await expect(page.getByRole("menuitem", { name: /^Keys/ })).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+  });
+
+  test("a key pressed before the key list has come says so, and keys work when the server is back", async ({ page }) => {
+    const { held, back } = await hang(page, /\/assets\/lateKeys-[^/]*\.js/);
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+    await expect.poll(() => held.size).toBeGreaterThan(0);
+    await page.keyboard.press("?");
+    await expect(away(page)).toBeVisible();
+    back();
+    await expect(away(page)).toBeHidden({ timeout: 20_000 });
+    await expect(async () => {
+      await page.keyboard.press("?");
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+  });
 });
 
 test.describe("when something else answers", () => {

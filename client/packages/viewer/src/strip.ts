@@ -11,8 +11,10 @@ export interface Strip {
 /** Follows the strip. `shown` hears which attachment is on screen. */
 export function strip(track: HTMLElement, sections: HTMLElement[], shown: (i: number) => void): Strip {
   let current = 0;
+  let width = 0;
   // Side by side, the strip is as tall as the attachment on screen, not as the tallest (styles.ts uses it only there).
   const fit = () => {
+    width = track.clientWidth;
     const h = sections[current]?.offsetHeight;
     if (h) track.style.setProperty("--cz-strip-h", `${h}px`);
     else track.style.removeProperty("--cz-strip-h");
@@ -30,7 +32,10 @@ export function strip(track: HTMLElement, sections: HTMLElement[], shown: (i: nu
   let going: number | undefined;
   const onScroll = () => {
     const w = track.clientWidth;
-    if (w <= 0 || track.scrollWidth <= w) return;
+    // Another width: the browser moved the strip, not the reader. Safari goes to the last file. keepFile puts it back.
+    const moved = width > 0 && w !== width;
+    width = w;
+    if (moved || w <= 0 || track.scrollWidth <= w) return;
     const at = Math.round(track.scrollLeft / w);
     if (going !== undefined && going !== at) return;
     going = undefined;

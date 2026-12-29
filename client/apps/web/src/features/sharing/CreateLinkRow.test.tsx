@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { storesPicture } from "../../app/drawnPictures.ts";
 import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { CreateLinkRow } from "./CreateLinkRow.tsx";
@@ -79,5 +80,16 @@ describe("CreateLinkRow", () => {
     renderWith(<CreateLinkRow id="t_1" row={row} onDone={() => {}} />, services);
     fireEvent.click(screen.getByRole("button", { name: "Publish on Mutex" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Mutex is not answering");
+  });
+  it("waits for a drawing's picture that is on its way", async () => {
+    const { services, f } = makeServices(publish);
+    const picture = Promise.withResolvers<void>();
+    storesPicture(picture.promise);
+    renderWith(<CreateLinkRow id="t_1" row={row} onDone={() => {}} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Publish on Mutex" }));
+    await act(async () => void (await new Promise((done) => setTimeout(done))));
+    expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(0);
+    picture.resolve();
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1));
   });
 });

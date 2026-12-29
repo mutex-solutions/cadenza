@@ -12,12 +12,12 @@ function lookAround(el: HTMLElement): string {
 }
 
 /** Draws into `canvas`, and again after each change of the look, once it is on the screen. */
-export async function drawInLook(ctx: Ctx, canvas: HTMLElement, draw: () => Promise<void>): Promise<void> {
+export async function drawInLook(ctx: Ctx, canvas: HTMLElement, draw: () => Promise<void>, signal?: AbortSignal): Promise<void> {
   let drawnIn = lookAround(canvas);
   await draw();
   const view = ctx.doc.defaultView;
   // The phone draws them again itself (apps/mobile/src/lib/hostLook.ts).
-  if (!ctx.opts.followsLook || !view) return;
+  if (signal?.aborted || !ctx.opts.followsLook || !view) return;
   let waits = false;
   let gone = false;
   const again = async () => {

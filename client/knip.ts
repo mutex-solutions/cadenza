@@ -57,8 +57,8 @@ const config: KnipConfig = {
       // imports it. expo-font is
       // used only as the app.json config plugin that embeds the bundled fonts,
       // which production mode cannot see (only a test reads app.json).
-      // @expo/metro-config and @babel/core are Expo's own: metro/ takes the ones the installed Expo brings.
-      ignoreDependencies: ["expo-updates", "expo-font", "@expo/metro-config", "@babel/core"],
+      // @expo/metro-config, @babel/core and the reader of source maps are Expo's own: metro/ takes the ones the installed Expo brings.
+      ignoreDependencies: ["expo-updates", "expo-font", "@expo/metro-config", "@babel/core", "@jridgewell/sourcemap-codec"],
     },
     "packages/*": {
       // The packages are private to this workspace: an export no app or
@@ -95,6 +95,7 @@ const config: KnipConfig = {
         "src/{ui,perf,together}/*.spec.ts",
         "src/{ui,perf,together}/playwright.config.ts",
         "src/modes/seed-stack.ts",
+        "src/perf/librarySize.ts", // run by hand
         "src/rehearsal/old-tab.ts",
         "src/rehearsal/old-editor.ts",
       ],

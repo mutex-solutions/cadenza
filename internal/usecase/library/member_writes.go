@@ -42,11 +42,15 @@ func (s *Service) holdMemberAgent(ctx context.Context, r Repo, x Reach, maker *T
 	return w, nil
 }
 
-// SharedComment writes plain text only. Never accept a target session, a
-// verdict, attachments or an invitation from an invited person's agent.
+// SharedComment writes plain text only, on shared work or on a note of the
+// session's own person. Never accept a target session, a verdict, attachments
+// or an invitation from an agent.
 func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (string, error) {
 	if err := checkText("text", text, true, MaxReplyText); err != nil {
 		return "", err
+	}
+	if x.Agent() && x.Owned() {
+		return s.commentOnOwnNote(ctx, x, text)
 	}
 	var id string
 	err := s.tx(ctx, func(r Repo, rec *recorder) error {
@@ -77,6 +81,9 @@ func (s *Service) SharedComment(ctx context.Context, x Reach, text string) (stri
 // SharedNoteSave retains the pictures already on the note. The caller
 // supplies no file references and cannot revive files of an older version.
 func (s *Service) SharedNoteSave(ctx context.Context, x Reach, base int, body string) (NoteSaved, error) {
+	if x.Agent() && x.Owned() {
+		return s.saveOwnNote(ctx, x, base, body)
+	}
 	if !x.Agent() || x.role != librarydomain.RoleEdit {
 		return NoteSaved{}, permission.NotFound(x.id)
 	}

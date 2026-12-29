@@ -60,12 +60,8 @@ func (s *Service) noMailAt(ctx context.Context, sent *sharingdomain.Sent) bool {
 	if sent.HostID == "" {
 		return s.noMail()
 	}
-	h, err := s.askable(ctx, sent.Owner, sent.HostID)
-	var can ShareHostCan
-	if err == nil {
-		can, err = s.hostCan(ctx, h)
-	}
-	if err != nil {
+	can, err := s.HostCan(ctx, sent.Owner, sent.HostID)
+	if err != nil && !kernel.Is(err, kernel.KindRateLimited) {
 		s.log.WarnContext(ctx, "asking a source whether it sends email failed", "copy", sent.ID, "error", err)
 	}
 	return can.NoMail

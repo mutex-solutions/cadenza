@@ -58,21 +58,32 @@ type Repo interface {
 
 	CreateInviteLink(ctx context.Context, link InviteLink, hash string, at time.Time) error
 	InviteLinks(ctx context.Context) ([]InviteLink, error)
-	// CheckInviteLink refuses, as UseInviteLink does, a link nobody can join by.
+	// CheckInviteLink refuses, as UseInviteLink does, a link nobody can join by:
+	// also one whose maker is suspended or no admin.
 	CheckInviteLink(ctx context.Context, hash string, now time.Time) error
 	EndInviteLink(ctx context.Context, id string) error
 	CreateInvite(ctx context.Context, i *Invite) error
+	// GetInviteByToken also says whether the sender is out (SenderOut).
 	GetInviteByToken(ctx context.Context, tokenHash string) (*Invite, error)
 	OpenInvites(ctx context.Context, now time.Time) ([]Invite, error)
 	CountInvitesSince(ctx context.Context, by kernel.OwnerID, since time.Time) (int64, error)
 	// CloseInvite closes an open invite; false if it was closed already.
-	CloseInvite(ctx context.Context, id string, acceptedBy kernel.OwnerID, at time.Time) (bool, error)
+	CloseInvite(ctx context.Context, id string, at time.Time) (bool, error)
+	// AcceptInvite closes an open invite for the account it made; false if it
+	// was closed already or its sender is suspended or no admin now.
+	AcceptInvite(ctx context.Context, id string, by kernel.OwnerID, at time.Time) (bool, error)
 	CloseInvitesTo(ctx context.Context, email string, at time.Time) error
 	InviteStopped(ctx context.Context, email string) (bool, error)
 	AddInviteStop(ctx context.Context, email string, at time.Time) error
+	// RemoveInviteStop lifts the stop of an address; nothing when there is none.
+	RemoveInviteStop(ctx context.Context, email string) error
 	// CancelShareInvites ends the open invites to artifacts and copies an
 	// address has.
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
+	// EndMailedShares ends the artifacts, copies and pages given to an address
+	// that wait for the account with it. What came by its handle goes on waiting,
+	// and who gave it reads the same as before.
+	EndMailedShares(ctx context.Context, email string, at time.Time) ([]EndedShare, error)
 
 	CreateAccountReport(ctx context.Context, r *Report) error
 	GetAccountReport(ctx context.Context, id string) (*Report, error)
@@ -116,6 +127,13 @@ type Repo interface {
 
 	// Settings of the server, inside a transaction with the rest.
 	Settings
+}
+
+// EndedShare is something that waited for a person and doesn't any more: an
+// artifact's id or a copy's.
+type EndedShare struct {
+	Person kernel.OwnerID
+	ID     string
 }
 
 // Store runs fn in one transaction.

@@ -138,6 +138,222 @@ describe("a script that can't be loaded while the server is down", () => {
     expect(asked).not.toHaveBeenCalled();
   });
 
+  /** Never answers the first time, as WebKit leaves a file asked for while the server goes away. */
+  const hangsOnce = () => vi.fn(async () => "screen").mockImplementationOnce(() => new Promise(() => {}));
+
+  it("is asked for again when the server is back though it never failed, and nothing is asked after that", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    answer = null;
+    const load = hangsOnce();
+    const got = vi.fn();
+    void untilLoaded(load).then(got);
+    await pass(5_000);
+    expect(getTrouble()).toBe("away");
+    answer = page(ENTRY);
+    await pass(15_000);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(getTrouble()).toBeNull();
+    asked.mockClear();
+    await pass(60_000);
+    expect(asked).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads the page, or leaves that to who typed, when it never failed and the server has another build", async () => {
+    for (const typed of [false, true]) {
+      const untilLoaded = await freshPage();
+      const { getTrouble, keepPage } = await import("./staleChunks.ts");
+      if (typed) keepPage();
+      answer = null;
+      void untilLoaded(() => new Promise(() => {}));
+      await pass(5_000);
+      answer = page("/assets/index-two.js");
+      await pass(15_000);
+      expect(getTrouble()).toBe(typed ? "reload" : null);
+      expect(reload).toHaveBeenCalledTimes(1);
+      asked.mockClear();
+      await pass(60_000);
+      expect(asked).not.toHaveBeenCalled();
+    }
+  });
+
+  it("doesn't ask the server for ever when it never comes, though the server is there", async () => {
+    const untilLoaded = await freshPage();
+    void untilLoaded(() => new Promise(() => {}));
+    await pass(50_000);
+    expect(reload).not.toHaveBeenCalled();
+    await pass(40_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    asked.mockClear();
+    await pass(60_000);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("is still taken when the first request answers after all", async () => {
+    const untilLoaded = await freshPage();
+    let come = (_: string) => {};
+    const load = vi.fn(() => new Promise<string>(() => {})).mockImplementationOnce(() => new Promise((r) => (come = r)));
+    const got = vi.fn();
+    answer = null;
+    void untilLoaded(load).then(got);
+    await pass(3_000);
+    answer = page(ENTRY);
+    await pass(5_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    come("late");
+    await pass(0);
+    expect(got).toHaveBeenCalledWith("late");
+  });
+
+  it.each([
+    ["in its own place", false, null],
+    ["in the shared message", true, "away"],
+  ])("is said %s once somebody asks for a part that hangs, and the part comes", async (_, shared, trouble) => {
+    const untilLoaded = await freshPage();
+    const { byItself, getServer, getTrouble } = await import("./staleChunks.ts");
+    const part = byItself(shared);
+    const load = hangsOnce();
+    const got = vi.fn();
+    answer = null;
+    void untilLoaded(load, part).then(got);
+    await pass(10_000);
+    expect(asked).not.toHaveBeenCalled();
+    part.ask();
+    await pass(3_000);
+    expect(getServer()).toBe("away");
+    expect(getTrouble()).toBe(trouble);
+    answer = page(ENTRY);
+    await pass(15_000);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(getServer()).toBeNull();
+    expect(getTrouble()).toBeNull();
+  });
+
+  it("is said of a part that failed too, once somebody asks for it", async () => {
+    const untilLoaded = await freshPage();
+    const { byItself, getTrouble } = await import("./staleChunks.ts");
+    const part = byItself(true);
+    answer = null;
+    void untilLoaded(gone, part);
+    await pass(3_000);
+    expect(getTrouble()).toBeNull();
+    part.ask();
+    await pass(0);
+    expect(getTrouble()).toBe("away");
+  });
+
+  it("brings a part nobody can ask for as well, when the server is back for something else", async () => {
+    const untilLoaded = await freshPage();
+    const { quietly } = await import("./staleChunks.ts");
+    const got = vi.fn();
+    answer = null;
+    void quietly(hangsOnce()).then(got);
+    void untilLoaded(hangsOnce());
+    await pass(3_000);
+    answer = page(ENTRY);
+    await pass(5_000);
+    expect(got).toHaveBeenCalledWith("screen");
+  });
+
+  it("does not mistake a slow answer for recovery or keep loading the same file", async () => {
+    const untilLoaded = await freshPage();
+    vi.stubGlobal("fetch", () => new Promise((resolve) => setTimeout(() => resolve(new Response(page(ENTRY))), 3000)));
+    const load = vi.fn(() => new Promise(() => {}));
+    void untilLoaded(load);
+    await pass(50_000);
+    expect(load).toHaveBeenCalledTimes(1);
+    await pass(190_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not start another download on each recovery when the retry also hangs", async () => {
+    const untilLoaded = await freshPage();
+    let probes = 0;
+    vi.stubGlobal("fetch", async () => {
+      if (++probes % 3 === 1) throw new TypeError("offline");
+      return new Response(page(ENTRY));
+    });
+    const load = vi.fn(() => new Promise(() => {}));
+    void untilLoaded(load);
+    await pass(240_000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels an unanswered check when the last file comes", async () => {
+    const untilLoaded = await freshPage();
+    let check: AbortSignal | undefined;
+    vi.stubGlobal("fetch", (_url: string, options: RequestInit) => {
+      check = options.signal ?? undefined;
+      return new Promise(() => {});
+    });
+    void untilLoaded(() => new Promise<void>((resolve) => setTimeout(resolve, 2500)));
+    await pass(3000);
+    expect(check?.aborted).toBe(true);
+    await pass(10_000);
+    expect((await import("./staleChunks.ts")).getServer()).toBeNull();
+  });
+
+  it("drops a failed screen's notice when only a background file still waits", async () => {
+    const untilLoaded = await freshPage();
+    const { quietly, getTrouble, getServer } = await import("./staleChunks.ts");
+    answer = null;
+    const screen = new AbortController();
+    void quietly(gone);
+    void untilLoaded(gone, undefined, screen.signal).catch(() => {});
+    await pass(100);
+    expect(getTrouble()).toBe("away");
+    screen.abort();
+    await pass(0);
+    expect(getTrouble()).toBeNull();
+    expect(getServer()).toBe("away");
+  });
+
+  it("does not start checking again if an abandoned import eventually fails", async () => {
+    const untilLoaded = await freshPage();
+    const screen = new AbortController();
+    let refuse!: (reason: Error) => void;
+    void untilLoaded(() => new Promise((_, reject) => (refuse = reject)), undefined, screen.signal).catch(() => {});
+    await pass(100);
+    screen.abort();
+    await pass(0);
+    const payload = new TypeError("Importing a module script failed.");
+    window.dispatchEvent(Object.assign(new Event("vite:preloadError"), { payload }));
+    refuse(payload);
+    await pass(5000);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it("stops checking a missing server as soon as the last file comes", async () => {
+    const untilLoaded = await freshPage();
+    answer = null;
+    const file = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    void untilLoaded(() => file(3500));
+    void untilLoaded(() => file(4500));
+    await pass(4500);
+    expect((await import("./staleChunks.ts")).getServer()).toBeNull();
+    asked.mockClear();
+    await pass(120_000);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 1])("uses a library part that arrives after both waits, request %i", async (which) => {
+    const untilLoaded = await freshPage();
+    const { byItself } = await import("./staleChunks.ts");
+    const finish: ((value: string) => void)[] = [];
+    const got = vi.fn();
+    void untilLoaded(() => new Promise<string>((resolve) => finish.push(resolve)), byItself()).then(got);
+    await pass(75_000);
+    expect(finish).toHaveLength(2);
+    finish[which]!("Filter and Group");
+    await pass(105_000);
+    expect(got).toHaveBeenCalledExactlyOnceWith("Filter and Group");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("waits on while a proxy answers in the server's place", async () => {
     const untilLoaded = await freshPage();
     asked

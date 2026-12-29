@@ -9,6 +9,7 @@ import {
   invitedTo,
   leaveWords,
   isOwnArtifact,
+  namedByItsText,
   commenting,
   hasReader,
   ruleLabel,
@@ -19,7 +20,7 @@ import type { RowItem } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../app/router.tsx";
-import { lazy } from "../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import { useServices } from "../../app/services.tsx";
 import { useSourceHere } from "../sources/useSourceHere.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
@@ -191,7 +192,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       />
       <div className="cz-col" data-width={width === "normal" ? undefined : width} ref={column}>
         <p className="cz-where">{whereLine(crumbs)}</p>
-        <h1 tabIndex={-1} ref={heading}>
+        {/* A name that is the text's first line stands there already. */}
+        <h1 tabIndex={-1} ref={heading} className={namedByItsText(view, view.posts[round]) ? "sr-only" : undefined}>
           {t.title}
         </h1>
         <div className="cz-tempo">
@@ -306,9 +308,9 @@ export default function ArtifactPage({ id }: { id: string }) {
       </div>
       {member && dialog === "members" && (
         <Dialog title={S.member.people} className="share-dlg share-sheet share-came" onClose={() => setDialog(null)}>
-          <Suspense fallback={<p className="cz-hint">{S.app.loading}</p>}>
+          <LoadingBoundary fallback={<p className="cz-hint">{S.app.loading}</p>}>
             <PeopleList id={id} member={member} failed={failed} onAsk={askWhose} />
-          </Suspense>
+          </LoadingBoundary>
           <div className="cz-send">
             <button type="button" className="btn" onClick={() => setDialog("leave")}>
               {leaveWords.action}

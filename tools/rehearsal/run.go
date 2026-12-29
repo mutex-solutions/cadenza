@@ -59,9 +59,8 @@ type run struct {
 	lost     []lostAnswer
 	closed   []publicLink // removed, taken down or switched off after the upgrade
 	team     *team
-	invited  invite        // from before, not claimed yet
-	paired   byte          // computers so far
-	busy     time.Duration // how long SQLite is held inside a migration
+	invited  invite // from before, not claimed yet
+	paired   byte   // computers so far
 
 	original, shareLink string // shared after the upgrade, closed after a second backup
 }
@@ -121,7 +120,7 @@ func newRun(ctx context.Context, o options, r *report) (*run, error) {
 	}
 	h := host{port: port, smtp: smtp, relay: rl.url, dumps: o.dumps}
 	return &run{client: newClient(h.url(), r, o.release), options: o, host: h, site: s, relay: rl, waiting: map[string]*agent{},
-		written: map[*person][]string{}, editing: map[string]bool{}, busy: firstBusy}, nil
+		written: map[*person][]string{}, editing: map[string]bool{}}, nil
 }
 
 func (r *run) close() {

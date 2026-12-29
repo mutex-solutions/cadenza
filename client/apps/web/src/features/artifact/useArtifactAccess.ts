@@ -9,6 +9,8 @@ export interface AccessData {
   level: number;
   requests: AccessRequest[];
   names: Names;
+  /** The names are there; until then the rest can already show. */
+  named?: boolean;
   error?: unknown;
 }
 
@@ -59,11 +61,13 @@ export function useArtifactAccess(
   // Most readers see only a rule. Resolve ids for requests, grants and mentions, or when the picker opens.
   const needed = showNames || data.requests.length > 0 || data.access?.rule === "machine" || !!data.access?.grants?.length;
   useEffect(() => {
-    if (!needed) return setResolved(EMPTY);
+    // Kept for when names are needed: what shows stays while they are on their way.
+    if (!needed) return setResolved(data);
     if (mode === "off" || data === EMPTY || data.error) return;
     let live = true;
     void Promise.all([client.call("machines"), client.call("sessions")]).then(
-      ([machines, sessions]) => live && setResolved({ ...data, names: { machines: machines.machines, sessions: sessions.sessions } }),
+      ([machines, sessions]) =>
+        live && setResolved({ ...data, names: { machines: machines.machines, sessions: sessions.sessions }, named: true }),
       (error: unknown) => live && setResolved((last) => ({ ...last, error })),
     );
     return () => {

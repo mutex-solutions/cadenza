@@ -60,7 +60,7 @@ export function ArtifactDialogs({
     case "members":
       return null;
     case "who":
-      return access.access ? (
+      return access.access && access.named ? (
         <WhoCanReadDialog
           access={access.access}
           level={access.level}

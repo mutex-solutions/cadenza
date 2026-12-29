@@ -31,7 +31,7 @@ async function show(
   );
   const field = screen.getByRole("combobox", { name: "Email or @name" }) as HTMLInputElement;
   act(() => field.focus());
-  const rest = () => act(() => vi.advanceTimersByTimeAsync(250));
+  const rest = () => act(() => vi.advanceTimersByTimeAsync(300));
   const type = async (value: string) => {
     fireEvent.change(field, { target: { value } });
     await rest();
@@ -69,8 +69,10 @@ it("brings Send and the list into sight when the list opens, and the field after
     seen.push(this.getAttribute("role") ?? this.getAttribute("type"));
   };
   try {
-    await show();
+    const { field } = await show();
     expect(seen).toEqual(["submit", "listbox", "combobox"]);
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(seen.at(-1)).toBe("option");
   } finally {
     HTMLElement.prototype.scrollIntoView = had;
   }
@@ -182,6 +184,25 @@ it("works without a list on a server that has none", async () => {
   expect([names(), finds().length]).toEqual([[], 1]);
 });
 
+it("keeps offering who fits while the server takes no more questions, and asks again after its wait", async () => {
+  let full = false;
+  const { type, finds } = await show("known", [], () =>
+    full
+      ? { status: 429, body: { error: { kind: "rate_limited", message: "too many attempts", retry_after: 40 } } }
+      : { body: { people: [thu, pham] } },
+  );
+  full = true;
+  await type("thu p");
+  expect(names()).toEqual([expect.stringContaining("Thu Phạm")]);
+  await type("thu");
+  expect(names()).toHaveLength(2);
+  expect(finds()).toHaveLength(2);
+  full = false;
+  await act(() => vi.advanceTimersByTimeAsync(40_000));
+  expect(finds().slice(2)).toEqual(["/api/v1/people/find?q=thu"]);
+  expect(names()).toHaveLength(2);
+});
+
 it("forgets whom the arrow keys chose as soon as something else is typed, before the new list is there", async () => {
   const { field } = await show();
   fireEvent.keyDown(field, { key: "ArrowDown" });
@@ -189,6 +210,17 @@ it("forgets whom the arrow keys chose as soon as something else is typed, before
   // Not taken by the list: Enter adds what is typed.
   fireEvent.keyDown(field, { key: "Enter" });
   expect(screen.getByLabelText("People added").textContent).toBe("@alex");
+});
+
+it("keeps whom the arrow keys chose when the server's answer has the same people", async () => {
+  const { field, rest, finds } = await show();
+  fireEvent.change(field, { target: { value: "th" } });
+  // Offered at once, from the list before; the answer for "th" is still to come.
+  fireEvent.keyDown(field, { key: "ArrowDown" });
+  await rest();
+  expect(finds()).toHaveLength(2);
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(screen.getByLabelText("People added").textContent).toBe("@thu.le");
 });
 
 it("shows somebody without a display name by the @name, once", async () => {

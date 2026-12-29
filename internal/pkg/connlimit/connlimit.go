@@ -1,9 +1,11 @@
 // Package connlimit serves HTTP so that a connection lasts only while
-// somebody uses it: a client that stops reading an answer is let go, and one
-// address keeps only so many connections open that ask for nothing.
+// somebody uses it: a client that stops reading an answer or sending a request
+// is let go, and one address keeps only so many connections open that ask for
+// nothing, and so many slow uploads.
 //
-// http.Server's own WriteTimeout can't do this: it covers the whole answer,
-// so it also ends a large file on a slow phone network and every event stream.
+// http.Server's own timeouts can't do this: WriteTimeout covers the whole
+// answer, so it also ends a large file on a slow phone network and every event
+// stream, and ReadTimeout does the same to a large upload.
 package connlimit
 
 import (
@@ -15,23 +17,19 @@ import (
 	"time"
 )
 
-const (
-	// stall is how long a client may take no byte at all of an answer.
-	stall = 2 * time.Minute
-	// minRate is the least a client reads, in bytes per second, counting only
-	// the time the server waits for it beyond the first stall. It is far below
-	// a slow phone network.
-	minRate = 2 << 10
-	// writePart is how much is handed over under one deadline: at minRate a
-	// part takes well under a stall.
-	writePart = 64 << 10
-)
+// writePart is how much is handed over under one deadline: at minRate a part
+// takes well under a stall.
+const writePart = 64 << 10
 
-// Serve is srv.Serve on ln with both limits. An answer may take as long as it
+// Serve is srv.Serve on ln with these limits. An answer may take as long as it
 // needs, and may pause as long as it likes: only waiting for the client counts.
+// The same goes for a request's body once the handler reads it, whatever
+// srv.ReadTimeout says; that one still bounds the headers and a body nobody
+// reads.
 func Serve(srv *http.Server, ln net.Listener) error {
 	w := &waiting{most: maxWaiting}
 	srv.ConnState = w.changed
+	srv.Handler = (&arriving{most: maxArriving}).handler(srv.Handler)
 	return srv.Serve(listener{ln})
 }
 
@@ -52,9 +50,8 @@ type conn struct {
 	mu  sync.Mutex
 	set time.Time // the deadline set from outside; zero is none
 
-	// Only Write uses these, and net/http writes one part at a time.
-	written int64
-	waited  time.Duration
+	// Only Write uses it, and net/http writes one part at a time.
+	writes pace
 }
 
 func (c *conn) Write(b []byte) (int, error) {
@@ -71,18 +68,17 @@ func (c *conn) Write(b []byte) (int, error) {
 // writePart writes some of b. Running out of time after some bytes went out
 // is no error: the rest gets a new deadline.
 func (c *conn) writePart(b []byte) (int, error) {
-	left := stall + time.Duration(c.written/minRate)*time.Second - c.waited
-	if left <= 0 {
-		return 0, os.ErrDeadlineExceeded
+	left, err := c.writes.left()
+	if err != nil {
+		return 0, err
 	}
 	start := time.Now()
-	outside, err := c.allow(start.Add(min(left, stall)))
+	outside, err := c.allow(start.Add(left))
 	if err != nil {
 		return 0, err
 	}
 	n, err := c.Conn.Write(b)
-	c.waited += time.Since(start)
-	c.written += int64(n)
+	c.writes.add(n, start)
 	if n > 0 && !outside && errors.Is(err, os.ErrDeadlineExceeded) {
 		return n, nil
 	}

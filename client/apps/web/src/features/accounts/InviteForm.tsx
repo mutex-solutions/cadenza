@@ -1,18 +1,31 @@
 import { useState, type FormEvent } from "react";
 import { validEmail } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { InviteOutput } from "@cadenza/app-transport/api";
 import { Button, ErrorText, Select, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 
-/** Invite someone by email. Only the owner may invite an admin. */
+const START = "member";
+
+/** The server said no to this invite, so trying it again as it is won't help. */
+const refused = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status);
+
+/**
+ * Invite someone by email. Only the owner may invite an admin. A role is for one invite: the next one starts as a
+ * member again, and only the same invite, tried again, keeps what was chosen.
+ */
 export function InviteForm({ onSent, owner = false }: { onSent: (invite: InviteOutput) => void; owner?: boolean }) {
   const { client } = useServices();
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("member");
+  const [role, setRole] = useState(START);
   const [invalid, setInvalid] = useState(false);
   const invite = useAction(async () => {
-    const out = await client.call("invite-create", { body: { email, role } });
+    const out = await client.call("invite-create", { body: { email, role } }).catch((e: unknown) => {
+      if (refused(e)) setRole(START);
+      throw e;
+    });
     setEmail("");
+    setRole(START);
     onSent(out);
   });
   const submit = (e: FormEvent) => {

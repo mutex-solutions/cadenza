@@ -78,11 +78,7 @@ func TestReadableLeavesOutWhatIsTooLarge(t *testing.T) {
 		return library.AttachmentView{Template: "t", Data: json.RawMessage(`{"template":"t","slots":[{"name":"a","block":"list","label":"A","value":[` +
 			value + `]},{"name":"b","block":"text","label":"B","value":{"md":"beside"}}]}`)}
 	}
-	read := func(r library.Renderer, a ...library.AttachmentView) []library.AttachmentView {
-		s := &Service{d: Deps{Renderer: r}}
-		return s.Readable(&Copy{KeyID: "k", Content: CopyContent{Post: library.PostView{Attachments: a}}}).Post.Attachments
-	}
-	long := string(read(mark{}, filled(strings.Repeat(`"x",`, 5000)+`"x"`))[0].Data)
+	long := string(readAll(mark{}, filled(strings.Repeat(`"x",`, 5000)+`"x"`))[0].Data)
 	if !strings.Contains(long, said) || !strings.Contains(long, "here: beside") || strings.Contains(long, "here: x") {
 		t.Errorf("a list that is too long: %.300s", long)
 	}
@@ -90,12 +86,51 @@ func TestReadableLeavesOutWhatIsTooLarge(t *testing.T) {
 	for i := range many {
 		many[i] = filled(`"x"`)
 	}
-	got := read(mark{}, many...)
+	got := readAll(mark{}, many...)
 	if n := len(got); n != library.MaxAttachments+1 || !strings.Contains(string(got[n-1].Data), said) || strings.Contains(string(got[n-2].Data), said) {
 		t.Errorf("%d filled templates, the last %s", n, got[n-1].Data)
 	}
-	if wide := string(read(wideMark{}, filled(strings.Repeat(`"x",`, 40)+`"x"`))[0].Data); !strings.Contains(wide, said) || len(wide) > 10<<20 {
+	if wide := string(readAll(wideMark{}, filled(strings.Repeat(`"x",`, 40)+`"x"`))[0].Data); !strings.Contains(wide, said) || len(wide) > 10<<20 {
 		t.Errorf("a view of too much HTML: %d bytes, %.200s", len(wide), wide)
+	}
+}
+
+func readAll(r library.Renderer, a ...library.AttachmentView) []library.AttachmentView {
+	s := &Service{d: Deps{Renderer: r}}
+	return s.Readable(&Copy{KeyID: "k", Content: CopyContent{Post: library.PostView{Attachments: a}}}).Post.Attachments
+}
+
+// Files count like filled templates, on the page and in the app. An opened
+// drawing has its photos beside them.
+func TestReadableShowsAsManyFilesAsAnArtifactHas(t *testing.T) {
+	files := make([]library.AttachmentView, 100)
+	for i := range files {
+		files[i] = library.AttachmentView{Index: i, File: &media.FileRef{SHA256: "ab", Name: "a.png", Type: media.TypePNG}}
+	}
+	got := readAll(mark{}, files...)
+	if n := len(got); n != library.MaxAttachments+1 || got[n-2].File == nil || !strings.Contains(string(got[n-1].Data), "This part is too large") {
+		t.Errorf("%d files, the last %+v", n, got[n-1])
+	}
+	app := (&Service{}).viewable(&Copy{KeyID: "k", Content: CopyContent{Post: library.PostView{Attachments: files}}})
+	if n := len(app.Post.Attachments); n != library.MaxAttachments {
+		t.Errorf("the app is given %d files", n)
+	}
+	files[1].File = &media.FileRef{SHA256: "cd", Name: "map.excalidraw", Type: media.TypeOctetStream}
+	if got = readAll(mark{}, files[:22]...); len(got) != 22 || got[21].File == nil {
+		t.Errorf("an opened drawing shows %d files", len(got))
+	}
+}
+
+// The name of a filled template that a copy stored with signs nobody sees is
+// shown as a clean line, on the page and in the app.
+func TestReadableShowsATemplatesNameClean(t *testing.T) {
+	stored := library.AttachmentView{Template: "re\u202eport\u200b", Data: json.RawMessage(`{"template":"t","slots":[{"name":"a","block":"text","label":"A","value":{"md":"x"}}]}`)}
+	if got := readAll(mark{}, stored); len(got) != 1 || got[0].Template != "report" {
+		t.Errorf("the page names it %+q", got[0].Template)
+	}
+	app := (&Service{}).viewable(&Copy{KeyID: "k", Content: CopyContent{Post: library.PostView{Attachments: []library.AttachmentView{stored}}}})
+	if got := app.Post.Attachments; len(got) != 1 || got[0].Template != "report" {
+		t.Errorf("the app is given the name %+q", got[0].Template)
 	}
 }
 

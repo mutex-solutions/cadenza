@@ -10,7 +10,7 @@ import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
 import { Paste } from "./Paste.tsx";
 import { Item } from "./Item.tsx";
 import { Catalog } from "./Catalog.tsx";
-import { lazy } from "../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import "./templates.css";
 const PageForm = lazy(() => import("./PageForm.tsx"));
 
@@ -43,7 +43,9 @@ export default function Templates({ params }: RouteProps) {
         ) : mode === "item" && kind && name ? (
           <Item kind={kind} name={name} />
         ) : mode === "new" && name && kind ? (
-          <PageForm kind={kind} name={name} />
+          <LoadingBoundary fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+            <PageForm kind={kind} name={name} />
+          </LoadingBoundary>
         ) : (
           <Catalog browse={path.endsWith("browse")} pick={path.startsWith("pick")} />
         )

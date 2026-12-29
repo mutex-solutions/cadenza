@@ -206,12 +206,13 @@ func (s *Service) DrawingPictures(ctx context.Context, x Reach, in DrawingInput)
 		if err != nil {
 			return err
 		}
-		if w.t.Kind != librarydomain.KindDrawing {
-			return kernel.NotFound("drawing not found")
-		}
 		p, f, err := pictureVersion(ctx, r, x, in.BaseVersion)
 		if err != nil {
 			return err
+		}
+		// One opened from a file is an upload whose scene Import marked.
+		if w.t.Kind != librarydomain.KindDrawing && (w.t.Kind != librarydomain.KindUpload || f.Drawing == nil) {
+			return kernel.NotFound("drawing not found")
 		}
 		if f.SHA256 != scene.SHA256 {
 			return drawingStale(x.id)

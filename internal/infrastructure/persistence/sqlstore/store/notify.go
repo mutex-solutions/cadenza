@@ -168,7 +168,7 @@ func (r *repo) PendingQuestionRetries(ctx context.Context, before time.Time, per
 		if err != nil {
 			return nil, wrap(err, "read question attempt")
 		}
-		out = append(out, notifydomain.Entry{ID: row.ID, Owner: kernel.OwnerID(row.OwnerID), DeviceID: row.DeviceID, ThreadID: row.ThreadID, CreatedAt: tm(row.CreatedAt), QuestionID: question, Attempt: attempt})
+		out = append(out, notifydomain.Entry{ID: row.ID, Owner: kernel.OwnerID(row.OwnerID), DeviceID: row.DeviceID, ThreadID: row.ThreadID, CreatedAt: tm(row.CreatedAt), DueAt: tmOrZero(row.DueAt), QuestionID: question, Attempt: attempt})
 	}
 	return out, nil
 }
@@ -199,7 +199,7 @@ func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) er
 	}
 	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: id, OwnerID: string(e.Owner), DeviceID: device,
 		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: status, Error: e.Error,
-		CreatedAt: ms(e.CreatedAt), Kind: e.Kind}), "log notification")
+		CreatedAt: ms(e.CreatedAt), Kind: e.Kind, DueAt: msOrZero(e.DueAt)}), "log notification")
 }
 
 func (r *repo) ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]notifydomain.Entry, error) {

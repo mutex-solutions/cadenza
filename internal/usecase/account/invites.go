@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // PrefixInvite starts an invite token; only its hash is stored.
@@ -186,7 +188,8 @@ func inviteOut(i *Invite, by string) InviteView {
 
 // Invites lists member links and pending email invites. An invite to an
 // address that has joined another way (open sign-up, SSO) is not waiting
-// for anyone, so it is left out.
+// for anyone, so it is left out. One whose sender is suspended or no admin
+// reads as ended until they are one again.
 func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 	list, err := s.d.Store.OpenInvites(ctx, s.d.Clock.Now())
 	if err != nil {
@@ -197,14 +200,15 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 		return InviteList{}, err
 	}
 	names := make(map[kernel.OwnerID]string, len(all))
+	works := make(map[kernel.OwnerID]bool, len(all))
 	joined := make(map[string]bool, len(all))
 	for i := range all {
-		names[all[i].ID] = all[i].Label()
+		names[all[i].ID], works[all[i].ID] = all[i].Label(), all[i].invites()
 		if all[i].Email != "" {
 			joined[NormalizeEmail(all[i].Email)] = true
 		}
 	}
-	links, err := s.inviteLinks(ctx, names)
+	links, err := s.inviteLinks(ctx, names, works)
 	if err != nil {
 		return InviteList{}, err
 	}
@@ -213,7 +217,9 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 		if joined[NormalizeEmail(list[i].Email)] {
 			continue
 		}
-		out.Invites = append(out.Invites, inviteOut(&list[i], names[list[i].InvitedBy]))
+		v := inviteOut(&list[i], names[list[i].InvitedBy])
+		v.Ended = !works[list[i].InvitedBy]
+		out.Invites = append(out.Invites, v)
 	}
 	return out, nil
 }
@@ -237,7 +243,7 @@ func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id str
 				}
 			}
 		}
-		ok, err := r.CloseInvite(ctx, id, "", s.d.Clock.Now())
+		ok, err := r.CloseInvite(ctx, id, s.d.Clock.Now())
 		if err != nil {
 			return err
 		}
@@ -251,9 +257,13 @@ func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id str
 func (s *Service) usableInvite(ctx context.Context, r Repo, token string) (*Invite, error) {
 	inv, err := r.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(s.d.Clock.Now())) {
-		return nil, kernel.NotFound("this invite link is not valid any more").WithFix("ask whoever invited you for a new one")
+		return nil, errInviteOver()
 	}
 	return inv, err
+}
+
+func errInviteOver() error {
+	return kernel.NotFound("this invite link is not valid any more").WithFix("ask whoever invited you for a new one")
 }
 
 // CheckInvite is what an invite link is for, for the sign-up page.
@@ -283,8 +293,9 @@ func (s *Service) InviteEmail(ctx context.Context, token string) (string, error)
 }
 
 // StopInvites is the "stop all invites to this address" link: every invite
-// to that address closes, those to artifacts and copies too, and nobody can
-// invite it again. It works on expired invites too.
+// to that address closes, those to artifacts and copies too, also where they
+// wait for an account that has it, and nobody can invite it again. It works on
+// expired invites too.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -308,17 +319,61 @@ func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
 	return s.stopInvites(ctx, email)
 }
 
+// StoppedInvites is the stop of the address the signed-in person confirmed, for
+// their own Settings. confirmed is what this request read of their account.
+func (s *Service) StoppedInvites(ctx context.Context, confirmed string) (StoppedInvites, error) {
+	if NormalizeEmail(confirmed) == "" {
+		return StoppedInvites{}, nil
+	}
+	stopped, err := s.InvitesStopped(ctx, confirmed)
+	if err != nil || !stopped {
+		return StoppedInvites{}, err
+	}
+	return StoppedInvites{Email: confirmed}, nil
+}
+
+// AllowInvites lifts the stop of address for the account that has it confirmed
+// at that moment: what is sent from then on arrives, what the stop ended stays
+// ended. The stop link in an email stops them again.
+func (s *Service) AllowInvites(ctx context.Context, id kernel.OwnerID, address string) error {
+	email := NormalizeEmail(address)
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, id); err != nil {
+			return err
+		}
+		a, err := r.GetAccount(ctx, id)
+		if err != nil {
+			return err
+		}
+		if email == "" || NormalizeEmail(a.Email) != email {
+			return kernel.Conflict("this isn't your account's email").WithFix("open Settings → Account again")
+		}
+		return r.RemoveInviteStop(ctx, email)
+	})
+}
+
 func (s *Service) stopInvites(ctx context.Context, address string) error {
 	email, now := NormalizeEmail(address), s.d.Clock.Now()
-	return s.d.Store.InTx(ctx, func(r Repo) error {
+	// Sharing mails to addresses no account can have as well.
+	to := strings.ToLower(strings.TrimSpace(address))
+	batch := s.d.Bus.Batch()
+	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
 		if err := r.AddInviteStop(ctx, email, now); err != nil {
 			return err
 		}
 		if err := r.CloseInvitesTo(ctx, email, now); err != nil {
 			return err
 		}
-		// Sharing mails to addresses no account can have as well.
-		return r.CancelShareInvites(ctx, strings.ToLower(strings.TrimSpace(address)), now)
+		ended, err := r.EndMailedShares(ctx, to, now)
+		if err != nil {
+			return err
+		}
+		for _, e := range ended {
+			if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: e.Person, Kind: eventlogdomain.EventSharedChanged, RefID: e.ID, At: now}); err != nil {
+				return err
+			}
+		}
+		return r.CancelShareInvites(ctx, to, now)
 	})
 }
 
@@ -381,9 +436,9 @@ func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (
 		if out, err = s.create(ctx, r, NewAccount{Email: inv.Email, Name: name, Role: inv.Role}, false); err != nil {
 			return err
 		}
-		ok, err := r.CloseInvite(ctx, inv.ID, out.ID, s.d.Clock.Now())
+		ok, err := r.AcceptInvite(ctx, inv.ID, out.ID, s.d.Clock.Now())
 		if err == nil && !ok {
-			err = kernel.Conflict("this invite was just used")
+			err = errInviteOver() // used or cancelled, or its sender out, since it was read
 		}
 		return err
 	})

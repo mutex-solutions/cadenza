@@ -26,7 +26,8 @@ func (r *repo) GetInviteByToken(ctx context.Context, tokenHash string) (*account
 	if err := notFound(err, "invite"); err != nil {
 		return nil, err
 	}
-	inv := inviteOf(i)
+	inv := inviteOf(i.Invite)
+	inv.SenderOut = i.ByAdmin == 0
 	return &inv, nil
 }
 
@@ -48,9 +49,14 @@ func (r *repo) CountInvitesSince(ctx context.Context, by kernel.OwnerID, since t
 	return n + places, wrap(err, "count invite places")
 }
 
-func (r *repo) CloseInvite(ctx context.Context, id string, acceptedBy kernel.OwnerID, at time.Time) (bool, error) {
-	n, err := r.q.CloseInvite(ctx, db.CloseInviteParams{ID: id, AcceptedBy: string(acceptedBy), ClosedAt: nullMS(&at)})
+func (r *repo) CloseInvite(ctx context.Context, id string, at time.Time) (bool, error) {
+	n, err := r.q.CloseInvite(ctx, db.CloseInviteParams{ID: id, ClosedAt: nullMS(&at)})
 	return n > 0, wrap(err, "close invite")
+}
+
+func (r *repo) AcceptInvite(ctx context.Context, id string, by kernel.OwnerID, at time.Time) (bool, error) {
+	n, err := r.q.AcceptInvite(ctx, db.AcceptInviteParams{ID: id, AcceptedBy: string(by), ClosedAt: nullMS(&at)})
+	return n > 0, wrap(err, "accept invite")
 }
 
 func (r *repo) CloseInvitesTo(ctx context.Context, email string, at time.Time) error {
@@ -64,6 +70,10 @@ func (r *repo) InviteStopped(ctx context.Context, email string) (bool, error) {
 
 func (r *repo) AddInviteStop(ctx context.Context, email string, at time.Time) error {
 	return wrap(r.q.AddInviteStop(ctx, db.AddInviteStopParams{Email: email, CreatedAt: ms(at)}), "stop invites")
+}
+
+func (r *repo) RemoveInviteStop(ctx context.Context, email string) error {
+	return wrap(r.q.RemoveInviteStop(ctx, email), "allow invites")
 }
 
 func (r *repo) CreateAccountReport(ctx context.Context, rp *account.Report) error {

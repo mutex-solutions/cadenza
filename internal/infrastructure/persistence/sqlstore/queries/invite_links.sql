@@ -10,12 +10,17 @@ WHERE invited_by = sqlc.arg(invited_by) AND created_at >= sqlc.arg(since);
 UPDATE invite_links SET ended = 1 WHERE id = sqlc.arg(id) AND ended = 0;
 
 -- name: CountOpenInviteLinks :one
+-- A link works while whoever made it is an admin who isn't suspended.
 SELECT COUNT(*) FROM invite_links
-WHERE token_hash = sqlc.arg(token_hash) AND used < people AND ended = 0 AND expires_at > sqlc.arg(now);
+WHERE token_hash = sqlc.arg(token_hash) AND used < people AND ended = 0 AND expires_at > sqlc.arg(now)
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL);
 
 -- name: TakeInvitePlace :execrows
+-- Refuses what CountOpenInviteLinks doesn't count. PostgreSQL locks the maker's
+-- account too (pgstatements).
 UPDATE invite_links SET used = used + 1
-WHERE token_hash = sqlc.arg(token_hash) AND used < people AND ended = 0 AND expires_at > sqlc.arg(now);
+WHERE token_hash = sqlc.arg(token_hash) AND used < people AND ended = 0 AND expires_at > sqlc.arg(now)
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL);
 
 -- name: RecordInviteJoin :exec
 INSERT INTO invite_joins (link_id, place, member_id)

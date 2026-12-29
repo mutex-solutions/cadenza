@@ -56,10 +56,7 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
       );
       goOn();
       const [ref] = await uploadFiles(dest, [{ data, name: cadenzaFileName(f.title), type: "application/octet-stream" }], {
-        fetch: async (input, init) => {
-          goOn();
-          return globalThis.fetch(input, init);
-        },
+        before: goOn,
       });
       goOn();
       if (!ref) throw new PlainError("The copy couldn't be uploaded. Try again.");

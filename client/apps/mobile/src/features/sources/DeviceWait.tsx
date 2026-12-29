@@ -23,6 +23,7 @@ import { StepScreen } from "./StepScreen";
  */
 export function DeviceWait(props: {
   url: string;
+  route?: { check: () => Promise<string>; current: { url: string } };
   name: string;
   /** A Public mode server: a device signed in to the person's own account approves, by typing the code. */
   account?: boolean;
@@ -37,7 +38,7 @@ export function DeviceWait(props: {
   extra?: ReactNode;
 }) {
   const { colors } = useTheme();
-  const { url, name } = props;
+  const { url, name, route } = props;
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -75,7 +76,7 @@ export function DeviceWait(props: {
     let stopped = false;
     // The request this phone is waiting on, until it is answered.
     let waiting: DeviceRequestOutput | null = null;
-    const client = signInClient(url);
+    const client = signInClient(url, route?.check);
     setCode("");
     setError("");
     setUnsaved(null);
@@ -105,12 +106,12 @@ export function DeviceWait(props: {
       stopped = true;
       if (waiting) void cancelApproval(client, waiting);
     };
-  }, [url, name, attempt, save]);
+  }, [url, name, attempt, save, route]);
 
   // Not their account: sign the phone out of it and ask for a new code.
   async function notMine(s: DeviceSignIn) {
     setJoined(null);
-    await createClient({ baseUrl: url, token: () => s.token, fetch: homeFetch() })
+    await createClient({ baseUrl: route?.current.url ?? url, token: () => s.token, fetch: homeFetch() })
       .call("logout")
       .catch(() => undefined);
     setAttempt((n) => n + 1);

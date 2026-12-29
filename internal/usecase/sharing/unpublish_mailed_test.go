@@ -40,7 +40,7 @@ func TestUnpublishClosesTheLinkOfAnInvitationThatWasUsed(t *testing.T) {
 				// Who is in keeps the artifact, and the email still leads there.
 				f.wantRole(t, "after Unpublish", f.bao, librarydomain.RoleView)
 				f.accept(t, f.bao, token)
-				if look, err := f.Sharing.LookInvite(ctx, token); err != nil || look.From.Handle != "ana" {
+				if look, err := f.Sharing.LookInvite(ctx, "", token); err != nil || look.From.Handle != "ana" {
 					t.Errorf("the invitation of somebody who is in: %+v %v", look, err)
 				}
 				f.leaves(t, f.bao)

@@ -30,6 +30,7 @@ func TestATraceLineHoldsIDsAndKnownWordsOnly(t *testing.T) {
 			LinkID: "sl_1", RoleFrom: RoleView, RoleTo: RoleEdit}
 	}
 	for name, by := range map[string]TraceActor{"a person": ByPerson("o_1"), "an agent": ByAgent("s_1", "o_1"),
+		"a mixed-case ID":                    ByPerson("o_azAZ09"),
 		"an agent whose session isn't known": ByAgent("", "o_1"), "the server": ByServer()} {
 		l := good()
 		l.By = by

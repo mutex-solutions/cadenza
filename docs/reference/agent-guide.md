@@ -38,11 +38,11 @@ Pass file paths, never contents. See `--help`.
 - `cadenza trace ID`
   Who did what. Pass next as --before. Flags: --before.
 - `cadenza comment ID "text"`
-  Comment on work shared with Can edit. @names share nothing.
+  Comment on notes and shared work you can edit. @names share nothing.
 - `cadenza draw ID VERSION changes.json`
   Drawing: add, set or remove shapes; ids from open.
 - `cadenza note-save ID VERSION "text"`
-  Shared note: replace the text, keep pictures. Use the version from open.
+  Note: replace the text, keep pictures. Use the version from open.
 - `cadenza archive t_123`
   Put away work you made.
 - `cadenza artifacts`

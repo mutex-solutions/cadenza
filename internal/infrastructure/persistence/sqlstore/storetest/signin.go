@@ -1,7 +1,9 @@
 package storetest
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ func testSignin(t *testing.T, a access.Store) {
 	testSteps(t, a)
 	testSSOAndLog(t, a)
 	testRecoveryRace(t, a)
+	testUnconnectedCompanySignIn(t, a)
 	t.Run("SigninProofs", func(t *testing.T) { testSigninProofs(t, a) })
 }
 
@@ -46,6 +49,42 @@ func testRecoveryRace(t *testing.T, a access.Store) {
 	if errs[0] != nil || !kernel.Is(errs[1], kernel.KindUnauthorized) {
 		t.Fatalf("want one sign-in and one refusal, got %v", errs)
 	}
+}
+
+// company is a provider that signs in whoever has the verified address.
+type company struct{ email, nonce string }
+
+func (c *company) AuthURL(_ context.Context, _ access.SSOConfig, r access.SSORequest) (string, error) {
+	c.nonce = r.Nonce
+	return "https://id.example.com/auth?state=" + r.State, nil
+}
+
+func (c *company) Exchange(context.Context, access.SSOConfig, string, string, string) (*access.SSOClaims, error) {
+	return &access.SSOClaims{Issuer: "https://id.example.com", Subject: "new " + c.email, Nonce: c.nonce, Email: c.email, EmailVerified: true}, nil
+}
+
+// testUnconnectedCompanySignIn: a company sign-in whose address an account has
+// already names what helps that account, by its role and SSO only.
+func testUnconnectedCompanySignIn(t *testing.T, a access.Store) {
+	t.Helper()
+	provider := &company{}
+	s := access.NewSignin(access.SigninDeps{Store: a, Clock: kernel.NewFakeClock(t0), Pub: eventlog.NewBus(0), SSO: provider, BaseURL: "https://cadenza.test"})
+	c := access.Client{IP: "203.0.113.7", Binding: "cookie-c"}
+	for _, tc := range []struct{ email, only, want string }{
+		{"you@example.com", "false", kernel.ReasonSSOAccountExists},
+		{"you@example.com", "true", kernel.ReasonSSOOnly},
+		{"me@example.com", "true", kernel.ReasonSSOAccountExists}, // the owner
+	} {
+		must(t, a.SaveSigninSettings(ctx, []byte(`{"sso":{"on":true,"issuer":"https://id.example.com","only":`+tc.only+`}}`), t0))
+		provider.email = tc.email
+		out, err := s.SSOStart(ctx, c, nil, access.SSOStartInput{})
+		must(t, err)
+		_, state, _ := strings.Cut(out.URL, "state=")
+		if _, _, err = s.SSOFinish(ctx, c, state, "code"); !kernel.HasReason(err, tc.want) {
+			t.Fatalf("%s, SSO only %s: want the code %s, got %v", tc.email, tc.only, tc.want, err)
+		}
+	}
+	must(t, a.SaveSigninSettings(ctx, []byte(`{}`), t0))
 }
 
 func testSigninAccounts(t *testing.T, a access.Store) {

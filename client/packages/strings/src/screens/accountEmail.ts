@@ -16,4 +16,7 @@ export const accountEmail = {
   cancelled: (email: string) => `Change cancelled. Your email stays ${email}.`,
   stale: "To change your email, sign in again first.",
   signInAgain: "Sign in again",
+  invitesStopped: "Invites to this address are stopped.",
+  allowInvites: "Allow again",
+  invitesAllowed: (email: string) => `Invites to ${email} are allowed again`,
 } as const;

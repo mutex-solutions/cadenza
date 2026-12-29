@@ -118,7 +118,7 @@ func statementProbe(t *testing.T, path string) (readProbe, []sharingAccount, str
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(counter.Wrap))
+	s, err := app.New(ctx, cfg, "bench", slog.New(slog.DiscardHandler), app.WithDriverWrapper(countPrepared(counter)))
 	if err != nil {
 		t.Fatal(err)
 	}

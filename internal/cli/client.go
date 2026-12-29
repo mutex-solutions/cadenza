@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -19,14 +20,16 @@ import (
 )
 
 // Timeouts: JSON calls get a per-call context deadline, while file transfers
-// have no total cap; their connections still fail on a dead dial, TLS
-// handshake or response header.
+// have no total cap: they end when no byte moves (transfer.Client). Connections
+// still fail on a dead dial or TLS handshake. responseHeaderTimeout covers the
+// longest wait after an upload (uploadAnswer): it begins when the whole file is
+// handed to the network, which may still hold megabytes of it.
 const (
 	maxAnswerBytes        = 16 << 20
 	apiCallTimeout        = 60 * time.Second
 	dialTimeout           = 10 * time.Second
 	tlsHandshakeTimeout   = 10 * time.Second
-	responseHeaderTimeout = 45 * time.Second
+	responseHeaderTimeout = 10 * time.Minute
 )
 
 // newHTTPClient returns the CLI's HTTP client: no total timeout, because a
@@ -45,18 +48,22 @@ func newHTTPClient() *http.Client {
 	tr.ResponseHeaderTimeout = responseHeaderTimeout
 	return &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
-			return fmt.Errorf("stopped after 10 redirects")
+			return fmt.Errorf("%w: stopped after 10 redirects", errRedirected)
 		}
 		first, last := via[0].URL, via[len(via)-1].URL
 		if last.Scheme == "https" && req.URL.Scheme != "https" {
-			return fmt.Errorf("refusing to redirect from HTTPS to %s", req.URL.Scheme)
+			return fmt.Errorf("%w: refusing to redirect from HTTPS to %s", errRedirected, req.URL.Scheme)
 		}
 		if req.URL.User != nil || !strings.EqualFold(req.URL.Hostname(), first.Hostname()) || !sameOrSecured(first, req.URL) {
-			return fmt.Errorf("refusing a redirect to a different origin")
+			return fmt.Errorf("%w: refusing a redirect to a different origin", errRedirected)
 		}
 		return nil
 	}}
 }
+
+// errRedirected is a redirect the CLI doesn't follow, such as to a sign-in
+// page on another host. A Cadenza server sends none.
+var errRedirected = errors.New("redirected")
 
 // sameOrSecured reports whether to has the scheme and port of from, or is
 // what a proxy sends plain HTTP to: HTTPS, both on their usual ports.
@@ -78,11 +85,15 @@ func usualPort(u *url.URL) string {
 	return "80"
 }
 
-// foreignRefusal is a refusal that is not the server's own: a proxy's page.
-type foreignRefusal struct{ err *kernel.Error }
+// foreignAnswer is an answer that is not the server's own, such as a proxy's
+// sign-in page.
+type foreignAnswer struct {
+	server string
+	err    *kernel.Error
+}
 
-func (f *foreignRefusal) Error() string { return f.err.Error() }
-func (f *foreignRefusal) Unwrap() error { return f.err }
+func (f *foreignAnswer) Error() string { return f.err.Error() }
+func (f *foreignAnswer) Unwrap() error { return f.err }
 
 // client calls the server as one agent session.
 type client struct {
@@ -214,6 +225,9 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		if errors.Is(err, errRedirected) {
+			return badAnswer(server)
+		}
 		return noAnswer(err, server, sent.Load(), name, params)
 	}
 	defer res.Body.Close()
@@ -241,7 +255,7 @@ func (a *App) do(ctx context.Context, server, name string, params map[string]str
 		if res.StatusCode >= 500 {
 			return lost(kernel.Unavailable("the server answered %d", res.StatusCode).WithFix("check that %s is a Cadenza server", server), name, params)
 		}
-		return &foreignRefusal{kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
+		return &foreignAnswer{server, kernel.Invalid("the server answered %d, which is not a Cadenza error", res.StatusCode).
 			WithFix("check that %s is a Cadenza server", server)}
 	}
 	return decodeAnswer(server, raw, out)
@@ -253,12 +267,17 @@ func decodeAnswer(server string, raw []byte, out any) error {
 		out = &json.RawMessage{}
 	}
 	if json.Unmarshal(raw, out) != nil {
+		if len(bytes.TrimSpace(raw)) == 0 {
+			return notCadenzas(server) // a server or a proxy that is stopping, not a page
+		}
 		return badAnswer(server)
 	}
 	return nil
 }
 
-func badAnswer(server string) error {
+func badAnswer(server string) error { return &foreignAnswer{server, notCadenzas(server)} }
+
+func notCadenzas(server string) *kernel.Error {
 	return kernel.Unavailable("the answer from %s is not Cadenza's", server).WithFix("check that %s is a Cadenza server", server)
 }
 

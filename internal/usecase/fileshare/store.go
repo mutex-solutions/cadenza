@@ -72,36 +72,45 @@ func (s *Service) fromFile(ctx context.Context, owner kernel.OwnerID, f *cadenza
 // store stores the files refs of f as the owner's together with what use
 // stores, text bytes of it, all or none.
 func (s *Service) store(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, refs []media.FileRef, text int64, use func(files.RecordFiles) error) error {
-	var hashes []string
-	total := text
-	listed := map[string]bool{}
-	for _, ref := range refs {
-		if !listed[ref.SHA256] {
-			listed[ref.SHA256] = true
-			hashes, total = append(hashes, ref.SHA256), total+f.Size(ref.SHA256)
-		}
-	}
-	if s.d.Quota != nil {
-		if err := s.d.Quota.AllowBytes(ctx, owner, total); err != nil {
-			return err
-		}
-	}
-	written, err := s.writeFiles(ctx, owner, f, hashes, refs, func() error {
-		return s.d.Files.AdoptWith(ctx, owner, refs, text, use)
-	})
+	written, err := s.writeFiles(ctx, owner, f, refs, text, use)
 	if err != nil {
 		return errors.Join(err, s.dropFiles(ctx, written))
 	}
 	return nil
 }
 
-// writeFiles writes the files, has adopt record them, and returns those storage
+// distinct are the hashes of refs, each once.
+func distinct(refs []media.FileRef) []string {
+	var hashes []string
+	listed := map[string]bool{}
+	for _, ref := range refs {
+		if !listed[ref.SHA256] {
+			listed[ref.SHA256] = true
+			hashes = append(hashes, ref.SHA256)
+		}
+	}
+	return hashes
+}
+
+// writeFiles writes the files, has AdoptWith record them, and returns those storage
 // lacked.
-func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, hashes []string, refs []media.FileRef, adopt func() error) (written []string, err error) {
+func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, refs []media.FileRef, text int64, use func(files.RecordFiles) error) (written []string, err error) {
+	hashes := distinct(refs)
 	defer s.d.Files.LockFiles(hashes)()
 	recorded, err := s.d.Files.Recorded(ctx, owner, refs)
 	if err != nil {
 		return nil, err
+	}
+	if s.d.Quota != nil {
+		total := text
+		for _, sha := range hashes {
+			if !recorded[sha] {
+				total += f.Size(sha)
+			}
+		}
+		if err := s.d.Quota.AllowBytes(ctx, owner, total); err != nil {
+			return nil, err
+		}
 	}
 	for _, sha := range hashes {
 		isNew, err := s.storeFile(ctx, f, sha, recorded[sha])
@@ -112,7 +121,7 @@ func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *caden
 			return written, err
 		}
 	}
-	return written, adopt()
+	return written, s.d.Files.AdoptWith(ctx, owner, refs, text, use)
 }
 
 // dropFiles removes bytes that were written but not recorded, also when the

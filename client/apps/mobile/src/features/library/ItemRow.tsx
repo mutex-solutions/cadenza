@@ -1,6 +1,7 @@
 import { memo, type ComponentRef, type Ref } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { archivedLine, rowFacts, type RowItem } from "@cadenza/app-state";
 import { drawingNotice } from "@cadenza/app-state/drawingNotice";
 import type { LibraryItem } from "@cadenza/app-transport/api";
@@ -9,7 +10,7 @@ import { ArchivedLine } from "../../ui/ArchivedLine";
 import { onHold } from "../../ui/hold";
 import { Icon } from "../../ui/Icon";
 import { useShape } from "../../ui/shape";
-import { useLargeText } from "../../ui/useLargeText";
+import { useLargeText, useVeryLargeText } from "../../ui/useLargeText";
 import { RowFactLines } from "./RowFactLines";
 import { Thumb, type ThumbKeeper } from "./Thumb";
 
@@ -49,6 +50,7 @@ export const ItemRow = memo(function ItemRow(props: {
   const { item, place } = props;
   const shape = useShape();
   const large = useLargeText();
+  const below = useVeryLargeText();
   const r = shape.groupRadius;
   const facts = rowFacts(item as RowItem, {
     now: props.now,
@@ -91,14 +93,14 @@ export const ItemRow = memo(function ItemRow(props: {
           <View style={[styles.selBar, { backgroundColor: colors.accent }]} />
         ) : null}
         <View style={styles.text}>
-          <View style={styles.titleRow}>
+          <View style={[styles.titleRow, below && styles.wrap]}>
             {/* Large text: as many lines as it needs, so that two titles never read the same. */}
-            <Text
+            <Title
               numberOfLines={large ? undefined : 2}
-              style={[styles.title, styles.titleText, { color: colors.text, fontWeight: shape.rowWeight }]}
+              style={[styles.title, styles.titleText, below && styles.whole, { color: colors.text, fontWeight: shape.rowWeight }]}
             >
               {item.title || "Untitled"}
-            </Text>
+            </Title>
             {facts.starred ? (
               <View testID="row-star" style={styles.star}>
                 <Icon name="star" size={14} color={colors.warn} fill={colors.warn} />
@@ -144,6 +146,8 @@ const styles = StyleSheet.create({
   title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
   titleRow: { flexDirection: "row", alignItems: "baseline", gap: 10 },
   titleText: { flex: 1 },
+  wrap: { flexWrap: "wrap" },
+  whole: { flexBasis: "100%" },
   star: { alignSelf: "flex-start", marginTop: 3 },
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
   archived: { paddingHorizontal: 14, paddingBottom: 10 },

@@ -17,6 +17,7 @@ function bytesOf(res: Incoming, max: number): Promise<Uint8Array | undefined> {
       parts.push(data);
     };
     const end = () => {
+      if (size > max) return;
       const all = new Uint8Array(size);
       let at = 0;
       for (const part of parts) {

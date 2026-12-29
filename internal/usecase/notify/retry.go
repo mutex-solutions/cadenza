@@ -86,7 +86,7 @@ func (s *Service) retryClaimed(ctx context.Context, r notifydomain.Entry) error 
 		return err
 	}
 	msg := n.message(set.Shows)
-	msg.question, msg.attempt = r.QuestionID, r.Attempt
+	msg.question, msg.attempt, msg.due = r.QuestionID, r.Attempt, r.DueAt
 	if msg.Badge, err = s.counter.NeedsYou(ctx, r.Owner); err != nil {
 		return err
 	}

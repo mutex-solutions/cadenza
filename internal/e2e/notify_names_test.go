@@ -32,15 +32,24 @@ func TestTheRelayReadsNoFreeName(t *testing.T) {
 	if shows := str(long.ok("GET", "/api/v1/notifications/settings", nil), "shows"); shows != "who" {
 		t.Fatalf("nobody chose, and notifications show %q", shows)
 	}
+	// The news of the owner's own sign-in may come after the phone is there.
+	delivered := func() (all []relaytest.Delivery) {
+		for _, d := range relay.Delivered() {
+			if d.Kind != "device" {
+				all = append(all, d)
+			}
+		}
+		return all
+	}
 	seen := 0
 	next := func() (title, text string) {
 		t.Helper()
-		for deadline := time.Now().Add(10 * time.Second); len(relay.Delivered()) <= seen; time.Sleep(10 * time.Millisecond) {
+		for deadline := time.Now().Add(10 * time.Second); len(delivered()) <= seen; time.Sleep(10 * time.Millisecond) {
 			if time.Now().After(deadline) {
 				t.Fatalf("the relay got only %+v; the log: %v", relay.Delivered(), long.ok("GET", "/api/v1/notifications", nil))
 			}
 		}
-		d := relay.Delivered()[seen]
+		d := delivered()[seen]
 		seen++
 		if read := strings.ToLower(d.Title + " " + d.Text); strings.Contains(read, "free") || strings.Contains(read, "plan") {
 			t.Errorf("the relay read %q, %q", d.Title, d.Text)

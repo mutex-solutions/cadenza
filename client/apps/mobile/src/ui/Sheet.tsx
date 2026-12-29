@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "./Text";
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Title } from "./Title";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
@@ -9,13 +9,14 @@ import { SheetModal } from "./SheetModal";
 import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
 import { useKeyboardTop } from "./useKeyboardHeight";
-import { useLargeText } from "./useLargeText";
+import { useLargeText, useTextScale, useVeryLargeText } from "./useLargeText";
 import { useOpeningTap } from "./useOpeningTap";
 
 /**
  * A bottom sheet: every menu and dialog on phones and tablets. The scrim, ×
  * and Android Back close it; screen readers stay inside it. The footer stays in sight under what scrolls, for the
- * button of a sheet too tall to show it beside the keyboard.
+ * button of a sheet too tall to show it beside the keyboard. Very large text would leave no line to write in between
+ * the two: then the footer scrolls with the rest.
  */
 export function Sheet(props: {
   visible: boolean;
@@ -48,7 +49,6 @@ export function Sheet(props: {
   const { colors } = useTheme();
   // A step's title can be the question its button answers: large text shows it whole.
   const large = useLargeText();
-  const lines = props.plain ? undefined : large && props.onBack ? 5 : 2;
   // Large text can leave nothing to tap beside the sheet.
   const cross = !props.plain || (large && !props.footer);
   const titleStyle = [styles.title, props.plain && styles.plainTitle];
@@ -58,6 +58,13 @@ export function Sheet(props: {
   const top = Math.max(insets.top, initialWindowMetrics?.insets.top ?? 0, Platform.OS === "ios" ? 44 : 0);
   // A Modal doesn't resize for the keyboard: ride above it so fields and buttons stay in sight.
   const keyboard = useKeyboardTop();
+  const room = useWindowDimensions().height - keyboard;
+  const scale = useTextScale();
+  const tight = useVeryLargeText() && keyboard > 0 && room < TIGHT * scale;
+  const lines = props.plain ? undefined : tight ? 1 : large && props.onBack ? 5 : 2;
+  const footer = props.footer ? (
+    <View style={[styles.footer, props.plain && styles.plainFooter, tight && styles.inBody]}>{props.footer}</View>
+  ) : null;
   const { show, scroller, content } = useSheetScroller(props.screen);
   useSheetOpen(props.visible);
   // On iOS it may have waited for the sheet before it.
@@ -116,19 +123,19 @@ export function Sheet(props: {
             <View style={styles.titleBox}>
               <KeepRoom
                 ghosts={(props.titleRoom ?? []).map((t) => (
-                  <Text key={t} style={titleStyle}>
+                  <Title key={t} style={titleStyle}>
                     {t}
-                  </Text>
+                  </Title>
                 ))}
               >
-                <Text
+                <Title
                   nativeID={props.titleId}
                   accessibilityRole="header"
                   numberOfLines={lines}
                   style={[titleStyle, { color: colors.text }]}
                 >
                   {props.title}
-                </Text>
+                </Title>
               </KeepRoom>
             </View>
             {cross ? (
@@ -157,14 +164,18 @@ export function Sheet(props: {
               style={[styles.body, props.plain && styles.plainBody, { minHeight: props.minBody }]}
             >
               <SheetScroll.Provider value={show}>{props.children}</SheetScroll.Provider>
+              {tight ? footer : null}
             </View>
           </ScrollView>
-          {props.footer ? <View style={[styles.footer, props.plain && styles.plainFooter]}>{props.footer}</View> : null}
+          {tight ? null : footer}
         </View>
       </View>
     </SheetModal>
   );
 }
+
+/** Title, footer and a few lines take about this much at 100 % text. */
+const TIGHT = 250;
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: "flex-end" },
@@ -193,5 +204,7 @@ const styles = StyleSheet.create({
   plainBody: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 0, gap: 12 },
   plainFooter: { paddingHorizontal: 16, paddingTop: 14 },
   footer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 8, gap: 10 },
+  // What scrolls has room at its sides already.
+  inBody: { paddingHorizontal: 0 },
   body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 16, gap: 14 },
 });

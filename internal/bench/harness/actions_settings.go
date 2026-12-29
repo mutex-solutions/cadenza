@@ -19,7 +19,7 @@ func settingsActions() []Action {
 		"account-export-status", "signin-methods", "passkeys", "signin-devices",
 		"security-log", "signin-settings", "hosts", "share-hosts", "agent-publishing",
 		"agent-links", "host-keys", "shared", "people", "publish-requests",
-		"synced-settings", "sharing", "trace", "artifact-copies", "first-share",
+		"synced-settings", "sharing", "trace", "artifact-copies", "first-share", "invites-stopped",
 	} {
 		a := settingsCall(name, nil)
 		if name == "first-share" {

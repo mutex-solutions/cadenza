@@ -4,6 +4,7 @@
 package template
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"unicode/utf8"
@@ -25,6 +26,9 @@ func CheckBounds(view json.RawMessage) error {
 		return kernel.Invalid("invalid attachment view")
 	}
 	const fix = "split the artifact into several and send those"
+	if over := overChars(v.Template, MaxShortChars); over != "" {
+		return kernel.Invalid("the name of a filled template: %s", over).WithFix(fix)
+	}
 	bounds := limitsOf(v)
 	if n := len(v.Slots); n > bounds.parts {
 		return kernel.Invalid("a filled template has %d parts; the limit is %d", n, bounds.parts).WithFix(fix)
@@ -52,11 +56,14 @@ func (b *viewBounds) over(s ViewSlot) string {
 	if over := s.overFields(b.document || s.Added); over != "" {
 		return over
 	}
-	return b.overData(s)
+	if over := b.overData(s); over != "" {
+		return over
+	}
+	return b.overFiles(s)
 }
 
 func (s ViewSlot) overFields(document bool) string {
-	if over := overChars(s.Label, MaxShortChars); over != "" {
+	if over := cmp.Or(overChars(s.Name, MaxShortChars), overChars(s.Label, MaxShortChars)); over != "" {
 		return over
 	}
 	m, _ := s.Value.(map[string]any)

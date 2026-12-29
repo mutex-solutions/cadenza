@@ -41,9 +41,20 @@ const chart = {
   data: { values: ["a", "b", "c", "d"].map((k, i) => ({ k, n: i + 2 })) },
   encoding: { x: { field: "k", type: "nominal" }, y: { field: "n", type: "quantitative" }, color: { field: "k", type: "nominal" } },
 };
+const { k, n } = { k: { field: "k", type: "nominal" }, n: { field: "n", type: "quantitative" } };
+const labelled = {
+  data: chart.data,
+  encoding: { x: k, y: n },
+  layer: [
+    { mark: "bar" },
+    { mark: { type: "text", dy: -8 }, encoding: { text: n } },
+    { mark: "rule", encoding: { x: null, y: { datum: 3 } } },
+  ],
+};
+const parted = { ...chart, encoding: { y: n, column: k } };
 const slots = [
   ...Object.entries(DIAGRAMS).map(([name, mermaid]) => ({ name, block: "diagram", label: name, value: { mermaid } })),
-  { name: "chart", block: "chart", label: "chart", value: chart },
+  ...Object.entries({ chart, labelled, parted }).map(([name, value]) => ({ name, block: "chart", label: name, value })),
 ];
 const attachments = [{ index: 0, data: { template: "test", slots } }];
 

@@ -81,7 +81,7 @@ type Repo interface {
 
 	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
 	// BeforeNewSession is what decides whether the machine may start a session
-	// with this agent session id, in one read. A live session was used after
+	// with this agent session id, or wake an idle one, in one read. A live session was used after
 	// usedSince.
 	BeforeNewSession(ctx context.Context, machineID, agent, externalID string, usedSince time.Time) (BeforeNewSession, error)
 	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)

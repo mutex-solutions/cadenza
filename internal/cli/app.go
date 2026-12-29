@@ -33,7 +33,10 @@ type App struct {
 	// names none.
 	mcpSession atomic.Pointer[agentSession]
 	// mcpKeys are the keys that session got: an ownKey for each server.
-	mcpKeys   sync.Map
+	mcpKeys sync.Map
+	// places are where each server said last that its files are: a
+	// *spec.LinkPlaces by the server's address.
+	places    sync.Map
 	Stdin     io.Reader
 	Stdout    io.Writer
 	Stderr    io.Writer

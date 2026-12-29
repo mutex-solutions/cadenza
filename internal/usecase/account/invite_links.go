@@ -71,7 +71,8 @@ func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web s
 }
 
 // Resolve current labels rather than keeping a copy of a deleted member’s name.
-func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]string) ([]InviteLink, error) {
+// works says whose links work now.
+func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]string, works map[kernel.OwnerID]bool) ([]InviteLink, error) {
 	if !s.Public() {
 		return []InviteLink{}, nil
 	}
@@ -82,8 +83,9 @@ func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]stri
 	now := kernel.Millis(s.d.Clock.Now())
 	for i := range links {
 		l := &links[i]
-		l.InvitedBy = names[kernel.OwnerID(l.InvitedBy)]
-		l.Ended = l.Ended || l.Used >= l.People || l.ExpiresAt <= now
+		by := kernel.OwnerID(l.InvitedBy)
+		l.InvitedBy = names[by]
+		l.Ended = l.Ended || l.Used >= l.People || l.ExpiresAt <= now || !works[by]
 		for j, id := range l.Joined {
 			l.Joined[j] = names[kernel.OwnerID(id)]
 		}
@@ -118,13 +120,21 @@ type JoinRepo interface {
 	UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error
 }
 
-// CheckJoin refuses what JoinByLink would refuse now. It only reads, so a
-// link that is no use never waits for the database's writer.
-func (s *Service) CheckJoin(ctx context.Context, token, name string) error {
+// CheckInviteLink reads the same availability that claiming a place checks again.
+func (s *Service) CheckInviteLink(ctx context.Context, token string) error {
 	if !s.Public() {
 		return kernel.Conflict("Local mode has no other accounts")
 	}
-	err := s.d.Store.CheckInviteLink(ctx, kernel.HashSecret(token), s.d.Clock.Now())
+	return s.d.Store.CheckInviteLink(ctx, kernel.HashSecret(token), s.d.Clock.Now())
+}
+
+// CheckJoin refuses what JoinByLink would refuse now. It only reads, so a
+// link that is no use never waits for the database's writer.
+func (s *Service) CheckJoin(ctx context.Context, token, name string) error {
+	err := s.CheckInviteLink(ctx, token)
+	if kernel.Is(err, kernel.KindConflict) {
+		return err
+	}
 	// Keep the same answer for a blank name even when the link has ended.
 	if !kernel.HasName(kernel.ShortName(name)) {
 		return errNoName()

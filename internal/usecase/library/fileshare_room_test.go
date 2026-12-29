@@ -48,3 +48,18 @@ func TestAnOpenedArtifactIsBoundedInTotal(t *testing.T) {
 		}
 	}
 }
+
+// An export says of a filled template with too many lists what opening the file
+// would say.
+func TestAFilledTemplateWithTooManyListsIsNotExported(t *testing.T) {
+	long := `{"template":"x","slots":[{"name":"l","block":"list","value":[` + strings.Repeat("{},", 100_000) + `{}]}]}`
+	for name, c := range map[string]struct{ data, view, problem string }{
+		"neither": {`{}`, `{"template":"x","slots":[]}`, ""},
+		"view":    {`{}`, long, TooManyLists},
+		"data":    {long, `{"template":"x","slots":[]}`, TooManyLists},
+	} {
+		if _, problem := (&Service{render: &longDrawing{}}).readBlock(json.RawMessage(c.data), json.RawMessage(c.view)); problem != c.problem {
+			t.Errorf("%s: %q, want %q", name, problem, c.problem)
+		}
+	}
+}

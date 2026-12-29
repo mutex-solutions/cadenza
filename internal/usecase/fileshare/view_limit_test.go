@@ -16,10 +16,10 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// withView is an opened file whose one filled template has this view.
-func withView(t *testing.T, view string) *cadenzafile.File {
+// withBlock is an opened file whose one filled template has this data and view.
+func withBlock(t *testing.T, data, view string) *cadenzafile.File {
 	t.Helper()
-	raw := []byte(`{"template":"progress","data":{},"view":` + view + `}`)
+	raw := []byte(`{"template":"progress","data":` + data + `,"view":` + view + `}`)
 	sum := sha256.Sum256(raw)
 	ref := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(raw)), Type: media.TypeOctetStream, Name: "block.json"}
 	m := cadenzafile.Manifest{Sender: cadenzafile.Sender{Name: "Alex"}, Artifact: cadenzafile.Artifact{ID: "t_1", Title: "Plan", Kind: "post",
@@ -50,13 +50,44 @@ func TestAViewsPartsAreCountedBeforeItIsMade(t *testing.T) {
 		"far too many pages":              {`{"template":"progress","slots":[],"pages":` + list(400_000) + `}`, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := withView(t, c.view)
+			f := withBlock(t, `{}`, c.view)
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			_, err := importedBlocks(f)
 			runtime.ReadMemStats(&after)
 			used := (after.TotalAlloc - before.TotalAlloc) >> 20
 			if c.ok && err != nil || !c.ok && !kernel.Is(err, kernel.KindInvalid) || used > 20 {
+				t.Errorf("%d MB: %v", used, err)
+			}
+		})
+	}
+}
+
+// A list anywhere in a filled template counts, before its data or view is made.
+func TestAFilledTemplatesListsAreCountedAtAnyDepth(t *testing.T) {
+	holders := "[" + strings.Repeat("{},", 100_000) + "{}]"
+	names := "[" + strings.Repeat(`"",`, 400_000) + `""]`
+	slot := func(value string) string {
+		return `{"template":"progress","slots":[{"name":"l","block":"list","label":"L","value":` + value + `}]}`
+	}
+	for name, c := range map[string]struct {
+		data, view string
+		ok         bool
+	}{
+		"in a part's value":         {`{}`, slot(holders), false},
+		"deeper in it":              {`{}`, slot(`{"rows":[{"cells":` + holders + `}]}`), false},
+		"in a page's list of parts": {`{}`, `{"template":"progress","slots":[],"pages":[{"id":"a","slots":` + names + `}]}`, false},
+		"in a drawing's box":        {`{}`, slot(`{"file":{"drawing":{"box":[` + strings.Repeat("0,", 400_000) + `0]}}}`), false},
+		"in the data":               {`{"l":` + holders + `}`, slot(`[]`), false},
+		"text that looks like many": {`{}`, slot(`["` + strings.Repeat("{},[", 100_000) + `"]`), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := withBlock(t, c.data, c.view)
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			_, err := importedBlocks(f)
+			runtime.ReadMemStats(&after)
+			if used := (after.TotalAlloc - before.TotalAlloc) >> 20; c.ok && err != nil || !c.ok && !kernel.Is(err, kernel.KindInvalid) || used > 20 {
 				t.Errorf("%d MB: %v", used, err)
 			}
 		})

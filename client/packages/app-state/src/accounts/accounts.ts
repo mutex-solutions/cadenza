@@ -1,6 +1,8 @@
 import type { Account, ExportStatus, ImportOutput, Me } from "@cadenza/app-transport/api";
 import type { Client } from "@cadenza/app-transport";
 
+import { fileSize } from "../fileSize.ts";
+
 /** The line under an account's name in Settings → Accounts. */
 export function roleLabel(role: string): string {
   switch (role) {
@@ -43,6 +45,7 @@ export function accountName(a: Pick<Account, "name" | "email" | "id"> & Partial<
 export function megabytes(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   if (mb === 0) return "0 MB";
+  if (mb < 0.05) return fileSize(bytes);
   if (mb < 10) return `${Math.round(mb * 10) / 10} MB`;
   return `${Math.round(mb)} MB`;
 }

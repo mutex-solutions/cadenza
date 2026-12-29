@@ -150,23 +150,25 @@ type FirstShare struct {
 	Check SecretCheck `json:"check"`
 }
 
-// SecretCheck is what looking for passwords and keys in the versions came to,
-// from the newest to the oldest. It never holds what was found, and forbids
-// nothing. Comments, questions and answers are not looked at.
+// SecretCheck is what looking for passwords and keys came to: in the title, the
+// versions from the newest to the oldest, and the replies and questions people
+// will see. It never holds what was found, and forbids nothing.
 type SecretCheck struct {
 	// State is clean, found, or unfinished when the time was over or file
 	// storage did not answer. Expect new ones.
 	State string `json:"state"`
 	// Version is the one it stopped at, found or unfinished, by its seq; left
-	// out for the draft.
+	// out for what is in no version.
 	Version int `json:"version,omitempty"`
-	// Number is version as the apps' tabs count it. Left out for the draft and
-	// a post that is only a question.
+	// Number is version as the apps' tabs count it. Left out without one and
+	// for a post that is only a question.
 	Number int `json:"number,omitempty"`
 	// Kind is what the find looks like: private-key, api-key, assignment (as in
 	// password=…), secret-file and so on. Expect new ones.
 	Kind string `json:"kind,omitempty"`
-	// Where is text, file, or draft: written in a note since its newest version.
+	// Where is text or file, of a version; draft: written in a note since its
+	// newest version; title: the artifact's now; reply: a comment or an agent's
+	// reply, with its files; question: with its answers. Expect new ones.
 	Where string `json:"where,omitempty"`
 }
 
@@ -177,7 +179,7 @@ type SharedCommentInput struct {
 
 // SharedCommentOutput identifies the comment, not the receiving session.
 type SharedCommentOutput struct {
-	// Comments by a guest's agent share nothing. Older servers omit mentions.
+	// Comments by an agent share nothing. Older servers omit mentions.
 	Mentions *[]MentionResult `json:"mentions,omitempty"`
 	ReplyID  string           `json:"reply"`
 }
@@ -199,9 +201,9 @@ var OriginalEndpoints = []Endpoint{
 	{Name: "sharing", Method: "GET", Path: "/api/v1/artifacts/{id}/sharing", Auth: AuthOwner, Guard: GuardShared, Role: RoleView,
 		Summary: "Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it.", Output: ArtifactSharing{}},
 	{Name: "shared-comment", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/comments", Auth: AuthSession, Guard: GuardShared, Role: RoleEdit, Agent: true,
-		Summary: "Comment on the latest version shared with your human for editing. Mentions share nothing.", Input: SharedCommentInput{}, Output: SharedCommentOutput{}},
+		Summary: "Comment on a note or shared work you can edit. Mentions share nothing.", Input: SharedCommentInput{}, Output: SharedCommentOutput{}},
 	{Name: "shared-note-save", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/note", Auth: AuthSession, Guard: GuardShared, Role: RoleEdit, Agent: true,
-		Summary: "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.", Input: SharedNoteInput{}, Output: NoteSaved{}},
+		Summary: "Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.", Input: SharedNoteInput{}, Output: NoteSaved{}},
 	{Name: "member-agents-set", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/agents", Auth: AuthOwner, Guard: GuardShared, Role: RoleView,
 		Summary: "Let your agents open this shared artifact under your access rules, or keep them out.", Input: MemberAgentsInput{}},
 	{Name: "member-file", Method: "GET", Path: "/api/v1/artifacts/{id}/files/{sha256}", Auth: AuthAny, Guard: GuardShared, Role: RoleView,

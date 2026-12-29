@@ -7,11 +7,12 @@ import {
   answerSummary,
   answerWords,
   attachArtifactWords,
+  commentState,
+  madeByPerson,
   wordsListed,
   countFiles,
   isAnothers,
   describeSpot,
-  notPickedUp,
   placeOfSpot,
   spotOnPart,
   type CommentPlace,
@@ -43,7 +44,7 @@ export function SentReply(props: {
 }) {
   const { reply: r, colors, listed } = props;
   const { onShow } = props;
-  const { who, owner } = useContext(WritersContext);
+  const { who, owner, yours } = useContext(WritersContext);
   const by = who(r);
   const light = useLitText();
   // Your own words say so only where others write too.
@@ -60,7 +61,7 @@ export function SentReply(props: {
   const answer = r.kind === "answer";
   // The files of somebody else's artifact open here; an answer of your own names its files in its line.
   const said = props.received ? { ...r, files: undefined } : r;
-  const picked = r.delivered ? "Agent has it" : notPickedUp(r);
+  const picked = commentState(r, !!yours && madeByPerson(props.post));
   return (
     <View testID="sent-reply" style={[styles.card, { borderColor: props.opened ? colors.accent : colors.line }]}>
       {!listed || named || r.kind === "verdict" ? (

@@ -121,6 +121,14 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 		// Older apps keep retrying a read that ends in a conflict.
 		return spec.ThreadView{}, needsUpdate(kernel.KindForbidden, v.Thread.ID)
 	}
+	if !showsAuthors(r) {
+		// An older app gives every comment as the owner's: the words say whose it is.
+		for i := range v.Replies {
+			if agent := v.Replies[i].AuthorAgent; agent != "" {
+				v.Replies[i].Text = agent + " commented: " + v.Replies[i].Text
+			}
+		}
+	}
 	if !shows(r, spec.FeatureTemplates) && v.Thread.Kind == spec.KindPage {
 		v.Thread.Kind = spec.KindPost
 	}

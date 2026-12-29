@@ -66,6 +66,8 @@ test("the one-time invite link keeps Copy inside its card", async ({ page, world
 test("each recovery code fits on one line with large phone text", async ({ page, world }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   const recovery_codes = ["abcde-fghij", "klmno-pqrst", "uvwxy-zabcd", "efghi-jklmn"];
+  // The link is made up: the page asks whether it still has a place before it shows the form.
+  await page.route("**/api/v1/invite-links/check", (route) => route.fulfill({ json: {} }));
   await page.route("**/api/v1/invite-links/join", (route) => route.fulfill({ json: { recovery_codes } }));
   await page.goto(`${world.url}/signin/email#token=cz_join_example`);
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));

@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { access, key, openArtifact, ownView, request } from "./setup.tsx";
+import { access, key, machines, openArtifact, ownView, request } from "./setup.tsx";
 
 vi.mock("@cadenza/viewer", () => import("./idleViewer.ts"));
 
@@ -88,6 +88,21 @@ describe("the ⋯ menu and Agent access", () => {
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     fireEvent.keyDown(screen.getByRole("menu"), { key: "w" });
     expect(await screen.findByRole("dialog", { name: "Agent access" })).toBeTruthy();
+  });
+
+  it("waits with Agent access for the names of the CLIs, and the line that opened it stays", async () => {
+    let answer = () => {};
+    openArtifact(ownView("canvas"), {
+      "GET /api/v1/machines": () => new Promise((go) => (answer = () => go({ body: machines }))),
+    });
+    const line = await screen.findByRole("button", { name: /Only you|Same computer|agents/i });
+    fireEvent.click(line);
+    await act(async () => {});
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(line.isConnected).toBe(true);
+    await act(async () => answer());
+    const dialog = await screen.findByRole("dialog", { name: "Agent access" });
+    expect(within(dialog).getByRole<HTMLButtonElement>("radio", { name: /^Agents on one CLI/ }).disabled).toBe(false);
   });
 
   it("says All my agents on the page as in the dialog", async () => {

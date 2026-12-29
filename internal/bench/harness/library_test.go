@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"math"
 	"os"
 	"strings"
 	"testing"
@@ -94,15 +93,7 @@ func TestALibraryPageReadsOnlyWhatItShows(t *testing.T) {
 				{"?q=checkout", 10},
 				{"?q=fix+login", 9},
 			} {
-				took := int64(math.MaxInt64)
-				for range 10 { // the least: the server's own work only adds to some
-					before := s.env.Counter.Statements()
-					if err := serveDirect(ctx, s.env.Handler, Call{Method: "GET", Path: "/api/v1/library" + c.path, Token: s.w.owner}); err != nil {
-						t.Fatal(err)
-					}
-					took = min(took, s.env.Counter.Statements()-before)
-				}
-				if took != c.want {
+				if took := countCall(ctx, t, s, Call{Method: "GET", Path: "/api/v1/library" + c.path, Token: s.w.owner}); took != c.want {
 					t.Errorf("library%s: %d statements, want %d", c.path, took, c.want)
 				}
 			}

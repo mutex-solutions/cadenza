@@ -28,11 +28,11 @@ function valueOf(s: NotificationSettings, f: Field): unknown {
   return f === "quiet" ? [s.quiet.on, s.quiet.start, s.quiet.end, s.quiet.tz].join() : s[f];
 }
 
-/**
- * Whether somebody chose what shows since this phone last saw it, also the same again. The number says so; a server that
- * just got it starts at 1.
- */
-const choseSince = (seen: NotificationSettings, now: NotificationSettings) => !!now.shows_rev && now.shows_rev !== (seen.shows_rev ?? 1);
+/** The number of what shows, which every choice of it moves on. A server that just got it starts at 1. */
+const revOf = (s: NotificationSettings) => s.shows_rev ?? 1;
+
+/** Whether somebody chose what shows since it had this number, also the same again. */
+const choseSince = (rev: number, now: NotificationSettings) => !!now.shows_rev && now.shows_rev !== rev;
 
 /** A choice to show more that was made on what a server no longer has: the newer one stays. */
 class ChoseSince extends PlainError {}
@@ -42,18 +42,23 @@ export const cameTooLate = (e: unknown): boolean => e instanceof ChoseSince || (
 
 /**
  * What a server still has to take, now that it said what it has. What somebody changed there since this phone last saw
- * it stays as they set it, except what was pressed just now. A choice to show more gives way to any choice since, as the
- * server has it; for one pressed just now, sendNotifySettings knows since when.
+ * it stays as they set it, except what was pressed just now. A choice to show more gives way to any choice since the
+ * settings it was made on, as the server has it; for one pressed just now, sendNotifySettings sees to that.
  */
-function stillOwed({ seen, owed }: KeptNotify, now: NotificationSettings, pressed: NotifyChange = {}): NotifyChange | undefined {
-  if (!owed) return undefined;
+function stillOwed(
+  { seen, owed, owedOn }: KeptNotify,
+  now: NotificationSettings,
+  pressed: NotifyChange = {},
+): Pick<KeptNotify, "owed" | "owedOn"> {
+  if (!owed) return {};
   const left = FIELDS.filter((f) => {
     if (owed[f] === undefined || valueOf(withChange(now, { [f]: owed[f] }), f) === valueOf(now, f)) return false;
     if (!seen || f in pressed) return true;
-    if (f === "shows" && owed.shows && showsMore(owed.shows, showsNow(now)) && choseSince(seen, now)) return false;
+    if (f === "shows" && owed.shows && showsMore(owed.shows, showsNow(now)) && choseSince(owedOn ?? revOf(seen), now)) return false;
     return valueOf(seen, f) === valueOf(now, f);
   });
-  return left.length ? Object.fromEntries(left.map((f) => [f, owed[f]])) : undefined;
+  if (!left.length) return {};
+  return { owed: Object.fromEntries(left.map((f) => [f, owed[f]])), ...(left.includes("shows") && { owedOn }) };
 }
 
 type Store = Pick<SourceStore, "notifyKept" | "notifySettings" | "changeNotifySettings" | "signInOf">;
@@ -75,26 +80,41 @@ function noteOwn(client: Client, from: number, to: number) {
   if (to !== from) own.set(client, { from: was?.to === from ? was.from : from, to });
 }
 
-/** Whether somebody else chose what shows since the page showed `on`, and `shows` is more than that. */
-function tooLate(client: Client, shows: Shows, on: NotificationSettings, now: NotificationSettings): boolean {
-  const rev = on.shows_rev ?? 1;
+/** The number of the settings a page showed, moved on by this phone's own choices since. */
+function pageRev(client: Client, on: NotificationSettings): number {
+  const rev = revOf(on);
   const mine = own.get(client);
-  const seen = mine && rev >= mine.from && rev < mine.to ? { ...on, shows_rev: mine.to } : on;
-  return showsMore(shows, showsNow(now)) && choseSince(seen, now);
+  return mine && rev >= mine.from && rev < mine.to ? mine.to : rev;
 }
+
+/** Whether somebody else chose what shows since the page showed `on`, and `shows` is more than that. */
+const tooLate = (client: Client, shows: Shows, on: NotificationSettings, now: NotificationSettings): boolean =>
+  showsMore(shows, showsNow(now)) && choseSince(pageRev(client, on), now);
+
+/** What is owed with this change too, which was pressed while the page showed `on`. */
+const withPress = (k: KeptNotify, change: NotifyChange, client?: Client, on?: NotificationSettings): KeptNotify => ({
+  ...k,
+  owed: joined(k.owed, change),
+  ...(change.shows && { owedOn: client && on && pageRev(client, on) }),
+});
 
 /** Notes what the server has. It changes nothing there. */
 export function readNotifySettings(store: Store, id: string, client: Client): Promise<KeptNotify> {
   const signIn = store.signInOf(id);
   return inTurn(client, async () => {
     const now = await client.call("notification-settings");
-    return store.changeNotifySettings(id, signIn, (k) => ({ seen: now, owed: stillOwed(k, now) }), "server");
+    return store.changeNotifySettings(id, signIn, (k) => ({ seen: now, ...stillOwed(k, now) }), "server");
   });
 }
 
-/** Keeps a change for a server; sendNotifySettings brings it there. */
-export const oweNotifySettings = (store: Store, id: string, change: NotifyChange): Promise<KeptNotify> =>
-  store.changeNotifySettings(id, store.signInOf(id), (k) => ({ ...k, owed: joined(k.owed, change) }));
+/** Keeps a change for a server; sendNotifySettings brings it there. on: the settings the page showed when it was pressed. */
+export const oweNotifySettings = (
+  store: Store,
+  id: string,
+  change: NotifyChange,
+  client?: Client,
+  on?: NotificationSettings,
+): Promise<KeptNotify> => store.changeNotifySettings(id, store.signInOf(id), (k) => withPress(k, change, client, on));
 
 /** Forgets what a server hasn't taken: its notifications are off on this phone, so it is left as it is. */
 export const dropOwed = (store: Store, id: string, signIn = store.signInOf(id)): Promise<KeptNotify> =>
@@ -122,13 +142,18 @@ export function sendNotifySettings(
       signIn,
       (k) => {
         // A reading that began before the press may have taken it for older than what somebody changed there.
-        const owed = pressed ? joined(k.owed, pressed) : k.owed;
-        return { seen: now, owed: stillOwed({ ...k, owed: late ? { ...owed, shows: undefined } : owed }, now, pressed) };
+        const all = pressed ? withPress(k, pressed, client, on) : k;
+        return { seen: now, ...stillOwed(late ? { ...all, owed: { ...all.owed, shows: undefined } } : all, now, pressed) };
       },
       "server",
     );
     const shows = late ? undefined : pressed?.shows;
-    if (owed || (shows && now.shows_rev)) await save(store, { id, signIn, client }, now, owed, shows);
+    try {
+      if (owed || (shows && now.shows_rev)) await save(store, { id, signIn, client }, now, owed, shows);
+    } catch (e) {
+      // The rest waits and is shown so; that the choice came too late is said only here.
+      if (!late) throw e;
+    }
     if (late) throw new ChoseSince(S.notifications.choseSince);
   });
 }
@@ -143,15 +168,23 @@ async function save(
 ) {
   try {
     const after = await saveNotificationChanges(client, now, withChange(now, owed), shows);
-    if (now.shows_rev && after.shows_rev) noteOwn(client, now.shows_rev, after.shows_rev);
-    // What was pressed meanwhile is still to go.
-    await store.changeNotifySettings(id, signIn, (k) => ({ seen: after, owed: stillOwed({ ...k, seen: undefined }, after) }), "server");
+    // One choice moves the number on by one. Further on, or without a choice sent, somebody else chose meanwhile.
+    const mine = (shows ?? owed?.shows) && after.shows_rev === (now.shows_rev ?? 0) + 1 ? now.shows_rev : undefined;
+    if (mine) noteOwn(client, mine, mine + 1);
+    // What was pressed meanwhile is still to go, and this phone's own choice is no reason to hold it back.
+    const next = (k: KeptNotify) => (mine && k.owedOn === mine ? { ...k, owedOn: mine + 1 } : k);
+    await store.changeNotifySettings(id, signIn, (k) => ({ seen: after, ...stillOwed({ ...next(k), seen: undefined }, after) }), "server");
   } catch (e) {
     // Somebody chose between the reading and this: the choice to show more waits no longer, the rest does.
     if (cameTooLate(e)) {
       const { notifications: newest = now } = e as ApiError;
       const rest = ({ owed: o }: KeptNotify) => (o?.shows && showsMore(o.shows, showsNow(newest)) ? { ...o, shows: undefined } : o);
-      await store.changeNotifySettings(id, signIn, (k) => ({ seen: newest, owed: stillOwed({ owed: rest(k) }, newest) }), "server");
+      await store.changeNotifySettings(
+        id,
+        signIn,
+        (k) => ({ seen: newest, ...stillOwed({ ...k, seen: undefined, owed: rest(k) }, newest) }),
+        "server",
+      );
     }
     throw e;
   }

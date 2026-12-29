@@ -44,6 +44,7 @@ func (s *Service) Handle(ctx context.Context, e eventlogdomain.Event) error {
 		return err
 	}
 	msg := n.messageOf(e, set.Shows)
+	msg.due = s.due(e)
 	// A new sign-in may be someone else: it is never held back.
 	if set.QuietAt(s.clock.Now()) && n.kind != notifydomain.KindDevice {
 		return s.hold(ctx, e.Owner, msg)
@@ -173,15 +174,32 @@ func (s *Service) posted(ctx context.Context, e eventlogdomain.Event, info libra
 }
 
 // cooling reports whether an event comes less than pause after the thread's last
-// notification. A thread's first post always notifies.
+// notification. A thread's first post always notifies. An event may be handled
+// long after its turn, when the server ended in between or the account's queue is
+// behind: the pause goes from when that notification was due to when this event
+// was, however late either is told. So what was held back stays silent, and what
+// came after the pause is told.
 func (s *Service) cooling(ctx context.Context, e eventlogdomain.Event, info library.EventInfo, pause time.Duration) (bool, error) {
 	if info.FirstPost {
 		return false, nil
 	}
 	kind := activityKind(info.Did)
-	last, err := s.repo.LastSentForThread(ctx, e.Owner, e.ThreadID, kind)
+	last, err := s.repo.LastDueForThread(ctx, e.Owner, e.ThreadID, kind)
 	if err != nil {
 		return false, err
 	}
-	return !last.IsZero() && s.clock.Now().Sub(last) < pause, nil
+	return !last.IsZero() && s.due(e).Sub(last) < pause, nil
+}
+
+// due is when a running server handles e, or now when that is still to come or
+// e doesn't say when it was.
+func (s *Service) due(e eventlogdomain.Event) time.Time {
+	now, at := s.clock.Now(), e.At
+	if e.Kind == eventlogdomain.EventPostAdded {
+		at = at.Add(library.PostGrace)
+	}
+	if e.At.IsZero() || at.After(now) {
+		return now
+	}
+	return at
 }

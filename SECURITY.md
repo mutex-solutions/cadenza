@@ -50,9 +50,9 @@ it serves (`CADENZA_MIN_CLI_VERSION`, `CADENZA_MIN_APP_VERSION`); see [RELEASING
   ([docs/update-check.md](docs/update-check.md)).
 - Agents running as the same system user on one machine can read each other's keys. Use separate users when that
   matters. The real boundary is the machine key; the agent kind (`claude-code`, `codex`) is a label, not a proof.
-- **Files** with S3-compatible storage never pass through the server: it signs short-lived upload and download
-  links (5 minutes) and signs a download link only for a file of a thread the caller can read; uploads carry a
-  signed SHA-256 checksum, so storage rejects bytes that don't match. In trial mode files are kept on the server's
+- **Files** with S3-compatible storage never pass through the server: it signs short-lived links for downloads
+  (5 minutes) and uploads (15 minutes, longer for large files), and a download link only for a file of a thread the
+  caller can read; uploads carry a signed SHA-256 checksum, so storage rejects bytes that don't match. In trial mode files are kept on the server's
   local disk under `CADENZA_DATA_DIR` and served by the server through the same short-lived signed links. In either
   mode, whoever operates the server, database or bucket can read the stored files; a stored file becomes an
   account's only after that account proves it uploaded the bytes (see [the security model](https://mutex.solutions/docs/cadenza/concepts/security-model/)).
@@ -136,7 +136,7 @@ What protects people on it:
   finished have a limit of their own. At most 200 live streams and waits are open at once, and one agent session makes
   at most 600 writes a minute. In the apps, an account makes at most 2,400 small changes and 600 saves of drafts a
   minute. Invites are limited per account per day, and every invite email has a link to stop all invites to that
-  address.
+  address. Whoever has an account with that address can allow them again in Settings.
 - **Sending to people needs consent.** A first share from someone new arrives as a request with no content; the
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.

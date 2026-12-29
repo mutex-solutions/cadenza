@@ -77,7 +77,7 @@ describe("devices", () => {
     expect(deviceSubtitle(d, now)).toBe("Hanoi · 2 h ago");
     expect(deviceSubtitle({ ...d, kind: "app", where: "", last_used_at: now }, now)).toBe("Cadenza app · now");
     expect(deviceSubtitle({ ...d, approved_by: "Firefox on Linux" }, now)).toBe("approved by code on Firefox on Linux · Hanoi · 2 h ago");
-    expect(deviceSubtitle({ ...d, last_used_at: 0 }, 30 * 24 * 3600_000)).toBe("Hanoi · 1970-01-01");
+    expect(deviceSubtitle({ ...d, last_used_at: new Date(1970, 0, 5).getTime() }, 30 * 24 * 3600_000)).toBe("Hanoi · 1970-01-05");
   });
   it("tells two devices with one name apart by when each signed in", () => {
     const a = {

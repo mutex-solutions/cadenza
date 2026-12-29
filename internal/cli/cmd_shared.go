@@ -63,7 +63,21 @@ func (c *client) sharedWrite(ctx context.Context, name, id string, in, out any) 
 		return kernel.Invalid("this server (%s) is too old for agents to comment or save shared notes; nothing was sent", v.Server).
 			WithFix("ask the administrator to update the server")
 	}
-	return c.call(ctx, name, map[string]string{"id": id}, nil, in, out)
+	err = c.call(ctx, name, map[string]string{"id": id}, nil, in, out)
+	if kernel.Is(err, kernel.KindNotFound) && !slices.Contains(v.Features, spec.FeatureAgentNotes) {
+		return olderForOwnNotes(id, v.Server)
+	}
+	return err
+}
+
+// olderForOwnNotes is "not found" from a server that knows only what other
+// people shared: the artifact may be a note of the agent's own person.
+func olderForOwnNotes(id, server string) error {
+	err := kernel.NotFound("artifact %s not found among shared work; this server (%s) is too old for agents to comment on or save their human's own notes", id, server)
+	if !hintID(id) {
+		return err.WithFix("ask the administrator to update the server")
+	}
+	return err.WithFix("on your human's own note add a version with `cadenza post --artifact %s`, or ask the administrator to update the server", id)
 }
 
 func (c *client) comment(ctx context.Context, id string, in spec.SharedCommentInput) (any, error) {

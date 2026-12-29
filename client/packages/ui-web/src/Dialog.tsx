@@ -17,6 +17,16 @@ export interface DialogProps {
   className?: string;
 }
 
+/** Where focus was when each dialog opened, by its box. */
+const openedFrom = new WeakMap<Element, HTMLElement | null>();
+
+/** What takes focus when a dialog closes. Opened in one that has gone since, it goes to where that one came from. */
+function wayBack(from: HTMLElement | null): HTMLElement | null {
+  let to = from;
+  while (to && !to.isConnected) to = openedFrom.get(to.closest('[role="dialog"]') ?? to) ?? null;
+  return to;
+}
+
 /**
  * A dialog for anything you fill in or confirm; below 40rem it is a sheet from the bottom. Tab stays inside and
  * focus goes back where it was on close.
@@ -33,6 +43,7 @@ export function Dialog({ title, label, onClose, onBack, children, className }: D
   useEffect(() => {
     const el = box.current;
     const inner = body.current;
+    if (el) openedFrom.set(el, from);
     // Nothing in it takes focus: the content itself does, so the arrows can scroll it.
     if (inner && !focusables(inner).length) {
       inner.tabIndex = 0;
@@ -40,7 +51,7 @@ export function Dialog({ title, label, onClose, onBack, children, className }: D
       inner.setAttribute("aria-labelledby", id);
     }
     if (el) (focusables(el).find((f) => !f.classList.contains("dlg-x")) ?? el).focus();
-    return () => from?.focus?.();
+    return () => wayBack(from)?.focus?.();
   }, [from, id]);
 
   // A click that removes the focused control (Cancel on an inline confirm) drops focus to <body>; Esc then still

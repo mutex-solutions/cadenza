@@ -47,8 +47,8 @@ func TestShortWaitDoesNotSpin(t *testing.T) {
 					want, wantCalls := limit, 1
 					if limit == 0 {
 						want = 10 * time.Millisecond // one immediate check
-					} else if id == "p_1" {
-						// The last quarter is for reading partial answers.
+					} else if id == "p_1" || id == "q_1" {
+						// The last quarter is for reading partial answers or a deletion.
 						want, wantCalls = limit-limit/4+10*time.Millisecond, 2
 					}
 					if code != spec.ExitStillOpen || calls != wantCalls || elapsed != want {
@@ -171,7 +171,7 @@ func TestFinalPostReadRejectsAnEmptyReply(t *testing.T) {
 		})}
 		c := &client{a: a, server: "https://one.example"}
 		var out spec.PostAnswers
-		_, err := c.pollPost(t.Context(), "p_1", pollWindow{deadline: time.Now().Add(time.Second), limited: true}, &out)
+		_, err := c.pollAnswers(t.Context(), "post-answers", "p_1", pollWindow{deadline: time.Now().Add(time.Second), limited: true}, &out, &out.Status)
 		if !kernel.Is(err, kernel.KindUnavailable) {
 			t.Fatalf("empty final reply: got %v, want unavailable", err)
 		}

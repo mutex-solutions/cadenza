@@ -419,6 +419,9 @@ func (s *Service) saveReply(ctx context.Context, rec *recorder, w held, rep, pre
 	if err := s.grantAttached(ctx, r, rec, w, rep); err != nil {
 		return err
 	}
+	if w.by.Agent() {
+		return nil // names in an agent's comment share nothing
+	}
 	return replyMentions(ctx, r, w.by.actor(), rep, previous)
 }
 

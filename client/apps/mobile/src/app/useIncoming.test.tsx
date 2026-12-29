@@ -37,6 +37,7 @@ function Probe(props: {
       onFiles: props.onFiles ?? jest.fn(),
       onShareProblem: props.onShareProblem ?? jest.fn(),
       onNotification: jest.fn(),
+      onBadge: jest.fn(),
     },
   );
   return <Text>ready</Text>;

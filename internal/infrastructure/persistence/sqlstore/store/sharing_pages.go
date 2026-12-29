@@ -37,6 +37,15 @@ func (r *repo) GetPageReader(ctx context.Context, copyID string, person kernel.O
 	return &out, nil
 }
 
+func (r *repo) GetOpenPageReader(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error) {
+	x, err := r.q.GetOpenPageReader(ctx, db.GetOpenPageReaderParams{CopyID: copyID, PersonID: string(person)})
+	if err := notFound(err, "page"); err != nil {
+		return nil, err
+	}
+	out := fromPageReader(x)
+	return &out, nil
+}
+
 func (r *repo) updatePageReader(ctx context.Context, rc *sharingdomain.Recipient) error {
 	return wrap(r.q.UpdatePageReader(ctx, db.UpdatePageReaderParams{State: rc.State, PrevState: rc.Prev, UpdatedAt: ms(rc.UpdatedAt),
 		CopyID: rc.CopyID, PersonID: string(rc.Person)}), "update where a page stands for its reader")

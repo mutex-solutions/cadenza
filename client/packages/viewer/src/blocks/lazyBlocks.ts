@@ -34,16 +34,27 @@ function lazyBlock(ctx: Ctx, cls: string, source: string, what: string, draw: (c
   return el;
 }
 
+/** Aborts when the post closes. A drawing can end after that, and then nothing of it may go on listening. */
+function whenClosed(ctx: Ctx): AbortSignal {
+  const life = new AbortController();
+  ctx.cleanups.push(() => life.abort());
+  return life.signal;
+}
+
 export function chart(ctx: Ctx, spec: unknown): HTMLElement {
   return lazyBlock(ctx, "cz-chart", JSON.stringify(spec, null, 2) ?? "", "chart", async (canvas) => {
+    const closed = whenClosed(ctx);
     const m = await loadChart();
-    await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas)));
+    if (closed.aborted) return;
+    await drawInLook(ctx, canvas, () => m.renderChart(canvas, spec, () => themedConfig(canvas), closed), closed);
   });
 }
 
 export function diagram(ctx: Ctx, source: string): HTMLElement {
   const block = lazyBlock(ctx, "cz-diagram", source, "diagram", async (canvas) => {
+    const closed = whenClosed(ctx);
     const m = await loadDiagram();
+    if (closed.aborted) return;
     const words = withoutAddresses(withReadableWords(source, namedColor(canvas)));
     const rules = rulesFor(canvas, source);
     // The phone draws again with these, so what a drawing needs each time is in them.
@@ -51,10 +62,11 @@ export function diagram(ctx: Ctx, source: string): HTMLElement {
       stripExternal(drawn);
       fitDiagram(drawn, canvas, source);
     };
-    await drawInLook(ctx, canvas, async () => {
+    const draw = async () => {
       await m.renderDiagram(canvas, words, `cz-mermaid-${++diagramIds}`, rules, finish);
       withPlainWords(canvas);
-    });
+    };
+    await drawInLook(ctx, canvas, draw, closed);
     ctx.cleanups.push(watchTableScroll(canvas, "Diagram"));
   });
   if (ctx.opts.editDiagram) block.append(ctx.opts.editDiagram(withoutAddresses(source)));

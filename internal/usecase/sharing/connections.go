@@ -345,6 +345,16 @@ func (s *Service) ConnectionStatus(ctx context.Context, owner kernel.OwnerID, id
 		st.asking = false
 		c.mu.Unlock()
 	}()
+	leave, err := s.asking.enter(ctx, owner)
+	if err != nil {
+		if kernel.Is(err, kernel.KindRateLimited) {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			return st.view(), nil
+		}
+		return StartConnectionOutput{}, err
+	}
+	defer leave()
 	poll, err := s.d.Connector.PollConnection(ctx, st.apiURL, st.requestID, st.secret)
 	if kernel.Is(err, kernel.KindNotFound) || err == nil && poll.Status == ConnConnected && poll.Token == "" {
 		c.mu.Lock()

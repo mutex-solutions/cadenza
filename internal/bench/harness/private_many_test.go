@@ -134,7 +134,7 @@ func (m *manyWorld) measure(call Call) measured {
 	var out measured
 	call.Then = func(b []byte) { out.answer = steady(b) }
 	var times []time.Duration
-	for range 15 {
+	for range 3 { // the last one is counted: what the first keeps for later is there
 		count := new(sqlcount.Call)
 		began := time.Now()
 		if err := serveDirect(sqlcount.WithCall(context.WithoutCancel(m.t.Context()), count), m.s.env.Handler, call); err != nil {

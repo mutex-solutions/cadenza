@@ -2,6 +2,8 @@ package template
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -15,7 +17,13 @@ type viewBounds struct {
 	document bool
 	single   bool // SingleBlock takes the value without a slot name
 	used     int
+	paged    bool // the page map fits the parts, so all pages share MaxPagedFiles
+	files    int
 }
+
+// maxFileRecord is more than a file's record takes without the data of the
+// block it was made from: names, hashes and up to ten pictures.
+const maxFileRecord = 16 << 10
 
 func (v View) slotLimit() int {
 	if v.Template == LayoutName && len(v.Slots) <= MaxLayoutBlocks && len(v.Pages) > 1 {
@@ -29,7 +37,7 @@ func (v View) slotLimit() int {
 
 func limitsOf(v View) viewBounds {
 	limit := v.slotLimit()
-	b := viewBounds{used: 1} // the opening brace of the data object
+	b := viewBounds{used: 1, paged: v.paged()} // used has the opening brace of the data object
 	ordinary := 0
 	for _, s := range v.Slots {
 		if !s.Added {
@@ -46,6 +54,36 @@ func limitsOf(v View) viewBounds {
 		}
 	}
 	return b
+}
+
+// paged reports whether the view is drawn as pages: its map fits the parts of
+// known blocks, which are the ones drawn.
+func (v View) paged() bool {
+	if len(v.Pages) == 0 {
+		return false
+	}
+	known := slices.DeleteFunc(slices.Clone(v.Slots), func(s ViewSlot) bool { return !s.Block.Valid() })
+	return keptPages(v.Pages, known) != nil
+}
+
+// overFiles counts every file on the pages, one shown twice counts twice. An
+// added part was filled separately, so its files are not among them. Files of
+// a part that is over the limit don't count, so a later one may still fit.
+func (b *viewBounds) overFiles(s ViewSlot) string {
+	if !b.paged || s.Added || !s.Block.Valid() {
+		return ""
+	}
+	n := b.files
+	fileVisitor(func(map[string]any, media.FileRef) { n++ }).block(s.Block, s.Value)
+	if n > MaxPagedFiles {
+		return overPagedFiles(n)
+	}
+	b.files = n
+	return ""
+}
+
+func overPagedFiles(n int) string {
+	return fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles)
 }
 
 // Count the shortest source that can give this view, not the filled labels,
@@ -145,9 +183,29 @@ func (s ViewSlot) fileSource() any {
 		}
 	case BlockWebpage:
 		block, _ := file["block"].(map[string]any)
-		if data, ok := block["data"]; ok {
+		if data, ok := block["data"]; ok && onlyFileRecord(m) {
 			return data
 		}
 	}
 	return s.Value
+}
+
+// onlyFileRecord reports whether value has nothing beside the record of its
+// file, which this server writes and no sender counts as data.
+func onlyFileRecord(value map[string]any) bool {
+	file, _ := value["file"].(map[string]any)
+	block, _ := file["block"].(map[string]any)
+	if len(value) != 1 {
+		return false
+	}
+	block, file = maps.Clone(block), maps.Clone(file)
+	delete(block, "data")
+	file["block"] = block
+	raw, err := encode(file)
+	if err != nil || len(raw) > maxFileRecord {
+		return false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode(new(media.FileRef)) == nil
 }

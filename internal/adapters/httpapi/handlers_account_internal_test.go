@@ -8,35 +8,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-type deadlineRecorder struct {
-	http.ResponseWriter
-	deadline time.Time
-}
-
-func (r *deadlineRecorder) SetReadDeadline(t time.Time) error {
-	r.deadline = t
-	return nil
-}
-
-// An import can take longer than the server's ReadTimeout; the handler moves
-// the read deadline forward before reading its body, scaled to its size.
-func TestImportExtendsTheReadDeadline(t *testing.T) {
-	w := &deadlineRecorder{}
-	before := time.Now()
-	if _, err := newPacedReader(w, strings.NewReader("x"), 1<<20).Read(make([]byte, 1)); err != nil {
-		t.Fatal(err)
-	}
-	want := importTimeout(1 << 20)
-	if w.deadline.Before(before.Add(want-time.Second)) || w.deadline.After(time.Now().Add(want+time.Second)) {
-		t.Fatalf("deadline = %v, want about %v from now", w.deadline, want)
-	}
+// How long an import keeps its place grows with its size.
+func TestImportTimeScalesWithItsSize(t *testing.T) {
 	if importTimeout(0) != importGrace || importTimeout(1<<20) >= importTimeout(64<<20) {
 		t.Fatalf("timeouts do not scale: 0=%v 1MB=%v 64MB=%v", importTimeout(0), importTimeout(1<<20), importTimeout(64<<20))
 	}
@@ -67,7 +49,7 @@ func TestImportUploadLimits(t *testing.T) {
 			t.Fatalf("%s oversized import = %d, want 413", name, w.Code)
 		}
 	}
-	release, err := a.d.Accounts.StartImport(p.Owner)
+	release, err := a.d.Accounts.StartImport(p.Owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,4 +183,36 @@ func TestARefusedExportSaysSoAfterTheOtherEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	want("r9", account.ExportDone)
+}
+
+// reads is a request body that reads as a test says.
+type reads func([]byte) (int, error)
+
+func (f reads) Read(b []byte) (int, error) { return f(b) }
+
+// An import whose upload stopped arriving says that the connection was the
+// reason, and one that lost its place to another account says that.
+func TestAnImportThatWasCutSaysWhy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := API{d: Deps{Accounts: account.NewService(account.Deps{Config: account.Config{ImportMaxBytes: 1 << 20}})}}
+		p := &accessdomain.Principal{Owner: "o_1"}
+		lost := reads(func([]byte) (int, error) { return 0, connlimit.ErrSlow })
+		err := a.importAccount(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/v1/account/import", lost), p)
+		if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "too slow or was lost") {
+			t.Fatalf("an upload that stopped: %v", err)
+		}
+		slow := reads(func(b []byte) (int, error) {
+			time.Sleep(3 * time.Minute)
+			for _, other := range []kernel.OwnerID{"o_2", "o_3"} {
+				if _, err := a.d.Accounts.StartImport(other, nil); err != nil {
+					t.Errorf("%s: %v", other, err)
+				}
+			}
+			return copy(b, "PK"), nil
+		})
+		err = a.importAccount(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/v1/account/import", slow), p)
+		if !kernel.Is(err, kernel.KindUnavailable) || !strings.Contains(err.Error(), "needed its place") {
+			t.Fatalf("an upload that gave its place: %v", err)
+		}
+	})
 }

@@ -190,6 +190,38 @@ describe("signing out of a source", () => {
     expect(calls).toEqual(["logout Bearer a1", "refresh r1", "logout Bearer a2", "refresh r2", "refresh r2", "logout Bearer a3"]);
   });
 
+  it.each(["logout", "refresh"] as const)("stays owed while a proxy answers its %s with 404, and is sent again", async (call) => {
+    const { at, data, r } = await browser();
+    at.away = true;
+    await r.signOut("a.example");
+    at.away = false;
+    at[call] = 404;
+    r.retrySignOuts();
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(data.has(OWED)).toBe(true);
+    at[call] = call === "logout" ? 204 : 200;
+    r.retrySignOuts();
+    await settled(data);
+    r.stop();
+  });
+
+  it("is dropped after 30 days of nothing but 404, without another call", async () => {
+    const { at, calls, data, r } = await browser();
+    at.logout = 404;
+    await r.signOut("a.example");
+    at.refresh = 404;
+    at.now += 29 * DAY;
+    r.retrySignOuts();
+    await vi.waitFor(() => expect(calls).toEqual(["logout Bearer a1", "refresh r1"]));
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(data.has(OWED)).toBe(true);
+    at.now += DAY + 1;
+    r.retrySignOuts();
+    await settled(data);
+    r.stop();
+    expect(calls).toHaveLength(2);
+  });
+
   it("is over when the source refuses the refresh token", async () => {
     const { at, data, r } = await browser();
     at.away = true;

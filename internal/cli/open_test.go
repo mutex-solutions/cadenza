@@ -404,3 +404,21 @@ func TestSharedNoticeBeforeTitle(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestOpenTextIncludesRenderedSlotsOnlyWithHTML(t *testing.T) {
+	f := newFakeAPI(t)
+	data := json.RawMessage(`{"template":"note","slots":[{"name":"body","block":"text","value":{"md":"**Hello**","html":"<p><strong>Hello</strong></p>"}},{"name":"steps","block":"list","value":[{"md":"Next","html":"<p>Next</p>"}]}]}`)
+	f.answer("GET "+openPath, spec.ArtifactContent{Artifact: spec.ArtifactEntry{ID: openID, Access: spec.AccessRead}, Version: 1, Posts: []spec.PostView{{Seq: 1, Attachments: []spec.AttachmentView{{Template: "note", Data: data}}}}})
+	f.answer("POST /api/v1/responses/ack", map[string]bool{"ok": true})
+	for _, html := range []bool{false, true} {
+		args := []string{"open", openID}
+		if html {
+			args = append(args, "--html")
+		}
+		r := f.runText(args...)
+		text := r.out.String()
+		if r.code != 0 || !strings.Contains(text, "**Hello**") || strings.Contains(text, "<strong>Hello</strong>") != html || strings.Contains(text, "<p>Next</p>") != html {
+			t.Errorf("html=%t: %s %s", html, text, r.errOut.String())
+		}
+	}
+}

@@ -180,9 +180,9 @@ DELETE FROM devices WHERE devices.owner_id = sqlc.arg(owner_id) AND devices.disa
   ORDER BY d.disabled_at DESC, d.id LIMIT CAST(sqlc.arg(keep) AS BIGINT));
 
 -- name: CreateNotification :exec
-INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
+INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at)
 VALUES (sqlc.arg(id), sqlc.arg(owner_id), sqlc.arg(device_id), sqlc.arg(provider), sqlc.arg(title), sqlc.arg(body),
-  sqlc.arg(thread_id), sqlc.arg(status), sqlc.arg(error), sqlc.arg(created_at), sqlc.arg(kind));
+  sqlc.arg(thread_id), sqlc.arg(status), sqlc.arg(error), sqlc.arg(created_at), sqlc.arg(kind), sqlc.arg(due_at));
 
 -- name: GetNotifySettings :one
 SELECT settings FROM notify_settings WHERE owner_id = sqlc.arg(owner_id);
@@ -260,8 +260,8 @@ UPDATE notifications SET status = 'held' WHERE owner_id = sqlc.arg(owner_id) AND
 -- name: ListNotifications :many
 SELECT * FROM notifications WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
--- name: LastNotificationForThread :one
-SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
+-- name: LastDueForThread :one
+SELECT CAST(COALESCE(MAX(CASE WHEN due_at > 0 THEN due_at ELSE created_at END), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id) AND status = 'sent'
   AND (kind = sqlc.arg(kind) OR sqlc.arg(kind) = '');
 
@@ -297,8 +297,8 @@ UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at
 -- name: PendingQuestionRetries :many
 -- Each account's oldest first, then each one's second, so the accounts take
 -- turns however many one of them has.
-SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
-  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at, r.due_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at, n.due_at,
     ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
   FROM notifications n WHERE n.status = 'retry' AND n.created_at <= sqlc.arg(before)) r
 WHERE r.nth <= CAST(sqlc.arg(per_owner) AS BIGINT)

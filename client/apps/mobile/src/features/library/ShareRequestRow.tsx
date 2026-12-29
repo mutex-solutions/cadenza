@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { invitationWords, sharedLine, shortAgo } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { SharedItem } from "@cadenza/app-transport/api";
@@ -34,9 +35,9 @@ export function ShareRequestRow(props: { item: SharedItem; sourceName?: string; 
         {...onHold(props.onOpen)}
         style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent" }]}
       >
-        <Text numberOfLines={invited ? undefined : 2} style={[styles.title, { color: colors.text }]}>
+        <Title numberOfLines={invited ? undefined : 2} style={[styles.title, { color: colors.text }]}>
           {line}
-        </Text>
+        </Title>
         {may ? <Text style={[styles.kind, { color: colors.text2 }]}>{may}</Text> : null}
         <Text style={[styles.kind, { color: colors.muted }]}>
           {sender} · {shortAgo(item.created_at)}

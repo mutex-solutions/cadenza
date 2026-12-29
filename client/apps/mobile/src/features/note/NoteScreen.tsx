@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { attachFiles, notAdded, noteStatusWords, sharpChoice, uploadProblem } from "@cadenza/app-state";
+import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type Client, type SyncEngine, type UploadItem } from "@cadenza/app-transport";
 import type { NoteSelection } from "@cadenza/note-editor/phone";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
 import type { KeptFiles } from "../../lib/kept/files";
+import { deleteNote } from "../../lib/notes/remove";
 import type { SessionState } from "../../lib/notes/sessionState";
 import { PHONE, type LocalVersion } from "../../lib/notes/store";
 import { pickFiles, readFiles } from "../../native/files";
@@ -24,6 +25,7 @@ import { AccessSheet } from "../artifact/AccessSheet";
 import { NotePlace } from "./NotePlace";
 import { NoteEditorView, type NoteEditorHandle } from "./NoteEditorView";
 import { LocalVersionsSheet, MoveNoteSheet, NoteMenuSheet } from "./NoteSheets";
+import { NoteFiles } from "./NoteFiles";
 import { NoteStrips } from "./NoteStrips";
 import { NoteToolbar } from "./NoteToolbar";
 import { NoteWho } from "./NoteWho";
@@ -199,9 +201,23 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
 
   async function remove() {
     const key = n.key.current;
-    if (!key) return;
-    n.session.current?.gone();
-    await notes.of(props.at.place).remove(key);
+    const session = n.session.current;
+    if (!key || !session) return;
+    const store = notes.of(props.at.place);
+    // Undo brings back what the file has, so the last letters go there first. A phone that can't write has them in memory.
+    if (n.local) await session.flush().catch(() => undefined);
+    try {
+      const record = await store.get(key);
+      if (record) {
+        const title = record.text.title.trim() || S.libraryLater.untitledCanvas;
+        const deleted = await deleteNote(key, title, { store, open: () => false });
+        if (!isBlank(record.text) || record.versions?.length) showDeleted(deleted, toast, () => undefined);
+      }
+    } catch (e) {
+      setSheet(null);
+      return toast(errorText(e));
+    }
+    session.gone();
     setSheet(null);
     back();
   }
@@ -320,24 +336,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           )}
         </View>
       )}
-      {n.files.length || attaching ? (
-        <View style={[styles.files, { borderTopColor: colors.line }]}>
-          {n.files.map((f) => (
-            <View key={f.sha256} style={[styles.file, { borderColor: colors.line, backgroundColor: colors.sheet2 }]}>
-              <Text numberOfLines={1} style={[styles.fileName, { color: colors.text }]}>
-                {f.name}
-              </Text>
-              <LinkButton
-                label="Remove"
-                accessibilityLabel={`Remove ${f.name}`}
-                disabled={readOnly}
-                onPress={() => n.setFiles(n.files.filter((x) => x.sha256 !== f.sha256))}
-              />
-            </View>
-          ))}
-          {attaching ? <Text style={[styles.metaText, { color: colors.muted }]}>Uploading {attaching}…</Text> : null}
-        </View>
-      ) : null}
+      {n.files.length || attaching ? <NoteFiles files={n.files} attaching={attaching} readOnly={readOnly} setFiles={n.setFiles} /> : null}
       {state?.closed ? null : (
         <NoteToolbar
           task={task}
@@ -372,7 +371,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
         message={
           state?.closed
             ? "Only your unsent text on this phone will be deleted. The original note stays as it is."
-            : "It is only on this phone. Its history is deleted too. This can't be undone."
+            : "It is only on this phone. Its history is deleted too."
         }
         confirmLabel="Delete"
         cancelLabel="Keep"
@@ -402,7 +401,4 @@ const styles = StyleSheet.create({
   meta: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, minHeight: 32 },
   metaText: { fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   wait: { flex: 1, alignItems: "center", justifyContent: "center" },
-  files: { paddingHorizontal: 12, paddingVertical: 6, gap: 6, borderTopWidth: StyleSheet.hairlineWidth },
-  file: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: 10, paddingLeft: 10, minHeight: 40 },
-  fileName: { flex: 1, fontFamily: MONO, fontSize: 13, fontWeight: "600" },
 });

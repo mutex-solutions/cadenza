@@ -1,6 +1,6 @@
 // What the editor starts from, and what it says of a shape the server doesn't take.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { KeyProvider } from "../../../app/keys.tsx";
 import { notesStartPref } from "../../../app/notePrefs.ts";
@@ -10,6 +10,7 @@ import { access, openArtifact, ownView } from "../test/setup.tsx";
 
 const board = vi.hoisted(() => ({ scene: { elements: [] as unknown[], files: {} } }));
 beforeEach(() => localStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
 vi.mock("./loadDrawing.ts", () => ({
   loadDrawing: async () => ({
     Canvas: ({ change, scene, mark }: { change: (s: unknown) => void; scene: { from?: string }; mark?: { id: string } }) => (
@@ -157,6 +158,46 @@ it("shows a drawing opened from a file as its picture, without what is inside it
   await screen.findByRole("button", { name: "Edit as drawing" });
   await waitFor(() => expect(document.querySelectorAll(".post-body .cz-attachment")).toHaveLength(1));
   expect(document.querySelector(".post-body")?.textContent).not.toContain("drawing.excalidraw");
+});
+
+const unseen = (...files: { name: string; type: string; drawing?: object }[]) => {
+  const view = upload(...files);
+  view.origin = { from: "Mai", fingerprint: "ab", version: 1, exported_at: 1 } as unknown as ThreadView["origin"];
+  return view;
+};
+
+it("draws a drawing that came from a file without its picture, stores the picture, and exports it with it", async () => {
+  vi.stubGlobal("IntersectionObserver", undefined);
+  let stored!: () => void;
+  const storing = new Promise<void>((done) => (stored = done));
+  const { f } = openArtifact(unseen({ ...scene, drawing: { shapes: 1 } }), {
+    ...drawings,
+    "POST /api/v1/artifacts/t1/drawing/pictures": async () => {
+      await storing;
+      return { body: {} };
+    },
+    "POST /api/v1/artifacts/t1/export": () => ({ status: 503 }),
+  });
+  await screen.findByRole("button", { name: "Edit as drawing" });
+  await waitFor(() => expect(document.querySelectorAll(".post-body img")).toHaveLength(1));
+  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/drawing/pictures")).toHaveLength(1));
+  fireEvent.click(screen.getByRole("button", { name: "More" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Export as a file/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save file" }));
+  await act(async () => void (await new Promise((done) => setTimeout(done))));
+  expect(f.of("POST", "/api/v1/artifacts/t1/export")).toHaveLength(0);
+  stored();
+  await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t1/export")).toHaveLength(1));
+});
+
+it("shows a drawing from a file once, after its picture was stored, as drawings are shown", async () => {
+  const view = unseen(picture, { ...scene, drawing: { shapes: 1, svg: "s", svg_dark: "d", png: "f0" } });
+  openArtifact(view, drawings);
+  await screen.findByRole("button", { name: "Edit as drawing" });
+  await waitFor(() => expect(document.querySelectorAll(".post-body .cz-attachment")).toHaveLength(1));
+  expect(document.querySelector(".post-body")?.textContent).not.toContain("drawing.excalidraw");
+  // The drawing itself, which also has a dark side, not the picture file beside it.
+  expect(document.querySelector(".post-body img")?.getAttribute("alt")).toBe(`${view.posts[0]!.title} · version 1`);
 });
 
 it("keeps every file of an upload you put together yourself", async () => {

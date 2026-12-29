@@ -43,9 +43,11 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
 6. Upgrades a second copy that nobody uses and compares every row and file, and on SQLite the words of every row of the search index.
 7. Measures the start and the disk it needs. Kills the server five times while it reads the older artifacts for search and
    compares the end with an undisturbed upgrade; then has people search, write and delete while it reads.
-8. Kills the server inside each migration, on PostgreSQL also just after each, and at 24 moments spread over the first
-   start, and starts it again. When search has read everything, the database must be exactly that of the undisturbed
-   upgrade: every row, column, index and trigger, and the words in SQLite's search index, with nothing doubled.
+8. Kills the server inside each migration, at its first change and with everything done, just after each, and at 24
+   moments spread over the first start, and starts it again. The first change is the first change of a table's shape on
+   PostgreSQL and the first row written on SQLite; a migration without one says so. When search has read everything, the
+   database must be exactly that of the undisturbed upgrade: every row, column, index and trigger, and the words in
+   SQLite's search index, with nothing doubled.
 9. Starts the old release on a copy of the upgraded database: it must refuse when the upgrade ran a migration, and start when it
    ran none. Then goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
    `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which
@@ -58,6 +60,11 @@ later: its pages must open all the time, and what an older server can't do must 
 
 Which migrations there are is read from the database, so a new one needs no change here, and a change that only adds a
 migration, a table or a field runs with the same command.
+
+With `REHEARSAL_ONLY_KILLS=1` every table nothing filled gets rows first, up to 200. They are made from the old release's own
+schema: columns, foreign keys and `CHECK`s are read from the database (`shape.go`), so a table of a later release needs no
+change here. The old release then runs until it has done what it does with them by itself. A table that accepts no made
+row, or whose rows the old release removes, is named as a problem with the reason.
 
 ## Manual test: one library through several releases
 

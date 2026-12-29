@@ -104,6 +104,37 @@ func (m *memRepo) MissingReports(_ context.Context, limit int) ([]Report, error)
 	return out[:min(limit, len(out))], nil
 }
 
+func (m *memRepo) CountMissingReports(ctx context.Context, limit int) (int, error) {
+	rs, err := m.MissingReports(ctx, limit)
+	return len(rs), err
+}
+
+func (m *memRepo) MissingReportsAfter(_ context.Context, at time.Time, id string, limit int) ([]Report, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Report
+	for _, r := range m.reports {
+		if r.aboutNothing() && (r.CreatedAt.After(at) || r.CreatedAt.Equal(at) && r.ID > id) {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return a.CreatedAt.Before(b.CreatedAt) || a.CreatedAt.Equal(b.CreatedAt) && a.ID < b.ID
+	})
+	return out[:min(limit, len(out))], nil
+}
+
+func (m *memRepo) ReportShows(_ context.Context, id, path string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.reports[id]; ok && r.aboutNothing() {
+		r.Path, r.Shown.At = path, at
+		m.reports[id] = r
+	}
+	return nil
+}
+
 func (m *memRepo) DropMissingReport(_ context.Context, id string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

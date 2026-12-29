@@ -4,6 +4,7 @@ import { useDraftsVersion } from "../../../app/drafts.ts";
 import { navigate } from "../../../app/router.tsx";
 import { makeServices, renderWith, type Routes } from "../../../app/test/helpers.tsx";
 import CanvasEditor from "../editor/CanvasEditor.tsx";
+import { saveUnsavedDrafts } from "../editor/saveUnsavedDrafts.ts";
 import { forgetUnsavedDrafts } from "../editor/unsavedDrafts.ts";
 import { requestUpload } from "../upload/uploadRequests.ts";
 import { uploadDialogTitle } from "../upload/UploadDialog.tsx";
@@ -248,7 +249,33 @@ describe("the canvas editor", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Discard draft" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/drafts/d_2")).toHaveLength(1));
     await waitFor(() => expect(location.pathname).toBe("/a/t1"));
-    expect(toast).toHaveBeenCalledWith("Draft discarded");
+    expect(toast).toHaveBeenCalledWith("Draft discarded", expect.any(Function));
+  });
+
+  it("Undo after Discard draft saves the text again, up to the last letter, as a draft of the same note", async () => {
+    navigate("/a/t1/edit");
+    const { services, f } = makeServices({
+      ...noDrafts,
+      "GET /api/v1/drafts/d_2": () => ({ body: { id: "d_2", title: "Copy rules", body: "one", files: [], revision: 1 } }),
+      "GET /api/v1/threads/t1": () => ({ body: ownView("canvas") }),
+      "POST /api/v1/drafts": () => ({ body: { id: "d_2", updated_at: 1, revision: 1 } }),
+      "DELETE /api/v1/drafts/d_2": ok,
+    });
+    const view = renderWith(<CanvasEditor id="t1" />, services);
+    const body = await screen.findByRole("textbox", { name: "Body" });
+    fireEvent.change(body, { target: { value: "one" } });
+    const discard = await screen.findByRole("button", { name: "Discard draft" });
+    fireEvent.change(body, { target: { value: "one and the last letters" } });
+    fireEvent.click(discard);
+    await waitFor(() => expect(location.pathname).toBe("/a/t1"));
+    view.unmount();
+    const before = f.of("POST", "/api/v1/drafts").length;
+    act(() => void services.toaster.undo());
+    await waitFor(() => expect(services.toaster.getState()?.text).toBe("“Copy rules” is back"));
+    const stop = saveUnsavedDrafts(services);
+    await waitFor(() => expect(f.of("POST", "/api/v1/drafts").length).toBe(before + 1));
+    stop();
+    expect(f.of("POST", "/api/v1/drafts").at(-1)?.body).toMatchObject({ artifact_id: "t1", body: "one and the last letters", revision: 0 });
   });
 
   it("says how many agent sessions can read it, and nothing on a server that can't say", async () => {

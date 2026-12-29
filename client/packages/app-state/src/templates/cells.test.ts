@@ -52,6 +52,15 @@ it("says what is wrong with cells", () => {
   expect(cellsProblem(rows(500))).toBeUndefined();
   expect(cellsProblem(rows(501))).toBe("Use up to 500 rows. There are 501.");
   expect(cellsProblem(rows(4), 3)).toBe("Use up to 3 rows. There are 4.");
+  expect(cellsProblem({ grid: [Array.from({ length: 30 }, (_, i) => `Column ${i}`)] })).toBeUndefined();
+  expect(
+    cellsProblem({
+      grid: [
+        ["", "Price"],
+        ["Tea", 3],
+      ],
+    }),
+  ).toBe("Name column 1.");
   expect(cellsProblem({ grid: [Array.from({ length: 31 }, () => "c")] })).toBe("Use up to 30 columns. There are 31.");
   expect(
     cellsProblem({

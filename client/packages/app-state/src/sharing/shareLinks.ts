@@ -1,7 +1,7 @@
 /** The links that let people into an artifact itself: what each does now, its words, and one link for each press. */
 import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { ShareLink, ShareLinkSetInput, SharedWith } from "@cadenza/app-transport/api";
-import { dayText, unbroken } from "../exactFormat.ts";
+import { dayText, madeDay, unbroken } from "../exactFormat.ts";
 import { newId } from "../artifact/newId.ts";
 import { endLine, offLine, unanswered } from "./publicPages.ts";
 import { endsAfter, type PageDays } from "./publish.ts";
@@ -102,7 +102,7 @@ export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: 
     active && l.one_person && unbroken("one person"),
     came.length > 0 && `${names(came)} joined`,
     end,
-    !l.name && `created ${unbroken(dayText(l.created_at, now))}`,
+    !l.name && `created ${unbroken(madeDay(l.created_at, now))}`,
   ]
     .filter(Boolean)
     .join(" · ");

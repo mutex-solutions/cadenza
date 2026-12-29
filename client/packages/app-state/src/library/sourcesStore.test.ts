@@ -42,6 +42,13 @@ function store(conns: SourceConnection[]) {
 }
 
 describe("SourcesLibraryStore", () => {
+  it("shows the mode when a source first reports it", async () => {
+    const s = store([{ source: src("home"), client: fakeClient([]).client }]);
+    await s.refresh();
+    s.setMode("home", "Local");
+    expect(s.getState().libs[0]?.source.mode).toBe("Local");
+  });
+
   it("loads every source's first page with the filter, and its machines", async () => {
     const home = fakeClient(
       [page([libItem("a1")])],
@@ -269,6 +276,15 @@ describe("SourcesLibraryStore", () => {
     }
     await Promise.all([reload, more]);
     expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["a1", "a2", "a3", "a4"]);
+  });
+
+  it("shows a later unstar from another device after the star was confirmed", async () => {
+    const a = fakeClient([page([libItem("a1")]), page([libItem("a1", { starred: false })])]);
+    const s = store([{ source: src("a"), client: a.client }]);
+    await s.refresh();
+    await s.star("a", "a1", true);
+    await s.refresh();
+    expect(s.getState().libs[0]?.items[0]?.starred).toBe(false);
   });
 
   it("stars at once and puts it back when the server refuses", async () => {

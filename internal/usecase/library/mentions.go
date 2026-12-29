@@ -36,6 +36,9 @@ type MentionWriter interface {
 	QueueMention(context.Context, Mention) error
 }
 
+// noMentions as a post's draftSeq: the names in its text are not looked up.
+const noMentions = -1
+
 func postMentions(ctx context.Context, r MentionWriter, p *Post, by TraceActor) error {
 	if p.RestoredFrom != 0 || p.Question || p.draftSeq < 0 {
 		return nil

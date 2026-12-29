@@ -132,6 +132,7 @@ var Actions = map[string]Latency{
 	"first-share":                  ms(2, 4, 12),
 	"host-keys":                    ms(1, 3, 8),
 	"hosts":                        ms(1, 3, 8),
+	"invites-stopped":              ms(1, 3, 8),
 	"settings-mentions":            ms(1, 3, 8),
 	"notification-settings":        ms(1, 3, 8),
 	"notification-settings-change": write(2, 5, 25),

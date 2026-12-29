@@ -11,6 +11,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/keyuse"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
@@ -91,6 +93,49 @@ func testUnusedSessions(t *testing.T, s Store) {
 		}
 	}
 	wantSessions(t, s, free, kept)
+}
+
+// WakeAtOnce wakes several idle sessions of one machine at the same moment,
+// with room for only one more. fill gives the machine n sessions in use.
+func WakeAtOnce(t *testing.T, s Store, fill func(machineID string, n int)) {
+	t.Helper()
+	const most, idle = 20_000, 6 // most: how many a machine may have in use
+	a := s.Access()
+	mID, _ := seed(t, s)
+	now := t0.Add(accessdomain.SessionKeyIdleTTL)
+	ids := make([]string, idle)
+	for i := range ids {
+		ids[i] = kernel.NewID("s")
+		must(t, a.CreateAgentSession(ctx, &accessdomain.AgentSession{ID: ids[i], Owner: owner, MachineID: mID, Agent: "claude-code",
+			ExternalID: "idle-" + ids[i], KeyHash: "old-" + ids[i], CreatedAt: t0, LastUsedAt: t0}))
+	}
+	fill(mID, most-1)
+	svc := access.NewService(a, kernel.NewFakeClock(now), eventlog.NewBus(0))
+	machine := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: owner, MachineID: mID}
+	mint := func(id string) (access.SessionKeyOutput, error) {
+		return svc.MintSessionKey(ctx, machine, access.SessionKeyInput{Agent: "claude-code", AgentSessionID: "idle-" + id})
+	}
+	errs := make([]error, idle)
+	concurrently(idle, func(i int) { _, errs[i] = mint(ids[i]) })
+	woke := 0
+	for i, id := range ids {
+		as, err := a.GetAgentSession(ctx, owner, id)
+		must(t, err)
+		switch {
+		case errs[i] == nil:
+			woke++
+			if out, err := mint(id); err != nil || out.SessionID != id {
+				t.Errorf("a session in use asks for its key again: %+v, %v", out, err)
+			}
+		case !kernel.Is(errs[i], kernel.KindForbidden) || as.KeyHash != "old-"+id || as.RevokedAt != nil || !as.LastUsedAt.Equal(t0):
+			t.Errorf("a refused session: %v, %+v; want it as it was", errs[i], as)
+		}
+	}
+	before, err := a.BeforeNewSession(ctx, mID, "claude-code", "new", now.Add(-accessdomain.SessionKeyIdleTTL))
+	must(t, err)
+	if woke != 1 || before.Live != most {
+		t.Errorf("%d sessions woke up and %d are in use, want 1 and %d", woke, before.Live, most)
+	}
 }
 
 // sessionsWithOneRow are sessions that one other kind of row names each: a

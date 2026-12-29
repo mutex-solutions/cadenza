@@ -17,9 +17,12 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   settle.ms = settleMs;
+  document.cookie = "cadenza_csrf=; Max-Age=0";
 });
 
 async function mountReader(starBelowPage = false) {
+  // As a signed-in browser has it: without one, a change asks the server for its value first.
+  document.cookie = "cadenza_csrf=ana-1";
   history.replaceState(null, "", "/a/t1");
   // Share redraws once the page has stood still for this long, which on a busy machine is in the middle of a count.
   settle.ms = 60_000;

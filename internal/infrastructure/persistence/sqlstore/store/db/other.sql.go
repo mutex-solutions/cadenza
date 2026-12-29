@@ -261,9 +261,9 @@ func (q *Queries) CreateDevice(ctx context.Context, arg CreateDeviceParams) erro
 }
 
 const createNotification = `-- name: CreateNotification :exec
-INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
+INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11)
+  ?7, ?8, ?9, ?10, ?11, ?12)
 `
 
 type CreateNotificationParams struct {
@@ -278,6 +278,7 @@ type CreateNotificationParams struct {
 	Error     string
 	CreatedAt int64
 	Kind      string
+	DueAt     int64
 }
 
 func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotificationParams) error {
@@ -293,6 +294,7 @@ func (q *Queries) CreateNotification(ctx context.Context, arg CreateNotification
 		arg.Error,
 		arg.CreatedAt,
 		arg.Kind,
+		arg.DueAt,
 	)
 	return err
 }
@@ -707,6 +709,25 @@ func (q *Queries) GrantedBytes(ctx context.Context, arg GrantedBytesParams) (int
 	return bytes, err
 }
 
+const lastDueForThread = `-- name: LastDueForThread :one
+SELECT CAST(COALESCE(MAX(CASE WHEN due_at > 0 THEN due_at ELSE created_at END), 0) AS BIGINT) AS last_at FROM notifications
+WHERE owner_id = ?1 AND thread_id = ?2 AND status = 'sent'
+  AND (kind = ?3 OR ?3 = '')
+`
+
+type LastDueForThreadParams struct {
+	OwnerID  string
+	ThreadID string
+	Kind     string
+}
+
+func (q *Queries) LastDueForThread(ctx context.Context, arg LastDueForThreadParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastDueForThread, arg.OwnerID, arg.ThreadID, arg.Kind)
+	var last_at int64
+	err := row.Scan(&last_at)
+	return last_at, err
+}
+
 const lastFailedNotificationForDevice = `-- name: LastFailedNotificationForDevice :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = ?1 AND device_id = ?2 AND kind = ?3 AND status = 'failed'
@@ -720,25 +741,6 @@ type LastFailedNotificationForDeviceParams struct {
 
 func (q *Queries) LastFailedNotificationForDevice(ctx context.Context, arg LastFailedNotificationForDeviceParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, lastFailedNotificationForDevice, arg.OwnerID, arg.DeviceID, arg.Kind)
-	var last_at int64
-	err := row.Scan(&last_at)
-	return last_at, err
-}
-
-const lastNotificationForThread = `-- name: LastNotificationForThread :one
-SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
-WHERE owner_id = ?1 AND thread_id = ?2 AND status = 'sent'
-  AND (kind = ?3 OR ?3 = '')
-`
-
-type LastNotificationForThreadParams struct {
-	OwnerID  string
-	ThreadID string
-	Kind     string
-}
-
-func (q *Queries) LastNotificationForThread(ctx context.Context, arg LastNotificationForThreadParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, lastNotificationForThread, arg.OwnerID, arg.ThreadID, arg.Kind)
 	var last_at int64
 	err := row.Scan(&last_at)
 	return last_at, err
@@ -966,7 +968,7 @@ func (q *Queries) ListLatestTemplates(ctx context.Context, ownerID string) ([]Te
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind FROM notifications WHERE owner_id = ?1 ORDER BY created_at DESC LIMIT CAST(?2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = ?1 ORDER BY created_at DESC LIMIT CAST(?2 AS BIGINT)
 `
 
 type ListNotificationsParams struct {
@@ -995,6 +997,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.Error,
 			&i.CreatedAt,
 			&i.Kind,
+			&i.DueAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1122,8 +1125,8 @@ func (q *Queries) OwnersWithUploadGrantsBefore(ctx context.Context, before int64
 }
 
 const pendingQuestionRetries = `-- name: PendingQuestionRetries :many
-SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
-  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at, r.due_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at, n.due_at,
     ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
   FROM notifications n WHERE n.status = 'retry' AND n.created_at <= ?1) r
 WHERE r.nth <= CAST(?2 AS BIGINT)
@@ -1141,6 +1144,7 @@ type PendingQuestionRetriesRow struct {
 	DeviceID  string
 	ThreadID  string
 	CreatedAt int64
+	DueAt     int64
 }
 
 // Each account's oldest first, then each one's second, so the accounts take
@@ -1160,6 +1164,7 @@ func (q *Queries) PendingQuestionRetries(ctx context.Context, arg PendingQuestio
 			&i.DeviceID,
 			&i.ThreadID,
 			&i.CreatedAt,
+			&i.DueAt,
 		); err != nil {
 			return nil, err
 		}

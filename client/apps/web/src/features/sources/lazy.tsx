@@ -1,6 +1,6 @@
 /** The sources UI loads only when web sources are on and one is there or being added (bundle budget). */
 import { Suspense, type ComponentProps } from "react";
-import { lazy } from "../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import { welcomePref } from "../../app/prefs.ts";
 import { byItself, quietly } from "../../app/staleChunks.ts";
 import { useSources } from "./useSources.ts";
@@ -21,9 +21,9 @@ export function LazySourceBands(props: ComponentProps<typeof Bands>) {
   const st = useSources();
   if (!st.enabled || st.sources.length === 0) return <>{props.home(false)}</>;
   return (
-    <Suspense fallback={props.home(false)}>
+    <LoadingBoundary fallback={props.home(false)}>
       <Bands {...props} />
-    </Suspense>
+    </LoadingBoundary>
   );
 }
 

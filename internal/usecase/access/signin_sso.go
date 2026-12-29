@@ -249,9 +249,8 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	}
 	// Only a verified address collides; a pending claim by someone else does
 	// not block the provider-verified person.
-	if _, err := r.AccountByEmail(ctx, email); err == nil {
-		return nil, kernel.Conflict("an account with your email exists already").
-			WithFix("sign in to it another way, then connect %s in Settings → Account", cfg.Name).WithReason(kernel.ReasonSSOAccountExists)
+	if there, err := r.AccountByEmail(ctx, email); err == nil {
+		return nil, errNotConnected(cfg, there.Role)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
@@ -261,6 +260,18 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 		return nil, err
 	}
 	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
+}
+
+// errNotConnected says how somebody gets into the account that has their
+// email already. With SSO only, nobody but the owner has another way in to
+// connect it from.
+func errNotConnected(cfg SSOSettings, role AccountRole) error {
+	e := kernel.Conflict("an account with your email exists already")
+	if cfg.Only && role != AccountOwner {
+		return e.WithFix("Ask your admin to turn SSO only off first. Then sign in another way and connect %s in Settings → Account.", cfg.Name).
+			WithReason(kernel.ReasonSSOOnly)
+	}
+	return e.WithFix("sign in to it another way, then connect %s in Settings → Account", cfg.Name).WithReason(kernel.ReasonSSOAccountExists)
 }
 
 func errSSOOff() error {

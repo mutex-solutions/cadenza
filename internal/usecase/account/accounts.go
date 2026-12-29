@@ -207,8 +207,9 @@ func actingAdmin(ctx context.Context, r Repo, actor kernel.OwnerID) (*Account, e
 	return me, nil
 }
 
-// CheckAdmin refuses an account that is not an admin who can act now, for a
-// change another context makes.
+// CheckAdmin refuses an account that is not an admin who can act now. The HTTP
+// API asks right before it answers an admin's read, and other contexts before
+// a change.
 func (s *Service) CheckAdmin(ctx context.Context, id kernel.OwnerID) error {
 	_, err := actingAdmin(ctx, s.d.Store, id)
 	return err

@@ -6,10 +6,11 @@ const { fixedExports } = require("./metro/fixedExports.js");
 const { leaveNamesOut } = require("./metro/functionNames.js");
 const { leaveOut } = require("./metro/leaveOut.js");
 const { licences } = require("./metro/licences.js");
+const { shortModules } = require("./metro/shortModules.js");
 const { unusedNames } = require("./metro/unusedNames.js");
 
 // Expo scans the whole graph before writing a release, so it can drop unused exports and their imports.
 process.env.EXPO_UNSTABLE_METRO_OPTIMIZE_GRAPH = "1";
 process.env.EXPO_UNSTABLE_TREE_SHAKING = "1";
 
-module.exports = leaveNamesOut(directImports(leaveOut(licences(unusedNames(fixedExports(getDefaultConfig(__dirname)))))));
+module.exports = leaveNamesOut(directImports(leaveOut(licences(unusedNames(fixedExports(shortModules(getDefaultConfig(__dirname))))))));

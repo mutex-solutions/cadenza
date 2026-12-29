@@ -5,6 +5,7 @@ import type { CatalogEntry } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { Sketch } from "./Sketch";
 import { useTurn } from "./useTurn";
 
@@ -42,7 +43,7 @@ export const TemplateCard = memo(function TemplateCard(props: {
     >
       <Picture entry={entry} />
       <View style={styles.words}>
-        <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+        <Title style={[styles.title, { color: colors.text }]}>{title}</Title>
         <Text style={[styles.small, { color: colors.muted }]}>{kind}</Text>
         {hint ? (
           <Text numberOfLines={entry.missing || wide ? undefined : 3} style={[styles.small, styles.hint, { color: colors.text2 }]}>

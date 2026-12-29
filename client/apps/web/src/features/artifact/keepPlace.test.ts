@@ -44,8 +44,8 @@ describe("keeping your place", () => {
     expect(by).not.toHaveBeenCalled();
   });
 
-  it("keeps a later file at the top of the page too", () => {
-    const boxes: Record<string, Box> = { col: [0, 900], title: [0, 50], one: [100, 400, -616], two: [100, 400] };
+  it.each([0, -1])("keeps a later file at the top of the page too (left: %i)", (left) => {
+    const boxes: Record<string, Box> = { col: [0, 900], title: [0, 50], one: [100, 400, -616], two: [100, 400, left] };
     const by = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
     scrolled(0);
     keepPlace(column(boxes), () => Object.assign(boxes, { one: [100, 400], two: [520, 400] }));

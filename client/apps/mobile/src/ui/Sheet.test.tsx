@@ -2,8 +2,8 @@ import { useEffect, type ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 import { Text } from "./Text";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Keyboard, Platform, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { Dimensions, Keyboard, Platform, Pressable, StyleSheet, type KeyboardEvent } from "react-native";
 import { SafeArea } from "../test/safeArea";
 import { textAt } from "../test/textSize";
 import { Sheet } from "./Sheet";
@@ -49,6 +49,31 @@ describe("Sheet", () => {
     expect([await lines(back), await lines()]).toEqual([5, 2]);
     textAt(1);
     expect(await lines(back)).toBe(2);
+  });
+  it("lets the footer scroll while you write with very large text, or no line of yours is in sight", async () => {
+    const metrics = jest.spyOn(Keyboard, "metrics");
+    const before = Dimensions.get("window");
+    const footerScrolls = async (fontScale: number, height: number, phone = 667) => {
+      Dimensions.set({ window: { ...before, height: phone, fontScale } });
+      metrics.mockReturnValue(height ? { screenX: 0, screenY: 451, width: 375, height } : undefined);
+      await render(
+        <Sheet visible title="Write your own…" onClose={() => undefined} footer={<Text>Done</Text>} testID="sheet">
+          <Text>Body</Text>
+        </Sheet>,
+        { wrapper: SafeArea },
+      );
+      const inside = within(screen.getByTestId("sheet-body")).queryByText("Done") !== null;
+      const { numberOfLines } = screen.getByRole("header").props;
+      expect(screen.getAllByText("Done")).toHaveLength(1);
+      await screen.unmount();
+      return [inside, numberOfLines];
+    };
+    expect(await footerScrolls(3, 216)).toEqual([true, 1]);
+    expect(await footerScrolls(3, 0)).toEqual([false, 2]);
+    expect(await footerScrolls(1.5, 216)).toEqual([false, 2]);
+    // A tall phone has the room beside its keyboard.
+    expect(await footerScrolls(2, 336, 956)).toEqual([false, 2]);
+    Dimensions.set({ window: before });
   });
   it("offers a screen reader one Close, after the title: Android doesn't hide what is beside a modal view", async () => {
     await render(

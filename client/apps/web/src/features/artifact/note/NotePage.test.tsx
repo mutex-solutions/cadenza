@@ -211,7 +211,8 @@ describe("a new note", () => {
     expect(server.drafts.size).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(server.drafts.size).toBe(0));
-    expect(await screen.findByText("Deleted")).toBeTruthy();
+    expect(await screen.findByText("Deleted “Plan”")).toBeTruthy();
+    expect(location.pathname).toBe("/");
     expect(hasUnsentNotes()).toBe(false);
   });
 });

@@ -49,7 +49,7 @@ func Run(t *testing.T, open func(t *testing.T) Store) {
 		storeTests, libraryTests, accountTests, jointEditTests, filePurgeTests, copyPurgeTests,
 		fileLossTests, lateS3Tests, exportFileTests, askEndTests, agentArchiveTests,
 		draftTests, fileKeepingTests, undeleteTests, editingTests,
-		permissionTests, archiveTests, sharingTests, clientTests,
+		permissionTests, archiveTests, importIDTests, sharingTests, clientTests,
 		unconfirmedSentTests, publicPageTests, copyLinkTests, signinTests, noteTests, handleTests, originalTests, originalListTests, giveTests, shareLinkTests, togetherTests, noteSaveTests,
 	}
 	for _, tests := range groups {
@@ -129,6 +129,9 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"OpenReports":            testOpenReports,
 		"OpenNotices":            testOpenNotices,
 		"MissingReports":         testMissingReports,
+		"MissingReportsAtOnce":   testMissingReportsAtOnce,
+		"MissingReportsInTurn":   testMissingReportsInTurn,
+		"ReportShows":            testReportShows,
 		"ReportsOfLongAddresses": testReportsOfLongAddresses,
 		"ReportList":             testReportList,
 		"LongReport":             testLongReport,
@@ -161,7 +164,9 @@ func accountTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"Accounts":      testAccounts,
 		"InviteLinks":   testInviteLinks,
+		"InviteSender":  testInviteSender,
 		"Invites":       testInvites,
+		"InviteStop":    testInviteStopLifted,
 		"ReportsAndLog": testReportsAndLog,
 		"ReportReason":  testReportReason,
 		"OwnersWithout": testOwnersWithoutAccount,

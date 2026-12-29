@@ -3,6 +3,8 @@ import { PlainError } from "./apiError.ts";
 export interface PutAnswer {
   ok: boolean;
   status: number;
+  /** What the store said. */
+  text: () => Promise<string>;
 }
 
 export function xhrPut(
@@ -18,7 +20,7 @@ export function xhrPut(
       done();
     };
     x.upload.onprogress = (e) => how.onBytes(e.loaded);
-    x.onload = end(() => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status }));
+    x.onload = end(() => resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, text: async () => x.responseText }));
     x.onerror = x.onabort = end(() => reject(new PlainError("The file didn't upload.")));
     x.open(to.method || "PUT", to.url);
     for (const [name, value] of Object.entries(to.headers ?? {})) x.setRequestHeader(name, value);

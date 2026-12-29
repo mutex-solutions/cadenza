@@ -49,13 +49,25 @@ func TestInviteLinks(t *testing.T) {
 			t.Fatalf("join: %d %+v, want %d and passkey prompt on success", code, e, want)
 		}
 	}
+	check := func(token string, want int) {
+		t.Helper()
+		var out map[string]any
+		code, e := h.call(t, "POST", linksPath+"/check", "", spec.InviteTokenInput{Token: token}, &out)
+		if code != want || len(out) != 0 || code == 404 && e.Message != "this invite link is no longer valid" {
+			t.Fatalf("check: %d %+v %+v, want %d", code, out, e, want)
+		}
+	}
 	_, token := makeLink(map[string]string{"role": "admin"})
+	check(token, 200)
 	join(token, "Ada", 200)
+	check(token, 404)
+	check("cz_join_missing", 404)
 	join(token, "Another", 404)
 	id, group := makeLink(map[string]int{"people": 3, "days": 30})
 	join(group, "Bo", 200)
 	join(group, "Cam", 200)
 	h.mustCall(t, "DELETE", linksPath+"/"+id, owner, nil, nil)
+	check(group, 404)
 	join(group, "Dee", 404)
 	checkLinkHistory(t, h, owner, id)
 	checkLinkMembers(t, h)
@@ -66,16 +78,23 @@ func TestInviteLinks(t *testing.T) {
 	}
 	_, short := makeLink(map[string]int{"days": 1})
 	h.Clock.Advance(24 * time.Hour)
+	check(short, 404)
 	join(short, "Late", 404)
 }
 
 func TestInviteLinkTryLimit(t *testing.T) {
 	h := newHarnessWith(t, func(d *httpapi.Deps) { d.Clock = kernel.NewFakeClock(time.Unix(1000, 0)) })
 	h.Public(t)
+	for i := 0; i <= 10; i++ {
+		code, _ := h.call(t, "POST", linksPath+"/check", "", spec.InviteTokenInput{Token: "invalid"}, nil)
+		if i < 10 && code != 404 || i == 10 && code != 429 {
+			t.Fatalf("check %d: %d", i+1, code)
+		}
+	}
 	for i := 0; i <= 20; i++ {
 		code, _ := h.call(t, "POST", linksPath+"/join", "", map[string]string{"name": "Ada", "token": "invalid"}, nil)
-		if i == 20 && code != 429 {
-			t.Fatalf("21st try: %d, want 429", code)
+		if i < 10 && code != 404 || i >= 10 && code != 429 {
+			t.Fatalf("join %d: %d", i+1, code)
 		}
 	}
 }

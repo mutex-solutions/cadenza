@@ -12,6 +12,9 @@ import (
 func ThreadViewWithAuthors(v library.ThreadView, person func(kernel.OwnerID) (p sharing.Person, you, ok bool)) spec.ThreadView {
 	out := ThreadViewToSpec(v)
 	name := func(id kernel.OwnerID, agent string) *spec.Author {
+		if id == "" && agent != "" { // the owner's agent
+			return &spec.Author{Person: spec.Person{Name: agent}}
+		}
 		p, you, ok := person(id)
 		if !ok {
 			return nil

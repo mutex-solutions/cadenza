@@ -1,34 +1,23 @@
-import {
-  Suspense,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ComponentType,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import { S } from "@cadenza/strings";
 import { useFirstScreen, withFirstScreen } from "./firstScreen.ts";
-import { lazy } from "./lazy.ts";
-import { byItself, getServer, onTrouble, untilLoaded } from "./staleChunks.ts";
+import { lazy, LoadingBoundary } from "./lazy.ts";
+import { byItself, getServer, onTrouble } from "./staleChunks.ts";
 import { composing, MenuButton, type MenuParts } from "@cadenza/ui-web";
 
 /** A menu in its own file. */
 export interface MenuFile {
   Menu: ComponentType<MenuParts>;
   /** Asks for the file, for the menu to be there when it is pressed. */
-  fetch: () => void;
+  fetch: () => () => void;
   /** Somebody pressed the menu. */
   ask: () => void;
 }
 
 export function menuFile(load: () => Promise<{ default: ComponentType<MenuParts> }>): MenuFile {
   const part = byItself();
-  let coming: ReturnType<typeof load> | undefined;
-  const once = () => (coming ??= untilLoaded(load, part));
-  return { Menu: lazy(once, part), fetch: () => void once().catch(() => undefined), ask: part.ask };
+  const Menu = lazy(load, part);
+  return { Menu, fetch: Menu.preload, ask: part.ask };
 }
 
 interface LateMenuProps {
@@ -51,7 +40,17 @@ export function LateMenu({ label, menu: { Menu, fetch, ask }, children, wrapClas
   const pressed = useRef(false);
   pressed.current ||= open;
   const loads = useFirstScreen() || pressed.current;
-  useLayoutEffect(() => withFirstScreen(fetch), [fetch]);
+  useLayoutEffect(() => {
+    let mounted = true;
+    let stop: (() => void) | undefined;
+    withFirstScreen(() => {
+      if (mounted) stop = fetch();
+    });
+    return () => {
+      mounted = false;
+      stop?.();
+    };
+  }, [fetch]);
   const parts: MenuParts = { label, id: useId(), button, open, setOpen };
   return (
     <span className={wrapClass}>
@@ -59,9 +58,9 @@ export function LateMenu({ label, menu: { Menu, fetch, ask }, children, wrapClas
         {children}
       </MenuButton>
       {loads && (
-        <Suspense fallback={<Waiting {...parts} ask={ask} />}>
+        <LoadingBoundary fallback={<Waiting {...parts} ask={ask} />}>
           <Menu {...parts} />
-        </Suspense>
+        </LoadingBoundary>
       )}
     </span>
   );
