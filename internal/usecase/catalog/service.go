@@ -170,7 +170,8 @@ func (s *Service) layoutWith(data json.RawMessage, blocks template.BlockLookup, 
 	return library.Checked{Version: template.LayoutVersion, HTML: post.HTML, Files: post.Files, View: post.View, Pages: true}, nil
 }
 
-// Refill uses only the versions recorded in a page the owner already has.
+// Refill uses only the versions recorded in a page the owner already has, or
+// the one in use for a version that never was.
 // A newly filled slot still needs an active block. A person fills it in: what
 // they type keeps its lines, and what they leave stays as it was drawn.
 func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.Attachment, data json.RawMessage) (library.Checked, error) {
@@ -180,6 +181,9 @@ func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.
 		if f.Block != nil {
 			pins[f.Block.Name] = f.Block.Version
 		}
+	}
+	if err := s.dropUnchosen(ctx, owner, pins); err != nil {
+		return library.Checked{}, err
 	}
 	if len(pins) == 0 || template.Block(old.Template).Valid() {
 		return s.check(ctx, owner, old.Template, 0, data, r)
@@ -211,6 +215,29 @@ func (s *Service) Refill(ctx context.Context, owner kernel.OwnerID, old library.
 		}
 		return made.find(name)
 	}), data, r)
+}
+
+// dropUnchosen takes out of pins the versions the owner never put into use: an
+// imported page can name one.
+func (s *Service) dropUnchosen(ctx context.Context, owner kernel.OwnerID, pins map[string]int) error {
+	for name, version := range pins {
+		h, err := s.repo.Head(ctx, owner, "block", name)
+		if err == nil && h.Use == version {
+			continue
+		}
+		var row *catalogdomain.Stored
+		if err == nil {
+			row, err = s.repo.GetBlock(ctx, owner, name, version)
+		}
+		switch {
+		case kernel.Is(err, kernel.KindNotFound): // the page's block is gone, as before
+		case err != nil:
+			return err
+		case !wasInUse(h, *row):
+			delete(pins, name)
+		}
+	}
+	return nil
 }
 
 // CheckBlockFile checks a new note attachment, not an agent's choice of

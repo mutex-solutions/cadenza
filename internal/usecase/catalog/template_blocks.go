@@ -73,15 +73,11 @@ func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.O
 // one in use now, then any other that was in use. The example must fit it.
 func (m *madeBlocks) version(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head) (*template.CustomBlock, int, bool) {
 	read := func(version int) (b *template.CustomBlock, before, fits bool) {
-		stored, err := r.GetBlock(ctx, owner, h.Name, version)
-		if err != nil {
+		stored, block := usedVersion(ctx, r, owner, h, version)
+		if block == nil {
 			return nil, false, false
 		}
-		block, err := template.StoredBlock(h.Name, stored.Definition)
-		if err != nil {
-			return nil, false, false
-		}
-		return &block, !stored.CreatedAt.After(m.row.CreatedAt), m.readable && m.example.Fits(block)
+		return block, !stored.CreatedAt.After(m.row.CreatedAt), m.readable && m.example.Fits(*block)
 	}
 	if version := m.row.Blocks[h.Name]; version > 0 {
 		if b, _, fits := read(version); fits {
@@ -113,6 +109,20 @@ func (m *madeBlocks) version(ctx context.Context, r catalogdomain.CatalogReader,
 		}
 	}
 	return inUse, h.Use, inUse != nil
+}
+
+// usedVersion reads a version of a block that is or was in use; the block is
+// nil if there is none that can be read.
+func usedVersion(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head, version int) (*catalogdomain.Stored, *template.CustomBlock) {
+	stored, err := r.GetBlock(ctx, owner, h.Name, version)
+	if err != nil || !wasInUse(h, *stored) {
+		return nil, nil
+	}
+	block, err := template.StoredBlock(h.Name, stored.Definition)
+	if err != nil {
+		return nil, nil
+	}
+	return stored, &block
 }
 
 // keepLooks writes down which version of a block the templates from before
@@ -176,6 +186,12 @@ func earlierVersions(versions []catalogdomain.Stored, h catalogdomain.Head, save
 // owner pasted need no choice; a later proposal of an agent does.
 func chosen(v catalogdomain.Stored) bool {
 	return v.Source != catalogdomain.SourceAgent || v.Version == 1 || v.Selected
+}
+
+// wasInUse says whether pages and templates may name this version: it is in use
+// or was. An imported one may name a version that only waits.
+func wasInUse(h catalogdomain.Head, v catalogdomain.Stored) bool {
+	return v.Version == h.Use || v.Version != h.Waiting && chosen(v)
 }
 
 // kept lists the blocks of which the template keeps another

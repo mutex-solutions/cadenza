@@ -54,6 +54,9 @@ describe("accounts", () => {
     expect(importSummary({ artifacts: 1, files: 3, missing_files: 1 })).toBe(
       "Added 1 artifact and 3 files. 1 file was missing or damaged in the export, so the artifacts that used it were imported without it. Keep the original account.",
     );
+    expect(importSummary({ artifacts: 1, files: 3, left_out: [{ kind: "block", name: "week-card" }] })).toBe(
+      "Added 1 artifact and 3 files. Left out, because this server can't use them: block week-card. Keep the original account.",
+    );
   });
 
   it("says how an export ended", () => {

@@ -122,6 +122,7 @@ func validGuide(s string) bool {
 // cleanLines is kernel.OneCleanLine for a text that may have several lines.
 func cleanLines(s string) bool { return !strings.ContainsFunc(s, breaksGuide) }
 
+// breaksGuide says which signs a guide may not have: it has lines, unlike a label.
 func breaksGuide(r rune) bool {
 	return r != '\n' && r != '\r' && r != '\t' && kernel.BreaksPlainLine(r)
 }
@@ -219,7 +220,10 @@ func values(fields []Field, data map[string]any, pictures *[]media.DrawingImage)
 	return nil
 }
 
-const maxFilled = 512 << 10
+const (
+	maxFilled       = 512 << 10
+	maxPlacesFilled = 20000
+)
 
 var placeRE = regexp.MustCompile(`\{\{([#^/]?)([a-z][a-z0-9_]*)\}\}`)
 
@@ -273,7 +277,7 @@ func fillPictures(b CustomBlock, raw json.RawMessage, limit int, saving bool) ([
 	if b.CSS != "" {
 		out.add("<style>" + b.CSS + "</style>")
 	}
-	left := 20000
+	left := maxPlacesFilled
 	if err := expand(&out, places, b.Fields, m, &left); err != nil {
 		return nil, nil, err
 	}

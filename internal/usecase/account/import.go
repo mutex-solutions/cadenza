@@ -45,7 +45,7 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 	if s.d.Archive == nil || s.d.Blobs == nil || s.d.Sweeper == nil {
 		return ImportOutput{}, kernel.Unavailable("import is not available on this server")
 	}
-	tables, blobs, missing, err := s.checkExport(ctx, owner, ra, size)
+	tables, blobs, out, err := s.checkExport(ctx, owner, ra, size)
 	if err != nil {
 		return ImportOutput{}, err
 	}
@@ -57,51 +57,55 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 			s.d.Log.WarnContext(ctx, "offering an imported handle failed", "error", err) // everything else is in
 		}
 	}
-	return ImportOutput{Artifacts: len(rowsOf(tables, "threads")), Files: len(rowsOf(tables, "files")), Missing: missing}, nil
+	out.Artifacts, out.Files = len(rowsOf(tables, "threads")), len(rowsOf(tables, "files"))
+	return out, nil
 }
 
 // checkExport reads, checks and renders an export within importCheckTime:
 // its directory and declared sizes first, then the account's storage, and
-// only then its rows. missing is how many files the export lacks.
-func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (tables []Table, blobs map[string]*zip.File, missing int, err error) {
+// only then its rows. out says what the export lacks or what is left out of it.
+func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (tables []Table, blobs map[string]*zip.File, out ImportOutput, err error) {
 	ctx, cancel := s.checking(ctx)
 	defer cancel()
 	zr, fileBytes, err := openExport(ra, size)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	if err := s.AllowBytes(ctx, owner, fileBytes); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	tables, blobs, err = readExport(ctx, zr)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
-	tables, missing = keepFilesWithBytes(tables, blobs)
+	tables, out.Missing = keepFilesWithBytes(tables, blobs)
 	blobs, err = sizeFromBytes(tables, blobs)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	if err := CheckRefs(tables); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	if err := checkOrigins(tables); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	if err := checkAttached(tables); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
+	}
+	if out.LeftOut, err = keepUsableCatalog(ctx, tables); err != nil {
+		return nil, nil, out, err
 	}
 	renameDrafts(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	if err := checkFiles(tables, broughtFiles(tables)); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
 	if err := s.checkImportQuota(ctx, s.d.Store, owner, tables); err != nil {
-		return nil, nil, 0, err
+		return nil, nil, out, err
 	}
-	return tables, blobs, missing, nil
+	return tables, blobs, out, nil
 }
 
 // readExport reads an export's tables and file entries, refusing one whose
@@ -240,10 +244,6 @@ func readRows(ctx context.Context, f *zip.File, left *budget) ([]Row, error) {
 func countValues(line []byte) int {
 	return bytes.Count(line, []byte{','}) + bytes.Count(line, []byte{':'}) + bytes.Count(line, []byte{'['}) +
 		bytes.Count(line, []byte{'{'}) + 1
-}
-
-func errTooLarge() error {
-	return kernel.Invalid("the export is too large to import here").WithFix("import it into a server with more room, or export less")
 }
 
 // fileEntries are the files/<sha256> entries with a well-formed name. Each

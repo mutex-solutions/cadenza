@@ -116,11 +116,16 @@ func agentMentions(ctx context.Context, r MentionWriter, rep *Reply, a Actor, in
 	return queueWords(ctx, r, Mention{Owner: rep.Owner, ArtifactID: rep.ThreadID, Place: rep.ID, By: byAgent(a), At: in.at}, []string{in.text}, []string{rep.AgentReply})
 }
 
+// maxNames is how many new names one save looks up, the first ones in the
+// text. Each is a row written while the save holds the account.
+const maxNames = 200
+
 func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before []string) error {
 	if m.By.Kind == librarydomain.ActorAgent && m.By.ForPerson != m.Owner {
 		return nil
 	}
 	seen := map[string]bool{}
+	queued := 0
 	// An edit that only changes formatting (including removing code fences)
 	// must not make somebody else's words the editor's instruction to share.
 	for _, text := range before {
@@ -131,6 +136,10 @@ func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before [
 			if seen[word.Handle] {
 				continue
 			}
+			if queued == maxNames {
+				return nil
+			}
+			queued++
 			seen[word.Handle] = true
 			m.Handle = word.Handle
 			m.Excerpt = mention.Excerpt(text, word)
