@@ -9,6 +9,9 @@ export interface NoteSelection {
   to: number;
   /** The checklist item on the caret's line, for a Tick button: its state, or null when the line is no item. */
   task: "done" | "open" | null;
+  /** What is written or selected here is bold, or italic: the button for it reads as on. */
+  bold?: boolean;
+  italic?: boolean;
 }
 
 export interface NoteChange {

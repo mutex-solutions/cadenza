@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type Client, type SyncEngine, type UploadItem } from "@cadenza/app-transport";
@@ -143,6 +143,21 @@ function useVersionChoice() {
   return { busy, choose };
 }
 
+type Here = Pick<NoteSelection, "task" | "bold" | "italic">;
+
+/** What the toolbar shows of the caret's place. Most moves of the caret change none of it, and then nothing is drawn. */
+function useHere(): [Here, (selection: Here) => void] {
+  const [here, setHere] = useState<Here>({ task: null });
+  const last = useRef(here);
+  const move = useCallback(({ task, bold, italic }: Here) => {
+    const was = last.current;
+    if (task === was.task && bold === was.bold && italic === was.italic) return;
+    last.current = { task, bold, italic };
+    setHere(last.current);
+  }, []);
+  return [here, move];
+}
+
 /** Where the note is kept, and the way to try again when it could not be sent. */
 function NoteStatus(props: { status: string; failed: boolean; notSaved: boolean; onRetry: () => void }) {
   const { colors } = useTheme();
@@ -178,8 +193,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const { state } = n;
   const mentions = useNoteMentions(place, state?.closed ? undefined : state?.artifactId);
   const keyboardUp = useKeyboardCover() > 0;
-  const [task, setTask] = useState<NoteSelection["task"]>(null);
-  const lastTask = useRef(task);
+  const [here, setHere] = useHere();
   const [sheet, setSheet] = useState<"menu" | "move" | "versions" | "access" | "delete" | null>(null);
   const [agentAccess, setAgentAccess] = useState<string>();
   const { busy, choose } = useVersionChoice();
@@ -333,11 +347,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           onMention={mentions.lit?.open}
           pictures={pictures}
           onText={(text) => n.typed(text)}
-          onSelection={(selection) => {
-            if (selection.task === lastTask.current) return;
-            lastTask.current = selection.task;
-            setTask(selection.task);
-          }}
+          onSelection={setHere}
           onHardwareKeyboard={() => setHardware(true)}
           onVimCommand={(c) => (c === "leave" ? back() : void n.session.current?.keep())}
         />
@@ -353,7 +363,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
       {n.files.length || attaching ? <NoteFiles files={n.files} attaching={attaching} readOnly={readOnly} setFiles={n.setFiles} /> : null}
       {state?.closed ? null : (
         <NoteToolbar
-          task={task}
+          {...here}
           disabled={readOnly || n.opening === undefined}
           keyboardUp={keyboardUp}
           onAction={(a) => editor.current?.act(a)}

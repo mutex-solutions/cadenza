@@ -41,13 +41,19 @@ it("keeps the editor connected across edits", async () => {
   expect(notePage.got.slice(count).map((m) => m.type)).toEqual([]);
 });
 
-it("has no stop for a screen reader where nothing is said yet", async () => {
+it("tells a screen reader when Bold and Italic are on, and has no stop where nothing is said yet", async () => {
   const s = source();
   const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client: s.client });
   await render(<NoteScreen at={{ place: HOME.id }} place={s.place} />, { wrapper: Wrapper });
   await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
   const status = screen.getByTestId("note-status");
   expect([status.props.accessibilityLabel, status.props.accessible]).toEqual(["", false]);
+  const on = () => ["Bold", "Italic"].map((name) => screen.getByLabelText(name).props.accessibilityState.selected);
+  expect(on()).toEqual([false, false]);
+  await act(async () => notePage.select({ from: 3, to: 3, task: null, bold: true, italic: false }));
+  expect(on()).toEqual([true, false]);
+  await act(async () => notePage.select({ from: 9, to: 9, task: null, bold: false, italic: true }));
+  expect(on()).toEqual([false, true]);
 });
 
 it("reads the note's state as a text, never dimmed, and passes over the dot between place and readers", async () => {
