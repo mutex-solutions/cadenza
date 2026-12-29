@@ -143,12 +143,15 @@ func (d *differences) compareLists(where string, a, b []any) {
 		}
 	}
 	if stayed(was, is) != stayed(is, was) && (reports || times(was, is) != times(is, was)) {
-		now := "another order"
-		if isNewestFirst(is) {
-			now = newestFirst
-		}
-		d.add(difference{where: where, kind: changed, was: oneOrder, is: now})
+		d.add(difference{where: where, kind: changed, was: oneOrder, is: orderNow(is)})
 	}
+}
+
+func orderNow(is identified) string {
+	if isNewestFirst(is) {
+		return newestFirst
+	}
+	return "another order"
 }
 
 // cutAtATie says that two lists of one length differ only in which items of
