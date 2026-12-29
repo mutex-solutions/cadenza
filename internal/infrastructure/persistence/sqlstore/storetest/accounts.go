@@ -33,6 +33,22 @@ func testAccounts(t *testing.T, s Store) {
 	testQuotasAndUsage(t, s)
 }
 
+// testCheckAccount: under its lock an account says whether anything may still be stored for it.
+func testCheckAccount(t *testing.T, r account.Store) {
+	t.Helper()
+	for id, want := range map[kernel.OwnerID]kernel.Kind{"o_1": "", "o_2": kernel.KindForbidden, "o_gone": kernel.KindUnauthorized} {
+		err := r.InTx(ctx, func(tx account.Repo) error {
+			if err := tx.LockOwner(ctx, id); err != nil {
+				return err
+			}
+			return tx.CheckAccount(ctx, id)
+		})
+		if want == "" && err != nil || want != "" && !kernel.Is(err, want) {
+			t.Errorf("account %s: %v, want %s", id, err, want)
+		}
+	}
+}
+
 func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, err := r.SetRole(ctx, "o_1", account.RoleMember); err != nil || ok {
 		t.Fatalf("the owner's role must not change: %v %v", ok, err)
@@ -50,17 +66,7 @@ func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, _ := r.SetSuspended(ctx, "o_2", &at); !ok {
 		t.Fatal("suspend")
 	}
-	for id, want := range map[kernel.OwnerID]kernel.Kind{"o_1": "", "o_2": kernel.KindForbidden, "o_gone": kernel.KindUnauthorized} {
-		err := r.InTx(ctx, func(tx account.Repo) error {
-			if err := tx.LockOwner(ctx, id); err != nil {
-				return err
-			}
-			return tx.CheckAccount(ctx, id)
-		})
-		if want == "" && err != nil || want != "" && !kernel.Is(err, want) {
-			t.Errorf("account %s: %v, want %s", id, err, want)
-		}
-	}
+	testCheckAccount(t, r)
 	ids, err := r.SuspendedAccounts(ctx)
 	must(t, err)
 	all, err := r.ListAccounts(ctx)
@@ -99,6 +105,11 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if n, err := r.StoredBytes(ctx); err != nil || n != 2024 {
 		t.Fatalf("stored bytes of all accounts = %d %v, want 2024", n, err)
 	}
+	testQuotas(t, r)
+}
+
+func testQuotas(t *testing.T, r account.Store) {
+	t.Helper()
 	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 5, MaxBytes: 10}, t0))
 	must(t, r.SetQuota(ctx, owner, account.Quota{MaxArtifacts: 6}, t0))
 	qs, err := r.AllQuotas(ctx)

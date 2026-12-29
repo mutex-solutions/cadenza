@@ -128,8 +128,9 @@ What protects people on it:
   [Company sign-in](https://mutex.solutions/docs/cadenza/self-host/company-sign-in/).
 - **Sessions:** HttpOnly, Secure, SameSite cookies with CSRF protection and a new session after sign-in; phones get
   a short access token and a refresh token that rotates on every use (reuse signs that device out everywhere).
-  Everyone can see and end their signed-in devices; a new device is notified. A device handed to an app ends with
-  the sign-in it came from.
+  Everyone can see and end their signed-in devices; a new device is notified. If you sign in to an app through a
+  browser, signing out of that browser or removing it signs the app out too. If you use the app to sign out
+  everywhere else, the app stays signed in. The app can't extend a company sign-in past its original expiry time.
 - **Limits:** sign-in attempts are rate limited per account and per address, and replies never reveal whether an
   account exists. Quotas per account hold for what people make and for what agents make, and uploads that are never
   finished have a limit of their own. At most 200 live streams and waits are open at once, and one agent session makes
