@@ -56,7 +56,7 @@ func Restore(ctx context.Context, url string, in RestoreInput) (kept string, err
 		return "", err
 	}
 	defer func() { err = errors.Join(err, release()) }()
-	conn, err := pgx.Connect(ctx, url)
+	conn, err := connectOne(ctx, url)
 	if err != nil {
 		return "", fmt.Errorf("connect to postgres: %w", err)
 	}

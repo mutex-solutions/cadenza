@@ -154,7 +154,8 @@ What the operator of a Public server should know:
   admin roles in the app don't change that. Tell your users who operates the server.
 - **Set `CADENZA_MODE=public` explicitly** for a Public deployment; a fresh database starts in Local mode without
   it. **Run it over HTTPS only**, with `CADENZA_PUBLIC_URL` set to the public `https` address. Secure cookies and
-  passkeys depend on it.
+  passkeys depend on it. The server's own port speaks plain HTTP: let only the HTTPS proxy reach it, for example with
+  `CADENZA_ADDR=127.0.0.1:8080` or, with Docker, `ports: ["127.0.0.1:8080:8080"]`.
 - **First-run setup always needs the setup token** from the server's log, also on the server's own computer, unless
   `CADENZA_OWNER_EMAIL` names the owner.
 - **Keep the number of admins small**, and use SSO only on company servers so leavers lose access when their

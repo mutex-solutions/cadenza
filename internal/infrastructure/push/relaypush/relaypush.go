@@ -69,7 +69,7 @@ type Sender struct {
 func New(cfg Config) (*Sender, error) {
 	u, err := url.Parse(cfg.URL)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return nil, kernel.Invalid("push relay URL %q is not an http(s) URL", cfg.URL)
+		return nil, kernel.Invalid("the push relay's address is not an http(s) URL")
 	}
 	if len(cfg.Key) != ed25519.PrivateKeySize {
 		return nil, kernel.Invalid("push relay needs an Ed25519 key")

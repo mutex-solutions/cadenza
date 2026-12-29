@@ -67,7 +67,7 @@ func (s *Service) SetMode(ctx context.Context, actor kernel.OwnerID, mode string
 	}
 	if mode == ModeLocal && s.d.Config.PublicAddress != "" {
 		return ServerMode{}, kernel.Invalid("Local mode refuses a public address, but %s is public", s.d.Config.PublicAddress).
-			WithFix("use a private CADENZA_PUBLIC_URL and CADENZA_ADDR, or keep Public mode")
+			WithFix("use a private CADENZA_PUBLIC_URL, CADENZA_WEB_URL and CADENZA_ADDR, or keep Public mode")
 	}
 	s.modeMu.Lock()
 	defer s.modeMu.Unlock()

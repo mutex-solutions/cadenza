@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 
@@ -75,7 +76,7 @@ func ownPush(s Settings) ([]notify.Sender, error) {
 	if s.FCMServiceAccount != "" {
 		b, err := os.ReadFile(s.FCMServiceAccount)
 		if err != nil {
-			return nil, fmt.Errorf("read CADENZA_FCM_SERVICE_ACCOUNT_FILE: %w", err)
+			return nil, errors.New("cannot read CADENZA_FCM_SERVICE_ACCOUNT_FILE; save it in a file and check the path and permissions")
 		}
 		f, err := fcm.New(fcm.Config{ServiceAccountJSON: b})
 		if err != nil {

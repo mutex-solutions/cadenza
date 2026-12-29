@@ -2,15 +2,16 @@
 # S3-compatible storage (SeaweedFS). Copy this file alone, set the values
 # marked CHANGE, write a storage key and a database password beside it once,
 # then start it:
-#   echo "S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env
-#   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+#   (umask 077; echo "S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env)
+#   (umask 077; echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env)
 #   docker compose up -d
+# umask 077 makes .env readable by you only; one made without it: chmod 600 .env
 # Postgres takes its password on its first start only. A database that has run
 # without POSTGRES_PASSWORD in .env has the password cadenza: leave it out.
 # Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of ports 8080 and
-# 8333 so phones and agents reach them over HTTPS. With the proxy on this
-# machine, publish both ports on 127.0.0.1 only and set CADENZA_TRUSTED_PROXIES
-# below, or everybody shares the proxy's rate limits.
+# 8333 so phones and agents reach them over HTTPS. Both ports speak plain HTTP
+# and are published for a proxy on this machine only. Set
+# CADENZA_TRUSTED_PROXIES below, or everybody shares the proxy's rate limits.
 
 # The S3 keys, set once here: Cadenza and SeaweedFS both read them below.
 x-s3-access-key: &s3-access-key cadenza
@@ -20,7 +21,8 @@ services:
   cadenza:
     image: ghcr.io/mutex-solutions/cadenza:latest
     restart: unless-stopped
-    ports: ["8080:8080"]
+    # Proxy on another machine or in a container: this machine's private address instead of 127.0.0.1, here and for 8333.
+    ports: ["127.0.0.1:8080:8080"]
     environment:
       CADENZA_PUBLIC_URL: https://cadenza.example.com          # CHANGE
       CADENZA_DATABASE: postgres://cadenza:${POSTGRES_PASSWORD:-cadenza}@postgres:5432/cadenza?sslmode=disable
@@ -65,7 +67,7 @@ services:
     image: chrislusf/seaweedfs:4.48
     restart: unless-stopped
     command: server -s3 -dir=/data
-    ports: ["8333:8333"]
+    ports: ["127.0.0.1:8333:8333"]
     environment:
       AWS_ACCESS_KEY_ID: *s3-access-key
       AWS_SECRET_ACCESS_KEY: *s3-secret-key

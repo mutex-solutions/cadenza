@@ -106,7 +106,7 @@ func TestWebSourcesSetting(t *testing.T) {
 			t.Errorf("%v: web sources %v, %v", c.vars, cfg.WebSources, err)
 		}
 	}
-	if _, err := LoadConfig(env(map[string]string{"CADENZA_WEB_SOURCES": "yes"})); err == nil {
+	if _, err := LoadConfig(env(map[string]string{"CADENZA_WEB_SOURCES": "maybe"})); err == nil {
 		t.Error("a bad value was accepted")
 	}
 	srv, _ := tokenServer(t)

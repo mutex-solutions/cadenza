@@ -149,8 +149,8 @@ the app's and Chrome's data, so the script touches only the emulator that runs t
 ## Ports
 
 The Public stack listens on 127.0.0.1 only. The Local server listens on all interfaces so the emulator reaches it
-at `10.0.2.2`, and the hosted Caddy publishes its port as `deploy/local-hosted` does: both are reachable from your
-network while they run, with test data and a random owner password.
+at `10.0.2.2`, so it is reachable from your network while it runs, with test data and a random owner password. The
+hosted Caddy publishes its port as `deploy/local-hosted` does, on 127.0.0.1 only.
 
 | Port | What |
 |---|---|

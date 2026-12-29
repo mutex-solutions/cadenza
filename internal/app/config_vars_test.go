@@ -81,7 +81,7 @@ func TestEnvVarsAreDocumented(t *testing.T) {
 }
 
 func TestFairUseSetting(t *testing.T) {
-	if _, err := LoadConfig(env(map[string]string{"CADENZA_FAIR_USE": "no"})); err == nil {
+	if _, err := LoadConfig(env(map[string]string{"CADENZA_FAIR_USE": "maybe"})); err == nil {
 		t.Error("invalid fair use setting accepted")
 	}
 	for _, v := range []string{"", "on", "off"} {
