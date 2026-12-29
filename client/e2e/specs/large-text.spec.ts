@@ -123,7 +123,7 @@ peopleTest(
     expect.soft(await cut(page)).toEqual([]);
     await page.keyboard.press("Escape");
 
-    await page.route("**/api/v1/admin/log", (r) =>
+    await page.route("**/api/v1/admin/log?*", (r) =>
       r.fulfill({ json: { items: [{ at: Date.now(), actor: "yuki", action: "handle-remove", target: `@${long}` }] } }),
     );
     await page.route("**/api/v1/auth/log", (r) =>

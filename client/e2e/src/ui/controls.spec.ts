@@ -10,7 +10,13 @@ test("library headings and access rules stay on one line", async ({ page, world 
   // The headings of computers stand by client only; by date the library has days.
   await page.addInitScript(() => localStorage.setItem("cadenza.groupBy", "client"));
   await page.setViewportSize({ width: 412, height: 915 });
-  await page.clock.setFixedTime(Date.now() + 3 * 60 * 60_000);
+  // Who is offline goes by the server's clock, so the computers were last heard three hours ago.
+  await page.route("**/api/v1/machines", async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { machines: { last_seen_at: number }[] };
+    for (const m of body.machines) m.last_seen_at -= 3 * 60 * 60_000;
+    await route.fulfill({ response, json: body });
+  });
   await page.goto(url);
   await page.locator(".mach .mstate").filter({ hasText: "offline" }).first().waitFor();
   await page.evaluate(() => document.fonts.ready);
