@@ -458,6 +458,11 @@ export interface ClosedPage {
   host?: string;
 }
 
+export interface CompanyAccount {
+  name: string;
+  connected: boolean;
+}
+
 export interface ConnectionApproved {
   name: string;
 }
@@ -1604,6 +1609,7 @@ export interface PasskeyAdded {
 export interface PasskeyList {
   old_recovery_codes?: boolean;
   passkeys: PasskeyView[];
+  sso?: CompanyAccount;
 }
 
 export interface PasskeyStartInput {

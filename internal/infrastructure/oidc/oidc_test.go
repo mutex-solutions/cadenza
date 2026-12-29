@@ -106,8 +106,9 @@ func TestExchangeRejectsBadTokens(t *testing.T) {
 			m := f.claims(testNow)
 			tc.change(m)
 			f.next(f.sign("k1", m, tc.signer))
-			if _, err := exchange(t, s, c); !kernel.Is(err, kernel.KindUnauthorized) {
-				t.Fatalf("got %v, want unauthorized", err)
+			// The code is what the browser comes back with: the web app has its words.
+			if _, err := exchange(t, s, c); !kernel.Is(err, kernel.KindUnauthorized) || !kernel.HasReason(err, kernel.ReasonSSOFailed) {
+				t.Fatalf("got %v, want unauthorized with the code %s", err, kernel.ReasonSSOFailed)
 			}
 		})
 	}
@@ -158,8 +159,8 @@ func TestUnreachableProvider(t *testing.T) {
 	s := New(Options{AllowHTTP: true})
 	_, err := s.AuthURL(context.Background(), access.SSOConfig{Issuer: "http://127.0.0.1:1", ClientID: "c"},
 		access.SSORequest{State: "s", Nonce: "n", CodeChallenge: "c"})
-	if !kernel.Is(err, kernel.KindUnavailable) {
-		t.Fatalf("got %v", err)
+	if !kernel.Is(err, kernel.KindUnavailable) || !kernel.HasReason(err, kernel.ReasonSSOAway) {
+		t.Fatalf("got %v, want unavailable with the code %s", err, kernel.ReasonSSOAway)
 	}
 }
 

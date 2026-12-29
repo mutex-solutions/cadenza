@@ -42,7 +42,7 @@ func (s *Signin) SSOStart(ctx context.Context, c Client, current *accessdomain.P
 		return SSOStartOutput{}, err
 	}
 	if !st.SSO.On || s.d.SSO == nil {
-		return SSOStartOutput{}, kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way")
+		return SSOStartOutput{}, errSSOOff()
 	}
 	if c.Binding == "" {
 		return SSOStartOutput{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
@@ -80,31 +80,34 @@ func (s *Signin) connectedBefore(ctx context.Context, cfg SSOSettings, id kernel
 	if err != nil {
 		return err
 	}
-	if slices.ContainsFunc(issuers, func(i string) bool { return strings.TrimRight(i, "/") == cfg.Issuer }) {
+	if cfg.connected(issuers) {
 		return nil
 	}
 	acct, err := s.account(ctx, id)
 	if err != nil {
 		return err
 	}
-	why, todo := connectRefusal(cfg, acct.Role)
-	return kernel.Forbidden("%s", why).WithFix("%s", todo)
+	return errConnectNeedsSignIn(cfg, acct.Role)
 }
 
-// connectRefusal says why a company account can't be connected from this
-// sign-in, and what to do. With SSO only, an admin who signed out before one
-// is connected could not sign in again.
-func connectRefusal(cfg SSOSettings, role AccountRole) (why, todo string) {
-	why = "Connecting " + cfg.Name + " to your account needs a sign-in from the last 10 minutes."
+// connected reports whether one of the issuers is this provider.
+func (c SSOSettings) connected(issuers []string) bool {
+	return slices.ContainsFunc(issuers, func(i string) bool { return strings.TrimRight(i, "/") == c.Issuer })
+}
+
+// errConnectNeedsSignIn says why a company account can't be connected from
+// this sign-in, and what to do. With SSO only, anyone but the owner who signs
+// out before one is connected could not sign in again.
+func errConnectNeedsSignIn(cfg SSOSettings, role AccountRole) error {
+	e := kernel.Forbidden("Connecting %s to your account needs a sign-in from the last 10 minutes.", cfg.Name)
+	const again = "Sign in again, then connect it straight away."
 	switch {
-	case role == AccountMember:
-		todo = "Sign in again, then use Continue with " + cfg.Name + " straight away."
-	case cfg.Only && role != AccountOwner:
-		todo = "Turn SSO only off and save. Sign in again and choose Test sign-in straight away. Then turn SSO only back on."
-	default:
-		todo = "Sign in again, then choose Test sign-in straight away."
+	case !cfg.Only || role == AccountOwner:
+		return e.WithFix(again).WithReason(kernel.ReasonSSOSignInAgain)
+	case role == AccountAdmin:
+		return e.WithFix("Turn SSO only off and save. %s Then turn SSO only back on.", again).WithReason(kernel.ReasonSSOOnly)
 	}
-	return why, todo
+	return e.WithFix("Ask your admin to turn SSO only off first. %s", again).WithReason(kernel.ReasonSSOOnly)
 }
 
 // SSOFinish is the provider sending the browser back: the state must be one
@@ -120,7 +123,7 @@ func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (G
 		return Grant{}, "", err
 	}
 	if !st.SSO.On || s.d.SSO == nil {
-		return Grant{}, "", kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way")
+		return Grant{}, "", errSSOOff()
 	}
 	claims, err := s.d.SSO.Exchange(ctx, st.SSO.config(), code, step.Verifier, s.RedirectURI())
 	if err != nil {
@@ -143,10 +146,10 @@ func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (G
 // expiry are the adapter's.
 func checkClaims(c *SSOClaims, issuer, nonce string) error {
 	if c.Nonce == "" || !kernel.SecretEqual(c.Nonce, nonce) {
-		return kernel.Unauthorized("the sign-in answer was not for this attempt").WithFix("start signing in again")
+		return kernel.Unauthorized("the sign-in answer was not for this attempt").WithFix("start signing in again").WithReason(kernel.ReasonSSOOtherAnswer)
 	}
 	if strings.TrimRight(c.Issuer, "/") != issuer || c.Subject == "" {
-		return kernel.Unauthorized("the sign-in answer came from another provider").WithFix("start signing in again")
+		return kernel.Unauthorized("the sign-in answer came from another provider").WithFix("start signing in again").WithReason(kernel.ReasonSSOOtherAnswer)
 	}
 	return nil
 }
@@ -169,7 +172,7 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		id, err := r.SSOAccount(ctx, c.Issuer, c.Subject)
 		switch {
 		case err == nil:
-			acct, err = r.Account(ctx, id)
+			acct, err = knownSSO(ctx, r, id, step)
 		case kernel.Is(err, kernel.KindNotFound):
 			acct, err = s.firstSSO(ctx, r, cfg, c, step)
 			made = step.Link == ""
@@ -198,6 +201,16 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 	return acct, made, err
 }
 
+// knownSSO is the account that has this company account. Connecting must not
+// end in another account than the one open.
+func knownSSO(ctx context.Context, r Repo, id kernel.OwnerID, step ssoStep) (*Account, error) {
+	if step.Link != "" && id != step.Link {
+		return nil, kernel.Conflict("this company account is connected to another account here").
+			WithFix("sign out, then sign in with it").WithReason(kernel.ReasonSSOElsewhere)
+	}
+	return r.Account(ctx, id)
+}
+
 // OnSSOJoin sets what runs once a first SSO sign-in made an account, with
 // what the company calls the person.
 func (s *Signin) OnSSOJoin(f func(ctx context.Context, id kernel.OwnerID, username string)) {
@@ -220,9 +233,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 			return nil, err
 		}
 		if !step.MayLink || !holds {
-			// The browser redirect carries only the message, not the fix.
-			why, todo := connectRefusal(cfg, acct.Role)
-			return nil, kernel.Forbidden("%s %s", why, todo).WithFix("sign in again, then connect it straight away")
+			return nil, errConnectNeedsSignIn(cfg, acct.Role)
 		}
 		return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
 	}
@@ -240,7 +251,7 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	// not block the provider-verified person.
 	if _, err := r.AccountByEmail(ctx, email); err == nil {
 		return nil, kernel.Conflict("an account with your email exists already").
-			WithFix("sign in to it another way, then use Continue with %s once to connect it", cfg.Name)
+			WithFix("sign in to it another way, then connect %s in Settings → Account", cfg.Name).WithReason(kernel.ReasonSSOAccountExists)
 	} else if !kernel.Is(err, kernel.KindNotFound) {
 		return nil, err
 	}
@@ -252,14 +263,18 @@ func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOCl
 	return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
 }
 
+func errSSOOff() error {
+	return kernel.Unavailable("company SSO is off on this server").WithFix("sign in another way").WithReason(kernel.ReasonSSOOff)
+}
+
 func errMayNotJoin() error {
-	return kernel.Forbidden("Your company account may not join this server.").WithFix("ask your admin to allow your email domain or group")
+	return kernel.Forbidden("Your company account may not join this server.").WithFix("ask your admin to allow your email domain or group").
+		WithReason(kernel.ReasonSSOMayNotJoin)
 }
 
 func errNoVerifiedEmail() error {
-	// The browser redirect carries only the message, not the fix.
-	return kernel.Forbidden("Your company account has no verified email. Ask your admin to verify your email at the provider.").
-		WithFix("try signing in again after verification")
+	return kernel.Forbidden("Your company account has no verified email.").
+		WithFix("ask your admin to verify your email at the provider, then sign in again").WithReason(kernel.ReasonSSONoEmail)
 }
 
 func (c SSOSettings) config() SSOConfig {

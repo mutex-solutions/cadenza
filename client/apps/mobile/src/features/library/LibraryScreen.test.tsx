@@ -530,7 +530,7 @@ describe("LibraryScreen share requests", () => {
   it("says a source is unreachable once, not again for its requests", async () => {
     await withRequests({ shared: new PlainError("can't reach home") }, false);
     expect(await screen.findByTestId("offline-line")).toBeTruthy();
-    expect(screen.queryByText("Can't reach home.")).toBeNull();
+    expect(screen.getAllByText("Can't reach home.")).toEqual([screen.getByTestId("offline-line")]);
   });
 });
 

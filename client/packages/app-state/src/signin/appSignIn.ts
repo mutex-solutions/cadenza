@@ -74,7 +74,8 @@ export function readSignInReturn(url: string, expectedState: string): SignInRetu
   } catch {
     return { ok: false, error: "Sign-in was cancelled." };
   }
-  if (q.get("error")) return { ok: false, error: q.get("error_description") || "Sign-in was cancelled." };
+  // Any page can open this link: its own words are never shown.
+  if (q.get("error")) return { ok: false, error: "Sign-in was cancelled." };
   if (!expectedState || q.get("state") !== expectedState) {
     return { ok: false, error: "That sign-in didn't come from this app. Try again." };
   }

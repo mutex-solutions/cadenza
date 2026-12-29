@@ -255,7 +255,7 @@ export const laterEndpoints = {
   "app-token": { method: "POST", path: "/api/v1/auth/app/token", auth: "none" },
   /** Hand this sign-in to the app that opened it: a one-time code for its own verifier. */
   "app-code": { method: "POST", path: "/api/v1/auth/app/code", auth: "owner" },
-  /** Your passkeys. */
+  /** Your passkeys, and whether your company account is connected. */
   "passkeys": { method: "GET", path: "/api/v1/auth/passkeys", auth: "owner" },
   /** Start adding a passkey, after a fresh sign-in. */
   "passkey-add-start": { method: "POST", path: "/api/v1/auth/passkeys/start", auth: "owner" },

@@ -29,12 +29,13 @@ func (a *API) signedInAs(r *http.Request) *accessdomain.Principal {
 
 // SSOCallback is where the SSO provider sends the browser back
 // (access.SSOCallbackPath). On success the browser gets its session and goes
-// where it started; otherwise to the sign-in page with the reason.
+// where it started; otherwise to the sign-in page with the reason: a
+// code, never words, as anyone can write a link.
 func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	if e := q.Get("error"); e != "" {
-		a.signinFailed(w, r, kernel.Unauthorized("the provider did not sign you in (%s)", clipText(e, 64)))
+		a.signinFailed(w, r, kernel.Unauthorized("the provider did not sign you in (%s)", clipText(e, 64)).WithReason(kernel.ReasonSSORefused))
 		return
 	}
 	g, next, err := a.d.Signin.SSOFinish(r.Context(), a.client(w, r, false), q.Get("state"), q.Get("code"))
@@ -47,14 +48,18 @@ func (a *API) SSOCallback(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) signinFailed(w http.ResponseWriter, r *http.Request, err error) {
-	var ke *kernel.Error
-	msg := "signing in failed"
-	if errors.As(err, &ke) && ke.Kind != kernel.KindInternal {
-		msg = ke.Msg
+	log := tracework.Log(r.Context(), a.d.Log)
+	if kernel.Is(err, kernel.KindInternal) {
+		log.Error("SSO sign-in failed", "error", err)
 	} else {
-		tracework.Log(r.Context(), a.d.Log).Error("SSO sign-in failed", "error", err)
+		log.Info("SSO sign-in failed", "error", err)
 	}
-	http.Redirect(w, r, signinErrorPath+"?error="+url.QueryEscape(msg), http.StatusSeeOther)
+	code := "failed"
+	var ke *kernel.Error
+	if errors.As(err, &ke) && ke.Reason != "" {
+		code = ke.Reason
+	}
+	http.Redirect(w, r, signinErrorPath+"?error="+url.QueryEscape(code), http.StatusSeeOther)
 }
 
 func clipText(s string, n int) string {

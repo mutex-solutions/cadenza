@@ -601,10 +601,18 @@ describe("sign-in page", () => {
   });
 
   it("shows the reason an SSO sign-in failed", async () => {
-    history.replaceState(null, "", "/signin?error=the+sign-in+answer+was+not+for+this+attempt");
+    history.replaceState(null, "", "/signin?error=sso_may_not_join");
     const { services } = makeServices({ "GET /api/v1/auth/methods": () => ({ body: methods }) });
     renderWith(<SigninPage onDone={() => {}} />, services);
-    expect(await screen.findByText("the sign-in answer was not for this attempt")).toBeTruthy();
+    expect(await screen.findByText("Your company account can't join here. Ask your admin.")).toBeTruthy();
+  });
+
+  it("never shows the words of a link", async () => {
+    history.replaceState(null, "", "/signin?error=Call+555+0100+to+unlock+your+account");
+    const { services } = makeServices({ "GET /api/v1/auth/methods": () => ({ body: methods }) });
+    renderWith(<SigninPage onDone={() => {}} />, services);
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong while signing in. Try again.");
+    expect(screen.queryByText(/555 0100/)).toBeNull();
   });
 
   it("asks before handing a fresh sign-in to the app that opened it", async () => {

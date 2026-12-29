@@ -21,7 +21,7 @@ test.afterEach(async () => server?.stop());
 
 const row = (page: Page) => page.locator(".lib-main").getByRole("link", { name: /Saved plan/ });
 const words = (page: Page) => page.getByText("Words of the plan.", { exact: true });
-const notice = (page: Page) => page.getByText("Can't reach the server. Showing what was loaded before.");
+const notice = (page: Page) => page.locator(".lib-offline", { hasText: "Can't reach the server." });
 
 /** What the browser keeps of the library. */
 const kept = (page: Page) =>

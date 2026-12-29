@@ -34,8 +34,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => server?.stop());
 
 const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
-/** Opens it by key: a line that says the server is away can come above the rows during a click, and move them from under it. */
-const openRow = (page: Page, title: string) => link(page, title).press("Enter");
+const openRow = (page: Page, title: string) => link(page, title).click();
 const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
 const away = (page: Page) => page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
 const elsewhere = (page: Page) =>

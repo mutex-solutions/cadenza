@@ -90,6 +90,15 @@ type PasskeyView struct {
 type PasskeyList struct {
 	OldRecoveryCodes bool          `json:"old_recovery_codes,omitempty"`
 	Passkeys         []PasskeyView `json:"passkeys"`
+	// SSO is the company sign-in of this server; left out while it is off.
+	SSO *CompanyAccount `json:"sso,omitempty"`
+}
+
+// CompanyAccount says whether the account has a company account connected, and
+// what the server calls it.
+type CompanyAccount struct {
+	Name      string `json:"name"`
+	Connected bool   `json:"connected"`
 }
 
 // RecoveryCodes are shown once; each works once.

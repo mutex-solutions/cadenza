@@ -77,10 +77,10 @@ DELETE FROM passkeys WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id);
 
 -- name: PasskeySettings :many
 -- Keep the reminder even if the account has no passkeys.
-SELECT codes.remaining, p.* FROM (
+SELECT codes.remaining, s.data AS server, p.* FROM (
   SELECT COUNT(*) AS remaining FROM recovery_codes
   WHERE recovery_codes.owner_id = sqlc.arg(owner_id) AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
-) codes LEFT JOIN passkeys p ON p.owner_id = sqlc.arg(owner_id)
+) codes LEFT JOIN signin_settings s ON s.id = 1 LEFT JOIN passkeys p ON p.owner_id = sqlc.arg(owner_id)
 ORDER BY p.created_at;
 
 -- name: DeleteRecoveryCodes :exec

@@ -74,9 +74,9 @@ export function Sidebar({ currentId, currentSource }: { currentId?: string; curr
               homeState={state}
               currentId={currentId}
               currentSource={currentSource}
-              home={(shut) => (
+              home={(shut, banded) => (
                 <>
-                  <LibraryList state={state} compact currentId={homeId} shut={shut} />
+                  <LibraryList state={state} compact currentId={homeId} shut={shut} banded={banded} />
                   <NeedsYouNews state={state} currentId={homeId} />
                 </>
               )}

@@ -2622,7 +2622,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Your passkeys.",
+      "summary": "Your passkeys, and whether your company account is connected.",
       "output": "PasskeyList"
     },
     {

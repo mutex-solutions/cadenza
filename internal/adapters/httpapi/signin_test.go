@@ -298,17 +298,23 @@ func TestSigninAttemptsAreLimitedPerAddress(t *testing.T) {
 	}
 }
 
-func TestSSOCallbackFailureGoesToTheSigninPage(t *testing.T) {
+// The address the browser comes back to carries a code: its words are the web app's.
+func TestSSOCallbackFailureGoesToTheSigninPageWithACode(t *testing.T) {
 	b := newBrowser(t)
 	mux := http.NewServeMux()
 	api := httpapi.New(httpapi.Deps{Access: b.Access, Signin: b.Signin, Library: b.Library, Sharing: b.Sharing, Permission: b.Permission, Files: b.Files,
 		Catalog: b.Catalog, Notify: b.Notify, Events: b.Store.Events(), Bus: b.Bus, Clock: kernel.SystemClock{},
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Version: "test", MinCLIVersion: "0.1.0"})
 	mux.HandleFunc("GET "+access.SSOCallbackPath, api.SSOCallback)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("GET", access.SSOCallbackPath+"?state=forged&code=x", nil))
-	loc := rec.Header().Get("Location")
-	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/signin?error=") || cookieNamed(rec.Result(), "cadenza_session") != nil {
-		t.Fatalf("a forged state signs nobody in: %d %q", rec.Code, loc)
+	for query, want := range map[string]string{
+		"?state=forged&code=x":       kernel.ReasonSigninUsed,
+		"?error=Call+555+0100+today": kernel.ReasonSSORefused,
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", access.SSOCallbackPath+query, nil))
+		loc := rec.Header().Get("Location")
+		if rec.Code != http.StatusSeeOther || loc != "/signin?error="+want || cookieNamed(rec.Result(), "cadenza_session") != nil {
+			t.Errorf("%s signs nobody in: %d %q, want the code %s", query, rec.Code, loc, want)
+		}
 	}
 }
