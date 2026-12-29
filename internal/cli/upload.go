@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
@@ -223,6 +224,52 @@ func fileRequest(ctx context.Context, method, link string, body io.Reader) (*htt
 	return req, nil
 }
 
+const (
+	// uploadIdle is how long an upload may move no byte: as long as the server waits.
+	uploadIdle = 2 * time.Minute
+	// inFlight is how much of a file the network may still hold once all of it
+	// was handed over, and slowLink the bytes a second it then goes at.
+	inFlight = 4 << 20
+	slowLink = 16 << 10
+)
+
+// uploadAnswer is how long to wait for the answer once all of a file was
+// handed over.
+func uploadAnswer(size int64) time.Duration {
+	return uploadIdle + time.Duration(min(size, inFlight)/slowLink)*time.Second
+}
+
+// cutOff reports whether storage refused an upload because it stopped
+// arriving: in a server's words, now and before 0.3.23, or in S3's.
+func cutOff(status int, answer string) bool {
+	return status == http.StatusRequestTimeout || status == http.StatusBadRequest &&
+		(strings.Contains(answer, "too slow or was lost") || strings.Contains(answer, "reading upload failed") || strings.Contains(answer, "<Code>RequestTimeout</Code>"))
+}
+
+func errCutOff(err error) error {
+	return &kernel.Error{Kind: kernel.KindUnavailable, Msg: "the connection was too slow or was lost", Fix: "retry the command (it is safe to retry)", Err: err}
+}
+
+// unstored is the error of an upload that got no answer after sent bytes.
+func unstored(err error, sent int64) error {
+	if sent > 0 {
+		return errCutOff(err)
+	}
+	return &kernel.Error{Kind: kernel.KindUnavailable, Msg: "file storage is unreachable", Fix: "check the network; retry the command (it is safe to retry)", Err: err}
+}
+
+// moved counts what an upload handed to the network.
+type moved struct {
+	io.Reader
+	n atomic.Int64
+}
+
+func (m *moved) Read(p []byte) (int, error) {
+	n, err := m.Reader.Read(p)
+	m.n.Add(int64(n))
+	return n, err
+}
+
 // put uploads one file, retrying twice on network errors and 5xx answers.
 func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCloser, error), size int64) error {
 	if up.Method != "" && up.Method != http.MethodPut {
@@ -239,7 +286,8 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 		if err != nil {
 			return err
 		}
-		req, err := fileRequest(ctx, http.MethodPut, up.URL, body)
+		sent := &moved{Reader: body}
+		req, err := fileRequest(ctx, http.MethodPut, up.URL, sent)
 		if err != nil {
 			body.Close()
 			return kernel.Internal(err, "bad upload link")
@@ -248,10 +296,10 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 		for k, v := range up.Headers {
 			req.Header.Set(k, v)
 		}
-		res, err := (transfer.Client{Base: c.a.HTTP, Idle: transfer.Idle}).Do(req)
+		res, err := (transfer.Client{Base: c.a.HTTP, Idle: uploadIdle, Answer: uploadAnswer(size)}).Do(req)
 		body.Close()
 		if err != nil {
-			last = &kernel.Error{Kind: kernel.KindUnavailable, Msg: "file storage is unreachable", Fix: "check the network; retry the command (it is safe to retry)", Err: err}
+			last = unstored(err, sent.n.Load())
 			continue
 		}
 		msg, _ := io.ReadAll(io.LimitReader(res.Body, 2048))
@@ -261,6 +309,8 @@ func (c *client) put(ctx context.Context, up spec.Upload, open func() (io.ReadCl
 			return nil
 		case res.StatusCode >= 500:
 			last = kernel.Unavailable("file storage answered %d", res.StatusCode)
+		case cutOff(res.StatusCode, string(msg)):
+			return errCutOff(nil)
 		default:
 			return kernel.Invalid("file storage refused the upload (%d): %s", res.StatusCode, strings.TrimSpace(string(msg))).
 				WithFix("retry the command; if it keeps failing, check the server's storage settings")

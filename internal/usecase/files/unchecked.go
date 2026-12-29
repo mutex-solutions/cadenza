@@ -7,21 +7,22 @@ import (
 	"errors"
 	"io"
 	"sync/atomic"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // A store without checksum checks gets every upload at a per-grant key.
-func (s *Service) presignPut(ctx context.Context, uploadID string, ref media.FileRef) (Upload, error) {
+func (s *Service) presignPut(ctx context.Context, uploadID string, ref media.FileRef, ttl time.Duration) (Upload, error) {
 	if s.blobs.VerifiesHash() {
-		return s.blobs.PresignPut(ctx, uploadID, ref, UploadTTL)
+		return s.blobs.PresignPut(ctx, uploadID, ref, ttl)
 	}
 	u, ok := s.blobs.(UncheckedStore)
 	if !ok {
 		return Upload{}, errors.New("a store that can't check uploads must implement UncheckedStore")
 	}
-	return u.PresignStagedPut(ctx, uploadID, ref, UploadTTL)
+	return u.PresignStagedPut(ctx, uploadID, ref, ttl)
 }
 
 // Also accept direct uploads signed before the switch to staging, after

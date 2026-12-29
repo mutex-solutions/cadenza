@@ -44,10 +44,12 @@ func (w *Watchdog) Stop() {
 	w.cancel(nil)
 }
 
-func (w *Watchdog) progress() {
+func (w *Watchdog) progress() { w.allow(w.idle) }
+
+func (w *Watchdog) allow(d time.Duration) {
 	w.mu.Lock()
 	if w.timer != nil {
-		w.timer.Reset(w.idle)
+		w.timer.Reset(d)
 	}
 	w.mu.Unlock()
 }
@@ -75,6 +77,9 @@ type Client struct {
 		Do(*http.Request) (*http.Response, error)
 	}
 	Idle time.Duration
+	// Answer is how long the answer may take once the whole request body was
+	// read, if longer than Idle: part of it may still be on its way.
+	Answer time.Duration
 }
 
 // Do starts the timer before waiting for headers. Close the response body to stop it.
@@ -85,7 +90,7 @@ func (c Client) Do(req *http.Request) (*http.Response, error) {
 		req.Body = struct {
 			io.Reader
 			io.Closer
-		}{w.Reader(req.Body), req.Body}
+		}{sending{w.Reader(req.Body), w, max(c.Idle, c.Answer)}, req.Body}
 	}
 	res, err := c.Base.Do(req)
 	if err != nil {
@@ -98,6 +103,21 @@ func (c Client) Do(req *http.Request) (*http.Response, error) {
 	w.progress()
 	res.Body = &response{w.Reader(res.Body), res.Body, w}
 	return res, nil
+}
+
+// sending is a request body; at its end the wait for the answer begins.
+type sending struct {
+	io.Reader
+	watch  *Watchdog
+	answer time.Duration
+}
+
+func (s sending) Read(p []byte) (int, error) {
+	n, err := s.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		s.watch.allow(s.answer)
+	}
+	return n, err
 }
 
 type response struct {

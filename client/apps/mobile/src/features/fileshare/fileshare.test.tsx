@@ -526,15 +526,17 @@ describe("SaveCopySheet", () => {
 
     it("sends no bytes once its server is gone between the upload's requests", async () => {
       const s = await open("home", "studio", "attic");
+      const sent = jest.fn();
       jest.mocked(uploadFiles).mockImplementation(async (_to, _items, opts) => {
         s.live.in = ["home", "studio"];
-        await opts?.fetch?.("http://attic.test/blob", { method: "PUT" });
+        opts?.before?.();
+        sent();
         return [REF];
       });
       await pick("attic");
       await save();
       expect(await screen.findByText(/no longer signed in to attic/)).toBeTruthy();
-      expect(globalThis.fetch).not.toHaveBeenCalledWith("http://attic.test/blob", expect.anything());
+      expect(sent).not.toHaveBeenCalled();
       expect(s.sentTo()).toEqual([]);
     });
   });

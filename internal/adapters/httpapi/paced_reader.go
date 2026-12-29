@@ -4,57 +4,81 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 )
 
-var errSendsTooSlowly = errors.New("the client sends the upload too slowly")
+var errGaveWay = errors.New("the import gave its place to another one")
 
-// pacedReader ends an import's upload whose client stops sending or sends
-// slower than pacedMinRate: it holds one of the server's few places for an
-// import meanwhile. The whole upload also has no longer than importTimeout.
-type pacedReader struct {
-	r      io.Reader
-	rc     *http.ResponseController
-	now    func() time.Time
-	ends   time.Time
+// importUpload reads an account's export from the client. It may take as long
+// as its bytes keep coming (connlimit), but it holds one of the server's few
+// places for an import meanwhile. One that is slower than importMinRate over
+// the whole, or that sent little for long, gives its place to an account that
+// waits for one.
+type importUpload struct {
+	r    io.Reader
+	rc   *http.ResponseController
+	now  func() time.Time
+	ends time.Time // when it counts as slow, whatever its speed
+
+	mu     sync.Mutex
 	read   int64
 	waited time.Duration
+	since  time.Time // when it began to wait for bytes; zero while it doesn't
+	here   bool      // nothing is left to arrive
+	gone   bool
 }
 
-func newPacedReader(w http.ResponseWriter, r io.Reader, declared int64) *pacedReader {
-	return &pacedReader{r: r, rc: http.NewResponseController(w), now: time.Now, ends: time.Now().Add(importTimeout(declared))}
+func newImportUpload(w http.ResponseWriter, r io.Reader, declared int64) *importUpload {
+	return &importUpload{r: r, rc: http.NewResponseController(w), now: time.Now, ends: time.Now().Add(importTimeout(declared))}
 }
 
-func (p *pacedReader) Read(b []byte) (int, error) {
-	left := pacedStall + time.Duration(p.read/pacedMinRate)*time.Second - p.waited
-	if left <= 0 {
-		return 0, errSendsTooSlowly
+func (u *importUpload) Read(b []byte) (int, error) {
+	if !u.wait() {
+		return 0, errGaveWay
 	}
-	start := p.now()
-	until := start.Add(min(left, pacedStall))
-	if p.ends.Before(until) {
-		until = p.ends
-	}
-	if err := p.within(until); err != nil {
-		return 0, err
-	}
-	n, err := p.r.Read(b)
-	p.waited += p.now().Sub(start)
-	p.read += int64(n)
-	if errors.Is(err, io.EOF) {
-		// The server watches the connection while it imports: a deadline that
-		// passed then would cancel the request.
-		if err := p.within(time.Time{}); err != nil {
-			return n, err
-		}
-	}
-	return n, err
+	n, err := u.r.Read(b)
+	return n, u.arrived(n, err)
 }
 
-// within sets the deadline for reading. Test recorders can't set one.
-func (p *pacedReader) within(t time.Time) error {
-	if err := p.rc.SetReadDeadline(t); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return err
+func (u *importUpload) wait() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.since = u.now()
+	return !u.gone
+}
+
+func (u *importUpload) arrived(n int, err error) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.waited += u.now().Sub(u.since)
+	u.since = time.Time{}
+	u.read += int64(n)
+	if u.gone {
+		return errGaveWay
 	}
-	return nil
+	u.here = u.here || err != nil
+	return err
+}
+
+// GiveWay implements account.ImportUpload.
+func (u *importUpload) GiveWay() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.here || u.gone || !u.slow() {
+		return false
+	}
+	u.gone = true
+	// A read that waits ends now; one that is about to wait ends with its next bytes.
+	_ = u.rc.SetReadDeadline(time.Unix(1, 0))
+	return true
+}
+
+func (u *importUpload) slow() bool {
+	now := u.now()
+	waited := u.waited
+	if !u.since.IsZero() {
+		waited += now.Sub(u.since)
+	}
+	return now.After(u.ends) || waited > pacedStall+time.Duration(u.read/pacedMinRate)*time.Second
 }

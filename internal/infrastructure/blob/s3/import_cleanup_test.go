@@ -50,7 +50,7 @@ func checkStalledImportCleanup(t *testing.T, count int) {
 	if got := stalled.deletes.Load(); got != 1 {
 		t.Errorf("sent %d DELETEs before returning the import error, want 1", got)
 	}
-	release, err := svc.StartImport(owner)
+	release, err := svc.StartImport(owner, nil)
 	must(t, err)
 	release()
 	pending, err := e.Store.Library().PendingFiles(ctx, "", 10)
@@ -144,7 +144,7 @@ func attachmentExport(t *testing.T, count int) ([]byte, []string) {
 
 func runImportWithStalledCleanup(ctx context.Context, t *testing.T, svc *account.Service, owner kernel.OwnerID, archive []byte, stop chan struct{}) error {
 	t.Helper()
-	release, err := svc.StartImport(owner)
+	release, err := svc.StartImport(owner, nil)
 	must(t, err)
 	result := make(chan error, 1)
 	go func() {

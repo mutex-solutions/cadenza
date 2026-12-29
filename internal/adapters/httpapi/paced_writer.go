@@ -12,7 +12,8 @@ const (
 	// pacedStall is the longest the client may take nothing at all, and the
 	// waiting it may cost the server in all before its speed counts.
 	pacedStall = time.Minute
-	// pacedMinRate is the least a client sends over a whole upload.
+	// pacedMinRate is the least a client sends over a whole import to keep its
+	// place when another account waits for one.
 	pacedMinRate = 32 << 10 // bytes per second
 	// exportMinRate is the least a client reads over a whole download, well
 	// below a slow phone network.

@@ -7,11 +7,12 @@ export const FILE_LIMIT_MS = 10 * 60_000;
 
 /**
  * Runs work, which should stop when its signal does, and fails after ms, also when work never stops: as unreachable,
- * or with what `late` makes. `outer` is the caller's own signal: it stops the work as before.
+ * or with what `late` makes. `outer` is the caller's own signal: it stops the work as before. Work that moves on calls
+ * `again` and has that long from then.
  */
 export async function withTimeLimit<T>(
   ms: number,
-  work: (signal: AbortSignal) => Promise<T>,
+  work: (signal: AbortSignal, again: (ms: number) => void) => Promise<T>,
   outer?: AbortSignal,
   late: () => Error = unreachable,
 ): Promise<T> {
@@ -20,15 +21,23 @@ export async function withTimeLimit<T>(
   if (outer?.aborted) stop();
   outer?.addEventListener("abort", stop);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let ended = false;
+  let end = () => {};
+  const again = (within: number) => {
+    clearTimeout(timer);
+    if (!ended) timer = setTimeout(end, within);
+  };
   const over = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
+    end = () => {
       reject(late());
       stop();
-    }, ms);
+    };
   });
+  again(ms);
   try {
-    return await Promise.race([work(ctl.signal), over]);
+    return await Promise.race([work(ctl.signal, again), over]);
   } finally {
+    ended = true;
     clearTimeout(timer);
     outer?.removeEventListener("abort", stop);
   }

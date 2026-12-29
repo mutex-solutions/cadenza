@@ -13,7 +13,13 @@ import (
 
 // Link lifetimes.
 const (
+	// UploadTTL is how long an upload can be started, beside the time that
+	// what goes up with it may take (startWithin).
 	UploadTTL = 15 * time.Minute
+	// maxUploadTTL leaves a file that was started late the rest of its grant.
+	maxUploadTTL = UploadGrantTTL / 2
+	// slowestUpload is the least speed counted on, in bytes per second.
+	slowestUpload = 2 << 10
 	// UploadGrantTTL is how long after an upload was handed out its file
 	// can be confirmed (posted, attached) for the first time.
 	UploadGrantTTL = 24 * time.Hour
@@ -215,13 +221,21 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 		}
 	}
 	for _, ref := range fresh {
-		up, err := s.grantUpload(ctx, owner, sessionID, ref)
+		up, err := s.grantUpload(ctx, owner, sessionID, ref, startWithin(add))
 		if err != nil {
 			return UploadResponse{}, err
 		}
 		out.Uploads = append(out.Uploads, up)
 	}
 	return out, nil
+}
+
+// startWithin is how long the links of files that go up together last, bytes in
+// all: they may go up one after the other, and on a slow connection the last
+// one starts only when the others are there. A link that ends during its own
+// upload doesn't stop it.
+func startWithin(bytes int64) time.Duration {
+	return min(maxUploadTTL, UploadTTL+time.Duration(bytes/slowestUpload)*time.Second)
 }
 
 // storedNew reports whether the owner has ref's bytes, recording them if
