@@ -1,5 +1,5 @@
 import { StyleSheet, View } from "react-native";
-import { newerLine, shortAgo, type Membership, type RowItem } from "@cadenza/app-state";
+import { namedByItsText, newerLine, shortAgo, type Membership, type RowItem } from "@cadenza/app-state";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { LiveText } from "../../ui/spoken";
@@ -57,7 +57,15 @@ export function ArtifactHead(props: {
         accessibilityRole="header"
         accessibilityLabel={t.title || "Untitled"}
         textBreakStrategy="balanced"
-        style={[styles.title, { color: colors.text }]}
+        // A name that is the text's first line stands there already.
+        style={
+          namedByItsText(
+            view,
+            view.posts.find((p) => p.id === shownId),
+          )
+            ? styles.spoken
+            : [styles.title, { color: colors.text }]
+        }
       >
         {t.title?.replace(/([-_])(?=\S)/g, "$1\u200b") || "Untitled"}
       </Title>
@@ -101,6 +109,8 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: 16, paddingTop: 6 },
   crumb: { fontFamily: MONO, fontSize: 13, lineHeight: 24 },
   title: { fontFamily: MONO, fontSize: 24, lineHeight: 30, fontWeight: "700", letterSpacing: -0.5, marginTop: 8 },
+  // For a screen reader, which starts here.
+  spoken: { fontFamily: MONO, position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" },
   meta: { fontFamily: MONO, fontSize: 13, lineHeight: 23, marginTop: 4 },
   newer: { fontFamily: MONO, fontSize: 14, lineHeight: 24, paddingVertical: 10 },
 });

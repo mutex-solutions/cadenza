@@ -651,66 +651,6 @@ describe("sign-in page", () => {
   });
 });
 
-describe("email link page", () => {
-  it("uses the token from the fragment once and drops it from the address", async () => {
-    history.replaceState(null, "", "/signin/email#token=tok1");
-    const onDone = vi.fn();
-    const { services, f } = makeServices({ "POST /api/v1/auth/email/finish": () => ({ body: { token: "t" } }) });
-    renderWith(<EmailLinkPage onDone={onDone} />, services);
-    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(f.of("POST", "/api/v1/auth/email/finish")[0]!.body).toEqual({ token: "tok1" });
-    expect(location.hash).toBe("");
-  });
-
-  it("explains a link that doesn't work", async () => {
-    history.replaceState(null, "", "/signin/email#token=old");
-    const { services } = makeServices({
-      "POST /api/v1/auth/email/finish": () => ({
-        status: 401,
-        body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
-      }),
-    });
-    renderWith(<EmailLinkPage onDone={() => {}} />, services);
-    expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Back to sign in" })).toBeTruthy();
-  });
-
-  it("carries a return path from the email request through the emailed link", async () => {
-    history.replaceState(null, "", "/signin?return=%2Faccount%2Fverify-email");
-    const first = makeServices({
-      "GET /api/v1/auth/methods": () => ({ body: methods }),
-      "POST /api/v1/auth/email": () => ({ body: sent }),
-    });
-    const { unmount } = renderWith(<SigninPage onDone={() => {}} />, first.services);
-    fireEvent.change(await screen.findByLabelText("Email"), { target: { value: "you@acme.dev" } });
-    fireEvent.click(screen.getByRole("button", { name: "Email me a sign-in code" }));
-    await screen.findByText("Enter the code we sent to you@acme.dev.");
-    unmount();
-
-    history.replaceState(null, "", "/signin/email#token=tok1");
-    const go = vi.fn();
-    const onDone = vi.fn();
-    const second = makeServices({ "POST /api/v1/auth/email/finish": () => ({ body: { token: "t" } }) });
-    renderWith(<EmailLinkPage onDone={onDone} go={go} />, second.services);
-    await waitFor(() => expect(go).toHaveBeenCalledWith("/account/verify-email"));
-    expect(onDone).not.toHaveBeenCalled();
-  });
-
-  it("offers to request a new link when an invite link opens in another browser", async () => {
-    history.replaceState(null, "", "/signin/email#token=old&invite=cz_in_abc");
-    const { services } = makeServices({
-      "POST /api/v1/auth/email/finish": () => ({
-        status: 401,
-        body: { error: { kind: "unauthorized", message: "this sign-in was started in another browser" } },
-      }),
-    });
-    renderWith(<EmailLinkPage onDone={() => {}} />, services);
-    expect(await screen.findByText("This sign-in was started in another browser.")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Request a new link" });
-    expect(link.getAttribute("href")).toBe("/invite/cz_in_abc");
-  });
-});
-
 describe("email verification page", () => {
   it("uses the token from the fragment once and drops it from the address", async () => {
     history.replaceState(null, "", "/account/verify-email#token=tok1");

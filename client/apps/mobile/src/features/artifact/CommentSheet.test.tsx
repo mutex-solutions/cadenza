@@ -4,7 +4,7 @@ import { PlainError } from "@cadenza/app-transport";
 import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { aReply, aView, fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
-import type { PostView, ThreadView } from "@cadenza/app-transport/api";
+import type { ArtifactAccess, PostView, ThreadView } from "@cadenza/app-transport/api";
 import { CommentSheet } from "./CommentSheet";
 import { WritersContext } from "./writers";
 import { EditorsContext } from "./Recipient";
@@ -29,6 +29,63 @@ describe("CommentSheet", () => {
     expect(screen.queryByText(/The agent reads/)).toBeNull();
     await fireEvent.press(screen.getByTestId("comment-send"));
     await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Comment added"));
+  });
+
+  it("names the owner and no agent on a page they made without one", async () => {
+    const client = fakeClient({ "add-reply": () => ({ reply: "r1" }) });
+    const shell = fakeShell();
+    const post = { id: "p1", seq: 1, title: "Status", created_at: 1, made_by: { kind: "owner" }, attachments: [] };
+    const target = { postId: "p1", label: "Summary", spot: { attachment: 0, block: "Summary" } };
+    const said = [aReply({ kind: "comment", text: "Check the dates", spot: target.spot })];
+    await renderInApp(
+      <EditorsContext.Provider value={{ access: {} as ArtifactAccess, reload: jest.fn() }}>
+        <WritersContext.Provider
+          value={{ who: () => "Yuki", owner: { handle: "yuki", name: "Yuki" }, answering: "", yours: true, reader: "Yuki" } as never}
+        >
+          <CommentSheet target={target} post={post} replies={said} received agent="Agent" onClose={jest.fn()} onSent={jest.fn()} />
+        </WritersContext.Provider>
+      </EditorsContext.Provider>,
+      { client, shell },
+    );
+    expect(screen.getByText("Check the dates")).toBeTruthy();
+    expect(screen.getByText("Yuki can read your comment here.")).toBeTruthy();
+    expect(screen.queryByText(/agent|picked up/i)).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("comment-text"), "Friday is a holiday");
+    await fireEvent.press(screen.getByTestId("comment-send"));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Comment added"));
+  });
+
+  it("still says the agent reads it when an older server doesn't say who made the version", async () => {
+    const post = { id: "p1", seq: 1, title: "Status", created_at: 1, attachments: [] };
+    await renderInApp(
+      <WritersContext.Provider value={{ who: () => "You", answering: "", yours: true }}>
+        <CommentSheet target={{ postId: "p1", spot: { attachment: 0 } }} post={post} agent="Agent" onClose={jest.fn()} onSent={jest.fn()} />
+      </WritersContext.Provider>,
+      { client: fakeClient(), shell: fakeShell() },
+    );
+    expect(screen.getByText(/The agent reads it with this version\./)).toBeTruthy();
+  });
+
+  it.each([
+    ["says nothing of an agent to the owner of a page they made without one", { yours: true }, false],
+    ["still says the agent reads it where an agent holds the page and a person wrote the version", {}, true],
+  ])("%s", async (_, writers, reads) => {
+    const post = { id: "p1", seq: 1, title: "Status", created_at: 1, made_by: { kind: "owner" }, attachments: [] };
+    await renderInApp(
+      <EditorsContext.Provider value={{ access: {} as ArtifactAccess, reload: jest.fn() }}>
+        <WritersContext.Provider value={{ who: () => "You", answering: "", ...writers }}>
+          <CommentSheet
+            target={{ postId: "p1", spot: { attachment: 0 } }}
+            post={post}
+            agent="Agent"
+            onClose={jest.fn()}
+            onSent={jest.fn()}
+          />
+        </WritersContext.Provider>
+      </EditorsContext.Provider>,
+      { client: fakeClient(), shell: fakeShell() },
+    );
+    expect(screen.queryByText(/The agent reads it with this version\./) !== null).toBe(reads);
   });
 
   it("draws only the draft when typing and makes no request", async () => {

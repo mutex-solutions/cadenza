@@ -1,5 +1,5 @@
 /** The reply form on the selected post: a note, with files. */
-import { useEffect } from "react";
+import { useContext, useEffect } from "react";
 import { View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { answerWords, commentRecipient, stillThere, wordsKey } from "@cadenza/app-state";
@@ -12,6 +12,7 @@ import { Message } from "../../../ui/Message";
 import { ArtifactsRow } from "../attach/ArtifactsRow";
 import { AttachRow } from "../attach/AttachRow";
 import { RecipientLine, useRecipient } from "../Recipient";
+import { WritersContext } from "../writers";
 import { replyStyles as styles } from "./replyStyles";
 import { useReply } from "./useReply";
 
@@ -30,7 +31,8 @@ export function ReplyForm(props: ReplyFormProps) {
   const { colors } = props;
   const { words, write, text, setText, hint, busy, error, attached, run } = useReply(props.onSent, wordsKey.comment(props.post.id), "text");
 
-  const to = useRecipient((access) => commentRecipient(props.post, access));
+  const { reader } = useContext(WritersContext);
+  const to = useRecipient((access) => commentRecipient(props.post, access, reader));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   useEffect(() => to.check(), []);
   const send = () =>

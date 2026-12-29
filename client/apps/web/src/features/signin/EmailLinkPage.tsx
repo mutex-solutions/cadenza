@@ -1,10 +1,19 @@
-import { PlainError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { useEffect, useRef, useState } from "react";
 import { linkToken } from "@cadenza/app-state";
 import { AuthPage, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { JoinMember } from "./JoinMember.tsx";
 import { takeReturn } from "./returnPath.ts";
+
+/**
+ * What went wrong, with what to do about it. The server's advice names the code in the email, and the email an invite
+ * sends has only the link.
+ */
+function said(error: unknown, invited: boolean): unknown {
+  if (!invited || !(error instanceof ApiError) || !error.unauthorized || !error.fix) return error;
+  return new ApiError(error.kind, error.message, error.status, "open it in the browser where you asked, or request a new link");
+}
 
 /**
  * /signin/email#token=…: finishes an emailed link. The token is in the fragment, so it never reaches a server
@@ -42,7 +51,7 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
   const newLink = invite ? `${client.baseUrl}/invite/${encodeURIComponent(invite)}` : null;
   return (
     <AuthPage title={error !== null ? "Couldn't sign you in" : "Signing you in…"}>
-      <ErrorText error={error} />
+      <ErrorText error={said(error, invite !== null)} />
       {error !== null &&
         (newLink ? (
           <a className="btn pri block auth-act" href={newLink}>
