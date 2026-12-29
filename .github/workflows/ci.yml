@@ -751,7 +751,7 @@ jobs:
     needs: [changes, lint-repo, lint-go, lint-web]
     if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && (needs.changes.outputs.go == 'true' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:

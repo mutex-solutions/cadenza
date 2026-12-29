@@ -18,6 +18,13 @@ export function measureRender({ name, selector }: { name: string; selector: stri
   window.addEventListener(event, (e) => start(e.timeStamp), { capture: true, once: true });
 }
 
+/** Run inside Chromium: nothing has come from the server for a while, and the browser has nothing left to do. */
+export function atRest() {
+  const last = Math.max(0, ...performance.getEntriesByType("resource").map((r) => (r as PerformanceResourceTiming).responseEnd));
+  if (document.readyState !== "complete" || performance.now() - last < 250) return false;
+  return new Promise<boolean>((done) => requestIdleCallback(() => done(true), { timeout: 1000 }));
+}
+
 export function percentiles(samples: number[]) {
   const sorted = samples.toSorted((a, b) => a - b);
   const rank = (p: number) => sorted[Math.ceil(sorted.length * p) - 1]!;

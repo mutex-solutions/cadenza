@@ -2,7 +2,7 @@
 import { expect, type Page } from "@playwright/test";
 import { sessionCookie } from "../owner.ts";
 import { test } from "../ui/world.ts";
-import { measureRender, percentiles } from "./timing.ts";
+import { atRest, measureRender, percentiles } from "./timing.ts";
 
 const runs = 100;
 const budgets = {
@@ -48,6 +48,8 @@ async function visit(page: Page, url: string, id: string) {
   const share = await duration(page, "share");
 
   await page.goto(`${url}/settings`);
+  // From one page of Settings to another, once the first has come to rest: it can be clicked long before.
+  await page.waitForFunction(atRest, undefined, { polling: 50, timeout: 10_000 });
   await page.evaluate(measureRender, { name: "settings", selector: "#set-machines + ul .set-ink" });
   await page.locator('nav a[href="/settings/clients"]').click();
   const settings = await duration(page, "settings");
