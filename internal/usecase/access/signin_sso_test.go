@@ -91,7 +91,7 @@ func TestSSOExplainsUnverifiedEmailOnAnAllowedDomain(t *testing.T) {
 			continue
 		}
 		wantKind(t, err, kernel.KindForbidden)
-		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Ask your admin to verify your email") {
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || refusal.Reason != kernel.ReasonSSONoEmail {
 			t.Errorf("unverified email refusal: %v", err)
 		}
 	}
@@ -123,7 +123,7 @@ func TestSSORefusals(t *testing.T) {
 	e.sso.claims.Email, e.sso.claims.Subject = "eve@other.dev", "sub-eve"
 	_, _, err = ssoRound(t, e, browser(), nil, "good-code")
 	wantKind(t, err, kernel.KindForbidden)
-	if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.HasPrefix(refusal.Msg, "Your company account may not join") {
+	if refusal, ok := errors.AsType[*kernel.Error](err); !ok || refusal.Reason != kernel.ReasonSSOMayNotJoin {
 		t.Errorf("domain refusal: %v", err)
 	}
 
@@ -544,7 +544,7 @@ func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
 		e.sso.lastReq = access.SSORequest{}
 		_, err := e.sg.SSOStart(ctx, browser(), p, access.SSOStartInput{Return: "/admin/signin"})
 		wantKind(t, err, kernel.KindForbidden)
-		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Fix, "Sign in again") {
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Fix, "Sign in again") || refusal.Reason != kernel.ReasonSSOSignInAgain {
 			t.Errorf("the refusal doesn't say what to do: %v", err)
 		}
 		if e.sso.lastReq.State != "" {
@@ -576,8 +576,8 @@ func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
 		u, _ := url.Parse(out.URL)
 		_, _, err = e.sg.SSOFinish(ctx, browser(), u.Query().Get("state"), "good-code")
 		wantKind(t, err, kernel.KindForbidden)
-		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Sign in again") {
-			t.Errorf("the message alone doesn't say what to do: %v", err)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || refusal.Reason != kernel.ReasonSSOSignInAgain {
+			t.Errorf("the browser gets no reason: %v", err)
 		}
 	})
 	t.Run("another company account than the one connected", func(t *testing.T) {
@@ -604,24 +604,75 @@ func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
 	})
 }
 
-// With SSO only on, an admin who signs out before connecting a company
-// account could not sign in again: they turn SSO only off first.
+// With SSO only on, only the owner can sign in again without a connected
+// company account. Nobody else is told to sign out before SSO only is off.
 func TestConnectingSSOWithSSOOnly(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
-	acct := &access.Account{ID: "o_admin", Email: "admin@acme.dev", Role: access.AccountAdmin, CreatedAt: e.Clock.Now()}
-	must(t, e.Store.Access().InTx(ctx, func(r access.Repo) error { return r.CreateSigninAccount(ctx, acct) }))
-	admin := &accessdomain.Principal{Owner: acct.ID, DeviceID: "d_old"}
+	who := map[access.AccountRole]*accessdomain.Principal{access.AccountOwner: e.owner}
+	for _, role := range []access.AccountRole{access.AccountAdmin, access.AccountMember} {
+		id := kernel.OwnerID("o_" + string(role))
+		acct := &access.Account{ID: id, Email: string(role) + "@acme.dev", Role: role, CreatedAt: e.Clock.Now()}
+		must(t, e.Store.Access().InTx(ctx, func(r access.Repo) error { return r.CreateSigninAccount(ctx, acct) }))
+		who[role] = &accessdomain.Principal{Owner: id, DeviceID: "d_old"}
+	}
 	for _, only := range []bool{false, true} {
 		s, err := e.sg.Settings(ctx)
 		must(t, err)
 		s.SSO.Only = only
 		_, err = e.sg.ChangeSettings(ctx, e.owner, access.SigninSettingsChange{SSO: s.SSO})
 		must(t, err)
-		_, err = e.sg.SSOStart(ctx, browser(), admin, access.SSOStartInput{})
-		refusal, ok := errors.AsType[*kernel.Error](err)
-		if !ok || strings.HasPrefix(refusal.Fix, "Turn SSO only off") != only {
-			t.Errorf("SSO only %t: %v", only, err)
+		if only {
+			e.Clock.Advance(11 * time.Minute) // the owner's sign-in is old too
 		}
+		for role, p := range who {
+			if role == access.AccountOwner && !only {
+				continue
+			}
+			_, err = e.sg.SSOStart(ctx, browser(), p, access.SSOStartInput{})
+			want := kernel.ReasonSSOSignInAgain
+			if only && role != access.AccountOwner {
+				want = kernel.ReasonSSOOnly
+			}
+			if refusal, ok := errors.AsType[*kernel.Error](err); !ok || refusal.Reason != want || strings.HasPrefix(refusal.Fix, "Sign in again") == (want == kernel.ReasonSSOOnly) {
+				t.Errorf("SSO only %t, %s: %v", only, role, err)
+			}
+		}
+	}
+}
+
+// Settings show whether a company account is connected, to everyone who signs in.
+func TestPasskeysSayWhetherACompanyAccountIsConnected(t *testing.T) {
+	e := newSigninEnv(t)
+	company := func() *access.CompanyAccount {
+		t.Helper()
+		l, err := e.sg.Passkeys(ctx, e.owner.Owner)
+		must(t, err)
+		return l.SSO
+	}
+	if got := company(); got != nil {
+		t.Fatalf("company sign-in is off: %+v", got)
+	}
+	withSSO(t, e)
+	if got := company(); got == nil || *got != (access.CompanyAccount{Name: "Acme SSO"}) {
+		t.Fatalf("before connecting: %+v", got)
+	}
+	e.sso.claims.Issuer = issuer + "/" // as some providers write it
+	_, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
+	must(t, err)
+	if got := company(); got == nil || !got.Connected {
+		t.Fatalf("after connecting: %+v", got)
+	}
+}
+
+// Connect never ends in another account than the one it was pressed in.
+func TestConnectingSomebodyElsesCompanyAccount(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	_, _, err := ssoRound(t, e, browser(), nil, "good-code") // makes Mai's account
+	must(t, err)
+	g, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
+	if !kernel.HasReason(err, kernel.ReasonSSOElsewhere) {
+		t.Fatalf("the owner connected Mai's company account: %+v %v", g, err)
 	}
 }

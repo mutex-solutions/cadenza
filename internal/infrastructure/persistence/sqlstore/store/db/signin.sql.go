@@ -389,15 +389,16 @@ func (q *Queries) ListSecurityLog(ctx context.Context, arg ListSecurityLogParams
 }
 
 const passkeySettings = `-- name: PasskeySettings :many
-SELECT codes.remaining, p.id, p.owner_id, p.name, p.public_key, p.sign_count, p.aaguid, p.transports, p.backup_eligible, p.backup_state, p.created_at, p.last_used_at FROM (
+SELECT codes.remaining, s.data AS server, p.id, p.owner_id, p.name, p.public_key, p.sign_count, p.aaguid, p.transports, p.backup_eligible, p.backup_state, p.created_at, p.last_used_at FROM (
   SELECT COUNT(*) AS remaining FROM recovery_codes
   WHERE recovery_codes.owner_id = ?1 AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
-) codes LEFT JOIN passkeys p ON p.owner_id = ?1
+) codes LEFT JOIN signin_settings s ON s.id = 1 LEFT JOIN passkeys p ON p.owner_id = ?1
 ORDER BY p.created_at
 `
 
 type PasskeySettingsRow struct {
 	Remaining      int64
+	Server         sql.NullString
 	ID             sql.NullString
 	OwnerID        sql.NullString
 	Name           sql.NullString
@@ -423,6 +424,7 @@ func (q *Queries) PasskeySettings(ctx context.Context, ownerID string) ([]Passke
 		var i PasskeySettingsRow
 		if err := rows.Scan(
 			&i.Remaining,
+			&i.Server,
 			&i.ID,
 			&i.OwnerID,
 			&i.Name,

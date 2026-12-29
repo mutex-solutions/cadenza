@@ -110,6 +110,26 @@ const (
 	ReasonClosed       = "closed"        // the request is over
 )
 
+// Reasons a company sign-in failed. The browser comes back with one of them in
+// its address (/signin?error=…), and the web app has the words.
+const (
+	ReasonSSORefused       = "sso_refused"        // the provider did not sign the person in
+	ReasonSSOFailed        = "sso_failed"         // the provider's answer can't be used
+	ReasonSSOAway          = "sso_away"           // the provider can't be reached
+	ReasonSSOOff           = "sso_off"            // company sign-in is off here
+	ReasonSSOOtherAnswer   = "sso_other_answer"   // the answer is not for this attempt
+	ReasonSSOMayNotJoin    = "sso_may_not_join"   // not one of the domains or groups that may join
+	ReasonSSONoEmail       = "sso_no_email"       // no verified email at the provider
+	ReasonSSOAccountExists = "sso_account_exists" // an account with that email is there, not connected
+	ReasonSSOSignInAgain   = "sso_sign_in_again"  // connecting needs a recent sign-in: signing in again helps
+	ReasonSSOElsewhere     = "sso_elsewhere"      // the company account is another account's here
+	ReasonSSOOnly          = "sso_only"           // the same, but whoever signs out now can't come back
+	ReasonSigninUsed       = "signin_used"
+	ReasonSigninExpired    = "signin_expired"
+	ReasonSigninElsewhere  = "signin_elsewhere" // started in another browser
+	ReasonSuspended        = "suspended"
+)
+
 // Error is the one error type that crosses package boundaries. Msg is safe to
 // show to agents and users. Fix, when set, is the exact correction.
 type Error struct {

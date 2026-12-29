@@ -37,17 +37,18 @@ func (s *Signin) newStep(ctx context.Context, kind string, account kernel.OwnerI
 func (s *Signin) takeStep(ctx context.Context, r Repo, kind, secret, binding string, into any) (*Step, error) {
 	st, err := r.TakeStep(ctx, kind, kernel.HashSecret(secret))
 	if kernel.Is(err, kernel.KindNotFound) {
-		return nil, kernel.Unauthorized("this sign-in was already used or never started").WithFix("start signing in again")
+		return nil, kernel.Unauthorized("this sign-in was already used or never started").WithFix("start signing in again").
+			WithReason(kernel.ReasonSigninUsed)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !s.d.Clock.Now().Before(st.ExpiresAt) {
-		return nil, kernel.Unauthorized("this sign-in expired").WithFix("start signing in again")
+		return nil, kernel.Unauthorized("this sign-in expired").WithFix("start signing in again").WithReason(kernel.ReasonSigninExpired)
 	}
 	if st.BindingHash != "" && !kernel.SecretEqual(st.BindingHash, bindingHash(binding)) {
 		return nil, kernel.Unauthorized("this sign-in was started in another browser").
-			WithFix("open the link in the browser where you asked for it")
+			WithFix("open the link in the browser where you asked for it").WithReason(kernel.ReasonSigninElsewhere)
 	}
 	if into != nil {
 		if err := json.Unmarshal(st.Data, into); err != nil {

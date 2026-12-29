@@ -9,6 +9,7 @@ import { useServices } from "../../app/services.tsx";
 import { ConnectBrowser } from "./ConnectBrowser.tsx";
 import { AppConsent } from "./AppConsent.tsx";
 import { EmailForm } from "./EmailForm.tsx";
+import { failedWords } from "./failedWords.ts";
 import { OwnerSignin } from "./OwnerSignin.tsx";
 import { CodeForm } from "./CodeForm.tsx";
 import { PasswordForm } from "./PasswordForm.tsx";
@@ -46,7 +47,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   const passkeyUsed = passkeyUsedPref.use();
   // Whether the server said its mode yet, so a Local server never flashes the Public option.
   const [modeKnown, setModeKnown] = useState(false);
-  const callbackError = new URLSearchParams(location.search).get("error");
+  const callbackError = failedWords(location.search);
   const returnTo = safeReturn(location.search);
   useEffect(() => {
     client.call("signin-methods").then(setMethods, setLoadError);

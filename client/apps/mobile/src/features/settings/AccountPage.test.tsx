@@ -43,6 +43,22 @@ describe("Account", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("connects a company account in the browser, and says when it is connected", async () => {
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const { view } = await show({ passkeys: { passkeys: [], sso: { name: "Acme SSO", connected: false } } });
+    await fireEvent.press(await screen.findByRole("button", { name: "Acme SSO, Connect" }));
+    expect(open).toHaveBeenLastCalledWith("http://cz.local/settings/account");
+    // The security log is a group of its own.
+    const log = within(screen.getByTestId("security"));
+    expect(log.getByTestId("security-log")).toBeTruthy();
+    expect(log.queryByTestId("company-account")).toBeNull();
+    await view.unmount();
+    await show({ passkeys: { passkeys: [], sso: { name: "Acme SSO", connected: true } } });
+    expect(await screen.findByLabelText("Acme SSO, Connected")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Acme SSO/ })).toBeNull();
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
   it("changes the email: a link goes to the new address, which then waits behind the row", async () => {
     let me: Record<string, string> = ME;
     const { call, shell } = await show({

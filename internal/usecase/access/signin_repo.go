@@ -54,8 +54,8 @@ type SigninRepo interface {
 	// DeletePasskey removes one; false if the account has no such passkey.
 	DeletePasskey(ctx context.Context, account kernel.OwnerID, id []byte) (bool, error)
 
-	// PasskeySettings lists passkeys and reports any unused legacy recovery codes.
-	PasskeySettings(ctx context.Context, account kernel.OwnerID) ([]Passkey, bool, error)
+	// PasskeySettings is what an account's sign-in settings show, in one read.
+	PasskeySettings(ctx context.Context, account kernel.OwnerID) (PasskeySettings, error)
 	// ReplaceRecoveryCodes drops the account's codes and stores these hashes.
 	ReplaceRecoveryCodes(ctx context.Context, account kernel.OwnerID, hashes []string, at time.Time) error
 	// UseRecoveryCode marks an unused code used and returns its account;
@@ -141,4 +141,12 @@ type SecurityEntry struct {
 	Device  string
 	Where   string
 	Detail  string
+}
+
+// PasskeySettings are an account's passkeys, whether legacy recovery codes are
+// unused, and the server's stored sign-in settings (nil if never saved).
+type PasskeySettings struct {
+	Passkeys []Passkey
+	OldCodes bool
+	Server   []byte
 }

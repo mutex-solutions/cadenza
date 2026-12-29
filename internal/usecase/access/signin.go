@@ -147,7 +147,15 @@ func (s *Signin) settings(ctx context.Context, r Repo) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	return readSettings(raw)
+}
+
+// readSettings reads stored settings; nil are those of a new server.
+func readSettings(raw []byte) (Settings, error) {
 	st := DefaultSettings()
+	if raw == nil {
+		return st, nil
+	}
 	if err := json.Unmarshal(raw, &st); err != nil {
 		return Settings{}, kernel.Internal(err, "read sign-in settings")
 	}
@@ -280,7 +288,7 @@ func (s *Signin) finishBrowser(ctx context.Context, c Client, g Grant, err error
 
 func (s *Signin) openBrowser(ctx context.Context, r Repo, b *eventlog.Batch, c Client, acct *Account, method string) (Grant, error) {
 	if s.disabled(acct) {
-		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+		return Grant{}, kernel.Forbidden("this account is suspended").WithFix("ask the server's admins").WithReason(kernel.ReasonSuspended)
 	}
 	now := s.d.Clock.Now()
 	token := kernel.NewSecret(accessdomain.PrefixWebSession)

@@ -55,7 +55,7 @@ describe("readSignInReturn", () => {
     ["cadenza://signin?code=c1&state=s1", { ok: true, code: "c1" }],
     ["cadenza://signin?code=c1&state=other", { ok: false, error: "That sign-in didn't come from this app. Try again." }],
     ["cadenza://signin?error=access_denied", { ok: false, error: "Sign-in was cancelled." }],
-    ["cadenza://signin?error=x&error_description=Not+allowed", { ok: false, error: "Not allowed" }],
+    ["cadenza://signin?error=x&error_description=Call+555+0100", { ok: false, error: "Sign-in was cancelled." }],
     ["cadenza://signin?state=s1", { ok: false, error: "Sign-in was cancelled." }],
     ["not a url", { ok: false, error: "Sign-in was cancelled." }],
   ])("%s", (url, want) => {

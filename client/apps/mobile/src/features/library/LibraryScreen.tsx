@@ -20,6 +20,7 @@ import { loadAtEnd } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
 import { NotifyCard } from "./NotifyCard";
 import { NoSources } from "./NoSources";
+import { OfflineLine } from "./OfflineLine";
 import { PullStatus } from "./PullStatus";
 import { cantReach, pullResult } from "./pullResult";
 import { RecentSection } from "./RecentSection";
@@ -47,6 +48,9 @@ import { ManageSheets, type Managed } from "./ManageSheets";
 import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import type { ScrollKeep } from "./useScrollKeep";
+
+/** Between the last row and the line that says a source is away. */
+const CLEAR = 16;
 
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
@@ -160,6 +164,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
   const all = total === undefined ? undefined : total + pages.length;
   const offline = cantReach(state.libs);
+  const offlineLine = !!offline && (rows.length > 0 || empty.tone !== "offline");
+  // Kept once it is gone: a list scrolled to its end would move.
+  const [room, setRoom] = useState(0);
   const actions = useRowMenu(
     menuItem?.source ?? "",
     props.menu,
@@ -216,14 +223,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 onClear={() => undoable(S.libraryLater.recentCleared, () => recent?.clear())}
               />
             ) : null}
-            {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
+            {/* An unreachable source says so once: in the empty state, or the quiet line at the foot. */}
             {state.error && !offline && empty.tone !== "offline" ? (
               <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
-            ) : null}
-            {offline && (rows.length || empty.tone !== "offline") ? (
-              <Text testID="offline-line" style={[styles.note, { color: colors.muted }]}>
-                {offline} Showing what was saved.
-              </Text>
             ) : null}
             {props.sidebar || showingRecent || isFiltering({ ...state.filter, q: "" }) ? null : (
               <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
@@ -284,18 +286,25 @@ export function LibraryScreen(props: LibraryScreenProps) {
         onEndReachedThreshold={NEAR_END}
         {...loadAtEnd(() => !showingRecent && loadMore(), stoppedAt)}
         ListFooterComponent={
-          <View testID="library-end" style={[styles.foot, { paddingBottom: covered }]}>
-            {/* Folded rows add no height, so the end may never be reached by scrolling. */}
-            {!showingRecent && state.libs.some((l) => l.reachable && l.view?.next) ? (
-              <LinkButton testID="load-more" label={S.library.loadMore} onPress={loadMore} />
-            ) : null}
-          </View>
+          <ListEnd room={covered + (room && room + CLEAR)} libs={state.libs} onMore={showingRecent ? undefined : loadMore} />
         }
       />
       {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
+      {offlineLine ? (
+        // Not as a pull does, whose line above the rows would move them.
+        <OfflineLine
+          text={offline}
+          above={covered}
+          onRoom={setRoom}
+          onRetry={() => {
+            void sources.library.reload();
+            shares.reload();
+          }}
+        />
+      ) : null}
       <NewPill
         {...(!showingRecent && view.waiting)}
-        above={covered}
+        above={covered + (offlineLine ? room : 0)}
         onPress={() => {
           const row = showNew();
           if (row) bring(row);
@@ -321,6 +330,17 @@ export function LibraryScreen(props: LibraryScreenProps) {
           />
         ) : null}
       </Sheet>
+    </View>
+  );
+}
+
+/** The list's end: room for what lies over it, and Load more. Folded rows add no height, so the end may never be reached by scrolling. */
+function ListEnd({ room, libs, onMore }: { room: number; libs: ReturnType<typeof useLibrary>["libs"]; onMore?: () => void }) {
+  return (
+    <View testID="library-end" style={[styles.foot, { paddingBottom: room }]}>
+      {onMore && libs.some((l) => l.reachable && l.view?.next) ? (
+        <LinkButton testID="load-more" label={S.library.loadMore} onPress={onMore} />
+      ) : null}
     </View>
   );
 }
