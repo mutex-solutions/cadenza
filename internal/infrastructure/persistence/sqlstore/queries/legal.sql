@@ -1,12 +1,24 @@
+-- name: ReportWithText :many
+-- The first report that keeps the text of this version of the page, if it is
+-- the same text. Only that one report's text is compared.
+SELECT f.id FROM (
+  SELECT id, shown_summary FROM reports
+  WHERE text_from = '' AND shown_version > 0 AND page_start = substr(CAST(sqlc.arg(page) AS TEXT), 1, 100)
+    AND shown_version = CAST(sqlc.arg(shown_version) AS BIGINT) AND shown_at = CAST(sqlc.arg(shown_at) AS BIGINT)
+  ORDER BY created_at, id LIMIT 1
+) f WHERE f.shown_summary = CAST(sqlc.arg(shown_summary) AS TEXT);
+
 -- name: CreateReport :exec
 INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
-  shown_title, shown_summary, shown_version, shown_at, seen_version)
+  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from)
 VALUES (sqlc.arg(id), sqlc.arg(reason), sqlc.arg(path), sqlc.arg(name), sqlc.arg(email), sqlc.arg(details),
   sqlc.arg(signature), sqlc.arg(status), sqlc.arg(created_at),
-  sqlc.arg(shown_title), sqlc.arg(shown_summary), sqlc.arg(shown_version), sqlc.arg(shown_at), sqlc.arg(seen_version));
+  sqlc.arg(shown_title), sqlc.arg(shown_summary), sqlc.arg(shown_version), sqlc.arg(shown_at), sqlc.arg(seen_version), sqlc.arg(text_from));
 
 -- name: GetReport :one
-SELECT * FROM reports WHERE id = sqlc.arg(id);
+-- first_text is the page's text when an earlier report keeps it (text_from).
+SELECT sqlc.embed(r), CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+FROM reports r WHERE r.id = sqlc.arg(id);
 
 -- name: UpdateReport :execrows
 UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), decided_at = sqlc.narg(decided_at),
@@ -61,7 +73,7 @@ DELETE FROM reports WHERE id = sqlc.arg(id)
 -- every page.
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
-  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided

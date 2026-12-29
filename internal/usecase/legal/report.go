@@ -79,9 +79,9 @@ type Shown struct {
 	Path string
 }
 
-// page is the address of the page a report is about, also when it names a
+// Page is the address of the page a report is about, also when it names a
 // file under it: /p/abc.
-func (r *Report) page() string {
+func (r *Report) Page() string {
 	parts := strings.SplitN(r.Path, "/", 4) // "", "p", "abc", the rest
 	return strings.Join(parts[:min(len(parts), 3)], "/")
 }
