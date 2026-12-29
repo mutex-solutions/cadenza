@@ -22,6 +22,7 @@ func signinTests() map[string]func(*testing.T, Store) {
 		"UnusedSessions":       testUnusedSessions,
 		"ReportsMove":          testReportsMove,
 		"OwnerPasskeysRemoved": testOwnerPasskeysRemoved,
+		"SignOutElsewhere":     testSignOutElsewhere,
 	}
 }
 
