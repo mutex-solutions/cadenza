@@ -93,6 +93,30 @@ emptyTest("the first key in a new drawing picks its tool", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-disabled", "false");
 });
 
+test("Escape gives the keyboard back to the menu that opened Share, whose letter works in it", async ({ app, page }) => {
+  await app.open("a1");
+  await app.more.focus();
+  await page.keyboard.press("Enter");
+  await expect(app.menu.getByRole("menuitem", { name: /^Share/ })).toBeVisible();
+  await page.keyboard.press("Shift+S");
+  // The dialog that says "Loading…" has made way for this one.
+  await expect(app.share.getByRole("radio", { name: "Send a copy" }).or(app.share.getByText("Send a copy")).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(app.dialog()).toHaveCount(0);
+  await expect(app.more).toBeFocused();
+});
+
+test("Escape gives the keyboard back to the line under the title that opened Agent access", async ({ app, page }) => {
+  await app.open("u1");
+  const line = page.locator(".cz-access-lines").getByRole("button").first();
+  await line.focus();
+  await page.keyboard.press("Enter");
+  await expect(app.dialog("Agent access")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(app.dialog()).toHaveCount(0);
+  await expect(line).toBeFocused();
+});
+
 test("a library row can be read from its first moment, also when the browser is too busy to move it", async ({ app }) => {
   await app.gotoLibrary();
   const row = app.row(/Checkout redesign/);
