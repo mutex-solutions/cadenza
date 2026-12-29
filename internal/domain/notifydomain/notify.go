@@ -52,7 +52,8 @@ type Entry struct {
 	Status     string // sent, failed, held, summarizing, summarized
 	Error      string
 	CreatedAt  time.Time
-	About      About // set while the notification is held or claimed
+	DueAt      time.Time // when it should have been sent, for a send or its retry; zero when unknown
+	About      About     // set while the notification is held or claimed
 }
 
 // About is what a held notification is about, for what can be settled before
@@ -101,8 +102,9 @@ type Repo interface {
 	// AnsweredSincePost is whether this recipient answered before the given
 	// post event, with no intervening version on the same artifact.
 	AnsweredSincePost(ctx context.Context, owner kernel.OwnerID, threadID string, postSeq int64) (bool, error)
-	// LastSentForThread is the last send of kind on the thread, or any kind when empty.
-	LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error)
+	// LastDueForThread is when the last send of kind on the thread, or of any
+	// kind when empty, was due; when it was sent, if that is unknown.
+	LastDueForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error)
 	// LastFailedForDevice is when a device last had a failed notification of
 	// one kind, or the zero time if none.
 	LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, deviceID, kind string) (time.Time, error)

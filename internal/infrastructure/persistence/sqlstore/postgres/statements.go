@@ -756,9 +756,9 @@ ON CONFLICT (owner_id, scope, subject_id) DO NOTHING
 `
 	case "CreateNotification":
 		return `-- name: CreateNotification :exec
-INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
+INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11)
+  $7, $8, $9, $10, $11, $12)
 `
 	case "CreateOwner":
 		return `-- name: CreateOwner :exec
@@ -1665,16 +1665,16 @@ SELECT owner_id, CAST(MAX(at) AS BIGINT) AS n FROM (
   UNION ALL SELECT owner_id, last_used_at AS at FROM agent_sessions
 ) AS seen GROUP BY owner_id
 `
+	case "LastDueForThread":
+		return `-- name: LastDueForThread :one
+SELECT CAST(COALESCE(MAX(CASE WHEN due_at > 0 THEN due_at ELSE created_at END), 0) AS BIGINT) AS last_at FROM notifications
+WHERE owner_id = $1 AND thread_id = $2 AND status = 'sent'
+  AND (kind = $3 OR $3 = '')
+`
 	case "LastFailedNotificationForDevice":
 		return `-- name: LastFailedNotificationForDevice :one
 SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
 WHERE owner_id = $1 AND device_id = $2 AND kind = $3 AND status = 'failed'
-`
-	case "LastNotificationForThread":
-		return `-- name: LastNotificationForThread :one
-SELECT CAST(COALESCE(MAX(created_at), 0) AS BIGINT) AS last_at FROM notifications
-WHERE owner_id = $1 AND thread_id = $2 AND status = 'sent'
-  AND (kind = $3 OR $3 = '')
 `
 	case "LatestEventSeq":
 		return `-- name: LatestEventSeq :one
@@ -1917,7 +1917,7 @@ ORDER BY id LIMIT CAST($3 AS BIGINT)
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC LIMIT CAST($2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC LIMIT CAST($2 AS BIGINT)
 `
 	case "ListOldHandles":
 		return `-- name: ListOldHandles :many
@@ -2474,8 +2474,8 @@ WHERE owner_id = $1 AND artifact_id = $2 AND removed_at IS NULL
 `
 	case "PendingQuestionRetries":
 		return `-- name: PendingQuestionRetries :many
-SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
-  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at, r.due_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at, n.due_at,
     ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
   FROM notifications n WHERE n.status = 'retry' AND n.created_at <= $1) r
 WHERE r.nth <= CAST($2 AS BIGINT)
