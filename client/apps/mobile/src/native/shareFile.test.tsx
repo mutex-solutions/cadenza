@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { Directory, File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { FakeFileReader } from "../test/fileReader";
 import { downloadToShare, openLocalFile, pickFolder, saveInto, shareFile, writeToShare } from "./shareFile";
-
-Object.assign(globalThis, { FileReader: FakeFileReader });
 
 const deleted: string[] = [];
 const mockCopied: string[] = [];
@@ -75,9 +72,10 @@ describe("sharing a file from a link", () => {
   });
 
   it("puts bytes the app has read on the phone, in place of an earlier export of the same name", async () => {
-    expect(await writeToShare(new Blob(["%CDZ"]), "old.cadenza")).toBe("file:///cache/old.cadenza");
+    const bytes = new TextEncoder().encode("%CDZ");
+    expect(await writeToShare(bytes, "old.cadenza")).toBe("file:///cache/old.cadenza");
     expect(deleted).toEqual(["file:///cache/old.cadenza"]);
-    expect(mockWritten).toEqual([["file:///cache/old.cadenza", btoa("%CDZ"), { encoding: "base64" }]]);
+    expect(mockWritten).toEqual([["file:///cache/old.cadenza", bytes]]);
   });
 
   it("replaces an earlier export of the same name", async () => {

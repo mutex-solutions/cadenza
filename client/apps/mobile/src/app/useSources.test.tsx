@@ -241,6 +241,29 @@ it("asks whose a new sign-in is at its source only", async () => {
   expect(went).toEqual([]);
 });
 
+it("asks a source at its https address once somebody signed in to it there", async () => {
+  const asked: string[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (new Headers(init?.headers).has("Authorization")) asked.push(new URL(String(url)).origin);
+    return Response.json({ owner_id: "o_1" });
+  });
+  const data = new Map<string, string>();
+  const store = createSourceStore({
+    getItemAsync: async (k: string) => data.get(k) ?? null,
+    setItemAsync: async (k: string, v: string) => void data.set(k, v),
+    deleteItemAsync: async (k: string) => void data.delete(k),
+  });
+  const old = { id: "nas.local", name: "Attic", url: "http://nas.local", addedAt: 0 };
+  await store.saveSources([old]);
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  await waitFor(() => expect(result.current.list).toEqual([old]));
+  await act(async () => void (await result.current.add("https://nas.local", { kind: "password", token: "ben" })));
+  expect(result.current.list).toEqual([{ ...old, url: "https://nas.local" }]);
+  expect(new Set(asked)).toEqual(new Set(["https://nas.local"]));
+});
+
 it("a source another device added starts without a sign-in or words an earlier install left for it", async () => {
   jest.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("no network"));
   const left = [tokenKey(HOME.id), unsentKey(HOME.id), unsavedCanvasKey(HOME.id)];

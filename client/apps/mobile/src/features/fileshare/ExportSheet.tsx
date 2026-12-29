@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { cadenzaFileName, fileFrom } from "@cadenza/app-state";
-import { downloadCopy, fileAddress, PlainError, type Client } from "@cadenza/app-transport";
+import { FILE_LIMIT_MS, fileAddress, PlainError, type Client } from "@cadenza/app-transport";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
+import { smallFile } from "../../lib/smallFile";
 import { downloadToShare, shareFile, writeToShare } from "../../native/shareFile";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
@@ -19,10 +20,11 @@ const READ_MOST = 16 * 1024 * 1024;
 async function fetchExport(client: Client, made: ExportFileOutput, name: string): Promise<string> {
   const own = async (url: string) => !!(await fileFrom(client, url));
   if (made.file.size <= READ_MOST) {
-    const data = await downloadCopy(made.url, own).catch((cause: unknown) => {
+    const data = await smallFile(made.url, own, READ_MOST, FILE_LIMIT_MS).catch((cause: unknown) => {
       throw new PlainError(NO_FILE, { cause });
     });
-    return writeToShare(data, name);
+    if (data) return writeToShare(data, name);
+    // Bigger than the source said.
   }
   const at = await fileAddress(made.url, own);
   if (!at) throw new PlainError(NO_FILE);

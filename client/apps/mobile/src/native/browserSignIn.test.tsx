@@ -36,3 +36,15 @@ it("redeems it nowhere else, also when the source's answer names another address
   await expect(signInInBrowser("https://cz.test")).rejects.toThrow();
   expect(went).toEqual([]);
 });
+
+it("redeems it at the address the person chose only, not at another one of the same name", async () => {
+  const asked: string[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    asked.push(String(url));
+    if (String(url).startsWith("http:") && init?.redirect === "manual")
+      return new Response(null, { status: 308, headers: { location: String(url).replace("http:", "https:") } });
+    return Response.json({ access_token: "a", refresh_token: "r", expires: 9 });
+  });
+  await expect(signInInBrowser("http://nas.local")).rejects.toThrow(/sent the app to another address/);
+  expect(asked).toEqual(["http://nas.local/api/v1/auth/app/token"]);
+});

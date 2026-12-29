@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import { uploadFiles, PlainError } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
 import { downloadToShare, shareFile, writeToShare } from "../../native/shareFile";
+import { phoneAnswer } from "../../test/phoneAnswer";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { ExportSheet } from "./ExportSheet";
 import { OpenFileSheet } from "./OpenFileSheet";
@@ -25,7 +26,7 @@ const SENDER = { name: "Mai Tran", fingerprint: "MT-12", new: true };
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("P", { status: 206 }));
+  jest.spyOn(globalThis, "fetch").mockImplementation(async () => phoneAnswer(["P"], { status: 206 }));
 });
 
 afterEach(() => {
@@ -42,7 +43,7 @@ describe("ExportSheet", () => {
     expect(screen.getByText("plan.cadenza").props.numberOfLines).toBeUndefined();
     await fireEvent.press(screen.getByTestId("export-save"));
     await waitFor(() => expect(shareFile).toHaveBeenCalledWith("file:///cache/plan.cadenza", "plan.cadenza"));
-    expect(writeToShare).toHaveBeenCalledWith(expect.objectContaining({ size: 1 }), "plan.cadenza");
+    expect(writeToShare).toHaveBeenCalledWith(new TextEncoder().encode("P"), "plan.cadenza");
     // Read by the app itself, which looks at each address on the way.
     expect(jest.mocked(globalThis.fetch).mock.calls.map(([url, init]) => [url, init?.redirect])).toEqual([
       ["https://cz.test/dl/x", "manual"],
@@ -130,6 +131,18 @@ describe("ExportSheet", () => {
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
     await waitFor(() => expect(shareFile).toHaveBeenCalled());
+    expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
+    expect(writeToShare).not.toHaveBeenCalled();
+  });
+
+  it("leaves a file that turns out big to the phone's own download too, whatever the source said", async () => {
+    const part = "P".repeat(6 * 1024 * 1024);
+    const answer = phoneAnswer([part, part, part, part, part]);
+    jest.mocked(globalThis.fetch).mockImplementationOnce(async () => answer);
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    await waitFor(() => expect(shareFile).toHaveBeenCalled());
+    expect(answer.told()).toBe(3);
     expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
     expect(writeToShare).not.toHaveBeenCalled();
   });

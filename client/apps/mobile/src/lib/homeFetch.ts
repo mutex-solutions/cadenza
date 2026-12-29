@@ -1,4 +1,12 @@
 // What carries a key goes to its source only, also when the source's answer names another address.
+import { PlainError } from "@cadenza/app-transport";
+
+/** A server's answer named another address, `to`, where nothing was sent. */
+export class SentAway extends PlainError {
+  constructor(readonly to: URL) {
+    super("This server sent the app to another address. Check the address and try again.");
+  }
+}
 
 /** How often one request may be sent on. */
 const MAX_HOPS = 5;
@@ -8,6 +16,9 @@ const sameHome = (from: URL, to: URL): boolean =>
   to.origin === from.origin ||
   (from.protocol === "http:" && to.protocol === "https:" && to.hostname === from.hostname && !from.port && !to.port);
 
+/** The same address only: for what signs in, which starts again at a server's https address (signInClient.ts). */
+export const sameAddress = (from: URL, to: URL): boolean => to.origin === from.origin;
+
 /** As browsers do it: 307 and 308 ask for the same again, the others for a plain reading. */
 function sentOn(init: RequestInit, status: number): RequestInit {
   if (status === 307 || status === 308 || !init.method || /^(GET|HEAD)$/i.test(init.method)) return init;
@@ -16,10 +27,10 @@ function sentOn(init: RequestInit, status: number): RequestInit {
 
 /**
  * Sends requests that carry a key. An answer that names another address is followed only within the source; any other
- * fails like a source that can't be reached.
+ * is a SentAway, which a source's client words like a source that can't be reached. stays: what counts as within it.
  */
 export const homeFetch =
-  (doFetch: typeof fetch = (input, init) => globalThis.fetch(input, init)): typeof fetch =>
+  (doFetch: typeof fetch = (input, init) => globalThis.fetch(input, init), stays = sameHome): typeof fetch =>
   async (input, init = {}) => {
     let at = String(input);
     let request: RequestInit = init;
@@ -28,9 +39,9 @@ export const homeFetch =
       const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
       if (!location) return res;
       const next = new URL(location, at);
-      if (!sameHome(new URL(at), next)) break;
+      if (!stays(new URL(at), next)) throw new SentAway(next);
       request = sentOn(request, res.status);
       at = next.href;
     }
-    throw new TypeError("the source sent this on to another address");
+    throw new TypeError("the source sent this on too often");
   };
