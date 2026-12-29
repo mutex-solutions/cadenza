@@ -10,7 +10,7 @@ export const MAX_MADE_ROWS = 100_000;
 type Row = Record<string, unknown>;
 type Read = (row: Row) => unknown;
 type Flow = { stamp(): number };
-type Pulse = { dataflow: Flow; SOURCE: number; add?: Row[]; source?: Row[]; materialize(of: number): Pulse };
+type Pulse = { dataflow: Flow; SOURCE: number; add?: Row[]; source?: Row[]; pulses?: Pulse[]; materialize(of: number): Pulse };
 /** What a transform is given, by the names in Vega's documentation. */
 type Given = Record<"start" | "stop" | "step" | "steps" | "minsteps" | "maxsteps" | "count", number> & {
   cross?: boolean;
@@ -73,13 +73,16 @@ const makes: Record<string, (_: Given, rows: Row[]) => number> = {
   legendentries: ticks,
 };
 
+/** The rows a transform reads. A scale over several parts of a chart gets them as one pulse that only holds the others. */
+const rowsOf = (pulse: Pulse): Row[] => pulse.pulses?.flatMap(rowsOf) ?? pulse.materialize(pulse.SOURCE).source ?? pulse.add ?? [];
+
 for (const [name, most] of Object.entries(makes)) {
   const made = (vega.transforms as unknown as Record<string, { prototype: { transform(_: Given, pulse: Pulse): unknown } }>)[name]
     ?.prototype;
   if (!made) continue;
   const { transform } = made;
   made.transform = function (_, pulse) {
-    count(pulse.dataflow, most(_, pulse.materialize(pulse.SOURCE).source ?? pulse.add ?? []));
+    count(pulse.dataflow, most(_, rowsOf(pulse)));
     return transform.call(this, _, pulse);
   };
 }
