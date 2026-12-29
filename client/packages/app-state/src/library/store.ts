@@ -20,6 +20,7 @@ import {
   olderView,
   openBox,
   patchRow,
+  readRow,
   revealRow,
   rowsFor,
   sortView,
@@ -96,8 +97,8 @@ export class LibraryStore {
   /** What you removed or brought back here since the last answer. */
   private gone = new Set<string>();
   private back = new Set<string>();
-  /** What you opened while an answer was on its way: that answer still calls it new. */
-  private readonly seen = new Set<string>();
+  /** What you read while an answer was on its way, and up to which change: that answer still calls it new. */
+  private readonly seen = new Map<string, number>();
 
   constructor(o: LibraryStoreOptions) {
     this.client = o.client;
@@ -201,7 +202,7 @@ export class LibraryStore {
       // What was removed while this was asked for can still be in the answer: only the next one forgets it.
       for (const id of settled) gone.delete(id);
       for (const i of fresh.pages) back.delete(i.id);
-      for (const id of this.seen) view = patchRow(view, id, { unread: false });
+      for (const [id, until] of this.seen) view = readRow(view, id, until);
       this.seen.clear();
       this.moved++;
       this.show(view, {
@@ -454,12 +455,13 @@ export class LibraryStore {
     }
   }
 
-  /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
-  markSeen(id: string): void {
-    if (this.state.loading) this.seen.add(id);
-    const { items, starred } = this.state;
-    if (![...items, ...starred].some((i) => i.id === id && i.unread)) return;
-    this.show(patchRow(this.state.view, id, { unread: false }));
+  /**
+   * You read an artifact: its row loses the new mark now, without waiting for the next reload, and keeps its place.
+   * until: read on another device, as it was then; a later change is still new.
+   */
+  markSeen(id: string, until = Infinity): void {
+    if (this.state.loading) this.seen.set(id, Math.max(until, this.seen.get(id) ?? 0));
+    this.show(readRow(this.state.view, id, until));
   }
 
   /** Stops pending work and clears the signed-in account's data, e.g. on sign-out. */

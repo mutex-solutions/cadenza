@@ -541,6 +541,24 @@ func TestAnInvitedPersonsMarksAreTheirOwn(t *testing.T) {
 	}
 }
 
+// What the owner reads is told to the owner's devices and to nobody else who
+// can open the artifact; what Eve reads is not told to the owner.
+func TestReadingIsToldToNobodyElse(t *testing.T) {
+	w := newOwnersArtifact(t)
+	reads := func(token string) int {
+		t.Helper()
+		return strings.Count(w.answer(t, "GET", "/api/v1/events", token), `"kind":"device.changed","ref":"`+w.page+`"`)
+	}
+	w.mustCall(t, "POST", "/api/v1/threads/"+w.page+"/read", w.eveToken, nil, nil)
+	if n := reads(w.ownerToken); n != 0 {
+		t.Fatalf("Eve read it: told %d times to the owner, want none", n)
+	}
+	w.mustCall(t, "POST", "/api/v1/threads/"+w.page+"/read", w.ownerToken, nil, nil)
+	if eve, owner := reads(w.eveToken), reads(w.ownerToken); eve != 0 || owner != 1 {
+		t.Errorf("the owner read it: told %d times to Eve and %d to the owner, want 0 and 1", eve, owner)
+	}
+}
+
 // Who can see it: the owner sees who was invited and how, never that somebody
 // declined or that an email has an account; Eve sees who is in.
 func TestWhoCanSeeAnArtifact(t *testing.T) {

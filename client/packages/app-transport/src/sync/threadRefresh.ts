@@ -2,6 +2,7 @@
 import type { ThreadView } from "../api.gen.ts";
 import { ApiError, type Client } from "../client.ts";
 import { isNotFound } from "../gone.ts";
+import { readMark } from "./readMark.ts";
 import type { RefreshQueue, RefreshResult } from "./refreshQueue.ts";
 import type { SyncOptions, SyncState } from "./types.ts";
 
@@ -66,6 +67,15 @@ export class ThreadRefresh {
 
   readingNow(): string[] {
     return [...this.running.keys()];
+  }
+
+  /** You read it on another device: what is kept here loses the mark too, unless it changed since. */
+  readElsewhere(id: string, at: number): void {
+    const state = this.h.getState();
+    const thread = state.threads[id]?.thread;
+    if (!thread?.unread || thread.updated_at > at) return;
+    this.h.set(readMark(state, id).patch);
+    this.h.persist();
   }
 
   /** Someone opened this thread: returns the cached ids with it first, if it is one of them. */

@@ -1,5 +1,5 @@
 // The merged library of every source; it keeps what it had when a source can't be reached.
-import type { LibraryItem, LibraryQuery } from "@cadenza/app-transport/api";
+import type { LibraryQuery } from "@cadenza/app-transport/api";
 import { ApiError, errorLine, type Client } from "@cadenza/app-transport";
 import { askLibrary, OlderServer } from "./askLibrary.ts";
 import { BOX_ROWS } from "./boxKeys.ts";
@@ -12,7 +12,7 @@ import { EMPTY_FILTER, isFiltering, toLibraryQuery, type LibraryFilter } from ".
 import { OwnChanges } from "./ownChanges.ts";
 import { whilePulling } from "./pullWait.ts";
 import type { SourceLibrary } from "./rows.ts";
-import { sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
+import { readKept, sourceLibrary, whenFailed, type KeptLibraries, type Loaded, type SourceConnection } from "./sourceLibrary.ts";
 import { diskRows, savedRows } from "./savedRows.ts";
 import type { SourcesLibraryState, SourcesLibraryStoreOptions } from "./sourcesState.ts";
 import { StarTaps, type StarEnd } from "./starTaps.ts";
@@ -25,6 +25,7 @@ import {
   keepBrought,
   openBox,
   patchRow,
+  readRow,
   revealRow,
   rowsFor,
   sortView,
@@ -299,26 +300,17 @@ export class SourcesLibraryStore {
     return failed ?? "taken";
   }
 
-  /** Opening an artifact read it: its row loses the new mark now, without waiting for the next reload. */
-  markSeen(id: string, artifactId: string): void {
-    const isNew = (i: LibraryItem) => i.id === artifactId && !!i.unread;
-    const shows = (l: { items: LibraryItem[]; starred?: LibraryItem[] }) => l.items.some(isNew) || !!l.starred?.some(isNew);
-    const row = (list: LibraryItem[]) => list.map((i) => (isNew(i) ? { ...i, unread: false } : i));
-    const seen = <T extends { items: LibraryItem[]; starred?: LibraryItem[] }>(l: T): T => ({
-      ...l,
-      items: row(l.items),
-      ...(l.starred ? { starred: row(l.starred) } : {}),
-    });
-    // The kept copy too: offline, the next filter or start of the app shows that one.
-    void this.kept
-      ?.load(id)
-      .then((k) => (k && shows(k) ? this.kept?.save(id, seen(k)) : undefined))
-      .catch(() => undefined);
-    const read = (v: LibraryView) => (shows(v) ? patchRow(v, artifactId, { unread: false }) : v);
+  /**
+   * You read an artifact: its row loses the new mark now, without waiting for the next reload, and keeps its place.
+   * until: read on another device, as it was then; a later change is still new.
+   */
+  markSeen(id: string, artifactId: string, until = Infinity): void {
+    readKept(this.kept, id, artifactId, until);
+    const read = (v: LibraryView) => readRow(v, artifactId, until);
     const whole = this.whole.get(id);
     if (whole) this.whole.set(id, { ...whole, view: read(whole.view) });
     this.change(id, read);
-    this.own.read(id, artifactId);
+    this.own.read(id, artifactId, until);
   }
 
   /**
