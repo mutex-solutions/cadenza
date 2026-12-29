@@ -10,3 +10,17 @@ vulnerabilities:
       - pkg:gem/rubyzip@3.7.1
     statement: rubyzip 3.9.0 has the fix but is not 14 days old yet. fastlane uses it on release runners, for our own builds only.
     expired_at: 2027-01-05
+  - id: CVE-2026-159117
+    paths:
+      - client/pnpm-lock.yaml
+    purls:
+      - pkg:npm/node-forge@1.4.4
+    statement: node-forge 1.5.0 has the fix but is not 14 days old yet. Only Expo's build tool brings it, and nothing there makes a connection with it.
+    expired_at: 2027-01-12
+  - id: CVE-2026-161164
+    paths:
+      - client/pnpm-lock.yaml
+    purls:
+      - pkg:npm/node-forge@1.4.4
+    statement: node-forge 1.4.6 has the fix but is not 14 days old yet. Only Expo's build tool brings it, and it reads only our own certificates with it.
+    expired_at: 2027-01-12
