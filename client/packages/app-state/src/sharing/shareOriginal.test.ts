@@ -83,11 +83,11 @@ describe("before the first share", () => {
   it("names the version that seems to contain a password, and never calls an unfinished or unknown look clean", () => {
     const check = (c: FirstShare["check"]) => firstShareWords({ ...first, check: c });
     expect(check({ state: "found", number: 2, version: 4, kind: "api-key", where: "text" }).check).toMatch(
-      /^Version 2 seems to contain an API key\. They'll see it\. Change it wherever it's used/,
+      /^Version 2 seems to contain an API key, and there may be more\. They'll see it\. Change it wherever it's used/,
     );
     // A draft is not shared until it is a version: nobody sees it yet.
     expect(check({ state: "found", kind: "new-one", where: "draft" }).check).toBe(
-      "Your draft seems to contain a password or key. Remove it before you share, and change it wherever it's used.",
+      "Your draft seems to contain a password or key, and there may be more. Remove it before you share, and change it wherever it's used.",
     );
     expect(check({ state: "found", version: 4, where: "file" }).check).toMatch(/^A file in an older version seems/);
     for (const state of ["unfinished", "something-new"]) {
@@ -105,24 +105,28 @@ describe("before the first share", () => {
     expect(said({ where: "draft" })).not.toMatch(/copy/);
   });
 
-  it("names the title, a reply or a question, and what helps there", () => {
+  it("names the title, a comment or a question with its answer, and what helps there", () => {
     const said = (c: Partial<FirstShare["check"]>, versions = 3) =>
       firstShareWords({ ...first, versions, check: { state: "found", ...c } }).check;
     expect(said({ where: "title", kind: "api-key" })).toBe(
-      "The title seems to contain an API key. Remove it before you share, and change it wherever it's used.",
+      "The title seems to contain an API key, and there may be more. Remove it before you share, and change it wherever it's used.",
     );
     expect(said({ where: "reply" })).toBe(
-      "A reply seems to contain a password or key. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
+      "A comment seems to contain a password or key, and there may be more. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
     );
     expect(said({ where: "question", kind: "private-key" }, 1)).toBe(
-      "A question seems to contain a private key. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
+      "A question or its answer seems to contain a private key, and there may be more. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
     );
     // No version to copy, or none that was looked at yet.
     for (const line of [said({ where: "question" }, 0), said({ where: "question", version: 4 })])
-      expect(line).toBe("A question seems to contain a password or key. They'll see it. Change it wherever it's used.");
+      expect(line).toBe(
+        "A question or its answer seems to contain a password or key, and there may be more. They'll see it. Change it wherever it's used.",
+      );
     // A place a later server names reads as before.
     for (const where of ["later", "toString"])
-      expect(said({ where })).toBe("An older version seems to contain a password or key. They'll see it. Change it wherever it's used.");
+      expect(said({ where })).toBe(
+        "An older version seems to contain a password or key, and there may be more. They'll see it. Change it wherever it's used.",
+      );
   });
 
   it("is the first until somebody is in, invited, or could come by a link", () => {

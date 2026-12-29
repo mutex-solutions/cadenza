@@ -105,7 +105,7 @@ describe("the tab Share", () => {
 
   it("names the version a key was found in, and still lets you share", async () => {
     open({}, { first: { ...CLEAN, check: { state: "found", version: 2, number: 2, kind: "api-key", where: "text" } } });
-    expect(await screen.findByText(/Version 2 seems to contain an API key/)).toBeTruthy();
+    expect(await screen.findByText(/^Version 2 seems to contain an API key, and there may be more\./)).toBeTruthy();
     expect(((await button("Copy link")) as HTMLButtonElement).disabled).toBe(false);
   });
 
