@@ -325,10 +325,18 @@ test("a web app on an unrelated domain: the server warns, and a browser really c
 });
 
 test("two addresses under one parent, and one address, give no warning", async () => {
-  const [split, one] = await Promise.all([startSplit(), startServer()]);
+  // Names from the public internet; the server starts without looking them up, and no browser opens them.
+  const [split, one] = await Promise.all([startSplit({ api: "api.example.com", web: "app.example.com" }), startServer()]);
   expect(split.log()).not.toContain(warning);
   expect(one.log()).not.toContain(warning);
   await Promise.all([split.stop(), one.stop()]);
+});
+
+test("two home names under one parent are told apart: only Safari and iPhones can't sign in", async () => {
+  const split = await startSplit();
+  expect(split.log()).toContain(`${warning} with Safari or on an iPhone`);
+  expect(split.log()).not.toContain("on another domain");
+  await split.stop();
 });
 
 /** Runs a server command on the server's own computer, as its owner would. */
