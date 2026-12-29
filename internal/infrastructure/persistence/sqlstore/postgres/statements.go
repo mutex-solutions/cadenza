@@ -300,6 +300,11 @@ WHERE owner_id = $3 AND id = $4 AND status = 'open'
 UPDATE deleted_artifacts SET kind = kind
 WHERE owner_id = $1 AND artifact_id = $2 AND deleted_at <= $3
 `
+	case "ClaimedAbout":
+		return `-- name: ClaimedAbout :many
+SELECT id, thread_id FROM notifications
+WHERE owner_id = $1 AND status = 'summarizing' AND id LIKE '%:%' ORDER BY created_at, id
+`
 	case "ClearEmailCodeFailures":
 		return `-- name: ClearEmailCodeFailures :exec
 UPDATE email_code_guards SET failures = 0, lockouts = 0, locked_until = 0
@@ -403,6 +408,12 @@ WHERE state <> 'closed'
 		return `-- name: CloseQuestion :execrows
 UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3
 WHERE owner_id = $4 AND id = $5 AND status = 'open'
+`
+	case "CloseSessionPublishRequests":
+		return `-- name: CloseSessionPublishRequests :many
+UPDATE publish_requests SET status = 'expired', decided_at = $1
+WHERE owner_id = $2 AND session_id = $3 AND status = 'open'
+RETURNING id, artifact_id, session_id
 `
 	case "CloseSessionRequests":
 		return `-- name: CloseSessionRequests :exec
@@ -1021,6 +1032,10 @@ WHERE owner_id = $2 AND id = $3 AND signin_ref = $4 AND disabled_at IS NULL
 	case "DisablingReports":
 		return `-- name: DisablingReports :many
 SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld')
+`
+	case "DropClaimed":
+		return `-- name: DropClaimed :execrows
+DELETE FROM notifications WHERE owner_id = $1 AND id = $2 AND status = 'summarizing'
 `
 	case "DropClosedClaimed":
 		return `-- name: DropClosedClaimed :execrows
@@ -2587,6 +2602,7 @@ WHERE id = $5 AND revoked_at IS NULL
 		return `-- name: ReleasePublishRequest :execrows
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
     SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'publishing'
@@ -2674,6 +2690,7 @@ WHERE owner_id = $1 AND id = $2 AND status = $3
 UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'denied'
   AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
 `
 	case "ReplyGrantsFor":
 		return `-- name: ReplyGrantsFor :many
@@ -2818,6 +2835,16 @@ ON CONFLICT (owner_id, send_id) DO NOTHING
 		return `-- name: SentTakenUp :one
 SELECT s.id, s.owner_id, s.artifact_id, s.title, s.audience, s.host_id, s.remote_id, s.copy_id, s.link, s.to_person, s.recipient_id, s.version, s.sync, s.sent_by, s.created_at, s.updated_at, s.removed_at, s.machine_id, s.sync_set, s.taken_down, s.name, s.ends_at, s.off_at, s.sync_paused, s.accepted_at FROM sent_took_up u JOIN sent_copies s ON s.owner_id = u.owner_id AND s.id = u.sent_id
 WHERE u.owner_id = $1 AND u.send_id = $2
+`
+	case "SessionArtifacts":
+		return `-- name: SessionArtifacts :many
+SELECT g.artifact_id FROM grants g
+WHERE g.owner_id = $1 AND g.scope = 'session' AND g.subject_id = $2
+UNION SELECT r.artifact_id FROM access_requests r
+WHERE r.owner_id = $1 AND r.session_id = $2 AND r.status = 'open'
+UNION SELECT p.artifact_id FROM publish_requests p
+WHERE p.owner_id = $1 AND p.session_id = $2 AND p.status = 'open'
+ORDER BY 1
 `
 	case "SessionGrants":
 		return `-- name: SessionGrants :many

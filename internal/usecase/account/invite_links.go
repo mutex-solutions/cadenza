@@ -9,11 +9,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// NewInviteLink reserves places under the same lock and daily limit as email invites.
-func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in InviteLinkInput) (InviteLinkOutput, error) {
-	if !s.Public() {
-		return InviteLinkOutput{}, kernel.Conflict("Local mode has no other accounts")
-	}
+// maxLinkPeople bounds one link where no daily limit does, so that adding up
+// places never overflows.
+const maxLinkPeople = 1_000_000
+
+// check fills in one person and 7 days, and refuses what a link can't be for.
+func (in *InviteLinkInput) check() error {
 	if in.People == 0 {
 		in.People = 1
 	}
@@ -21,7 +22,21 @@ func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web s
 		in.Days = 7
 	}
 	if in.People < 1 || !slices.Contains([]int{1, 7, 30}, in.Days) {
-		return InviteLinkOutput{}, kernel.Invalid("choose at least one person and 1, 7 or 30 days")
+		return kernel.Invalid("choose at least one person and 1, 7 or 30 days")
+	}
+	if in.People > maxLinkPeople {
+		return kernel.Invalid("one link is for at most %d people", maxLinkPeople)
+	}
+	return nil
+}
+
+// NewInviteLink reserves places under the same lock and daily limit as email invites.
+func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in InviteLinkInput) (InviteLinkOutput, error) {
+	if !s.Public() {
+		return InviteLinkOutput{}, kernel.Conflict("Local mode has no other accounts")
+	}
+	if err := in.check(); err != nil {
+		return InviteLinkOutput{}, err
 	}
 	token := kernel.NewSecret("cz_join_")
 	now := s.d.Clock.Now()
@@ -41,8 +56,8 @@ func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web s
 		if err != nil {
 			return err
 		}
-		if link.People > int64(s.d.Config.InvitesPerDay)-n {
-			return kernel.Forbidden("this link would exceed your limit of %d invites a day", s.d.Config.InvitesPerDay).WithFix("invite fewer people or try again tomorrow")
+		if limit := s.Limits(actor).InvitesPerDay; limit > 0 && link.People > int64(limit)-n {
+			return kernel.Forbidden("this link would exceed your limit of %d invites a day", limit).WithFix("invite fewer people or try again tomorrow")
 		}
 		if err := r.CreateInviteLink(ctx, link, kernel.HashSecret(token), now); err != nil {
 			return err

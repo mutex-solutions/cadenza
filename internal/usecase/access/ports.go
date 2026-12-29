@@ -99,9 +99,9 @@ type Repo interface {
 	ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]SessionRow, error)
 
 	// EndSessionAccess removes what the permission context gave a session:
-	// its grants, and its open access requests (closed as expired). It runs
-	// in the revoke's transaction, so a revoked session keeps nothing.
-	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]EndedAccess, error)
+	// its grants, and its open access requests and requests to
+	// publish or send (closed as expired). It runs in the revoke's transaction.
+	EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]EndedAccess, error)
 	// EndMachineAccess does the same for a machine being removed: the grants
 	// to it and to its sessions go, and its sessions' open access requests
 	// close. What else they still asked closes unanswered too: questions, and

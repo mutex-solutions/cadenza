@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
@@ -52,16 +53,44 @@ func (s *Service) PublishHere(ctx context.Context, owner kernel.OwnerID) (ShareH
 			return h, nil
 		}
 	}
-	name := hostName(s.d.BaseURL)
-	key, err := s.AddHostKey(ctx, owner, name)
+	return s.addHere(ctx, owner)
+}
+
+// addHere adds this server as a source of owner's, with its key, unless another
+// call did since.
+func (s *Service) addHere(ctx context.Context, owner kernel.OwnerID) (ShareHost, error) {
+	name, now := hostName(s.d.BaseURL), s.d.Clock.Now()
+	k, secret, err := sharingdomain.NewHostKey(owner, name, now)
 	if err != nil {
 		return ShareHost{}, err
 	}
-	h, err := s.AddHost(ctx, owner, ShareHostInput{Name: name, URL: s.d.BaseURL, Key: key.Key})
+	h, err := sharingdomain.NewHost(owner, name, s.d.BaseURL, secret, now, s.d.AllowLoopback)
 	if err != nil {
 		return ShareHost{}, err
 	}
-	return s.SetHost(ctx, owner, h.ID, ShareHostSettings{Publishes: ptr(true)})
+	err = s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := lockThere(ctx, r, owner); err != nil {
+			return err
+		}
+		hosts, err := r.ListShareHosts(ctx, owner)
+		if err != nil {
+			return err
+		}
+		for i := range hosts {
+			if s.isHere(hosts[i].URL) {
+				h = &hosts[i]
+				return nil
+			}
+		}
+		if err := r.CreateHostKey(ctx, k); err != nil {
+			return err
+		}
+		return r.CreateShareHost(ctx, h)
+	})
+	if err != nil {
+		return ShareHost{}, err
+	}
+	return s.hostView(h, nil), nil
 }
 
 type here struct{ s *Service }

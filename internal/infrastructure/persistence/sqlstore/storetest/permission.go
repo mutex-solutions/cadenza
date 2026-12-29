@@ -404,7 +404,7 @@ func testSessionAfterRevoke(t *testing.T, s Store, mID string, old *accessdomain
 	must(t, r.CreateGrant(ctx, newGrant(t, "t_2", permissiondomain.ScopeMachine, mID)))
 	req, _ := permission.NewRequest(v, "t_3", "", false, t0)
 	must(t, r.CreateRequest(ctx, req))
-	ended, err := a.EndSessionAccess(ctx, owner, fresh.ID)
+	ended, err := a.EndSessionAccess(ctx, owner, fresh.ID, t0)
 	must(t, err)
 	if len(ended) != 2 {
 		t.Fatalf("ended %+v", ended)

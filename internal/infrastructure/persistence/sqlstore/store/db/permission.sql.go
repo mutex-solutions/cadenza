@@ -153,6 +153,48 @@ func (q *Queries) CloseMachineRules(ctx context.Context, arg CloseMachineRulesPa
 	return err
 }
 
+const closeSessionPublishRequests = `-- name: CloseSessionPublishRequests :many
+UPDATE publish_requests SET status = 'expired', decided_at = ?1
+WHERE owner_id = ?2 AND session_id = ?3 AND status = 'open'
+RETURNING id, artifact_id, session_id
+`
+
+type CloseSessionPublishRequestsParams struct {
+	DecidedAt int64
+	OwnerID   string
+	SessionID string
+}
+
+type CloseSessionPublishRequestsRow struct {
+	ID         string
+	ArtifactID string
+	SessionID  string
+}
+
+// CloseMachinePublishRequests for one session that is revoked.
+func (q *Queries) CloseSessionPublishRequests(ctx context.Context, arg CloseSessionPublishRequestsParams) ([]CloseSessionPublishRequestsRow, error) {
+	rows, err := q.db.QueryContext(ctx, closeSessionPublishRequests, arg.DecidedAt, arg.OwnerID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CloseSessionPublishRequestsRow{}
+	for rows.Next() {
+		var i CloseSessionPublishRequestsRow
+		if err := rows.Scan(&i.ID, &i.ArtifactID, &i.SessionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeSessionRequests = `-- name: CloseSessionRequests :exec
 UPDATE access_requests SET status = 'expired'
 WHERE owner_id = ?1 AND session_id = ?2 AND status = 'open'
@@ -1436,6 +1478,46 @@ func (q *Queries) SaveArtifactAccess(ctx context.Context, arg SaveArtifactAccess
 		arg.UpdatedAt,
 	)
 	return err
+}
+
+const sessionArtifacts = `-- name: SessionArtifacts :many
+SELECT g.artifact_id FROM grants g
+WHERE g.owner_id = ?1 AND g.scope = 'session' AND g.subject_id = ?2
+UNION SELECT r.artifact_id FROM access_requests r
+WHERE r.owner_id = ?1 AND r.session_id = ?2 AND r.status = 'open'
+UNION SELECT p.artifact_id FROM publish_requests p
+WHERE p.owner_id = ?1 AND p.session_id = ?2 AND p.status = 'open'
+ORDER BY 1
+`
+
+type SessionArtifactsParams struct {
+	OwnerID   string
+	SessionID string
+}
+
+// MachineArtifacts for one session that is revoked, also where the artifact is
+// gone: with no row, nothing of the session is open.
+func (q *Queries) SessionArtifacts(ctx context.Context, arg SessionArtifactsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, sessionArtifacts, arg.OwnerID, arg.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var artifact_id string
+		if err := rows.Scan(&artifact_id); err != nil {
+			return nil, err
+		}
+		items = append(items, artifact_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sessionGrants = `-- name: SessionGrants :many

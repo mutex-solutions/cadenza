@@ -221,6 +221,9 @@ func (s *Service) AcceptCopyLink(ctx context.Context, viewer kernel.OwnerID, slu
 		if err := library.LockBoth(ctx, r, c.Owner, viewer); err != nil {
 			return err
 		}
+		if err := r.CheckAccount(ctx, viewer); err != nil {
+			return err
+		}
 		// Read again: under the locks nobody is let in beside a removal.
 		if c, err = s.byDoor(ctx, r, token); err != nil {
 			return err

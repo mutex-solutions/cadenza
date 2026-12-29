@@ -102,7 +102,7 @@ export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], no
   const when = p.at ? unbroken(whenText(p.at, now)) : "";
   if (p.state !== "in") {
     const invited = links ? `Invited ${when}`.trim() : when;
-    return [handle, invited].filter(Boolean).join(" · ");
+    return [handle, invited, p.taken_down && "taken down"].filter(Boolean).join(" · ");
   }
   return [handle, links && wayOf(p, links), when, p.closed && "account suspended"].filter(Boolean).join(" · ");
 }

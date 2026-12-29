@@ -52,10 +52,14 @@ func (r *repo) Muted(ctx context.Context, owner kernel.OwnerID, sessionID, machi
 }
 
 // EndSessionAccess is part of the access store: a revoked session's grants
-// go and its open requests close, in the revoke's transaction.
-func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string) ([]access.EndedAccess, error) {
+// go and its open access requests and publish requests close, in the
+// revoke's transaction.
+func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]access.EndedAccess, error) {
 	if err := r.q.LockSessionRequests(ctx, db.LockSessionRequestsParams{OwnerID: string(owner), SessionID: sessionID}); err != nil {
 		return nil, wrap(err, "lock the session's requests")
+	}
+	if n, err := r.lockSessionArtifacts(ctx, owner, sessionID); err != nil || n == 0 {
+		return nil, err
 	}
 	grants, err := r.q.SessionGrants(ctx, db.SessionGrantsParams{OwnerID: string(owner), SessionID: sessionID})
 	if err != nil {
@@ -83,7 +87,8 @@ func (r *repo) EndSessionAccess(ctx context.Context, owner kernel.OwnerID, sessi
 	for _, q := range reqs {
 		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventAccessDecided, ArtifactID: q.ArtifactID, RefID: q.ID, SessionID: sessionID})
 	}
-	return out, nil
+	asked, err := r.closeSessionAsks(ctx, owner, sessionID, at)
+	return append(out, asked...), err
 }
 
 // EndMachineAccess is part of the access store: a removed machine's grants

@@ -48,6 +48,9 @@ type SharedWith struct {
 	// Closed says that they can't open it now, though they are in: their
 	// account is suspended. Only the owner gets such a row.
 	Closed bool `json:"closed,omitempty"`
+	// TakenDown says that an admin took down the link that was sent to To after
+	// a report: nobody can come in by it, though State is still invited.
+	TakenDown bool `json:"taken_down,omitempty"`
 }
 
 // NoteText is the newest version of a note as Markdown.

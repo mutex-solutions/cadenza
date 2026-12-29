@@ -68,6 +68,9 @@ type Repo interface {
 	CloseInvitesTo(ctx context.Context, email string, at time.Time) error
 	InviteStopped(ctx context.Context, email string) (bool, error)
 	AddInviteStop(ctx context.Context, email string, at time.Time) error
+	// CancelShareInvites ends the open invites to artifacts and copies an
+	// address has.
+	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 
 	CreateAccountReport(ctx context.Context, r *Report) error
 	GetAccountReport(ctx context.Context, id string) (*Report, error)
