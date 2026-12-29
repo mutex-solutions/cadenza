@@ -111,19 +111,14 @@ func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
 }
 
 // CheckPortableFiles refuses more attachments than an artifact from a .cadenza
-// file has. Only a drawing's picture and scene can travel in addition to 20 photos.
-// Check the layout too: a manifest's kind alone doesn't make it a drawing.
+// file has. Only a drawing's photos travel in addition to the others.
 func CheckPortableFiles(kind string, files []media.FileRef, blocks int) error {
 	limit := MaxAttachments
-	if kind == librarydomain.KindDrawing && blocks == 0 {
-		if len(files) >= 2 && (files[0].Type == media.TypePNG || files[0].Type == media.TypeWebP) && sceneWithPhotos(files[1:]) {
-			limit = 2 + drawing.MaxImages
-		} else if sceneWithPhotos(files) {
-			limit = 1 + drawing.MaxImages
-		}
+	if kind == librarydomain.KindDrawing {
+		limit = AttachmentLimit(files, blocks)
 	}
-	if total := len(files) + blocks; total > limit {
-		return kernel.Invalid("at most %d attachments per artifact, got %d", limit, total)
+	if err := checkAttachmentCount(len(files)+blocks, limit); err != nil {
+		return err
 	}
 	return checkFileRefs(files)
 }

@@ -10,14 +10,13 @@ import (
 
 // Limits on what agents send.
 const (
-	MaxTitle       = 200
-	MaxRetryID     = 128
-	MaxAttachments = 20
-	MaxQuestion    = 4000
-	MaxChoices     = 10
-	MaxChoice      = 200
-	MaxReplyText   = 20000
-	MaxReplyFiles  = 20
+	MaxTitle      = 200
+	MaxRetryID    = 128
+	MaxQuestion   = 4000
+	MaxChoices    = 10
+	MaxChoice     = 200
+	MaxReplyText  = 20000
+	MaxReplyFiles = 20
 )
 
 // Actor is an agent session acting through its key.

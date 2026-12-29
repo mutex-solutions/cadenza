@@ -22,6 +22,7 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		return nil, err
 	}
 	v.Title = cleanTitle(v.Title)
+	v.cleanNames()
 	r, made := boundView(r)
 	bounds := limitsOf(v)
 	slots := make([]ViewSlot, 0, bounds.parts)
@@ -46,7 +47,11 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		return nil, err
 	}
 	v.Slots = slots
-	if v.Pages = keptPages(v.Pages, slots); v.Pages == nil {
+	// Pages that fit only what is left of the parts had no files counted.
+	if v.Pages = keptPages(v.Pages, slots); !bounds.paged {
+		v.Pages = nil
+	}
+	if v.Pages == nil {
 		for i := range v.Slots {
 			v.Slots[i].Heading, v.Slots[i].Folded = "", false
 		}
@@ -62,6 +67,40 @@ func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 		s.Folded = s.Folded && s.Heading != ""
 	}
 	return encode(v)
+}
+
+// cleanNames makes the names of a view and of its parts lines that hide
+// nothing. A page names its parts, so its list changes with them.
+func (v *View) cleanNames() {
+	v.Template = CleanViewName(v.Template)
+	for i := range v.Slots {
+		v.Slots[i].Name = cleanPartName(v.Slots[i].Name)
+	}
+	for _, p := range v.Pages {
+		for i, name := range p.Slots {
+			p.Slots[i] = cleanPartName(name)
+		}
+	}
+}
+
+// CleanViewName is the name of a filled template as it is kept and shown: one
+// clean line of at most MaxShortChars. A name this server gave stays as it is.
+func CleanViewName(name string) string { return cleanName(name, "template") }
+
+func cleanPartName(name string) string { return cleanName(name, "value") }
+
+// cleanName is name as one short clean line, or instead when nothing of it is left.
+func cleanName(name, instead string) string {
+	if name == "" {
+		return ""
+	}
+	if overChars(name, MaxShortChars) != "" {
+		name = string([]rune(name)[:MaxShortChars])
+	}
+	if name = CleanLine(name); name == "" {
+		return instead
+	}
+	return name
 }
 
 // WithoutHTML leaves the Markdown source in each slot, without its rendered copy.

@@ -176,7 +176,15 @@ func (s *Service) renderImportedQuestion(r Row) (int, error) {
 	return len(html) + len(details), nil
 }
 
+// renderImportedAttachment makes the view of a filled template again, and
+// keeps the name of its template as the view has it.
 func (s *Service) renderImportedAttachment(r Row, defs map[string]map[int]template.Definition) {
+	s.renderImportedView(r, defs)
+	name, _ := r["template"].(string)
+	r["template"] = template.CleanViewName(name)
+}
+
+func (s *Service) renderImportedView(r Row, defs map[string]map[int]template.Definition) {
 	name, _ := r["template"].(string)
 	if name == "" {
 		r["view"] = ""
