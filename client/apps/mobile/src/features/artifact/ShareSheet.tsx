@@ -97,37 +97,19 @@ export function ShareSheet(props: {
     mode: data?.mode,
     hostedOff: data?.hostedOff,
   };
-  if (data?.pages) {
+  // On iOS a sheet that leaves React's tree while it still slides up stays over the app, empty: the one that waits for the
+  // server is closed instead, and Share comes when it has gone.
+  if (!data || data.pages) {
     return (
       <SaidContext.Provider value={actions}>
-        <GiveSheet
-          key={id}
-          id={id}
-          startAtPeople={props.startAtPeople}
-          clearSaid={() => say("")}
+        <Sheet
+          visible={!data}
           title={props.title}
-          note={props.note}
-          linkQuery={props.linkQuery}
-          version={props.version}
-          latest={props.latest}
-          here={here}
-          data={data}
-          error={error}
-          said={said}
-          onPut={(copy) => watch.current?.put(copy)}
-          onChanged={load}
-          onConnected={onConnected}
-          onAgents={props.onAgents}
+          minBody={minBody}
           onClose={props.onClose}
-          pollMs={props.pollMs ?? 2000}
-        />
-      </SaidContext.Provider>
-    );
-  }
-  if (!data) {
-    return (
-      <SaidContext.Provider value={actions}>
-        <Sheet visible title={props.title} minBody={minBody} onClose={props.onClose} footer={<SaidLine said={said} />} testID="share-sheet">
+          footer={<SaidLine said={said} />}
+          testID="share-sheet"
+        >
           {error ? (
             <>
               <Note tone="error" testID="share-load-error">
@@ -141,6 +123,29 @@ export function ShareSheet(props: {
           {/* It needs none of the answers. */}
           <OwnLink id={id} here={here} query={props.linkQuery} />
         </Sheet>
+        {data ? (
+          <GiveSheet
+            key={id}
+            id={id}
+            startAtPeople={props.startAtPeople}
+            clearSaid={() => say("")}
+            title={props.title}
+            note={props.note}
+            linkQuery={props.linkQuery}
+            version={props.version}
+            latest={props.latest}
+            here={here}
+            data={data}
+            error={error}
+            said={said}
+            onPut={(copy) => watch.current?.put(copy)}
+            onChanged={load}
+            onConnected={onConnected}
+            onAgents={props.onAgents}
+            onClose={props.onClose}
+            pollMs={props.pollMs ?? 2000}
+          />
+        ) : null}
       </SaidContext.Provider>
     );
   }

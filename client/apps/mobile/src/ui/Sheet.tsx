@@ -1,10 +1,11 @@
-import type { ReactNode } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { KeepRoom } from "./KeepRoom";
+import { SheetModal } from "./SheetModal";
 import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
 import { useKeyboardTop } from "./useKeyboardHeight";
@@ -57,14 +58,18 @@ export function Sheet(props: {
   const keyboard = useKeyboardTop();
   const { show, scroller, content } = useSheetScroller(props.screen);
   useSheetOpen(props.visible);
-  const opening = useOpeningTap(props.visible && (props.step ?? true));
+  // On iOS it may have waited for the sheet before it.
+  const [opened, setOpened] = useState(0);
+  const opening = useOpeningTap(props.visible && `${opened} ${props.step}`);
   return (
-    <Modal
+    <SheetModal
       onShow={props.onShow}
       visible={props.visible}
       transparent
       animationType="slide"
       onRequestClose={props.onBack ?? props.onClose}
+      onClose={props.onClose}
+      onOpening={() => setOpened((n) => n + 1)}
       statusBarTranslucent
     >
       <View
@@ -155,7 +160,7 @@ export function Sheet(props: {
           {props.footer ? <View style={[styles.footer, props.plain && styles.plainFooter]}>{props.footer}</View> : null}
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
