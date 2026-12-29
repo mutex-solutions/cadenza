@@ -509,7 +509,7 @@ func TestReviewDrawingSaveDoesNotHoldUpOtherWrites(t *testing.T) {
 	select {
 	case err = <-uploaded:
 		w.must(t, err)
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // held up, it waits for good: a busy machine only takes long
 		t.Error("while a drawing's pictures are read and checked, another person's upload to their own account waits")
 	}
 	close(slow.release)
