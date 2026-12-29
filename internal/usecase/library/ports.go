@@ -17,6 +17,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
+// ImportSettings reads and updates the history of opened files under the owner's lock.
+type ImportSettings interface {
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
 // Repo is the storage the library needs. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
@@ -25,6 +31,10 @@ type Repo interface {
 	// LockOwner serialises count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+	// CheckAccount refuses an account that was deleted or suspended, for a
+	// change that stores something for it, in the change's transaction.
+	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
+	ImportSettings
 	CreateThread(ctx context.Context, t *Thread) error
 	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
 	// GetThreadForUpdate is GetThread holding the thread's row lock until

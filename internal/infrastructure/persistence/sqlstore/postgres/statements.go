@@ -2253,6 +2253,10 @@ SELECT CAST(COALESCE((
     AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
 `
+	case "MentionsWaiting":
+		return `-- name: MentionsWaiting :one
+SELECT COUNT(*) FROM mention_asks WHERE owner_id = $1 AND pending
+`
 	case "MoveReports":
 		return `-- name: MoveReports :exec
 UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
@@ -2525,6 +2529,10 @@ SELECT $1, $2, $3, $4, $5,
   COALESCE(NULLIF(CAST($9 AS BIGINT), 0), (SELECT seq FROM mention_clock WHERE id = 1)),
   COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = $1), 'view')
 WHERE EXISTS (SELECT 1 FROM share_profiles p WHERE p.owner_id = $1 AND p.handle <> '')
+`
+	case "QuotaFor":
+		return `-- name: QuotaFor :one
+SELECT max_artifacts, max_bytes FROM quotas WHERE owner_id = $1
 `
 	case "ReachShared":
 		return `-- name: ReachShared :one
@@ -3030,7 +3038,9 @@ WHERE id = $2 AND ended_at IS NULL
 SELECT CAST((SELECT COUNT(*) FROM share_contacts c
     WHERE c.owner_id = $1 AND c.person_id = $2) AS BIGINT) AS contact,
   CAST((SELECT COUNT(*) FROM share_blocks b
-    WHERE b.owner_id = $1 AND b.person_id = $2) AS BIGINT) AS blocked
+    WHERE b.owner_id = $1 AND b.person_id = $2) AS BIGINT) AS blocked,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = $2 AND b.person_id = $1) AS BIGINT) AS blocked_by
 `
 	case "StarForMember":
 		return `-- name: StarForMember :exec

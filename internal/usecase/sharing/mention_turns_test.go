@@ -60,8 +60,11 @@ func TestMentionsOfEachOwnerHaveATurn(t *testing.T) {
 	if row, err := f.Store.Sharing().GetSharePerson(ctx, theirs, f.bao); err != nil || row.State != "invited" {
 		t.Fatalf("one owner's long queue holds up another's name: %+v %v", row, err)
 	}
-	for range 8 {
-		must(t, f.Sharing.ProcessMentions(ctx))
+	for range 3 { // 500 names nobody has take her agents three hours
+		f.Clock.Advance(time.Hour)
+		for range 4 {
+			must(t, f.Sharing.ProcessMentions(ctx))
+		}
 	}
 	if jobs, err := f.Store.Sharing().PendingMentions(ctx, sharing.MentionTurn{}); err != nil || len(jobs) != 0 {
 		t.Fatalf("%d names left: %v", len(jobs), err)
@@ -141,5 +144,65 @@ func TestMentionsByAMemberWaitAlone(t *testing.T) {
 	must(t, err)
 	if len(left) != 64 {
 		t.Fatalf("%d of the member's names wait in the next batch, want a full one", len(left))
+	}
+}
+
+// The agents of one owner look up a number of names nobody has in an hour,
+// together. The rest waits for the next hour, and holds up neither what people
+// write nor the owner's lookups by hand, nor the agents of another owner.
+func TestMentionsByAgentsHaveTheirOwnLimit(t *testing.T) {
+	f := setup(t)
+	names := func(owner kernel.OwnerID, artifact, session string, n int, last string) {
+		for i := range n + 1 {
+			handle := fmt.Sprintf("%s-nobody%d", session, i)
+			if i == n {
+				handle = last
+			}
+			must(t, f.Store.Library().QueueMention(ctx, library.Mention{Owner: owner, ArtifactID: artifact, Place: "p",
+				By: librarydomain.ByAgent(session, owner), Handle: handle, At: f.Clock.Now()}))
+		}
+	}
+	passes := func() {
+		for range 5 {
+			must(t, f.Sharing.ProcessMentions(ctx))
+		}
+	}
+	names(f.ana, f.artifact, "one", sharingdomain.AgentNobodyPerHour/2, "bao")
+	names(f.ana, f.artifact, "two", sharingdomain.AgentNobodyPerHour/2, "chi")
+	passes()
+	if qs := f.mentionQuestions(t); len(qs) != 1 || qs[0].Person.ID != string(f.bao) {
+		t.Fatalf("within the hour's limit only @bao is looked up: %+v", qs)
+	}
+	dan, _ := f.Person(t, "dan")
+	f.writes(t, f.ana, "@dan")
+	theirs := f.work(t, f.chi)
+	names(f.chi, theirs, "three", 1, "bao")
+	passes()
+	if got := f.state(t, dan); got != "invited" {
+		t.Errorf("the owner's own word waits for her agents: %q", got)
+	}
+	if ms, err := f.Store.Sharing().ListMentions(ctx, f.chi, theirs); err != nil || len(ms) != 1 {
+		t.Errorf("another owner's agents wait: %+v %v", ms, err)
+	}
+	wantKind(t, f.sendByHand("@nobody-at-all"), kernel.KindNotFound, "the owner's lookup by hand")
+	f.Clock.Advance(time.Hour)
+	passes()
+	if qs := f.mentionQuestions(t); len(qs) != 2 {
+		t.Errorf("an hour later both are looked up: %+v", qs)
+	}
+}
+
+// Names somebody has cost an agent nothing.
+func TestMentionsOfPeopleCostAgentsNoLookups(t *testing.T) {
+	f := setup(t)
+	for range sharingdomain.AgentNobodyPerHour + 10 {
+		must(t, f.Store.Library().QueueMention(ctx, library.Mention{Owner: f.ana, ArtifactID: f.artifact, Place: "p",
+			By: librarydomain.ByAgent(f.agent.SessionID, f.ana), Handle: "bao", At: f.Clock.Now()}))
+	}
+	for range 5 {
+		must(t, f.Sharing.ProcessMentions(ctx))
+	}
+	if left, err := f.Store.Sharing().PendingMentions(ctx, sharing.MentionTurn{}); err != nil || len(left) != 0 {
+		t.Fatalf("%d names left: %v", len(left), err)
 	}
 }

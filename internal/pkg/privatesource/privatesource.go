@@ -10,8 +10,35 @@ import (
 // tailscale is Tailscale's address range (carrier-grade NAT space).
 var tailscale = netip.MustParsePrefix("100.64.0.0/10")
 
-// forwardHeaders name the client in front of a proxy.
-var forwardHeaders = []string{"X-Forwarded-For", "X-Real-Ip", "Forwarded", "Cf-Connecting-Ip", "True-Client-Ip"}
+// Forwarding reports whether a proxy adds the header name to what it passes
+// on. It is the one list of these headers: every check for private addresses
+// asks it.
+func Forwarding(name string) bool {
+	h := canonical(name)
+	return strings.Contains(h, "Forwarded") || strings.HasSuffix(h, "-Ip") || strings.HasPrefix(h, "Cf-") ||
+		strings.HasPrefix(h, "X-Envoy-") || strings.HasPrefix(h, "Cloudfront-") || h == "Via" || h == "X-Original-For"
+}
+
+// namesClient reports whether the header is a forwarding one whose value is
+// the address of who is in front of the proxy. The others say how the request
+// came, such as X-Forwarded-Proto.
+func namesClient(name string) bool {
+	h := canonical(name)
+	if !Forwarding(h) {
+		return false
+	}
+	for _, end := range []string{"-For", "-Ip", "-Ipv6", "-Address"} {
+		if strings.HasSuffix(h, end) {
+			return true
+		}
+	}
+	return h == "Forwarded"
+}
+
+// canonical writes a header's name one way: some servers take _ for -.
+func canonical(name string) string {
+	return http.CanonicalHeaderKey(strings.ReplaceAll(name, "_", "-"))
+}
 
 // Addr reports whether ip is reachable only from this computer or a private
 // network.
@@ -32,8 +59,11 @@ func Request(r *http.Request) bool {
 	if err != nil || !Addr(ip) {
 		return false
 	}
-	for _, h := range forwardHeaders {
-		for _, v := range r.Header.Values(h) {
+	for name, values := range r.Header {
+		if !namesClient(name) {
+			continue
+		}
+		for _, v := range values {
 			if !forwardedPrivate(v) {
 				return false
 			}

@@ -799,6 +799,22 @@ func (q *Queries) OwnersWithoutAccount(ctx context.Context) ([]OwnersWithoutAcco
 	return items, nil
 }
 
+const quotaFor = `-- name: QuotaFor :one
+SELECT max_artifacts, max_bytes FROM quotas WHERE owner_id = ?1
+`
+
+type QuotaForRow struct {
+	MaxArtifacts int64
+	MaxBytes     int64
+}
+
+func (q *Queries) QuotaFor(ctx context.Context, ownerID string) (QuotaForRow, error) {
+	row := q.db.QueryRowContext(ctx, quotaFor, ownerID)
+	var i QuotaForRow
+	err := row.Scan(&i.MaxArtifacts, &i.MaxBytes)
+	return i, err
+}
+
 const setAccountRole = `-- name: SetAccountRole :execrows
 UPDATE accounts SET role = ?1, role_from_sso = ?2 WHERE id = ?3 AND role <> 'owner'
 `

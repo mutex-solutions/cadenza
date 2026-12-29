@@ -56,6 +56,9 @@ type Files interface {
 	// Adopt records files whose bytes the server wrote for the owner, within
 	// their storage limit.
 	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	// AdoptWith is Adopt together with the change that uses the files: store
+	// records them in its own transaction.
+	AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
 	// AdoptedURL signs a link to a file adopted just now.
 	AdoptedURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
 	// Open opens the bytes of a file the owner has.

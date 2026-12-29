@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func toProfile(p db.ShareProfile) sharingdomain.Profile {
@@ -125,9 +126,9 @@ func (r *repo) RemoveContact(ctx context.Context, owner, person kernel.OwnerID) 
 	return wrap(r.q.RemoveContact(ctx, db.RemoveContactParams{OwnerID: string(owner), PersonID: string(person)}), "remove contact")
 }
 
-func (r *repo) Standing(ctx context.Context, owner, person kernel.OwnerID) (contact, blocked bool, err error) {
+func (r *repo) Standing(ctx context.Context, owner, person kernel.OwnerID) (sharing.Standing, error) {
 	n, err := r.q.Standing(ctx, db.StandingParams{OwnerID: string(owner), PersonID: string(person)})
-	return n.Contact > 0, n.Blocked > 0, wrap(err, "read contact")
+	return sharing.Standing{Contact: n.Contact > 0, Blocked: n.Blocked > 0, BlockedBy: n.BlockedBy > 0}, wrap(err, "read contact")
 }
 
 // listed is a contact or blocked person, with their profile when they have one.

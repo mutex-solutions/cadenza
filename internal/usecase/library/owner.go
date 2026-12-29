@@ -415,10 +415,11 @@ func (s *Service) saveReply(ctx context.Context, rec *recorder, w held, rep, pre
 	if err := traceReply(ctx, r, rec, w, rep, questionNo); err != nil {
 		return err
 	}
-	if err := replyMentions(ctx, r, w.by.actor(), rep, previous); err != nil {
+	// Take the attached artifacts' locks before the mention queue lock.
+	if err := s.grantAttached(ctx, r, rec, w, rep); err != nil {
 		return err
 	}
-	return s.grantAttached(ctx, r, rec, w, rep)
+	return replyMentions(ctx, r, w.by.actor(), rep, previous)
 }
 
 func ownerEvent(owner kernel.OwnerID, kind string, t *Thread, ref string, at time.Time) eventlogdomain.Event {

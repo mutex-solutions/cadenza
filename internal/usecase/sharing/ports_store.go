@@ -16,6 +16,8 @@ type Repo interface {
 	// LockOwner serializes count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+	// CheckAccount refuses a deleted or suspended account after LockOwner.
+	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
 	HostRepo
 	CopyRepo
 	DoorRepo
@@ -290,8 +292,8 @@ type PeopleRepo interface {
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error
-	// Standing says whether owner always accepts from person and whether they blocked them.
-	Standing(ctx context.Context, owner, person kernel.OwnerID) (contact, blocked bool, err error)
+	// Standing is what owner and person decided about each other.
+	Standing(ctx context.Context, owner, person kernel.OwnerID) (Standing, error)
 	ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
 
 	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already blocked: nothing changes

@@ -21,6 +21,8 @@ type PendingMention struct {
 type MentionTurn struct {
 	After   kernel.OwnerID
 	Waiting []kernel.OwnerID // people whose own words have to wait
+	// WaitingAgents are the owners whose agents' words have to wait.
+	WaitingAgents []kernel.OwnerID
 }
 
 // Mention is the first match on an artifact, or a later owner prompt.

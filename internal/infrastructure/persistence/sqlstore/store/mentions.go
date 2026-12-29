@@ -30,6 +30,20 @@ func (r *repo) QueueMention(ctx context.Context, m library.Mention) error {
 		DraftSeq: m.DraftSeq, ByKind: m.By.Kind, ByID: m.By.ID, HandleText: m.Handle, Excerpt: m.Excerpt, CreatedAt: ms(m.At)}), "queue a mention")
 }
 
+func (r *repo) MentionsWaiting(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	// Saves already hold their artifacts, sometimes without an account lock.
+	// Use a separate two-key namespace, never LockOwner here. Count in the
+	// next statement so its snapshot includes the previous writer's commit.
+	if r.tx != nil && r.dialect == sqlstore.Postgres {
+		const queueClass = 0x63616403 // "cad" + 3
+		if _, err := r.tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::int, hashtext($2))", queueClass, string(owner)); err != nil {
+			return 0, wrap(err, "lock the owner's waiting names")
+		}
+	}
+	n, err := r.q.MentionsWaiting(ctx, string(owner))
+	return int(n), wrap(err, "count the names that wait")
+}
+
 func mentionAuthor(kind, id, owner string) library.TraceActor {
 	by := library.TraceActor{Kind: kind, ID: id}
 	if kind == librarydomain.ActorAgent {

@@ -2659,7 +2659,9 @@ const standing = `-- name: Standing :one
 SELECT CAST((SELECT COUNT(*) FROM share_contacts c
     WHERE c.owner_id = ?1 AND c.person_id = ?2) AS BIGINT) AS contact,
   CAST((SELECT COUNT(*) FROM share_blocks b
-    WHERE b.owner_id = ?1 AND b.person_id = ?2) AS BIGINT) AS blocked
+    WHERE b.owner_id = ?1 AND b.person_id = ?2) AS BIGINT) AS blocked,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = ?2 AND b.person_id = ?1) AS BIGINT) AS blocked_by
 `
 
 type StandingParams struct {
@@ -2668,14 +2670,15 @@ type StandingParams struct {
 }
 
 type StandingRow struct {
-	Contact int64
-	Blocked int64
+	Contact   int64
+	Blocked   int64
+	BlockedBy int64
 }
 
 func (q *Queries) Standing(ctx context.Context, arg StandingParams) (StandingRow, error) {
 	row := q.db.QueryRowContext(ctx, standing, arg.OwnerID, arg.PersonID)
 	var i StandingRow
-	err := row.Scan(&i.Contact, &i.Blocked)
+	err := row.Scan(&i.Contact, &i.Blocked, &i.BlockedBy)
 	return i, err
 }
 

@@ -489,6 +489,17 @@ func (q *Queries) MentionStanding(ctx context.Context, arg MentionStandingParams
 	return standing, err
 }
 
+const mentionsWaiting = `-- name: MentionsWaiting :one
+SELECT COUNT(*) FROM mention_asks WHERE owner_id = ?1 AND pending
+`
+
+func (q *Queries) MentionsWaiting(ctx context.Context, ownerID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, mentionsWaiting, ownerID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const ownerPrompts = `-- name: OwnerPrompts :many
 SELECT a.seq, a.owner_id, a.artifact_id, a.first_place, a.by_kind, a.by_id, a.handle_text, a.excerpt, a.name_seq, a.level_at_save, a.created_at, a.pending, a.already_in, p.owner_id AS person_id FROM mention_asks a
 JOIN share_profiles p ON p.handle = a.handle_text

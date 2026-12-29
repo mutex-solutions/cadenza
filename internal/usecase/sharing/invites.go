@@ -252,7 +252,11 @@ func (s *Service) arrives(ctx context.Context, r Repo, rec *recorder, copyID str
 	if _, err := r.GetRecipient(ctx, c.ID, owner); !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
-	_, err = c.reach(ctx, r, rec, p, now, nil)
+	st, err := r.Standing(ctx, p.Owner, c.Owner)
+	if err != nil {
+		return err
+	}
+	_, err = c.reach(ctx, r, rec, reader{p, st}, now, nil)
 	return err
 }
 

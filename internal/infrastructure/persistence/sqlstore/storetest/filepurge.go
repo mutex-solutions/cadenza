@@ -114,6 +114,7 @@ func (w *fileWorld) putAgain(t *testing.T, ref media.FileRef, up files.UploadRes
 // works once the file is uploaded again.
 func testPurgeAfterConfirm(t *testing.T, s Store) {
 	w := newFileWorld(s)
+	w.member(t)
 	mID, sID := seed(t, s)
 	actor := library.Actor{Owner: owner, SessionID: sID, MachineID: mID}
 	thread, base := w.artifact(t, w.stored(t, "base"))
@@ -444,6 +445,7 @@ func ExportSnapshot(t *testing.T, open func(t *testing.T) Store) {
 	}
 
 	to := newFileWorld(open(t))
+	to.member(t)
 	_, err = to.accounts(to.s.Archive()).Import(ctx, owner, "", bytes.NewReader(out.Bytes()), int64(out.Len()))
 	must(t, err)
 	other, _ := to.artifact(t, ref)

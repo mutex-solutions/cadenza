@@ -8,15 +8,20 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 type mentionLog struct {
+	waiting  int
 	previous *Post
 	saved    []Mention
 }
 
 func (l *mentionLog) MentionPreviousPost(context.Context, *Post) (*Post, error) {
 	return l.previous, nil
+}
+func (l *mentionLog) MentionsWaiting(context.Context, kernel.OwnerID) (int, error) {
+	return l.waiting, nil
 }
 func (l *mentionLog) QueueMention(_ context.Context, m Mention) error {
 	l.saved = append(l.saved, m)
@@ -46,6 +51,18 @@ func TestOnlyNewMentionsByTheirAuthor(t *testing.T) {
 				t.Fatalf("queued %+v", log.saved)
 			}
 		})
+	}
+}
+
+// The names of one owner that wait to be looked up have a limit. Those past it
+// are not queued, and the text is saved all the same.
+func TestNamesPastTheLimitAreNotQueued(t *testing.T) {
+	for waiting, want := range map[int]int{0: 3, MaxMentionsWaiting - 2: 2, MaxMentionsWaiting: 0, MaxMentionsWaiting + 7: 0} {
+		log := &mentionLog{waiting: waiting}
+		p := &Post{Owner: "owner", ThreadID: "artifact", ID: "post", Seq: 1, Summary: "@mai @bao @khoa"}
+		if err := postMentions(t.Context(), log, p, ByPerson("owner")); err != nil || len(log.saved) != want {
+			t.Errorf("%d waiting: %d queued, want %d (%v)", waiting, len(log.saved), want, err)
+		}
 	}
 }
 
