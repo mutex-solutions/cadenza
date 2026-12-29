@@ -4,7 +4,7 @@
 # (the `ok <package> <seconds>s` lines) when a package gets much slower or
 # faster; the split only needs to be roughly right.
 github.com/mutex-solutions/cadenza/internal/bench/harness 536
-github.com/mutex-solutions/cadenza/internal/adapters/httpapi 439
+github.com/mutex-solutions/cadenza/internal/adapters/httpapi 620
 github.com/mutex-solutions/cadenza/internal/app 414
 github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite 349
 github.com/mutex-solutions/cadenza/internal/e2e 331
