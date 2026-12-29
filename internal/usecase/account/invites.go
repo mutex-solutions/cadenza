@@ -170,6 +170,8 @@ func inviterName(profile sharingdomain.Profile, by *Account) string {
 	}
 }
 
+// inviteMail goes only to an address without an account (checkInvite). So it
+// doesn't say that Settings can allow invites again: that takes an account.
 func inviteMail(to, by, link string) Mail {
 	subject := by + " invited you to Cadenza"
 	if u, err := url.Parse(link); err == nil && u.Host != "" {
@@ -178,7 +180,7 @@ func inviteMail(to, by, link string) Mail {
 	return Mail{To: to, Subject: subject,
 		Text: subject + ". Read what your agents make and answer when they ask.\n\n" +
 			"Make your account: " + link + "\n\nThe link works for 14 days.\n\n" +
-			"Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you again.\n"}
+			"Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you.\n"}
 }
 
 func inviteOut(i *Invite, by string) InviteView {
@@ -294,8 +296,8 @@ func (s *Service) InviteEmail(ctx context.Context, token string) (string, error)
 
 // StopInvites is the "stop all invites to this address" link: every invite
 // to that address closes, those to artifacts and copies too, also where they
-// wait for an account that has it, and nobody can invite it again. It works on
-// expired invites too.
+// wait for an account that has it, and nobody can invite it until its account
+// allows that (AllowInvites). It works on expired invites too.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) {

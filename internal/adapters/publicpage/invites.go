@@ -19,7 +19,7 @@ const inviteCSRFCookie = "cadenza_invite_csrf"
 func (p *Pages) stopForm(w http.ResponseWriter, r *http.Request) {
 	token := r.URL.Query().Get("token")
 	p.render(w, http.StatusOK, view{Title: "Stop all invites to this address", Message: "Nobody on this server will be able to " +
-		"invite this email address again.", Form: &form{Action: "/invites/stop", Token: token, CSRF: p.formToken(w, r), Button: "Stop all invites"}})
+		"invite this email address.", Form: &form{Action: "/invites/stop", Token: token, CSRF: p.formToken(w, r), Button: "Stop all invites"}})
 }
 
 // stop ends all invites to the address an invite of either kind was sent to:
@@ -41,7 +41,7 @@ func (p *Pages) stop(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	p.render(w, http.StatusOK, view{Title: "Invites stopped", Message: "This address won't get invites from this server again."})
+	p.render(w, http.StatusOK, view{Title: "Invites stopped", Message: "You won't get invites from this server."})
 }
 
 // inviteForm is the page at the link in an invitation email. Signed out it

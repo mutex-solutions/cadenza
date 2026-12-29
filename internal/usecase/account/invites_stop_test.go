@@ -1,6 +1,7 @@
 package account_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -68,5 +69,28 @@ func TestAnAccountWithoutAnAddressAllowsNoInvites(t *testing.T) {
 	must(t, err)
 	for _, address := range []string{"", "not an address", "mai@x.dev"} {
 		wantKind(t, e.Accounts.AllowInvites(ctx, bo.ID, address), kernel.KindConflict, "without an address: "+address)
+	}
+}
+
+// The invite email promises what a stop does for somebody without an account.
+// Only such an address gets one: who has an account can allow invites again.
+func TestTheInviteEmailSaysWhatAStopDoes(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	e.Member(t, "mai@x.dev", account.RoleMember)
+	_, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "Mai@x.dev"})
+	wantKind(t, err, kernel.KindConflict, "an address with an account")
+	if len(e.Mail.Sent) != 0 {
+		t.Fatalf("an address with an account got %+v", e.Mail.Sent)
+	}
+
+	out, err := e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "new@x.dev"})
+	must(t, err)
+	if !out.Emailed || len(e.Mail.Sent) != 1 || e.Mail.Sent[0].To != "new@x.dev" {
+		t.Fatalf("emailed %v: %+v", out.Emailed, e.Mail.Sent)
+	}
+	const says = "Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you.\n"
+	if mail := e.Mail.Sent[0]; !strings.HasSuffix(mail.Text, "\n\n"+says) || mail.HTML != "" {
+		t.Errorf("the email says %q %q", mail.Text, mail.HTML)
 	}
 }
