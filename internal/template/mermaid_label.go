@@ -18,7 +18,7 @@ func (s *flowScan) label() {
 		s.closing(closes)
 		return
 	}
-	if at := strings.IndexByte(firstWord(node+open+in), '@'); at > len(node) {
+	if !strings.ContainsAny(node, wordStops) && s.stopFrom(s.at+len(open)) == '@' {
 		s.brackets(node, open, in, closes, `an "@" in its label`)
 		return
 	}
@@ -88,11 +88,22 @@ func closedAt(in string, stop int, closes []string) int {
 	return 0
 }
 
-func firstWord(s string) string {
-	if i := strings.IndexAny(s, " \t\n\""); i >= 0 {
-		return s[:i]
+// wordStops end a word, and an "@" is what is looked for in it.
+const wordStops = " \t\n\"@"
+
+// stopFrom is the first of wordStops from at on, or 0. Labels often stand in
+// one long word, so the place is kept for those after this one.
+func (s *flowScan) stopFrom(at int) byte {
+	if at > s.stop || !s.looked {
+		s.looked, s.stop = true, len(s.src)
+		if i := strings.IndexAny(s.src[at:], wordStops); i >= 0 {
+			s.stop = at + i
+		}
 	}
-	return s
+	if s.stop == len(s.src) {
+		return 0
+	}
+	return s.src[s.stop]
 }
 
 // brackets tells about a label that needs quotes, and writes it with them.

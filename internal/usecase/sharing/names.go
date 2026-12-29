@@ -18,6 +18,10 @@ const (
 	OffersKnown     = "known"
 )
 
+// peopleAtOnce is how many people a search reads at once: enough for a full
+// list, and some who are left out of it.
+const peopleAtOnce = 2 * sharingdomain.HandlesOffered
+
 // names is what the owner's own apps show of their handle; nothing in Local
 // mode, where nobody else is.
 func (s *Service) names(ctx context.Context, p *sharingdomain.Profile) (Names, error) {
@@ -97,12 +101,23 @@ func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string
 	if !s.d.OffersEverybody || len(out.People) == sharingdomain.HandlesOffered {
 		return out, nil
 	}
-	all, err := s.d.Store.LiveHandles(ctx)
-	if err != nil {
-		return PeopleFound{}, err
+	err = s.offerEverybody(ctx, &out, v, owner, words, skip)
+	return out, err
+}
+
+// offerEverybody adds people with a live handle until the list is full.
+func (s *Service) offerEverybody(ctx context.Context, out *PeopleFound, v *viewer, owner kernel.OwnerID, words []string, skip map[kernel.OwnerID]bool) error {
+	for after := ""; ; {
+		some, err := s.d.Store.FindPeople(ctx, owner, words, after, peopleAtOnce)
+		if err != nil {
+			return err
+		}
+		s.offer(out, v, some, words, skip, false)
+		if len(some) < peopleAtOnce || len(out.People) == sharingdomain.HandlesOffered {
+			return nil
+		}
+		after = some[len(some)-1].Handle
 	}
-	s.offer(&out, v, all, words, skip, false)
-	return out, nil
 }
 
 // offer adds the people who match words, and marks them in skip.
@@ -160,6 +175,11 @@ func (s *Service) HostHandle(ctx context.Context, owner kernel.OwnerID, hostID s
 	if s.d.NameReader == nil {
 		return old, nil
 	}
+	leave, err := s.asking.enter(ctx, owner)
+	if err != nil {
+		return SourceHandle{}, err
+	}
+	defer leave()
 	out, err := s.d.NameReader.SourceHandle(ctx, Conn{URL: h.URL, Key: h.Key})
 	s.refused.hear(h.Key, err)
 	if kernel.Is(err, kernel.KindNotFound) {

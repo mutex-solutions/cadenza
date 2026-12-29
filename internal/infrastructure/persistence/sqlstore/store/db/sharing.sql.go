@@ -760,7 +760,7 @@ func (q *Queries) GetPageReader(ctx context.Context, arg GetPageReaderParams) (S
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE owner_id = ?1
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE owner_id = ?1
 `
 
 func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile, error) {
@@ -778,6 +778,7 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 		&i.Asked,
 		&i.ChangedAt,
 		&i.Taken,
+		&i.SearchWords,
 	)
 	return i, err
 }
@@ -945,7 +946,7 @@ func (q *Queries) IsBlocked(ctx context.Context, arg IsBlockedParams) (int64, er
 
 const knownOldHandles = `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
-WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
+WHERE o.why = 'changed' AND o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -956,7 +957,7 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = ?1 AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = ?1 AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ELSE FALSE END ORDER BY o.ended_at DESC, o.id
+) ORDER BY o.ended_at DESC, o.id
 `
 
 type KnownOldHandlesRow struct {
@@ -971,7 +972,6 @@ type KnownOldHandlesRow struct {
 }
 
 // The handles those people had, with how each appears today.
-// Do not build the set of known people when no handles changed.
 func (q *Queries) KnownOldHandles(ctx context.Context, viewer string) ([]KnownOldHandlesRow, error) {
 	rows, err := q.db.QueryContext(ctx, knownOldHandles, viewer)
 	if err != nil {
@@ -1005,7 +1005,7 @@ func (q *Queries) KnownOldHandles(ctx context.Context, viewer string) ([]KnownOl
 }
 
 const knownPeople = `-- name: KnownPeople :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -1044,6 +1044,7 @@ func (q *Queries) KnownPeople(ctx context.Context, viewer string) ([]ShareProfil
 			&i.Asked,
 			&i.ChangedAt,
 			&i.Taken,
+			&i.SearchWords,
 		); err != nil {
 			return nil, err
 		}
@@ -2047,7 +2048,7 @@ func (q *Queries) ListSyncLanes(ctx context.Context) ([]ListSyncLanesRow, error)
 }
 
 const liveHandles = `-- name: LiveHandles :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle <> '' ORDER BY handle
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle <> '' ORDER BY handle
 `
 
 func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
@@ -2071,6 +2072,7 @@ func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
 			&i.Asked,
 			&i.ChangedAt,
 			&i.Taken,
+			&i.SearchWords,
 		); err != nil {
 			return nil, err
 		}
@@ -2171,7 +2173,7 @@ func (q *Queries) PauseSync(ctx context.Context, arg PauseSyncParams) error {
 }
 
 const profileByHandle = `-- name: ProfileByHandle :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = ?1 AND handle <> ''
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle = ?1 AND handle <> ''
 `
 
 func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProfile, error) {
@@ -2189,6 +2191,7 @@ func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProf
 		&i.Asked,
 		&i.ChangedAt,
 		&i.Taken,
+		&i.SearchWords,
 	)
 	return i, err
 }
@@ -2424,26 +2427,27 @@ func (q *Queries) SavePageReader(ctx context.Context, arg SavePageReaderParams) 
 }
 
 const saveProfile = `-- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11)
+  ?7, ?8, ?9, ?10, ?11, ?12)
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
   who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
-  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken, search_words = excluded.search_words
 `
 
 type SaveProfileParams struct {
-	OwnerID    string
-	Handle     string
-	Name       string
-	Email      string
-	WhoCanSend string
-	Kept       string
-	KeptFrom   string
-	HandleKey  string
-	Asked      bool
-	ChangedAt  int64
-	Taken      string
+	OwnerID     string
+	Handle      string
+	Name        string
+	Email       string
+	WhoCanSend  string
+	Kept        string
+	KeptFrom    string
+	HandleKey   string
+	Asked       bool
+	ChangedAt   int64
+	Taken       string
+	SearchWords string
 }
 
 func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error {
@@ -2459,6 +2463,7 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 		arg.Asked,
 		arg.ChangedAt,
 		arg.Taken,
+		arg.SearchWords,
 	)
 	return err
 }

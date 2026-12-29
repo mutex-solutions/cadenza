@@ -1,7 +1,10 @@
 package account_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -108,5 +111,46 @@ func TestSyncedNotesChoices(t *testing.T) {
 	must(t, err)
 	if string(doc["notes_start"].V) != `"owner"` {
 		t.Fatalf("notes choices: %+v", doc)
+	}
+}
+
+// readSettings counts the documents that are read, which happens while other
+// accounts wait.
+type readSettings struct {
+	account.Settings
+	reads int
+}
+
+func (r *readSettings) GetSetting(c context.Context, key string) (string, error) {
+	r.reads++
+	return r.Settings.GetSetting(c, key)
+}
+
+// What can't fit is refused before anybody waits for it; what fits after the
+// merge is taken, however much of what was sent is old.
+func TestSyncedSettingsAreMeasuredFirst(t *testing.T) {
+	e := testkit.New(t)
+	_, _ = e.Public(t)
+	ana, _ := e.Person(t, "ana")
+	settings := &readSettings{Settings: e.Store.Settings()}
+	svc := account.NewService(account.Deps{Store: e.Store.Account(), Settings: settings, Clock: e.Clock})
+	many := account.SyncedDoc{}
+	for i := range 20_000 {
+		many[fmt.Sprintf("k%d", i)] = val("", 1, "")
+	}
+	_, err := svc.MergeSynced(ctx, ana, "appearance", many)
+	wantKind(t, err, kernel.KindInvalid, "20,000 settings")
+	if settings.reads != 0 {
+		t.Errorf("refused after %d reads", settings.reads)
+	}
+	large := strings.Repeat("x", 40<<10)
+	_, err = svc.MergeSynced(ctx, ana, "appearance", account.SyncedDoc{"a": val(large, 5, ""), "b": val(large, 5, "")})
+	wantKind(t, err, kernel.KindInvalid, "80 KB")
+	_, err = svc.MergeSynced(ctx, ana, "appearance", account.SyncedDoc{"a": val("a", 9, ""), "b": val("b", 9, "")})
+	must(t, err)
+	doc, err := svc.MergeSynced(ctx, ana, "appearance", account.SyncedDoc{"a": val(large, 5, ""), "b": val(large, 5, ""), "c": val("c", 5, "")})
+	must(t, err)
+	if len(doc) != 3 || string(doc["a"].V) != `"a"` {
+		t.Errorf("merged %d settings, a is %.20s", len(doc), doc["a"].V)
 	}
 }

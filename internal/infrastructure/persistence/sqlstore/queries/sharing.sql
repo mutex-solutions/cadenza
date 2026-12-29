@@ -255,12 +255,12 @@ ORDER BY r.created_at, c.id;
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words)
 VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send), sqlc.arg(kept),
-  sqlc.arg(kept_from), sqlc.arg(handle_key), sqlc.arg(asked), sqlc.arg(changed_at), sqlc.arg(taken))
+  sqlc.arg(kept_from), sqlc.arg(handle_key), sqlc.arg(asked), sqlc.arg(changed_at), sqlc.arg(taken), sqlc.arg(search_words))
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
   who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
-  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken;
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken, search_words = excluded.search_words;
 
 -- name: CountHandlesLike :one
 -- The other accounts whose live or kept handle has this look-alike form.
@@ -291,8 +291,7 @@ SELECT * FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
 -- name: KnownOldHandles :many
 -- The handles those people had, with how each appears today.
 SELECT o.*, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
--- Do not build the set of known people when no handles changed.
-WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
+WHERE o.why = 'changed' AND o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = sqlc.arg(viewer) AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -303,7 +302,7 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = sqlc.arg(viewer) AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = sqlc.arg(viewer) AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ELSE FALSE END ORDER BY o.ended_at DESC, o.id;
+) ORDER BY o.ended_at DESC, o.id;
 
 -- name: ListBlockers :many
 -- Who blocked viewer, with the handle and the name they had at that moment,

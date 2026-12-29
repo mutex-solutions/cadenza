@@ -17,6 +17,7 @@ var goSteps = map[string]func(ctx context.Context, tx *sql.Tx, engine string) er
 	"search_words.sql":   makeWords,
 	"search_letters.sql": makeWords,
 	"file_index.sql":     findFiles,
+	"people_search.sql":  makePeopleWords,
 }
 
 // makeWords fills made_words, which the file reads and drops, with every

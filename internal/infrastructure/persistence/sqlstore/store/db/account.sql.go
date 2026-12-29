@@ -156,6 +156,30 @@ func (q *Queries) CountAccounts(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countAdminActions = `-- name: CountAdminActions :one
+SELECT COUNT(*) FROM admin_log
+WHERE at > ?1 AND actor = ?2 AND action = ?3 AND target = ?4
+`
+
+type CountAdminActionsParams struct {
+	Since  int64
+	Actor  string
+	Action string
+	Target string
+}
+
+func (q *Queries) CountAdminActions(ctx context.Context, arg CountAdminActionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAdminActions,
+		arg.Since,
+		arg.Actor,
+		arg.Action,
+		arg.Target,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countArtifacts = `-- name: CountArtifacts :one
 SELECT COUNT(*) FROM threads WHERE owner_id = ?1
 `

@@ -41,6 +41,8 @@ type flowScan struct {
 	spaced bool   // there is a space after node
 	groups []mistake
 	found  []mistake
+	stop   int  // where the word goes on to that stopFrom looked at last
+	looked bool // stop is known
 }
 
 func flowMistakes(body string, line int) []mistake {

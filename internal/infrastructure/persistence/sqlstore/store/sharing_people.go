@@ -98,7 +98,7 @@ WHERE p.owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
 func (r *repo) SaveProfile(ctx context.Context, p sharingdomain.Profile) error {
 	err := r.q.SaveProfile(ctx, db.SaveProfileParams{OwnerID: string(p.Owner), Handle: p.Handle, Name: p.Name, Email: p.Email,
 		WhoCanSend: p.WhoCanSend, Kept: p.Kept, KeptFrom: p.KeptFrom, HandleKey: sharingdomain.Skeleton(cmp.Or(p.Handle, p.Kept)),
-		Asked: p.Asked, ChangedAt: msOrZero(p.ChangedAt), Taken: p.Taken})
+		Asked: p.Asked, ChangedAt: msOrZero(p.ChangedAt), Taken: p.Taken, SearchWords: sqlstore.PeopleWords(p.Handle, p.Name)})
 	if sqlstore.IsUniqueViolation(err) {
 		return kernel.Conflict("@%s is taken on this server", p.Handle).WithFix("pick another handle")
 	}

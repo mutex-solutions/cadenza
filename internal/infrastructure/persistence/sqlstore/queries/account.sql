@@ -158,5 +158,9 @@ WHERE id = sqlc.arg(id) AND status = 'open';
 INSERT INTO admin_log (id, at, actor, action, target, detail)
 VALUES (sqlc.arg(id), sqlc.arg(at), sqlc.arg(actor), sqlc.arg(action), sqlc.arg(target), sqlc.arg(detail));
 
+-- name: CountAdminActions :one
+SELECT COUNT(*) FROM admin_log
+WHERE at > sqlc.arg(since) AND actor = sqlc.arg(actor) AND action = sqlc.arg(action) AND target = sqlc.arg(target);
+
 -- name: ListAdminActions :many
 SELECT * FROM admin_log ORDER BY at DESC, id DESC LIMIT 200;

@@ -126,8 +126,9 @@ var uncounted = map[string]bool{
 // report lands on the admins' list, finding people reads who is here,
 // first-share reads every version, a new device writes rows, starting a
 // connection asks the address the account typed and keeps the answer for a
-// while, saving a note or a draft or searching the drafts reads long texts and
-// files, and opening a .cadenza file reads and unpacks it.
+// while, asking a source what it can do or how the account appears there waits
+// for that server, saving a note or a draft or searching the drafts reads long
+// texts and files, and opening a .cadenza file reads and unpacks it.
 // app-code and passkey-add-start store a sign-in step for a while. Templates
 // and blocks are up to 256 KB, and checking or previewing one fills its blocks.
 var accountPerMinute = map[string]int{
@@ -148,6 +149,8 @@ var accountPerMinute = map[string]int{
 	"shared-report":          reportsPerMinute,
 	"shared-artifact-report": reportsPerMinute,
 	"people-find":            findsPerMinute,
+	"share-host-can":         hostAsksPerMinute,
+	"share-host-handle":      hostAsksPerMinute,
 	"app-code":               stepsPerMinute,
 	"artifact-file-open":     opensPerMinute,
 	"passkey-add-start":      stepsPerMinute,
@@ -192,6 +195,10 @@ const draftSearchesPerMinute = 240
 
 // connectionsPerMinute is enough for somebody who mistypes an address a few times.
 const connectionsPerMinute = 10
+
+// hostAsksPerMinute is far more than the apps ask, which is once each time
+// something is shared, and again, ever more slowly, while a source is away.
+const hostAsksPerMinute = 60
 
 // findsPerMinute is enough for somebody typing a name.
 const findsPerMinute = 60

@@ -23,6 +23,7 @@ func handleTests() map[string]func(*testing.T, Store) {
 		"HandleProfile":      testHandleProfile,
 		"OldHandles":         testOldHandles,
 		"KnownPeople":        testKnownPeople,
+		"FindPeople":         testFindPeople,
 		"TakeHandle":         testTakeHandle,
 		"HeldAfterDeletion":  testHeldAfterDeletion,
 		"Blockers":           testBlockers,
@@ -70,7 +71,7 @@ func testHandleProfile(t *testing.T, s Store) {
 	if inUse(t, s, "mai.tran", "mai") {
 		t.Error("a handle is in use for its owner")
 	}
-	all, err := st.LiveHandles(ctx)
+	all, err := st.FindPeople(ctx, "chi", nil, "", 10)
 	must(t, err)
 	if len(all) != 1 || all[0].Owner != "bao" {
 		t.Fatalf("live handles %+v", all)

@@ -382,8 +382,10 @@ func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID, q ReportsQue
 }
 
 // hideReporter leaves out of a report about an admin's own page who sent it,
-// and their words and the deciding admin's note, which can say it too.
+// and their words and the deciding admin's note, which can say it too. The
+// counter-notice, with its sender's address, is for the admins who decide.
 func hideReporter(r *OperatorReport) {
+	r.Counter = nil
 	r.Own, r.Name, r.Email, r.Details, r.Signature, r.Note = true, "", "", "", "", ""
 }
 

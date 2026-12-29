@@ -226,10 +226,8 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 		return ReportDisabled, nil
 	case action == ActionReject && r.Status == ReportReceived:
 		return ReportRejected, nil
-	case action == ActionRestore && r.Status == ReportDisabled:
-		return ReportRestored, nil
-	case action == ActionRestore && r.Status == ReportCountered:
-		return r.restoreCountered(now)
+	case action == ActionRestore && (r.Status == ReportDisabled || r.Status == ReportCountered):
+		return r.restore(now)
 	case action == ActionUphold && (r.Status == ReportDisabled || r.Status == ReportCountered):
 		return ReportUpheld, nil
 	case action == ActionReopen && r.Status == ReportCountered:
@@ -242,9 +240,10 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 		WithFix("reload the reports to see where it stands")
 }
 
-// restoreCountered restores countered content once its waiting period ended.
-func (r *Report) restoreCountered(now time.Time) (string, error) {
-	if now.Before(r.Counter.RestoreAfter) {
+// restore brings content back, after a counter-notice only once its waiting
+// period ended, also when the operator set the counter-notice aside since.
+func (r *Report) restore(now time.Time) (string, error) {
+	if r.Counter != nil && now.Before(r.Counter.RestoreAfter) {
 		return "", kernel.Conflict("the waiting period after the counter-notice runs until %s",
 			DateText(r.Counter.RestoreAfter)).
 			WithFix("restore it after that date, or uphold the takedown if the reporter went to court")
