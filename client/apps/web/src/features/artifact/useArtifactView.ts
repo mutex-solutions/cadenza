@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { followSessions } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { ThreadView } from "@cadenza/app-transport/api";
 import { useServices, useSync } from "../../app/services.tsx";
 
@@ -9,7 +10,7 @@ import { useServices, useSync } from "../../app/services.tsx";
  * also after it closed.
  */
 export function useArtifactView(id: string): { view?: ThreadView; last?: ThreadView; error: unknown; refresh: () => void; saved: boolean } {
-  const { sync, library } = useServices();
+  const { sync, library, onChange } = useServices();
   const view = useSync((s) => s.threads[id]);
   const shown = useRef(view);
   if (view) shown.current = view;
@@ -57,6 +58,18 @@ export function useArtifactView(id: string): { view?: ThreadView; last?: ThreadV
     const load = sync.getState().threads[id] ? sync.refreshThread(id) : sync.openThread(id);
     void load.catch((e: unknown) => setError(e));
   }, [id, sync]);
+  // Its first read got no answer. The server answers again once every screen is told to read again. Asked once: a read
+  // without an answer makes the next round, so one that never gets an answer would be asked for with every round.
+  const unanswered = !view && error instanceof ApiError && error.offline;
+  const again = useRef("");
+  useEffect(() => {
+    if (!unanswered) return;
+    return onChange((e) => {
+      if (e || again.current === id) return;
+      again.current = id;
+      refresh();
+    });
+  }, [id, unanswered, onChange, refresh]);
   // It can go, and come back when the delete is undone, while this screen stays open.
   return { view, last, error: view ? null : (error ?? gone), refresh, saved: !!savedPosts && view?.posts === savedPosts };
 }

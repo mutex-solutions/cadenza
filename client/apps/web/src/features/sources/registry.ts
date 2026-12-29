@@ -18,7 +18,7 @@ import {
   type Source,
 } from "@cadenza/app-state";
 import { LibraryStore, SourceTokens } from "@cadenza/app-state/web";
-import { createClient, deviceChange, memoryStorage, readArtifact } from "@cadenza/app-transport";
+import { createClient, deviceChange, memoryStorage, noting, readArtifact, type AskedReads } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { askNow } from "./askNow.ts";
@@ -381,6 +381,7 @@ export class SourceRegistry {
   private connect(s: Source): void {
     if (!this.enabled || !this.started || this.scopes.has(s.id)) return;
     const api = s.url;
+    const reads: AskedReads = { asked: [] };
     const direct = createClient({
       baseUrl: api,
       token: () => this.tokens.token(s.id),
@@ -393,12 +394,13 @@ export class SourceRegistry {
       noWay: noWayTo(api),
       offline: offlineNow,
     });
-    const { client, own } = ownWork(direct, (id) => library.changed(id), keptSaves);
+    const { client, own } = ownWork(noting(direct, reads), (id) => library.changed(id), keptSaves);
     const library = new LibraryStore({ client, groupBy: this.groupBy });
     const changes = askNow(client, this.now);
     const sync = connect({
       libraryOnly: true,
       client: changes.client,
+      reads,
       storage: memoryStorage(),
       eventSource: null, // an EventSource can't carry a token: poll this source's changes
       pollMs: this.d.pollMs,

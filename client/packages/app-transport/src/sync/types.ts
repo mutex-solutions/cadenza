@@ -2,6 +2,7 @@
 import type { Event as ChangeEvent, ThreadSummary, ThreadView } from "../api.gen.ts";
 import type { ApiError, Client } from "../client.ts";
 import type { KV } from "../storage.ts";
+import type { AskedReads } from "./unansweredReads.ts";
 
 /** The part of EventSource the engine uses; injectable for tests and other platforms. */
 export interface EventSourceLike {
@@ -35,6 +36,8 @@ export interface SyncState {
 
 export interface SyncOptions {
   client: Client;
+  /** What the screens asked for before the server was heard: those reads are asked again when they got no answer. */
+  reads?: AskedReads;
   storage: KV;
   /** The web library replaces the inbox; still check for restored threads after a 404. */
   libraryOnly?: boolean;
