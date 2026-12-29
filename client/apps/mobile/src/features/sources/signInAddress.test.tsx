@@ -1,6 +1,7 @@
 // Where the requests of signing in go, with the app's own client: to the address the person chose, or its https one.
 import { afterEach, expect, it, jest } from "@jest/globals";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { SafeArea } from "../../test/safeArea";
 import { SignInScreen } from "./SignInScreen";
 
 jest.mock("../../native/browserSignIn", () => ({ signInInBrowser: jest.fn() }));
@@ -46,7 +47,7 @@ const PUBLIC = {
 
 async function connect(address: string) {
   const onDone = jest.fn(async (_url: string, _token: unknown, _also: unknown) => undefined);
-  await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />);
+  await render(<SignInScreen onDone={onDone} onCancel={() => undefined} />, { wrapper: SafeArea });
   await fireEvent.changeText(screen.getByLabelText("Type the address"), address);
   await fireEvent.press(screen.getByTestId("connect-continue"));
   return onDone;

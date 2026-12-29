@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
+import { Platform } from "react-native";
 import { Directory, File } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { downloadToShare, openLocalFile, pickFolder, saveInto, shareFile, writeToShare } from "./shareFile";
 
 const deleted: string[] = [];
 const mockCopied: string[] = [];
+const mockClosed: string[] = [];
 const mockWritten: unknown[][] = [];
+/** What the files of the phone hold, by their address; null: it can't be read. */
+const mockBytes = new Map<string, number[] | null>();
 const mockPreview = jest.fn(async (_uri: string, _options: { title?: string; mimeType?: string }) => undefined);
 
 jest.mock("expo-file-system", () => {
@@ -26,19 +30,41 @@ jest.mock("expo-file-system", () => {
     preview(options: { title?: string; mimeType?: string }) {
       return mockPreview(this.uri, options);
     }
+    open(_mode: string) {
+      const { uri } = this;
+      let at = 0;
+      return {
+        readBytes: async (n: number) => {
+          const all = mockBytes.get(uri);
+          if (!all) throw new Error("can't read");
+          const part = all.slice(at, at + Math.min(n, 2));
+          at += part.length;
+          return new Uint8Array(part);
+        },
+        writeBytes: async (part: Uint8Array) => void mockBytes.set(uri, [...(mockBytes.get(uri) ?? []), ...part]),
+        close: () => mockClosed.push(uri),
+      };
+    }
     async copy(dest: { uri: string }) {
       mockCopied.push(`${this.uri} > ${dest.uri}`);
     }
     static downloadFileAsync = jest.fn(async (_url: string, dest: { uri: string }) => dest);
   }
   const FakeDirectory = { pickDirectoryAsync: jest.fn() };
-  return { File: FakeFile, Directory: FakeDirectory, Paths: { cache: { uri: "file:///cache" } } };
+  return {
+    File: FakeFile,
+    Directory: FakeDirectory,
+    FileMode: { ReadOnly: "r", WriteOnly: "w" },
+    Paths: { cache: { uri: "file:///cache" } },
+  };
 });
 jest.mock("expo-sharing", () => ({ shareAsync: jest.fn(async () => undefined) }));
 
 beforeEach(() => {
   deleted.length = 0;
   mockCopied.length = 0;
+  mockClosed.length = 0;
+  mockBytes.clear();
   jest.clearAllMocks();
 });
 
@@ -111,6 +137,29 @@ describe("saving a file in a folder of the phone", () => {
     await saveInto(folder!, "file:///cache/a.png", "a.png", "image/png");
     expect(createFile).toHaveBeenCalledWith("a.png", "image/png");
     expect(mockCopied).toEqual(["file:///cache/a.png > content://pictures/a.png"]);
+  });
+
+  describe("on Android, where a copy deletes the new file and then can't write it", () => {
+    const folder = (name: string) => ({ createFile: () => new File(`content://pictures/${name}`) }) as never;
+    beforeEach(() => void jest.replaceProperty(Platform, "OS", "android"));
+    afterEach(() => void jest.restoreAllMocks());
+
+    it("writes the whole file into the new one", async () => {
+      mockBytes.set("file:///cache/a.png", [1, 2, 3, 4, 5]);
+      await saveInto(folder("a.png"), "file:///cache/a.png", "a.png", "image/png");
+      expect(mockBytes.get("content://pictures/a.png")).toEqual([1, 2, 3, 4, 5]);
+      expect(mockCopied).toEqual([]);
+      expect(mockClosed).toEqual(["content://pictures/a.png", "file:///cache/a.png"]);
+    });
+
+    it("leaves no empty file in the folder when it fails", async () => {
+      mockBytes.set("file:///cache/a.png", null);
+      await expect(saveInto(folder("old.cadenza"), "file:///cache/a.png", "a.png", "image/png")).rejects.toThrow(
+        "Couldn't save the file there.",
+      );
+      expect(deleted).toEqual(["content://pictures/old.cadenza"]);
+      expect(mockClosed).toHaveLength(2);
+    });
   });
 
   it("takes going back for no folder, and says every other failure in plain words", async () => {

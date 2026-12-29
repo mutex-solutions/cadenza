@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
@@ -353,5 +354,23 @@ describe("SaveCopySheet", () => {
     expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:9090" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:7070" })).toBeTruthy();
     expect(screen.queryByRole("radio", { name: "Cadenza, 192.168.1.5:6060" })).toBeNull();
+  });
+
+  it("keeps the source picked while the artifact around it is drawn again", async () => {
+    const conn = (id: string) => ({ client: fakeClient({}), signedIn: true, source: { id, name: id } });
+    const ids = ["home", "studio", "attic"];
+    const list = ids.map((id, i) => ({ id, name: id, url: `http://${id}.test`, addedAt: i }));
+    const shell = fakeShell({ sources: { list, conns: Object.fromEntries(ids.map((id) => [id, conn(id)])) } as never });
+    let draw = () => {};
+    function Around() {
+      const [, again] = useState(0);
+      draw = () => again((n) => n + 1);
+      return <SaveCopySheet from={{ source: "home", id: "t1", title: "Plan" }} onClose={jest.fn()} />;
+    }
+    await renderInApp(<Around />, { shell });
+    expect(screen.getByRole("radio", { name: "studio" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "attic" }));
+    await act(async () => draw());
+    expect(screen.getByRole("radio", { name: "attic" })).toBeChecked();
   });
 });
