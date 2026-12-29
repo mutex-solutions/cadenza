@@ -59,6 +59,7 @@ CREATE TABLE blocked_links AS
 SELECT g.owner_id, g.reply_id, g.grant_id, b.blocker, b.blocked_at FROM blocked_shares b
 JOIN replies r ON r.owner_id = b.owner_id AND r.thread_id = b.artifact_id AND r.author_id = b.person_id
 JOIN reply_grants g ON g.owner_id = r.owner_id AND g.reply_id = r.id;
+CREATE INDEX blocked_links_row ON blocked_links (owner_id, reply_id, grant_id);
 
 DELETE FROM reply_grants WHERE EXISTS (SELECT 1 FROM blocked_links l
   WHERE l.owner_id = reply_grants.owner_id AND l.reply_id = reply_grants.reply_id AND l.grant_id = reply_grants.grant_id);
