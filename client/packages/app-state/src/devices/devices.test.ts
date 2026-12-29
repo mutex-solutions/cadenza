@@ -13,7 +13,7 @@ import {
   waitForApproval,
 } from "./approval.ts";
 
-const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s3cret", expires: 10_000 };
+const REQ = { request_id: "r1", code: "KQ7-4XM", secret: "s3cret", expires: 10_000, expires_in: 10 };
 
 function fakeClient(answers: object[]): { client: Client; call: ReturnType<typeof vi.fn> } {
   const call = vi.fn(async () => answers.shift());
@@ -105,7 +105,8 @@ describe("waitForApproval", () => {
   });
   it("stops when the code's time is up or the person cancels, without asking the server", async () => {
     const { client, call } = fakeClient([]);
-    await expect(waitForApproval(client, REQ, { sleep, now: () => 10_000 })).rejects.toBeInstanceOf(DeviceRefusedError);
+    const clock = [500, 10_500];
+    await expect(waitForApproval(client, REQ, { sleep, now: () => clock.shift() ?? 0 })).rejects.toBeInstanceOf(DeviceRefusedError);
     await expect(waitForApproval(client, REQ, { sleep, now: () => 0, cancelled: () => true })).rejects.toMatchObject({
       reason: "cancelled",
     });

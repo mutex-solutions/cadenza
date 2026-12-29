@@ -4,9 +4,10 @@ import { history, historyKeymap, isolateHistory, redo, redoDepth, undo, undoDept
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, type ViewUpdate, keymap } from "@codemirror/view";
 import { fromVersion, versionChange } from "./apply.ts";
-import { checklistItem, pictureBlock, tableBlock, taskOn, wrap } from "./blocks.ts";
+import { checklistItem, pictureBlock, tableBlock, wrap } from "./blocks.ts";
 import { noteConfig } from "./config.ts";
 import { finishedWords } from "./finishedWords.ts";
+import { selectionHere } from "./here.ts";
 import { noteKeys, tickHere } from "./keys.ts";
 import { liveMarkdown, redraw } from "./live.ts";
 import { look } from "./look.ts";
@@ -134,14 +135,8 @@ class Editor implements NoteEditor {
       const version = update.transactions.every((tr) => !tr.docChanged || tr.annotation(fromVersion) === true);
       this.options.onChange?.({ fromVersion: version, composing: update.view.composing });
     }
-    if (update.docChanged || update.selectionSet) this.options.onSelection?.(this.selectionOf(update.state));
+    if (update.docChanged || update.selectionSet) this.options.onSelection?.(selectionHere(update.state));
     if (update.transactions.some((tr) => tr.effects.some((e) => e.is(redraw) && e.value === "composed"))) this.tryHeld();
-  }
-
-  private selectionOf(state: EditorState): NoteSelection {
-    const { from, to, head } = state.selection.main;
-    const task = taskOn(state, state.doc.lineAt(head).number);
-    return { from, to, task: task ? (task.checked ? "done" : "open") : null };
   }
 
   /** Applies the waiting version once no word is being composed and nothing is being dragged. */
@@ -186,7 +181,7 @@ class Editor implements NoteEditor {
   }
 
   selection(): NoteSelection {
-    return this.selectionOf(this.view.state);
+    return selectionHere(this.view.state);
   }
 
   select(from: number, to = from): void {

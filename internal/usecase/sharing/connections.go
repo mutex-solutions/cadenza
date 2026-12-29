@@ -275,9 +275,9 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	if len(req.ID)+len(req.Code)+len(req.Secret)+len(req.ConfirmURL)+len(api)+len(webURL) > maxStartBytes {
 		return StartConnectionOutput{}, kernel.Unavailable("the source sent too large a connection answer")
 	}
-	if end := s.d.Clock.Now().Add(ConnectionTTL); req.Expires.After(end) {
-		req.Expires = end
-	}
+	// The source says itself when its code is over. Its clock and this one can
+	// differ, so its moment isn't compared with this server's.
+	req.Expires = s.d.Clock.Now().Add(ConnectionTTL)
 	// The request landed here: the address, whatever it is called, is this server.
 	c.mu.Lock()
 	local, self := c.requests[req.ID]

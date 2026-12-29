@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/linksdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/onesite"
 )
 
 // SiteConfig configures the cadenza-web image: the web app on its own origin,
@@ -86,6 +87,18 @@ func LoadSiteConfig(get func(string) string) (SiteConfig, error) {
 		c.FilesURLs = append(c.FilesURLs, o)
 	}
 	return c, nil
+}
+
+// Warning says what to look after when Safari keeps no sign-in between the
+// API's name and any other; "" when a second name can work. The image doesn't
+// know the address people open it at.
+func (c SiteConfig) Warning() string {
+	u, err := url.Parse(c.APIURL)
+	if err != nil || !onesite.Alone(u.Hostname()) {
+		return ""
+	}
+	return fmt.Sprintf("nobody can sign in with Safari or on an iPhone unless the web app is opened at the API's own name, %s (another port is fine): "+
+		"they keep no sign-in between two home names; or don't run this image and open the web app at the server", u.Hostname())
 }
 
 func fields(v string) []string {

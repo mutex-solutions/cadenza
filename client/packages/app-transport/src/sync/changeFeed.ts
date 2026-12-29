@@ -1,5 +1,9 @@
-/** Who hears of the server's changes: the engine's owner through its options, and screens for as long as they show. */
+/**
+ * Who hears of the server's changes: the engine's owner through its options, what is kept here of an artifact read on
+ * another device, and screens for as long as they show.
+ */
 import type { Event as ChangeEvent } from "../api.gen.ts";
+import { readArtifact } from "./deviceChange.ts";
 import type { SyncOptions } from "./types.ts";
 
 export { deviceChange } from "./deviceChange.ts";
@@ -14,7 +18,10 @@ export function changedThread(e: ChangeEvent): string {
 
 export class ChangeFeed {
   private readonly listeners = new Set<(e?: ChangeEvent) => void>();
-  constructor(private readonly o: Pick<SyncOptions, "onEvent" | "onResync">) {}
+  constructor(
+    private readonly o: Pick<SyncOptions, "onEvent" | "onResync">,
+    private readonly read: (id: string, at: number) => void,
+  ) {}
 
   add(fn: (e?: ChangeEvent) => void): () => void {
     this.listeners.add(fn);
@@ -23,6 +30,9 @@ export class ChangeFeed {
 
   change(e: ChangeEvent): void {
     this.o.onEvent?.(e);
+    const read = readArtifact(e);
+    // Only marks go: no screen has anything to ask again.
+    if (read) return this.read(read, e.at);
     for (const f of this.listeners) f(e);
   }
 

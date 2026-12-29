@@ -57,7 +57,7 @@ func TestTwoTabsOpenOneReport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if lines, err := r.ListActions(ctx); err != nil || len(lines) != 1 {
+	if lines, err := r.ListActions(ctx, nil, 200); err != nil || len(lines) != 1 {
 		t.Fatalf("two tabs left %d lines, want one: %v", len(lines), err)
 	}
 }

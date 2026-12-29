@@ -198,11 +198,19 @@ test("words in one tab stay to copy when another tab answers the same question",
   await expect(one.getByRole("region", { name: /^Not sent/ }).getByRole("textbox")).toHaveValue(VN.trim());
 });
 
+const shorten = "The title has 456 of 200 characters. Shorten it by 256.";
+
+async function refuseLongTitle(page: Page) {
+  await replaceCanvas(page, `${VN.repeat(3)}\nshort text`);
+  await expect(page.getByRole("alert").filter({ hasText: shorten })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: /^Not saved$/ })).toBeVisible();
+  await expect(notSaved(page)).toHaveCount(0);
+}
+
 test("a very long title the server refuses is not lost: New note opens it again", async () => {
   const b = await browser(PHONE);
   let page = await b.tab("/new");
-  await replaceCanvas(page, `${VN.repeat(3)}\nshort text`);
-  await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
+  await refuseLongTitle(page);
   await page.getByRole("button", { name: /Library/ }).click();
   await expect(canvasText(page)).toBeHidden();
   await b.close();
@@ -386,11 +394,10 @@ test("a sign-in that ran out keeps the words for the same person", async () => {
 test("text the server refused is named when the browser is open again", async () => {
   const b = await browser();
   let page = await b.tab("/new");
-  await replaceCanvas(page, `${VN.repeat(3)}\nshort text`);
-  await expect(notSaved(page)).toBeVisible({ timeout: 15_000 });
+  await refuseLongTitle(page);
   await b.close();
   page = await b.tab("/");
-  await expect(page.getByText(/is not saved: the server refused it/)).toBeVisible(slow);
+  await expect(page.getByText(`is not saved. ${shorten} Open New note to change it.`)).toBeVisible(slow);
   expect(Object.keys(await stored(page))).toHaveLength(1);
 });
 

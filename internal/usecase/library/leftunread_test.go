@@ -100,7 +100,7 @@ func TestLeftUnreadKeepsTheUpdates(t *testing.T) {
 	f.Clock.Advance(10 * time.Minute)
 	resp, err := f.Library.Responses(ctx, reader)
 	mustOK(t, err)
-	if len(resp.Updates) != 1 || !strings.Contains(resp.NextStep, resp.Updates[0].Text) || !strings.Contains(resp.NextStep, asked.ThreadID) {
+	if len(resp.Updates) != 1 || !strings.Contains(resp.NextStep, `"Round r1": version 2`) || !strings.Contains(resp.NextStep, asked.ThreadID) {
 		t.Fatalf("updates %+v, next step %q", resp.Updates, resp.NextStep)
 	}
 }

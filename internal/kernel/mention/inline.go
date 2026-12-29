@@ -124,7 +124,7 @@ func (s *inline) name() {
 // Don't name just its first part, or join parts to invent a new handle.
 // A picture counts as a part: it can be drawn as its words.
 func (s *inline) nameContinues(end int) bool {
-	rest := strings.TrimLeft(s.text[end:], "_.")
+	rest := strings.TrimLeft(s.text[end:], "_.-")
 	if rest == "" || !strings.ContainsAny(rest[:1], "*~<") {
 		return strings.HasPrefix(rest, "![")
 	}
@@ -233,14 +233,14 @@ func (s *inline) linkEnd(b bracket) (int, bool) {
 	if ok {
 		return s.i + n, true
 	}
-	if n := labelEnd(rest); n > 2 {
+	if n := labelEnd(rest, maxLabel); n > 2 {
 		s.work -= n
 		if s.defs.has(rest[1 : n-1]) {
 			return s.i + n, true
 		}
 	}
 	words := strings.TrimPrefix(s.text[b.at:s.i-1], "!")[1:]
-	if len(s.defs) == 0 || len(words) > 1000 {
+	if len(s.defs) == 0 || len(words) > maxLabel {
 		return 0, false
 	}
 	if s.work -= len(words); !s.defs.has(words) {

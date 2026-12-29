@@ -28,9 +28,10 @@ func (s *Service) Publish(ctx context.Context, owner kernel.OwnerID, artifactID 
 	if o.name, err = pageName(in.Name); err != nil {
 		return SentCopy{}, err
 	}
-	if err := o.page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, s.d.Clock.Now()); err != nil {
+	if err := o.page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt, EndsInDays: in.EndsInDays}, s.d.Clock.Now()); err != nil {
 		return SentCopy{}, err
 	}
+	o.endsInDays = in.EndsInDays
 	if in.SendID != "" {
 		if o.sendID, err = pageSendID(owner, artifactID, in); err != nil {
 			return SentCopy{}, err
@@ -73,6 +74,8 @@ type outgoing struct {
 	sendID string
 	name   string
 	page   sharingdomain.Page
+	// endsInDays is what page's end was chosen as; its host counts it again.
+	endsInDays *int
 	// unasked: an agent published it without asking, which notifies the
 	// owner (copy.published).
 	unasked bool
@@ -129,7 +132,7 @@ func (s *Service) publish(ctx context.Context, h *sharingdomain.Host, o outgoing
 		return SentCopy{}, err
 	}
 	in := s.incoming(sharingdomain.AudiencePublic, "", artifactID, snap)
-	in.EndsAt = endMillis(o.page)
+	in.EndsAt, in.EndsInDays = endMillis(o.page), o.endsInDays
 	if _, err := s.createOn(ctx, h, sent, in, keepsIDs, o.unasked); err != nil {
 		return SentCopy{}, err
 	}

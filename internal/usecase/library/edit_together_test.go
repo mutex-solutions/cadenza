@@ -141,6 +141,17 @@ func (f *together) firstPost(t *testing.T) string {
 	return v.Posts[0].ID
 }
 
+func TestStaleBaseNamesTheMakerOnOneLine(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	f.ed.Agent = "A\n" + strings.Repeat("a", 90)
+	f.ed.MachineName = "M\r\n" + strings.Repeat("m", 90)
+	f.wantVersion(t, "the editor from version 1", f.ed, 1, 2)
+	_, err := f.post(f.a, "three", 1)
+	want := "A " + strings.Repeat("a", 77) + "… on M " + strings.Repeat("m", 77) + "…;"
+	wantKind(t, "the maker from version 1", err, kernel.KindConflict, want)
+}
+
 // A version made without seeing the one somebody else added is refused and
 // nothing is stored, for the editor and for the maker alike.
 func TestAStaleBaseIsRefused(t *testing.T) {

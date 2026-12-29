@@ -53,6 +53,9 @@ func TestDiscoveryNameClipsAtRuneBoundary(t *testing.T) {
 		t.Fatalf("fallback = %q", got)
 	}
 	long := strings.Repeat("😀", 64)
+	if got := discoveryNameFrom("abc"+strings.Repeat("🇻🇳", 20), nil); got != "abc"+strings.Repeat("🇻🇳", 14) {
+		t.Errorf("a name of flags is cut to %+q", got)
+	}
 	got := discoveryNameFrom(long, nil)
 	if len(got) > maxDiscoveryNameBytes || len(got) > 128 || !utf8.ValidString(got) || !strings.HasPrefix(long, got) {
 		t.Fatalf("clipped name has %d bytes, valid=%v, prefix=%v", len(got), utf8.ValidString(got), strings.HasPrefix(long, got))

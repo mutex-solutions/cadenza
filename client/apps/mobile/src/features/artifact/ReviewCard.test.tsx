@@ -54,7 +54,7 @@ describe("ReviewCard", () => {
     const s = setup(aQuestion({ review: true, choices: undefined }));
     await renderInApp(s.ui, s);
     await fireEvent.press(screen.getByTestId("ask-changes"));
-    const label = screen.getByText("What should change?");
+    const label = screen.getByText("What should change?", { includeHiddenElements: true });
     expect(label.props.nativeID).toBeTruthy();
     expect(screen.getByTestId("ask-note").props.accessibilityLabelledBy).toBe(label.props.nativeID);
     expect(label).toHaveStyle({ color: colorsFor("light", null).colors.mutedOnFill });

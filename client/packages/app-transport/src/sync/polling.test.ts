@@ -1,5 +1,5 @@
 /** SyncEngine without a live stream: polling, resets and back-off. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { EventList } from "../api.gen.ts";
 import { createClient } from "../everyCall.ts";
 import { memoryStorage } from "../storage.ts";
@@ -158,6 +158,25 @@ describe("SyncEngine polling", () => {
     expect(f.calls.length).toBe(n);
     sync.stop();
   });
+
+  it.each([-86_400_000, -900_000, 900_000, 86_400_000])(
+    "asks again after the wait the server named when the clock is set by %d ms meanwhile",
+    async (jump) => {
+      let limited = true;
+      const wait = { status: 429, body: { error: { kind: "rate_limited", message: "too many", retry_after: 30 } } };
+      const f = fakeFetch({ "GET /api/v1/events": () => (limited ? wait : { body: { events: [], last: 1 } }) });
+      const storage = memoryStorage({ "sync:v1": { v: 1, inbox: [], threads: {}, order: [], cursor: 1 } });
+      const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage, eventSource: null, pollMs: 1000 });
+      await sync.start();
+      await flush(10);
+      expect(sync.getState().error?.retryAfter).toBe(30);
+      limited = false;
+      vi.setSystemTime(Date.now() + jump);
+      await flush(31_000);
+      expect(sync.getState().connection).toBe("polling");
+      sync.stop();
+    },
+  );
 });
 
 it("starts from the cursor and owned ids without receiving changes or summaries", async () => {

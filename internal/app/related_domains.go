@@ -1,36 +1,20 @@
 package app
 
-import (
-	"net/netip"
-	"strings"
+import "github.com/mutex-solutions/cadenza/internal/pkg/onesite"
 
-	"golang.org/x/net/publicsuffix"
-)
-
-// webAppUnrelated reports whether the web app's address shares no parent
-// domain with the server's. Browsers then keep the session cookie from the
-// web app's calls, so nobody can sign in there.
-func (c Config) webAppUnrelated() bool {
-	return !sameSite(hostOf(c.Hosted.WebURL), hostOf(c.PublicURL))
-}
-
-// sameSite reports whether browsers count two hosts as one site: the same
-// host, or names under one domain somebody registered. A public suffix
-// (co.uk, github.io) is not such a domain; an address literal matches only
-// itself.
-func sameSite(a, b string) bool {
-	a, b = siteHost(a), siteHost(b)
-	if a == b {
-		return true
+// warnAboutTwoNames logs that the web app's address and the server's are not
+// one site. Browsers then keep the session cookie from the web app's calls,
+// so nobody can sign in there: in any browser, or in Safari and on iPhones.
+func (s *Server) warnAboutTwoNames() {
+	web, api := hostOf(s.cfg.Hosted.WebURL), hostOf(s.cfg.PublicURL)
+	switch {
+	case !onesite.Same(web, api):
+		s.log.Warn("nobody can sign in to the web app: it is on another domain than the server, and browsers don't send the sign-in there; "+
+			"put both under one parent domain, such as cadenza.example.com and cadenza-api.example.com, or leave CADENZA_WEB_URL unset",
+			"web_url", s.cfg.Hosted.WebURL, "public_url", s.cfg.PublicURL)
+	case !onesite.SameInSafari(web, api):
+		s.log.Warn("nobody can sign in to the web app with Safari or on an iPhone: they keep no sign-in between two home names, such as .lan, .local, .internal or .localhost; "+
+			"use one name with two ports for both, or leave CADENZA_WEB_URL unset and don't run a separate web image",
+			"web_url", s.cfg.Hosted.WebURL, "public_url", s.cfg.PublicURL)
 	}
-	for _, h := range []string{a, b} {
-		if _, err := netip.ParseAddr(h); err == nil {
-			return false
-		}
-	}
-	siteA, errA := publicsuffix.EffectiveTLDPlusOne(a)
-	siteB, errB := publicsuffix.EffectiveTLDPlusOne(b)
-	return errA == nil && errB == nil && siteA == siteB
 }
-
-func siteHost(h string) string { return strings.TrimSuffix(strings.ToLower(h), ".") }

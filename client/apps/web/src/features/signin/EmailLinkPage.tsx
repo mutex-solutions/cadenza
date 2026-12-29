@@ -5,6 +5,7 @@ import { AuthPage, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { JoinMember } from "./JoinMember.tsx";
 import { takeReturn } from "./returnPath.ts";
+import { cookieDropped } from "./twoAddresses.ts";
 
 /**
  * What went wrong, with what to do about it. The server's advice names the code in the email, and the email an invite
@@ -41,9 +42,9 @@ export function EmailLinkPage({ onDone, go = (u) => location.assign(u) }: { onDo
       setJoin(token);
       return;
     }
-    client.call("email-link-finish", { body: { token } }).then(() => {
+    client.call("email-link-finish", { body: { token } }).then(async () => {
       const returnTo = takeReturn();
-      if (returnTo) go(returnTo);
+      if (returnTo && !(await cookieDropped(client))) go(returnTo);
       else onDone();
     }, setError);
   }, [client, go, onDone]);

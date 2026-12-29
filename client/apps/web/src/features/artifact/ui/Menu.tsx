@@ -60,9 +60,13 @@ function MenuList({ label, id, button, open, setOpen, items }: MenuParts & { ite
     },
   });
 
+  // Layout effect: the keys, Esc too, reach the menu from the moment it is on the page.
+  useLayoutEffect(() => {
+    if (open) list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
-    list.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     const away = (e: MouseEvent) => {
       if (!list.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
     };

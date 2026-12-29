@@ -8,6 +8,7 @@ import { KeepRoom } from "./KeepRoom";
 import { SheetModal } from "./SheetModal";
 import { SheetScroll, useSheetScroller } from "./sheetScroll";
 import { useSheetOpen } from "./sheetsOpen";
+import { readFirst } from "./spoken";
 import { useKeyboardTop } from "./useKeyboardHeight";
 import { useLargeText, useTextScale, useVeryLargeText } from "./useLargeText";
 import { useOpeningTap } from "./useOpeningTap";
@@ -148,7 +149,9 @@ export function Sheet(props: {
               >
                 <Icon name="close" size={22} color={colors.text} />
               </Pressable>
-            ) : null}
+            ) : props.footer ? null : (
+              <SpokenClose onClose={props.onClose} />
+            )}
           </View>
           <ScrollView
             key={props.screen}
@@ -174,6 +177,27 @@ export function Sheet(props: {
   );
 }
 
+/**
+ * Close for a screen reader, in a sheet that draws none and has no footer to close it. A finger goes through it to what is
+ * there: only the double tap of VoiceOver or TalkBack presses it.
+ */
+function SpokenClose(props: { onClose: () => void }) {
+  return (
+    <View
+      testID="sheet-close-spoken"
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel="Close"
+      onAccessibilityTap={props.onClose}
+      // Android's double tap comes as an action. On iOS it would be listed as one more.
+      accessibilityActions={Platform.OS === "android" ? [{ name: "activate" }] : undefined}
+      onAccessibilityAction={props.onClose}
+      pointerEvents="none"
+      style={styles.spokenClose}
+    />
+  );
+}
+
 /** Title, footer and a few lines take about this much at 100 % text. */
 const TIGHT = 250;
 
@@ -196,9 +220,11 @@ const styles = StyleSheet.create({
   bar: { width: 38, height: 5, borderRadius: 3 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 20, paddingRight: 16, paddingBottom: 10 },
   titleBox: { flex: 1 },
-  title: { fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2 },
+  title: { fontFamily: MONO, fontSize: 20, lineHeight: 26, fontWeight: "700", letterSpacing: -0.2, ...readFirst },
   x: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   back: { marginLeft: -12 },
+  // Starts no higher than the title, which is read first.
+  spokenClose: { position: "absolute", top: 18, bottom: 0, right: 8, width: 44 },
   plainHead: { paddingLeft: 20, paddingRight: 20, paddingTop: 18, paddingBottom: 12 },
   plainTitle: { fontSize: 17, lineHeight: 23, letterSpacing: 0 },
   plainBody: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 0, gap: 12 },

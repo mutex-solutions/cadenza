@@ -1,5 +1,5 @@
 /** The public pages of one artifact, for the list and for one page: which are open, and what each says about itself. */
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, serverNow } from "@cadenza/app-transport";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
 import { dayText, madeDay } from "../exactFormat.ts";
 import { sourceId } from "../sources/address.ts";
@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /** Whether visitors get in. A page can end while the list is open, so the clock counts too. */
-export function pageState(c: SentCopy, now: number = Date.now()): PageState {
+export function pageState(c: SentCopy, now: number = serverNow()): PageState {
   if (c.state === "taken_down" || c.state === "unconfirmed") return c.state;
   if (c.off) return "off";
   return c.ended || (!!c.ends_at && c.ends_at <= now) ? "ended" : "active";
@@ -28,7 +28,7 @@ export const pageStateLabels: Record<PageState, string> = {
 };
 
 /** The public pages that still stand, newest first: those anybody can open, and the others. */
-export function publicPages(copies: readonly SentCopy[], now: number = Date.now()): { active: SentCopy[]; shut: SentCopy[] } {
+export function publicPages(copies: readonly SentCopy[], now: number = serverNow()): { active: SentCopy[]; shut: SentCopy[] } {
   const pages = copies.filter((c) => c.audience === "public" && c.state !== "removed").sort((a, b) => b.created_at - a.created_at);
   return {
     active: pages.filter((c) => pageState(c, now) === "active"),
@@ -37,7 +37,7 @@ export function publicPages(copies: readonly SentCopy[], now: number = Date.now(
 }
 
 /** "Never expires", "Expires in 6 days", "Expired 25 Dec". */
-export function endLine(endsAt: number | undefined, now: number = Date.now()): string {
+export function endLine(endsAt: number | undefined, now: number = serverNow()): string {
   if (!endsAt) return "Never expires";
   const left = endsAt - now;
   if (left <= 0) return `Expired ${dayText(endsAt, now)}`;
@@ -51,7 +51,7 @@ export function endLine(endsAt: number | undefined, now: number = Date.now()): s
 export const pageTitle = (c: SentCopy, place: { name: string }): string => c.name || `Page on ${place.name}`;
 
 /** The line under a page in the list: "version 3 of 4 · expires in 6 days". One without a name also says its day. */
-export function pageLine(c: SentCopy, now: number = Date.now()): string {
+export function pageLine(c: SentCopy, now: number = serverNow()): string {
   const end = c.ends_at ? endLine(c.ends_at, now) : "";
   const day = c.name ? "" : `created ${madeDay(c.created_at, now)}`;
   const version = `version ${c.version}${c.behind > 0 ? ` of ${c.version + c.behind}` : ""}`;
@@ -70,7 +70,7 @@ export function offLine(expired: boolean): string {
 }
 
 /** What the page's switch says beside its state. */
-export function pageStateLine(c: SentCopy, now: number = Date.now()): string {
+export function pageStateLine(c: SentCopy, now: number = serverNow()): string {
   switch (pageState(c, now)) {
     case "active":
       return "Anyone with the link can view\u00a0it.";
@@ -160,7 +160,7 @@ export async function renewPage(client: Caller, c: Pick<SentCopy, "id" | "link">
 }
 
 /** Under "Version 3 is public": the page's name, or who reads it when it has none, and your version when it is behind. */
-export function inForceLine(c: SentCopy, now: number = Date.now()): string {
+export function inForceLine(c: SentCopy, now: number = serverNow()): string {
   const yours = c.behind > 0 ? `You are at version\u00a0${c.version + c.behind}.` : "";
   return c.name ? [`“${c.name}”`, yours].filter(Boolean).join(" · ") : [pageStateLine(c, now), yours].filter(Boolean).join(" ");
 }

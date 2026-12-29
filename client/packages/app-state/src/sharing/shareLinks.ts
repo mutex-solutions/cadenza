@@ -1,10 +1,10 @@
 /** The links that let people into an artifact itself: what each does now, its words, and one link for each press. */
-import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError, serverNow } from "@cadenza/app-transport";
 import type { ShareLink, ShareLinkSetInput, SharedWith } from "@cadenza/app-transport/api";
 import { dayText, madeDay, unbroken } from "../exactFormat.ts";
 import { newId } from "../artifact/newId.ts";
 import { endLine, offLine, unanswered } from "./publicPages.ts";
-import { endsAfter, type PageDays } from "./publish.ts";
+import { endsAfter, endsIn, type PageDays } from "./publish.ts";
 import { personLabel } from "./wording.ts";
 
 type Caller = Pick<Client, "call">;
@@ -34,11 +34,11 @@ function expiry(at: number | undefined, now: number): string {
 }
 
 /** The choices in force, or what holds for a link: "Can view", "expires in 7 days · anyone with the link". */
-export function shareChoicesLine(c: ShareChoices, now: number = Date.now()): { line: string; more: string } {
+export function shareChoicesLine(c: ShareChoices, now: number = serverNow()): { line: string; more: string } {
   return heldBy(c.role, endsAfter(c.days, now), c.onePerson, c.name.trim(), now);
 }
 
-export function linkHolds(l: ShareLink, now: number = Date.now()): { line: string; more: string } {
+export function linkHolds(l: ShareLink, now: number = serverNow()): { line: string; more: string } {
   // The status above this row already says the date.
   const state = shareLinkState(l, now);
   const skip = state === "used" || (state === "active" && l.ends_at);
@@ -65,7 +65,7 @@ export const shareLinkLabels: Record<ShareLinkState, string> = {
 };
 
 /** Whether a link lets people in. It can end while the list is open, so the clock counts too. */
-export function shareLinkState(l: ShareLink, now: number = Date.now()): ShareLinkState {
+export function shareLinkState(l: ShareLink, now: number = serverNow()): ShareLinkState {
   const state = STATES[l.state] ?? "off";
   // A later end opens it for nobody: only a reset does.
   if (state === "ended" && l.used_by) return "used";
@@ -73,7 +73,7 @@ export function shareLinkState(l: ShareLink, now: number = Date.now()): ShareLin
 }
 
 /** Newest first: those that let people in, and the others. */
-export function shareLinks(links: readonly ShareLink[], now: number = Date.now()): { active: ShareLink[]; shut: ShareLink[] } {
+export function shareLinks(links: readonly ShareLink[], now: number = serverNow()): { active: ShareLink[]; shut: ShareLink[] } {
   const all = [...links].sort((a, b) => b.created_at - a.created_at);
   return {
     active: all.filter((l) => shareLinkState(l, now) === "active"),
@@ -93,7 +93,7 @@ const names = (people: readonly SharedWith[]): string => {
 };
 
 /** The line under a link in the list: "can view · Hoa joined · expires in 6 days". One without a name also says its day. */
-export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: number = Date.now()): string {
+export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: number = serverNow()): string {
   const came = cameBy(l, people);
   const active = shareLinkState(l, now) === "active";
   const end = l.ends_at && active ? expiry(l.ends_at, now) : "";
@@ -109,7 +109,7 @@ export function shareLinkLine(l: ShareLink, people: readonly SharedWith[], now: 
 }
 
 /** What a link's state means for new people. */
-export function shareLinkStateLine(l: ShareLink, now: number = Date.now()): string {
+export function shareLinkStateLine(l: ShareLink, now: number = serverNow()): string {
   const expired = !!l.ends_at && l.ends_at <= now;
   switch (shareLinkState(l, now)) {
     case "active": {
@@ -148,7 +148,7 @@ function fits(l: ShareLink, c: ShareChoices): boolean {
   // Two people could be meant by the same choices, and only the first gets in.
   if (c.onePerson && !c.name.trim()) return false;
   if (!c.days || !l.ends_at) return !c.days && !l.ends_at;
-  return Math.abs(l.ends_at - endsAfter(c.days, l.created_at)) < HOUR && l.ends_at - Date.now() >= (c.days * DAY) / 2;
+  return Math.abs(l.ends_at - endsAfter(c.days, l.created_at)) < HOUR && l.ends_at - serverNow() >= (c.days * DAY) / 2;
 }
 
 // All the link buttons write to one clipboard, even across visits to Share.
@@ -197,7 +197,7 @@ export class LinkMaker {
           role: c.role,
           one_person: c.onePerson || undefined,
           name: name || undefined,
-          ends_at: endsAfter(c.days),
+          ...endsIn(c.days),
           send_id: id,
           as: as || undefined,
         },

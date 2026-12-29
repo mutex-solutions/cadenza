@@ -84,7 +84,7 @@ func TestAnAdminTakesAHandleAway(t *testing.T) {
 // @mai.boss from who.
 func handleRemovalIsTold(t *testing.T, e *testkit.Env, who kernel.OwnerID) {
 	t.Helper()
-	log, err := e.Accounts.AdminLog(ctx)
+	log, err := e.Accounts.AdminLog(ctx, account.AdminLogQuery{})
 	must(t, err)
 	if s := fmt.Sprintf("%+v", log.Items); strings.Count(s, "handle-remove") != 1 || !strings.Contains(s, "@mai.boss") {
 		t.Errorf("admin log %s", s)
@@ -150,7 +150,7 @@ func TestADeletedAccountsTakenHandleLeavesTheAdminLog(t *testing.T) {
 	bao, _ := e.Person(t, "bao")
 	must(t, e.Accounts.RemoveHandle(ctx, owner, bao, "bao"))
 	must(t, e.Accounts.DeleteSelf(ctx, bao, "bao@example.com"))
-	log, err := e.Accounts.AdminLog(ctx)
+	log, err := e.Accounts.AdminLog(ctx, account.AdminLogQuery{})
 	must(t, err)
 	if s := fmt.Sprintf("%+v", log.Items); strings.Count(s, "handle-remove") != 1 || strings.Contains(s, "@bao ") || strings.Contains(s, "@bao}") {
 		t.Fatalf("admin log %s", s)

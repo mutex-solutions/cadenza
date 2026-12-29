@@ -8,6 +8,8 @@ type CopyLinkInput struct {
 	// Name is only for the owner; EndsAt (Unix milliseconds) is 0 for never.
 	Name   string `json:"name,omitempty"`
 	EndsAt int64  `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now, 0 for never.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// OnePerson: only the first who accepts it comes in.
 	OnePerson bool `json:"one_person,omitempty"`
 	// As is SendInput.As: whoever opens the link sees it.

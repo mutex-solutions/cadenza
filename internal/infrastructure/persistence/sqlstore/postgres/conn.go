@@ -53,7 +53,7 @@ const applicationName = "cadenza-server"
 // client-side keepalives, and returns the query that sets the server-side
 // keepalives the operator did not set ("" when they set them all).
 func connConfig(url string) (*pgx.ConnConfig, string, error) {
-	cfg, err := pgx.ParseConfig(url)
+	cfg, err := parseURL(url)
 	if err != nil {
 		return nil, "", err
 	}
@@ -145,6 +145,9 @@ func openDB(url string, wrap sqlstore.DriverWrapper) (*sql.DB, error) {
 		}
 		return nil
 	}))
+	if mayHoldPassword(cfg) {
+		connector = quietConnector{connector}
+	}
 	if wrap == nil {
 		return sql.OpenDB(connector), nil
 	}

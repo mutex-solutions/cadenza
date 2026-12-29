@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -33,7 +34,8 @@ const DefaultAndroidAppURL = "https://github.com/mutex-solutions/cadenza/release
 type Config struct {
 	secretKey []byte
 	autoKey   string
-	keyPlace  string // where the key comes from: its file in full, or CADENZA_SECRET_KEY
+	keyPlace  string   // where the key comes from: its file in full, or CADENZA_SECRET_KEY
+	passedBy  []string // settings only 1 switches on that hold another word
 	traces    traceConfig
 	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
 	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
@@ -158,6 +160,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		DataDir:   get("CADENZA_DATA_DIR"),
 		Mode:      strings.ToLower(get("CADENZA_MODE")),
 		S3:        s3Config(get),
+		passedBy:  passedBy(getenv),
 
 		VAPIDSubject:       get("CADENZA_VAPID_SUBJECT"),
 		ExpoEnabled:        get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
@@ -169,16 +172,15 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		SSOAllowHTTP:       get("CADENZA_SSO_ALLOW_HTTP") == "1",
 		SSOAllowLoopback:   get("CADENZA_SSO_ALLOW_LOOPBACK") == "1",
 		ShareHostsLoopback: get("CADENZA_SHARE_HOSTS_LOOPBACK") == "1",
-		HostedOff:          get("CADENZA_HOSTED") == "off",
 		MetricsToken:       get("CADENZA_METRICS_TOKEN"),
 		LogFormat:          get("CADENZA_LOG_FORMAT"),
 		LogLevel:           get("CADENZA_LOG_LEVEL"),
 	}
-	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY"), "/"); c.PushRelay == "off" {
-		c.PushRelay = ""
-	}
 	c.UpdateCheck, c.InstallMethod = loadUpdateCheck(get)
 	var err error
+	if err = c.loadOurServices(get); err != nil {
+		return c, err
+	}
 	if c.TrustedProxies, err = parseProxies(get("CADENZA_TRUSTED_PROXIES")); err != nil {
 		return c, err
 	}
@@ -221,6 +223,16 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 	return c, nil
 }
 
+// loadOurServices reads whether the server uses the push relay and Cadenza
+// Hosted, both on unless switched off.
+func (c *Config) loadOurServices(get func(string) string) (err error) {
+	if c.PushRelay = strings.TrimRight(get("CADENZA_PUSH_RELAY"), "/"); strings.EqualFold(c.PushRelay, "off") {
+		c.PushRelay = ""
+	}
+	c.HostedOff, err = switchedOff("CADENZA_HOSTED", get("CADENZA_HOSTED"))
+	return err
+}
+
 func (c *Config) applyNetworkDefaults(discoverySet, discoveryOn, sourcesSet, sourcesOn bool) {
 	c.discoverySet = discoverySet
 	if discoverySet {
@@ -239,8 +251,8 @@ func (c Config) validate() error {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("CADENZA_PUBLIC_URL %q must be an http(s) URL such as https://cadenza.example.com", c.PublicURL)
 	}
-	if !strings.HasPrefix(c.Database, "sqlite:") && !strings.HasPrefix(c.Database, "postgres://") && !strings.HasPrefix(c.Database, "postgresql://") {
-		return fmt.Errorf("CADENZA_DATABASE %q must start with sqlite: or postgres://", c.Database)
+	if err := checkDatabase(c.Database); err != nil {
+		return err
 	}
 	if c.S3.Bucket != "" && (c.S3.AccessKey == "" || c.S3.SecretKey == "") {
 		return fmt.Errorf("CADENZA_S3_BUCKET is set, so CADENZA_S3_ACCESS_KEY and CADENZA_S3_SECRET_KEY are required")
@@ -252,6 +264,20 @@ func (c Config) validate() error {
 		return err
 	}
 	return c.validateOps()
+}
+
+// checkDatabase checks how CADENZA_DATABASE starts. The value may hold a
+// password, so the error never repeats it.
+func checkDatabase(v string) error {
+	for _, start := range []string{"sqlite:", "postgres://", "postgresql://"} {
+		if strings.HasPrefix(v, start) {
+			return nil
+		}
+	}
+	if strings.HasPrefix(strings.ToLower(v), "postgres") {
+		return errors.New("CADENZA_DATABASE starts wrong: a Postgres address starts with postgres:// in small letters, with a colon and two slashes")
+	}
+	return errors.New("CADENZA_DATABASE must start with sqlite: or postgres://")
 }
 
 // InContainer tells the config the server runs in a container (Docker,

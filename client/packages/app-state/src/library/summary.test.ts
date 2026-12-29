@@ -15,3 +15,11 @@ it("checks membership and looks up a row using just the heading", async () => {
   const read = ["thread-view", { params: { id: "a" }, query: { view: "summary" } }];
   expect(call.mock.calls.filter(([name]) => name === "thread-view")).toEqual([read, read]);
 });
+
+it("looks a long title up by its start, up to a whole character", async () => {
+  const call = vi.fn(async (name: string, _: { query?: { q?: string } }) =>
+    name === "thread-view" ? { thread: { title: `a${"🇻🇳".repeat(150)}` } } : { items: [{ id: "a" }] },
+  );
+  expect(await fetchRow({ call } as unknown as Client, "a")).toEqual({ id: "a" });
+  expect(call.mock.lastCall?.[1].query?.q).toBe(`a${"🇻🇳".repeat(99)}`);
+});

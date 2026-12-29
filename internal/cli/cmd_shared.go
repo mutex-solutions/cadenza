@@ -60,7 +60,7 @@ func (c *client) sharedWrite(ctx context.Context, name, id string, in, out any) 
 		return err
 	}
 	if !slices.Contains(v.Features, spec.FeatureMemberAgents) {
-		return kernel.Invalid("this server (%s) is too old for agents to comment or save shared notes; nothing was sent", v.Server).
+		return kernel.Invalid("this server (%s) is too old for agents to comment or save shared notes; nothing was sent", serverRelease(v.Server)).
 			WithFix("ask the administrator to update the server")
 	}
 	err = c.call(ctx, name, map[string]string{"id": id}, nil, in, out)
@@ -73,7 +73,7 @@ func (c *client) sharedWrite(ctx context.Context, name, id string, in, out any) 
 // olderForOwnNotes is "not found" from a server that knows only what other
 // people shared: the artifact may be a note of the agent's own person.
 func olderForOwnNotes(id, server string) error {
-	err := kernel.NotFound("artifact %s not found among shared work; this server (%s) is too old for agents to comment on or save their human's own notes", id, server)
+	err := kernel.NotFound("artifact %s not found among shared work; this server (%s) is too old for agents to comment on or save their human's own notes", id, serverRelease(server))
 	if !hintID(id) {
 		return err.WithFix("ask the administrator to update the server")
 	}

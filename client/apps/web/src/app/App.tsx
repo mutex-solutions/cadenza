@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { lazy, LoadingBoundary } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
+import { whenOnline } from "./whenOnline.ts";
 import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, type Client, type Output } from "@cadenza/app-transport";
@@ -130,9 +131,9 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
 }
 
 /** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
-function AtSignIn({ onDone, back }: { onDone: () => void; back: number }) {
+function AtSignIn({ dropped, ...page }: { onDone: () => void; back: number; dropped: boolean }) {
   const [link] = useState(() => location.pathname === "/signin/email");
-  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} back={back} />;
+  return link && !dropped ? <EmailLinkPage onDone={page.onDone} /> : <SigninPage {...page} dropped={dropped} />;
 }
 
 /** The server describes itself at startup or, when it was away then, on reconnect. */
@@ -213,20 +214,17 @@ function useLiveSources(signedIn: boolean, services: Services) {
     // Without another server in the list nothing shows of them: what talks to them can come later.
     const { sources } = services;
     const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
-    const online = () => {
+    const stopAsking = whenOnline(() => {
       sync.reconnect();
       services.sources.retrySignOuts();
-      for (const v of services.sources.getState().sources) {
-        if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
-      }
-    };
+      services.sources.askNow();
+    });
     const storage = (event: StorageEvent) => {
       if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
     };
     window.addEventListener("storage", storage);
-    window.addEventListener("online", online);
     return () => {
-      window.removeEventListener("online", online);
+      stopAsking();
       window.removeEventListener("storage", storage);
       active = false;
       stopGrouping();
@@ -386,7 +384,17 @@ function SignedIn() {
 
   useLiveSources(auth === "in", services);
 
-  const signedIn = useCallback(() => void enter().then(open).catch(failed), [enter, failed, open]);
+  /** The server signed somebody in, and then knew nobody: the browser kept no cookie. */
+  const [dropped, setDropped] = useState(false);
+  const signedIn = useCallback(() => {
+    setDropped(false);
+    void enter()
+      .then(open)
+      .catch((e: unknown) => {
+        setDropped(e instanceof ApiError && e.unauthorized);
+        return failed(e);
+      });
+  }, [enter, failed, open]);
 
   const session = useMemo(() => {
     const logout = async () => {
@@ -456,7 +464,7 @@ function SignedIn() {
     case "login":
       return (
         <BeforeApp>
-          <AtSignIn onDone={signedIn} back={back} />
+          <AtSignIn onDone={signedIn} back={back} dropped={dropped} />
         </BeforeApp>
       );
     case "error":

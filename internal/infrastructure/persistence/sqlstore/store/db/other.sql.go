@@ -968,7 +968,7 @@ func (q *Queries) ListLatestTemplates(ctx context.Context, ownerID string) ([]Te
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = ?1 ORDER BY created_at DESC LIMIT CAST(?2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = ?1 ORDER BY created_at DESC, id DESC LIMIT CAST(?2 AS BIGINT)
 `
 
 type ListNotificationsParams struct {

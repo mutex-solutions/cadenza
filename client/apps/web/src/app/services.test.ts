@@ -227,6 +227,35 @@ it("notifies device listeners without reloading the library or inbox", async () 
   expect(f.calls.map((c) => c.url)).toEqual([]);
 });
 
+it("takes the new mark off what you read on another device, without a request; a later version keeps it", async () => {
+  const stream = new Stream();
+  const rows = [libItem("t_a", { updated_at: 10, unread: true }), libItem("t_b", { updated_at: 30, unread: true })];
+  const { services, f } = makeServices(
+    { "GET /api/v1/library": () => libPage(rows), "GET /api/v1/threads": () => ({ body: { threads: [] } }) },
+    { eventSource: () => stream as unknown as EventSource },
+  );
+  const seen: string[] = [];
+  services.onChange((e) => e && seen.push(e.kind));
+  await services.sync.start();
+  await services.library.reload();
+  stream.emit("ready");
+  await vi.advanceTimersByTimeAsync(500);
+  f.calls.length = 0;
+  seen.length = 0;
+  stream.emit("change", { seq: 1, kind: "device.changed", ref: "t_a", at: 20 });
+  stream.emit("change", { seq: 2, kind: "device.changed", ref: "t_b", at: 20 });
+  await vi.advanceTimersByTimeAsync(500);
+  const unread = services.library.getState().items.map((i) => [i.id, !!i.unread]);
+  services.sync.stop();
+  services.library.stop();
+  expect(unread).toEqual([
+    ["t_a", false],
+    ["t_b", true],
+  ]);
+  expect(seen).toEqual([]);
+  expect(f.calls.map((c) => c.url)).toEqual([]);
+});
+
 it("follows changes from the sign-in check even while the connection code is loading", async () => {
   const stream = new Stream();
   const eventSource = vi.fn((_url: string) => stream as unknown as EventSource);

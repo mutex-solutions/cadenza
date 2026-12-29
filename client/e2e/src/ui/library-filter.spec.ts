@@ -64,7 +64,9 @@ for (const s of SCREENS)
     const rows = await page.locator(".menu .mi").count();
     for (let n = 1; n < rows; n++) {
       await page.keyboard.press("ArrowDown");
-      const covered = await page.evaluate(() => {
+      const covered = await page.evaluate(async () => {
+        // As painted: a menu says that it scrolled with the next frame.
+        await new Promise(requestAnimationFrame);
         const more = document.querySelector(".mi-more")!;
         const under = document.activeElement!.getBoundingClientRect().bottom > more.getBoundingClientRect().top + 1;
         return getComputedStyle(more).visibility === "visible" && under;

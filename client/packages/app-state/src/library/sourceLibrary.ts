@@ -51,6 +51,22 @@ export interface KeptLibraries {
   save(sourceId: string, lib: KeptLibrary): Promise<void>;
 }
 
+/**
+ * The kept copy with an artifact read, unless it changed after `until`: offline, the next filter or start of the app
+ * shows that one.
+ */
+export function readKept(kept: KeptLibraries | undefined, sourceId: string, artifactId: string, until: number): void {
+  const isNew = (i: LibraryItem) => i.id === artifactId && !!i.unread && i.updated_at <= until;
+  const row = (list: LibraryItem[]) => list.map((i) => (isNew(i) ? { ...i, unread: false } : i));
+  void kept
+    ?.load(sourceId)
+    .then((k) => {
+      if (!k || (!k.items.some(isNew) && !k.starred?.some(isNew))) return undefined;
+      return kept.save(sourceId, { ...k, items: row(k.items), ...(k.starred ? { starred: row(k.starred) } : {}) });
+    })
+    .catch(() => undefined);
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).host;

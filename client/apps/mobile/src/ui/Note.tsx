@@ -4,10 +4,17 @@ import { LiveText } from "./spoken";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
 
-/** A muted note under a group; "strong" is a warning to read before acting, "done" says what an action did and is announced. */
-export function Note(props: { children: ReactNode; tone?: "error" | "strong" | "done"; accessibilityLabel?: string; testID?: string }) {
+/** A muted note under a group; "strong" is a warning to read before acting, "done" says what an action did and is announced,
+ * unless it is quiet because another line says it. */
+export function Note(props: {
+  children: ReactNode;
+  tone?: "error" | "strong" | "done";
+  quiet?: boolean;
+  accessibilityLabel?: string;
+  testID?: string;
+}) {
   const { colors } = useTheme();
-  const Line = props.tone === "error" || props.tone === "done" ? LiveText : Text;
+  const Line = (props.tone === "error" || props.tone === "done") && !props.quiet ? LiveText : Text;
   return (
     <Line
       testID={props.testID}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Client } from "@cadenza/app-transport";
+import { hearServer, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedWith } from "@cadenza/app-transport/api";
 import { comingIn, mentionsChanged } from "./cameIn.ts";
 import { GATHER_MS, type Arrival } from "./received.ts";
@@ -123,8 +123,25 @@ it("only rechecks another artifact for the person an agent asked about", () => {
   expect(mentionsChanged(event("mention-shared:lan"), "t2", [q])).toBe(false);
 });
 
+it("shortens a title of flags after a whole one", async () => {
+  const { said } = await hear([someone("khoa")], [event("mention-shared:khoa")], "Home", [], "🇻🇳".repeat(41));
+  expect(said[0]?.text).toBe(`Your agent shared “${"🇻🇳".repeat(40)}…” with Khoa on Home`);
+});
+
 it("shortens a long title at a word, never the person or the source", async () => {
   const title = "Kế hoạch ra mắt trang thanh toán mùa xuân 2027: bản nháp thứ ba cho cả nhóm";
   const { said } = await hear([someone("khoa")], [event("mention-shared:khoa")], "Home", [], title);
   expect(said[0]).toMatchObject({ text: "Your agent shared “Kế hoạch ra mắt trang thanh toán mùa…” with Khoa on Home", title });
+});
+
+it("tells of a new arrival when the device is two hours ahead of the server", async () => {
+  const at = NOW - 7_200_000;
+  const clock = (ms: number) => hearServer("home", { headers: new Headers({ Date: new Date(ms).toUTCString() }) });
+  clock(at);
+  try {
+    const { said } = await hear([someone("khoa", { at })], [event("khoa", { at })]);
+    expect(said[0]?.text).toBe("Khoa joined “Offer”");
+  } finally {
+    clock(NOW);
+  }
 });

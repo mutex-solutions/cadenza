@@ -243,12 +243,7 @@ export function ReviewCard(props: {
       {changes && alone ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{attachArtifactWords.notQueued}</Text> : null}
       <RecipientLine {...to.line} />
       {answering && !props.again ? <Text style={[cardStyles.small, { color: colors.mutedOnFill }]}>{answering}</Text> : null}
-      {error ? (
-        <LiveText accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
-          {error}
-        </LiveText>
-      ) : null}
-      {words.failed && !error && !busy ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.notSentYet}</Text> : null}
+      <NotSent error={error} own={!!failed} before={!!words.failed && !busy} />
       {along ? (
         <Text testID="review-sends" style={[cardStyles.small, { color: colors.text2 }]}>
           {held || queue?.sends}
@@ -302,6 +297,17 @@ export function ReviewCard(props: {
         )}
       </View>
     </View>
+  );
+}
+
+/** Why the decision wasn't sent, or that an earlier send of it failed (`before`). The bar says why Send all failed: only its `own` error is said here. */
+function NotSent({ error, own, before }: { error?: string; own: boolean; before: boolean }) {
+  const { colors } = useTheme();
+  if (!error) return before ? <Text style={[cardStyles.small, { color: colors.text2 }]}>{answerWords.notSentYet}</Text> : null;
+  return (
+    <LiveText quiet={!own} accessibilityRole="alert" style={[cardStyles.small, { color: colors.danger }]}>
+      {error}
+    </LiveText>
   );
 }
 

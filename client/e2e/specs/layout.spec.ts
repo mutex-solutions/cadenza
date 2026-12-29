@@ -2,6 +2,9 @@ import type { Page } from "@playwright/test";
 import { canvasBody, canvasText, expectSaved, makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, test } from "../src/fixtures.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 // Layout checks: nothing scrolls the page sideways, Markdown tables are tables, the options template
 // stacks its cards at 390, and the sidebar's machine heading keeps its name whole.
 

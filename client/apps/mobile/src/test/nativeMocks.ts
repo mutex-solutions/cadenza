@@ -4,6 +4,8 @@ import { beforeEach, jest } from "@jest/globals";
 import { AccessibilityInfo, AppState, BackHandler, Keyboard, Linking } from "react-native";
 
 jest.mock("../lib/modalTurns", () => jest.requireActual("./modalTurns"));
+// Tests find a menu's row and a tab by what they are; what an iPhone calls them is in ui/readRole.test.tsx.
+jest.mock("../ui/readRole", () => ({ readRole: (role: string) => role }));
 
 const answers = [AccessibilityInfo, AppState, BackHandler, Keyboard, Linking].flatMap((module) =>
   Object.values(module)

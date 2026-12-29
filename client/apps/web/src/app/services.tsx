@@ -6,7 +6,10 @@ import { LibraryStore } from "@cadenza/app-state/web";
 import {
   csrfFromCookies,
   deviceChange,
+  readArtifact,
   indexedDBStorage,
+  noting,
+  type AskedReads,
   type SyncEngine,
   type Client,
   type KV,
@@ -88,9 +91,9 @@ function uploader(o: ServiceOptions): Services["uploadTo"] {
   };
 }
 
-function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], onMe: (after: number) => void): Client {
+function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], reads: AskedReads, onMe: (after: number) => void): Client {
   const baseUrl = o.baseUrl ?? apiUrl();
-  return createClient({
+  const client = createClient({
     baseUrl,
     fetch: withEarly(o.fetch ?? ((input, init) => globalThis.fetch(input, init)), onMe),
     onUnauthorized: () => unauthorized.handler(),
@@ -101,13 +104,28 @@ function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], o
     noWay: noWayTo(baseUrl),
     offline: offlineNow,
   });
+  return noting(client, reads);
+}
+
+/** Who wants to hear of every change, and how to tell them. */
+function changeListeners() {
+  const all = new Set<(e?: ChangeEvent) => void>();
+  const onChange: SyncEngine["onChange"] = (f) => {
+    all.add(f);
+    return () => all.delete(f);
+  };
+  const tell = (e?: ChangeEvent) => {
+    for (const f of all) f(e);
+  };
+  return { onChange, tell };
 }
 
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
-  const direct = homeClient(o, unauthorized, (after) => sync.followFrom(after));
+  const reads: AskedReads = { asked: [] };
+  const direct = homeClient(o, unauthorized, reads, (after) => sync.followFrom(after));
   const { client, own } = ownWork(direct, (id) => library.changed(id), keptSaves);
-  const changeListeners = new Set<(e?: ChangeEvent) => void>();
+  const { onChange, tell } = changeListeners();
   const storage = o.storage ?? indexedDBStorage("cadenza");
   const kept = keptLibrary(storage);
   const library = new LibraryStore({ client, kept, groupBy: groupByPref.get(), debounceMs: o.libraryDebounceMs });
@@ -119,16 +137,14 @@ export function createServices(o: ServiceOptions = {}): Services {
     );
   };
   const recent = browserRecent();
-  const onChange: SyncEngine["onChange"] = (f) => {
-    changeListeners.add(f);
-    return () => changeListeners.delete(f);
-  };
   const sync = homeSync(onChange, {
     libraryOnly: true,
     onGone: (id) => recent.gone("", id),
     client,
+    reads,
     storage,
     onClear: () => {
+      reads.asked = [];
       forgetMarks(client);
       toaster.clear();
       return kept.forget();
@@ -136,15 +152,17 @@ export function createServices(o: ServiceOptions = {}): Services {
     eventSource: o.eventSource,
     pollMs: o.pollMs,
     onEvent: (e) => {
+      const read = readArtifact(e);
+      if (read) return library.markSeen(read, e.at);
       if (!deviceChange(e.kind)) library.changed(own(e));
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);
       arrived(client, e);
-      for (const f of changeListeners) f(e);
+      tell(e);
     },
     onResync: () => {
       library.changed();
-      for (const f of changeListeners) f();
+      tell();
     },
   });
   const toaster = new Toaster();

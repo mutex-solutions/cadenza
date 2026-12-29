@@ -9,6 +9,8 @@ export interface MenuItem {
   icon: IconName;
   label: string;
   hint?: string;
+  /** What a screen reader says instead of the label and the hint. */
+  said?: string;
   danger?: boolean;
   testID?: string;
   run: () => void;
@@ -34,6 +36,7 @@ export function MenuSheet(props: {
               icon={item.icon}
               label={item.label}
               hint={item.hint}
+              said={item.said}
               danger={item.danger}
               testID={item.testID}
               onPress={() => {

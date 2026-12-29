@@ -3,14 +3,16 @@
  * Publish makes a page anybody can open.
  * What is one tap further (the choices, the copies sent, the public pages, one page) is a step in this same sheet.
  */
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import {
   copiesTitle,
   LinkMaker,
   newCopySync,
   nobodyToSend,
+  PageConnections,
   pagePlace,
   pageState,
+  placeKey,
   PeopleList,
   publicPages,
   Publisher,
@@ -18,6 +20,7 @@ import {
   readRecipient,
   SHARE_START,
   type PageChoices,
+  type PublishPlace,
   type ShareChoices,
 } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -34,6 +37,7 @@ import { Alone } from "./Alone";
 import { CopiesSent } from "./CopiesSent";
 import { useFirstShare } from "./FirstShareCard";
 import type { GiveProps } from "./give";
+import { useChosenSource } from "../sources/useChosenSource";
 import { NewPageChoices } from "./NewPageChoices";
 import { OnePage } from "./OnePage";
 import { OriginalSteps } from "./OriginalSteps";
@@ -126,23 +130,22 @@ export function GiveSheet(props: GiveSheetProps) {
   const [syncNew] = useSyncNewCopies(sourceId);
   const [lastUsed, remember] = useShareDest(sourceId);
   const [picked, setPicked] = useState<Partial<PageChoices>>({});
-  const { places, connect } = publishPlaces(here, data.hosts);
-  const start = places.find((p) => p.address === lastUsed) ?? places[0];
+  const { connections, places, connect, place, choosePlace } = usePagePlace(here, data.hosts, lastUsed);
   const choices: PageChoices = {
-    hostId: start?.hostId ?? "",
     name: "",
     days: 0,
     sync: newCopySync(syncNew, version, latest),
     ...picked,
+    hostId: place?.hostId ?? "",
   };
   // A page on a server that is not connected any more can't be changed from here.
   const inForce = publicPages(data.copies).active.find((c) => !pagePlace(c, here, data.hosts).disconnected);
-  const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
   // The server that knows the @handles of each field.
-  const at = inForce ? pagePlace(inForce, here, data.hosts) : place;
+  const at = inForce ? { ...pagePlace(inForce, here, data.hosts), hostId: inForce.host_id ?? "" } : place;
   useDoubtHandles(toSend, via.gone ? undefined : { at: via.hostId, name: via.name }, via.chosen);
-  useDoubtHandles(toTell, at && { at: at.here ? "" : at.address, name: at.name }, choices.hostId);
-  useDoubtHandles(toTellNew, place && { at: place.here ? "" : place.address, name: place.name }, choices.hostId);
+  // By its id: another server can come back under the same address.
+  useDoubtHandles(toTell, at && { at: at.here ? "" : at.hostId, name: at.name }, choices.hostId);
+  useDoubtHandles(toTellNew, place && { at: place.here ? "" : place.hostId, name: place.name }, choices.hostId);
   const give: GiveProps = { id, here, data, version, latest, onPut: put, onChanged };
   const page = step.at === "page" ? data.copies.find((c) => c.id === step.id && c.state !== "removed") : undefined;
   // The page on screen was unpublished, here or elsewhere: its step has nothing to show.
@@ -169,14 +172,28 @@ export function GiveSheet(props: GiveSheetProps) {
     footer: <SaidLine said={props.said} />,
   };
   if (page) return <OnePage key={page.id} sheet={shell} page={page} changing={step.at === "page" && !!step.changing} {...give} />;
+  const onPlace = (p: PublishPlace) => choosePlace(placeKey(p));
   const made = (it: SentCopy) => {
     setMade(it);
-    remember(places.find((p) => p.hostId === choices.hostId)?.address ?? "");
+    remember(place?.address ?? "");
     // The name was for that page.
     setPicked(({ name: _, ...rest }) => rest);
     setStep((s) => (s.at === "new" ? { ...s, made: it.id } : s));
   };
-  const publish = { ...give, publisher, choices, places, connect, onConnected, pollMs, onMade: made, onEnded: redraw };
+  const publish = {
+    ...give,
+    connections,
+    publisher,
+    choices,
+    places,
+    place,
+    onPlace,
+    connect,
+    onConnected,
+    pollMs,
+    onMade: made,
+    onEnded: redraw,
+  };
   const titles = {
     choices: "Change",
     give: props.title,
@@ -201,7 +218,15 @@ export function GiveSheet(props: GiveSheetProps) {
         />
       ) : null}
       {on === "choices" ? (
-        <NewPageChoices choices={choices} onChange={setPicked} places={places} onDone={back} noSync={!newCopySync(true, version, latest)} />
+        <NewPageChoices
+          choices={choices}
+          onChange={setPicked}
+          places={places}
+          place={place}
+          onPlace={onPlace}
+          onDone={back}
+          noSync={!newCopySync(true, version, latest)}
+        />
       ) : null}
       {original && sharing ? (
         <OriginalSteps
@@ -303,4 +328,21 @@ export function GiveSheet(props: GiveSheetProps) {
       ) : null}
     </Sheet>
   );
+}
+
+/** Keep the page destination and its connection while another tab is open. */
+function usePagePlace(here: GiveProps["here"], hosts: GiveProps["data"]["hosts"], lastUsed: string) {
+  const [connections] = useState(() => new PageConnections());
+  useLayoutEffect(() => connections.update(hosts), [connections, hosts]);
+  const { places, connect } = publishPlaces(here, hosts);
+  const start = places.find((p) => p.address === lastUsed) ?? places[0];
+  // It begins anew only when the phone has read the place used last.
+  const { to: placeId, choose: choosePlace } = useChosenSource(
+    places.map((p) => ({ id: placeKey(p) })),
+    lastUsed,
+    start && placeKey(start),
+  );
+  /** Where a new page goes. None once that server is gone: the person chooses another. */
+  const place = places.find((p) => placeKey(p) === placeId);
+  return { connections, places, connect, place, choosePlace };
 }

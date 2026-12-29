@@ -44,6 +44,22 @@ func inBackground(t *testing.T, r upgradeRun) string {
 	return filepath.Join(conf, "background", "server.sh")
 }
 
+// givesOnly checks that command finds want in what a program said, and that it
+// finds something else when the program gives another folder, a word more, a
+// second command or a second line. A test runs its own want, never the text it
+// was given.
+func givesOnly(t *testing.T, said, want string, command func(said string) string) {
+	t.Helper()
+	if got := command(said); got != want {
+		t.Fatalf("it gives %s\nwant     %s\nin %s", got, want, said)
+	}
+	for _, wrong := range []string{strings.Replace(want, "/", "/elsewhere/", 1), want + " more", want + "; more", want + "\nmore"} {
+		if command(strings.ReplaceAll(said, want, wrong)) == want {
+			t.Errorf("the test does not notice %s", wrong)
+		}
+	}
+}
+
 // Without a service manager the server the installer started is restarted, and
 // the upgrade is done once the new version answers. It is no Docker image
 // either, although it may run in a container.
@@ -107,10 +123,14 @@ func TestServerUpgradeNamesTheLineThatStartsTheServer(t *testing.T) {
 		if err := runUpgrade(t.Context(), r.u, nil); err != nil {
 			t.Fatal(err)
 		}
-		_, line, _ := strings.Cut(r.out.String(), "Start it with:\n")
-		if !strings.Contains(r.out.String(), "v0.2.11 still runs") || line == "" {
-			t.Fatalf("no line to start it with:\n%s", r.out)
+		if !strings.Contains(r.out.String(), "v0.2.11 still runs") {
+			t.Fatalf("it does not say what runs:\n%s", r.out)
 		}
+		line := "(set -a; . '" + r.u.home + `/it'\''s the settings/env'; set +a; exec '` + r.u.exe + "')"
+		givesOnly(t, r.out.String(), line, func(said string) string {
+			_, rest, _ := strings.Cut(said, "Start it with:\n  ")
+			return strings.TrimSuffix(rest, "\n")
+		})
 		if err := os.WriteFile(r.u.exe, []byte("#!/bin/sh\necho \"runs on $CADENZA_DATA_DIR\"\n"), 0o700); err != nil { //nolint:gosec // a fake program
 			t.Fatal(err)
 		}

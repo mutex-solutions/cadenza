@@ -115,6 +115,9 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 	}
 	raw = media.RedactJSON(raw)
 	e := Entry{Group: "yours", Source: "pasted", Version: 1}
+	if missingBlockHTML(obj) {
+		return out, kernel.Invalid("a block needs html").WithFix(`add "html" with the markup for the block`)
+	}
 	if obj["html"] != nil {
 		b, sample, err := template.BlockSample(raw, 512<<10)
 		if err != nil {
@@ -143,6 +146,10 @@ func (s *Service) parse(ctx context.Context, owner kernel.OwnerID, raw json.RawM
 	}
 	out.Entry = e
 	return out, nil
+}
+
+func missingBlockHTML(obj map[string]json.RawMessage) bool {
+	return obj["html"] == nil && obj["slots"] == nil && (obj["fields"] != nil || obj["sample"] != nil)
 }
 
 // CheckPaste validates a proposed definition without saving it. A title that

@@ -1,5 +1,5 @@
 /** The owner's message when somebody can open an artifact they shared, as the server's notification says it. */
-import type { Client } from "@cadenza/app-transport";
+import { type Client, seenLetters, serverNow } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, MentionQuestion, SharedWith, TraceLine } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { personKey, removePersonWords, setSharePerson, sharedName } from "./sharePeople.ts";
@@ -11,7 +11,7 @@ const MENTION = "mention-shared:";
 /** A long title would push the person and the action off a small screen: a notice shows its first words. */
 const TITLE = 40;
 function shortTitle(title: string): string {
-  const letters = Array.from(title);
+  const letters = seenLetters(title);
   if (letters.length <= TITLE) return title;
   const cut = letters.slice(0, TITLE).join("");
   const whole = letters[TITLE] === " " ? cut : cut.slice(0, cut.lastIndexOf(" ") + 1) || cut;
@@ -104,7 +104,7 @@ export function comingIn(client: Pick<Client, "call">, show: (a: Arrival) => voi
   };
   return ({ kind, thread, ref, at }) => {
     const key = `${thread} ${ref} ${at}`;
-    if (kind !== "sharing.changed" || !thread || !ref || heard.has(key) || Date.now() - at > LATE_MS) return;
+    if (kind !== "sharing.changed" || !thread || !ref || heard.has(key) || serverNow() - at > LATE_MS) return;
     heard.add(key);
     if (ref === thread) given.set(thread, (given.get(thread) ?? new Set()).add(at));
     const others = waiting.get(thread);

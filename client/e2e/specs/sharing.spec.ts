@@ -1,6 +1,6 @@
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, guideCase } from "../src/fixtures.ts";
-import { allowClipboard } from "../src/clipboard.ts";
+import { allowClipboard, copiedText } from "../src/clipboard.ts";
 
 // Test guide group "Sharing".
 
@@ -43,7 +43,7 @@ guideCase("sh-new", "Make something public", ["artifact", "sharing", "library"],
   await app.share.getByRole("radio", { name: "Publish" }).click();
   await app.share.getByRole("button", { name: "Publish and copy link" }).click();
   await expect(app.share.getByRole("button", { name: "Copied" })).toBeVisible();
-  expect(await app.page.evaluate(() => navigator.clipboard.readText())).toMatch(/\/p\//);
+  expect(await copiedText(app.page)).toMatch(/\/p\//);
   await app.gotoLibrary();
   await app.pickFilter("Public");
   await expect(app.row(/Refunds by country, Q4/)).toBeVisible();

@@ -176,7 +176,7 @@ describe("the links", () => {
     await press("link-change");
     await tab("Never");
     await press("link-save");
-    await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ ends_at: 0 }]));
+    await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ ends_at: 0, ends_in_days: 0 }]));
     expect(await screen.findByText("never expires · anyone with the link")).toBeTruthy();
   });
 
@@ -188,7 +188,7 @@ describe("the links", () => {
     await act(async () => s.sharingChanged());
     await tab("Never");
     await press("link-save");
-    await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ ends_at: 0 }]));
+    await waitFor(() => expect(bodies(s.calls("share-link-set"))).toEqual([{ ends_at: 0, ends_in_days: 0 }]));
   });
 
   it("copies the current link, never the one it had before another device renewed it", async () => {

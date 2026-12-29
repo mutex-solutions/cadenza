@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { focusables, trapTab } from "./focus.ts";
 import { composing } from "./composing.ts";
@@ -58,7 +58,8 @@ export function Dialog({ title, label, onClose, onBack, children, className }: D
   // closes the dialog in front rather than reaching the page under it.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useEffect(() => {
+  // Layout effect: Esc counts from the moment the dialog is on the page.
+  useLayoutEffect(() => {
     const onDocKey = (e: globalThis.KeyboardEvent) => {
       if (composing(e) || e.key !== "Escape" || e.defaultPrevented) return;
       if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="menu"]')) return;

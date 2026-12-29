@@ -24,14 +24,14 @@ const TYPE = /^[\w.+-]+\/[\w.+-]+$/;
 const suffix = (id: string) => `.${encodeURIComponent(id).replaceAll(".", "%2E")}`;
 const nameOf = (sha256: string, of?: string) => `f-${sha256}${of ? suffix(of) : ""}`;
 
-/** A file's own name made safe as a file name on the phone: no folders, no hidden file, its ending kept. */
+/** A file's own name made safe as a file name on the phone: no folders, no hidden file, its ending kept, from a whole letter on. */
 export function safeName(name: string | undefined): string {
   const chars = Array.from(name ?? "", (c) => (c < " " || c === "\u007f" || "/\\:".includes(c) ? "_" : c));
   return (
     chars
       .slice(-120)
       .join("")
-      .replace(/^[.\s]+/, "") || "file"
+      .replace(/^[.\s\p{M}\u200d]+/u, "") || "file"
   );
 }
 

@@ -1,6 +1,6 @@
 // Several agents on one artifact: the request to edit, who can edit it, who made a version, and who gets what you write.
 import type { ArtifactAccess, Grant } from "@cadenza/app-transport/api";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { access, key, openArtifact, ownView, question, request, threadView } from "./setup.tsx";
 
@@ -203,6 +203,76 @@ describe("who made a version and who gets what you write", () => {
     const card = await screen.findByRole("region", { name: "Codex wants your OK" });
     expect(within(card).getByText("Goes to Codex on vm0")).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "Dismiss" })).toBeNull();
+  });
+
+  describe("a question whose agent is gone", () => {
+    const asked = (n: number, extra = {}) =>
+      question(`q_${n}`, {
+        choices: undefined,
+        text_html: `<p>Question ${n}?</p>`,
+        asked_by: { ...codex, ended: true },
+        created_at: n,
+        ...extra,
+      } as object);
+    const at = (n: number) => `/api/v1/questions/q_${n}/dismiss`;
+
+    it("can be dismissed, and so can the next one", async () => {
+      let view = threadView("t1", { questions: [asked(1), asked(2)] });
+      const { f } = openArtifact(
+        view,
+        {
+          "GET /api/v1/threads/t1": () => ({ body: view }),
+          [`POST ${at(1)}`]: () => {
+            view = threadView("t1", { questions: [asked(1, { status: "dismissed" }), asked(2)] });
+            return { body: {} };
+          },
+          [`POST ${at(2)}`]: () => {
+            view = threadView("t1", { questions: [asked(1, { status: "dismissed" }), asked(2, { status: "dismissed" })] });
+            return { body: {} };
+          },
+        },
+        { access: access() },
+      );
+      const first = await screen.findByRole("region", { name: /^Codex asks: Question 1/ });
+      fireEvent.change(within(first).getByRole("textbox"), { target: { value: "half written" } });
+      expect(disabled(within(first).getByRole("button", { name: /^Send/ }))).toBe(true);
+      fireEvent.click(await within(first).findByRole("button", { name: "Dismiss" }));
+      const second = await screen.findByRole("region", { name: /^Codex asks: Question 2/ });
+      expect(screen.queryByText("Question 1?")).toBeNull();
+      // What was half written for it goes with it, as on the phone.
+      expect(screen.queryByRole("region", { name: /^Not sent/ })).toBeNull();
+      fireEvent.click(await within(second).findByRole("button", { name: "Dismiss" }));
+      await waitFor(() => expect(screen.queryByText("Question 2?")).toBeNull());
+      expect(f.of("POST", at(1))).toHaveLength(1);
+      expect(f.of("POST", at(2))).toHaveLength(1);
+    });
+
+    it("stays with its words when the server refuses", async () => {
+      const refused = { status: 409, body: { error: { kind: "conflict", message: "question q_1 is already answered" } } };
+      openArtifact(threadView("t1", { questions: [asked(1)] }), { [`POST ${at(1)}`]: () => refused });
+      const card = await screen.findByRole("region", { name: /^Codex asks/ });
+      fireEvent.change(within(card).getByRole("textbox"), { target: { value: "half written" } });
+      fireEvent.click(await within(card).findByRole("button", { name: "Dismiss" }));
+      expect((await within(card).findByRole("alert")).textContent).toContain("already answered");
+      expect((within(card).getByRole("textbox") as HTMLTextAreaElement).value).toBe("half written");
+    });
+
+    it("offers no Dismiss while its agent can get the answer, nor on somebody else's artifact", async () => {
+      openArtifact(threadView("t1", { questions: [question("q_1", { asked_by: codex })] }), {}, { access: access(editors(codex)) });
+      const card = await screen.findByRole("region", { name: /^Codex asks/ });
+      expect(await within(card).findByText("Goes to Codex on vm0")).toBeTruthy();
+      expect(within(card).queryByRole("button", { name: "Dismiss" })).toBeNull();
+      cleanup();
+      const owner = { id: "", handle: "long", name: "Long", server: "" };
+      openArtifact(threadView("t1", { questions: [asked(1)] }), {
+        "GET /api/v1/version": () => ({ body: { features: ["share"] } }),
+        "GET /api/v1/artifacts/t1/sharing": () => ({ body: { role: "edit", owner, people: [], links: [], copies: [] } }),
+      });
+      await screen.findByRole("button", { name: /^Long's · you can/ });
+      const theirs = await screen.findByRole("region", { name: /^Codex asks/ });
+      expect(within(theirs).getByText(/session has ended/)).toBeTruthy();
+      expect(within(theirs).queryByRole("button", { name: "Dismiss" })).toBeNull();
+    });
   });
 
   it("comments on an agent's version of your canvas, to the agent that made it", async () => {

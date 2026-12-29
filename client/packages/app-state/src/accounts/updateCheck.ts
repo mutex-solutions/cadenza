@@ -1,5 +1,6 @@
 // What the web app says of the daily update check, and when it looks again.
 
+import { serverNow } from "@cadenza/app-transport";
 import type { UpdateCheck } from "@cadenza/app-transport/api";
 import { timeAgo } from "../format.ts";
 import { momentText } from "../exactFormat.ts";
@@ -27,7 +28,7 @@ export function updateCheckFixed(c: UpdateCheck): boolean {
 }
 
 /** The line under the switch: why there is none, when the first request leaves, or what came of the last try. */
-export function updateCheckText(c: UpdateCheck, now: number = Date.now()): string {
+export function updateCheckText(c: UpdateCheck, now: number = serverNow()): string {
   const fixed = FIXED[c.state];
   if (fixed) return fixed;
   if (c.state === "ask") return ASK;
@@ -58,7 +59,7 @@ function isWaiting(c: UpdateCheck, now: number): boolean {
 }
 
 /** How long what c says stays true, in milliseconds; undefined when only an admin or a later day changes it. */
-export function updateCheckStaleIn(c: UpdateCheck, now: number = Date.now()): number | undefined {
+export function updateCheckStaleIn(c: UpdateCheck, now: number = serverNow()): number | undefined {
   if (c.state !== "on") return undefined;
   if (isWaiting(c, now)) return 5000;
   // Once it is due, the server sends it within its next ten minutes. A timer can't wait for more than 24 days.

@@ -5,6 +5,7 @@ import { endpoints } from "@cadenza/app-transport/api";
 import { laterEndpoints } from "@cadenza/app-transport/laterApi";
 import { build } from "vite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { JOINED } from "../scripts/joined-files.mjs";
 import config from "../vite.config.ts";
 
 /** The names in the first argument of each call() and send() of a file. */
@@ -26,6 +27,46 @@ describe("the first load", () => {
     startup = output.filter((f) => f.type === "chunk" && html.includes(f.fileName));
     later = output.filter((f) => f.type === "chunk" && !startup.includes(f));
   }, 120_000);
+
+  it("leaves few files for the first tap on a row: a browser asks for six at a time", () => {
+    const named = (name) => later.find((c) => c.name === name);
+    const files = (names) => {
+      const all = new Set();
+      const add = (c) => {
+        if (!c || startup.includes(c) || all.has(c.fileName)) return;
+        all.add(c.fileName);
+        c.imports.forEach((file) => add(later.find((l) => l.fileName === file)));
+      };
+      for (const name of names) {
+        expect(named(name), name).toBeTruthy();
+        add(named(name));
+      }
+      return all;
+    };
+    const rows = files(["afterStart", "lateKeys", "live", "LibraryMenuItems", "AddMenuItems"]);
+    const page = [...files(["ArtifactPage"])].filter((file) => !rows.has(file));
+    expect(page.length, page.join("\n")).toBeLessThanOrEqual(12);
+  });
+
+  it("joins only files that are still there", () => {
+    const ids = later.flatMap((c) => Object.keys(c.modules));
+    for (const [name, folders] of Object.entries(JOINED)) {
+      const listed = Object.entries(folders).flatMap(([folder, files]) => files.map((file) => `/client/${folder}/${file}`));
+      expect(listed.filter((file) => !ids.some((id) => id.endsWith(file)))).toEqual([]);
+      expect(later.filter((c) => c.name === name)).toHaveLength(1);
+    }
+  });
+
+  it("has no later files that load each other in a circle: the app would not start", () => {
+    const needs = Object.fromEntries(later.map((c) => [c.fileName, c.imports]));
+    const reaches = (from) => {
+      const all = new Set();
+      const add = (file) => needs[file]?.forEach((next) => !all.has(next) && add(all.add(next) && next));
+      add(from);
+      return all;
+    };
+    expect(later.filter((c) => !c.name.startsWith("drawing") && reaches(c.fileName).has(c.fileName)).map((c) => c.name)).toEqual([]);
+  });
 
   it("has the app's code in one file", () => {
     const own = startup.filter((c) => Object.keys(c.modules).some((id) => id.startsWith("/")));
@@ -66,6 +107,9 @@ describe("the first load", () => {
       "/features/sources/sourceModel.ts",
       "/app-state/src/sources/sources.ts",
       "/app-state/src/sources/url.ts",
+      "/app-state/src/sources/linkPlaces.ts",
+      "/app-transport/src/download.ts",
+      "/app-transport/src/sync/unansweredReads.ts",
       "/app-state/src/sources/sourceTokens.ts",
       "/app-state/src/signin/appSignIn.ts",
       "/app-state/src/library/filterWords.ts",

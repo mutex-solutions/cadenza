@@ -4,6 +4,9 @@ import { sessions } from "../src/scenario.ts";
 import { exampleData } from "../src/seed.ts";
 import { whileAgentsAsk } from "../src/seed-share.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 // Allow on an agent's publish request sends only a version the owner had time to see, by the number the page uses.
 
 /** Claude Code posts, Gemini on the same computer asks to publish, both through the real CLI. */

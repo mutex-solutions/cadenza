@@ -44,6 +44,62 @@ describe("markRead", () => {
     expect(onResync).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    [20, true],
+    [21, false],
+  ])("read on another device as it was at %i, a kept artifact changed at 21 stays new: %s, without a request", async (at, unread) => {
+    let events: object[] = [];
+    const f = fakeFetch({
+      "GET /api/v1/events": () => ({ body: { events, last: 1 + events.length } }),
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/threads/t_1": () => ({ body: { ...threadView("t_1"), thread: thread("t_1", 1, { unread: true, updated_at: 21 }) } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: 100 });
+    await sync.start();
+    await sync.refreshThread("t_1");
+    await vi.advanceTimersByTimeAsync(1000);
+    const heard = vi.fn();
+    sync.onChange(heard);
+    f.calls.length = 0;
+    events = [{ seq: 2, kind: "device.changed", ref: "t_1", at }];
+    await vi.advanceTimersByTimeAsync(1000);
+    sync.stop();
+    expect(sync.getState().cursor).toBe(2);
+    expect(sync.getState().threads.t_1!.thread.unread).toBe(unread);
+    expect(heard).not.toHaveBeenCalled();
+    expect(f.calls.map((c) => c.url).filter((u) => !u.startsWith("/api/v1/events"))).toEqual([]);
+  });
+
+  it("still tells the screens of a device that changed and of other news that names an artifact, and leaves the mark", async () => {
+    let page = { events: [] as object[], last: 1 };
+    const f = fakeFetch({
+      "GET /api/v1/events": () => {
+        const body = page;
+        page = { events: [], last: page.last };
+        return { body };
+      },
+      "GET /api/v1/threads": () => ({ body: { threads: [] } }),
+      "GET /api/v1/threads/t_1": () => ({ body: { ...threadView("t_1"), thread: thread("t_1", 1, { unread: true, updated_at: 21 }) } }),
+    });
+    const sync = new SyncEngine({ client: createClient({ fetch: f.fetch }), storage: memoryStorage(), eventSource: null, pollMs: 100 });
+    await sync.start();
+    await sync.refreshThread("t_1");
+    await vi.advanceTimersByTimeAsync(1000);
+    const heard: string[] = [];
+    sync.onChange((e) => e && heard.push(`${e.kind} ${e.ref}`));
+    page = {
+      events: [
+        { seq: 2, kind: "device.changed", ref: "d_1", at: 30 },
+        { seq: 3, kind: "artifact.published", thread: "t_1", ref: "t_1", at: 30 },
+      ],
+      last: 3,
+    };
+    await vi.advanceTimersByTimeAsync(1000);
+    sync.stop();
+    expect(heard).toEqual(["device.changed d_1", "artifact.published t_1"]);
+    expect(sync.getState().threads.t_1!.thread.unread).toBe(true);
+  });
+
   it("keeps working when the server can't be reached", async () => {
     const sync = new SyncEngine({
       client: createClient({

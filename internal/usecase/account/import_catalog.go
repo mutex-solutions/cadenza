@@ -106,8 +106,7 @@ func leftOutNames(bad map[catalogVersion]bool) []LeftOut {
 	seen := map[LeftOut]bool{}
 	var out []LeftOut
 	for v := range bad {
-		shown := []rune(kernel.CleanName(v.Name))
-		v.Name = string(shown[:min(len(shown), maxLeftOutName)])
+		v.Name = kernel.ClipChars(kernel.CleanName(v.Name), maxLeftOutName)
 		if !seen[v.LeftOut] {
 			seen[v.LeftOut] = true
 			out = append(out, v.LeftOut)

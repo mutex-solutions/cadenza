@@ -28,8 +28,9 @@ func CheckText(field, v string, limit int) error {
 	return nil
 }
 
-// CheckChars is CheckText for titles, names and other words people write: it
-// counts characters, so every language gets the same length.
+// CheckChars is CheckText for names and other words people write: it counts
+// Unicode's characters, so every language gets the same length. CheckTitle is
+// for titles.
 func CheckChars(field, v string, limit int) error {
 	if err := checkStorable(field, v); err != nil {
 		return err
@@ -50,18 +51,6 @@ func checkStorable(field, v string) error {
 	return nil
 }
 
-// ClipChars is the first limit characters of v.
-func ClipChars(v string, limit int) string {
-	n := 0
-	for i := range v {
-		if n == limit {
-			return v[:i]
-		}
-		n++
-	}
-	return v
-}
-
 // maxNameBytes is more than any name keeps: with every accent as a character
 // of its own, a letter still takes well under 16 bytes.
 const maxNameBytes = 4 << 10
@@ -73,11 +62,7 @@ func ShortName(v string) string {
 	if len(v) <= maxNameBytes {
 		return v
 	}
-	n := maxNameBytes
-	for n > 0 && !utf8.RuneStart(v[n]) {
-		n--
-	}
-	return v[:n]
+	return ClipBytes(v, maxNameBytes)
 }
 
 // MaxRequestReason is the character limit for an agent's reason to open or share an artifact.

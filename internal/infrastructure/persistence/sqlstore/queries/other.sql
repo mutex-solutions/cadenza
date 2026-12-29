@@ -258,7 +258,7 @@ UPDATE notifications SET status = 'summarized' WHERE owner_id = sqlc.arg(owner_i
 UPDATE notifications SET status = 'held' WHERE owner_id = sqlc.arg(owner_id) AND status = 'summarizing';
 
 -- name: ListNotifications :many
-SELECT * FROM notifications WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+SELECT * FROM notifications WHERE owner_id = sqlc.arg(owner_id) ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: LastDueForThread :one
 SELECT CAST(COALESCE(MAX(CASE WHEN due_at > 0 THEN due_at ELSE created_at END), 0) AS BIGINT) AS last_at FROM notifications

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // NextStep is the one sentence at the top of `cadenza inbox`, telling the
@@ -130,13 +131,13 @@ func withCorrections(step string, items []Response) string {
 	return step
 }
 
-// filesIn is how many files came with items.
-func filesIn(items []Response) int {
-	n := 0
-	for _, it := range items {
-		n += len(it.Files)
+// sendersOfFiles is who sent each file that came with items.
+func sendersOfFiles(items []Response) []string {
+	var from []string
+	for i := range items {
+		from = append(from, media.SentBy(items[i].From, len(items[i].Files))...)
 	}
-	return n
+	return from
 }
 
 func count(n int, noun string) string {

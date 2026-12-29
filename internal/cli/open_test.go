@@ -422,3 +422,16 @@ func TestOpenTextIncludesRenderedSlotsOnlyWithHTML(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalOpenFields(t *testing.T) {
+	w := newWorld(t)
+	w.login()
+	cs, _ := w.mcpClient("test")
+	tool(t, cs, "post", map[string]any{"title": "Plan", "template": "note", "data": map[string]string{"body": "x"}})
+	id := firstArtifact(tool(t, cs, "artifacts", nil))
+	var got opened
+	must(t, json.Unmarshal([]byte(tool(t, cs, "open", map[string]string{"artifact": id})), &got))
+	if got.Artifact.ID != id || got.Version != 1 || got.Post == nil || got.Post.Seq != 1 || got.CanEdit == nil || !*got.CanEdit {
+		t.Errorf("open: %+v", got)
+	}
+}

@@ -27,6 +27,25 @@ func TestOwnerMentionInvitesOnce(t *testing.T) {
 	}
 }
 
+// Every name somebody may have invites them, also one of digits only. A number
+// that is nobody's name invites nobody.
+func TestANameOfDigitsInvites(t *testing.T) {
+	f := setup(t)
+	name := "007"
+	_, err := f.Sharing.SetPeople(ctx, f.bao, sharing.PeopleInput{Handle: &name})
+	must(t, err)
+	posts, err := f.Store.Library().ListPosts(ctx, f.ana, f.artifact)
+	must(t, err)
+	_, err = f.Library.AddReply(ctx, f.ana, library.ReplyInput{PostID: posts[0].ID, Kind: "note", Text: "3 @100 each, or @10:30? Ask @007."})
+	must(t, err)
+	must(t, f.Sharing.ProcessMentions(ctx))
+	rows, err := f.Store.Sharing().ListSharePeople(ctx, f.ana, f.artifact)
+	must(t, err)
+	if len(rows) != 1 || rows[0].Person != f.bao || rows[0].State != "invited" {
+		t.Fatalf("want one invitation, got %+v", rows)
+	}
+}
+
 func (f *fixture) mentionPost(t *testing.T, text string) library.ShowOutput {
 	t.Helper()
 	out, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Plan", ThreadID: f.artifact, Summary: text, RetryID: kernel.NewID("r"),

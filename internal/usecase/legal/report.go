@@ -93,7 +93,7 @@ func (r *Report) Page() string {
 // reporter says they had open when that was an older one.
 func (r *Report) keepShown(now Shown, seen int) {
 	if len(now.Summary) > maxShown {
-		now.Summary = strings.ToValidUTF8(now.Summary[:maxShown], "")
+		now.Summary = strings.ToValidUTF8(kernel.ClipBytes(now.Summary, maxShown), "")
 	}
 	if now.Path != "" {
 		r.Path, now.Path = now.Path, ""

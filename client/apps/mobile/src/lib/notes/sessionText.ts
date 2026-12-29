@@ -1,7 +1,7 @@
 // What an open note says when something is in the way, and the pure steps of its session.
 import type { DraftText } from "@cadenza/app-state";
-import { sameFiles, sameWords } from "./sameNote";
-import type { SessionDeps } from "./sessionState";
+import { sameFiles, sameNote, sameWords } from "./sameNote";
+import type { SessionDeps, SessionState } from "./sessionState";
 
 export const EMPTY: DraftText = { title: "", body: "", files: [] };
 
@@ -10,6 +10,15 @@ export const isEmpty = (t: DraftText) => !t.title.trim() && !t.body.trim() && t.
 export const DELETED = "This note was deleted somewhere else. What you write now becomes a new note.";
 export const NOT_WRITTEN = "Couldn't save on this phone. Free up some space and try again.";
 export const CLOSED = "You signed out, so changes to this note are no longer saved or sent.";
+
+/**
+ * How far words are that the source doesn't have: "Saved on this phone" only when its file has them all. refusal: why the
+ * phone refused the file.
+ */
+export function restsAt(text: DraftText, filed?: DraftText, refusal?: string, error?: string): Pick<SessionState, "status" | "error"> {
+  if (refusal !== undefined) return { status: "failed", error: refusal };
+  return { status: filed && sameNote(filed, text) ? "onPhone" : "saving", error };
+}
 
 /** What the note is once the editor took `next`: the editor tells of it too, and of letters typed right after it. */
 export function afterApply(now: DraftText, next: DraftText, from: DraftText, merge: SessionDeps["merge"]): DraftText {

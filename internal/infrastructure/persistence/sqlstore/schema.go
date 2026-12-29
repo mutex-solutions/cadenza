@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -29,16 +30,21 @@ func Migrate(ctx context.Context, db *sql.DB, engine string) error {
 // rebuilds the schema a backup was taken at, loads its rows, then migrates
 // the rest of the way; upgrade tests build an older schema the same way.
 func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error {
+	return migrateTo(ctx, db, engine, last, stepWait)
+}
+
+func migrateTo(ctx context.Context, db *sql.DB, engine string, last int64, wait time.Duration) error {
 	ms, err := migrations(schemaFS, engine)
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version BIGINT PRIMARY KEY)`); err != nil {
-		return fmt.Errorf("create schema_migrations: %w", err)
-	}
-	current, err := SchemaVersion(ctx, db)
+	done, err := stepsDone(ctx, db, engine, wait)
 	if err != nil {
 		return err
+	}
+	var current int64
+	for v := range done {
+		current = max(current, v)
 	}
 	if err := RefuseLater(engine, current); err != nil {
 		return err
@@ -47,7 +53,7 @@ func MigrateTo(ctx context.Context, db *sql.DB, engine string, last int64) error
 		if m.version > last {
 			return nil
 		}
-		if err := apply(ctx, db, engine, m); err != nil {
+		if err := apply(ctx, db, engine, m, done[m.version], wait); err != nil {
 			return err
 		}
 	}
@@ -102,30 +108,36 @@ func migrations(fsys fs.FS, engine string) ([]migration, error) {
 	return out, nil
 }
 
-func apply(ctx context.Context, db *sql.DB, engine string, m migration) error {
-	var n int
-	if err := db.QueryRowContext(ctx, rebind(engine, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`), m.version).Scan(&n); err != nil {
-		return err
-	}
-	if n > 0 {
-		if m.version == mentionRules {
-			return renewMentionRules(ctx, db, engine, m)
+// apply runs a step that isn't done and keeps it.
+func apply(ctx context.Context, db *sql.DB, engine string, m migration, done bool, wait time.Duration) error {
+	if !done {
+		err := alone(ctx, db, engine, wait, func(tx *sql.Tx) error {
+			// Another start may have kept the step meanwhile. One process at a
+			// time has a SQLite database, so there the answer is still true.
+			if engine == "postgres" {
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE version = $1)`, m.version).Scan(&done); err != nil || done {
+					return err
+				}
+			}
+			if err := run(ctx, tx, engine, m); err != nil {
+				return fmt.Errorf("apply %s: %w", m.name, err)
+			}
+			_, err := tx.ExecContext(ctx, rebind(engine, `INSERT INTO schema_migrations (version) VALUES (?)`), m.version)
+			return err
+		})
+		if err != nil {
+			return err
 		}
+	}
+	if !done || m.version != mentionRules {
 		return nil
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := run(ctx, tx, engine, m); err != nil {
-		tx.Rollback()
-		return fmt.Errorf("apply %s: %w", m.name, err)
-	}
-	if _, err := tx.ExecContext(ctx, rebind(engine, `INSERT INTO schema_migrations (version) VALUES (?)`), m.version); err != nil {
-		tx.Rollback()
-		return err
-	}
-	return tx.Commit()
+	return renewMentionRules(ctx, db, engine, m, wait)
+}
+
+// rowQuerier is a *sql.DB or a *sql.Tx.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
 // run is a migration's Go step, if it has one, and its file.

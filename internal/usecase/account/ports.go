@@ -43,6 +43,9 @@ type Repo interface {
 	// or of every account by id.
 	Usage(ctx context.Context, id kernel.OwnerID) (Usage, error)
 	AllUsage(ctx context.Context) (map[kernel.OwnerID]Usage, error)
+	// Stored is every file and every version of a template or block the
+	// account has: an import leaves those as they are.
+	Stored(ctx context.Context, id kernel.OwnerID) (map[StoredKey]bool, error)
 	// StoredBytes is the stored bytes of all accounts together, each
 	// account's as Usage counts them.
 	StoredBytes(ctx context.Context) (int64, error)
@@ -120,13 +123,22 @@ type Repo interface {
 	TakeHandle(ctx context.Context, id kernel.OwnerID, handle string, at time.Time) (bool, error)
 
 	AddAction(ctx context.Context, a *Action) error
-	ListActions(ctx context.Context) ([]Action, error)
+	// ListActions returns at most limit entries of the log before the cursor
+	// (nil for the newest), newest first.
+	ListActions(ctx context.Context, before *ActionCursor, limit int) ([]Action, error)
 	// ActedSince reports whether the log says that actor did action to target
 	// after since.
 	ActedSince(ctx context.Context, actor kernel.OwnerID, action, target string, since time.Time) (bool, error)
 
 	// Settings of the server, inside a transaction with the rest.
 	Settings
+}
+
+// StoredKey names a file ("file", its hash, 0) or a version of a template or
+// block (its kind, name and version) in one account.
+type StoredKey struct {
+	Kind, Name string
+	Version    int
 }
 
 // EndedShare is something that waited for a person and doesn't any more: an

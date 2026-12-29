@@ -38,8 +38,9 @@ func takenAsInstructions(name string) bool {
 // uniqueName keeps two files with the same name in one folder apart, so a
 // later file never overwrites an earlier one the agent was told to read. A name
 // is on one line, and one that agents take as instructions gets "sent-" before
-// it: a file somebody sent is there to be looked at.
-func uniqueName(name string, used map[string]bool) string {
+// it: a file somebody sent is there to be looked at. used holds the names
+// taken, each with the next number to try for another file of that name.
+func uniqueName(name string, used map[string]int) string {
 	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
 	if base == "." || base == ".." || base == "/" || base == "" {
 		base = "file"
@@ -50,11 +51,12 @@ func uniqueName(name string, used map[string]bool) string {
 	}
 	ext := filepath.Ext(base)
 	stem := strings.TrimSuffix(base, ext)
-	out := base
-	for n := 2; used[strings.ToLower(out)]; n++ {
+	out, key := base, strings.ToLower(base)
+	for n := max(used[key], 2); used[strings.ToLower(out)] > 0; n++ {
 		out = fmt.Sprintf("%s-%d%s", stem, n, ext)
+		used[key] = n + 1
 	}
-	used[strings.ToLower(out)] = true
+	used[strings.ToLower(out)] = max(used[strings.ToLower(out)], 1)
 	return out
 }
 
@@ -127,7 +129,7 @@ func (c *client) saveMissingFiles(ctx context.Context, r *spec.Response) error {
 	if err != nil {
 		return err
 	}
-	used := map[string]bool{}
+	used := map[string]int{}
 	var local, transient []error
 	for i := range r.Files {
 		f := &r.Files[i]

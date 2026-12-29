@@ -124,13 +124,14 @@ func TestTheWayBackClosesLinksBeforeTheStart(t *testing.T) {
 }
 
 // The way back restores the backup into the service's own data, whatever this
-// shell or folder has for another server. The command it names runs here with
-// a stand-in for the server that only says what it was given.
+// shell or folder has for another server. The test's own copy of the command
+// it names runs here with a stand-in for the server that only says what it was given.
 func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the service is for Linux and macOS")
 	}
-	conf, other := filepath.Join(t.TempDir(), "it's the settings"), t.TempDir()
+	folder, other := t.TempDir(), t.TempDir()
+	conf := filepath.Join(folder, "it's the settings")
 	write := func(path, text string, mode os.FileMode) {
 		t.Helper()
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
@@ -151,12 +152,14 @@ func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
 
 	u := upgrader{exe: filepath.Join(t.TempDir(), "my bin", "cadenza-server"), goos: "linux", home: t.TempDir()}
 	write(u.exe, "#!/bin/sh\necho \"$1|$3|$CADENZA_DATA_DIR|$CADENZA_DATABASE|$CADENZA_S3_BUCKET\"; [ -e data/cadenza.db ] && echo here\nexit 0\n", 0o700)
-	command := ""
-	for line := range strings.Lines(u.notRunning("0.2.11", "0.3.0", false, errors.New("refused")).Error()) {
-		if strings.Contains(line, "--force") {
-			command = strings.TrimSpace(line)
-		}
-	}
+	command := `env -i HOME="$HOME" PATH="$PATH" sh -c 'cd "$HOME" && set -a && . "$1" && exec "$2" restore "$3" --force' sh '` +
+		folder + `/it'\''s the settings/env' '` + u.exe + `' '<full path of the backup>'`
+	// The command is all there is between the steps before and after it.
+	givesOnly(t, u.notRunning("0.2.11", "0.3.0", false, errors.New("refused")).Error(), command, func(said string) string {
+		_, rest, _ := strings.Cut(said, "'<full path for open-links.json>'\n  ")
+		step, _, _ := strings.Cut(rest, "\n  env -i ")
+		return step
+	})
 	out, err := exec.CommandContext(t.Context(), "sh", "-c", command).CombinedOutput()
 	if err != nil || string(out) != "restore|--force|/srv/the service||\n" {
 		t.Fatalf("%s\ngives %v %q", command, err, out)
@@ -216,7 +219,7 @@ func TestServiceVersionAsksTheInstalledServer(t *testing.T) {
 
 // The backup an upgrade asks for is of the server it upgrades, whatever this
 // shell has for another one, also when it names that one's settings. The
-// command runs here on a stand-in, with a real file name in it.
+// test's own copy of the command runs here on a stand-in, with a real file name in it.
 func TestTheBackupHintNamesTheInstalledServer(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the service is for Linux and macOS")
@@ -242,17 +245,21 @@ func TestTheBackupHintNamesTheInstalledServer(t *testing.T) {
 			if got := r.u.backupCommand(); got != "cadenza-server backup <file>" {
 				t.Fatalf("for a server started by hand: %q", got)
 			}
-			settings := write(filepath.Join(t.TempDir(), "100% it's", "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
+			folder := t.TempDir()
+			settings := write(filepath.Join(folder, "100% it's", "env"), "CADENZA_DATA_DIR='/srv/the service'\n", 0o600)
 			write(serviceFile(goos, r.u.home), serviceText(t, goos, settings, r.u.exe), 0o600)
 			r.u.goos = goos
-			command := r.u.backupCommand()
+			from := map[string]string{"linux": `"$HOME"`, "darwin": "/"}[goos]
+			command := `env -i HOME="$HOME" PATH="$PATH" sh -c 'cd ` + from + ` && set -a && . "$1" && exec "$2" backup "$3"' sh '` +
+				folder + `/100% it'\''s/env' '` + r.u.exe + `' '<full path for the backup>'`
+			givesOnly(t, r.u.backupCommand(), command, func(said string) string { return said })
 			if goos == "linux" { // the stand-in release is for Linux
 				if err := runUpgrade(t.Context(), r.u, nil); err != nil || !strings.Contains(r.out.String(), "if you have not: "+command+" (") {
 					t.Fatalf("%v: the upgrade doesn't name %s:\n%s", err, command, r.out)
 				}
 			}
 			t.Setenv("PATH", filepath.Dir(r.u.exe)+string(os.PathListSeparator)+os.Getenv("PATH"))
-			command = strings.NewReplacer("<full path for the backup>", "/backups/server", "<file>", "/backups/server").Replace(command)
+			command = strings.Replace(command, "<full path for the backup>", "/backups/server", 1)
 			write(r.u.exe, "#!/bin/sh\necho \"$1|$2|$CADENZA_DATA_DIR|$CADENZA_DATABASE\"\n", 0o700)
 			out, err := exec.CommandContext(t.Context(), "sh", "-c", command).CombinedOutput()
 			if err != nil || string(out) != "backup|/backups/server|/srv/the service|\n" {

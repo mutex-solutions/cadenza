@@ -13,6 +13,9 @@ type line struct {
 	at   int // what is read of text
 	col  int
 	pad  int // columns left of a tab that is read
+	// farIn: four columns of space or more stood before its text, so it is not
+	// the line under a table's head.
+	farIn bool
 }
 
 func (l *line) rest() string { return l.text[l.at:] }
@@ -58,6 +61,7 @@ func (l *line) quoteMark() bool {
 }
 
 // itemMark is the length of the "-" or "12." that begins a list item, or 0.
+// Right before a Windows line end the server renderer takes it for a word.
 func itemMark(s string) int {
 	n := 0
 	for n < len(s) && n < 9 && s[n] >= '0' && s[n] <= '9' {
@@ -67,10 +71,25 @@ func itemMark(s string) int {
 	if n > 0 {
 		marks = ".)"
 	}
-	if n >= len(s) || !strings.Contains(marks, s[n:n+1]) || n+1 < len(s) && !strings.Contains(" \t\r", s[n+1:n+2]) {
+	if n >= len(s) || !strings.Contains(marks, s[n:n+1]) || n+1 < len(s) && !strings.Contains(" \t", s[n+1:n+2]) {
 		return 0
 	}
 	return n + 1
+}
+
+// tabNext: a tab stands before the text, whole. The server renderer takes no
+// list mark behind one; where a tab is read in part it does.
+func (l *line) tabNext() bool {
+	rest := l.rest()
+	return strings.Contains(rest[:len(rest)-len(strings.TrimLeft(rest, " \t"))], "\t")
+}
+
+// otherList: l begins a list item with another mark. Under an item with
+// nothing yet the server renderer takes it for a list beside it, not inside.
+func (l *line) otherList(mark byte) bool {
+	rest := strings.TrimLeft(l.rest(), " \t")
+	n := itemMark(rest)
+	return l.indent() < 4 && !l.tabNext() && n > 0 && rest[n-1] != mark
 }
 
 // fenceOf is the ``` or ~~~ that begins a code block.

@@ -55,6 +55,8 @@ export interface SourceScope {
   client: Client;
   library: LibraryStore;
   sync: SyncEngine;
+  /** Asks the server now whether it is there and what changed. */
+  ask(): void;
 }
 
 /** What the registry needs from the browser; tests pass fakes. */

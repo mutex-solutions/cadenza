@@ -19,6 +19,7 @@ import { useLibrary } from "./useLibrary.ts";
 import { useRecent } from "./useRecent.ts";
 import { useSearchAddress } from "./useSearchAddress.ts";
 import { AddMenu } from "../artifact/AddMenu.tsx";
+import { fetchArtifactPage } from "../artifact/routes.tsx";
 import { LazySourceBands as SourceBands, LazySourceList as SourceList, LazyWelcome } from "../sources/lazy.tsx";
 
 // The notice after an update is rare: it loads after the first screen, not with it.
@@ -43,7 +44,7 @@ export default function LibraryPage() {
   const later = useFirstScreen();
   const shows = recent.showing || (state.ready && !waiting);
   useEffect(() => {
-    if (shows) firstScreenShows();
+    if (shows) firstScreenShows(fetchArtifactPage);
   }, [shows]);
   useEnterList(ROW_FIRST, ROWS);
   return (

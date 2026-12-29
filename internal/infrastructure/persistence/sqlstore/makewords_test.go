@@ -42,7 +42,7 @@ func testSearchWordsResume(t *testing.T, d *sql.DB, engine string) {
 	stopped := m
 	stopped.body = append([]byte(nil), m.body...)
 	stopped.body = append(stopped.body, "\nSELECT no_such_column FROM threads;"...)
-	if err := apply(ctx, d, engine, stopped); err == nil {
+	if err := apply(ctx, d, engine, stopped, false, stepWait); err == nil {
 		t.Fatal("the migration must fail")
 	}
 	if v, err := SchemaVersion(ctx, d); err != nil || v != m.version-1 {

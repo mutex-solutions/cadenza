@@ -49,7 +49,7 @@ func (s *Service) questionState(ctx context.Context, a Actor, questionID string)
 	}
 	// Only a session that got the first answer has something to redo.
 	resp.Correction = resp.Correction && mine
-	out.Answer, out.NextStep = &resp, media.FilesStep(len(resp.Files))
+	out.Answer, out.NextStep = &resp, media.FilesStepFrom(media.SentBy(resp.From, len(resp.Files)))
 	return out, q, nil
 }
 

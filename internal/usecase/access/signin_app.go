@@ -338,7 +338,8 @@ func (s *Signin) mintApp(ctx context.Context, r Repo, b *eventlog.Batch, c Clien
 	}
 	err := r.CreateRefreshToken(ctx, &RefreshToken{TokenHash: kernel.HashSecret(refresh), DeviceID: d.ID, Account: d.Account,
 		CreatedAt: now, ExpiresAt: d.ExpiresAt})
-	return AppTokenOutput{AccessToken: access, Expires: kernel.Millis(d.TokenExpiresAt), RefreshToken: refresh}, d, err
+	return AppTokenOutput{AccessToken: access, Expires: kernel.Millis(d.TokenExpiresAt),
+		ExpiresIn: int(accessdomain.AppAccessTTL / time.Second), RefreshToken: refresh}, d, err
 }
 
 // refresh renews an app's sign-in. Each refresh token works once; using one
@@ -350,7 +351,8 @@ func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, err
 	defer s.refreshMu.Unlock()
 	now := s.d.Clock.Now()
 	access, next := kernel.NewSecret(accessdomain.PrefixAppAccess), kernel.NewSecret(accessdomain.PrefixRefresh)
-	out := AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(accessdomain.AppAccessTTL)), RefreshToken: next}
+	out := AppTokenOutput{AccessToken: access, Expires: kernel.Millis(now.Add(accessdomain.AppAccessTTL)),
+		ExpiresIn: int(accessdomain.AppAccessTTL / time.Second), RefreshToken: next}
 	oldHash := kernel.HashSecret(token)
 	var reused *RefreshToken
 	var rotatedDevice, rotatedHash string
@@ -370,6 +372,7 @@ func (s *Signin) refresh(ctx context.Context, token string) (AppTokenOutput, err
 		if !fresh {
 			if cached, ok := s.graces.lookup(rt.TokenHash, now); ok && s.graceDeviceLive(ctx, r, rt, now) {
 				out = cached
+				out.ExpiresIn = int((cached.Expires - kernel.Millis(now)) / 1000)
 				return nil
 			}
 			reused = rt

@@ -3,7 +3,8 @@
 # Build from the repository root:
 #   docker build -f web.Dockerfile -t cadenza-web .
 # Run with CADENZA_API_URL set (deploy/hosted/README.md lists every setting):
-#   docker run -p 8080:8080 -e CADENZA_API_URL=https://cadenza-api.example.com cadenza-web
+#   docker run -p 127.0.0.1:8080:8080 -e CADENZA_API_URL=https://cadenza-api.example.com cadenza-web
+# It speaks plain HTTP, so the port is for an HTTPS proxy on the same machine.
 # The API address is read when the container starts, so one image serves any
 # API. It runs as a non-root user and writes nothing, so a read-only root
 # file system works.

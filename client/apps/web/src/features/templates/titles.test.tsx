@@ -161,5 +161,7 @@ it.each([
 ])("makes a name the server takes from %s", (title, name) => expect(nameOf(title)).toBe(name));
 it("counts characters as people do and drops marks nobody sees", () => {
   expect(titleTooLong("😀".repeat(80))).toBe(false);
+  expect(titleTooLong("🇻🇳".repeat(80))).toBe(false);
+  expect(titleTooLong("🇻🇳".repeat(81))).toBe(true);
   expect(plainTitle("a\u202eb\nc")).toBe("a b c");
 });

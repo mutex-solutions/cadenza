@@ -143,7 +143,8 @@ export async function pictures(scene: Scene) {
     appState: { viewBackgroundColor: "#ffffff", exportBackground: true, exportEmbedScene: false },
   };
   async function svg(dark: boolean) {
-    const el = await exportToSvg({ ...opts, appState: { ...opts.appState, exportWithDarkMode: dark } });
+    // The drawing's own size: without a scale, the editor takes that of the screen it was saved on.
+    const el = await exportToSvg({ ...opts, appState: { ...opts.appState, exportWithDarkMode: dark, exportScale: 1 } });
     // Empty editor metadata is not a picture and is outside the server’s static SVG subset.
     el.querySelector("metadata")?.remove();
     for (const style of el.querySelectorAll("style"))

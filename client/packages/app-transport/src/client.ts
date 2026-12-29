@@ -2,6 +2,7 @@ import { endpoints, type Endpoint, type EndpointName, type EndpointQueries, type
 import { ApiError, notSent, PlainError, unanswered, unreachable } from "./apiError.ts";
 import { errorFromResponse } from "./errorResponse.ts";
 import { answers, isAbort, lastWord } from "./leaving.ts";
+import { hearServer } from "./serverClock.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 import { inTurns } from "./turns.ts";
 
@@ -433,6 +434,7 @@ export function createClient(opts: ClientOptions = {}): Client {
       if (isAbort(err)) throw err;
       throw cut && opts.noWay?.() ? neverLeft(name) : noAnswer(name);
     }
+    hearServer(baseUrl, res);
     if (startsOrEndsSession(name)) csrf.changed(res.ok);
     if (!res.ok) {
       const err = await errorFromResponse(res);

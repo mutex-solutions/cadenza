@@ -61,7 +61,7 @@ services:
     image: caddy:2.11.9-alpine
     # Another host port, e.g. 8443: set CADENZA_HTTPS_PORT=8443 and
     # CADENZA_HTTPS_PORT_SUFFIX=:8443, because the origins then carry the port.
-    ports: ["${CADENZA_HTTPS_PORT:-443}:443"]
+    ports: ["127.0.0.1:${CADENZA_HTTPS_PORT:-443}:443"]
     networks:
       edge:
         ipv4_address: 172.30.1.2

@@ -6,8 +6,11 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=scripts/test-guard.sh
+. "$root/scripts/test-guard.sh"
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
+guard "$t"
 fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -54,7 +57,7 @@ mkdir -p "$home"
 # run installs release $VER (default 9.9.9); $DIR, when set, is CADENZA_INSTALL_DIR,
 # $SCRIPT another copy of install.sh, $SET one more setting.
 run() {
-  env -i PATH="${XPATH:-}${as:+$as:}${BIN:-/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-}${as:+$as:}${BIN:-$t/guard:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
     ${DIR:+CADENZA_INSTALL_DIR=$DIR} ${SET:+"$SET"} sh "${SCRIPT:-$t/install.sh}" </dev/null >"$t/out" 2>&1
 }
@@ -71,8 +74,8 @@ has "$t/out" "v0.2.11 is from before releases were signed: only its checksum is 
 
 odd="$t/\$HOME"
 VER=0.2.11 DIR="$odd" run || fail "a dollar in the folder's name"
-line=$(grep 'export PATH=' "$t/out")
-[ "$(sh -c "$line; printf '%s' \"\$PATH\"")" = "$odd:$PATH" ] || fail "PATH changed the folder's name"
+line=$(printed_under 'in this terminal, run this first:' "$t/out")
+same_words "$line" export "PATH=$odd:$path_here" || fail "the line for the PATH"
 
 # 2. A rerun updates it in place, says from which version, and keeps the pairing.
 DIR="$t/bin" run || { cat "$t/out"; fail "update"; }
@@ -178,7 +181,7 @@ case "$*" in *api.github.com*) echo '"tag_name": "v0.2.11",'; exit 0 ;; esac
 exec /usr/bin/curl "$@"
 SH
 chmod +x "$t/web/curl"
-if env -i PATH="$t/web:${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_RELEASE_URL="file://$t/release-0.2.11" CADENZA_INSTALL_DIR="$t/bin" \
+if env -i PATH="$t/web:${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_RELEASE_URL="file://$t/release-0.2.11" CADENZA_INSTALL_DIR="$t/bin" \
   sh "$t/install.sh" </dev/null >"$t/out" 2>&1; then fail "an unsigned latest release must be named"; fi
 has "$t/out" "the latest release, v0.2.11, has no signature"
 has "$t/out" "name it: CADENZA_VERSION=v0.2.11"
@@ -231,7 +234,7 @@ latest() {
   chmod +x "$t/newer/cadenza"
   echo "$2" >"$t/latest"
   (sign_release "$t/ca" "$rel" "$2") # it sets variables of its own
-  env -i PATH="$t/fakebin:${as:+$as:}/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
+  env -i PATH="$t/fakebin:${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" </dev/null >"$t/out" 2>&1 || { cat "$t/out"; fail "$1 with latest $2"; }
 }
 while read -r installed release; do
@@ -281,7 +284,7 @@ paired() {
   printf '{\n  "installs": [\n    {\n      "agent": "codex",\n      "dir": "/work/my app",\n      "version": "0.3.0"\n    }\n  ]\n}\n' >"$conf/installed.json"
 }
 remove() {
-  env -i PATH="${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 ${CONF:+CADENZA_CONFIG_DIR="$CONF"} \
+  env -i PATH="${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 ${CONF:+CADENZA_CONFIG_DIR="$CONF"} \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 paired
@@ -327,7 +330,7 @@ if remove --uninstall --purge; then fail "--uninstall went on when the guide sta
 { [ -x "$t/gone/cadenza" ] && [ -f "$conf/machine.key" ]; } || fail "a stopped --uninstall removed something"
 rm "$t/setup-fails"
 # Homebrew removes its own, and a word it doesn't know installs nothing.
-if env -i PATH="$t/opt/homebrew/bin:${as:+$as:}/usr/bin:/bin" HOME="$home" sh "$t/install.sh" --uninstall </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
+if env -i PATH="$t/opt/homebrew/bin:${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" sh "$t/install.sh" --uninstall </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
 has "$t/out" "brew uninstall cadenza"
 for wrong in --remove --purge; do
   rm -rf "$t/gone"
@@ -335,7 +338,66 @@ for wrong in --remove --purge; do
   [ ! -e "$t/gone/cadenza" ] || fail "$wrong installed cadenza"
 done
 
-if [ "$fails" -gt 0 ]; then
+# 20. A download that breaks off gives its own reason, on a Mac too: another
+# name for the archive is tried only for a release that lacks the first.
+# A curl whose download of the file named $2 breaks off, in the folder $1.
+breaks_off() {
+  mkdir -p "$1"
+  cat >"$1/curl" <<EOF
+#!/bin/sh
+case "\$*" in */"$2 "*) ;; *) exec /usr/bin/curl "\$@" ;; esac
+case "\$*" in *'%{http_code}'*) printf 200 ;; esac
+echo 'curl: (18) transfer closed with 42 bytes remaining to read' >&2
+exit 18
+EOF
+  chmod +x "$1/curl"
+}
+VER=0.2.11 DIR="$t/bin" run || fail "back to 0.2.11"
+breaks_off "$t/broken" "cadenza_$plat.tar.gz"
+XPATH="$t/broken:" refused "error: download failed: file://$t/release-9.9.9/cadenza_$plat.tar.gz"
+has "$t/out" "curl: (18) transfer closed"
+[ "$(grep -c '^curl: ' "$t/out")" = 1 ] || fail "the reason is not the only one: $(cat "$t/out")"
+if [ "$plat" = darwin_universal ]; then
+  mv "$rel/cadenza_$plat.tar.gz" "$rel/cadenza_darwin_arm64.tar.gz"
+  (cd "$rel" && sha256sum cadenza_darwin_arm64.tar.gz >checksums.txt)
+  sign_release "$t/ca" "$rel" 9.9.9
+  DIR="$t/bin" run || { cat "$t/out"; fail "a release with one archive for each chip"; }
+  has "$t/bin/cadenza" '{"cadenza":"9.9.9"}'
+fi
+
+# 21. An install and --uninstall take what stopped upgrades left hidden beside
+# the program, and nothing else: no name an upgrade can't give, no link or
+# folder, and not the file of a process that runs, however old the file is and
+# whoever runs the process (1).
+# shellcheck disable=SC2086 # the names are words
+left_behind() {
+  rm -rf "${t:?}/gone"
+  mkdir -p "$t/gone/.cadenza-new-56"
+  sleep 0 & over=$!
+  wait "$over"
+  stay="$$-7 1-7 0012 202612300101 4294967296 $over-07 $over-4294967296 0$over-7 4294967295-7 12.bak 1-2-3 notes"
+  for name in 12 "$over-7" 34 $stay; do echo x >"$t/gone/.cadenza-new-$name"; done
+  for name in 12 $stay; do touch -t 202601010000 "$t/gone/.cadenza-new-$name"; done
+  echo x >"$t/gone/.cadenza-server-new-12"
+  ln -s .cadenza-new-notes "$t/gone/.cadenza-new-78"
+  touch -t 202601010000 "$t/gone/.cadenza-server-new-12"
+  kept=$({ printf '.cadenza-new-%s\n' 34 56 78 $stay; echo .cadenza-server-new-12; } | LC_ALL=C sort)
+}
+# shellcheck disable=SC2010 # the names are known
+beside() { (cd "$t/gone" && LC_ALL=C ls -A | grep -vx cadenza); }
+make_release 9.9.9 '{"cadenza":"9.9.9"}'
+left_behind
+DIR="$t/gone" run || { cat "$t/out"; fail "install beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "an install left: $(beside)"
+left_behind
+remove --uninstall || { cat "$t/out"; fail "--uninstall beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "--uninstall left: $(beside)"
+has "$t/out" "Removed what stopped upgrades left in $t/gone."
+remove --uninstall || fail "--uninstall with nothing left"
+lacks "$t/out" "Removed what stopped upgrades"
+
+if nothing_refused || fail "outside of the test's folder: $(cat "$t/guard/refused")"
+[ "$fails" -gt 0 ]; then
   echo "$fails install.sh test(s) failed" >&2
   exit 1
 fi

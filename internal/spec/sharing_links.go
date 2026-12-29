@@ -24,6 +24,9 @@ type ShareLinkInput struct {
 	// EndsAt is when it stops letting people in (Unix ms), 0 for never;
 	// without it 7 days from now. People who joined keep access.
 	EndsAt *int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now by the server's clock, 0
+	// for never.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// SendID names this one press (8 to 64 letters, digits, dashes or
 	// underscores): asked again with it, the answer is the same link.
 	SendID string `json:"send_id"`
@@ -36,6 +39,8 @@ type ShareLinkSetInput struct {
 	Name   *string `json:"name,omitempty"`
 	On     *bool   `json:"on,omitempty"`
 	EndsAt *int64  `json:"ends_at,omitempty"`
+	// EndsInDays is ShareLinkInput's.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 }
 
 // ShareLinkRenewInput names the link to reset.

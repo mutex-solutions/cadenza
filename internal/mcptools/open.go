@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -165,8 +166,12 @@ func hintID(id string) string {
 	return id
 }
 
+// maxNamedMatches is how many artifacts with a title like the one asked for
+// are named.
+const maxNamedMatches = 10
+
 // resolve finds the artifact ref names: an id as it is, or a title among
-// the listed artifacts (exactly, ignoring case, else as part of a title).
+// the listed artifacts (MatchTitle).
 // Several matches return the list to choose from.
 func resolve(ctx context.Context, o Opener, ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
@@ -187,12 +192,15 @@ func resolve(ctx context.Context, o Opener, ref string) (string, error) {
 	case 1:
 		return matches[0].ID, nil
 	}
-	names := make([]string, len(matches))
-	for i, m := range matches {
+	names := make([]string, min(len(matches), maxNamedMatches))
+	for i, m := range matches[:len(names)] {
 		names[i] = fmt.Sprintf("%s %q", m.ID, m.Title)
 		if m.Notice != "" {
 			names[i] = m.Notice + " " + names[i]
 		}
+	}
+	if more := len(matches) - len(names); more > 0 {
+		names = append(names, fmt.Sprintf("and %d more", more))
 	}
 	return "", kernel.Invalid("%q matches %d artifacts: %s", ref, len(matches), strings.Join(names, ", ")).
 		WithFix("open one of them by id")
@@ -270,22 +278,28 @@ func OpenedVersion(c *spec.ArtifactContent) spec.AckInput {
 	return spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: c.Artifact.ID, Version: last}}}
 }
 
-// MatchTitle returns the artifacts titled title, ignoring case; with none,
-// those whose title contains it.
+// MatchTitle returns the artifacts titled title, ignoring case and how its
+// accents were typed; with none, those whose title contains it. With none of
+// these either, it looks the same way without accents, as library search does.
 func MatchTitle(list []spec.ArtifactEntry, title string) []spec.ArtifactEntry {
-	want := strings.ToLower(strings.TrimSpace(title))
-	var exact, partial []spec.ArtifactEntry
-	for _, e := range list {
-		got := strings.ToLower(e.Title)
-		switch {
-		case got == want:
-			exact = append(exact, e)
-		case strings.Contains(got, want):
-			partial = append(partial, e)
+	want := searchtext.Lower(strings.TrimSpace(title))
+	for _, fold := range []func(string) string{searchtext.Lower, searchtext.Plain} {
+		var exact, partial []spec.ArtifactEntry
+		for _, e := range list {
+			got := fold(e.Title)
+			switch {
+			case got == want:
+				exact = append(exact, e)
+			case strings.Contains(got, want):
+				partial = append(partial, e)
+			}
+		}
+		if len(exact) > 0 {
+			return exact
+		}
+		if len(partial) > 0 {
+			return partial
 		}
 	}
-	if len(exact) > 0 {
-		return exact
-	}
-	return partial
+	return nil
 }

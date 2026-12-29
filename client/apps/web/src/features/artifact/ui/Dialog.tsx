@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { composing, focusables, trapTab, useOpeningClick } from "@cadenza/ui-web";
 import "./iconButton.css";
 import "./ui.css";
@@ -45,11 +45,9 @@ export function Dialog({
     close.current = onClose;
   });
 
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+  // Layout effect: Esc counts from the moment the dialog is on the page.
+  useLayoutEffect(() => {
     const el = box.current;
-    const first = el?.querySelector<HTMLElement>("[data-autofocus]") ?? (el && focusables(el)[0]);
-    first?.focus();
     if (el) opened.push(el);
     const onKey = (e: KeyboardEvent) => {
       if (composing(e) || el !== opened.at(-1)) return;
@@ -62,8 +60,15 @@ export function Dialog({
     return () => {
       document.removeEventListener("keydown", onKey, true);
       if (el) opened.splice(opened.indexOf(el), 1);
-      before?.focus?.();
     };
+  }, []);
+
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const el = box.current;
+    const first = el?.querySelector<HTMLElement>("[data-autofocus]") ?? (el && focusables(el)[0]);
+    first?.focus();
+    return () => before?.focus?.();
   }, []);
 
   return (

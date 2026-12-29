@@ -419,6 +419,17 @@ describe("contents", () => {
     for (const q of ["Kế hoạch", "ke hoach", "Kế hoạch".normalize("NFD")]) expect(findInPages(index, q), q).toHaveLength(1);
   });
 
+  it("shows the words around a find from one whole character to another", () => {
+    const part = document.createElement("div");
+    const text = `${"🇻🇳".repeat(30)} plan ${"🇻🇳".repeat(60)}`;
+    part.innerHTML = `<p>${text}</p>`;
+    const index = indexPages([{ id: "a", title: "A", parts: ["x"] }], () => part);
+    for (const q of ["plan", "a"]) {
+      const words = findInPages(index, q)[0]?.parts[0]?.excerpt ?? "";
+      expect(words.replaceAll("🇻🇳", "").replaceAll("…", "").trim(), q).toBe("plan");
+    }
+  });
+
   it("returns to the link that was followed, and opens again with its words on Forward", async () => {
     const { el, viewer } = await paged();
     const input = el.querySelector<HTMLInputElement>(".cz-contents input")!;

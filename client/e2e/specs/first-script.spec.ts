@@ -24,6 +24,7 @@ test.beforeEach(({ context }) => context.addCookies([{ name: sessionCookie, valu
 
 const SCRIPT = /\/assets\/index-[^/]*\.js$/;
 const STYLE = /\/assets\/index-[^/]*\.css$/;
+const MISSING = "A part of the app didn't load.";
 const AWAY = "Can't reach the server. Cadenza keeps trying.";
 const row = (page: Page) => page.getByRole("link", { name: "First plan" }).first();
 const said = (page: Page) => page.getByRole("alert");
@@ -83,7 +84,7 @@ for (const [how, lose] of [
     let gone = true;
     await page.route(SCRIPT, (r) => (gone ? lose(r) : r.continue()));
     await page.goto(server.url);
-    await expect(said(page)).toContainText(AWAY, { timeout: 15_000 });
+    await expect(said(page)).toContainText(MISSING, { timeout: 15_000 });
     expect(loads()).toBe(1);
     gone = false;
     await expect(row(page)).toBeVisible({ timeout: 20_000 });
@@ -108,7 +109,7 @@ test("an app without its stylesheet says so, keeps what is typed, and looks righ
   let gone = true;
   await page.route(STYLE, (r) => (gone ? r.abort("connectionreset") : r.continue()));
   await page.goto(server.url);
-  await expect(said(page)).toContainText(AWAY, { timeout: 15_000 });
+  await expect(said(page)).toContainText(MISSING, { timeout: 15_000 });
   const search = page.getByRole("searchbox", { name: "Find an artifact" });
   await search.fill("plan");
   gone = false;

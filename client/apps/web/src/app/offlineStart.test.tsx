@@ -79,6 +79,26 @@ describe("the app opened while its server is away", () => {
     await waitFor(() => expect(services.sources.getState().enabled).toBe(true));
   });
 
+  it("reads the library again, once, when only its first read got no answer", async () => {
+    let asked = 0;
+    const { services } = makeServices(
+      {
+        ...routes,
+        // Nothing changed on this server yet, so following its changes is no reason to read again.
+        "GET /api/v1/events": () => ({ body: { events: [], last: 0 } }),
+        "GET /api/v1/library": () => {
+          if (++asked === 1) throw new TypeError("Failed to fetch");
+          return libPage([libItem("t1", { title: "Saved plan" })]);
+        },
+      },
+      { pollMs: 10 },
+    );
+    renderWith(<App />, services);
+    expect(await row()).toBeTruthy();
+    expect(screen.queryByText("Can't reach the server.")).toBeNull();
+    expect(asked).toBe(2);
+  });
+
   const heading = { name: "Keys for agents" };
   const offered = { body: { mode: "local", features: ["agent-keys"] } };
 

@@ -132,7 +132,7 @@ func commands() map[string]command {
 
 // deprecated tells the agent an old name still works but has a new one.
 func (a *App) deprecated(old, now string) {
-	fmt.Fprintf(a.errText(), "cadenza: %s is now %s; the old name stops working in a later release\n", old, now)
+	a.tell("cadenza: %s is now %s; the old name stops working in a later release\n", old, now)
 }
 
 // Run runs the CLI and returns the process exit code.
@@ -287,9 +287,9 @@ func (a *App) fail(err error) int {
 		b, _ := json.Marshal(out)
 		fmt.Fprintln(jsonText{a.Stderr}, string(kernel.PlainJSON(b)))
 	} else {
-		fmt.Fprintf(a.errText(), "error: %s\n", errorSentence(out["error"], a.args))
+		a.tell("error: %s\n", errorSentence(out["error"], a.args))
 		if out["fix"] != "" {
-			fmt.Fprintf(a.errText(), "  fix: %s\n", out["fix"])
+			a.tell("  fix: %s\n", out["fix"])
 		}
 	}
 	return spec.ExitOf(ke.Kind)

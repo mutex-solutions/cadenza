@@ -471,11 +471,9 @@ SELECT CAST((SELECT COUNT(*) FROM threads t WHERE t.owner_id = $1)
 `
 	case "CountArtifactsByAccount":
 		return `-- name: CountArtifactsByAccount :many
-SELECT owner_id, COUNT(*) AS n FROM (
-  SELECT owner_id FROM threads
-  UNION ALL
-  SELECT owner_id FROM drafts WHERE artifact_id = ''
-) AS places GROUP BY owner_id
+SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id
+UNION ALL
+SELECT owner_id, COUNT(*) AS n FROM drafts WHERE artifact_id = '' GROUP BY owner_id
 `
 	case "CountDeletedArtifact":
 		return `-- name: CountDeletedArtifact :one
@@ -1740,7 +1738,14 @@ ORDER BY created_at DESC, id DESC
 `
 	case "ListAdminActions":
 		return `-- name: ListAdminActions :many
-SELECT id, at, actor, action, target, detail FROM admin_log ORDER BY at DESC, id DESC LIMIT 200
+SELECT l.id, l.at, l.actor, l.action, l.target, l.detail,
+  a.id AS actor_id, CAST(COALESCE(a.name, '') AS TEXT) AS actor_name, CAST(COALESCE(a.email, '') AS TEXT) AS actor_email, CAST(COALESCE(a.role, '') AS TEXT) AS actor_role,
+  t.id AS target_id, CAST(COALESCE(t.name, '') AS TEXT) AS target_name, CAST(COALESCE(t.email, '') AS TEXT) AS target_email, CAST(COALESCE(t.role, '') AS TEXT) AS target_role,
+  CAST(COALESCE(i.email, '') AS TEXT) AS invite_email
+FROM admin_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN accounts t ON t.id = l.target
+  LEFT JOIN invites i ON i.id = l.target AND l.action = 'invite-revoke'
+WHERE l.at <= CAST($1 AS BIGINT) AND (l.at < CAST($1 AS BIGINT) OR l.id < CAST($2 AS TEXT))
+ORDER BY l.at DESC, l.id DESC LIMIT CAST($3 AS BIGINT)
 `
 	case "ListAgentLinks":
 		return `-- name: ListAgentLinks :many
@@ -1917,7 +1922,7 @@ ORDER BY id LIMIT CAST($3 AS BIGINT)
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC LIMIT CAST($2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC, id DESC LIMIT CAST($2 AS BIGINT)
 `
 	case "ListOldHandles":
 		return `-- name: ListOldHandles :many
@@ -3223,6 +3228,12 @@ VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11)
 ON CONFLICT (artifact_id, person_id) DO UPDATE SET state = excluded.state, invited_at = excluded.invited_at, excerpt = excluded.excerpt
 `
+	case "StoredKeys":
+		return `-- name: StoredKeys :many
+SELECT CAST('file' AS TEXT) AS kind, f.sha256 AS name, CAST(0 AS BIGINT) AS version FROM files f WHERE f.owner_id = $1
+UNION ALL SELECT 'template', t.name, t.version FROM templates t WHERE t.owner_id = $1
+UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = $1
+`
 	case "SumAllStoredBytes":
 		return `-- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
@@ -3240,20 +3251,6 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0)
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = $1), 0) AS BIGINT) AS opened
-`
-	case "SumStoredBytesByAccount":
-		return `-- name: SumStoredBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
-  SELECT owner_id, size FROM files
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
-  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
-    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM (
-      SELECT owner_id, id FROM threads
-      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-) AS stored GROUP BY owner_id
 `
 	case "SyncAgentLink":
 		return `-- name: SyncAgentLink :execrows

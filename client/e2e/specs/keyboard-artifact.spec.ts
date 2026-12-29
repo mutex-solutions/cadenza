@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
 import { expectNothingOpened, expectRing, focused, path, press, scrolled } from "../src/keyboard.ts";
 import { exampleData } from "../src/seed.ts";
-import { allowClipboard } from "../src/clipboard.ts";
+import { allowClipboard, copiedText } from "../src/clipboard.ts";
 
 // An open artifact by keyboard only: scrolling, sections, versions, comments, the star, sharing and the cards where an
 // agent asks. After the page has loaded, nothing here clicks.
@@ -147,7 +147,6 @@ test("c writes a comment where letters are letters, and s and * star", async ({ 
 
 test("S shares, y copies the link, i the id, w says who can read it, x exports and . opens the menu", async ({ app, page, context }) => {
   await allowClipboard(context);
-  const copied = () => page.evaluate(() => navigator.clipboard.readText());
   await app.open("a5");
   const id = app.id("a5");
   await press(page, "Shift+S");
@@ -164,10 +163,10 @@ test("S shares, y copies the link, i the id, w says who can read it, x exports a
 
   await press(page, "y");
   await expect(app.toast("Link copied")).toBeVisible();
-  expect(await copied()).toBe(`${new URL(page.url()).origin}/a/${id}`);
+  expect(await copiedText(page)).toBe(`${new URL(page.url()).origin}/a/${id}`);
   await press(page, "i");
   await expect(app.toast(/^Copied/)).toBeVisible();
-  expect(await copied()).toContain(id);
+  expect(await copiedText(page)).toContain(id);
 
   await press(page, "w");
   await expect(app.dialog("Agent access")).toBeVisible();

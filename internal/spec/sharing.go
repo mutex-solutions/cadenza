@@ -173,6 +173,9 @@ type PublishInput struct {
 	// older one is a conflict with the reason "old_host", and no page is made.
 	Name   string `json:"name,omitempty"`
 	EndsAt int64  `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now by the server's clock, 0
+	// for never.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// SendID names this press of Publish, made by the app: 8 to 64 letters,
 	// digits, dashes or underscores. The same call again with it makes no
 	// second page and returns the first.
@@ -266,6 +269,8 @@ type IncomingCopy struct {
 	// EndsAt is when a public copy stops opening; 0 is never. Only a server
 	// that says SetsPages (incoming-upload) heeds it.
 	EndsAt int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt, by the clock of the server that gets the copy.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// OnePerson is for a copy by link that only the first who accepts it gets.
 	// Only a server that says CopyLinks takes such copies.
 	OnePerson bool `json:"one_person,omitempty"`

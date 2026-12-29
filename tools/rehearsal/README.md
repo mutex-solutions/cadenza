@@ -47,7 +47,8 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    moments spread over the first start, and starts it again. The first change is the first change of a table's shape on
    PostgreSQL and the first row written on SQLite; a migration without one says so. When search has read everything, the
    database must be exactly that of the undisturbed upgrade: every row, column, index and trigger, and the words in
-   SQLite's search index, with nothing doubled.
+   SQLite's search index, with nothing doubled. A next start that ends by itself is a problem; the server is then started
+   once more, and the report says if that one finished.
 9. Starts the old release on a copy of the upgraded database: it must refuse when the upgrade ran a migration, and start when it
    ran none. Then goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
    `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which

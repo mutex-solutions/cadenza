@@ -41,3 +41,20 @@ func TestAPagesEndLiesAhead(t *testing.T) {
 		}
 	}
 }
+
+func TestAPagesEndIsCountedInDaysByTheServer(t *testing.T) {
+	now := time.UnixMilli(1_000_000).UTC()
+	wrong := now.Add(-24 * time.Hour).UnixMilli() // what a device a day behind makes of "1 day"
+	p := Page{}
+	if err := p.Set(PageChange{EndsAt: &wrong, EndsInDays: new(1)}, now); err != nil || !p.EndsAt.Equal(now.Add(24*time.Hour)) {
+		t.Errorf("one day: %v, ends %v", err, p.EndsAt)
+	}
+	if err := p.Set(PageChange{EndsInDays: new(0)}, now); err != nil || p != (Page{}) {
+		t.Errorf("never: %v, %+v", err, p)
+	}
+	for _, days := range []int{-1, 3651, 1 << 60, -1 << 60} {
+		if err := p.Set(PageChange{EndsInDays: &days}, now); !kernel.Is(err, kernel.KindInvalid) || p != (Page{}) {
+			t.Errorf("%d days: %v, %+v", days, err, p)
+		}
+	}
+}

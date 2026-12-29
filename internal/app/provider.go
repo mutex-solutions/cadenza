@@ -1,15 +1,16 @@
 package app
 
 import (
+	"cmp"
 	"os"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/wire"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -55,15 +56,7 @@ func discoveryNameFrom(host string, err error) string {
 	if err != nil || strings.TrimSpace(host) == "" {
 		return "Cadenza"
 	}
-	name := strings.TrimSpace(host)
-	if len(name) <= maxDiscoveryNameBytes {
-		return name
-	}
-	cut := maxDiscoveryNameBytes
-	for cut > 0 && !utf8.RuneStart(name[cut]) {
-		cut--
-	}
-	return name[:cut]
+	return kernel.ClipBytes(strings.TrimSpace(host), maxDiscoveryNameBytes)
 }
 
 func usecaseSettings(c Config) usecase.Settings {
@@ -109,6 +102,6 @@ func consoleKey(c Config) (usecase.ConsoleKey, error) {
 // mode is the startup mode resolved from the environment and addresses.
 func (c Config) accountConfig() account.Config {
 	return account.Config{ModeEnv: c.Accounts.Mode, DefaultMode: c.mode(), PublicURL: c.PublicURL, UpdateCheck: c.UpdateCheck, UpdateCheckAsks: !account.UpdateCheckDefaultOn,
-		PublicAddress: c.publicAddress(), OpenSignup: c.Accounts.OpenSignup, FairUseOff: c.Accounts.FairUseOff, InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
+		PublicAddress: cmp.Or(c.publicAddress(), c.publicWebURL()), OpenSignup: c.Accounts.OpenSignup, FairUseOff: c.Accounts.FairUseOff, InvitesPerDay: c.Accounts.InvitesPerDay, ImportMaxBytes: min(c.Accounts.ImportMaxMB, account.MaxImportBytes>>20) << 20,
 		DefaultQuota: account.Quota{MaxArtifacts: c.Accounts.QuotaItems, MaxBytes: c.Accounts.QuotaMB << 20}}
 }

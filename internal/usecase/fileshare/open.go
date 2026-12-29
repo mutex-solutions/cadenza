@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -109,7 +108,7 @@ func checkManifest(m cadenzafile.Manifest) (string, error) {
 	if len(m.Artifact.ID) > maxArtifactID {
 		return "", kernel.Invalid("not a valid Cadenza file: its artifact id is too long")
 	}
-	if utf8.RuneCountInString(textform.Compose(kernel.ShortName(m.Artifact.Title))) > library.MaxTitle {
+	if kernel.CheckTitle("title", textform.Compose(kernel.ShortName(m.Artifact.Title)), library.MaxTitle) != nil {
 		return "", kernel.Invalid("not a valid Cadenza file: its title is too long")
 	}
 	if err := artifactlang.Check(m.Artifact.Lang); err != nil {

@@ -2,7 +2,7 @@
  * Share → Publish. The newest page anybody can open is the one in force: it is what Copy link copies and what Change
  * changes. Without one (or with `fresh`, from New page) the choices are for the page to come.
  */
-import { useReducer, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import {
   addressOf,
   choicesLine,
@@ -15,7 +15,6 @@ import {
   pageState,
   Publisher,
   publicPages,
-  publishPlaces,
   tellPeople,
   type NameLine,
   type PageChoices,
@@ -27,16 +26,18 @@ import {
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { copyText } from "../../app/clipboard.ts";
-import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
+import { shareDestPref } from "../../app/prefs.ts";
 import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { ByHand } from "./ByHand.tsx";
 import { Cell } from "./Cell.tsx";
-import { ChangeNewPage, ChangePage } from "./ChangePage.tsx";
+import { ChangeNewPage, ChangePage, placeOptions } from "./ChangePage.tsx";
 import { ConnectRow } from "./ConnectRow.tsx";
 import { PeopleForm } from "./PeopleForm.tsx";
+import { HostSelect } from "./HostSelect.tsx";
 import type { Shared } from "./shared.ts";
 import { useHostCan } from "./useHostCan.ts";
+import type { NewPage } from "./useNewPage.ts";
 import { useSending } from "./useSending.ts";
 
 const open = (c: SentCopy): boolean => pageState(c) === "active";
@@ -45,6 +46,7 @@ export function PublishPane({
   what,
   here,
   data,
+  next,
   error: unread,
   fresh = false,
   onPages,
@@ -52,6 +54,8 @@ export function PublishPane({
   what: Shared;
   here: ShareSource;
   data: ShareCopies;
+  /** What is chosen for the page to come. */
+  next: NewPage;
   /** Why the list can't be read. */
   error: unknown;
   /** Another page, whatever there is. */
@@ -61,24 +65,20 @@ export function PublishPane({
   const { client } = useServices();
   const { id, version, latest, note, reload } = what;
   const pages = publicPages(data.copies);
-  const { places, connect } = publishPlaces(here, data.hosts);
+  const { places, connect, place, choices, change } = next;
   // The page in force. One just made here counts before the list has it: a second press must not make another.
   const [made, setMade] = useState<{ copy: SentCopy; before: ShareCopies; place?: PublishPlace }>();
   const reached = pages.active.filter((c) => !pagePlace(c, here, data.hosts).disconnected);
   const justMade = made?.before === data && open(made.copy) ? made : undefined;
   const page = justMade?.copy ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
   const [, draw] = useReducer((n: number) => n + 1, 0);
-  const [choices, setChoices] = useState<PageChoices>(() => ({
-    hostId: (places.find((p) => p.address === shareDestPref.get()) ?? places[0])?.hostId ?? "",
-    name: "",
-    days: 0,
-    sync: syncNewCopiesPref.get(),
-  }));
-  const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
+  // The people in the field are of the place there was, until another is chosen.
+  const before = useRef(place);
+  if (place) before.current = place;
   const older = version !== undefined && latest !== undefined && version < latest;
   const wanted: PageChoices = { ...choices, hostId: place?.hostId ?? "", sync: choices.sync && !older };
   // Until the hosts arrive, use the place we published to. This server's public address may differ from this tab's.
-  const at = justMade?.place ?? (page ? pagePlace(page, here, data.hosts) : place);
+  const at = justMade?.place ?? (page ? pagePlace(page, here, data.hosts) : (place ?? before.current));
   const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
   const [publisher] = useState(() => new Publisher(client));
   // What Change was opened for. Another page can come meanwhile, and must not get what was chosen for this one.
@@ -98,6 +98,7 @@ export function PublishPane({
       await picturesStored();
       const out = await publisher.publish(id, wanted, version, latest);
       setMade({ copy: out, before: data, place });
+      next.made();
       if (place) shareDestPref.set(place.address);
       return out;
     } finally {
@@ -114,12 +115,16 @@ export function PublishPane({
     reload();
   });
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
-  const hostId = at?.here ? "" : ((page ? page.host_id : place?.hostId) ?? "");
+  const destination = (page ? page.host_id : (place ?? before.current)?.hostId) ?? "";
+  const hostId = at?.here ? "" : destination;
   const tell = useAction(async (people: PeopleList, line: NameLine) =>
-    over() ? undefined : tellPeople(client, people, { page: async () => (await ready()).id, hostId, line }),
+    over()
+      ? undefined
+      : tellPeople(client, people, { page: async () => (await ready()).id, hostId, line, current: next.connections.current(destination) }),
   );
   const sending = useSending((people, line) => tell.run(people, line), reload, {
-    at: at?.here ? "" : (at?.address ?? ""),
+    // Not the address: another server can come back under the same one.
+    at: hostId,
     name: at?.name ?? here.name,
     host: hostId,
     chosen: choices.hostId,
@@ -132,6 +137,19 @@ export function PublishPane({
       <Cell line="Public pages" more={pagesCount(pages)} onOpen={onPages} />
     </div>
   );
+  if (!page && !place && places.length > 0)
+    return (
+      <>
+        <HostSelect
+          label="Where it lives"
+          value=""
+          gone
+          onChange={(hostId) => change({ ...choices, hostId })}
+          options={placeOptions(places)}
+        />
+        {list}
+      </>
+    );
   if (!page && !place)
     return (
       <>
@@ -152,7 +170,7 @@ export function PublishPane({
         more: holdsLine({ place: places.length > 1 ? pagePlace(page, here, data.hosts).name : "", sync: page.sync === "auto" }),
       }
     : choicesLine(wanted, places.length > 1 ? place : undefined);
-  const change = (
+  const changeRow = (
     <div className="cell-g">
       <Cell line={words.line} more={words.more}>
         <Button variant="link" aria-label="Change the end and more" onClick={() => setChanging({ page })}>
@@ -196,11 +214,11 @@ export function PublishPane({
           disabled={copy.busy}
           verb={page ? undefined : "Publish and send"}
         >
-          {change}
+          {changeRow}
         </PeopleForm>
       ) : (
         <>
-          {change}
+          {changeRow}
           <div className="share-two" data-long={page ? undefined : ""}>
             {copyButton}
           </div>
@@ -216,7 +234,7 @@ export function PublishPane({
         (changing.page ? (
           still(changing.page) && <ChangePage page={changing.page} onChanged={reload} onClose={() => setChanging(undefined)} />
         ) : (
-          <ChangeNewPage choices={wanted} places={places} older={older} onDone={setChoices} onClose={() => setChanging(undefined)} />
+          <ChangeNewPage choices={wanted} places={places} older={older} onDone={change} onClose={() => setChanging(undefined)} />
         ))}
     </>
   );

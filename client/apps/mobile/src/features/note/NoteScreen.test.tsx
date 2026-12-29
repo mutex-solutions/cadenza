@@ -62,6 +62,21 @@ describe("NoteScreen", () => {
     expect(s.server.versions("t_1")).toEqual(["milk"]);
   });
 
+  it("says what is too long and by how much, offers no try that can't work, and saves once it is shorter", async () => {
+    const s = source();
+    await show({ place: HOME.id }, s.place);
+    await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));
+    s.says.refuses = "title is too long (203 characters; the limit is 200)";
+    await type("A long title\nmilk");
+    await waitFor(() => expect(status()).toBe("Not saved"));
+    expect(screen.getByTestId("note-status").props.accessibilityRole).toBe("text");
+    expect(screen.getByTestId("note-error")).toHaveTextContent("The title has 203 of 200 characters. Shorten it by 3.");
+    s.says.refuses = "";
+    await type("A title\nmilk");
+    await waitFor(() => expect(status()).toBe("Saved"));
+    expect(screen.queryByTestId("note-error")).toBeNull();
+  });
+
   it("is not left with words that neither the phone nor the source has, before the person says so", async () => {
     await show({ place: PHONE });
     await waitFor(() => expect(notePage.got.some((m) => m.type === "open")).toBe(true));

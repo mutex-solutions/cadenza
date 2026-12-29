@@ -1,6 +1,9 @@
 import { bareTest, expect, guideCase, manualCase, peopleTest, sourcesTest, type Cadenza } from "../src/fixtures.ts";
 import { sendCanvas } from "../src/seed-people.ts";
 
+// Requests must reach page.route, not the service worker.
+bareTest.use({ serviceWorkers: "block" });
+
 // Test guide group "People, sources and links". The people cases run on a
 // Public server with other accounts, the sources ones with a second source.
 

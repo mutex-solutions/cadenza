@@ -86,6 +86,36 @@ describe("Sheet", () => {
     expect(read.map((b) => b.props.testID)).toEqual(["sheet-close"]);
     expect(screen.getByTestId("sheet-scrim", { includeHiddenElements: true }).props.importantForAccessibility).toBe("no-hide-descendants");
   });
+  it("has a Close for a screen reader also where none is drawn, and a finger goes through it", async () => {
+    const onClose = jest.fn();
+    const closes = () => screen.queryAllByRole("button", { name: "Close" }).map((b) => b.props.testID as string);
+    const plain = (footer?: ReactNode) => (
+      <Sheet visible plain title="Cadenza" footer={footer} onClose={onClose}>
+        <Text>Body</Text>
+      </Sheet>
+    );
+    for (const os of ["ios", "android"] as const) {
+      onClose.mockClear();
+      jest.replaceProperty(Platform, "OS", os);
+      await render(plain(), { wrapper: SafeArea });
+      expect(closes()).toEqual(["sheet-close-spoken"]);
+      const close = screen.getByTestId("sheet-close-spoken");
+      expect(close.props.pointerEvents).toBe("none");
+      expect(close.props.accessibilityActions).toEqual(os === "android" ? [{ name: "activate" }] : undefined);
+      if (os === "ios") await fireEvent(close, "accessibilityTap");
+      else await fireEvent(close, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      // A footer has its own button, and large text draws the ×.
+      await screen.rerender(plain(<Text>Done</Text>));
+      expect(closes()).toEqual([]);
+      await screen.unmount();
+      textAt(2);
+      await render(plain(), { wrapper: SafeArea });
+      expect(closes()).toEqual(["sheet-close"]);
+      await screen.unmount();
+      textAt(1);
+    }
+  });
   it("renders nothing when hidden", async () => {
     await render(
       <Sheet visible={false} title="Filter" onClose={() => undefined}>

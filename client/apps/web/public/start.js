@@ -183,7 +183,8 @@
       const empty = [...lost].some((el) => el.matches(APP));
       if ((server === "old" || stuck) && empty && mayReload()) return location.reload();
       if (lost.size && server === "old") say("Part of Cadenza needs a reload. Copy any unsaved text first.");
-      else if (lost.size && tries > 1) say("Can't reach the server. Cadenza keeps trying.");
+      else if (lost.size && tries > 1)
+        say(server === "here" ? "A part of the app didn't load." : "Can't reach the server. Cadenza keeps trying.");
     }
     box?.remove();
     box = undefined;

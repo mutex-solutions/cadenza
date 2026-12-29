@@ -23,7 +23,7 @@ func TestQuotaFollowsRoleRules(t *testing.T) {
 	wantKind(t, e.Accounts.SetQuota(ctx, admin, admin, tiny), kernel.KindForbidden, "an admin limiting themselves")
 	must(t, e.Accounts.SetQuota(ctx, admin, mai, tiny))
 	must(t, e.Accounts.SetQuota(ctx, owner, other, tiny))
-	log, err := e.Accounts.AdminLog(ctx)
+	log, err := e.Accounts.AdminLog(ctx, account.AdminLogQuery{})
 	must(t, err)
 	quotas := 0
 	for _, a := range log.Items {

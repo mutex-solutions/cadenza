@@ -55,7 +55,7 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 		return c, fmt.Errorf("set both CADENZA_TURNSTILE_SITE_KEY and CADENZA_TURNSTILE_SECRET, or neither")
 	}
 	var err error
-	if c.FairUseOff, err = fairUseOff(get("CADENZA_FAIR_USE")); err != nil {
+	if c.FairUseOff, err = switchedOff("CADENZA_FAIR_USE", get("CADENZA_FAIR_USE")); err != nil {
 		return c, err
 	}
 	if c.OpenSignup, err = signupMode(get("CADENZA_SIGNUP"), c.SMTPURL); err != nil {
@@ -80,17 +80,6 @@ func loadAccounts(get func(string) string) (AccountsConfig, error) {
 	n, err := nonNegative(get, "CADENZA_INVITES_PER_DAY")
 	c.InvitesPerDay = int(n)
 	return c, err
-}
-
-func fairUseOff(v string) (bool, error) {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "", "on":
-		return false, nil
-	case "off":
-		return true, nil
-	default:
-		return false, fmt.Errorf("CADENZA_FAIR_USE must be on or off")
-	}
 }
 
 // ownerEmail reads CADENZA_OWNER_EMAIL: setup by email needs email to send.

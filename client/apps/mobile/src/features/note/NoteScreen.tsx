@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { attachFiles, notAdded, noteStatusWords, sharpChoice, showDeleted, uploadProblem } from "@cadenza/app-state";
 import { uploadFiles, type Client, type SyncEngine, type UploadItem } from "@cadenza/app-transport";
@@ -19,7 +19,7 @@ import { ConfirmSheet } from "../../ui/ConfirmSheet";
 import { IconButton } from "../../ui/IconButton";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
-import { useSpokenOnIOS } from "../../ui/spoken";
+import { notRead, useSpokenOnIOS } from "../../ui/spoken";
 import { useKeyboardCover } from "../../ui/useKeyboardHeight";
 import { AccessSheet } from "../artifact/AccessSheet";
 import { NotePlace } from "./NotePlace";
@@ -143,6 +143,42 @@ function useVersionChoice() {
   return { busy, choose };
 }
 
+type Here = Pick<NoteSelection, "task" | "bold" | "italic">;
+
+/** What the toolbar shows of the caret's place. Most moves of the caret change none of it, and then nothing is drawn. */
+function useHere(): [Here, (selection: Here) => void] {
+  const [here, setHere] = useState<Here>({ task: null });
+  const last = useRef(here);
+  const move = useCallback(({ task, bold, italic }: Here) => {
+    const was = last.current;
+    if (task === was.task && bold === was.bold && italic === was.italic) return;
+    last.current = { task, bold, italic };
+    setHere(last.current);
+  }, []);
+  return [here, move];
+}
+
+/** Where the note is kept, and the way to try again when it could not be sent. */
+function NoteStatus(props: { status: string; failed: boolean; notSaved: boolean; onRetry: () => void }) {
+  const { colors } = useTheme();
+  const { status, failed } = props;
+  return (
+    <Pressable
+      testID="note-status"
+      accessible={!!status}
+      accessibilityRole={failed ? "button" : "text"}
+      accessibilityLabel={status}
+      accessibilityLiveRegion="polite"
+      // Not disabled when there is nothing to press: it would be read as dimmed, and it is only a text.
+      focusable={failed}
+      onPress={failed ? props.onRetry : undefined}
+      style={styles.status}
+    >
+      <Text style={[styles.statusText, { color: props.notSaved ? colors.danger : colors.muted }]}>{status}</Text>
+    </Pressable>
+  );
+}
+
 /**
  * A note: one full page to write on. It saves itself, on the phone first, and has no Publish. `place` is absent for
  * a note that lives on this phone only.
@@ -157,8 +193,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   const { state } = n;
   const mentions = useNoteMentions(place, state?.closed ? undefined : state?.artifactId);
   const keyboardUp = useKeyboardCover() > 0;
-  const [task, setTask] = useState<NoteSelection["task"]>(null);
-  const lastTask = useRef(task);
+  const [here, setHere] = useHere();
   const [sheet, setSheet] = useState<"menu" | "move" | "versions" | "access" | "delete" | null>(null);
   const [agentAccess, setAgentAccess] = useState<string>();
   const { busy, choose } = useVersionChoice();
@@ -226,22 +261,13 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   useSpokenOnIOS(status);
   const owner = state?.owner;
   const failed = state?.status === "failed";
+  const notSaved = failed || state?.status === "tooLong";
   const readOnly = busy || moving || !!state?.old || !!state?.closed;
   return (
     <AboveKeyboard>
       <View style={[styles.nav, { borderBottomColor: colors.line }]}>
         <IconButton icon="back" label="Back" onPress={back} testID="note-back" />
-        <Pressable
-          testID="note-status"
-          accessibilityRole={failed ? "button" : "text"}
-          accessibilityLabel={status}
-          accessibilityLiveRegion="polite"
-          disabled={!failed}
-          onPress={() => n.session.current?.retry()}
-          style={styles.status}
-        >
-          <Text style={[styles.statusText, { color: failed ? colors.danger : colors.muted }]}>{status}</Text>
-        </Pressable>
+        <NoteStatus status={status} failed={failed} notSaved={notSaved} onRetry={() => n.session.current?.retry()} />
         <IconButton icon="dots" label="More" onPress={() => setSheet("menu")} testID="note-more" />
       </View>
       {owner ? (
@@ -263,12 +289,14 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             disabled={busy || moving}
             onMove={n.local && state?.loaded && !isBlank(state.text) ? () => setSheet("move") : undefined}
           />
-          <Text style={[styles.metaText, { color: colors.muted }]}>·</Text>
+          <Text {...notRead} style={[styles.metaText, { color: colors.muted }]}>
+            ·
+          </Text>
           <NoteWho
             onAgents={setAgentAccess}
             people={mentions}
             opening={!!props.at.artifactId && !state?.artifactId}
-            failed={mentions.failed || failed}
+            failed={mentions.failed || notSaved}
             place={place}
             artifactId={state?.artifactId}
             onOpen={() => setSheet("access")}
@@ -319,11 +347,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           onMention={mentions.lit?.open}
           pictures={pictures}
           onText={(text) => n.typed(text)}
-          onSelection={(selection) => {
-            if (selection.task === lastTask.current) return;
-            lastTask.current = selection.task;
-            setTask(selection.task);
-          }}
+          onSelection={setHere}
           onHardwareKeyboard={() => setHardware(true)}
           onVimCommand={(c) => (c === "leave" ? back() : void n.session.current?.keep())}
         />
@@ -339,7 +363,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
       {n.files.length || attaching ? <NoteFiles files={n.files} attaching={attaching} readOnly={readOnly} setFiles={n.setFiles} /> : null}
       {state?.closed ? null : (
         <NoteToolbar
-          task={task}
+          {...here}
           disabled={readOnly || n.opening === undefined}
           keyboardUp={keyboardUp}
           onAction={(a) => editor.current?.act(a)}

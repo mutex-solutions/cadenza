@@ -79,14 +79,106 @@ describe("a copy goes where it was meant to go", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
-  it("has a typed @handle looked at again when its server goes away", async () => {
+  const GONE = "The server you chose is not connected any more. Choose another one.";
+  const sentTo = (s: Awaited<ReturnType<typeof openShare>>) => bodies(s.calls("copy-send")).map((b) => [b.to, b.host_id]);
+
+  it.each([false, true])("waits for a choice even when Via returns (chosen: %s)", async (chosen) => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    if (chosen) await fireEvent.press(await screen.findByRole("tab", { name: "Club" }));
+    await type("mai@example.com");
+    s.state.hosts = [];
+    await s.changed();
+    s.state.hosts = [HOST, CLUB];
+    await s.changed();
+    expect(screen.getByText(GONE)).toBeTruthy();
+    expect(off("share-send")).toBe(true);
+    const back = screen.getByRole("tab", { name: chosen ? "Club" : "Work" });
+    expect(back.props.accessibilityState.selected).toBe(false);
+    await fireEvent.press(back);
+    await waitFor(() => expect(off("share-send")).toBe(false));
+    await press("share-send");
+    await waitFor(() => expect(sentTo(s)).toEqual([["mai@example.com", chosen ? "h2" : "h1"]]));
+  });
+
+  it("asks when the server it began on goes before anybody is typed", async () => {
     const s = await openShare({ hosts: [CLUB, HOST] });
-    await type("@mai");
     s.state.hosts = [HOST];
     await s.changed();
-    expect(await screen.findByRole("button", { name: "@mai, On Work this could be someone else. Press to check." })).toBeTruthy();
+    expect(screen.getByText(GONE)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Work" }).props.accessibilityState.selected).toBe(false);
+    await type("mai@example.com");
     expect(off("share-send")).toBe(true);
-    expect(s.calls("copy-send")).toEqual([]);
+    await fireEvent(screen.getByTestId("share-to"), "submitEditing");
+    await fireEvent(screen.getByTestId("share-to"), "submitEditing");
+    expect(sentTo(s)).toEqual([]);
+    await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
+    expect(screen.queryByText(GONE)).toBeNull();
+    await waitFor(() => expect(off("share-send")).toBe(false));
+    await press("share-send");
+    await waitFor(() => expect(sentTo(s)).toEqual([["mai@example.com", "h1"]]));
+  });
+
+  it("asks when the server it began on goes while people are typed, also after a look at the other tab", async () => {
+    const s = await openShare({ hosts: [CLUB, HOST] });
+    await type("@mai,");
+    await tab("Publish");
+    s.state.hosts = [{ ...CLUB, disconnected: true }, HOST];
+    await s.changed();
+    await tab("Send a copy");
+    expect(screen.getByText(GONE)).toBeTruthy();
+    expect(off("share-send")).toBe(true);
+    expect(sentTo(s)).toEqual([]);
+    await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
+    expect(await screen.findByRole("button", { name: "@mai, On Work this could be someone else. Press to check." })).toBeTruthy();
+  });
+
+  it("keeps sending when the same connected Via is tapped again", async () => {
+    const answer = held<void>();
+    const s = await openShare({ hosts: [HOST, CLUB], over: { "copy-send": () => answer.promise.then(() => ({})) } });
+    await fireEvent.press(await screen.findByRole("tab", { name: "Club" }));
+    await type("@mai, @bao,");
+    await press("share-send");
+    await waitFor(() => expect(sentTo(s)).toHaveLength(1));
+    await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+    await act(async () => answer.resolve());
+    expect(sentTo(s)).toEqual([
+      ["@mai", "h2"],
+      ["@bao", "h2"],
+    ]);
+  });
+
+  it("stops after the copy already on its way when Via disappears", async () => {
+    const answer = held<void>();
+    const s = await openShare({ hosts: [CLUB, HOST], over: { "copy-send": () => answer.promise.then(() => ({})) } });
+    await type("a@example.com, b@example.com,");
+    await waitFor(() => expect(off("share-send")).toBe(false));
+    await press("share-send");
+    await waitFor(() => expect(sentTo(s)).toHaveLength(1));
+    s.state.hosts = [HOST];
+    await s.changed();
+    expect(screen.getByText(GONE)).toBeTruthy();
+    await act(async () => answer.resolve());
+    expect(sentTo(s)).toEqual([["a@example.com", "h2"]]);
+    expect(screen.getByText("b@example.com")).toBeTruthy();
+    expect(screen.queryByText("a@example.com")).toBeNull();
+    expect(off("share-send")).toBe(true);
+  });
+
+  it("stays on the server it began on when another one comes before it", async () => {
+    const s = await openShare({ hosts: [HOST] });
+    await type("@mai");
+    s.state.hosts = [CLUB, HOST];
+    await s.changed();
+    await press("share-send");
+    await waitFor(() => expect(sentTo(s)).toEqual([["@mai", "h1"]]));
+  });
+
+  it("offers servers to connect when the only one it could go through is gone", async () => {
+    const s = await openShare({ hosts: [HOST] });
+    s.state.hosts = [];
+    await s.changed();
+    expect(screen.queryByTestId("share-send")).toBeNull();
+    expect(screen.getByTestId("share-connect-source")).toBeTruthy();
   });
 
   it("sends a typed @handle through the server you choose after it", async () => {
@@ -201,6 +293,20 @@ describe("your @name in Share", () => {
 });
 
 describe("telling people", () => {
+  it("stops telling people when the page server disappears between replies", async () => {
+    const answer = held<void>();
+    const s = await openShare({ hosts: [HOST, CLUB], over: { "publish-tell": () => answer.promise.then(() => ({})) } });
+    await tab("Publish");
+    await screen.findByTestId("share-to");
+    await type("@mai, @bao,");
+    await press("page-tell");
+    await waitFor(() => expect(s.calls("publish-tell")).toHaveLength(1));
+    s.state.hosts = [CLUB];
+    await s.changed();
+    await act(async () => answer.resolve());
+    expect(bodies(s.calls("publish-tell")).map((b) => b.to)).toEqual(["@mai"]);
+  });
+
   it("tells those who were in the field at the press, not who is typed while it publishes", async () => {
     const made = held<SentCopy>();
     const s = await openShare({ over: { "copy-publish": () => made.promise } });
@@ -490,5 +596,50 @@ describe("the sheet itself", () => {
     await type("@thu");
     await press("share-send");
     expect(await screen.findByTestId("share-said")).toHaveTextContent("Sent to @thu");
+  });
+});
+
+describe("a new page goes where it was meant to go", () => {
+  const published = (s: Awaited<ReturnType<typeof openShare>>) => bodies(s.calls("copy-publish")).map((b) => b.host_id);
+  const nothingToPress = () => {
+    expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
+    expect(screen.queryByTestId("page-copy")).toBeNull();
+    expect(screen.queryByTestId("page-tell")).toBeNull();
+  };
+
+  it("asks when the server it starts with is gone, also when that is back, and publishes on the one you choose", async () => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    await tab("Publish");
+    expect(await screen.findByTestId("page-copy")).toBeTruthy();
+    s.state.hosts = [CLUB];
+    await s.changed();
+    nothingToPress();
+    s.state.hosts = [HOST, CLUB];
+    await s.changed();
+    nothingToPress();
+    await fireEvent.press(screen.getByRole("radio", { name: "Club, club.test" }));
+    await press("page-copy");
+    await waitFor(() => expect(published(s)).toEqual(["h2"]));
+  });
+
+  it("asks when the server you chose is gone", async () => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    await tab("Publish");
+    await press("page-change");
+    await fireEvent.press(screen.getByRole("radio", { name: "Club, club.test" }));
+    await press("choices-done");
+    s.state.hosts = [HOST];
+    await s.changed();
+    nothingToPress();
+    expect(s.calls("copy-publish")).toEqual([]);
+  });
+
+  it("stays where it is when another server comes before it", async () => {
+    const s = await openShare({ hosts: [HOST] });
+    await tab("Publish");
+    s.state.hosts = [CLUB, HOST];
+    await s.changed();
+    await press("page-copy");
+    await waitFor(() => expect(published(s)).toEqual([HOST.id]));
   });
 });

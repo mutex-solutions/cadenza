@@ -3047,7 +3047,8 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes.",
+      "summary": "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. A page at a time, newest first.",
+      "query": "AdminLogQuery",
       "output": "AdminLog"
     },
     {
@@ -4098,7 +4099,7 @@
         "shown_default": "a free port, picked once and saved",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."
+        "description": "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it. The port speaks plain HTTP: behind an HTTPS proxy on the same computer, use `127.0.0.1:8080`, so nobody goes around the proxy."
       },
       {
         "name": "CADENZA_MODE",
@@ -4106,7 +4107,7 @@
         "shown_default": "stored setting, else from the addresses",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public address."
+        "description": "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. `local` refuses to start with a public URL or listen address, and warns about a public `CADENZA_WEB_URL`."
       },
       {
         "name": "CADENZA_HOME_PASSWORD",
@@ -4406,7 +4407,7 @@
         "shown_default": "on",
         "mode": "Both",
         "group": "Web address, links and legal",
-        "description": "`off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works."
+        "description": "`on` or `off`. `off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, and its web app and the phones connected to it don't offer it. Copies already there can still be removed. Connecting other Public sources still works."
       },
       {
         "name": "CADENZA_SHARE_HOSTS_LOOPBACK",
@@ -4421,7 +4422,7 @@
         "shown_default": "`CADENZA_PUBLIC_URL`",
         "mode": "Both",
         "group": "Web address, links and legal",
-        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Both must be under one parent domain, such as `cadenza.example.com` and `cadenza-api.example.com`: on unrelated domains nobody can sign in, and the server warns when it starts. In Safari and on iPhones signing in works only when both lie below a real domain (`example.com`). With home names (`.lan`, `.local`, `.internal`), use one name for both and let the proxy send `/api` to the server. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."
+        "description": "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. Both must be under one parent domain, such as `cadenza.example.com` and `cadenza-api.example.com`: on unrelated domains nobody can sign in, and the server warns when it starts. In Safari and on iPhones signing in works only when both lie below a real domain (`example.com`). With home names (`.lan`, `.local`, `.internal`), use one name for both and let the proxy send `/api` to the server. Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. The server warns when it starts if this is a public address without HTTPS. The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."
       },
       {
         "name": "CADENZA_CORS_ORIGINS",

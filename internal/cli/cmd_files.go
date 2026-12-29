@@ -39,7 +39,7 @@ func (c *client) replyFiles(ctx context.Context, id string) (spec.ReplyFiles, er
 	if kernel.Is(err, kernel.KindNotFound) {
 		// A server from before this call answers "not found" to it as well.
 		if v, verr := c.version(ctx); verr == nil && !slices.Contains(v.Features, spec.FeatureReplyFiles) {
-			return out, kernel.Invalid("this server (%s) is too old to give a reply's files again", v.Server).
+			return out, kernel.Invalid("this server (%s) is too old to give a reply's files again", serverRelease(v.Server)).
 				WithFix("update the server, or ask your human to send the files again")
 		}
 	}

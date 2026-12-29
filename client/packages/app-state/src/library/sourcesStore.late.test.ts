@@ -29,6 +29,22 @@ describe("an answer from before what you did", () => {
     expect(row("a2")?.unread).toBe(false);
   });
 
+  it("reads what another device read, up to the change that one saw", async () => {
+    const { server, store, row } = await setup();
+    const at = row("a2")!.updated_at;
+    server.meanwhile = () => store.markSeen("home", "a2", at);
+    await store.reload();
+    expect(row("a2")?.unread).toBe(false);
+    server.put("a2", { unread: true, updated_at: at + 1 });
+    await store.reload();
+    expect(row("a2")?.unread).toBe(true);
+    server.meanwhile = undefined;
+    store.markSeen("home", "a2", at);
+    expect(row("a2")?.unread).toBe(true);
+    store.markSeen("home", "a2", at + 1);
+    expect(row("a2")?.unread).toBe(false);
+  });
+
   it.each(["before a reload", "during one that fails"])("is not held against a later version of what you opened %s", async (when) => {
     const { server, store, row } = await setup();
     if (when === "before a reload") store.markSeen("home", "a2");

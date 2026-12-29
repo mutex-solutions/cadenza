@@ -3,6 +3,9 @@ import { canvasText, notSaved } from "../src/canvas.ts";
 import { expect, peopleTest } from "../src/fixtures.ts";
 import { sessionCookie } from "../src/owner.ts";
 
+// Requests must reach page.route, not the service worker.
+peopleTest.use({ serviceWorkers: "block" });
+
 peopleTest("words that weren't saved never reach the account of who signs in next", async ({ cadenza, context }) => {
   const { sink, join } = cadenza.people!;
   const ann = await join("ann", "Ann");

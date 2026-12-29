@@ -1,10 +1,10 @@
 /** The people who can open an artifact itself: how each is named and came, giving it to more, their role, and Remove. */
-import type { Client, SyncEngine } from "@cadenza/app-transport";
+import { type Client, type SyncEngine, serverNow } from "@cadenza/app-transport";
 import type { ArtifactSharing, SentCopy, ShareLink, SharedWith, SharePersonChanged } from "@cadenza/app-transport/api";
 import type { NameLine } from "../names/nameLine.ts";
 import type { PeopleList } from "../people/peopleList.ts";
 import { unbroken } from "../exactFormat.ts";
-import { endsAfter } from "./publish.ts";
+import { endsAfter, endsIn } from "./publish.ts";
 import { personCopies } from "./destinations.ts";
 import { publicPages } from "./publicPages.ts";
 import { giveEach, type SendResult } from "./sendCopies.ts";
@@ -16,8 +16,8 @@ type Caller = Pick<Client, "call">;
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** How long an invitation waits: 30 days is the most a server takes, an hour less for a clock that is ahead of its own. */
-const inviteEnds = (days: ShareChoices["days"]): number => (days && days < 30 ? endsAfter(days) : endsAfter(30) - HOUR);
+/** How long an invitation waits: 30 days is the most a server takes. The moment is for one before 0.3.23, an hour less as clocks differ. */
+const inviteEnds = (days: ShareChoices["days"]) => (days && days < 30 ? endsIn(days) : { ends_at: endsAfter(30) - HOUR, ends_in_days: 30 });
 
 /** Opens the artifact itself to everybody in the field, once they accept. */
 export function giveOriginal(
@@ -33,7 +33,7 @@ export function giveOriginal(
       // Given again with the same role, nothing changes and nothing goes out.
       twice: false,
       give: async (box, as) => {
-        const body = { to: box.name, role: choices.role, ends_at: inviteEnds(choices.days), ...as };
+        const body = { to: box.name, role: choices.role, ...inviteEnds(choices.days), ...as };
         const { no_mail } = await client.call("share-give", { params: { id }, body });
         return { no_mail };
       },
@@ -77,7 +77,7 @@ export const sharedName = (p: SharedWith): string => (p.person ? personLabel(p.p
 const two = (n: number): string => String(n).padStart(2, "0");
 
 /** "today 18:05", "yesterday 18:05", "24 Dec", "24 Dec 2025", on this device's clock. */
-function whenText(at: number, now: number = Date.now()): string {
+function whenText(at: number, now: number = serverNow()): string {
   const d = new Date(at);
   const start = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
   const days = Math.round((start(now) - start(at)) / DAY);
@@ -97,7 +97,7 @@ function wayOf(p: SharedWith, links: readonly ShareLink[]): string {
  * The line under a person: "@hoa · joined via “Customer” · today 18:05". The owner also sees who is invited. Without the
  * links it leaves out how they came, where the page says that already.
  */
-export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], now: number = Date.now()): string {
+export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], now: number = serverNow()): string {
   const handle = p.person?.handle && p.person.name ? `@${p.person.handle}` : "";
   const when = p.at ? unbroken(whenText(p.at, now)) : "";
   if (p.state !== "in") {
@@ -108,7 +108,7 @@ export function sharedPersonLine(p: SharedWith, links?: readonly ShareLink[], no
 }
 
 /** "Shared with 3 · 1 invited · 2 links", "" when nobody has it and no link was made. */
-function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links">, now: number = Date.now()): string {
+function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links">, now: number = serverNow()): string {
   const come = people.filter((p) => p.state === "in" && !p.closed).length;
   const invited = people.filter((p) => p.state === "invited").length;
   const open = links.filter((l) => shareLinkState(l, now) === "active").length;
@@ -122,7 +122,7 @@ function sharedCount({ people, links }: Pick<ArtifactSharing, "people" | "links"
 }
 
 /** The row in Share that leads to who can see it, also when only pages or copies are out: "1 public page · 2 copies sent". */
-export function outCount(s: Pick<ArtifactSharing, "people" | "links">, copies: readonly SentCopy[], now: number = Date.now()): string {
+export function outCount(s: Pick<ArtifactSharing, "people" | "links">, copies: readonly SentCopy[], now: number = serverNow()): string {
   const { active, shut } = publicPages(copies);
   const pages = active.length + shut.length;
   const privateCopies = personCopies(copies);

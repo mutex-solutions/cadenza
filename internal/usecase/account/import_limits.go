@@ -125,16 +125,17 @@ func (s *Service) importCap() int64 {
 // larger than any stored, or files larger than maxFiles together: an export
 // holds its files as they are, so they take no more unpacked than uploaded. archive/zip holds each entry to its
 // declared size, so nothing read later can be larger. It returns the
-// declared bytes of the files, for the quota.
-func openExport(ra io.ReaderAt, size, maxFiles int64) (*zip.Reader, int64, error) {
+// declared bytes of each file by its hash, for the quota.
+func openExport(ra io.ReaderAt, size, maxFiles int64) (*zip.Reader, map[string]int64, error) {
 	zr, err := zipdir.Open(ra, size, maxDirectoryBytes, maxImportEntries)
 	if errors.Is(err, zipdir.ErrTooLarge) {
-		return nil, 0, errTooLarge()
+		return nil, nil, errTooLarge()
 	}
 	if err != nil {
-		return nil, 0, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
+		return nil, nil, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
 	}
 	var tableBytes, fileBytes int64
+	sizes := map[string]int64{}
 	for _, f := range zr.File {
 		n := int64(MaxImportBytes)
 		if f.UncompressedSize64 < MaxImportBytes {
@@ -146,15 +147,16 @@ func openExport(ra io.ReaderAt, size, maxFiles int64) (*zip.Reader, int64, error
 			tableBytes += n
 		case dir == filesDir && media.ValidSHA256(base):
 			if _, err := zipFileSize(f); err != nil {
-				return nil, 0, err
+				return nil, nil, err
 			}
 			fileBytes += n
+			sizes[base] = n
 		}
 		if tableBytes > maxTableBytes || fileBytes > maxFiles {
-			return nil, 0, errTooLarge()
+			return nil, nil, errTooLarge()
 		}
 	}
-	return zr, fileBytes, nil
+	return zr, sizes, nil
 }
 
 // checking bounds the check-and-render stage of an import by

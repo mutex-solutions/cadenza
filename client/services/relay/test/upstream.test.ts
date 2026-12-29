@@ -86,7 +86,7 @@ describe("fcm", () => {
         token: "tok/1",
         notification: { title: "An agent asks a question", body: "Open Cadenza to see it." },
         data: { kind: "question", id: "t_1", badge: "4", server: "srv" },
-        android: { priority: "HIGH" },
+        android: { priority: "HIGH", notification: { channel_id: "default" } },
       },
     });
   });

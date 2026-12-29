@@ -2,6 +2,7 @@ package app
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -43,5 +44,47 @@ func TestTeamExampleIsOneFile(t *testing.T) {
 		if !strings.Contains(text, line) {
 			t.Errorf("the example lacks %q", line)
 		}
+	}
+}
+
+// The examples for a server behind an HTTPS proxy publish their plain HTTP
+// ports on this computer only.
+func TestProxyExamplesPublishOnThisComputerOnly(t *testing.T) {
+	port := regexp.MustCompile(`(?m)^\s*ports: \["(.*)"\]`)
+	for file, want := range map[string]int{"../../deploy/docker-compose.yml": 2, "../../deploy/local-hosted/compose.yml": 1} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := port.FindAllStringSubmatch(string(raw), -1)
+		if len(found) != want {
+			t.Errorf("%s publishes %d ports, want %d", file, len(found), want)
+		}
+		for _, m := range found {
+			if !strings.HasPrefix(m[1], "127.0.0.1:") {
+				t.Errorf("%s publishes %s on every address", file, m[1])
+			}
+		}
+	}
+}
+
+// Every command of the example that writes into .env, which holds the
+// passwords, keeps the file from the computer's other users.
+func TestExampleKeepsItsSecretsPrivate(t *testing.T) {
+	raw, err := os.ReadFile("../../deploy/docker-compose.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := 0
+	for line := range strings.Lines(string(raw)) {
+		if strings.Contains(line, ">> .env") {
+			writes++
+			if !strings.HasPrefix(line, "#   (umask 077; ") || !strings.HasSuffix(line, ")\n") {
+				t.Errorf("this command leaves .env open to every user of the computer: %s", line)
+			}
+		}
+	}
+	if writes != 2 {
+		t.Errorf("found %d commands that write into .env, want 2", writes)
 	}
 }

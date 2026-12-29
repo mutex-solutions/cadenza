@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
@@ -17,9 +18,16 @@ const agentKeysVar = "CADENZA_AGENT_KEYS"
 
 // agentKeys is whether this server has it on: only when it is set to on and
 // everybody reaches the server over HTTPS, for a key would cross the network.
+// Only the word on does it, unlike other settings: nobody gets it by chance.
 func agentKeys(set, publicURL string) (bool, error) {
-	_, on, err := parseOnOff(agentKeysVar, set)
-	return on && keywire.CanonicalHTTPS(publicURL), err
+	switch strings.ToLower(strings.TrimSpace(set)) {
+	case "", "off":
+		return false, nil
+	case "on":
+		return keywire.CanonicalHTTPS(publicURL), nil
+	default:
+		return false, fmt.Errorf("%s must be on or off", agentKeysVar)
+	}
 }
 
 const (

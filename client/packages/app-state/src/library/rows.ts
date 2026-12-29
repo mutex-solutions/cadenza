@@ -78,7 +78,8 @@ export type LibraryRow =
   | { kind: "older"; key: string; sourceId: string; box: string; count: string; waits: Waits; open: boolean }
   /** Why a source shows no rows: it is too old for the filter. */
   | { kind: "newer"; key: string; sourceId: string }
-  | { kind: "more"; key: string; sourceId: string; box: string; what: "rows" | "sessions"; more: number; fewer: boolean }
+  /** `all`: how many there are, when only the filter lists every one. */
+  | { kind: "more"; key: string; sourceId: string; box: string; what: "rows" | "sessions"; more: number; fewer: boolean; all?: number }
   /** `said`: what the headings above it say (rowFacts). */
   | { kind: "item"; key: string; sourceId: string; item: LibraryItem; showSource: boolean; done?: boolean; said?: string };
 
@@ -132,10 +133,16 @@ export function bandDetail(lib: SourceLibrary): string {
   return total ? at(mode) : at(mode, "nothing yet");
 }
 
-function pushMore(c: Ctx, base: string, box: string, what: "rows" | "sessions", part: { more: number; fewer: boolean }): void {
-  if (!part.more && !part.fewer) return;
-  const { more, fewer } = part;
-  c.out.push({ kind: "more", key: `${base}/more:${box}`, sourceId: c.lib.source.id, box, what, more, fewer });
+function pushMore(
+  c: Ctx,
+  base: string,
+  box: string,
+  what: "rows" | "sessions",
+  part: { more: number; fewer: boolean; all?: number },
+): void {
+  const { more, fewer, all } = part;
+  if (!more && !fewer && !all) return;
+  c.out.push({ kind: "more", key: `${base}/more:${box}`, sourceId: c.lib.source.id, box, what, more, fewer, ...(all && { all }) });
 }
 
 /** A session's heading, its rows, and what opens more of them. */

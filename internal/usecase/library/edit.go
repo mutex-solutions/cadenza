@@ -124,6 +124,9 @@ func notAVersion(t *Thread, base, newest int) error {
 		WithFix("run `cadenza open %s`, bring the changes of version %d into yours, then post again", t.ID, newest).WithArtifact(t.ID)
 }
 
+// maxMakerName is how much of an agent's or computer's name a refusal repeats.
+const maxMakerName = 80
+
 // madeBy names who made version seq of t, for an agent of its owner to read.
 func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 	posts, err := r.ListPosts(ctx, t.Owner, t.ID)
@@ -141,9 +144,9 @@ func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 		case p.SessionID == "":
 			return "your human", nil
 		case p.ByAgent != "" && p.ByMachine != "":
-			return p.ByAgent + " on " + p.ByMachine, nil
+			return kernel.OneLine(p.ByAgent, maxMakerName) + " on " + kernel.OneLine(p.ByMachine, maxMakerName), nil
 		case p.ByAgent != "":
-			return p.ByAgent, nil
+			return kernel.OneLine(p.ByAgent, maxMakerName), nil
 		}
 	}
 	return "another agent", nil

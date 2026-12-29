@@ -1,3 +1,4 @@
+import { leftOf, steadyNow } from "@cadenza/app-transport";
 import type { FileURL } from "@cadenza/app-transport/api";
 
 /**
@@ -12,27 +13,28 @@ const MAX_LINKS = 128;
  * and shares one request between callers asking for the same file at once.
  */
 export class FileUrlCache {
-  private urls = new Map<string, FileURL>();
+  private urls = new Map<string, { url: string; end: number }>();
   private inflight = new Map<string, Promise<string>>();
 
   constructor(
     private readonly fetchUrl: (sha256: string, name?: string, of?: string) => Promise<FileURL>,
-    private readonly now: () => number = Date.now,
+    private readonly now: () => number = steadyNow,
   ) {}
 
   /** of: somebody else's artifact the file is in. */
   async get(sha256: string, name?: string, of?: string): Promise<string> {
     const key = `${of ?? ""}/${sha256}/${name ?? ""}`;
     const hit = this.urls.get(key);
-    if (hit && hit.expires - URL_MARGIN_MS > this.now()) return hit.url;
+    if (hit && hit.end - URL_MARGIN_MS > this.now()) return hit.url;
     if (hit) this.urls.delete(key);
     const running = this.inflight.get(key);
     if (running) return running;
     const p = this.fetchUrl(sha256, name, of)
       .then((u) => {
         const cutoff = this.now() + URL_MARGIN_MS;
-        for (const [k, link] of this.urls) if (link.expires <= cutoff) this.urls.delete(k);
-        if (u.expires > cutoff) this.urls.set(key, u);
+        for (const [k, link] of this.urls) if (link.end <= cutoff) this.urls.delete(k);
+        const end = this.now() + leftOf(u);
+        if (end > cutoff) this.urls.set(key, { url: u.url, end });
         if (this.urls.size > MAX_LINKS) {
           const oldest = this.urls.keys().next();
           if (!oldest.done) this.urls.delete(oldest.value);

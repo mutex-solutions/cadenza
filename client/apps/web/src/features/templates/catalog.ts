@@ -1,4 +1,5 @@
 // The wire name stays unchanged in requests and addresses; screens show its words.
+import { titleFits } from "@cadenza/app-transport";
 import type { CatalogEntry } from "@cadenza/app-transport/api";
 import { cameFromPath } from "../../app/router.tsx";
 export const builtIn = (e: CatalogEntry) => e.source === "builtin";
@@ -55,4 +56,4 @@ export function nameOf(title: string): string {
 const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/g;
 export const plainTitle = (typed: string): string => typed.replace(UNSEEN, " ");
 export const MAX_TITLE = 80;
-export const titleTooLong = (title: string): boolean => [...title.trim()].length > MAX_TITLE;
+export const titleTooLong = (title: string): boolean => !titleFits(title.trim(), MAX_TITLE);

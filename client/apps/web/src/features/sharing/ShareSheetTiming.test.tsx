@@ -14,6 +14,7 @@ const clipboard = vi.fn(async (_: string) => undefined);
 const PUBLISH = "POST /api/v1/artifacts/t_1/copies";
 const COPIES = "GET /api/v1/artifacts/t_1/copies";
 const HOSTS = "GET /api/v1/share-hosts";
+const GONE = "The server you chose is not connected any more. Choose another one.";
 const CAN = "GET /api/v1/share-hosts/h1/can";
 
 /** `copies` is what the server lists, and may change; `changed` is the event that has it read again. */
@@ -67,6 +68,23 @@ afterEach(() => {
 });
 
 describe("the end of a page", () => {
+  it("keeps a newer expiry when an earlier publish finishes", async () => {
+    const gate = Promise.withResolvers<{ body: SentCopy }>();
+    const { f } = open({ [PUBLISH]: () => gate.promise });
+    await tell();
+    await press("Publish and copy link");
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(1));
+    await choose("Send a copy");
+    await send();
+    await tell();
+    change();
+    await choose("7 days");
+    click("Done");
+    await screen.findByText("Expires in 7 days");
+    await act(async () => gate.resolve({ body: sent() }));
+    expect(screen.queryByText("Expires in 7 days")).toBeTruthy();
+  });
+
   it("stays as chosen when Change is opened again and Done comes before the host's answer", async () => {
     let slow = false;
     const { f } = open({
@@ -128,7 +146,7 @@ describe("the end of a page", () => {
     lost = false;
     await choose("Never");
     await press("Done");
-    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1").at(-1)?.body).toEqual({ ends_at: 0 }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1").at(-1)?.body).toEqual({ ends_at: 0, ends_in_days: 0 }));
   });
 
   it("takes the page out of what is public at that moment", async () => {
@@ -179,7 +197,7 @@ describe("another page meanwhile", () => {
     await press("Done");
     await waitFor(() => expect(s.f.of("POST", "/api/v1/copies/a")).toHaveLength(1));
     expect(s.f.of("POST", "/api/v1/copies/b")).toHaveLength(0);
-    expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number) });
+    expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number), ends_in_days: expect.any(Number) });
   });
 
   it("closes Change when its page was unpublished elsewhere", async () => {
@@ -408,10 +426,185 @@ describe("sending a copy", () => {
     expect(((await send()) as HTMLInputElement).value).toBe("@mai");
     hosts = [mutex];
     await s.changed();
-    expect((await screen.findByRole("button", { name: "Change @mai" })).parentElement?.textContent).toBe(
-      "@maiOn Mutex this could be someone else. Press to check.",
-    );
+    // Nothing goes another way until you choose it.
+    expect(await screen.findByText(GONE)).toBeTruthy();
     expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.submit(await send());
+    type(screen.getByRole("combobox", { name: "Via" }), "h1");
+    expect(screen.queryByText(GONE)).toBeNull();
+    expect((button("Send") as HTMLButtonElement).disabled).toBe(false);
+    expect(s.f.of("POST", "/api/v1/artifacts/t_1/send")).toHaveLength(0);
+  });
+});
+
+describe("a copy goes through the server Via began on", () => {
+  const club = host({ id: "h2", name: "Club", url: "https://club.test" });
+  const SEND = "/api/v1/artifacts/t_1/send";
+  const via = () => screen.getByRole("combobox", { name: "Via" }) as HTMLSelectElement;
+  const disabled = () => (button("Send") as HTMLButtonElement).disabled;
+  const world = (routes: Routes = {}) => {
+    const now = { hosts: [mutex, club] };
+    const s = open({ [HOSTS]: () => ({ body: { hosts: now.hosts } }), "GET /api/v1/share-hosts/h2/can": () => can(), ...routes });
+    const connected = async (...hosts: ReturnType<typeof host>[]) => {
+      now.hosts = hosts;
+      await s.changed();
+    };
+    return { ...s, connected, to: () => s.f.of("POST", SEND).map((c) => c.body as { to: string; host_id: string }) };
+  };
+
+  it("stops telling people when the page server disappears between replies", async () => {
+    const gate = Promise.withResolvers<void>();
+    const path = "/api/v1/copies/sc1/tell";
+    const s = world({
+      [PUBLISH]: () => ({ body: sent() }),
+      ["POST " + path]: async () => {
+        await gate.promise;
+        return { body: { state: "sent" } };
+      },
+    });
+    type(await tell(), "@mai, @bao,");
+    await press("Publish and send");
+    await waitFor(() => expect(s.f.of("POST", path)).toHaveLength(1));
+    await s.connected(club);
+    await screen.findByText(GONE);
+    await act(async () => gate.resolve());
+    expect(s.f.of("POST", path).map((c) => c.body)).toEqual([{ to: "@mai" }]);
+  });
+
+  it("checks remaining handles when Via is replaced before the first reply", async () => {
+    const gate = Promise.withResolvers<void>();
+    const s = world({ ["POST " + SEND]: () => gate.promise.then(() => ({ body: sent() })) as never });
+    type(await send(), "@mai, @bao,");
+    await press("Send to 2");
+    await waitFor(() => expect(s.to()).toHaveLength(1));
+    await s.connected(club);
+    await screen.findByText(GONE);
+    type(via(), "h2");
+    await act(async () => gate.resolve());
+    await screen.findByText("Sent to @mai");
+    await act(async () => fireEvent.submit(await send()));
+    expect(s.to().map((b) => b.to)).toEqual(["@mai"]);
+    expect(button("Change @bao").parentElement?.textContent).toContain("On Club this could be someone else");
+  });
+
+  it.each([false, true])("waits for a choice even when Via returns (chosen: %s)", async (chosen) => {
+    const s = world();
+    type(await send(), "mai@example.com");
+    if (chosen) type(via(), "h2");
+    await s.connected(chosen ? mutex : club);
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    await s.connected(mutex, club);
+    await screen.findByRole("option", { name: chosen ? "Club" : "Mutex" });
+    expect(screen.getByText(GONE)).toBeTruthy();
+    fireEvent.submit(await send());
+    expect(s.to()).toEqual([]);
+    const id = chosen ? "h2" : "h1";
+    type(via(), id);
+    await press("Send");
+    await waitFor(() => expect(s.to().map((b) => b.host_id)).toEqual([id]));
+  });
+
+  it("asks when that one goes before anybody is typed", async () => {
+    const s = world();
+    await send();
+    await s.connected(club);
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    type(await send(), "mai@example.com");
+    expect(disabled()).toBe(true);
+    fireEvent.submit(await send());
+    expect(s.to()).toEqual([]);
+    type(via(), "h2");
+    expect(screen.queryByText(GONE)).toBeNull();
+    await press("Send");
+    await waitFor(() => expect(s.to()).toEqual([expect.objectContaining({ to: "mai@example.com", host_id: "h2" })]));
+  });
+
+  it("asks when that one goes while people are typed, and has each @name looked at again on the next", async () => {
+    const s = world();
+    type(await send(), "@mai, @b");
+    await s.connected({ ...mutex, disconnected: true }, club);
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    expect(disabled()).toBe(true);
+    fireEvent.submit(await send());
+    expect(s.to()).toEqual([]);
+    type(via(), "h2");
+    expect(button("Change @mai").parentElement?.textContent).toBe("@maiOn Club this could be someone else. Press to check.");
+  });
+
+  it("stops after the copy already on its way when Via disappears", async () => {
+    const gate = Promise.withResolvers<void>();
+    const s = world({ ["POST " + SEND]: () => gate.promise.then(() => ({ body: sent() })) as never });
+    type(await send(), "a@example.com, b@example.com,");
+    await press("Send to 2");
+    await waitFor(() => expect(s.to()).toHaveLength(1));
+    await s.connected(club);
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    await act(async () => gate.resolve());
+    await waitFor(() => expect(via().disabled).toBe(false));
+    expect(s.to().map((b) => [b.to, b.host_id])).toEqual([["a@example.com", "h1"]]);
+    expect(screen.getByText("Sent to a@example.com")).toBeTruthy();
+    expect(button("Remove b@example.com")).toBeTruthy();
+    expect(disabled()).toBe(true);
+    fireEvent.submit(await send());
+    expect(s.to()).toHaveLength(1);
+  });
+
+  it("stays on it when another server comes before it", async () => {
+    const s = world();
+    type(await send(), "mai@example.com");
+    await s.connected(club, mutex);
+    await press("Send");
+    await waitFor(() => expect(s.to()).toEqual([expect.objectContaining({ host_id: "h1" })]));
+  });
+});
+
+describe("a new page goes where it was meant to go", () => {
+  const club = host({ id: "h2", name: "Club", url: "https://club.test" });
+  const places = () => screen.getByRole("combobox", { name: "Where it lives" });
+  const world = (start: ReturnType<typeof host>[]) => {
+    const now = { hosts: start };
+    const s = open({
+      [HOSTS]: () => ({ body: { hosts: now.hosts } }),
+      "GET /api/v1/share-hosts/h2/can": () => can(),
+      [PUBLISH]: () => ({ body: sent({ host_id: "h2" }) }),
+    });
+    const connected = async (...hosts: ReturnType<typeof host>[]) => {
+      now.hosts = hosts;
+      await s.changed();
+    };
+    return { ...s, connected, published: () => s.f.of("POST", "/api/v1/artifacts/t_1/copies").map((c) => c.body) };
+  };
+
+  it("asks when its server is gone, also when that is back, and publishes on the one you choose", async () => {
+    const s = world([mutex, club]);
+    await tell();
+    await s.connected(club);
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    expect(shown("Publish and copy link")).toBe(false);
+    await s.connected(mutex, club);
+    expect(shown("Publish and copy link")).toBe(false);
+    type(places(), "h2");
+    await press("Publish and copy link");
+    await waitFor(() => expect(s.published()).toEqual([expect.objectContaining({ host_id: "h2" })]));
+  });
+
+  it("asks when the server you chose is gone", async () => {
+    const s = world([mutex, club]);
+    await tell();
+    change();
+    type(places(), "h2");
+    await press("Done");
+    await s.connected(mutex);
+    expect(await screen.findByText(GONE)).toBeTruthy();
+    expect(shown("Publish and copy link")).toBe(false);
+  });
+
+  it("stays where it is when another server comes before it", async () => {
+    const s = world([mutex]);
+    await tell();
+    await s.connected(club, mutex);
+    await press("Publish and copy link");
+    await waitFor(() => expect(s.published()).toEqual([expect.objectContaining({ host_id: "h1" })]));
   });
 });
 

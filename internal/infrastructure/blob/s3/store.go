@@ -3,6 +3,7 @@ package s3
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -85,9 +86,13 @@ func New(cfg Config) (*Store, error) {
 		return nil, kernel.Invalid("s3: checksum mode %q is unknown", cfg.ChecksumMode).
 			WithFix("use %q or %q", ChecksumSHA256, ChecksumNone)
 	}
-	for _, e := range []string{cfg.Endpoint, cfg.PublicEndpoint} {
-		if e != "" && !strings.HasPrefix(e, "http://") && !strings.HasPrefix(e, "https://") {
-			return nil, kernel.Invalid("s3: endpoint %q must start with http:// or https://", e)
+	// Somebody may have put the keys in an address, so it is not repeated.
+	for _, e := range [][2]string{{"endpoint", cfg.Endpoint}, {"public endpoint", cfg.PublicEndpoint}} {
+		if e[1] != "" && !strings.HasPrefix(e[1], "http://") && !strings.HasPrefix(e[1], "https://") {
+			return nil, kernel.Invalid("s3: the %s must start with http:// or https://", e[0])
+		}
+		if _, err := url.Parse(e[1]); err != nil {
+			return nil, kernel.Invalid("s3: the %s is not a valid URL", e[0])
 		}
 	}
 	pathStyle := cfg.Endpoint != ""

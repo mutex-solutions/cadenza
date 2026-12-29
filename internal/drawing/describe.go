@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
@@ -96,17 +97,14 @@ func shortLine(e object, labels map[string]string) string {
 
 // firstOf is text, or its first n characters and an ellipsis.
 func firstOf(text string, n int) string {
-	for i := range text {
-		if n == 0 {
-			return text[:i] + "…"
-		}
-		n--
+	if first := kernel.ClipChars(text, n); first != text {
+		return first + "…"
 	}
 	return text
 }
 
 func printableID(id string) string {
-	if strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+	if strings.IndexFunc(id, func(r rune) bool { return !unicode.IsPrint(r) || r == ' ' || r == '"' }) >= 0 {
 		return strconv.Quote(id)
 	}
 	return id

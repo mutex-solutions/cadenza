@@ -3,7 +3,6 @@ package notify
 import (
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -271,21 +270,9 @@ func cut(text string, limit int) string {
 	if utf8.RuneCountInString(text) <= limit && len(text) <= textBytes {
 		return text
 	}
-	end := len(kernel.ClipChars(text, limit-1))
-	for end > textBytes-len("…") || end < len(text) && !startsLetter(text[:end], text[end:]) {
-		_, size := utf8.DecodeLastRuneInString(text[:end])
-		end -= size
-	}
+	end := len(kernel.ClipBytes(kernel.ClipChars(text, limit-1), textBytes-len("…")))
 	if space := strings.LastIndexByte(text[:end], ' '); text[end] != ' ' && space > end/2 {
 		end = space
 	}
 	return strings.TrimRight(text[:end], " ,;:·—-") + "…"
-}
-
-// startsLetter reports whether a text can be cut between before and after: no
-// mark or joined emoji is taken from its letter.
-func startsLetter(before, after string) bool {
-	const joiner = '\u200d'
-	r, _ := utf8.DecodeRuneInString(after)
-	return before == "" || !unicode.In(r, unicode.M, unicode.Sk) && r != joiner && lastRune(before) != joiner
 }

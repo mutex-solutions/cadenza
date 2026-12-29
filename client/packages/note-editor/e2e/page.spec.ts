@@ -132,16 +132,22 @@ test("a picture is drawn only from where the page says, never from the open web"
   expect(asked.filter((url) => url.includes("example.com"))).toEqual([]);
 });
 
-test("the editor says what changed, where the caret is and whether its line is a checklist item", async ({ page }) => {
+test("the editor says what changed, where the caret is, whether its line is a checklist item and its words are bold", async ({ page }) => {
   await open(page);
-  await load(page, "plain\n- [ ] open\n- [x] done");
+  await load(page, "plain\n- [ ] open\n- [x] **done**");
   await focus(page);
   await select(page, 2);
-  expect(await page.evaluate(() => window.noteTest!.selections.at(-1))).toEqual({ from: 2, to: 2, task: null });
+  expect(await page.evaluate(() => window.noteTest!.selections.at(-1))).toEqual({ from: 2, to: 2, task: null, bold: false, italic: false });
   await select(page, 8, 10);
-  expect(await page.evaluate(() => window.noteTest!.selection())).toEqual({ from: 8, to: 10, task: "open" });
+  expect(await page.evaluate(() => window.noteTest!.selection())).toEqual({ from: 8, to: 10, task: "open", bold: false, italic: false });
   await select(page, 25);
-  expect(await page.evaluate(() => window.noteTest!.selections.at(-1))).toEqual({ from: 25, to: 25, task: "done" });
+  expect(await page.evaluate(() => window.noteTest!.selections.at(-1))).toEqual({
+    from: 25,
+    to: 25,
+    task: "done",
+    bold: true,
+    italic: false,
+  });
   const count = await page.evaluate(() => window.noteTest!.changes.length);
   await page.keyboard.type("!");
   expect(await page.evaluate(() => window.noteTest!.changes.slice(-1))).toEqual([{ fromVersion: false, composing: false }]);

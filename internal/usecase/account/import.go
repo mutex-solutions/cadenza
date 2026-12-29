@@ -67,11 +67,11 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (tables []Table, blobs map[string]*zip.File, out ImportOutput, err error) {
 	ctx, cancel := s.checking(ctx)
 	defer cancel()
-	zr, fileBytes, err := openExport(ra, size, s.importCap())
+	zr, fileSizes, err := openExport(ra, size, s.importCap())
 	if err != nil {
 		return nil, nil, out, err
 	}
-	if err := s.AllowBytes(ctx, owner, fileBytes); err != nil {
+	if err := s.allowNewFiles(ctx, owner, fileSizes); err != nil {
 		return nil, nil, out, err
 	}
 	tables, blobs, err = readExport(ctx, zr)
@@ -97,6 +97,7 @@ func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.R
 	}
 	out.LeftOut = append(out.LeftOut, keepAttachmentLimit(tables)...)
 	renameDrafts(tables)
+	renameGrants(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
 		return nil, nil, out, err
 	}
@@ -472,24 +473,4 @@ func rowsOf(tables []Table, name string) []Row {
 		}
 	}
 	return nil
-}
-
-// Check before writing files and again under the account lock when adding rows.
-func (s *Service) checkImportQuota(ctx context.Context, r Repo, owner kernel.OwnerID, tables []Table) error {
-	add := Usage{Artifacts: int64(len(rowsOf(tables, "threads")))}
-	for _, draft := range rowsOf(tables, "drafts") {
-		if id, _ := draft["artifact_id"].(string); id == "" {
-			add.Artifacts++
-		}
-	}
-	for _, file := range rowsOf(tables, "files") {
-		if n, ok := file["size"].(json.Number); ok {
-			v, err := n.Int64()
-			if err != nil {
-				return kernel.Invalid("the export is damaged: files size %v", n)
-			}
-			add.Bytes += v
-		}
-	}
-	return s.allowUsage(ctx, r, owner, add)
 }

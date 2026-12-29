@@ -11,7 +11,7 @@ import {
   type DraftText,
   type NoteHoldState,
 } from "@cadenza/app-state";
-import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError, steadyNow } from "@cadenza/app-transport";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, unsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 
 /** What is kept in the browser for one editor. */
@@ -52,7 +52,7 @@ export function untilForgotten(client: Client, scope: string, mark = forgottenMa
 
 // A new pass (including a reconnect) must not ask this source again before its deadline.
 const deadlines = new WeakMap<Client, number>();
-const limited = (client: Client) => (deadlines.get(client) ?? 0) > Date.now();
+const limited = (client: Client) => (deadlines.get(client) ?? 0) > steadyNow();
 
 /**
  * Sends one editor's kept text as it is now, and forgets just that. The caller has claimed the editor. Throws when the
@@ -63,7 +63,7 @@ export async function send(client: Client, scope: string, editor: string): Promi
   try {
     await sendOne(client, scope, editor);
   } catch (e) {
-    if (e instanceof ApiError && e.rateLimited) deadlines.set(client, Date.now() + nextTryIn(e, 1000));
+    if (e instanceof ApiError && e.rateLimited) deadlines.set(client, steadyNow() + nextTryIn(e, 1000));
     throw e;
   }
 }
@@ -155,7 +155,7 @@ export async function sendAllUnsentNotes(client: Client, sources: Sources, say?:
     if (!unsentNotes(id).length) return;
     if (!limited(target) && (id === "home" || (await serverHas(target, "notes")))) await sendUnsentNotes(target, id, undefined, say);
     const deadline = deadlines.get(target);
-    if (deadline && deadline > Date.now()) until = Math.min(until, deadline);
+    if (deadline && deadline > steadyNow()) until = Math.min(until, deadline);
     else if (unsentNotes(id).length) other = true;
   }
   await pass("home", client);

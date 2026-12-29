@@ -69,7 +69,7 @@ func (c *CopyContent) prepare() error {
 		return err
 	}
 	c.Title = textform.Compose(c.Title)
-	if err := kernel.CheckChars("title", c.Title, library.MaxTitle); err != nil {
+	if err := kernel.CheckTitle("title", c.Title, library.MaxTitle); err != nil {
 		return err
 	}
 	c.Title = kernel.CleanTitle(c.Title)

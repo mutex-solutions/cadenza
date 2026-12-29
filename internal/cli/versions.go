@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -18,6 +20,15 @@ func versionNote(cli string, v spec.Version) string {
 		return msg + "; " + fix
 	}
 	return ""
+}
+
+// serverRelease is the version a server says it has, for an error: only one
+// that looks like a version is repeated.
+func serverRelease(v string) string {
+	if len(v) > 64 || !kernel.HintWord(strings.ReplaceAll(v, ".", "")) {
+		return "an unknown version"
+	}
+	return v
 }
 
 // explainNewer adds to an error from a server of an earlier release that

@@ -181,7 +181,7 @@ describe("ArtifactBar", () => {
     const s = setup(aView());
     await renderInApp(s.ui, s);
     await openMenu();
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id for agents, cadenza open t1" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id for agents" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open t1");
     await waitFor(() => expect(s.shell.toast).toHaveBeenCalledWith("Copied"));
   });

@@ -1,5 +1,5 @@
 /** Publishing one more page: where it can live, what is chosen for it, and one page for each press however often it is asked. */
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, type Client, serverNow } from "@cadenza/app-transport";
 import type { SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { newId } from "../artifact/newId.ts";
 import { isHere, newCopySync, shareRows, type ShareRow, type ShareSource } from "./destinations.ts";
@@ -17,8 +17,11 @@ export const PAGE_ENDS: readonly { days: PageDays; label: string }[] = [
 
 const DAY = 86_400_000;
 
-/** The moment a page ends, as the server takes it: 0 is never. */
-export const endsAfter = (days: PageDays, now: number = Date.now()): number => (days ? now + days * DAY : 0);
+/** The moment a page ends, by the server's time: 0 is never. */
+export const endsAfter = (days: PageDays, now: number = serverNow()): number => (days ? now + days * DAY : 0);
+
+/** The end as it is sent: in days, which the server counts. A server from before 0.3.23 knows only the moment. */
+export const endsIn = (days: PageDays) => ({ ends_at: endsAfter(days), ends_in_days: days });
 
 export interface PageChoices {
   /** "" is this source itself, not set up as a place yet. */
@@ -37,6 +40,9 @@ export interface PublishPlace {
   /** This server itself: its people are the ones known here. */
   here?: boolean;
 }
+
+/** Which place it is while a sheet is open: this server gets its id as a place only with its first page. */
+export const placeKey = (p: PublishPlace): string => (p.here ? "here" : p.hostId);
 
 /** Every place a new page can live, also one that has pages already, and the servers that could be connected. */
 export function publishPlaces(
@@ -69,7 +75,11 @@ export const holdsLine = (p: { name?: string; place?: string; sync: boolean }): 
     .join(" · ");
 
 /** The choices in force, said in one line and a smaller one. The place is named only where there are several. */
-export function choicesLine(c: PageChoices, place: { name: string } | undefined, now: number = Date.now()): { line: string; more: string } {
+export function choicesLine(
+  c: PageChoices,
+  place: { name: string } | undefined,
+  now: number = serverNow(),
+): { line: string; more: string } {
   return { line: endLine(endsAfter(c.days, now), now), more: holdsLine({ ...c, place: place?.name }) };
 }
 
@@ -106,7 +116,7 @@ export class Publisher {
           sync: newCopySync(c.sync, version, latest),
           version,
           name: c.name.trim() || undefined,
-          ends_at: endsAfter(c.days) || undefined,
+          ...(c.days && endsIn(c.days)),
           send_id: id,
         },
       });

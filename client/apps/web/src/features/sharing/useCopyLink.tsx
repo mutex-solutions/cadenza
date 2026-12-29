@@ -1,7 +1,7 @@
 /** A link to one frozen copy, separate from sending by name or sharing the original. */
 import { PlainError } from "@cadenza/app-transport";
 import { useRef, useState } from "react";
-import { endsAfter, type NameLine, type PageDays } from "@cadenza/app-state";
+import { endsIn, type NameLine, type PageDays } from "@cadenza/app-state";
 import { newId } from "@cadenza/app-state/web";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, SwitchRow, useAction } from "@cadenza/ui-web";
@@ -20,14 +20,14 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
   const [one, setOne] = useState(false);
   const choice = JSON.stringify([host, days, one]);
   // A retry, including after a lost response, must not make a second one-person link.
-  const press = useRef<{ choice: string; id: string; end: number }>(undefined);
+  const press = useRef<{ choice: string; id: string; end: 0 | ReturnType<typeof endsIn> }>(undefined);
   const [made, setMade] = useState<{ choice: string; link: string; ok: boolean }>();
   const last = made?.choice === choice ? made : undefined;
   const copy = useAction(async () => {
     const current = begin();
     let link = last?.link;
     if (!link) {
-      if (press.current?.choice !== choice) press.current = { choice, id: newId(), end: endsAfter(days) };
+      if (press.current?.choice !== choice) press.current = { choice, id: newId(), end: days && endsIn(days) };
       const { id, end } = press.current;
       await picturesStored();
       const result = await line.go(async (as) =>
@@ -36,7 +36,7 @@ export function useCopyLink(what: Shared, host: string, line: NameLine, sending:
           body: {
             host_id: host || (await client.call("share-host-here")).id,
             version: what.version,
-            ends_at: end || undefined,
+            ...(end || {}),
             one_person: one,
             send_id: id,
             ...as,
