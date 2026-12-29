@@ -45,6 +45,7 @@ func TestAViewFromElsewhereHasTheBoundsOfOneWrittenHere(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			checkRerenderedBounds(t, out)
 			if said := strings.Contains(string(out), strings.ToUpper(leftOut)); said != (over > 0) || !strings.Contains(string(out), "BESIDE") {
 				t.Errorf("%s, %d over its bound: the part is left out: %v", block, over, said)
 			}
@@ -105,6 +106,7 @@ func TestFilledFieldLimits(t *testing.T) {
 			t.Errorf("accepted oversized %s", name)
 		}
 		out, err := Rerender(raw, upper{})
+		checkRerenderedBounds(t, out)
 		if err != nil || !strings.Contains(string(out), strings.ToUpper(leftOut)) || !strings.Contains(string(out), "BESIDE") || strings.Contains(string(out), strings.Repeat("z", MaxShortChars+1)) {
 			t.Errorf("%s not replaced alone: %v", name, err)
 		}
@@ -175,6 +177,7 @@ func TestLocalViewsFitOnArrival(t *testing.T) {
 			t.Error(err)
 		}
 		out, err := Rerender(v, upper{})
+		checkRerenderedBounds(t, out)
 		if err != nil || strings.Contains(string(out), strings.ToUpper(leftOut)) {
 			t.Errorf("local view cut: %v", err)
 		}
@@ -262,6 +265,7 @@ func TestLocalBlockLimitsOnArrival(t *testing.T) {
 				t.Fatal(err)
 			}
 			out, err := Rerender(v, upper{})
+			checkRerenderedBounds(t, out)
 			if err != nil || strings.Contains(string(out), strings.ToUpper(leftOut)) {
 				t.Errorf("local block cut: %v", err)
 			}
