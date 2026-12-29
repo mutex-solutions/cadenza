@@ -45,26 +45,33 @@ var pieces = []string{
 // TestMixedMarks holds texts of random pieces to the same rule as the fuzz
 // test, the same ones each time.
 func TestMixedMarks(t *testing.T) {
-	rnd := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // the same texts each time
+	randomTexts(t, rand.NewPCG(1, 2), pieces, 16, wrong)
+}
+
+// randomTexts are made of up to most+1 pieces. check says what is wrong with
+// one; it is reported as the shortest text that still fails.
+func randomTexts(t *testing.T, seed *rand.PCG, pieces []string, most int, check func(string) string) {
+	t.Helper()
+	rnd := rand.New(seed) //nolint:gosec // the same texts each time
 	texts, _ := strconv.Atoi(os.Getenv("MENTION_TEXTS"))
 	failed := map[string]bool{}
 	for range max(texts, 20_000) {
-		parts := make([]string, 2+rnd.IntN(16))
+		parts := make([]string, 2+rnd.IntN(most))
 		for i := range parts {
 			parts[i] = pieces[rnd.IntN(len(pieces))]
 		}
-		if wrong(strings.Join(parts, "")) == "" {
+		if check(strings.Join(parts, "")) == "" {
 			continue
 		}
-		for i := 0; i < len(parts); i++ { // the shortest text that still fails
+		for i := 0; i < len(parts); i++ {
 			less := slices.Delete(slices.Clone(parts), i, i+1)
-			if wrong(strings.Join(less, "")) != "" {
+			if check(strings.Join(less, "")) != "" {
 				parts, i = less, -1
 			}
 		}
 		if src := strings.Join(parts, ""); !failed[src] {
 			failed[src] = true
-			t.Errorf("%q: %s", src, wrong(src))
+			t.Errorf("%q: %s", src, check(src))
 		}
 		if len(failed) == 60 {
 			return

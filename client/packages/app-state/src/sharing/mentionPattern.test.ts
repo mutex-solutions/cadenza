@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { mentionCases } from "../test/mentions.ts";
+import { mentionCases, severalLines } from "../test/mentions.ts";
 import { mentionPeople, mentionPattern, mentionProse } from "./mentionPattern.ts";
 
 it("lights only current people and distinguishes a waiting invitation from an owner", () => {
@@ -35,6 +35,49 @@ it("keeps prose offsets around code and reference links, including a later defin
 it.each(mentionCases)("keeps the server's names in raw reply prose for $why", ({ text, expected }) => {
   const matches = [...mentionProse(text).matchAll(new RegExp(mentionPattern, "gu"))];
   expect(matches.flatMap((m) => (m[1] ? [`@${m[1]}`] : []))).toEqual(expected);
+});
+
+const namesIn = (text: string) => {
+  const prose = mentionProse(text);
+  expect(prose.length).toBe(text.length);
+  return [...prose.matchAll(new RegExp(mentionPattern, "gu"))].flatMap((m) => (m[1] ? [m[1]] : []));
+};
+
+// The rows shared with the server leave out names that stand in a text of several lines.
+it.each([
+  ["a bullet inside an empty bullet", "*\n  *\n    @mai", ["mai"]],
+  ["a bullet too far in for its own words", "*\n   *\n    @mai", ["mai"]],
+  ["a tab under a bullet after a table", "a|b\n-|-\n-\n\t@mai", ["mai"]],
+  ["four spaces under a bullet after a table", "a|b\n-|-\n-\n    @mai", ["mai"]],
+  ["code under a bullet after a table", "a|b\n-|-\n-\n      @mai", []],
+  ["a table with a body before a bullet", "|a|b|\n|:-|-:|\nc|d\n-\n    @mai", ["mai"]],
+  ["a heading ending in indented dashes", "a\n\t---\n-\n    @mai", []],
+  ["a row after indented dashes before a bullet", "a\n\t---\nb\n-\n    @mai", ["mai"]],
+  ["a heading before a table", "title\na|b\n-|-\n-\n    @mai", []],
+  ["a heading with too many cells for a table", "a|b|c\n-|-\n-\n    @mai", []],
+  ["three empty bullets", "-\n  -\n    -\n      @mai", ["mai"]],
+  ["a number inside an empty number", "1.\n   1.\n      @mai", ["mai"]],
+  ["another kind of list under an empty bullet", "*\n   +\n    @mai", []],
+  ["a number under an empty bullet", "*\n  1.\n    @mai", []],
+  ["a second paragraph of an item", "1. one\n\n    @mai\n\n- two\n\n\t@lan", ["mai", "lan"]],
+  ["code in an item", "- one\n\n      @mai\n\n  @lan", ["lan"]],
+  ["an item inside an item", "- one\n    - @mai\n\n      @lan\n\n          @thu", ["mai", "lan"]],
+  ["a mark right before a Windows line end", "-\r\n===\n    @mai\n\n-\r\n\t@lan", ["lan"]],
+  ["a mark behind a tab in a quote", "> \t*     @mai", ["mai"]],
+  ["a tab behind the second bullet", "- -\t@mai\n- -\t  @lan", ["mai"]],
+  ["a line that goes on with a paragraph", "one\n    @mai\n\n    @lan", ["mai"]],
+  ["a paragraph after a list", "- one\n\n@mai\n\n    @lan", ["mai"]],
+  ["a fence that ends with its item", "- ```\n  @mai\n\n@lan", ["lan"]],
+  ["a fence inside an item", "- one\n  ```\n  @mai\n  ```\n  @lan", ["lan"]],
+  ["a quote and code in it", "> one\n>     @mai\n>\n>     @lan\n>\n> @thu", ["mai", "thu"]],
+  ["lines that end as on Windows", "- one\r\n\r\n    @mai\r\n\r\n1. two\r\n\r\n       @lan", ["mai"]],
+])("finds the names in %s", (_, text, names) => expect(namesIn(text)).toEqual(names));
+
+it.each(severalLines)("finds the server's names in several lines: $why", ({ text, names }) => expect(namesIn(text)).toEqual(names));
+
+it("follows no more lists inside each other than the server", () => {
+  expect(namesIn(`${"- ".repeat(100)}@mai`)).toEqual(["mai"]);
+  expect(namesIn(`${"- ".repeat(101)}one\n\n@mai`)).toEqual([]);
 });
 
 it("keeps names beside marks and tags that end with the word", () => {

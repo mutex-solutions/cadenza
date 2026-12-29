@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { linkCases } from "@cadenza/app-state/test/links";
-import { drawnMentions, mentionCases } from "@cadenza/app-state/test/mentions";
+import { drawnCases, drawnMentions } from "@cadenza/app-state/test/mentions";
 import { buildHostHtml } from "./hostHtml";
 
 /** Runs the host page's bridge in this DOM and returns window.__cz with what the page sent. */
@@ -112,7 +112,7 @@ it("lights new page text after the first render but not file previews", async ()
   expect(page.querySelectorAll("button.cz-mention")).toHaveLength(1);
 });
 
-it.each(mentionCases)("matches the server for $why", ({ text, handles, expected }) => {
+it.each(drawnCases)("matches the server for $why", ({ text, handles, expected }) => {
   const { cz } = boot();
   const summary = document.createElement("p");
   summary.className = "cz-host-summary";

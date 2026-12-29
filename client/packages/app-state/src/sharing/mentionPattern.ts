@@ -1,4 +1,5 @@
 import type { SharedWith } from "@cadenza/app-transport/api";
+import { lineReader } from "./mentionLines.ts";
 import type { Owner } from "./theirRow.ts";
 
 /** Only current people can light up, never unresolved names or pending decisions. */
@@ -71,28 +72,17 @@ const label = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
 /** Raw replies have no rendered Markdown. Mask non-prose without moving the offsets of the writer's words. */
 export function mentionProse(text: string): string {
   const labels = new Set<string>();
-  let fence = "";
-  let paragraph = false;
+  const reader = lineReader();
   const lines = text.split("\n").map((line) => {
-    const mark = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(line);
-    if (fence) {
-      if (mark?.[1]?.startsWith(fence) && !mark[2]?.trim()) fence = "";
-      return mask(line);
-    }
-    if (mark?.[1] && !(mark[1][0] === "`" && mark[2]?.includes("`"))) {
-      fence = mark[1];
-      paragraph = false;
-      return mask(line);
-    }
-    if (!paragraph && /^(?: {4}| {0,3}\t)/.test(line)) return mask(line);
+    if (reader.isCode(line)) return mask(line);
     const def = /^ {0,3}\[(?!\^)([^\]]+)\]:\s*\S/.exec(line);
     if (def?.[1]) {
       labels.add(label(def[1]));
-      paragraph = false;
+      reader.endParagraph();
       return line;
     }
-    paragraph = !!line.trim();
-    return line;
+    // Space that belongs to a list or goes on with a paragraph must not look like code to the shared pattern.
+    return line.trim() ? line.replace(/^[ \t]+/, (space) => (/^ {0,3}$/.test(space) ? space : "\u00a0".repeat(space.length))) : line;
   });
   // Leave backticks and definitions (including next-line titles) intact for the shared pattern.
   return lines.join("\n").replace(bracketed, (all: string, words: string) => {

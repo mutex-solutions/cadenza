@@ -46,9 +46,9 @@ func (d labels) has(s string) bool { return len(d) > 0 && d[labelKey(s)] }
 
 // take reads the definitions a paragraph begins with and blanks them out.
 func (d labels) take(b block) block {
-	at := 0
+	at, next := 0, 0
 	for work := 1<<16 + 32*len(b.text); ; {
-		label, end, looked, ok := definition(b.text[at:])
+		label, end, goesOn, looked, ok := definition(b.text[next:])
 		if work -= looked; work < 0 {
 			at = len(b.text) // made to take long: no names here
 			break
@@ -57,30 +57,33 @@ func (d labels) take(b block) block {
 			break
 		}
 		d[labelKey(label)] = true
-		at += end
+		at, next = next+end, next+goesOn
 	}
 	b.text = strings.Repeat(" ", at) + b.text[at:]
 	return b
 }
 
 // definition reads "[label]: address "title"" with the end of its line.
-// looked is how far it looked for the end of a title in vain.
-func definition(s string) (label string, end, looked int, ok bool) {
+// The next one is looked for from goesOn: the server renderer also takes one
+// right behind a title on its own line that turned out to be none, and then
+// draws nothing of that line. looked is how far it looked for the end of a
+// title in vain.
+func definition(s string) (label string, end, goesOn, looked int, ok bool) {
 	i := skipSpace(s, 0)
-	n := labelEnd(s[i:])
+	n := labelEnd(s[i:], len(s))
 	if n == 0 || !strings.HasPrefix(s[i+n:], ":") {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	label = s[i+1 : i+n-1]
 	i = skipSpace(s, i+n+1)
 	from := i
 	if i, ok = angledEnd(s, from); !ok && strings.HasPrefix(s[from:], "<") {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	} else if !ok {
 		i = wordEnd(s, from) // brackets need no pairs here
 	}
 	if i == from || strings.Trim(label, space) == "" {
-		return "", 0, 0, false
+		return "", 0, 0, 0, false
 	}
 	title, closed := titleEnd(s, i)
 	if !closed {
@@ -88,11 +91,11 @@ func definition(s string) (label string, end, looked int, ok bool) {
 	}
 	if title > i {
 		if end, ok = lineEnd(s, title); ok {
-			return label, end, looked, true
+			return label, end, end, looked, true
 		}
 	}
 	end, ok = lineEnd(s, i)
-	return label, end, looked, ok
+	return label, end, max(end, title), looked, ok
 }
 
 // lineEnd is the start of the next line when only space is left on this one.
@@ -105,9 +108,14 @@ func lineEnd(s string, i int) (int, bool) {
 	return end, strings.Trim(rest, space) == ""
 }
 
-// labelEnd is the length of the "[label]" s begins with, or 0.
-func labelEnd(s string) int {
-	for i := 1; i < len(s) && i < 1001 && s[0] == '['; i++ {
+// maxLabel is how long the label of a link may be. A definition's may be
+// longer: nothing can link to it, but the page doesn't show it.
+const maxLabel = 1000
+
+// labelEnd is the length of the "[label]" s begins with, or 0 when its label
+// is longer than most.
+func labelEnd(s string, most int) int {
+	for i := 1; i < len(s) && i <= most && s[0] == '['; i++ {
 		switch s[i] {
 		case '\\':
 			i++
