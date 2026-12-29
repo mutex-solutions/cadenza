@@ -28,12 +28,12 @@ async function hold(page: Page, url: string, more: object): Promise<() => void> 
   return release;
 }
 
-// Who is signed in is known before anything is drawn, so what comes late is the notice's own file.
+// Who is signed in is known before anything is drawn. Hold the shared file that now carries the notice.
 async function askPasskey(page: Page): Promise<() => void> {
   (await hold(page, "**/api/v1/me", { needs_passkey: true }))();
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
-  await page.route("**/assets/PasskeyBanner-*.js", async (route) => {
+  await page.route("**/assets/behindRows-*.js", async (route) => {
     await held;
     await route.continue();
   });

@@ -42,6 +42,9 @@ Thumbs.db
 *.swp
 .playwright-mcp/
 
+# The memory of a browser that crashed in a test
+client/e2e/core.*
+
 # Built web app, copied in by `make web`
 /internal/adapters/webapp/dist/*
 !/internal/adapters/webapp/dist/.gitkeep

@@ -26,7 +26,7 @@ function part<P extends object>(
 ): ComponentType<P> {
   const Loading = lazy(
     () => loadLate().then((m) => ({ default: pick(m) })),
-    opened ? undefined : byItself(),
+    opened ? undefined : byItself(false, true),
   ) as unknown as ComponentType<P>;
   return function LatePart(props: P) {
     // One or the other for as long as it is on screen: changing it would close an open menu.

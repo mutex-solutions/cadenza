@@ -42,6 +42,17 @@ const elsewhere = (page: Page) =>
 const byHand = (page: Page) => page.getByRole("status").filter({ hasText: "Copy any unsaved text" });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Find an artifact" });
 
+/**
+ * As in a browser that saves data: the artifact page's files are asked for only when somebody opens an artifact. For the
+ * tests of what a screen does whose files aren't there yet.
+ */
+const savesData = (page: Page) =>
+  page.addInitScript(() => Object.defineProperty(navigator, "connection", { value: Object.assign(new EventTarget(), { saveData: true }) }));
+
+test.beforeEach(async ({ page }, info) => {
+  if (info.tags.includes("@onuse")) await savesData(page);
+});
+
 /** Opens the library signed in, once the service worker runs the page, as on any later visit. */
 async function library(page: Page): Promise<void> {
   await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
@@ -94,6 +105,23 @@ test("the first artifact opened while the server is down loads by itself when it
   await expect(away(page)).toBeHidden();
 });
 
+test("an artifact opened while the server is down, its page fetched before, says so and opens when it is back", async ({ page }) => {
+  await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+  await lateFiles(page, async () => {
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+  });
+  const loads = pageLoads(page);
+  await server.outage(async () => {
+    await openRow(page, "First plan");
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(away(page)).toBeVisible();
+  });
+  await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+  await expect(away(page)).toBeHidden();
+  expect(loads()).toBe(0);
+});
+
 test("what is typed next to a screen that waits for the server stays", async ({ page }) => {
   await library(page);
   const loads = pageLoads(page);
@@ -144,7 +172,7 @@ test("a dialog opened while the server is down says it waits, then opens", async
   await expect(away(page)).toBeHidden();
 });
 
-test("a proxy's page that answered for a script isn't kept in its place when the server is back", async ({ page }) => {
+test("a proxy's page that answered for a script isn't kept in its place when the server is back", { tag: "@onuse" }, async ({ page }) => {
   await library(page);
   const { port } = new URL(server.url);
   await server.outage(async () => {
@@ -204,11 +232,37 @@ test.describe("when the late files can't be had from the start", () => {
   });
 });
 
+test.describe("when the server goes while the artifact page is fetched early", () => {
+  // Requests must reach page.route.
+  test.use({ serviceWorkers: "block" });
+
+  test("nothing is said until somebody opens an artifact, then it says so and opens when it is back", async ({ page }) => {
+    let gone = true;
+    let refused = 0;
+    await page.route(/\/assets\/(artifactParts|ArtifactPage)-[^/]*\.js(\?.*)?$/, (r) => (gone ? (refused++, r.abort()) : r.continue()));
+    await page.route(`${server.url}/`, (r) => (gone && !r.request().isNavigationRequest() ? r.abort() : r.continue()));
+    await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+    await page.goto(server.url);
+    await expect(link(page, "First plan")).toBeVisible();
+    await expect.poll(() => refused).toBeGreaterThan(0);
+    // The library's own menus come all the same.
+    await expect(page.getByRole("button", { name: "Filter" }).first()).toBeEnabled();
+    await expect(away(page)).toBeHidden();
+    const loads = pageLoads(page);
+    await openRow(page, "First plan");
+    await expect(away(page)).toBeVisible();
+    gone = false;
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    await expect(away(page)).toBeHidden();
+    expect(loads()).toBe(0);
+  });
+});
+
 test.describe("when files that a screen's own file needs can't be had", () => {
   // Requests must reach page.route.
   test.use({ serviceWorkers: "block" });
 
-  test("it opens without a reload when they are back, and what is typed stays", async ({ page }) => {
+  test("it opens without a reload when they are back, and what is typed stays", { tag: "@onuse" }, async ({ page }) => {
     let gone = false;
     let refused = 0;
     await page.route(/\/assets\/(?!ArtifactPage-)[^/]*\.js(\?.*)?$/, (r) => (gone ? (refused++, r.abort()) : r.continue()));
@@ -407,7 +461,7 @@ test.describe("when something else answers", () => {
       await r.fulfill({ response: res, body: (await res.text()).replace(/assets\/index-[^"]+\.js/, "assets/index-next.js") });
     });
 
-  test("a screen whose old file is gone after a deploy reloads the page once and opens", async ({ page }) => {
+  test("a screen whose old file is gone after a deploy reloads the page once and opens", { tag: "@onuse" }, async ({ page }) => {
     const loads = pageLoads(page);
     await page.route("**/assets/ArtifactPage*", (r) => (loads() ? r.continue() : r.fulfill({ status: 404 })));
     await upgrade(page);
@@ -416,7 +470,7 @@ test.describe("when something else answers", () => {
     expect(loads()).toBe(1);
   });
 
-  test("an upgrade doesn't take words typed before the server went down", async ({ page }) => {
+  test("an upgrade doesn't take words typed before the server went down", { tag: "@onuse" }, async ({ page }) => {
     const loads = pageLoads(page);
     await searchBox(page).fill("plan");
     await expect(link(page, "First plan")).toBeVisible();
@@ -430,7 +484,7 @@ test.describe("when something else answers", () => {
     expect(loads()).toBe(0);
   });
 
-  test("a proxy's maintenance page doesn't count as the server", async ({ page }) => {
+  test("a proxy's maintenance page doesn't count as the server", { tag: "@onuse" }, async ({ page }) => {
     const loads = pageLoads(page);
     let asked = 0;
     await server.outage(async () => {
@@ -451,7 +505,7 @@ test.describe("when something else answers", () => {
     expect(loads()).toBe(0);
   });
 
-  test("a proxy that wants a new sign-in isn't taken for a server that comes back by itself", async ({ page }) => {
+  test("a proxy that wants a new sign-in isn't taken for a server that comes back by itself", { tag: "@onuse" }, async ({ page }) => {
     const loads = pageLoads(page);
     const { port } = new URL(server.url);
     await server.outage(async () => {
@@ -471,26 +525,30 @@ test.describe("when something else answers", () => {
     expect(loads()).toBe(0);
   });
 
-  test("a proxy's page that the browser kept for a script isn't used in its place when the server is back", async ({ page }) => {
-    const loads = pageLoads(page);
-    const { port } = new URL(server.url);
-    await server.outage(async () => {
-      const proxy = createServer((_, res) =>
-        res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>Maintenance</title><h1>Back soon</h1>"),
-      );
-      await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
-      try {
-        await openRow(page, "First plan");
-        await expect(elsewhere(page)).toBeVisible();
-      } finally {
-        proxy.closeAllConnections();
-        await new Promise((r) => proxy.close(r));
-      }
-    });
-    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
-    await expect(elsewhere(page)).toBeHidden();
-    expect(loads()).toBe(0);
-  });
+  test(
+    "a proxy's page that the browser kept for a script isn't used in its place when the server is back",
+    { tag: "@onuse" },
+    async ({ page }) => {
+      const loads = pageLoads(page);
+      const { port } = new URL(server.url);
+      await server.outage(async () => {
+        const proxy = createServer((_, res) =>
+          res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end("<title>Maintenance</title><h1>Back soon</h1>"),
+        );
+        await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
+        try {
+          await openRow(page, "First plan");
+          await expect(elsewhere(page)).toBeVisible();
+        } finally {
+          proxy.closeAllConnections();
+          await new Promise((r) => proxy.close(r));
+        }
+      });
+      await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+      await expect(elsewhere(page)).toBeHidden();
+      expect(loads()).toBe(0);
+    },
+  );
 
   for (const [why, contentType, body] of [
     ["comes as a proxy's web page", "text/html", "<h1>Sign in</h1>"],
