@@ -32,6 +32,8 @@ export const ItemRow = memo(function ItemRow(props: {
   said?: string;
   /** Answered while Needs you is on: it keeps its place, says Done, and still opens. */
   done?: boolean;
+  /** Its link leads nowhere: it only has its menu. */
+  plain?: boolean;
   place: RowPlace;
   now: number;
   /** The row's source's kept thumbnails, so its picture shows without the source. */
@@ -77,10 +79,10 @@ export const ItemRow = memo(function ItemRow(props: {
       <Pressable
         ref={props.rowRef}
         testID={`row-${item.id}`}
-        accessibilityRole="button"
+        accessibilityRole={props.plain ? "text" : "button"}
         accessibilityLabel={facts.label}
         accessibilityState={{ selected: !!props.selected }}
-        onPress={() => props.onOpen(item)}
+        onPress={props.plain ? undefined : () => props.onOpen(item)}
         {...onHold(() => props.onMenu(item))}
         style={({ pressed }) => [styles.row, { backgroundColor: props.selected || pressed ? colors.sheet2 : "transparent" }]}
       >

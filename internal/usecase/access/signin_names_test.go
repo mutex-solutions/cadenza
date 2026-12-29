@@ -16,7 +16,7 @@ func TestNamesAtSignInAreCutByCharacters(t *testing.T) {
 		withSSO(t, e)
 		name := strings.Repeat("ế", 128)
 		e.sso.claims.Name = name + "ế"
-		g, _, err := ssoRound(t, e, browser(), "", "good-code")
+		g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 		if err != nil {
 			t.Fatal(err)
 		}

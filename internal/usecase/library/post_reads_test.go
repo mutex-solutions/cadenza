@@ -4,10 +4,12 @@ package library_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -29,6 +31,16 @@ type wholeReadsRepo struct {
 
 func (s wholeReads) InTx(ctx context.Context, fn func(library.Repo) error) error {
 	return s.Store.InTx(ctx, func(r library.Repo) error { return fn(wholeReadsRepo{r, s.n}) })
+}
+
+func (s wholeReads) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
+	s.n.all++
+	return s.Store.ListQuestions(ctx, owner, threadID)
+}
+
+func (s wholeReads) ListPosts(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Post, error) {
+	s.n.all++
+	return s.Store.ListPosts(ctx, owner, threadID)
 }
 
 func (r wholeReadsRepo) ListQuestions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]library.Question, error) {
@@ -95,5 +107,37 @@ func TestAnAnswerToTheMakerDoesNotLookUpItsMachine(t *testing.T) {
 	mustOK(t, err)
 	if n.sessions != 0 || out.ReplyID == "" {
 		t.Fatalf("the answer read the maker's session %d times in its transaction, want 0", n.sessions)
+	}
+}
+
+// What a notification says of a post, and what the agent hears when it sends
+// the post again, come from that post and what still waits before it.
+func TestAPostIsDescribedAndRepeatedWithoutReadingTheWholeArtifact(t *testing.T) {
+	f := setup(t)
+	n := &reads{}
+	s := f.libraryOn(wholeReads{f.Store.Library(), n})
+	in := library.ShowInput{Title: "Plan", RetryID: "r1", Attachments: []library.AttachmentInput{f.progress(t)}, Questions: manyQuestions(3)}
+	first, err := s.Show(ctx, f.a, in)
+	mustOK(t, err)
+	in = library.ShowInput{Title: "Plan", ThreadID: first.ThreadID, RetryID: "r2", Attachments: []library.AttachmentInput{f.progress(t)}, Questions: manyQuestions(2)}
+	second, err := s.Show(ctx, f.a, in)
+	mustOK(t, err)
+	n.all = 0
+	info, err := s.Describe(ctx, eventlogdomain.Event{Owner: f.owner, Kind: eventlogdomain.EventPostAdded, ThreadID: first.ThreadID, RefID: second.PostID})
+	mustOK(t, err)
+	if !info.Asks || info.Questions != 2 {
+		t.Errorf("a post with two questions is described as %+v", info)
+	}
+	if n.all != 0 {
+		t.Errorf("describing a post read all of its artifact %d times", n.all)
+	}
+	n.all = 0
+	again, err := s.Show(ctx, f.a, in)
+	mustOK(t, err)
+	if again.PostID != second.PostID || !slices.Equal(again.QuestionIDs, second.QuestionIDs) || !slices.Equal(again.Warnings, second.Warnings) || len(again.Warnings) != 2 {
+		t.Errorf("sent again: %+v, want %+v", again, second)
+	}
+	if n.all != 0 {
+		t.Errorf("a post sent again read all of its artifact %d times", n.all)
 	}
 }

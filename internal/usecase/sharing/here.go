@@ -101,7 +101,7 @@ func (h here) TellPage(ctx context.Context, c Conn, id string, in PageTellInput)
 	if err != nil {
 		return PageTold{}, err
 	}
-	return h.s.ReceiveTell(ctx, k, id, in)
+	return h.s.receiveTell(ctx, k, id, in, c.localSender)
 }
 
 func (h here) Readers(ctx context.Context, c Conn, id, after string) (CopyReaders, error) {

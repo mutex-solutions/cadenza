@@ -198,6 +198,24 @@ func TestADirectSendDoesNotTellWhoseAnEmailIs(t *testing.T) {
 	}
 }
 
+func TestCopyArrivalNamesOnlyTheCopy(t *testing.T) {
+	f := setup(t)
+	must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true))
+	f.send(t, "@bao")
+	item := f.shared(t, f.bao)[0]
+	events, err := f.Store.Events().ListEvents(ctx, f.bao, 0, 100)
+	must(t, err)
+	for _, e := range events {
+		if e.Kind == eventlogdomain.EventCopyShared {
+			if e.RefID != item.ID || e.ThreadID != "" {
+				t.Fatalf("arrival must name only %q: ref=%q thread=%q", item.ID, e.RefID, e.ThreadID)
+			}
+			return
+		}
+	}
+	t.Fatal("missing copy arrival")
+}
+
 // A copy sent to a second address of someone who already has that version
 // answers as any email does and tells them nothing again; a newer one does.
 func TestASecondAddressNotifiesOnlyOfANewerVersion(t *testing.T) {

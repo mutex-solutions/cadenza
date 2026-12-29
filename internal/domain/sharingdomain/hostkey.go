@@ -1,7 +1,6 @@
 package sharingdomain
 
 import (
-	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -37,14 +36,28 @@ func NewHostKey(owner kernel.OwnerID, label string, now time.Time) (*HostKey, st
 // MaxHostKeyLabel is how many characters the name of a key's server may have.
 const MaxHostKeyLabel = 80
 
-// HostKeyLabel checks the name a key's server is listed under; an empty one
-// is "Another server".
+// HostKeyLabel checks the name a key's server is listed under.
 func HostKeyLabel(label string) (string, error) {
-	label = strings.TrimSpace(label)
-	if label == "" {
-		label = "Another server"
-	}
+	label = ShownHostKeyLabel(label)
 	return label, kernel.CheckChars("label", label, MaxHostKeyLabel)
+}
+
+// ShownHostKeyLabel is a key's label on one line and without signs nobody
+// sees; an empty one is "Another server".
+func ShownHostKeyLabel(label string) string {
+	if label = seenName(label); label != "" {
+		return label
+	}
+	return "Another server"
+}
+
+// ConnectionName is the name a server asks to connect under, as its owner is
+// shown it; the address it asks from when the name has nothing to see.
+func ConnectionName(name, from string) string {
+	if name = seenName(name); name != "" {
+		return name
+	}
+	return from
 }
 
 // TouchDue reports whether the key's last use is old enough to write again.

@@ -6,8 +6,11 @@ import { useServices } from "../../app/services.tsx";
 export function useSending(
   send: (people: PeopleList, line: NameLine) => Promise<SendResult | undefined>,
   onDone: () => void,
-  /** The source that knows the @names: `at` tells one from another, `host` is its id here ("" is this one). */
-  server: { at: string; name: string; host: string },
+  /**
+   * The source that knows the @names: `at` tells one from another, `host` is its id here ("" is this one). `chosen` is
+   * what was picked by hand, where there is a choice.
+   */
+  server: { at: string; name: string; host: string; chosen?: string },
   hasReceipt = false,
 ) {
   const { client, toaster } = useServices();
@@ -21,12 +24,15 @@ export function useSending(
     open.current = true;
     return () => void (open.current = false);
   }, []);
-  const before = useRef(server.at);
+  const { at, name, chosen } = server;
+  const before = useRef({ at, chosen });
   useEffect(() => {
-    if (before.current === server.at) return;
-    before.current = server.at;
-    people.doubtHandles(`On ${server.name} this could be someone else. Press to check.`);
-  }, [people, server.at, server.name]);
+    const was = before.current;
+    before.current = { at, chosen };
+    if (was.at === at) return;
+    // What is still typed goes to the source picked by hand, but not to one that only took the place of another.
+    people.doubtHandles(`On ${name} this could be someone else. Press to check.`, was.chosen === chosen);
+  }, [people, at, name, chosen]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const done = await send(people, line);

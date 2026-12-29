@@ -37,7 +37,8 @@ async function keptSharp(file: File): Promise<Pick<UploadItem, "data" | "width" 
  * plus a 640 px preview) on this device, or to JPEG where the browser can't
  * make WebP (older Safari). If conversion fails, the original is sent. A PNG
  * keeps its pixels when the account the client signs in to keeps pictures
- * sharp or when it can't be converted, and never goes up with its notes.
+ * sharp or when it can't become WebP: as JPEG it would lose what is see-through,
+ * and a drawing's picture may not be one. It never goes up with its notes.
  */
 export async function toUploadItems(files: File[], converter: ImageConverter, client: Client): Promise<UploadItem[]> {
   const out: UploadItem[] = [];
@@ -48,7 +49,7 @@ export async function toUploadItems(files: File[], converter: ImageConverter, cl
       const png = type === "image/png";
       let sharp = png && (await keepsSharp()) ? await keptSharp(f) : null;
       const img = await converter.toWebP(f).catch(() => null);
-      if (png && !img) sharp ??= await keptSharp(f);
+      if (png && img?.type !== "image/webp") sharp ??= await keptSharp(f);
       if (sharp) {
         out.push({ ...sharp, name: withExtension(f.name || "picture", "png"), type: "image/png", preview: img?.preview });
         continue;

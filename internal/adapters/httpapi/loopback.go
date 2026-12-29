@@ -6,10 +6,6 @@ import (
 	"net/netip"
 )
 
-// proxyHeaders are set by a proxy in front of the server; a request that
-// carries any of them came from somewhere else, whatever its address.
-var proxyHeaders = []string{"X-Forwarded-For", "X-Real-Ip", "Forwarded", "Cf-Connecting-Ip", "True-Client-Ip", "X-Client-Ip", "Fly-Client-Ip"}
-
 // loopback reports whether a request came from the server's own computer:
 // a loopback address, not forwarded by a proxy.
 func loopback(r *http.Request) bool {
@@ -21,12 +17,7 @@ func loopback(r *http.Request) bool {
 	if err != nil || !ip.Unmap().IsLoopback() {
 		return false
 	}
-	for _, h := range proxyHeaders {
-		if r.Header.Get(h) != "" {
-			return false
-		}
-	}
-	return true
+	return homeHeaders(r.Header, false)
 }
 
 // setsUpWithoutToken reports whether first-run setup from this client needs

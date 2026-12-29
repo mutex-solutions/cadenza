@@ -51,12 +51,53 @@ func TestOpenTakesDirectionMarksOutOfTheSenderName(t *testing.T) {
 	}
 }
 
+// The title is shown beside who sent the file, before the owner accepts them:
+// on one line, without marks that turn text around, and no longer than an
+// artifact's may be.
+func TestOpenShowsATitleOnOneLine(t *testing.T) {
+	for title, want := range map[string]string{
+		"Launch plan":                "Launch plan",
+		"Plan\n\nB\u2028C":           "Plan B C",
+		"Plan\u202e B\r\t":           "Plan B",
+		"\n\u202e":                   "Untitled",
+		strings.Repeat("ế", 200):     strings.Repeat("ế", 200),
+		strings.Repeat("a", 201):     "",
+		strings.Repeat("a\n", 1<<16): "",
+	} {
+		mai := newSide(t, 2)
+		file, _ := signedFile(t, "Alex", "", title)
+		asked, err := mai.open(t, file, false)
+		if want == "" {
+			if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), "title is too long") || asked.Title != "" {
+				t.Errorf("%.20q: not refused: %.100q %v", title, asked.Title, err)
+			}
+			continue
+		}
+		if err != nil || asked.Title != want {
+			t.Errorf("%q: asked about %q, want %q: %v", title, asked.Title, want, err)
+			continue
+		}
+		out, err := mai.open(t, file, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o, err := mai.share.Origin(ctx, mai.owner, out.ArtifactID); err != nil || o == nil || o.Title != want {
+			t.Errorf("%q: kept as %+v, want %q: %v", title, o, want, err)
+		}
+	}
+}
+
 func signedPlan(t *testing.T, name, lang string) ([]byte, media.FileRef) {
+	t.Helper()
+	return signedFile(t, name, lang, "Launch plan")
+}
+
+func signedFile(t *testing.T, name, lang, title string) ([]byte, media.FileRef) {
 	t.Helper()
 	data := []byte("<p>launch</p>")
 	sum := sha256.Sum256(data)
 	inner := media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(data)), Type: media.TypeHTML, Name: "plan.html"}
-	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_1", Lang: lang, Title: "Launch plan", Kind: "upload", Version: 1,
+	m := cadenzafile.Manifest{Artifact: cadenzafile.Artifact{ID: "t_1", Lang: lang, Title: title, Kind: "upload", Version: 1,
 		Files: []media.FileRef{inner}}, Sender: cadenzafile.Sender{Name: name}}
 	var file bytes.Buffer
 	if err := cadenzafile.Write(ctx, &file, m, cadenzafile.Content{}, ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),

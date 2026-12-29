@@ -57,7 +57,7 @@ func hostHarness(t *testing.T) *harness {
 	api := httpapi.New(httpapi.Deps{Access: e.Access, Signin: e.Signin, Accounts: e.Accounts, Library: e.Library, Sharing: e.Sharing,
 		Permission: e.Permission, Files: e.Files, Catalog: e.Catalog, Notify: e.Notify, FileShare: e.FileShare, Links: e.Links,
 		Legal: e.Legal, Events: e.Store.Events(), Bus: e.Bus, Clock: kernel.SystemClock{}, Log: log, Version: "test",
-		MinCLIVersion: "0.1.0"})
+		MinCLIVersion: "0.1.0", PageOrigins: []string{e.BaseURL}})
 	pages := publicpage.New(publicpage.Deps{Sharing: e.Sharing, Access: e.Access, Accounts: e.Accounts, Signin: e.Signin,
 		Log: log, LastChange: e.Bus.Released, Cookie: httpapi.CookieName, SigninCookie: httpapi.BindingCookieName,
 		FileOrigins: []string{e.Blobs.URL},

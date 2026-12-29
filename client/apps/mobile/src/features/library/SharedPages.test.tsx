@@ -26,11 +26,11 @@ const received: LibraryFilter = { ...EMPTY_FILTER, who: "shared" };
 const NOTHING = { onOpen: jest.fn(), onOpenLink: jest.fn(), onSignIn: jest.fn(), menu: { copyLink: jest.fn(), access: jest.fn() } };
 const FEATURES = ["several-links", "give", "remove-received"];
 
-async function open(filter: LibraryFilter, items: SharedItem[] = [page], features = FEATURES) {
+async function open(filter: LibraryFilter, items: SharedItem[] = [page], features = FEATURES, links_at?: object) {
   let listed = items;
   const library = fakeLibrary({ libs: [sourceLib("home", filter.who === "all" ? [libItem("a1", { title: "Checkout" })] : [])], filter });
   const fake = fakeClient({
-    version: () => ({ version: "1", features }),
+    version: () => ({ version: "1", features, links_at }),
     shared: () => ({ items: listed }),
     "shared-remove": () => {
       listed = [];
@@ -42,6 +42,7 @@ async function open(filter: LibraryFilter, items: SharedItem[] = [page], feature
     },
     "shared-report": () => ({}),
   });
+  if (links_at) Object.assign(fake.client, { baseUrl: "https://home.example" });
   const { Wrapper, toast, change } = shellWith(library, undefined, { home: { signedIn: true, client: fake.client } });
   const onOpenLink = jest.fn();
   await render(
@@ -61,6 +62,18 @@ describe("Public pages in Shared with you", () => {
     // The page is there, so nothing says the list is empty.
     expect(screen.queryByTestId("library-empty")).toBeNull();
     expect(screenReaderProblems()).toEqual([]);
+  });
+
+  it("doesn't open a page that is not where its source has pages", async () => {
+    const places = { files: [], pages: ["https://pages.test"] };
+    const { onOpenLink } = await open(received, [page, { ...page, id: "cp2", link: "https://pages.test/p/x" }], FEATURES, places);
+    await waitFor(() => expect(screen.getByTestId("shared-page-cp1").props.accessibilityRole).toBe("text"));
+    await fireEvent.press(screen.getByTestId("shared-page-cp1"));
+    expect(onOpenLink).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("shared-page-cp2"));
+    expect(onOpenLink).toHaveBeenCalledWith("https://pages.test/p/x");
+    await fireEvent(screen.getByTestId("shared-page-cp1"), "longPress");
+    expect(await screen.findByTestId("shared-page-report")).toBeTruthy();
   });
 
   it("opens the page's menu when its row is held", async () => {

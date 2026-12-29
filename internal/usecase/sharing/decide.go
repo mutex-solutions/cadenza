@@ -11,8 +11,9 @@ import (
 
 // Decide answers a share request. Always accept makes the sender a
 // contact and accepts their other requests, artifacts too; Block and report blocks them,
-// drops them as a contact, hides everything they sent and tells the admins.
-// Undo lifts a block but never makes the sender a contact again.
+// drops them as a contact, hides everything they sent, ends what was shared
+// between the two and tells the admins. Undo lifts a block and brings back the
+// copies, but never makes the sender a contact or opens an artifact again.
 func (s *Service) Decide(ctx context.Context, owner kernel.OwnerID, id, decision string) (SharedItem, error) {
 	return s.Answer(ctx, owner, id, Answer{Decision: decision})
 }
@@ -29,7 +30,7 @@ type Answer struct {
 
 // Answer is Decide with all that a person can say.
 func (s *Service) Answer(ctx context.Context, owner kernel.OwnerID, id string, in Answer) (SharedItem, error) {
-	if had, err := personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
+	if had, err := s.personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
 		return SharedItem{}, err
 	} else if had.Person != "" {
 		return s.decideOriginal(ctx, had, in)
@@ -131,13 +132,7 @@ func (s *Service) follow(ctx context.Context, r Repo, rec *recorder, row *Shared
 		}
 		return s.eachFrom(ctx, r, owner, sender, "", func(o *sharingdomain.Recipient) { o.AcceptRequest(now) })
 	case sharingdomain.ShareBlock:
-		if err := r.AddBlock(ctx, owner, sender, now); err != nil {
-			return err
-		}
-		if err := r.RemoveContact(ctx, owner, sender); err != nil {
-			return err
-		}
-		return s.eachFrom(ctx, r, owner, sender, row.Copy.ID, func(o *sharingdomain.Recipient) { o.Hide(now) })
+		return s.block(ctx, r, rec, owner, sender, now)
 	}
 	return answerOthers(ctx, r, row, decision, now)
 }
@@ -197,7 +192,7 @@ func (s *Service) RemoveShared(ctx context.Context, owner kernel.OwnerID, id str
 // Undo takes back the last answer to a share: a block is lifted and
 // what it hid comes back; always accept stops; a removed copy is back.
 func (s *Service) Undo(ctx context.Context, owner kernel.OwnerID, id string) (SharedItem, error) {
-	if had, err := personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
+	if had, err := s.personOn(ctx, s.d.Store, id, owner, s.d.Clock.Now()); err != nil {
 		return SharedItem{}, err
 	} else if had.Person != "" {
 		return s.undoDecline(ctx, had)

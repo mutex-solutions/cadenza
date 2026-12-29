@@ -141,6 +141,18 @@ describe("when an agent asks", () => {
     await waitFor(() => expect(f.of("POST", "/api/v1/access-requests/ar_1/decide")[0]?.body).toEqual({ decision: "deny" }));
   });
 
+  it("a key held down answers one request, never the next", async () => {
+    const decided = (id: string) => ({ [`POST /api/v1/access-requests/${id}/decide`]: ok });
+    const { f } = openArtifact(undefined, { ...decided("ar_1"), ...decided("ar_2") }, { requests: [request("ar_1"), request("ar_2")] });
+    await waitFor(() => expect(screen.getAllByRole("region", { name: /wants to read this/ })).toHaveLength(2));
+    const calls = () => f.calls.filter((c) => c.url.endsWith("/decide"));
+    for (const k of ["a", "n"]) fireEvent.keyDown(document.body, { key: k, repeat: true });
+    await act(async () => undefined);
+    expect(calls()).toHaveLength(0);
+    key("n");
+    await waitFor(() => expect(calls()).toHaveLength(1));
+  });
+
   it("a goes to the answers when there is nothing to approve", async () => {
     const { f } = openArtifact(threadView("t1", { questions: [ask()] }));
     await screen.findByRole("radiogroup", { name: "Choices" });

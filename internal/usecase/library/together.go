@@ -33,7 +33,7 @@ const (
 	PartReply    = "reply"
 )
 
-// PersonName is a person as others may know them.
+// PersonName is a person as a reader may know them.
 type PersonName struct {
 	Handle string
 	// Label is the name they gave themselves, else their handle. Anybody may
@@ -46,7 +46,9 @@ type Together interface {
 	// PartPlace is the artifact a part is in and whose it is, whoever asks:
 	// ResolvePart decides who may know.
 	PartPlace(ctx context.Context, p Part) (owner kernel.OwnerID, artifactID string, err error)
-	PersonName(ctx context.Context, person kernel.OwnerID) (PersonName, error)
+	// PersonName is person as reader knows them: who blocked reader and took
+	// another handle since keeps the one from before.
+	PersonName(ctx context.Context, reader, person kernel.OwnerID) (PersonName, error)
 	// DeleteAttachedBy takes away what the person's replies on the artifact
 	// gave agents and nobody else's reply did, and returns those grants; with
 	// "" what everybody but the owner gave.
@@ -151,7 +153,7 @@ func justAnswered(ctx context.Context, r Repo, by Reach, q *Question, err error)
 	if who == "" {
 		who = q.Owner
 	}
-	name, nerr := r.PersonName(ctx, who)
+	name, nerr := r.PersonName(ctx, by.caller, who)
 	if nerr != nil {
 		return nerr
 	}
@@ -192,7 +194,7 @@ func mayAttach(ctx context.Context, r Repo, w held, id string) error {
 			return nil
 		}
 	}
-	name, err := r.PersonName(ctx, x.owner)
+	name, err := r.PersonName(ctx, w.by.caller, x.owner)
 	if err != nil {
 		return err
 	}

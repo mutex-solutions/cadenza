@@ -20,6 +20,8 @@ type Settings struct {
 	// Hosts are every host name the server answers on (reports).
 	Hosts        []string
 	TermsVersion string
+	// Contact is where people reach the operator (CADENZA_SUPPORT_URL).
+	Contact string
 	// InviteDomains, when set, are the only email domains share invites
 	// go to.
 	InviteDomains []string

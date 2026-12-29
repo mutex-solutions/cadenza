@@ -50,3 +50,37 @@ func TestHostKeyTouch(t *testing.T) {
 		t.Fatal("touch at most once a minute")
 	}
 }
+
+func TestNamesOfServersAreKeptAsTheyAreSeen(t *testing.T) {
+	const url = "https://cadenza.mutex.solutions"
+	for given, want := range map[string]string{"Ho\u202eme": "Home", "Home\r\n\u2066": "Home", " Ho\u200bme\u2060 ": "Home", "Máy của  Mai": "Máy của Mai",
+		"\u200b\u2060": "", "\u202e": ""} {
+		host := want
+		if host == "" {
+			host = "Mutex"
+		}
+		h, err := NewHost("o", given, url, PrefixHostKey+"x", now, false)
+		if err != nil || h.Name != host {
+			t.Errorf("a host added as %q: %+v %v", given, h, err)
+			continue
+		}
+		if want != "" && !h.Named(given) {
+			t.Errorf("%q no longer finds its host", given)
+		}
+		h.Name = "Other"
+		if err := h.Apply(HostChange{Name: &given}); err != nil || h.Name != host {
+			t.Errorf("a host renamed to %q: %q %v", given, h.Name, err)
+		}
+		label := want
+		if label == "" {
+			label = "Another server"
+		}
+		if got, err := HostKeyLabel(given); err != nil || got != label {
+			t.Errorf("a key's label %q: %q %v", given, got, err)
+		}
+	}
+	h, err := NewHost("o", "Home", url, PrefixHostKey+"x", now, false)
+	if err != nil || h.Named("\u200b") || h.Named("") {
+		t.Errorf("nothing to see names a host: %v", err)
+	}
+}

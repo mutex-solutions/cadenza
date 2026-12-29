@@ -38,13 +38,20 @@ var filledIn = map[string]string{
 	"scale": "[1,1]", "seed": "1", "version": "1",
 }
 
-// writtenOut is what the editor adds to a shape that hasn't got it.
-var writtenOut = map[string]int{"x": 8, "y": 8, "width": 30, "height": 30}
+// writtenOut is what the editor adds to a shape that hasn't got it, in bytes.
+var writtenOut = map[string]int{"id": 28, "x": 8, "y": 8, "width": 30, "height": 30}
+
+// textWrittenOut is writtenOut for a text (mend in shapes.ts). A size or line
+// height that isn't above 0 is written anew as well.
+var textWrittenOut = map[string]int{"fontSize": 14, "fontFamily": 15, "lineHeight": 32}
+
+// headWrittenOut is an arrow's endArrowhead, which the editor always writes.
+const headWrittenOut = 23
 
 // CheckSavable is for a drawing an agent writes. The editor writes each shape
 // out in full, so a file that fits here could be one its human can never save.
 func (s Scene) CheckSavable(size int) error {
-	const most = 100 // bytes the editor adds to one shape at the most
+	const most = 170 // bytes the editor adds to one shape at the most
 	if size+most*len(s.elements) <= MaxScene {
 		return nil
 	}
@@ -70,15 +77,7 @@ func savedSize(e object) (int, error) {
 	if e["isDeleted"] == true {
 		return 0, nil
 	}
-	n := 3
-	for name, bytes := range writtenOut {
-		if e[name] == nil {
-			n += bytes
-		}
-	}
-	if e["type"] == "text" && e["fontSize"] == nil {
-		n += 50 // fontSize, fontFamily and lineHeight
-	}
+	n := 3 + addedSize(e)
 	for name, v := range e {
 		switch name {
 		case "index", "versionNonce", "updated":
@@ -100,4 +99,27 @@ func savedSize(e object) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// addedSize is how much the editor writes that the shape hasn't got.
+func addedSize(e object) int {
+	n := 0
+	for name, bytes := range writtenOut {
+		if e[name] == nil {
+			n += bytes
+		}
+	}
+	switch e["type"] {
+	case "text":
+		for name, bytes := range textWrittenOut {
+			if size, number := e[name].(float64); e[name] == nil || number && size <= 0 {
+				n += bytes
+			}
+		}
+	case "arrow":
+		if e["endArrowhead"] == nil {
+			n += headWrittenOut
+		}
+	}
+	return n
 }

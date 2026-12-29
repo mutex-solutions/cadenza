@@ -80,7 +80,9 @@ type Deps struct {
 	// served from; a browser change from one of them passes the origin check.
 	WebOrigins []string
 	ShareHosts []string
-	PushApps   bool
+	// PageOrigins are where this server's pages are (Version.LinksAt).
+	PageOrigins []string
+	PushApps    bool
 	// StorageKind is "disk" or "S3", for admin-status.
 	StorageKind string
 	// AgentWritesPerMinute is how many writes one agent session may make a
@@ -92,6 +94,11 @@ type Deps struct {
 type Checks interface {
 	Storage(ctx context.Context) error
 	Mail() error
+}
+
+// SetAddresses updates the address list after loading the startup mode, before serving.
+func (a *API) SetAddresses(addresses func(string) ([]spec.ServerAddress, *spec.Discovery)) {
+	a.d.Addresses = addresses
 }
 
 // SetChecks gives admin-status the server's health checks. Call it before serving.
@@ -247,7 +254,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			err = a.agentLimit(r, p)
 		}
 		if err == nil {
-			err = a.accountLimit(e, p)
+			err = a.accountLimit(e, r, p)
 		}
 		if err != nil {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)
@@ -300,34 +307,6 @@ func (a *API) AllowAgentWrite(sessionID string) error {
 	}
 	return a.limiter.check("agent-writes#"+sessionID, limit)
 }
-
-// accountLimit counts a signed-in account's call to a costly endpoint
-// against its minute.
-func (a *API) accountLimit(e spec.Endpoint, p *accessdomain.Principal) error {
-	limit, ok := accountPerMinute[e.Name]
-	if !ok || p == nil {
-		return nil
-	}
-	return a.limiter.check("account#"+string(p.Owner)+"#"+e.Name, limit)
-}
-
-// accountPerMinute limits endpoints that make work outside the account for
-// each call: a test notification posts to an address the account chose, a
-// report lands on the admins' list, finding people reads who is here, and
-// first-share reads every version.
-var accountPerMinute = map[string]int{
-	"first-share":            20,
-	"notification-test":      5,
-	"shared-report":          reportsPerMinute,
-	"shared-artifact-report": reportsPerMinute,
-	"people-find":            findsPerMinute,
-}
-
-// findsPerMinute is enough for somebody typing a name.
-const findsPerMinute = 60
-
-// agentWritesPerMinute is far more than any agent at work needs.
-const agentWritesPerMinute = 600
 
 // attemptsPerMinute limits calls that need no login, per client address.
 // Polling a pairing needs its random secret, so guessing is no concern; the

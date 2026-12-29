@@ -69,10 +69,11 @@ func viewerPosts(posts []PostView) error {
 }
 
 // opens says which of the artifacts attached to replies the person may open.
+// It looks up no more per reply than one can attach.
 func (s *Service) opens(ctx context.Context, person kernel.OwnerID, replies []ReplyView) (map[string]bool, error) {
 	out := map[string]bool{}
 	for i := range replies {
-		for _, id := range replies[i].Artifacts {
+		for _, id := range replies[i].Artifacts[:min(len(replies[i].Artifacts), MaxReplyArtifacts)] {
 			if _, asked := out[id]; asked {
 				continue
 			}

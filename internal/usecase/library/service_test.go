@@ -36,8 +36,13 @@ func setup(t *testing.T) *fixture {
 }
 
 func (f *fixture) uiChange(t *testing.T) library.AttachmentInput {
-	before := f.UploadAs(t, f.a, "before.webp", media.TypeWebP, []byte("before-bytes"))
-	after := f.UploadAs(t, f.a, "after.webp", media.TypeWebP, []byte("after-bytes"))
+	return f.uiChangeBy(t, f.a)
+}
+
+// uiChangeBy is uiChange with files a uploaded.
+func (f *fixture) uiChangeBy(t *testing.T, a library.Actor) library.AttachmentInput {
+	before := f.UploadAs(t, a, "before.webp", media.TypeWebP, []byte("before-bytes"))
+	after := f.UploadAs(t, a, "after.webp", media.TypeWebP, []byte("after-bytes"))
 	data, _ := json.Marshal(map[string]any{
 		"summary": "Promo field below total; one step instead of two.",
 		"before":  map[string]any{"file": before},

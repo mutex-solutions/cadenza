@@ -41,7 +41,7 @@ func (s *Service) lets(ctx context.Context, r Repo, l *OpenLink, viewer kernel.O
 	if blocked, err := eitherBlocks(ctx, r, viewer, l.Owner); err != nil || blocked {
 		return row, false, cmp.Or(err, noSuchLink())
 	}
-	if row, err = personOn(ctx, r, l.ArtifactID, viewer, s.d.Clock.Now()); err != nil {
+	if row, err = s.personOn(ctx, r, l.ArtifactID, viewer, s.d.Clock.Now()); err != nil {
 		return row, false, err
 	}
 	switch row.State {
@@ -152,8 +152,9 @@ func (s *Service) alreadyIn(ctx context.Context, l *OpenLink, row SharePerson, n
 
 // roleBy is the role l gives somebody who stands at row: the one the owner
 // chose for them, or that of an invitation that still waits and gives more.
+// A used link cannot raise a newer Can view grant.
 func (s *Service) roleBy(l *OpenLink, row *SharePerson) string {
-	if row.OwnerSet {
+	if row.OwnerSet || l.UsedBy != "" && row.Role == librarydomain.RoleView {
 		return row.Role
 	}
 	if row.State == librarydomain.ShareInvited && !s.over(row.EndsAt) && librarydomain.RoleMay(row.Role, l.Role) {

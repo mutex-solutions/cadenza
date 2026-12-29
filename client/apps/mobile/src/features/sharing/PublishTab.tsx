@@ -84,7 +84,7 @@ export function PublishTab(
   const act = useAct(props.onChanged, props.onChanged);
   const { data, places, version, latest, people, onPages, at, inForce: page } = props;
   const place = places.find((p) => p.hostId === props.choices.hostId) ?? places[0];
-  const { can } = useHostCan(page ? page.host_id : place?.hostId);
+  const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
   // An end only where it holds: a server that can't end a page would leave it open.
   const choices = can?.setPages === false ? { ...props.choices, days: 0 as const } : props.choices;
   const publish = async () => {

@@ -19,7 +19,22 @@ ts-check ts-expect-error ts-ignore ts-nocheck autowired bean component entity in
 // As on the server, punctuation ends a name unless it continues an address, code or the handle itself.
 const boundary = /(?=\.*(?:$|\s(?![ \t]*\{)|:(?=\s|[*_]|$)|(?![.\-_:/\\@([{=+#$%&`^])[\p{P}\p{S}]))/u.source;
 const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))(?=[a-z0-9_.-]*[a-z])([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9_-])/.source;
-const name = /(?:^|\s)[([{*~]*@/.source + `(?!(?:${excluded})${boundary})${handle}${boundary}`;
+// A mark or tag that isn't drawn can stand between two parts of one word: @ma**i** is no @ma. A picture counts as a part.
+// mentionProse has # for a link's or picture's words.
+const goesOn = /(?![_.]*(?:![[#]|(?=[*~<])(?:[*~_.]|<[^<>]*>)+(?:[\p{L}\p{N}[\\&`#-]|![[#])))/u.source;
+const name = /(?:^|\s)[([{*~]*@/.source + `(?!(?:${excluded})${boundary})${handle}${boundary}${goesOn}`;
+
+// Tags that begin a block of HTML up to the next blank line, as on the server.
+const blockTags =
+  `address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt fieldset figcaption
+figure footer form frame frameset h[1-6r] head header html iframe legend li link main menu menuitem meta nav noframes ol optgroup option
+p param search section summary table tbody td tfoot th thead title tr track ul`
+    .split(/\s+/)
+    .join("|");
+const toBlankLine = /[^\n]*(?:\n(?![ \t]*(?:\n|$))[^\n]*)*/.source;
+
+// What a link goes to ends somewhere near: many links with no end are not each read to the end of the text.
+const destination = /\([^)]{0,2048}\)/.source;
 
 // Replies may contain literal Markdown even when the post has already been rendered.
 // Consume markup without capturing a handle. Keep the pattern portable to the phone's WebView.
@@ -31,14 +46,24 @@ const skip = [
   /(?:^|\n\n)(?: {4}|\t)[^\n]*(?:\n(?: {4}|\t)[^\n]*)*/,
   /(?:^|\n)\|[^\n]*/,
   // Links, pictures, references and their definitions, including a title on the next line.
-  /\s?\[(?!\^)[^[\]\n]*\](?:\([^)]*\)|\[[^\]\n]*\]|:[^\n]*(?:\n[ \t]+[^\n]*)?|(?=\n\n\[))/,
+  new RegExp(`\\s?\\[(?!\\^)[^[\\]\\n]*\\](?:${destination}|\\[[^\\]\\n]*\\]|:[^\\n]*(?:\\n[ \\t]+[^\\n]*)?|(?=\\n\\n\\[))`),
   /<!--[\s\S]*?(?:-->|$)/,
   /<(?:div|script|[cC][oO][dD][eE]|[aA])\b[\s\S]*?(?:<\/(?:div|script|[cC][oO][dD][eE]|[aA])>|$)/,
   /<[a-zA-Z](?:[^<>"']|"[^"]*"|'[^']*')*>/,
   // An underscore may close emphasis rather than belong to the name.
   /(?:^|\s)_[^\n_]*_[^\n_]*@[a-z0-9.-]+_/,
 ];
-export const mentionPattern = [...skip.map((part) => part.source), name].join("|");
+const htmlBlocks = [
+  /(?:^|\n) {0,3}<(?:\/ *)?/.source + `(?:${blockTags})(?=[ \\r\\n>]|\\/>|$)` + toBlankLine,
+  // Any other tag begins one when it is alone in its line and in no paragraph.
+  /(?:^|\n[ \t]*\n) {0,3}<(?!\/ *(?:pre|script|style)\b)(?:\/ *)?[a-zA-Z][^<>\t\n]*> *\r?\n/.source + toBlankLine,
+];
+export const mentionPattern = [...htmlBlocks, ...skip.map((part) => part.source), name].join("|");
+
+/** What the page draws straight after a name when its word goes on there: @ma and a bold i are read as @mai. */
+export const wordGoesOn = /^[-._]*[\p{L}\p{N}]/u.source;
+
+const bracketed = new RegExp(`\\[([^\\][\\n]*)\\](?!:)(?:${destination}|\\[[^\\]\\n]*\\])?`, "g");
 
 const mask = (text: string) => "#".repeat(text.length);
 const label = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
@@ -70,7 +95,7 @@ export function mentionProse(text: string): string {
     return line;
   });
   // Leave backticks and definitions (including next-line titles) intact for the shared pattern.
-  return lines.join("\n").replace(/\[([^\][\n]*)\](?!:)(?:\([^)]*\)|\[[^\]\n]*\])?/g, (all: string, words: string) => {
+  return lines.join("\n").replace(bracketed, (all: string, words: string) => {
     if (all.length > words.length + 2 || labels.has(label(words))) return mask(all);
     return all;
   });

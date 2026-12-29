@@ -90,6 +90,18 @@ func TestMarksBothWaysTakeLocksInTheSameOrder(t *testing.T) {
 	storetest.StarsBothWays(t, s, func() { waitForLockWait(context.Background(), t, s) })
 }
 
+// Two replies that share a grant, taken back at the same moment: the second
+// waits for the first, and the grant goes with it.
+func TestRepliesTakenBackTogetherRemoveTheirGrant(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	s := openForTest(t, url)
+	storetest.RepliesLeaveTogether(t, s, func() { waitForLockWait(context.Background(), t, s) })
+}
+
 // waitForLockWait waits until a session of the test database waits for a
 // row lock. Postgres has no event for that, so it polls.
 func waitForLockWait(ctx context.Context, t *testing.T, s *Store) {

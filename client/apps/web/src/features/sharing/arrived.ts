@@ -1,5 +1,5 @@
 /** The message when someone you always accept shares something with you, or can open what you shared. Loaded with the first. */
-import { arrivals, comingIn, linkOpened, type Arrival, type RecentStore } from "@cadenza/app-state";
+import { arrivals, comingIn, linkOpened, pageFrom, type Arrival, type RecentStore } from "@cadenza/app-state";
 import { errorLine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import type { Toaster } from "@cadenza/ui-web";
@@ -44,7 +44,7 @@ export function arrived(client: Client, e: ChangeEvent, { toaster, recent, sourc
         return toaster.news(a.text, () => go(to), mention.action);
       }
       if (artifact) return toaster.news(a.text, () => go(pathOf(artifact)));
-      const opened = a.link ? linkOpened(a.link, a.title) : null;
+      const opened = a.link && pageFrom(client, a.link) ? linkOpened(a.link, a.title) : null;
       const open = () => {
         if (!opened) return;
         recent.opened(opened);

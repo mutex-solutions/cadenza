@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { newestOnly, parseAppLink, postPages, receivedLine, type PagePlace } from "@cadenza/app-state";
+import { newestOnly, ownFileLink, parseAppLink, postPages, receivedLine, type PagePlace } from "@cadenza/app-state";
 import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
 import type { SharedCopy } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -105,7 +105,7 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
     if (postId && place) goTo(postId, place, "replace");
   }, [postId, place, goTo]);
   const resolveFile = useCallback(
-    async (sha256: string) => (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url,
+    async (sha256: string) => ownFileLink(client, (await client.call("shared-file", { params: { id: id ?? "", sha256 } })).url),
     [client, id],
   );
   const out = useFilesOut(posts[0]?.attachments, resolveFile);

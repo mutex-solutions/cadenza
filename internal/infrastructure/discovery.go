@@ -33,7 +33,8 @@ func NewDiscovery(ctx context.Context, s Settings, st sqlstore.Settings, log *sl
 	return ann
 }
 
-// advertiseMDNS announces the server as _cadenza._tcp on its LAN interfaces.
+// advertiseMDNS announces the server as _cadenza._tcp on its LAN interfaces,
+// as soon as it has one.
 func advertiseMDNS(ctx context.Context, s discovery.MDNSService) error {
-	return mdns.Advertise(ctx, mdns.Service{Name: s.Name, Port: s.Port, ID: s.ID, Mode: s.Mode, Version: s.Version}, mdns.LANInterfaces())
+	return mdns.Advertise(ctx, mdns.Service{Name: s.Name, Port: s.Port, ID: s.ID, Mode: s.Mode, Version: s.Version}, discovery.AnnounceInterval)
 }

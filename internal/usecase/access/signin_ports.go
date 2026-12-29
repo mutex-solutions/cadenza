@@ -159,6 +159,7 @@ type Account struct {
 	PendingEmail string
 	Name         string
 	Role         AccountRole
+	Suspended    bool // an admin suspended the account
 	RoleFromSSO  bool // the admin role came from the provider's admin group
 	CreatedAt    time.Time
 }

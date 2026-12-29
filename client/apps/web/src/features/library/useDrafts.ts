@@ -1,5 +1,7 @@
 /** Your canvases that have no version yet, for their rows in Yours and in a search: nobody else sees them. */
 import { useEffect, useState } from "react";
+import { nextTryIn } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { DraftSummary } from "@cadenza/app-transport/api";
 import { countDrafts, useDraftsVersion } from "../../app/drafts.ts";
 import { useServices, useSync, type Services } from "../../app/services.tsx";
@@ -52,16 +54,19 @@ export function useDrafts(shown: boolean, q: string): DraftSummary[] {
   useEffect(() => {
     if (!shown || !q || none) return;
     let live = true;
-    const timer = setTimeout(() => {
+    const search = () => {
       client.call("drafts", { query: { q } }).then(
         // A server before 0.3.15 lists them all.
         (d) => {
           if (!live) return;
           setFound({ q, drafts: d.searched ? d.drafts : [] });
         },
-        () => undefined,
+        (e: unknown) => {
+          if (live && e instanceof ApiError && e.rateLimited) timer = setTimeout(search, nextTryIn(e, 1000));
+        },
       );
-    }, 150);
+    };
+    let timer = setTimeout(search, 150);
     return () => {
       live = false;
       clearTimeout(timer);

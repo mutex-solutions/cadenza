@@ -82,8 +82,9 @@ type InviteLook struct {
 }
 
 // LookInvite is an invite that can be collected by the one it is for, from a
-// sender who isn't suspended. The error of one that ran out has ReasonExpired,
-// unless its address stopped all invites: then nobody can send it again.
+// sender who isn't suspended, while neither blocked the other. The error of one
+// that ran out has ReasonExpired, unless its address stopped all invites: then
+// nobody can send it again.
 func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, error) {
 	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
@@ -107,7 +108,13 @@ func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, err
 }
 
 func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now time.Time) (InviteLook, error) {
-	there, err := brings(ctx, s.d.Store, inv, now)
+	there, err := s.brings(ctx, s.d.Store, inv, now)
+	if err != nil {
+		return InviteLook{}, err
+	}
+	if there {
+		there, err = s.standsBetween(ctx, inv)
+	}
 	if err != nil {
 		return InviteLook{}, err
 	}
@@ -123,19 +130,42 @@ func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now t
 	return InviteLook{From: v.person(p), Expires: inv.ExpiresAt}, nil
 }
 
+// standsBetween reports whether neither the sender of inv nor the account that
+// has its address blocked the other. An address without an account blocks nobody.
+func (s *Service) standsBetween(ctx context.Context, inv *sharingdomain.Invite) (bool, error) {
+	a, err := s.d.Accounts.ByEmail(ctx, inv.Email)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	blocked, err := eitherBlocks(ctx, s.d.Store, a.ID, inv.Sender)
+	return err == nil && !blocked, err
+}
+
 // brings reports whether an open invite still brings something: its copy was
-// not removed, or its artifact neither taken back nor closed by an admin. A
+// not removed, or its artifact neither taken back nor closed by an admin, and
+// no admin took down the copy or the link itself. A
 // link that was used leads only who used it to the artifact: while they are in,
 // also once Unpublish switched it off, and after they left while it is open.
-func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
+func (s *Service) brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Time) (bool, error) {
 	if !kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
 		c, err := r.GetCopy(ctx, inv.CopyID)
 		if kernel.Is(err, kernel.KindNotFound) {
 			return false, nil
 		}
-		return err == nil && !c.Removed(), err
+		return err == nil && !c.Removed() && !s.TakenDown(c), err
 	}
-	l, err := r.GetMailedLink(ctx, inv.CopyID)
+	return s.linkBrings(ctx, r, inv.CopyID, now)
+}
+
+// linkBrings is brings for the link in an email about an artifact.
+func (s *Service) linkBrings(ctx context.Context, r Repo, id string, now time.Time) (bool, error) {
+	if s.linkIsDown(id) {
+		return false, nil
+	}
+	l, err := r.GetMailedLink(ctx, id)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
 	}
@@ -148,7 +178,7 @@ func brings(ctx context.Context, r Repo, inv *sharingdomain.Invite, now time.Tim
 	if l.waits(now) {
 		return true, nil
 	}
-	p, err := personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
+	p, err := s.personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
 	if err != nil || p.State == librarydomain.ShareIn {
 		return err == nil, err
 	}
@@ -187,6 +217,13 @@ func (s *Service) collectCopy(ctx context.Context, r Repo, rec *recorder, inv *s
 	if err := r.LockOwner(ctx, inv.Sender); err != nil {
 		return err
 	}
+	c, err := r.GetCopy(ctx, inv.CopyID)
+	if err != nil {
+		return err
+	}
+	if s.TakenDown(c) {
+		return takenBack()
+	}
 	inv.ClaimedAt = &now
 	if err := r.UpdateShareInvite(ctx, inv); err != nil {
 		return err
@@ -215,7 +252,11 @@ func (s *Service) arrives(ctx context.Context, r Repo, rec *recorder, copyID str
 	if _, err := r.GetRecipient(ctx, c.ID, owner); !kernel.Is(err, kernel.KindNotFound) {
 		return err
 	}
-	_, err = c.reach(ctx, r, rec, p, now, nil)
+	st, err := r.Standing(ctx, p.Owner, c.Owner)
+	if err != nil {
+		return err
+	}
+	_, err = c.reach(ctx, r, rec, reader{p, st}, now, nil)
 	return err
 }
 

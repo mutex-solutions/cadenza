@@ -57,9 +57,9 @@ func uniqueName(name string, used map[string]bool) string {
 // .cadenza/responses/<id>/, trying each one even if another fails. Local
 // write errors and transient download errors are returned together; callers
 // can tell them apart with kernel.Is(err, kernel.KindUnavailable).
-func (a *App) saveResponseFiles(ctx context.Context, r *spec.Response) error {
+func (c *client) saveResponseFiles(ctx context.Context, r *spec.Response) error {
 	forgetPaths(r)
-	return a.saveMissingFiles(ctx, r)
+	return c.saveMissingFiles(ctx, r)
 }
 
 // forgetPaths empties the paths of a response as the server gave it: only this
@@ -72,7 +72,7 @@ func forgetPaths(r *spec.Response) {
 
 // saveMissingFiles is saveResponseFiles for a response some of whose files this
 // program has saved already: they keep their paths.
-func (a *App) saveMissingFiles(ctx context.Context, r *spec.Response) error {
+func (c *client) saveMissingFiles(ctx context.Context, r *spec.Response) error {
 	downloadable := false
 	for i := range r.Files {
 		if r.Files[i].URL != "" {
@@ -83,7 +83,7 @@ func (a *App) saveMissingFiles(ctx context.Context, r *spec.Response) error {
 	if !downloadable {
 		return nil
 	}
-	dir, err := a.responseDir(r.ID)
+	dir, err := c.a.responseDir(r.ID)
 	if err != nil {
 		return err
 	}
@@ -95,7 +95,7 @@ func (a *App) saveMissingFiles(ctx context.Context, r *spec.Response) error {
 		if f.URL == "" {
 			continue
 		}
-		p, err := a.download(ctx, f.URL, dir, name)
+		p, err := c.download(ctx, f.URL, dir, name)
 		if err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				transient = append(transient, err)

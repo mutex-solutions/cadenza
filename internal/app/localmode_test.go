@@ -80,6 +80,9 @@ func TestLocalOnlyRefusesPublicCallers(t *testing.T) {
 		{"127.0.0.1:5000", [2]string{"X-Forwarded-For", "203.0.113.5"}, http.StatusForbidden},
 		{"127.0.0.1:5000", [2]string{"X-Forwarded-For", "10.0.0.4, 203.0.113.5"}, http.StatusForbidden},
 		{"127.0.0.1:5000", [2]string{"Cf-Connecting-Ip", "198.51.100.1"}, http.StatusForbidden},
+		{"172.17.0.1:5000", [2]string{"X-Client-Ip", "203.0.113.5"}, http.StatusForbidden},
+		{"172.17.0.1:5000", [2]string{"Fly-Client-Ip", "203.0.113.5"}, http.StatusForbidden},
+		{"172.17.0.1:5000", [2]string{"X-Forwarded-Proto", "https"}, http.StatusNoContent},
 		{"127.0.0.1:5000", [2]string{"Forwarded", "for=unknown"}, http.StatusForbidden},
 		{"not-an-address", [2]string{}, http.StatusForbidden},
 	}

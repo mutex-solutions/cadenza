@@ -8,6 +8,7 @@ import { S } from "@cadenza/strings";
 import { Icon, Menu, MenuItem } from "@cadenza/ui-web";
 import { artifactAction } from "../../app/actions.ts";
 import { artifactPath, Link, navigate } from "../../app/router.tsx";
+import { useCopyPage } from "../../app/useCopyPage.ts";
 
 export function SharedRow({
   item,
@@ -26,10 +27,11 @@ export function SharedRow({
 }) {
   const title = receivedTitle(item);
   const original = item.what === "original";
+  const page = useCopyPage(item.link);
   return (
     <li className="set-cell share-copy">
       <span className="set-tx">
-        {original ? <Link to={artifactPath(item.id)}>{title}</Link> : item.link ? <a href={item.link}>{title}</a> : <b>{title}</b>}
+        {original ? <Link to={artifactPath(item.id)}>{title}</Link> : page ? <a href={page.url}>{title}</a> : <b>{title}</b>}
         <small>{wrapLine(mixed ? givenLine(item) : receivedLine(item.from, item.version, item.what))}</small>
       </span>
       <Menu label={S.libraryLater.rowMenu(title)} button={<Icon name="more" />}>

@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -66,6 +68,45 @@ func TestTheTraceKeepsANewHandleFromWhomItsPersonBlocked(t *testing.T) {
 	}
 	if named == 0 {
 		t.Fatalf("no line names Bao: %+v", out.Lines)
+	}
+}
+
+// An agent reads the people on an artifact and its trace as its person does.
+func TestAnAgentReadsTheHandleItsPersonKnows(t *testing.T) {
+	f := setup(t)
+	for _, who := range []kernel.OwnerID{f.bao, f.chi} {
+		p, err := f.Store.Sharing().GetProfile(ctx, who)
+		must(t, err)
+		f.gives(t, "@"+p.Handle, librarydomain.RoleView)
+		f.decides(t, who, sharingdomain.ShareAcceptOnce)
+	}
+	must(t, f.Sharing.Block(ctx, f.bao, string(f.chi), true))
+	must(t, f.choose(f.bao, "quiet.place"))
+	start, err := f.Access.PairStart(ctx, "desk", access.PairOrigin{Private: true, Addr: "192.168.1.20"})
+	must(t, err)
+	_, err = f.Access.PairApprove(ctx, f.chi, start.Code, "desk")
+	must(t, err)
+	poll, err := f.Access.PairPoll(ctx, start.PairID, start.Secret)
+	must(t, err)
+	_, agent := f.Session(t, poll.MachineKey, "reader")
+	_, err = f.Permission.SetLevel(ctx, f.chi, permissiondomain.LevelEverything)
+	must(t, err)
+	people, err := f.Sharing.AgentPeople(ctx, agent, f.artifact)
+	must(t, err)
+	got := []string{}
+	for _, p := range people {
+		got = append(got, p.Handle)
+	}
+	trace, err := f.Sharing.AgentTrace(ctx, agent, f.artifact, 0, 0)
+	must(t, err)
+	for _, l := range trace.Lines {
+		if l.Action == librarydomain.TracePersonJoined && l.Person != nil {
+			got = append(got, "joined "+l.Person.Handle)
+		}
+	}
+	slices.Sort(got)
+	if want := []string{"ana", "bao", "chi", "joined bao", "joined chi"}; !slices.Equal(got, want) {
+		t.Errorf("the agent of Chi, whom Bao blocked, reads %v, want %v", got, want)
 	}
 }
 

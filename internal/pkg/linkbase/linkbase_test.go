@@ -68,3 +68,13 @@ func TestContext(t *testing.T) {
 		t.Errorf("From = %q", got)
 	}
 }
+
+func TestEmptyFileBaseOverridesTheGeneralBase(t *testing.T) {
+	ctx := With(t.Context(), "https://client.example")
+	if Files(ctx) != From(ctx) {
+		t.Fatal("missing default file base")
+	}
+	if got := Files(WithFiles(ctx, "")); got != "" {
+		t.Fatalf("explicit empty base = %q", got)
+	}
+}

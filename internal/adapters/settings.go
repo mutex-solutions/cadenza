@@ -44,8 +44,11 @@ type Settings struct {
 	// WebSources lets this server's own web app add other servers.
 	WebSources bool
 	// HostedOff hides Cadenza Hosted.
-	HostedOff   bool
-	ShareHosts  []string
+	HostedOff  bool
+	ShareHosts []string
+	// PageOrigins are where this server's pages are: its public address and
+	// its web app's.
+	PageOrigins []string
 	PushApps    bool
 	StorageKind string // "disk" or "S3"
 	// AgentWritesPerMinute limits each agent session's writes: 0 is the

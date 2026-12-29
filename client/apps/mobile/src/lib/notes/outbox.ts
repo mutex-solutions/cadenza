@@ -39,8 +39,8 @@ export async function sendWaiting(store: NoteStore, o: Outbox): Promise<number> 
         if (await sendOne(store, key, o)) sent++;
       });
     } catch (e) {
-      if (o.away(e)) break;
       o.refused?.(e);
+      if (o.away(e)) break;
     }
   }
   return sent;

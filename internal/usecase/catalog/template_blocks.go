@@ -34,40 +34,53 @@ func customBlocks(d template.Definition) []string {
 	return names
 }
 
-// madeWith resolves the blocks of a stored template to the versions it was
-// made with. A deleted block is unknown.
-func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored) template.BlockLookup {
-	return cachedBlocks(func(name string) (*template.CustomBlock, int, bool) {
+// madeBlocks finds the blocks of one stored template, in the versions it was
+// made with. It reads the template once and each block once, so one is made
+// for a request and shared.
+type madeBlocks struct {
+	row   *catalogdomain.Stored
+	names []string // of the owner's blocks it has slots for
+	// find looks a block up. A deleted one is unknown.
+	find template.BlockLookup
+
+	example  template.StoredExample
+	readable bool
+	inUse    map[string]int // of the blocks found
+	tries    int            // versions it may still try, for all its blocks
+}
+
+// maxTries is how many earlier versions of its blocks a template that names
+// none tries, all its blocks together. One block can have more versions: those
+// the owner chose and an agent's proposals each have a limit (full).
+const maxTries = 50
+
+func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored) *madeBlocks {
+	m := &madeBlocks{row: row, inUse: map[string]int{}, tries: maxTries}
+	d, example, err := template.OpenStored(row.Definition)
+	m.names, m.example, m.readable = customBlocks(d), example, err == nil
+	m.find = cachedBlocks(func(name string) (*template.CustomBlock, int, bool) {
 		h, err := r.Head(ctx, owner, "block", name)
 		if err != nil || h.Deleted != 0 {
 			return nil, 0, false
 		}
-		return blockMadeWith(ctx, r, owner, row, h)
+		m.inUse[name] = h.Use
+		return m.version(ctx, r, owner, h)
 	})
+	return m
 }
 
-// blockMadeWith is the version the template names. Without one it prefers the
+// version is the version the template names. Without one it prefers the
 // version in use if that is as old as the template, then the newest that was once in use before the template was saved, then the
 // one in use now, then any other that was in use. The example must fit it.
-func blockMadeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored, h catalogdomain.Head) (*template.CustomBlock, int, bool) {
+func (m *madeBlocks) version(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head) (*template.CustomBlock, int, bool) {
 	read := func(version int) (b *template.CustomBlock, before, fits bool) {
-		stored, err := r.GetBlock(ctx, owner, h.Name, version)
-		if err != nil {
+		stored, block := usedVersion(ctx, r, owner, h, version)
+		if block == nil {
 			return nil, false, false
 		}
-		block, err := template.StoredBlock(h.Name, stored.Definition)
-		if err != nil {
-			return nil, false, false
-		}
-		_, err = template.StoredDefinition(row.Definition, func(name string) (*template.CustomBlock, int, bool) {
-			if name == h.Name {
-				return &block, version, true
-			}
-			return anyBlock(name)
-		})
-		return &block, !stored.CreatedAt.After(row.CreatedAt), err == nil
+		return block, !stored.CreatedAt.After(m.row.CreatedAt), m.readable && m.example.Fits(*block)
 	}
-	if version := row.Blocks[h.Name]; version > 0 {
+	if version := m.row.Blocks[h.Name]; version > 0 {
 		if b, _, fits := read(version); fits {
 			return b, version, true
 		}
@@ -76,20 +89,41 @@ func blockMadeWith(ctx context.Context, r catalogdomain.CatalogReader, owner ker
 	if before && fits {
 		return inUse, h.Use, true
 	}
+	if !m.readable || m.tries == 0 {
+		return inUse, h.Use, inUse != nil
+	}
 	versions, err := r.Versions(ctx, owner, "block", h.Name)
 	if err != nil {
 		return nil, 0, false
 	}
-	older, others := earlierVersions(versions, h, row.CreatedAt)
+	older, others := earlierVersions(versions, h, m.row.CreatedAt)
 	if fits {
 		others = nil
 	}
 	for _, version := range append(older, others...) {
+		if m.tries == 0 {
+			break
+		}
+		m.tries--
 		if b, _, ok := read(version); ok {
 			return b, version, true
 		}
 	}
 	return inUse, h.Use, inUse != nil
+}
+
+// usedVersion reads a version of a block that is or was in use; the block is
+// nil if there is none that can be read.
+func usedVersion(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head, version int) (*catalogdomain.Stored, *template.CustomBlock) {
+	stored, err := r.GetBlock(ctx, owner, h.Name, version)
+	if err != nil || !wasInUse(h, *stored) {
+		return nil, nil
+	}
+	block, err := template.StoredBlock(h.Name, stored.Definition)
+	if err != nil {
+		return nil, nil
+	}
+	return stored, &block
 }
 
 // keepLooks writes down which version of a block the templates from before
@@ -104,11 +138,11 @@ func keepLooks(ctx context.Context, w catalogdomain.Writer, owner kernel.OwnerID
 		if err != nil {
 			return err
 		}
-		d, err := template.StoredDefinition(row.Definition, anyBlock)
-		if err != nil || !slices.Contains(customBlocks(d), h.Name) {
+		m := madeWith(ctx, w, owner, row)
+		if !slices.Contains(m.names, h.Name) {
 			continue
 		}
-		_, version, ok := blockMadeWith(ctx, w, owner, row, h)
+		_, version, ok := m.version(ctx, w, owner, h)
 		if !ok {
 			continue
 		}
@@ -155,23 +189,21 @@ func chosen(v catalogdomain.Stored) bool {
 	return v.Source != catalogdomain.SourceAgent || v.Version == 1 || v.Selected
 }
 
-// keptBlocks lists the blocks of which a stored template keeps another
+// wasInUse says whether pages and templates may name this version: it is in use
+// or was. An imported one may name a version that only waits.
+func wasInUse(h catalogdomain.Head, v catalogdomain.Stored) bool {
+	return v.Version == h.Use || v.Version != h.Waiting && chosen(v)
+}
+
+// kept lists the blocks of which the template keeps another
 // version than the one in use.
-func keptBlocks(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored) ([]Block, []*template.CustomBlock) {
-	d, err := template.StoredDefinition(row.Definition, anyBlock)
-	if err != nil {
-		return nil, nil
-	}
+func (m *madeBlocks) kept() ([]Block, []*template.CustomBlock) {
 	var kept []Block
 	var definitions []*template.CustomBlock
-	lookup := madeWith(ctx, r, owner, row)
-	for _, name := range customBlocks(d) {
-		b, version, ok := lookup(name)
-		if !ok {
-			continue
-		}
-		if h, err := r.Head(ctx, owner, "block", name); err == nil && h.Use != version {
-			kept = append(kept, Block{Name: name, Version: version, InUse: h.Use})
+	for _, name := range m.names {
+		b, version, ok := m.find(name)
+		if ok && m.inUse[name] != version {
+			kept = append(kept, Block{Name: name, Version: version, InUse: m.inUse[name]})
 			definitions = append(definitions, b)
 		}
 	}

@@ -33,9 +33,13 @@ const QUOTE = /^\s{0,3}>[ \t]?/;
 const RULE = /^\s{0,3}(\*{3,}|-{3,}|_{3,})[ \t\r]*$/;
 const TABLE = /^\s*\|.*\|[ \t\r]*$/;
 const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)[ \t\r]*$/;
-// Only closed pairs match, so half-typed or odd syntax stays visible as it was typed.
-const INLINE =
-  /(`+)([^`]+?)\1|(?<![*_])(\*\*\*|___)(?=[^\s*_])(.+?)(?<=[^\s*_])\3(?![*_])|(\*\*|__)(?=\S)(.+?)(?<=\S)\5|(~~)(?=\S)(.+?)(?<=\S)\7|(?<![\p{L}\p{N}_*])(\*|_)(?=\S)(.+?)(?<=\S)\9(?![\p{L}\p{N}_*])|\[([^\]]+)\]\(([^)\s]+)\)/gu;
+// Check the opener separately: only a valid opener tells us a closing mark is missing.
+const PAIRS = [
+  [/(?<![*_])(?:\*\*\*|___)(?=[^\s*_])/uy, /(\*\*\*|___).+?(?<=[^\s*_])\1(?![*_])/uy, "strong", "em"],
+  [/(?:\*\*|__)(?=\S)/uy, /(\*\*|__).+?(?<=\S)\1/uy, "strong"],
+  [/~~(?=\S)/uy, /~~.+?(?<=\S)~~/uy, "strike"],
+  [/(?<![\p{L}\p{N}_*])[*_](?=\S)/uy, /([*_]).+?(?<=\S)\1(?![\p{L}\p{N}_*])/uy, "em"],
+] as const;
 
 /** The fence that is open after this line, or "" when none is. */
 export function fenceAfter(text: string, open: string): string {
@@ -48,25 +52,59 @@ export function fenceAfter(text: string, open: string): string {
 }
 
 function inline(text: string, start: number, spans: Span[]): void {
-  INLINE.lastIndex = start;
-  for (let m = INLINE.exec(text); m; m = INLINE.exec(text)) {
+  const tokens = /`+|\[|[*_~]/gu;
+  const missing = new Map<string, number>();
+  const lineEnd = /[\r\n\u2028\u2029]/g;
+  let bracket = -1;
+  let addressEnd = -1;
+  function pair(at: number, end: number, size: number, ...kinds: SpanKind[]) {
+    spans.push({ from: at, to: at + size, kind: "syntax" });
+    for (const kind of kinds) spans.push({ from: at + size, to: end - size, kind });
+    spans.push({ from: end - size, to: end, kind: "syntax" });
+    tokens.lastIndex = end;
+  }
+  tokens.lastIndex = start;
+  for (let m = tokens.exec(text); m; m = tokens.exec(text)) {
     const at = m.index;
-    const end = at + m[0].length;
-    const pair = (mark: string, ...kinds: SpanKind[]) => {
-      spans.push({ from: at, to: at + mark.length, kind: "syntax" });
-      for (const kind of kinds) spans.push({ from: at + mark.length, to: end - mark.length, kind });
-      spans.push({ from: end - mark.length, to: end, kind: "syntax" });
-    };
-    if (m[1]) pair(m[1], "code");
-    else if (m[3]) pair(m[3], "strong", "em");
-    else if (m[5]) pair(m[5], "strong");
-    else if (m[7]) pair(m[7], "strike");
-    else if (m[9]) pair(m[9], "em");
-    else if (m[11]) {
-      const textEnd = at + 1 + m[11].length;
-      spans.push({ from: at, to: at + 1, kind: "syntax" });
-      spans.push({ from: at + 1, to: textEnd, kind: "link" });
-      spans.push({ from: textEnd, to: end, kind: "syntax" });
+    const next = tokens.lastIndex;
+    if (m[0].startsWith("`")) {
+      // A shorter closing run pairs with the tail of the opening run.
+      const close = text.indexOf("`", next);
+      if (close < 0) continue;
+      let size = 1;
+      while (size < m[0].length && text[close + size] === "`") size++;
+      pair(next - size, close + size, size, "code");
+    } else if (m[0] === "[") {
+      // Each closing bracket and address boundary is sought only once.
+      if (bracket < next) {
+        bracket = text.indexOf("]", next);
+        if (bracket < 0) bracket = text.length;
+      }
+      if (bracket === next || text[bracket + 1] !== "(") continue;
+      if (addressEnd < bracket + 2) {
+        const end = /[)\s]/g;
+        end.lastIndex = bracket + 2;
+        addressEnd = end.exec(text)?.index ?? text.length;
+      }
+      if (addressEnd === bracket + 2 || text[addressEnd] !== ")") continue;
+      tokens.lastIndex = addressEnd + 1;
+      spans.push({ from: at, to: next, kind: "syntax" });
+      spans.push({ from: next, to: bracket, kind: "link" });
+      spans.push({ from: bracket, to: tokens.lastIndex, kind: "syntax" });
+    } else {
+      for (const [open, whole, ...kinds] of PAIRS) {
+        open.lastIndex = at;
+        const mark = open.exec(text)?.[0];
+        if (!mark || at < (missing.get(mark) ?? 0)) continue;
+        whole.lastIndex = at;
+        if (whole.test(text)) {
+          pair(at, whole.lastIndex, mark.length, ...kinds);
+          break;
+        }
+        // No closer remains for this mark. Don't search the same suffix again.
+        lineEnd.lastIndex = at;
+        missing.set(mark, lineEnd.exec(text)?.index ?? text.length);
+      }
     }
   }
 }

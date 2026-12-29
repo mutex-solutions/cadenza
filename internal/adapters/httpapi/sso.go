@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 )
@@ -12,18 +13,18 @@ import (
 // signinErrorPath is the web app's page that explains a failed sign-in.
 const signinErrorPath = "/signin"
 
-// signedInAs is the account signed in with this browser's cookie, if any:
-// a first SSO sign-in from it links to that account.
-func (a *API) signedInAs(r *http.Request) kernel.OwnerID {
+// signedInAs is who is signed in with this browser's cookie, or nil: a first
+// SSO sign-in from it links to that account.
+func (a *API) signedInAs(r *http.Request) *accessdomain.Principal {
 	token := a.cookieValue(r, CookieName)
 	if token == "" {
-		return ""
+		return nil
 	}
 	p, err := a.d.Access.Authenticate(r.Context(), token)
 	if err != nil || !p.Person() {
-		return ""
+		return nil
 	}
-	return p.Owner
+	return p
 }
 
 // SSOCallback is where the SSO provider sends the browser back

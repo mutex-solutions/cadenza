@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -29,6 +30,20 @@ func (r *repo) QueueMention(ctx context.Context, m library.Mention) error {
 		DraftSeq: m.DraftSeq, ByKind: m.By.Kind, ByID: m.By.ID, HandleText: m.Handle, Excerpt: m.Excerpt, CreatedAt: ms(m.At)}), "queue a mention")
 }
 
+func (r *repo) MentionsWaiting(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	// Saves already hold their artifacts, sometimes without an account lock.
+	// Use a separate two-key namespace, never LockOwner here. Count in the
+	// next statement so its snapshot includes the previous writer's commit.
+	if r.tx != nil && r.dialect == sqlstore.Postgres {
+		const queueClass = 0x63616403 // "cad" + 3
+		if _, err := r.tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1::int, hashtext($2))", queueClass, string(owner)); err != nil {
+			return 0, wrap(err, "lock the owner's waiting names")
+		}
+	}
+	n, err := r.q.MentionsWaiting(ctx, string(owner))
+	return int(n), wrap(err, "count the names that wait")
+}
+
 func mentionAuthor(kind, id, owner string) library.TraceActor {
 	by := library.TraceActor{Kind: kind, ID: id}
 	if kind == librarydomain.ActorAgent {
@@ -37,10 +52,29 @@ func mentionAuthor(kind, id, owner string) library.TraceActor {
 	return by
 }
 
-func (r *repo) PendingMentions(ctx context.Context) ([]sharing.PendingMention, error) {
-	rows, err := r.q.PendingMentions(ctx)
+func (r *repo) PendingMentions(ctx context.Context, turn sharing.MentionTurn) ([]sharing.PendingMention, error) {
+	query, args := sqlstore.PendingMentionsSQL(r.dialect, turn)
+	rows, err := r.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, wrap(err, "load mentions")
+	}
+	defer rows.Close()
+	out := []sharing.PendingMention{}
+	for rows.Next() {
+		var m db.MentionAsk
+		if err := rows.Scan(&m.Seq, &m.OwnerID, &m.ArtifactID, &m.FirstPlace, &m.ByKind, &m.ByID, &m.HandleText, &m.Excerpt, &m.NameSeq,
+			&m.LevelAtSave, &m.CreatedAt); err != nil {
+			return nil, wrap(err, "load a mention")
+		}
+		out = append(out, pendingMention(m))
+	}
+	return out, wrap(rows.Err(), "load mentions")
+}
+
+func (r *repo) EarlierMentions(ctx context.Context, seq int64) ([]sharing.PendingMention, error) {
+	rows, err := r.q.EarlierMentions(ctx, seq)
+	if err != nil {
+		return nil, wrap(err, "load earlier mentions")
 	}
 	out := make([]sharing.PendingMention, 0, len(rows))
 	for _, m := range rows {

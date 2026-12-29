@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func (r *deadlineRecorder) SetReadDeadline(t time.Time) error {
 func TestImportExtendsTheReadDeadline(t *testing.T) {
 	w := &deadlineRecorder{}
 	before := time.Now()
-	if err := extendUploadDeadline(w, 1<<20); err != nil {
+	if _, err := newPacedReader(w, strings.NewReader("x"), 1<<20).Read(make([]byte, 1)); err != nil {
 		t.Fatal(err)
 	}
 	want := importTimeout(1 << 20)

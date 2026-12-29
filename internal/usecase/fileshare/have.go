@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -36,7 +37,7 @@ func (s *Service) have(ctx context.Context, owner kernel.OwnerID, m cadenzafile.
 			return h, err
 		}
 	}
-	ids, err := s.opened(ctx, owner, m)
+	ids, err := opened(ctx, s.d.Settings, owner, m)
 	if err != nil {
 		return nil, err
 	}
@@ -77,8 +78,8 @@ func (s *Service) stillThere(ctx context.Context, owner kernel.OwnerID, id strin
 	return &HaveFile{ArtifactID: ex.ID, Title: ex.Title, Version: ex.Version}, nil
 }
 
-func (s *Service) opened(ctx context.Context, owner kernel.OwnerID, m cadenzafile.Manifest) ([]string, error) {
-	v, err := s.d.Settings.GetSetting(ctx, openedKey(owner, m))
+func opened(ctx context.Context, st Settings, owner kernel.OwnerID, m cadenzafile.Manifest) ([]string, error) {
+	v, err := st.GetSetting(ctx, openedKey(owner, m))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil, nil
 	}
@@ -92,20 +93,14 @@ func (s *Service) opened(ctx context.Context, owner kernel.OwnerID, m cadenzafil
 	return ids, nil
 }
 
-// remember records that owner opened the file as the artifact id.
-func (s *Service) remember(ctx context.Context, owner kernel.OwnerID, m cadenzafile.Manifest, id string) error {
-	if m.Artifact.ID == "" {
-		return nil
-	}
-	ids, err := s.opened(ctx, owner, m)
-	if err != nil {
-		return err
-	}
-	ids = append(ids, id)
+// withOpened is the setting that lists what was opened from one original, ids
+// so far, with id added.
+func withOpened(ids []string, id string) (string, error) {
+	ids = append(slices.Clone(ids), id)
 	ids = ids[max(0, len(ids)-maxOpened):]
 	v, err := json.Marshal(ids)
 	if err != nil {
-		return kernel.Internal(err, "encode the artifacts opened from a file")
+		return "", kernel.Internal(err, "encode the artifacts opened from a file")
 	}
-	return s.d.Settings.SetSetting(ctx, openedKey(owner, m), string(v))
+	return string(v), nil
 }

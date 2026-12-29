@@ -6,6 +6,9 @@ import { ServerStore } from "./store";
 /** @internal Exported for its tests. How often expired servers are pruned while discovering. */
 export const PRUNE_INTERVAL_MS = 1_000;
 
+/** How many changes show at once between two prunes; those after them show together at the next one. */
+const REDRAWS_AT_ONCE = 10;
+
 interface DiscoverySubscription {
   remove(): void;
 }
@@ -32,6 +35,28 @@ export interface DiscoveryHandle {
   stop(): void;
 }
 
+/** Shows the servers: a few changes at once, those after them together at the next prune. */
+function redrawer(show: () => void) {
+  // Any device on the network can announce, as often as it likes: the screen is not drawn anew for each.
+  let redraws = 0;
+  let waiting = false;
+  const draw = () => {
+    redraws++;
+    waiting = false;
+    show();
+  };
+  return {
+    changed() {
+      if (redraws < REDRAWS_AT_ONCE) draw();
+      else waiting = true;
+    },
+    pruned(some: boolean) {
+      if (some || waiting) draw();
+      redraws = 0;
+    },
+  };
+}
+
 /** Starts discovery and reports the servers heard; each valid announce refreshes that server's 30-second lifetime. */
 export function discover(options: DiscoveryOptions): DiscoveryHandle {
   const { native } = options;
@@ -50,7 +75,7 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
   let hasTimer = false;
   let started = false;
 
-  const emit = () => options.onServers(store.list());
+  const screen = redrawer(() => options.onServers(store.list()));
   const clearListeners = () => {
     for (const remove of removeListeners) remove();
     removeListeners = [];
@@ -61,7 +86,8 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
       if (stopped) return;
       const server = parseAnnounce(raw);
       if (!server) return;
-      if (store.record(server, now())) emit();
+      if (!store.record(server, now())) return;
+      screen.changed();
     });
     removeListeners.push(() => announceSubscription.remove());
     const errorSubscription = native.addListener("onError", (error) => {
@@ -73,7 +99,7 @@ export function discover(options: DiscoveryOptions): DiscoveryHandle {
     started = true;
     timer = schedule(() => {
       if (stopped) return;
-      if (store.prune(now())) emit();
+      screen.pruned(store.prune(now()));
     }, PRUNE_INTERVAL_MS);
     hasTimer = true;
   } catch (error) {

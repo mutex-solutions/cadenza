@@ -3,6 +3,7 @@ package legal
 import (
 	"context"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,7 +53,49 @@ func (m *memRepo) UpdateReport(_ context.Context, r *Report, from string) error 
 	return nil
 }
 
-func (m *memRepo) ListReports(_ context.Context, limit int) ([]Report, error) {
+func (m *memRepo) OpenReportsOf(_ context.Context, page string, limit int) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var open []Report
+	for _, r := range m.reports {
+		if r.Status == ReportReceived && (r.Path == page || strings.HasPrefix(r.Path, page+"/")) {
+			open = append(open, r)
+		}
+	}
+	sort.Slice(open, func(i, j int) bool { return open[i].CreatedAt.After(open[j].CreatedAt) })
+	var ids []string
+	for _, r := range open[:min(limit, len(open))] {
+		ids = append(ids, r.ID)
+	}
+	return ids, nil
+}
+
+func (m *memRepo) CountOpenNotices(_ context.Context, page string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, r := range m.reports {
+		if r.Status == ReportReceived && IsNotice(r.Reason) && (r.Path == page || strings.HasPrefix(r.Path, page+"/")) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *memRepo) CountOnReport(_ context.Context, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.reports[id]
+	if !ok || r.Status != ReportReceived {
+		return false, nil
+	}
+	r.More++
+	m.reports[id] = r
+	return true, nil
+}
+
+// ListReports has one page: the order and the paging are the store's (storetest).
+func (m *memRepo) ListReports(_ context.Context, _ ReportCursor, limit int) (ReportPage, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make([]Report, 0, len(m.reports))
@@ -60,7 +103,7 @@ func (m *memRepo) ListReports(_ context.Context, limit int) ([]Report, error) {
 		out = append(out, r)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
-	return out[:min(limit, len(out))], nil
+	return ReportPage{Reports: out[:min(limit, len(out))]}, nil
 }
 
 func (m *memRepo) DisablingReports(context.Context) ([]Takedown, error) {

@@ -2,7 +2,6 @@ package library
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
-	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
@@ -414,23 +412,6 @@ func (s *Service) FindDrafts(ctx context.Context, owner kernel.OwnerID, q string
 		out.Drafts = append(out.Drafts, sum)
 	}
 	return out, nil
-}
-
-// draftsWith are the new canvases whose title or text has every word.
-func (s *Service) draftsWith(ctx context.Context, owner kernel.OwnerID, words []string) (map[string]bool, error) {
-	if len(words) == 0 {
-		return nil, nil
-	}
-	ds, err := s.store.ListNewDraftTexts(ctx, owner)
-	if err != nil {
-		return nil, err
-	}
-	found := map[string]bool{}
-	for _, d := range ds {
-		index := searchtext.Index(d.Title + "\n" + d.Body)
-		found[d.ID] = !slices.ContainsFunc(words, func(w string) bool { return !searchtext.Has(index, w) })
-	}
-	return found, nil
 }
 
 // DiscardDraft throws a draft away; a published canvas stays as it is.

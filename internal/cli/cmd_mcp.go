@@ -64,7 +64,7 @@ func printRemoteMCP(ctx context.Context, a *App, f *flags) error {
 		return err
 	}
 	out := remoteMCP{URL: strings.TrimRight(c.server, "/") + "/api/mcp", Headers: map[string]string{"Authorization": "Bearer " + c.sessionKey}}
-	return json.NewEncoder(a.Stdout).Encode(out)
+	return json.NewEncoder(jsonText{a.Stdout}).Encode(out)
 }
 
 type priorMCPRetry struct{}
@@ -257,7 +257,7 @@ func (b *localBackend) MakeTemplate(ctx context.Context, def json.RawMessage) (a
 		return nil, err
 	}
 	var out spec.MakeTemplateOutput
-	return out, c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: def}, &out)
+	return out, c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: redactJSON(def)}, &out)
 }
 
 func (b *localBackend) Upload(context.Context, []media.FileRef) (any, error) {

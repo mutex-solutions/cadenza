@@ -3,14 +3,12 @@ package prepare
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -174,8 +172,8 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 		return nil, err
 	}
 	start := head
-	if t, ok := fromUTF16(head); ok {
-		start = t
+	if order := media.UTF16Order(head); order != nil {
+		start = media.FromUTF16(head, order)
 	}
 	if err := CheckSecrets(path, start); err != nil {
 		return nil, err
@@ -259,35 +257,28 @@ func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 	return p, nil
 }
 
-// textOf is the bytes of a text file as UTF-8, and false for any other file.
+// textOf is what to look for secrets in: a text file's bytes, those of UTF-16
+// as UTF-8, and false for any other file. Text in an older encoding stays as it
+// is: what the rules look for is ASCII, the same in all of them.
 func textOf(b []byte) ([]byte, bool) {
-	if t, ok := fromUTF16(b); ok {
-		return t, true
+	if order := media.UTF16Order(b); order != nil {
+		return media.FromUTF16(b, order), true
 	}
-	// A cut at the scan limit may split the last character.
-	for cut := 0; cut < utf8.UTFMax && !utf8.Valid(b); cut++ {
-		b = b[:len(b)-1]
-	}
-	return b, utf8.Valid(b) && bytes.IndexByte(b, 0) < 0
-}
-
-// fromUTF16 is text that starts with a UTF-16 byte order mark, as files
-// written on Windows often do, as UTF-8 without the mark.
-func fromUTF16(b []byte) ([]byte, bool) {
-	var order binary.ByteOrder
-	switch {
-	case bytes.HasPrefix(b, []byte{0xff, 0xfe}):
-		order = binary.LittleEndian
-	case bytes.HasPrefix(b, []byte{0xfe, 0xff}):
-		order = binary.BigEndian
-	default:
+	if bytes.IndexByte(b, 0) >= 0 {
 		return nil, false
 	}
-	units := make([]uint16, 0, len(b)/2)
-	for i := 2; i+1 < len(b); i += 2 {
-		units = append(units, order.Uint16(b[i:]))
+	whole := b
+	// A cut at the scan limit may split the last character.
+	for cut := 0; cut < utf8.UTFMax && !utf8.Valid(whole); cut++ {
+		whole = whole[:len(whole)-1]
 	}
-	return []byte(string(utf16.Decode(units))), true
+	return b, utf8.Valid(whole) || bytes.IndexFunc(b, notInText) < 0
+}
+
+// notInText is a control character no text file has: not a space, a line or
+// page end, a backspace or the escape that starts a terminal's colours.
+func notInText(r rune) bool {
+	return (r < ' ' || r == 0x7f) && !strings.ContainsRune("\t\n\v\f\r\b\x1b", r)
 }
 
 // readText reads a page or note within limit. One saved as UTF-16 comes back
@@ -300,10 +291,11 @@ func readText(path string, size, limit int64, kind media.Kind, fix string) (text
 	if err != nil {
 		return "", false, kernel.Internal(err, "cannot read %s", path)
 	}
-	t, ok := fromUTF16(b)
-	if !ok {
+	order := media.UTF16Order(b)
+	if order == nil {
 		return string(b), false, nil
 	}
+	t := media.FromUTF16(b, order)
 	if n := int64(len(t)); n > limit {
 		return "", false, tooBig(path, n, limit, kind, fix)
 	}

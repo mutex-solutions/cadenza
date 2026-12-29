@@ -73,6 +73,15 @@ describe("the words of the trace", () => {
     expect(say(line("commented", { person: undefined }))).toBe("Someone commented");
   });
 
+  it("puts the handle beside every name that could be taken for you, your agent or the server", () => {
+    const by = (name: string) => say(line("commented", { person: person("x", name, "eve") }));
+    const names = ["Your agent", "Someone", "the server", "Keep up to date", "Mai's agent", "Codex, your agent"];
+    const alike = ["Yоu", "Ｙｏｕ", "You\u200b", "The\u00a0server", "Your  agent\u2060", "Long (@long)"];
+    for (const name of [...names, ...alike]) expect(by(name)).toBe(`${name} (@eve) commented`);
+    expect(by("Eve")).toBe("Eve commented");
+    expect(say(line("commented", { person: person("x", "You", "") }))).toBe("Someone commented");
+  });
+
   it("names the page or copy while it is there, and never an email address", () => {
     const about = (action: string, by_kind = "person") =>
       line(action, { by_kind, person: by_kind === "server" ? undefined : long, subject_kind: "copy", subject_id: "sc1", version: 2 });
@@ -125,6 +134,9 @@ describe("the words of the trace", () => {
     const kx = person("kx", "", "kx");
     const byName = line("page_told", { person: long, subject_kind: "person", subject_id: "kx", about: kx, link_id: "sc1" });
     expect(say(byName, { copies })).toBe("You told @kx about the public page “V”");
+    // The server names no account in it.
+    const noAccount = { ...byName, subject_id: undefined, about: { ...kx, id: "" } };
+    expect(say(noAccount, { copies })).toBe("You told @kx about the public page “V”");
     const onPage = { person: long, subject_kind: "copy", subject_id: "sc1" };
     expect(say(line("page_told", { ...onPage, change: "email" }), { copies })).toBe("You told someone by email about the public page “V”");
     expect(say(line("page_told", onPage))).toBe("You told someone about the public page");

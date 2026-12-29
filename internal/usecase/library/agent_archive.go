@@ -170,6 +170,14 @@ func mayArchive(ctx context.Context, r Repo, g *gate, a Actor, t *Thread, id str
 		return err
 	}
 	d := decide(g.policy, t)
+	if d == permissiondomain.Read {
+		// Check the grant again while we hold the artifact lock.
+		p, err := r.SessionPolicy(ctx, t.Owner, a.SessionID, t.ID, time.Time{})
+		if err != nil {
+			return err
+		}
+		d = decide(p, t)
+	}
 	if d == permissiondomain.Unseen {
 		return permission.NotFound(id)
 	}

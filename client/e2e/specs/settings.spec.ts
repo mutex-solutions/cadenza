@@ -25,7 +25,12 @@ guideCase(
     const row = dialog.getByRole("listitem").filter({ hasText: "Pixel 9 wants to connect" });
     await expect(row).toContainText(asked.code, { timeout: 15_000 });
     await row.getByRole("button", { name: "Approve Pixel 9" }).click();
-    await phone.call("trusted-device-poll", { params: { id: asked.request_id }, body: { secret: asked.secret } });
+    // As a phone does, it asks until the answer is there: one question alone can come before the approval.
+    await expect
+      .poll(
+        async () => (await phone.call("trusted-device-poll", { params: { id: asked.request_id }, body: { secret: asked.secret } })).status,
+      )
+      .toBe("approved");
     const phones = page.getByRole("list", { name: "Phones" });
     await expect(phones).toContainText("Pixel 9", { timeout: 10_000 });
     await phones.getByRole("button", { name: /^Remove/ }).click();

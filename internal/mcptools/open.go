@@ -87,9 +87,9 @@ func OpenFor(ctx context.Context, o Opener, in Ask) (Opened, error) {
 		if err != nil {
 			return Opened{}, err
 		}
-		next := fmt.Sprintf("you can edit it: build on version %d and post yours with artifact %s", c.Version, id)
+		next := fmt.Sprintf("you can edit it: build on version %d and post yours with artifact %s", c.Version, hintID(id))
 		if c.Version == 0 {
-			next = fmt.Sprintf("you can edit it: it has only a question so far; post the first version with artifact %s", id)
+			next = fmt.Sprintf("you can edit it: it has only a question so far; post the first version with artifact %s", hintID(id))
 		}
 		return Opened{Status: spec.OpenEditable, RequestID: req.RequestID, Content: &c, Next: next}, nil
 	case spec.OpenDenied:
@@ -153,7 +153,16 @@ func settle(ctx context.Context, o Opener, id string, req spec.OpenRequestOutput
 			Next: "nobody answered within 24 hours; open it again to ask again, or carry on without it"}, nil
 	}
 	return Opened{Status: spec.OpenWaiting, RequestID: req.RequestID,
-		Next: fmt.Sprintf("your human was asked; keep working and open %s again later, "+WaitWithSeconds+" for the answer", id)}, nil
+		Next: fmt.Sprintf("your human was asked; keep working and open %s again later, "+WaitWithSeconds+" for the answer", hintID(id))}, nil
+}
+
+// hintID is id for a next step, which an agent may put into a command: only
+// one word is repeated there.
+func hintID(id string) string {
+	if !kernel.HintWord(id) {
+		return "<id>"
+	}
+	return id
 }
 
 // resolve finds the artifact ref names: an id as it is, or a title among

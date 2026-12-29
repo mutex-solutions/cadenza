@@ -36,7 +36,7 @@ import { useNameLine } from "../names/useNameLine";
 import { FirstShareCard, type BeforeFirst } from "./FirstShareCard";
 import type { GiveProps } from "./give";
 import { Lately } from "./Lately";
-import type { OriginalStep } from "./originalSteps";
+import type { OriginalStep } from "./originalTrail";
 import { PeopleToReach } from "./PeopleToReach";
 import type { useAct } from "./useAct";
 import { useBeginCopy } from "./useCopyLink";

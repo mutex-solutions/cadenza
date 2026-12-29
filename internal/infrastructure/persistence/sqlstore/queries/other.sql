@@ -85,8 +85,17 @@ FROM files f WHERE f.owner_id = sqlc.arg(owner_id) AND f.sha256 = sqlc.arg(sha25
 INSERT INTO upload_grants (owner_id, sha256, upload_id, session_id, size, created_at)
 VALUES (sqlc.arg(owner_id), sqlc.arg(sha256), sqlc.arg(upload_id), sqlc.arg(session_id), sqlc.arg(size), sqlc.arg(created_at));
 
--- name: DeleteUploadGrantsBefore :exec
+-- name: DeleteUploadGrantsBefore :execrows
 DELETE FROM upload_grants WHERE owner_id = sqlc.arg(owner_id) AND created_at < sqlc.arg(before);
+
+-- name: OwnersWithUploadGrantsBefore :many
+SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < sqlc.arg(before);
+
+-- name: UploadGrantTime :one
+-- When the owner's upload that has skip newer ones was handed out.
+SELECT created_at FROM upload_grants
+WHERE owner_id = sqlc.arg(owner_id) AND created_at >= sqlc.arg(since)
+ORDER BY created_at DESC LIMIT 1 OFFSET CAST(sqlc.arg(skip) AS BIGINT);
 
 -- name: ListUploadGrants :many
 SELECT size, upload_id, session_id FROM upload_grants
@@ -163,6 +172,12 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND disabled_at IS NUL
 
 -- name: ListActiveDevices :many
 SELECT * FROM devices WHERE owner_id = sqlc.arg(owner_id) AND disabled_at IS NULL ORDER BY created_at;
+
+-- name: PruneDevices :exec
+-- Of the devices an account turned off, only the latest stay.
+DELETE FROM devices WHERE devices.owner_id = sqlc.arg(owner_id) AND devices.disabled_at IS NOT NULL AND devices.id NOT IN (
+  SELECT d.id FROM devices d WHERE d.owner_id = sqlc.arg(owner_id) AND d.disabled_at IS NOT NULL
+  ORDER BY d.disabled_at DESC, d.id LIMIT CAST(sqlc.arg(keep) AS BIGINT));
 
 -- name: CreateNotification :exec
 INSERT INTO notifications (id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind)
@@ -268,10 +283,18 @@ SELECT CAST(CASE WHEN EXISTS (
       AND e.thread_id = sqlc.arg(thread_id) AND e.kind = 'post.added' AND e.seq < sqlc.arg(post_seq)), 0)
 ) THEN 1 ELSE 0 END AS BIGINT) AS answered;
 
+-- name: EndQuestionRetries :exec
+UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < sqlc.arg(before);
+
 -- name: PendingQuestionRetries :many
-SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
-WHERE status = 'retry' AND created_at <= sqlc.arg(before)
-ORDER BY created_at, id LIMIT 256;
+-- Each account's oldest first, then each one's second, so the accounts take
+-- turns however many one of them has.
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+    ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
+  FROM notifications n WHERE n.status = 'retry' AND n.created_at <= sqlc.arg(before)) r
+WHERE r.nth <= CAST(sqlc.arg(per_owner) AS BIGINT)
+ORDER BY r.nth, r.created_at, r.id LIMIT 256;
 
 -- name: TakeQuestionRetry :execrows
 UPDATE notifications SET status = 'failed' WHERE id = sqlc.arg(id) AND status = 'retry';

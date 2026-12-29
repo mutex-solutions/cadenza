@@ -4,6 +4,7 @@ import { agentLinkLine, agentLinks, agentPublishWords as words, removeAgentLinkA
 import type { Machine, SentCopy, ShareHost } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { PageLink } from "./PageLink.tsx";
 
 export function AgentLinks({ hosts, onChanged }: { hosts?: ShareHost[]; onChanged: () => void }) {
   const { client } = useServices();
@@ -36,13 +37,7 @@ export function AgentLinks({ hosts, onChanged }: { hosts?: ShareHost[]; onChange
               <span className="set-tx">
                 <span className="set-ink">{c.title}</span>
                 <small>{agentLinkLine(c, machines)}</small>
-                {c.link && (
-                  <small className="mono">
-                    <a href={c.link} target="_blank" rel="noopener noreferrer">
-                      {c.link}
-                    </a>
-                  </small>
-                )}
+                {c.link && <PageLink link={c.link} />}
               </span>
               <button type="button" className="set-link bad" aria-label={`Unpublish ${c.title}`} onClick={() => setAsking(c)}>
                 {words.linkRemove}

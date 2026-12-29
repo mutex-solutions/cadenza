@@ -287,6 +287,75 @@ describe("moving the attached files", () => {
     expect(to.saved[0]?.files).toEqual([photo]);
   });
 
+  /** Moves from a source at `at` whose photo is at `url`, and says what was asked for. */
+  async function photoAt(at: string, url: string, { to, links_at }: { to?: string; links_at?: object } = {}) {
+    const version = () => ({ body: { features: [], links_at } });
+    const f = fakeFetch({
+      ...links,
+      "GET /api/v1/version": version,
+      [`GET /api/v1/files/${PHOTO}`]: () => ({ body: { url, expires: 1 } }),
+    });
+    const client = createClient({ baseUrl: at, fetch: (u, init) => f.fetch(String(u).replace(at, ""), init) });
+    const s = stores(200, { [to ?? url]: "the photo" });
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const res = await s.fetch(input, init);
+      return to && String(input) === url ? new Response(null, { status: 302, headers: { location: to } }) : res;
+    };
+    const only = { ...withPhoto, files: [{ ...photo, preview_sha256: undefined }] };
+    const { done } = move({ hold: new DraftHold(client), client }, work().client, { text: () => only, fetch });
+    const failed = await done.then(
+      () => "",
+      (e: Error) => e.message,
+    );
+    return { ...s, failed };
+  }
+
+  it.each([
+    ["https://home.example", "https://files.example/photo"],
+    ["https://home.example", "https://home.example/files/photo"],
+    ["http://192.168.1.5:8080", "http://192.168.1.5:8080/files/photo"],
+    ["http://192.168.1.5:8080", "http://192.168.1.9:9000/photo"],
+    ["http://127.0.0.1:8080", "http://localhost:9000/photo"],
+    // A proxy adds https, and the server behind it doesn't know.
+    ["https://home.example", "http://home.example/files/photo"],
+    ["https://home.example", "http://home.example:8080/files/photo"],
+  ])("reads a file of %s at %s", async (at, url) => {
+    expect((await photoAt(at, url)).read).toEqual([url]);
+  });
+
+  it.each([
+    ["https://home.example", "http://192.168.1.1/admin"],
+    ["https://home.example", "http://files.example/photo"],
+    ["https://home.example", "https://127.0.0.1/photo"],
+    ["https://home.example", "https://me:secret@files.example/photo"],
+    ["http://192.168.1.5:8080", "http://127.0.0.1:8080/photo"],
+    ["http://192.168.1.5:8080", "http://[::1]/photo"],
+    ["http://192.168.1.5:8080", "file:///data/photo"],
+    ["http://192.168.1.5:8080", "data:text/plain,photo"],
+    ["http://192.168.1.5:8080", "javascript:1"],
+    ["http://192.168.1.5:8080", "nowhere"],
+  ])("asks nothing for a file of %s said to be at %s", async (at, url) => {
+    const s = await photoAt(at, url);
+    expect(s.read).toEqual([]);
+    expect(s.failed).toBe("Couldn't read photo-2.webp. Try again.");
+  });
+
+  it("follows a link that is sent on only to where the source has files", async () => {
+    const at = "https://home.example";
+    const away = await photoAt(at, "https://files.example/photo", { to: "http://192.168.1.1/admin" });
+    expect([away.read, away.put]).toEqual([["https://files.example/photo"], []]);
+    expect(away.failed).toBe("Couldn't read photo-2.webp. Try again.");
+    const near = await photoAt(at, "http://home.example/photo", { to: `${at}/photo` });
+    expect(near.read).toEqual(["http://home.example/photo", `${at}/photo`]);
+    expect(near.failed).toBe("");
+  });
+
+  it("reads files only where a source that says so has them", async () => {
+    const links_at = { files: ["http://files.example"], pages: [] };
+    expect((await photoAt("https://home.example", "http://files.example/photo", { links_at })).read).toHaveLength(1);
+    expect((await photoAt("https://home.example", "https://other.example/photo", { links_at })).read).toEqual([]);
+  });
+
   it.each(["photo", "preview"])("moves nothing when the %s comes with other bytes", async (what) => {
     const from = home(links);
     await from.hold.open("d_1");

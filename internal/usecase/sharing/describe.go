@@ -20,11 +20,11 @@ func (s *Service) DescribeShared(ctx context.Context, recipient kernel.OwnerID, 
 	if err := s.checkOpens(&row.Copy); err != nil {
 		return library.EventInfo{}, err
 	}
-	from, err := s.d.Store.GetProfile(ctx, row.Copy.Owner)
+	from, err := s.NameOf(ctx, recipient, row.Copy.Owner)
 	if err != nil {
 		return library.EventInfo{}, err
 	}
-	return library.EventInfo{Agent: library.PersonWho(from.Label(), from.Handle), Title: row.Copy.Content.Title}, nil
+	return library.EventInfo{Agent: from, Title: row.Copy.Content.Title}, nil
 }
 
 // PublishRequester is the agent session that made a publish or send request.

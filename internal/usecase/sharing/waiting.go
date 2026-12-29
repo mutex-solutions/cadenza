@@ -46,8 +46,8 @@ func (s *Service) bring(ctx context.Context, r Repo, rec *recorder, inv *sharing
 	if err != nil {
 		return err
 	}
-	contact, blocked, err := r.Standing(ctx, owner, inv.Sender)
-	if err != nil || sharingdomain.Deliver(p, contact, blocked) == sharingdomain.Drop {
+	st, err := r.Standing(ctx, owner, inv.Sender)
+	if err != nil || sharingdomain.Deliver(p, st.Contact, st.Closed()) == sharingdomain.Drop {
 		return err
 	}
 	if known, err := wasOffered(ctx, r, inv.CopyID, owner); err != nil || known {

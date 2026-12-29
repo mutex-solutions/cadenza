@@ -47,11 +47,35 @@ func newHTTPClient() *http.Client {
 		if len(via) >= 10 {
 			return fmt.Errorf("stopped after 10 redirects")
 		}
-		if via[len(via)-1].URL.Scheme == "https" && req.URL.Scheme != "https" {
+		first, last := via[0].URL, via[len(via)-1].URL
+		if last.Scheme == "https" && req.URL.Scheme != "https" {
 			return fmt.Errorf("refusing to redirect from HTTPS to %s", req.URL.Scheme)
+		}
+		if req.URL.User != nil || !strings.EqualFold(req.URL.Hostname(), first.Hostname()) || !sameOrSecured(first, req.URL) {
+			return fmt.Errorf("refusing a redirect to a different origin")
 		}
 		return nil
 	}}
+}
+
+// sameOrSecured reports whether to has the scheme and port of from, or is
+// what a proxy sends plain HTTP to: HTTPS, both on their usual ports.
+func sameOrSecured(from, to *url.URL) bool {
+	if from.Scheme == to.Scheme {
+		return usualPort(from) == usualPort(to)
+	}
+	return from.Scheme == "http" && to.Scheme == "https" && usualPort(from) == "80" && usualPort(to) == "443"
+}
+
+// usualPort is the port u names, or the one its scheme stands for.
+func usualPort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 // foreignRefusal is a refusal that is not the server's own: a proxy's page.

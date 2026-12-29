@@ -66,12 +66,15 @@ func (s *Service) saveNote(ctx context.Context, x Reach, in NoteSave) (NoteSaved
 	if err := in.check(); err != nil {
 		return NoteSaved{}, err
 	}
-	html, added, err := s.readySave(ctx, x, &in)
+	if err := s.staleBefore(ctx, x, t, in); err != nil {
+		return NoteSaved{}, err
+	}
+	html, fresh, added, err := s.readySave(ctx, x, &in)
 	if err != nil {
 		return NoteSaved{}, err
 	}
 	var out NoteSaved
-	prepare := func() error { return s.checkNoteDrawings(ctx, in.Files, added) }
+	prepare := func() error { return s.checkNoteDrawings(ctx, fresh) }
 	write := func(r Repo, rec *recorder, record files.RecordFiles) error {
 		w, err := s.holdSave(ctx, r, x, t)
 		if err != nil {
@@ -118,24 +121,44 @@ func (p *Post) noteSaveID(reader kernel.OwnerID) string {
 	return ""
 }
 
+// staleBefore refuses a save that maySave would refuse for its version, before
+// its files are read and its text is drawn: versions only go up. A save whose
+// words and files look like the latest version's goes on, as its answer may
+// have been lost.
+func (s *Service) staleBefore(ctx context.Context, x Reach, t *Thread, in NoteSave) error {
+	if in.BaseVersion == t.Version() {
+		return nil
+	}
+	latest, err := latestPost(ctx, s.store, t)
+	if err != nil || latest == nil {
+		return err
+	}
+	sameBytes := func(a, b media.FileRef) bool { return a.SHA256 == b.SHA256 }
+	if latest.Summary == in.Body && slices.EqualFunc(attachedFiles(*latest), in.Files, sameBytes) {
+		return nil
+	}
+	return staleNote(ctx, s.store, held{t: t, by: x}, latest)
+}
+
 // readySave does what a save needs no locks for: it settles in's files, and
-// returns the text as HTML and the files the note does not have yet.
-func (s *Service) readySave(ctx context.Context, x Reach, in *NoteSave) (html string, added []media.FileRef, err error) {
+// returns the text as HTML, the files no version of the note has attached, and
+// what the note must store for them (noteFiles).
+func (s *Service) readySave(ctx context.Context, x Reach, in *NoteSave) (html string, fresh, added []media.FileRef, err error) {
 	posts, err := s.versionsWith(ctx, x, in.Files)
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	if in.Files, added, err = noteFiles(x, posts, in.Files); err != nil {
-		return "", nil, err
+	if in.Files, fresh, added, err = noteFiles(x, posts, in.Files); err != nil {
+		return "", nil, nil, err
 	}
 	if err := s.checkBlockEchoes(ctx, s.store, x.owner, added); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	old := slices.DeleteFunc(withPreviews(in.Files), func(f media.FileRef) bool { return slices.Contains(added, f) })
 	if err := s.files.Confirm(ctx, x.owner, old); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	return NoteHTML(s.render, in.Body, in.Files), added, nil
+	return NoteHTML(s.render, in.Body, in.Files), fresh, added, nil
 }
 
 // versionsWith are the versions needed to tell what the note has of refs: every
@@ -191,13 +214,14 @@ func (s *Service) addSaved(ctx context.Context, r Repo, rec *recorder, w held, p
 	return s.followVersion(ctx, r, rec, w.t, post, false)
 }
 
-// noteFiles are the files of a save as it stores them, and which of them, with
-// their previews, the note does not have yet. A file one of its versions has
+// noteFiles are the files of a save as it stores them, which of them no
+// version has attached, and which files, with previews, the note does not have
+// yet. A file one of its versions has
 // stays what it is there, with the pictures inside it, under the name the save
 // gives it: an invited person adds pictures and nothing else, also not by
 // calling a picture a page later. What is new must be the caller's own upload,
 // so nobody gets at a file of the owner's by naming it.
-func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.FileRef, err error) {
+func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, fresh, added []media.FileRef, err error) {
 	var known []media.FileRef // newest version first
 	stored := map[string]bool{}
 	for i := range slices.Backward(posts) {
@@ -207,7 +231,6 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 		}
 	}
 	refs = slices.Clone(in)
-	var fresh []media.FileRef
 	for i, f := range refs {
 		if was, ok := sameFile(known, f); ok {
 			was.Name = f.Name
@@ -215,13 +238,13 @@ func noteFiles(x Reach, posts []Post, in []media.FileRef) (refs, added []media.F
 			continue
 		}
 		if !x.Owned() && media.KindOf(f.Type) != media.KindImage && !sceneFile(f) {
-			return nil, nil, kernel.Invalid("only pictures can be added to someone else's note, and %q is none", f.Name).
+			return nil, nil, nil, kernel.Invalid("only pictures can be added to someone else's note, and %q is none", f.Name).
 				WithFix("attach it to a comment instead")
 		}
 		fresh = append(fresh, f)
 	}
 	added = slices.DeleteFunc(withPreviews(fresh), func(f media.FileRef) bool { return stored[f.SHA256] })
-	return refs, added, nil
+	return refs, fresh, added, nil
 }
 
 // sameFile is f as the note has it: just so, else under its name, else under
@@ -253,7 +276,7 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 	case w.by.Agent():
 		name = "someone else"
 	case latest.AuthorAgent != "":
-		p, err := r.PersonName(ctx, who)
+		p, err := r.PersonName(ctx, w.by.caller, who)
 		if err != nil {
 			return err
 		}
@@ -263,7 +286,7 @@ func staleNote(ctx context.Context, r Repo, w held, latest *Post) error {
 	case who == w.by.caller:
 		name = "you"
 	default:
-		p, err := r.PersonName(ctx, who)
+		p, err := r.PersonName(ctx, w.by.caller, who)
 		if err != nil {
 			return err
 		}
@@ -317,7 +340,7 @@ func ownerAtRest(ctx context.Context, r Repo, w held, now time.Time) error {
 	if w.by.Agent() {
 		return refuse(kernel.Conflict("the owner is writing in this note now"))
 	}
-	name, err := r.PersonName(ctx, w.t.Owner)
+	name, err := r.PersonName(ctx, w.by.caller, w.t.Owner)
 	if err != nil {
 		return err
 	}

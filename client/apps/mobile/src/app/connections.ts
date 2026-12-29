@@ -1,4 +1,4 @@
-import { fileLink, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
+import { fileFrom, fileLink, ownFileLink, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
 import { ApiError, createClient, endpointOf, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
@@ -114,14 +114,15 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onResync: () => d.onResync(source.id),
   });
   const wait = sync.firstReads.hold();
-  const saw = (url: string) => sawFileLink(api, url);
+  // Every file on this phone comes by one of these two: shown, previewed, measured or kept.
+  const takes = async (url: string) => !!(await fileFrom(client, url));
   const urls = new FileUrlCache(async (sha256, name, of) => {
     const link = await fileLink(client, sha256, name, of);
-    saw(link.url);
+    sawFileLink(api, await ownFileLink(client, link.url));
     return link;
   });
   const files = new KeptFiles({ url: (sha256, name, of) => urls.get(sha256, name, of), disk, offline });
-  const thumbs = new KeptThumbs({ disk, offline, saw });
+  const thumbs = new KeptThumbs({ disk, offline, takes, saw: (url) => sawFileLink(api, url) });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js` });
   const drafts = new KeptDrafts({ client, disk });
   const token = d.token(source.id);

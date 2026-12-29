@@ -1,11 +1,46 @@
 package mention
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // labels are the names a text gives to addresses, as in "[mai]: https://…".
 type labels map[string]bool
 
-func labelKey(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+// CommonMark compares labels by full case folding. Expand the Unicode
+// CaseFolding.txt F mappings first: SimpleFold only handles single runes.
+var labelExpansions = strings.NewReplacer(
+	"ß", "ss", "İ", "i̇", "ŉ", "ʼn", "ǰ", "ǰ", "ΐ", "ΐ", "ΰ", "ΰ",
+	"և", "եւ", "ẖ", "ẖ", "ẗ", "ẗ", "ẘ", "ẘ", "ẙ", "ẙ", "ẚ", "aʾ",
+	"ẞ", "ss", "ὐ", "ὐ", "ὒ", "ὒ", "ὔ", "ὔ", "ὖ", "ὖ", "ᾀ", "ἀι",
+	"ᾁ", "ἁι", "ᾂ", "ἂι", "ᾃ", "ἃι", "ᾄ", "ἄι", "ᾅ", "ἅι", "ᾆ", "ἆι",
+	"ᾇ", "ἇι", "ᾈ", "ἀι", "ᾉ", "ἁι", "ᾊ", "ἂι", "ᾋ", "ἃι", "ᾌ", "ἄι",
+	"ᾍ", "ἅι", "ᾎ", "ἆι", "ᾏ", "ἇι", "ᾐ", "ἠι", "ᾑ", "ἡι", "ᾒ", "ἢι",
+	"ᾓ", "ἣι", "ᾔ", "ἤι", "ᾕ", "ἥι", "ᾖ", "ἦι", "ᾗ", "ἧι", "ᾘ", "ἠι",
+	"ᾙ", "ἡι", "ᾚ", "ἢι", "ᾛ", "ἣι", "ᾜ", "ἤι", "ᾝ", "ἥι", "ᾞ", "ἦι",
+	"ᾟ", "ἧι", "ᾠ", "ὠι", "ᾡ", "ὡι", "ᾢ", "ὢι", "ᾣ", "ὣι", "ᾤ", "ὤι",
+	"ᾥ", "ὥι", "ᾦ", "ὦι", "ᾧ", "ὧι", "ᾨ", "ὠι", "ᾩ", "ὡι", "ᾪ", "ὢι",
+	"ᾫ", "ὣι", "ᾬ", "ὤι", "ᾭ", "ὥι", "ᾮ", "ὦι", "ᾯ", "ὧι", "ᾲ", "ὰι",
+	"ᾳ", "αι", "ᾴ", "άι", "ᾶ", "ᾶ", "ᾷ", "ᾶι", "ᾼ", "αι", "ῂ", "ὴι",
+	"ῃ", "ηι", "ῄ", "ήι", "ῆ", "ῆ", "ῇ", "ῆι", "ῌ", "ηι", "ῒ", "ῒ",
+	"ΐ", "ΐ", "ῖ", "ῖ", "ῗ", "ῗ", "ῢ", "ῢ", "ΰ", "ΰ", "ῤ", "ῤ",
+	"ῦ", "ῦ", "ῧ", "ῧ", "ῲ", "ὼι", "ῳ", "ωι", "ῴ", "ώι", "ῶ", "ῶ",
+	"ῷ", "ῶι", "ῼ", "ωι", "ﬀ", "ff", "ﬁ", "fi", "ﬂ", "fl", "ﬃ", "ffi",
+	"ﬄ", "ffl", "ﬅ", "st", "ﬆ", "st", "ﬓ", "մն", "ﬔ", "մե", "ﬕ", "մի",
+	"ﬖ", "վն", "ﬗ", "մխ",
+)
+
+func labelKey(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.Map(func(r rune) rune {
+		// Use the largest rune in each simple folding cycle.
+		for next := unicode.SimpleFold(r); next > r; next = unicode.SimpleFold(r) {
+			r = next
+		}
+		return r
+	}, labelExpansions.Replace(s))
+}
 
 func (d labels) has(s string) bool { return len(d) > 0 && d[labelKey(s)] }
 

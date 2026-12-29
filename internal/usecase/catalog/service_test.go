@@ -22,7 +22,11 @@ func (upper) Render(md string) string { return "<p>" + strings.ToUpper(md) + "</
 
 func newService(t *testing.T) *catalog.Service {
 	t.Helper()
-	return catalog.NewService(testRepo(t), upper{}, kernel.NewFakeClock(time.Now()))
+	return newServiceOver(testRepo(t))
+}
+
+func newServiceOver(repo catalogdomain.Repo) *catalog.Service {
+	return catalog.NewService(repo, upper{}, kernel.NewFakeClock(time.Now()))
 }
 
 func testRepo(t *testing.T) catalogdomain.Repo {

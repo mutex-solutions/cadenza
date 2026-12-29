@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { ownFileLink } from "@cadenza/app-state";
 import { fileResolver } from "../../app/files.ts";
 import { PathBase } from "../../app/router.tsx";
 import { ServicesProvider, useServices, type Services } from "../../app/services.tsx";
@@ -22,7 +23,7 @@ export function SourceServices({ scope, children }: { scope: SourceScope; childr
       sync: scope.sync,
       library: scope.library,
       resolveFile: async (sha256, name, of) => {
-        const link = await resolve(sha256, name, of);
+        const link = await ownFileLink(scope.client, await resolve(sha256, name, of));
         sawFile(scope.source.url, link);
         return link;
       },

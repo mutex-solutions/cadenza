@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/url"
+	"slices"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
@@ -22,15 +24,19 @@ type ssoStep struct {
 	// Link is the account signed in in this browser when it started: a first
 	// SSO sign-in links to it instead of making an account (never by email).
 	Link kernel.OwnerID `json:"link,omitempty"`
+	// MayLink is whether that sign-in could change how the account signs in
+	// (SecurityChange) when this started; SignIn names it.
+	MayLink bool   `json:"may_link,omitempty"`
+	SignIn  string `json:"sign_in,omitempty"`
 }
 
 // RedirectURI is where the provider sends the browser back.
 func (s *Signin) RedirectURI() string { return s.d.BaseURL + SSOCallbackPath }
 
 // SSOStart begins a company SSO sign-in in the browser that asked: a fresh
-// state, nonce and PKCE verifier, kept on the server. current is the
-// account already signed in in this browser, if any.
-func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID, in SSOStartInput) (SSOStartOutput, error) {
+// state, nonce and PKCE verifier, kept on the server. current is who is
+// already signed in in this browser, or nil.
+func (s *Signin) SSOStart(ctx context.Context, c Client, current *accessdomain.Principal, in SSOStartInput) (SSOStartOutput, error) {
 	st, err := s.settings(ctx, s.d.Store)
 	if err != nil {
 		return SSOStartOutput{}, err
@@ -41,7 +47,23 @@ func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID,
 	if c.Binding == "" {
 		return SSOStartOutput{}, kernel.Invalid("this browser has no sign-in cookie").WithFix("allow cookies for this site and try again")
 	}
-	step := ssoStep{Nonce: kernel.NewSecret(""), Verifier: kernel.NewSecret(""), Return: safeReturn(in.Return), Link: current}
+	step := ssoStep{Nonce: kernel.NewSecret(""), Verifier: kernel.NewSecret(""), Return: safeReturn(in.Return)}
+	if current != nil {
+		// Connecting a company account is a change of how the account signs
+		// in; signing in with one connected before is not.
+		err := s.SecurityChange(ctx, current)
+		if kernel.Is(err, kernel.KindForbidden) {
+			// Said before the browser leaves for the provider. With one
+			// connected, firstSSO decides: only the answer says which it is.
+			err = s.connectedBefore(ctx, st.SSO, current.Owner)
+		} else if err == nil {
+			step.MayLink = true
+		}
+		if err != nil {
+			return SSOStartOutput{}, err
+		}
+		step.Link, step.SignIn = current.Owner, current.SignIn()
+	}
 	state, err := s.newStep(ctx, StepSSO, "", c.Binding, step, EmailLinkTTL)
 	if err != nil {
 		return SSOStartOutput{}, err
@@ -49,6 +71,40 @@ func (s *Signin) SSOStart(ctx context.Context, c Client, current kernel.OwnerID,
 	u, err := s.d.SSO.AuthURL(ctx, st.SSO.config(), SSORequest{State: state, Nonce: step.Nonce,
 		CodeChallenge: PKCEChallenge(step.Verifier), RedirectURI: s.RedirectURI()})
 	return SSOStartOutput{URL: u}, err
+}
+
+// connectedBefore refuses an account that has no company account of the
+// provider connected yet.
+func (s *Signin) connectedBefore(ctx context.Context, cfg SSOSettings, id kernel.OwnerID) error {
+	issuers, err := s.d.Store.SSOIssuers(ctx, id)
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(issuers, func(i string) bool { return strings.TrimRight(i, "/") == cfg.Issuer }) {
+		return nil
+	}
+	acct, err := s.account(ctx, id)
+	if err != nil {
+		return err
+	}
+	why, todo := connectRefusal(cfg, acct.Role)
+	return kernel.Forbidden("%s", why).WithFix("%s", todo)
+}
+
+// connectRefusal says why a company account can't be connected from this
+// sign-in, and what to do. With SSO only, an admin who signed out before one
+// is connected could not sign in again.
+func connectRefusal(cfg SSOSettings, role AccountRole) (why, todo string) {
+	why = "Connecting " + cfg.Name + " to your account needs a sign-in from the last 10 minutes."
+	switch {
+	case role == AccountMember:
+		todo = "Sign in again, then use Continue with " + cfg.Name + " straight away."
+	case cfg.Only && role != AccountOwner:
+		todo = "Turn SSO only off and save. Sign in again and choose Test sign-in straight away. Then turn SSO only back on."
+	default:
+		todo = "Sign in again, then choose Test sign-in straight away."
+	}
+	return why, todo
 }
 
 // SSOFinish is the provider sending the browser back: the state must be one
@@ -73,7 +129,7 @@ func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (G
 	if err := checkClaims(claims, st.SSO.Issuer, step.Nonce); err != nil {
 		return Grant{}, "", err
 	}
-	acct, made, err := s.ssoAccount(ctx, st.SSO, claims, step.Link)
+	acct, made, err := s.ssoAccount(ctx, st.SSO, claims, step)
 	if err != nil {
 		return Grant{}, "", err
 	}
@@ -99,7 +155,7 @@ func checkClaims(c *SSOClaims, issuer, nonce string) error {
 // subject, never by email alone. A first sign-in links to the account
 // signed in in this browser, or makes a new account if the person may join
 // and nobody has their email yet. Roles follow the groups each time.
-func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, bool, error) {
+func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, step ssoStep) (*Account, bool, error) {
 	if s.d.Invites != nil {
 		release, err := s.d.Invites.HoldMode()
 		if err != nil {
@@ -115,8 +171,8 @@ func (s *Signin) ssoAccount(ctx context.Context, cfg SSOSettings, c *SSOClaims, 
 		case err == nil:
 			acct, err = r.Account(ctx, id)
 		case kernel.Is(err, kernel.KindNotFound):
-			acct, err = s.firstSSO(ctx, r, cfg, c, link)
-			made = link == ""
+			acct, err = s.firstSSO(ctx, r, cfg, c, step)
+			made = step.Link == ""
 		}
 		if err != nil {
 			return err
@@ -152,12 +208,21 @@ func (s *Signin) OnSSOJoin(f func(ctx context.Context, id kernel.OwnerID, userna
 // started (for metrics).
 func (s *Signin) SSOJoined() int64 { return s.ssoJoined.Load() }
 
-func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOClaims, link kernel.OwnerID) (*Account, error) {
+func (s *Signin) firstSSO(ctx context.Context, r Repo, cfg SSOSettings, c *SSOClaims, step ssoStep) (*Account, error) {
 	now := s.d.Clock.Now()
-	if link != "" {
-		acct, err := r.Account(ctx, link)
+	if step.Link != "" {
+		holds, err := signInHolds(ctx, r, step.SignIn, now)
 		if err != nil {
 			return nil, err
+		}
+		acct, err := r.Account(ctx, step.Link)
+		if err != nil {
+			return nil, err
+		}
+		if !step.MayLink || !holds {
+			// The browser redirect carries only the message, not the fix.
+			why, todo := connectRefusal(cfg, acct.Role)
+			return nil, kernel.Forbidden("%s %s", why, todo).WithFix("sign in again, then connect it straight away")
 		}
 		return acct, r.LinkSSO(ctx, c.Issuer, c.Subject, acct.ID, now)
 	}

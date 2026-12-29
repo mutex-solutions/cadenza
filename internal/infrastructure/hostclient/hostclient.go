@@ -120,6 +120,9 @@ func (c *Client) Upload(ctx context.Context, conn sharing.Conn, sources []sharin
 	if len(out.Uploads) > len(refs) {
 		return false, kernel.Unavailable("the source asked for more files than were offered")
 	}
+	if err := c.checkUploads(ctx, conn.URL, out.Uploads); err != nil {
+		return false, err
+	}
 	for _, u := range out.Uploads {
 		from, ok := src[u.SHA256]
 		if !ok {
@@ -179,6 +182,7 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 func (c *Client) Create(ctx context.Context, conn sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies, in, &out)
+	out.Link = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 
@@ -186,6 +190,7 @@ func (c *Client) Create(ctx context.Context, conn sharing.Conn, in sharing.Incom
 func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id, in, &out)
+	out.Link = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 
@@ -204,6 +209,7 @@ func (c *Client) Can(ctx context.Context, conn sharing.Conn) (sharing.ShareHostC
 func (c *Client) SetPage(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id+"/set", in, &out)
+	out.Link = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 

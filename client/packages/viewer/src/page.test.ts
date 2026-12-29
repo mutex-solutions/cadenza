@@ -421,3 +421,9 @@ it.each(['<span data-cz-block="abc">Fields</span>', '<img data-file="abc">', '<i
     expect(root.innerHTML).toBe(marker);
   },
 );
+
+it("reads placed files only from JSON scripts", () => {
+  page([metrics]);
+  document.getElementById("cz-fallback")!.innerHTML = '<section id="cz-placed">Introduction</section>';
+  expect(bootPage(document, renderPost)).toBe(true);
+});

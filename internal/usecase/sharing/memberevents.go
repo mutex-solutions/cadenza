@@ -31,15 +31,16 @@ func (s *Service) CameIn(ctx context.Context, owner kernel.OwnerID, artifactID s
 	for i := range rows {
 		p := &rows[i]
 		if p.Person == person && p.State == librarydomain.ShareIn && !p.Closed && kernel.Millis(p.AcceptedAt) == kernel.Millis(at) {
-			name, err := s.NameOf(ctx, person)
+			name, err := s.NameOf(ctx, owner, person)
 			return name, p.CameBy == CameByLink, err
 		}
 	}
 	return library.Who{}, false, kernel.NotFound("nobody came in")
 }
 
-// NameOf is how a notification names a person.
-func (s *Service) NameOf(ctx context.Context, person kernel.OwnerID) (library.Who, error) {
-	p, err := s.d.Store.GetProfile(ctx, person)
+// NameOf is how a notification to reader names a person: by the handle reader
+// knows, also when it is written after a block and a new handle.
+func (s *Service) NameOf(ctx context.Context, reader, person kernel.OwnerID) (library.Who, error) {
+	p, err := s.profileFor(ctx, reader, person)
 	return library.PersonWho(p.Label(), p.Handle), err
 }

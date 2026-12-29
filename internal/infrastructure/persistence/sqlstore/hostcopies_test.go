@@ -20,7 +20,7 @@ func TestHostCopiesSinceABackup(t *testing.T) {
 		exec(t, d, engine, `INSERT INTO accounts (id, email, name, role, created_at) VALUES ('ana', 'ana@example.com', 'Ana', 'member', 1)`)
 		for id, url := range map[string]string{"h_team": "https://team.test", "h_here": "https://here.test/"} {
 			exec(t, d, engine, `INSERT INTO share_hosts (id, owner_id, name, url, host_key, agents_may_publish, publishes, created_at)
-				VALUES ('`+id+`', 'ana', 'Team', '`+url+`', 'secret-key', 1, 1, 1)`)
+				VALUES ('`+id+`', 'ana', '`+"Te\u200bam"+`', '`+url+`', 'secret-key', 1, 1, 1)`)
 		}
 		sent := func(id, host string, made, changed int, removed string, off, ends int) {
 			t.Helper()
@@ -50,7 +50,7 @@ func TestHostCopiesSinceABackup(t *testing.T) {
 		var lines []string
 		for _, c := range got {
 			lines = append(lines, fmt.Sprintf("%s %s %s off=%v ends=%s", c.Host, c.RemoteID, c.Change, c.Off, c.EndsAt))
-			if c.Email != "ana@example.com" || c.ArtifactID != "t_1" || c.Link == "" || c.At != "1970-01-01T00:00:01Z" {
+			if c.Email != "ana@example.com" || c.ArtifactID != "t_1" || c.Link == "" || c.Host != "" && c.Name != "Team" || c.At != "1970-01-01T00:00:01Z" {
 				t.Errorf("a line: %+v", c)
 			}
 		}

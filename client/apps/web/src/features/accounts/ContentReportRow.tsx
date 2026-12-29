@@ -57,7 +57,7 @@ function Shown({ id, page, personal }: { id: string; page: ShownPage; personal: 
 
 /** One content report waiting for a decision: what, who, and the actions its status allows. */
 export function ContentReportRow({ report: r, decide }: { report: Report; decide: (id: string, action: string) => Promise<void> }) {
-  const [confirming, setConfirming] = useState<"disable" | "uphold" | null>(null);
+  const [confirming, setConfirming] = useState<"disable" | "uphold" | "reopen" | null>(null);
   const act = useAction((action: string) => decide(r.id, action));
   return (
     <li className="set-cell set-request">
@@ -77,10 +77,16 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
           </small>
         )}
         {r.details && <pre className="set-box snapshot">{r.details}</pre>}
+        {!!r.more && (
+          <small>{r.more === 1 ? "1 more report" : `${r.more} more reports`} about this page came later. Only their number is kept.</small>
+        )}
         {r.shown && <Shown id={r.id} page={r.shown} personal={r.path.startsWith("/s/")} />}
         {r.counter && (
           <small>
-            Counter-notice from {r.counter.name}; it can be restored from {dayText(r.counter.restore_after)}. “{r.counter.details}”
+            {r.status === "disabled"
+              ? `A counter-notice from ${r.counter.name} was set aside.`
+              : `Counter-notice from ${r.counter.name}; it can be restored from ${dayText(r.counter.restore_after)}.`}{" "}
+            “{r.counter.details}”
           </small>
         )}
       </span>
@@ -100,6 +106,11 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
               <Button small busy={act.busy} onClick={() => void act.run("restore")}>
                 Restore
               </Button>
+              {r.status === "countered" && (
+                <Button small disabled={act.busy} onClick={() => setConfirming("reopen")}>
+                  Set counter-notice aside
+                </Button>
+              )}
               <Button small variant="danger" disabled={act.busy} onClick={() => setConfirming("uphold")}>
                 Keep down for good
               </Button>
@@ -117,6 +128,16 @@ export function ContentReportRow({ report: r, decide }: { report: Report; decide
           onConfirm={() => decide(r.id, "disable")}
         >
           <p>{r.path} and everything under it stop being reachable until you restore it.</p>
+        </Confirm>
+      )}
+      {confirming === "reopen" && (
+        <Confirm
+          title="Set this counter-notice aside?"
+          confirmLabel="Set aside"
+          onClose={() => setConfirming(null)}
+          onConfirm={() => decide(r.id, "reopen")}
+        >
+          <p>Do this when it came from the wrong person. {r.path} stays down, and the person who posted it can send a new one.</p>
         </Confirm>
       )}
       {confirming === "uphold" && (

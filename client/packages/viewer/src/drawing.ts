@@ -1,4 +1,5 @@
 // A drawing uses the ordinary picture viewer, including its zoom and pin coordinates.
+import { isDrawingFile } from "@cadenza/app-state";
 import type { PostView } from "@cadenza/app-transport/api";
 import { stripExternal } from "./blocks/svgsafe.ts";
 
@@ -17,7 +18,7 @@ export function drawing(
   render?: () => Promise<string>,
   paper?: string,
 ) {
-  const source = post.attachments.find((a) => a.file?.drawing || (render && a.file?.name.toLowerCase().endsWith(".excalidraw")));
+  const source = post.attachments.find((a) => a.file?.drawing || (render && a.file && isDrawingFile(a.file)));
   const info = source?.file?.drawing;
   if (!source?.file) return;
   const hash = (dark && info?.svg_dark) || info?.svg;

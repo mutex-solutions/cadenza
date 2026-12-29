@@ -35,8 +35,8 @@ func TestAReleaseHoldsItsKeyMasked(t *testing.T) {
 	}
 	dir := t.TempDir()
 	const master = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff" // of testdata/request.json
-	script := func(master, tag, command, target string) (string, error) {
-		cmd := exec.Command("python3", "-I", "scripts/update-check-key.py", command, target)
+	script := func(master, tag, command string, args ...string) (string, error) {
+		cmd := exec.Command("python3", append([]string{"-I", "scripts/update-check-key.py", command}, args...)...) //nolint:gosec // a script of this repository
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "UPDATE_CHECK_MASTER="+master, "GITHUB_REF_NAME="+tag, "GITHUB_OUTPUT="+filepath.Join(dir, "output"))
 		out, err := cmd.CombinedOutput()
@@ -76,11 +76,51 @@ func TestAReleaseHoldsItsKeyMasked(t *testing.T) {
 		{"a key nobody asked for", masked, "", "v0.4.0", "must have no signing key"},
 		{"a key that can be read", plain, master, "v0.4.0", "the key of the release as bytes is readable"},
 	} {
-		out, err := script(c.master, c.tag, "program", c.program)
+		out, err := script(c.master, c.tag, "program", c.program, example(t, c.program))
 		if (err == nil) != (c.problem == "") || !strings.Contains(out, c.problem) {
 			t.Errorf("%s: %v\n%s", c.what, err, out)
 		}
 	}
+}
+
+// The checks read the program and what it said before; they never start it.
+func TestTheKeyCheckNeverStartsTheProgram(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	dir := t.TempDir()
+	started, program, said := filepath.Join(dir, "started"), filepath.Join(dir, "program"), filepath.Join(dir, "said")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\ntouch '"+started+"'\n"), 0o700); err != nil { //nolint:gosec // a program
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(said, []byte("signing key: absent\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, master := range []string{"", "made-up"} {
+		cmd := exec.Command("python3", "-I", "../../../../scripts/update-check-key.py", "program", program, said)
+		cmd.Env = append(os.Environ(), "UPDATE_CHECK_MASTER="+master, "GITHUB_REF_NAME=v0.4.0")
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != (master == "") || !strings.Contains(string(out), "signing key: absent") {
+			t.Errorf("master %q: %v\n%s", master, err, out)
+		}
+		if _, err := os.Stat(started); !os.IsNotExist(err) {
+			t.Errorf("master %q: the program was started", master)
+		}
+	}
+}
+
+// example writes what program says of the update check to a file, as the
+// release does in a step without the master key.
+func example(t *testing.T, program string) string {
+	t.Helper()
+	said, err := exec.Command(program, "update-check").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(program+"-said", said, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return program + "-said"
 }
 
 // Without the secret a release goes on, ours too: it warns in the log and on

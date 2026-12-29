@@ -15,16 +15,40 @@ import (
 // takes each ticket once, even when two ticks overlap or the server restarts.
 const questionRetries = 3
 
+// One round of retries leaves room for every account and for the next round:
+// what it doesn't reach keeps its ticket.
+const (
+	// retriesPerOwner is two questions on every device an account may have.
+	retriesPerOwner = 2 * MaxDevices
+	// retryRound is how long a round starts sends; the last ones may then
+	// take HandleTimeout.
+	retryRound = 25 * time.Second
+	// retryFor is how long after it was asked a question is still sent again.
+	retryFor = 10 * time.Minute
+)
+
 func (s *Service) retryQuestions(ctx context.Context) error {
-	rows, err := s.repo.PendingQuestionRetries(ctx, s.clock.Now().Add(-15*time.Second))
+	// Old ones first, so that a round never sorts more than ten minutes of them.
+	if err := s.repo.EndQuestionRetries(ctx, s.clock.Now().Add(-retryFor)); err != nil {
+		return err
+	}
+	rows, err := s.repo.PendingQuestionRetries(ctx, s.clock.Now().Add(-15*time.Second), retriesPerOwner)
 	if err != nil {
 		return err
 	}
+	round, end := context.WithTimeout(ctx, retryRound)
+	defer end()
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 8)
 	errs := make([]error, len(rows))
 	for i := range rows {
-		slots <- struct{}{}
+		select {
+		case slots <- struct{}{}:
+		case <-round.Done():
+		}
+		if round.Err() != nil {
+			break
+		}
 		wg.Go(func() {
 			defer func() { <-slots }()
 			errs[i] = s.retryQuestion(ctx, rows[i])
@@ -42,7 +66,7 @@ func (s *Service) retryQuestion(ctx context.Context, r notifydomain.Entry) error
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), HandleTimeout)
 	defer cancel()
 	ok, err := s.repo.TakeQuestionRetry(ctx, r.ID)
-	if err != nil || !ok || s.clock.Now().Sub(r.CreatedAt) > 10*time.Minute {
+	if err != nil || !ok || s.clock.Now().Sub(r.CreatedAt) > retryFor {
 		return err
 	}
 	return s.retryClaimed(ctx, r)

@@ -10,8 +10,9 @@ type Connection = ConstructorParameters<typeof SaveAgain>[0];
 const AWAY = { status: 0 };
 
 /** sendAll sends every kept text it can; what is left afterwards is tried again. Returns how to stop. */
-export function sendKeptNotes(connection: Connection, sendAll: () => Promise<void>): () => void {
+export function sendKeptNotes(connection: Connection, sendAll: () => Promise<void | { until: number; other: boolean }>): () => void {
   let stopped = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let askedMeanwhile = false;
   // Always: another tab may have left text as it closed, and this one hears nothing of that.
@@ -23,17 +24,20 @@ export function sendKeptNotes(connection: Connection, sendAll: () => Promise<voi
       return;
     }
     if (!hasUnsentNotes()) return again.saved();
+    clearTimeout(deadline);
     running = true;
     void sendAll()
       .catch(() => undefined)
-      .then(() => {
+      .then((wait) => {
+        if (stopped) return;
         running = false;
         if (askedMeanwhile) {
           askedMeanwhile = false;
           return send();
         }
         // What still waits is an open editor's own, or waits for the server.
-        if (hasUnsentNotes()) again.failed(AWAY);
+        if (wait) deadline = setTimeout(send, Math.max(0, wait.until - Date.now()));
+        if ((!wait || wait.other) && hasUnsentNotes()) again.failed(AWAY);
         else again.saved();
       });
   }
@@ -42,6 +46,7 @@ export function sendKeptNotes(connection: Connection, sendAll: () => Promise<voi
   const off = onNoteLeft(send);
   return () => {
     stopped = true;
+    clearTimeout(deadline);
     again.stop();
     off();
     window.removeEventListener("online", send);

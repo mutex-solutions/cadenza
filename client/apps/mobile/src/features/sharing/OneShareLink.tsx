@@ -24,7 +24,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Note } from "../../ui/Note";
 import { SectionLabel } from "../../ui/SectionLabel";
 import { SwitchCell } from "../../ui/SwitchCell";
-import type { OriginalStep } from "./originalSteps";
+import type { OriginalStep } from "./originalTrail";
 import { Role } from "./Role";
 import { ShareLink } from "./ShareLink";
 import { StateWord } from "./StateWord";

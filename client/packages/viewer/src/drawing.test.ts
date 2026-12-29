@@ -48,3 +48,17 @@ it("keeps the place of the drawing's own size, not of its sharper copy", () => {
   const [picture] = drawing(post, false, async (hash) => hash)!.attachments;
   expect(picture!.file).toMatchObject({ width: 268, height: 193 });
 });
+
+it("draws the scene, not a picture that is named like one", () => {
+  const picture = { index: 0, file: { ...file, sha256: "p", name: "flow.excalidraw" } };
+  const scene = { index: 1, file: { ...file, sha256: "j", name: "flow.excalidraw", type: "application/octet-stream" } };
+  const drawn = (attachments: (typeof picture)[]) =>
+    drawing(
+      { ...post, attachments },
+      false,
+      async (hash) => hash,
+      async () => saved,
+    )?.attachments.map((a) => a.file?.name);
+  expect(drawn([picture])).toBeUndefined();
+  expect(drawn([picture, scene])).toEqual(["flow.excalidraw", "Map · version 1"]);
+});

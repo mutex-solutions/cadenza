@@ -2,6 +2,7 @@ package template
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -31,8 +32,14 @@ var (
 
 const (
 	chartDataFix     = `put the rows in the chart: "data": {"values": [{"x": "a", "y": 1}]}`
+	chartRowsFix     = "make fewer: a larger step, or fewer steps"
 	chartEncodingFix = `say which field goes where: "encoding": {"x": {"field": "x"}, "y": {"field": "y", "type": "quantitative"}}`
 )
+
+// maxMadeRows is how many rows a chart may make itself, beyond those it brings.
+// The viewer draws none that makes more (MAX_MADE_ROWS in the viewer's
+// chart-rows.ts).
+const maxMadeRows = 100_000
 
 // chartView is a view of a chart with what it has from the views around it.
 type chartView struct {
@@ -61,6 +68,7 @@ func chartMistakes(spec map[string]any) []mistake {
 func (v chartView) mistakes() []mistake {
 	out := unknownNames(v.spec, chartFields, "a chart has no field")
 	out = append(out, v.readData()...)
+	out = append(out, madeRows(v.spec)...)
 	if v.spec["transform"] != nil {
 		v.fields = nil // a transform can make new ones
 	}
@@ -140,6 +148,34 @@ func (v *chartView) readRows(data map[string]any) []mistake {
 		v.fields = rowFields(list)
 	}
 	return nil
+}
+
+// madeRows finds a sequence or a density that makes more rows than are drawn.
+func madeRows(spec map[string]any) []mistake {
+	var out []mistake
+	most := func(what string, rows float64) {
+		if rows > maxMadeRows {
+			out = append(out, mistake{what: fmt.Sprintf("%s makes %.0f rows, and a chart that makes more than %d is not drawn", what, rows, maxMadeRows), fix: chartRowsFix})
+		}
+	}
+	data, _ := spec["data"].(map[string]any)
+	if seq, ok := data["sequence"].(map[string]any); ok && data["values"] == nil {
+		start, _ := seq["start"].(float64)
+		stop, _ := seq["stop"].(float64)
+		step, _ := seq["step"].(float64)
+		if step == 0 {
+			step = 1
+		}
+		most(`"data"`, math.Ceil((stop-start)/step))
+	}
+	transforms, _ := spec["transform"].([]any)
+	for _, one := range transforms {
+		if t, _ := one.(map[string]any); t["density"] != nil {
+			steps, _ := t["steps"].(float64)
+			most("a density", steps+1) // a row at each end of every step
+		}
+	}
+	return out
 }
 
 // rowFields are the names the rows have, or nil when a row is no object.

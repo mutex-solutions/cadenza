@@ -1,6 +1,6 @@
 // A drawing only loads when requested. The saved picture and source must both keep Vietnamese letters.
 import { readFile } from "node:fs/promises";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 import { sessionCookie } from "../owner.ts";
 import { writingTest as test } from "./world.ts";
 
@@ -50,15 +50,22 @@ test("drawing loads on demand, stays local, saves Vietnamese and asks after a st
   expect.soft(await save.evaluate((el) => el === document.activeElement), "Save keeps focus").toBe(true);
   await editor.getByText("Done").click();
   await expect(page).toHaveURL(/\/a\//);
-  const svg = page.waitForResponse((r) => r.url().includes("/blob/") && r.request().resourceType() === "fetch");
+  // Not waited for from before the reload: the picture's time would then pass while the page itself starts. The last one
+  // counts, for the page before may still have fetched it too.
+  const pictures: Response[] = [];
+  page.on("response", (r) => {
+    if (r.url().includes("/blob/") && r.request().resourceType() === "fetch") pictures.push(r);
+  });
   await page.reload();
   const image = page.locator(".cz-pick-area img").first();
   await expect(image).toHaveAttribute("alt", label);
   await expect(image).toHaveAttribute("src", /^blob:/);
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  expect(await (await svg).text()).toContain(label);
-  // A few words stay the size they were written.
-  expect.soft(await image.evaluate((img: HTMLImageElement) => Math.round(img.getBoundingClientRect().width - img.naturalWidth))).toBe(0);
+  expect(await pictures.at(-1)!.text()).toContain(label);
+  // A few words stay the size they were written; a hair narrower would round to -0, which is not 0 here.
+  expect
+    .soft(await image.evaluate((img: HTMLImageElement) => Math.round(Math.abs(img.getBoundingClientRect().width - img.naturalWidth))))
+    .toBe(0);
   await image.click();
   await expect(page.locator(".cz-over-plate img")).toHaveAttribute("src", /^blob:/);
   expect.soft(await page.locator(".cz-over-head").textContent()).toContain("Hà Nội · version 1");
@@ -178,7 +185,16 @@ async function checkRotationAndLink(page: Page) {
       return [left, right];
     });
   await expect.poll(ends).toEqual([true, true]);
-  await checkLink(page, Math.round((await canvas.boundingBox())!.height / 2));
+  // The left shape's middle, 0 until the board has its height back after the large text and the shapes moved with it.
+  const middle = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const { height } = el.getBoundingClientRect();
+      const scale = el.height / height;
+      const [red, green] = el.getContext("2d")!.getImageData(60 * scale, (height / 2) * scale, 1, 1).data;
+      return height === el.closest(".draw-board")!.getBoundingClientRect().height && red! > 190 && green! < 90 ? Math.round(height / 2) : 0;
+    });
+  await expect.poll(middle).toBeGreaterThan(0);
+  await checkLink(page, await middle());
   await page.setViewportSize({ width: 844, height: 390 });
   await expect.poll(ends).toEqual([true, true]);
   await page.setViewportSize({ width: 390, height: 844 });

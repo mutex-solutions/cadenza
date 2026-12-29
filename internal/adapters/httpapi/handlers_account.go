@@ -245,16 +245,6 @@ func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 	return nil
 }
 
-// extendUploadDeadline gives an import body time to arrive, scaled to its
-// declared size. Test recorders can't set deadlines.
-func extendUploadDeadline(w http.ResponseWriter, size int64) error {
-	err := http.NewResponseController(w).SetReadDeadline(time.Now().Add(importTimeout(size)))
-	if errors.Is(err, http.ErrNotSupported) {
-		return nil
-	}
-	return err
-}
-
 // importAccount spools the uploaded ZIP to a temporary file (a ZIP is read
 // from its end) and adds it to the caller's account. The account's import
 // slot is held from the first byte, so the spool counts against it too, and
@@ -280,10 +270,7 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	if err := extendUploadDeadline(w, r.ContentLength); err != nil {
-		return kernel.Internal(err, "extend the upload deadline")
-	}
-	n, err := io.Copy(tmp, http.MaxBytesReader(w, r.Body, limit))
+	n, err := io.Copy(tmp, newPacedReader(w, http.MaxBytesReader(w, r.Body, limit), r.ContentLength))
 	if err != nil {
 		if _, over := errors.AsType[*http.MaxBytesError](err); over {
 			http.Error(w, tooLarge, http.StatusRequestEntityTooLarge)

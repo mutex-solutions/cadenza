@@ -308,15 +308,42 @@ sourcesTest("pictures load from an added server and where its files are, and fro
   await app.openOnMutex(id);
   await drawn();
 
-  // The same files at another address, as object storage gives them.
+  // The same files at another address, as object storage gives them. The server doesn't name it: nothing is loaded there.
+  const elsewhere = server.url.replace("//localhost:", "//127.0.0.1:");
+  const there: string[] = [];
+  page.on("request", (r) => void (r.url().startsWith(elsewhere) && there.push(r.url())));
   await page.route(`${server.url}/api/v1/files/**`, async (route) => {
     const res = await route.fetch();
     const link = (await res.json()) as { url: string };
-    await route.fulfill({ response: res, json: { ...link, url: link.url.replace("//localhost:", "//127.0.0.1:") } });
+    await route.fulfill({ response: res, json: { ...link, url: link.url.replace(server.url, elsewhere) } });
+  });
+  // Before the app refuses the link, it asks the server once more where its files are.
+  let linked = false;
+  const judged = page.waitForResponse((r) => {
+    linked ||= r.url().startsWith(`${server.url}/api/v1/files/`);
+    return linked && r.url() === `${server.url}/api/v1/version`;
+  });
+  await page.reload();
+  await (await judged).finished();
+  // An app that took the link would load again now, to let the page show pictures from there.
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))).catch(() => undefined);
+  const allowed = (await page.context().cookies(cadenza.server.url))
+    .filter((c) => c.name.startsWith("cadenza_sources"))
+    .map((c) => c.value);
+  expect(allowed).toEqual([server.url]);
+  await expect(shot).toHaveJSProperty("naturalWidth", 0);
+  await expect(shot).not.toHaveAttribute("src");
+  expect(there).toEqual([]);
+
+  // Named, as a server with object storage does by itself, it is where the picture comes from.
+  await page.route(`${server.url}/api/v1/version`, async (route) => {
+    const res = await route.fetch();
+    const said = (await res.json()) as { links_at: { files: string[]; pages: string[] } };
+    await route.fulfill({ response: res, json: { ...said, links_at: { ...said.links_at, files: [elsewhere] } } });
   });
   await page.reload();
   await drawn();
-  await expect(shot).toHaveAttribute("src", /^http:\/\/127\.0\.0\.1:/);
+  await expect(shot).toHaveAttribute("src", new RegExp(`^${elsewhere}/`));
   expect(outside).toEqual([]);
 });
 

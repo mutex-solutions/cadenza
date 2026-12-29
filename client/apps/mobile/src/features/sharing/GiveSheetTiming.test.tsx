@@ -79,6 +79,24 @@ describe("a copy goes where it was meant to go", () => {
     expect(screenReaderProblems()).toEqual([]);
   });
 
+  it("has a typed @handle looked at again when its server goes away", async () => {
+    const s = await openShare({ hosts: [CLUB, HOST] });
+    await type("@mai");
+    s.state.hosts = [HOST];
+    await s.changed();
+    expect(await screen.findByRole("button", { name: "@mai, On Work this could be someone else. Press to check." })).toBeTruthy();
+    expect(off("share-send")).toBe(true);
+    expect(s.calls("copy-send")).toEqual([]);
+  });
+
+  it("sends a typed @handle through the server you choose after it", async () => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    await type("@mai");
+    await fireEvent.press(await screen.findByRole("tab", { name: "Club" }));
+    await press("share-send");
+    await waitFor(() => expect(bodies(s.calls("copy-send"))).toEqual([expect.objectContaining({ to: "@mai", host_id: "h2" })]));
+  });
+
   it("waits with an email address until the server said who can open an invite, and warns when anybody can", async () => {
     const answer = held<object>();
     const s = await openShare({ over: { "share-host-can": () => answer.promise } });
@@ -256,6 +274,34 @@ describe("telling people", () => {
     await press("page-copy");
     expect(await screen.findByText("Version 3 is public")).toBeTruthy();
     expect(looks()).toEqual(before);
+  });
+
+  it("keeps the field and both buttons when the first page makes this server a place", async () => {
+    const answer = held<object>();
+    const page = { ...PAGE, host_id: "h_self", link: "https://cadenza.test/p/x" };
+    const s = await openShare({
+      mode: "public",
+      hosts: [],
+      over: {
+        "share-host-can": () => answer.promise,
+        "share-host-here": () => {
+          s.state.hosts = [{ ...HOST, id: "h_self", url: "https://cadenza.test" }];
+          return s.state.hosts[0];
+        },
+        "copy-publish": () => {
+          s.state.copies = [page];
+          return page;
+        },
+      },
+    });
+    await tab("Publish");
+    await screen.findByTestId("page-tell");
+    await press("page-copy");
+    expect(await screen.findByText("Version 3 is public")).toBeTruthy();
+    expect(s.calls("share-host-can")).toHaveLength(1);
+    expect(screen.queryByTestId("page-tell")).toBeTruthy();
+    expect(screen.queryByTestId("share-to")).toBeTruthy();
+    await act(async () => answer.resolve(CAN));
   });
 });
 

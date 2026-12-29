@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOSTED_URL, RecentStore, artifactOpened, heardFeatures, whenHeard } from "@cadenza/app-state";
 import { keysKnown } from "@cadenza/app-state/keys/switch";
 import { enablePushNotifications } from "../lib/pushRegistration";
+import { fileOrigins } from "../lib/fileOrigins";
 import { fakeDisk } from "../test/disk";
 import { connect, type ConnectDeps } from "./connections";
 
@@ -47,6 +48,39 @@ describe("connect", () => {
     await conn.client.call("version");
     expect(urls[0]).toMatch(/^https:\/\/home\.example\.com\/api\/v1\//);
   });
+});
+
+it("takes no file link to the phone itself from another server", async () => {
+  const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
+  let url = "http://localhost:9000/x";
+  vi.stubGlobal("fetch", async () => Response.json({ url, expires: 9e12 }));
+  await expect(conn.files.get("ab")).rejects.toThrow("Couldn't get the file");
+  url = "https://files.example/x";
+  expect(await conn.files.get("ab")).toBe(url);
+});
+
+it("takes files and pictures only from where a source says they are", async () => {
+  const disk = fakeDisk({});
+  const url = `https://other.example/${"a".repeat(64)}`;
+  const its = `https://files.example/${"b".repeat(64)}`;
+  disk.remote[url] = disk.remote[its] = "abc";
+  let given = url;
+  const links_at = { files: ["https://files.example"], pages: [] };
+  vi.stubGlobal("fetch", async (at: string) => Response.json(at.endsWith("/version") ? { links_at } : { url: given, expires: 9e12 }));
+  const source = { id: "home", name: "Home", url: "https://named.example.com", addedAt: 1 };
+  const conn = connect(source, { ...deps(), disk: () => disk });
+  const hints = (sha: string) => ({ [sha]: { type: "image/png", size: 3 } });
+  // Kept for reading offline, shown, and a row's picture.
+  await conn.files.keep(hints("c".repeat(64)));
+  await expect(conn.files.get("ab")).rejects.toThrow("Couldn't get the file");
+  await conn.thumbs.keep(url);
+  expect(await conn.thumbs.loads(url)).toBe(false);
+  expect([...disk.files.keys()]).toEqual([]);
+  given = its;
+  await conn.files.keep(hints("c".repeat(64)));
+  await conn.thumbs.keep(its);
+  expect([...disk.files.keys()].sort()).toEqual([`f-${"c".repeat(64)}`, `t-${"b".repeat(64)}`]);
+  expect(fileOrigins(source.url)).toEqual(["https://files.example"]);
 });
 
 it("tells the screens what a source says when a change asks first whether it is back", async () => {

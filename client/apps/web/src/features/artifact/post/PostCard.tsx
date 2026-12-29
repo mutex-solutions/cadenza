@@ -5,7 +5,7 @@ import { useServices } from "../../../app/services.tsx";
 import { usePaper } from "../drawing/paper.ts";
 import { useAppTheme } from "../../../app/useAppTheme.ts";
 import { useContext, useEffect, useRef } from "react";
-import { headingCounts, isAnothers, pinnedReplies, postPages } from "@cadenza/app-state";
+import { headingCounts, isAnothers, isDrawingFile, pinnedReplies, postPages } from "@cadenza/app-state";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import {
   backCloses,
@@ -48,7 +48,7 @@ function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean)
   const inline = inlineNames(post.summary_html ?? "");
   if (hasInline)
     for (const { file } of post.attachments) {
-      if (file?.name.toLowerCase().endsWith(".excalidraw") && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
+      if (file && isDrawingFile(file) && (inline.has(file.name) || inline.has(`cadenza-file:${file.sha256}`)))
         for (const ext of ["png", "webp"]) inline.add(`drawing-${file.sha256}.${ext}`);
     }
   // An opened drawing is its picture; Edit as drawing reaches the rest.
@@ -57,9 +57,12 @@ function visibleAttachments(post: PostView, hasInline: boolean, opened: boolean)
   return { inline, shown };
 }
 
-/** The drawing a post is. An agent can post just the scene: it has no picture metadata until an editor opens it. */
-function sceneOf(post: PostView, isDrawing: boolean) {
-  return post.attachments.find((a) => a.file?.drawing || (isDrawing && a.file?.name.toLowerCase().endsWith(".excalidraw")))?.file;
+/**
+ * The drawing a post is. An agent can post just the scene: it has no picture metadata until an editor opens it.
+ * @internal Exported for its tests.
+ */
+export function sceneOf(post: PostView, isDrawing: boolean) {
+  return post.attachments.find(({ file: f }) => f?.drawing || (isDrawing && f && isDrawingFile(f)))?.file;
 }
 
 /** One post: its title, summary and attachments (drawn by the shared viewer), then the replies on it. */
@@ -95,7 +98,7 @@ export function PostCard({
   const scene = !!source;
   const keep = !!source && !source.drawing?.svg && actions?.edit;
   const kept = useRef(false);
-  const hasInline = post.attachments.some((a) => a.file?.name.toLowerCase().endsWith(".excalidraw")) && !scene;
+  const hasInline = post.attachments.some((a) => a.file && isDrawingFile(a.file)) && !scene;
   const dark = (scene || hasInline) && mode === "dark";
   const paper = usePaper(dark);
   const inlinePreviews = useRef(new Map<string, ReturnType<typeof drawing>>());
@@ -210,7 +213,7 @@ export function PostCard({
     const files = post.attachments.flatMap((a) => {
       const file = a.file;
       if (!file || file.block) return [];
-      if (!el || !hasInline || !file.name.toLowerCase().endsWith(".excalidraw")) return [file];
+      if (!el || !hasInline || !isDrawingFile(file)) return [file];
       const image = drawing(
         { ...post, attachments: [a] },
         dark,

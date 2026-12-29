@@ -113,9 +113,12 @@ export function wordsListed({ text = "" }: Pick<ReplyView, "text">, { spot, labe
   return !spot && label && text.startsWith(head) ? text.slice(head.length) : text;
 }
 
+/** No label is longer: its characters may be two units each, and "…" and a number like " (12)" follow. */
+const LABEL_UNITS = 2 * LABEL_MAX + 12;
+
 /** Every label a comment can name with its first words: a heading may itself have a quoted word before a colon. */
 function labelsNamed(text: string): string[] {
-  const line = text.split("\n", 1)[0] ?? "";
+  const line = text.slice(0, HEAD[0].length + LABEL_UNITS + HEAD[1].length).split("\n", 1)[0] ?? "";
   if (!line.startsWith(HEAD[0])) return [];
   const ends: number[] = [];
   for (let at = line.indexOf(HEAD[1]); at >= 0; at = line.indexOf(HEAD[1], at + 1)) ends.push(at);

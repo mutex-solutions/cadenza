@@ -88,3 +88,37 @@ describe("markdown preview", () => {
     expect(markdownBlocks("1. a\r\n2) b")).toEqual([{ kind: "list", ordered: true, items: [[{ text: "a" }], [{ text: "b" }]] }]);
   });
 });
+
+describe("a long line", () => {
+  // Read once, any of these takes a few milliseconds; read again from every sign, many seconds.
+  it.each([
+    ["open brackets", "[".repeat(100_000)],
+    ["links with no end", "[a](".repeat(25_000)],
+    ["brackets then one end", `${"[".repeat(99_999)}]`],
+    ["stars, ticks and lines", "**a*`_".repeat(16_000)],
+    ["spaces under a |", `a|b\n${" ".repeat(99_000)}x-`],
+    ["spaces after a rule", `a|b\n-${" ".repeat(99_000)}x`],
+    ["a list item's spaces", `- ${" ".repeat(99_000)}a\u2028b`],
+    ["a heading's spaces", `# ${" ".repeat(99_000)}a\u2028b`],
+    ["a wide table", `${"|".repeat(6001)}\n${"|-".repeat(6000)}\n${"|".repeat(6001)}`],
+  ])("of %s is read once", (_, md) => {
+    const start = performance.now();
+    markdownBlocks(md);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it("makes no more cells of a table with short rows than there is text for", () => {
+    const [table] = markdownBlocks(`${"|".repeat(3001)}\n${"|-".repeat(3000)}\n${"|x\n".repeat(1000)}`);
+    expect(table?.kind === "table" && table.rows.flat().length).toBe(1000);
+  });
+
+  it("still finds the links in it", () => {
+    expect(inlineSpans("[[a](b) [c] [d](https://e.f) [](x) [g]() [h](i j) **[k](https://l.m)**")).toEqual([
+      { text: "[a" },
+      { text: " [c] " },
+      { text: "d", href: "https://e.f" },
+      { text: " [](x) [g]() [h](i j) " },
+      { text: "[k](https://l.m)", bold: true },
+    ]);
+  });
+});

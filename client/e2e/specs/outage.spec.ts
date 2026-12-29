@@ -34,6 +34,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => server?.stop());
 
 const link = (page: Page, title: string) => page.getByRole("link", { name: title }).first();
+/** Opens it by key: a line that says the server is away can come above the rows during a click, and move them from under it. */
+const openRow = (page: Page, title: string) => link(page, title).press("Enter");
 const words = (page: Page, title: string) => page.getByText(`Words of the ${title}.`);
 const away = (page: Page) => page.getByRole("status").filter({ hasText: "Cadenza keeps trying" });
 const elsewhere = (page: Page) =>
@@ -49,6 +51,30 @@ async function library(page: Page): Promise<void> {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 }
 
+/**
+ * Waits until the files that load by themselves after the rows are there. WebKit remembers for as long as the page is
+ * open that one of them failed, and then only a reload loads what needs it.
+ */
+async function lateFiles(page: Page, open: () => Promise<void>): Promise<void> {
+  let asked = 0;
+  let answered = 0;
+  const count = (r: { url: () => string }, f: () => void) => new URL(r.url()).pathname.startsWith("/assets/") && f();
+  page.on("request", (r) => count(r, () => asked++));
+  page.on("requestfinished", (r) => count(r, () => answered++));
+  await open();
+  let before = 0;
+  await expect
+    .poll(
+      () => {
+        const still = asked === before && asked === answered;
+        before = asked;
+        return still;
+      },
+      { intervals: [500], timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
 /** Counts the times the page itself is asked for from now on. */
 function pageLoads(page: Page): () => number {
   let n = 0;
@@ -61,7 +87,7 @@ function pageLoads(page: Page): () => number {
 test("the first artifact opened while the server is down loads by itself when it is back", async ({ page }) => {
   await library(page);
   await server.outage(async () => {
-    await link(page, "First plan").click();
+    await openRow(page, "First plan");
     await expect(away(page)).toBeVisible();
   });
   await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
@@ -73,7 +99,7 @@ test("what is typed next to a screen that waits for the server stays", async ({ 
   const loads = pageLoads(page);
   const search = searchBox(page);
   await server.outage(async () => {
-    await link(page, "First plan").click();
+    await openRow(page, "First plan");
     await expect(away(page)).toBeVisible();
     await search.fill("half a tho", { timeout: 5_000 });
   });
@@ -128,7 +154,7 @@ test("a proxy's page that answered for a script isn't kept in its place when the
     );
     await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
     try {
-      await link(page, "First plan").click();
+      await openRow(page, "First plan");
       await expect(elsewhere(page)).toBeVisible();
       const kept = await page.evaluate(async () => {
         const pages: string[] = [];
@@ -184,8 +210,10 @@ test.describe("when something else answers", () => {
 
   test.beforeEach(async ({ page }) => {
     await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
-    await page.goto(server.url);
-    await expect(link(page, "First plan")).toBeVisible();
+    await lateFiles(page, async () => {
+      await page.goto(server.url);
+      await expect(link(page, "First plan")).toBeVisible();
+    });
   });
 
   /** From now on the server's page is another build's, as after an upgrade. */
@@ -210,7 +238,7 @@ test.describe("when something else answers", () => {
     await searchBox(page).fill("plan");
     await expect(link(page, "First plan")).toBeVisible();
     await server.outage(async () => {
-      await link(page, "First plan").click();
+      await openRow(page, "First plan");
       await expect(away(page)).toBeVisible();
       await upgrade(page);
     });
@@ -230,7 +258,7 @@ test.describe("when something else answers", () => {
           body: '<title>Maintenance</title><div id="root"></div><script type="module" src="/assets/index-proxy.js"></script>',
         });
       });
-      await link(page, "First plan").click();
+      await openRow(page, "First plan");
       await expect.poll(() => asked).toBeGreaterThan(1);
       await expect(elsewhere(page)).toBeVisible();
       expect(loads()).toBe(0);
@@ -248,7 +276,7 @@ test.describe("when something else answers", () => {
       const proxy = createServer((_, res) => res.writeHead(302, { location: "http://localhost:9/sign-in" }).end());
       await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
       try {
-        await link(page, "First plan").click();
+        await openRow(page, "First plan");
         await expect(elsewhere(page).getByRole("button", { name: "Reload" })).toBeVisible();
         await expect(away(page)).toBeHidden();
       } finally {
@@ -269,7 +297,7 @@ test.describe("when something else answers", () => {
       );
       await new Promise<void>((r) => proxy.listen(Number(port), "127.0.0.1", r));
       try {
-        await link(page, "First plan").click();
+        await openRow(page, "First plan");
         await expect(elsewhere(page)).toBeVisible();
       } finally {
         proxy.closeAllConnections();

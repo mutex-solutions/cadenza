@@ -102,7 +102,7 @@ func TestAReportedAdminDoesNotGetTheDecidingAdminsNote(t *testing.T) {
 	if _, err := s.DecideAs(ctx, "o_other", out.ID, DecideReportInput{Action: ActionDisable, Note: "Phương asked for it"}); err != nil {
 		t.Fatal(err)
 	}
-	list, err := s.ListAs(ctx, "o_boss")
+	list, err := s.ListAs(ctx, "o_boss", ReportsQuery{})
 	if err != nil || !list.Reports[0].Own || list.Reports[0].Note != "" {
 		t.Fatalf("%+v, %v", list.Reports, err)
 	}

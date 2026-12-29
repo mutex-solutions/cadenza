@@ -12,5 +12,6 @@ export { SigninMethodsPanel } from "./SigninMethodsPanel.tsx";
 export { PasskeyBanner } from "./PasskeyBanner.tsx";
 export { AppConsent } from "./AppConsent.tsx";
 export { OtherAccount } from "./OtherAccount.tsx";
+export { SigninFailed } from "./SigninFailed.tsx";
 export { DevicesPanel } from "./DevicesPanel.tsx";
 export { safeReturn } from "./returnPath.ts";

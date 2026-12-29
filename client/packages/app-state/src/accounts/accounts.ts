@@ -68,8 +68,15 @@ export function exportSummary(s: Pick<ExportStatus, "state" | "files" | "missing
 export function importSummary(out: ImportOutput): string {
   const added = `Added ${n(out.artifacts, "artifact", "artifacts")} and ${n(out.files, "file", "files")}`;
   const missing = out.missing_files ?? 0;
-  if (!missing) return added;
-  return `${added}. ${n(missing, "file was", "files were")} missing or damaged in the export, so the artifacts that used ${missing === 1 ? "it" : "them"} were imported without ${missing === 1 ? "it" : "them"}. Keep the original account.`;
+  const left = out.left_out ?? [];
+  if (!missing && !left.length) return added;
+  const said = [added];
+  if (missing)
+    said.push(
+      `${n(missing, "file was", "files were")} missing or damaged in the export, so the artifacts that used ${missing === 1 ? "it" : "them"} were imported without ${missing === 1 ? "it" : "them"}`,
+    );
+  if (left.length) said.push(`Left out, because this server can't use them: ${left.map((l) => `${l.kind} ${l.name}`).join(", ")}`);
+  return `${said.join(". ")}. Keep the original account.`;
 }
 
 /**

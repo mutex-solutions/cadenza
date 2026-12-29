@@ -25,7 +25,7 @@ func TestPasskeyIsOfferedOnlyWhereItCanBeAdded(t *testing.T) {
 	}
 
 	withSSO(t, e)
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	must(t, err)
 	member := e.auth(t, g.Token)
 	if !offered(member) {

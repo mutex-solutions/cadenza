@@ -38,6 +38,7 @@ func testShareHosts(t *testing.T, s Store) {
 	if _, err := st.GetShareHost(ctx, "o2", h.ID); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("another owner's host: %v", err)
 	}
+	keptNamesAreShownClean(t, st)
 	k, secret, err := sharingdomain.NewHostKey("o1", "Home", at)
 	if err != nil {
 		t.Fatal(err)
@@ -178,17 +179,6 @@ func createDueSent(t *testing.T, s Store, c *sharing.Copy) *sharingdomain.Sent {
 	return sent
 }
 
-func checkDueCursor(t *testing.T, st sharing.Store, sent *sharingdomain.Sent) {
-	t.Helper()
-	auto, err := st.ListAutoSync(ctx, time.Time{}, "", 10)
-	if err != nil || len(auto) != 1 || auto[0].ID != sent.ID {
-		t.Fatalf("auto sync: %+v %v", auto, err)
-	}
-	if page, err := st.ListAutoSync(ctx, sent.UpdatedAt, sent.ID, 10); err != nil || len(page) != 0 {
-		t.Fatalf("after the cursor: %+v %v", page, err)
-	}
-}
-
 // removeCopy removes a held copy and what was sent: neither is shared nor
 // synced again, and the copy is still found by its slug as removed.
 func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdomain.Sent) {
@@ -203,8 +193,12 @@ func removeCopy(t *testing.T, st sharing.Store, c *sharing.Copy, sent *sharingdo
 	sent.Remove(at)
 	must(t, st.RemoveSent(ctx, sent.Owner, sent.ID, at))
 	checkSent(t, st, sent, 0)
-	if auto, _ := st.ListAutoSync(ctx, time.Time{}, "", 10); len(auto) != 0 {
-		t.Fatalf("a removed copy still syncs: %+v", auto)
+	lane := sharing.SyncLane{Owner: sent.Owner, HostID: sent.HostID}
+	if auto, err := st.ListAutoSync(ctx, lane, time.Time{}, "", 10); err != nil || len(auto) != 0 {
+		t.Fatalf("a removed copy still syncs: %+v %v", auto, err)
+	}
+	if lanes, err := st.ListSyncLanes(ctx); err != nil || len(lanes) != 0 {
+		t.Fatalf("a removed copy still has a lane: %+v %v", lanes, err)
 	}
 	bySlug, err := st.GetCopyBySlug(ctx, c.Slug)
 	if err != nil || !bySlug.Removed() {
@@ -245,10 +239,13 @@ func testPeople(t *testing.T, s Store) {
 // Of the people bao knows, mai is a contact and eve is blocked.
 func testStanding(t *testing.T, st sharing.Store) {
 	for _, person := range []kernel.OwnerID{"mai", "eve", "unseen"} {
-		contact, blocked, err := st.Standing(context.Background(), "bao", person)
-		if err != nil || contact != (person == "mai") || blocked != (person == "eve") {
-			t.Errorf("standing of %s: contact %v blocked %v: %v", person, contact, blocked, err)
+		got, err := st.Standing(context.Background(), "bao", person)
+		if want := (sharing.Standing{Contact: person == "mai", Blocked: person == "eve"}); err != nil || got != want {
+			t.Errorf("standing of %s: %+v, want %+v: %v", person, got, want, err)
 		}
+	}
+	if got, err := st.Standing(context.Background(), "eve", "bao"); err != nil || got != (sharing.Standing{BlockedBy: true}) {
+		t.Errorf("standing of who blocked eve: %+v, %v", got, err)
 	}
 }
 

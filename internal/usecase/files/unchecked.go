@@ -6,15 +6,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"sync/atomic"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
-// presignPut signs ref's upload. A store that takes any bytes under a hash
-// gets bytes it already holds at a spare key instead, so the upload can't
-// replace someone's file; the answer looks the same either way, so it says
-// nothing about what another account stored.
+// A store without checksum checks gets every upload at a per-grant key.
 func (s *Service) presignPut(ctx context.Context, uploadID string, ref media.FileRef) (Upload, error) {
 	if s.blobs.VerifiesHash() {
 		return s.blobs.PresignPut(ctx, uploadID, ref, UploadTTL)
@@ -23,22 +21,11 @@ func (s *Service) presignPut(ctx context.Context, uploadID string, ref media.Fil
 	if !ok {
 		return Upload{}, errors.New("a store that can't check uploads must implement UncheckedStore")
 	}
-	_, exists, err := s.blobs.Stat(ctx, ref.SHA256)
-	if err != nil {
-		return Upload{}, err
-	}
-	if exists {
-		return u.PresignStagedPut(ctx, uploadID, ref, UploadTTL)
-	}
-	return s.blobs.PresignPut(ctx, uploadID, ref, UploadTTL)
+	return u.PresignStagedPut(ctx, uploadID, ref, UploadTTL)
 }
 
-// uploadMatchesGrant is blobMatchesGrant, checked by the server itself on a
-// store that takes any bytes under a hash: bytes the grant put under the
-// file's key are kept only if they have its hash, and bytes the session put at
-// a spare key (the file was already stored) count if they have the hash too.
-// Either way the bytes are read once, so the answer and its timing are the
-// same whether or not another account had the file.
+// Also accept direct uploads signed before the switch to staging, after
+// checking their bytes against the grant.
 func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, grants []Grant, sessionID string) (Grant, bool, error) {
 	grant, matched, err := s.blobMatchesGrant(ctx, ref, grants)
 	if err != nil || s.blobs.VerifiesHash() {
@@ -58,17 +45,14 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 		}
 		return Grant{}, false, nil
 	}
-	same, err := hasHash(func() (io.ReadCloser, error) { return s.blobs.ReadBlob(ctx, ref.SHA256) }, ref.SHA256, grant.Size)
+	same, err := StoredBytes(ctx, s.blobs.ReadBlob, ref.SHA256, grant.Size)
 	if err != nil || same {
 		return grant, same, err
 	}
 	// This grant wrote other bytes under the hash: drop them unless someone
 	// holds the file (a race the store can't prevent), so the hash is free
 	// for its real bytes.
-	if n, err := s.repo.FileHolders(ctx, ref.SHA256); err != nil || n > 0 {
-		return Grant{}, false, err
-	}
-	if err := s.dropper.delete(ctx, ref.SHA256); err != nil {
+	if err := s.dropper.dropUnheld(ctx, ref.SHA256); err != nil {
 		return Grant{}, false, kernel.Unavailable("file storage is not reachable")
 	}
 	return Grant{}, false, nil
@@ -78,29 +62,46 @@ func (s *Service) uploadMatchesGrant(ctx context.Context, ref media.FileRef, gra
 // looked for at their spare keys.
 const maxSpareKeys = 4
 
-// stagedMatchesGrant reports whether the grant's spare key holds the file's
-// bytes at the size granted while the file is still stored. A key with other
-// bytes is removed; one with the right ones is the proof of the upload, which
-// dropSpare removes once it is used.
+// Publish the exact stream checked by WriteBlob, not a second read of the key.
 func (s *Service) stagedMatchesGrant(ctx context.Context, u UncheckedStore, ref media.FileRef, grant Grant) (bool, error) {
 	if grant.Size <= 0 || !sizeMatches(ref.Size, grant.Size) {
 		return false, nil
 	}
-	same, err := hasHash(func() (io.ReadCloser, error) { return u.ReadStaged(ctx, grant.UploadID) }, ref.SHA256, grant.Size)
-	if err != nil {
-		return false, err
+	rc, err := u.ReadStaged(ctx, grant.UploadID)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
 	}
-	if !same {
-		return false, s.dropSpare(ctx, Grant{UploadID: grant.UploadID, spare: true})
-	}
-	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
 	if err != nil {
 		return false, kernel.Unavailable("file storage is not reachable")
 	}
-	if !exists || size != grant.Size {
-		return false, s.dropSpare(ctx, Grant{UploadID: grant.UploadID, spare: true})
+	defer rc.Close()
+	if err := s.dropper.Settled(ctx, ref.SHA256); err != nil {
+		return false, err
 	}
-	return true, s.dropper.Settled(ctx, ref.SHA256)
+	src := &readBack{r: rc}
+	err = u.WriteBlob(ctx, ref.SHA256, grant.Size, src)
+	if !kernel.Is(err, kernel.KindInvalid) {
+		return err == nil, err
+	}
+	if src.failed.Load() {
+		return false, kernel.Unavailable("file storage is not reachable")
+	}
+	return false, s.dropSpare(ctx, Grant{UploadID: grant.UploadID, spare: true})
+}
+
+// readBack notes that reading an upload back failed. Bytes that could not be
+// read are not wrong bytes: the upload stays for the next try.
+type readBack struct {
+	r      io.Reader
+	failed atomic.Bool
+}
+
+func (b *readBack) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err != nil && !errors.Is(err, io.EOF) {
+		b.failed.Store(true)
+	}
+	return n, err
 }
 
 // dropSpare removes the spare key a grant's upload is at, if it is at one: the
@@ -116,10 +117,10 @@ func (s *Service) dropSpare(ctx context.Context, grant Grant) error {
 	return nil
 }
 
-// hasHash reports whether the bytes open returns are exactly size long and
+// StoredBytes reports whether the bytes read returns are exactly size long and
 // have the SHA-256 sha. Bytes that aren't there are a plain no.
-func hasHash(open func() (io.ReadCloser, error), sha string, size int64) (bool, error) {
-	rc, err := open()
+func StoredBytes(ctx context.Context, read func(context.Context, string) (io.ReadCloser, error), sha string, size int64) (bool, error) {
+	rc, err := read(ctx, sha)
 	if kernel.Is(err, kernel.KindNotFound) {
 		return false, nil
 	}

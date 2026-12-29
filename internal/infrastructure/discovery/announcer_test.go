@@ -539,3 +539,18 @@ func TestRunAdvertisesOverMDNS(t *testing.T) {
 		t.Fatalf("advertised %+v", s)
 	}
 }
+
+func TestMDNSListenAddress(t *testing.T) {
+	for _, addr := range []string{"100.64.0.1:80", "169.254.1.1:80", "[fd00::1]:80", "192.0.2.1:80", "192.168.1.2:80", ":80"} {
+		cfg := validConfig()
+		cfg.Addr = addr
+		called := false
+		cfg.Advertise = func(context.Context, MDNSService) error { called = true; return nil }
+		var wg sync.WaitGroup
+		(&Announcer{cfg: cfg}).advertise(t.Context(), &wg)
+		wg.Wait()
+		if called != (addr == ":80" || addr == "192.168.1.2:80") {
+			t.Errorf("%s: advertised = %v", addr, called)
+		}
+	}
+}

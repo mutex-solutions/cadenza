@@ -7,7 +7,7 @@ import { pictureOf, type KeptThumbs } from "../../lib/kept/thumbs";
 import { MONO, useTheme } from "../../theme";
 import { failedPictures } from "./sameRow";
 
-export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get">;
+export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get" | "loads">;
 
 /**
  * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture
@@ -35,8 +35,10 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
     }
     let live = true;
     setShown(undefined);
-    const fromSource = () => {
+    const fromSource = async () => {
+      const loads = await thumbs.loads(url).catch(() => false);
       if (!live) return;
+      if (!loads) return setFailed(url);
       setShown(url);
       void thumbs.keep(url);
     };
@@ -60,9 +62,12 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
             source={{ uri: shown }}
             // A kept copy that can't be drawn gives way to the source's.
             onError={() => {
-              if (shown !== url) return setShown(url);
-              failedPictures.add(picture);
-              setFailed(url);
+              const none = () => {
+                failedPictures.add(picture);
+                setFailed(url);
+              };
+              if (shown === url) return none();
+              void (thumbs?.loads(url) ?? Promise.resolve(true)).then((loads) => (loads ? setShown(url) : none()), none);
             }}
             onLoad={() => failedPictures.delete(picture)}
             style={props.item.kind === "drawing" ? styles.drawing : StyleSheet.absoluteFill}

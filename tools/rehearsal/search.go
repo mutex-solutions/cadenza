@@ -144,7 +144,7 @@ func (r *run) allRead(ctx context.Context, s site, srv *server) error {
 	var failed error
 	err = p.until(ctx, srv, func(_, left int) bool {
 		var waiting int
-		failed = p.db.QueryRowContext(ctx, `SELECT count(*) FROM `+searchRead+` WHERE thread_id LIKE 'waiting:%'`).Scan(&waiting)
+		waiting, failed = waits(ctx, p.db)
 		return failed != nil || left+waiting == 0
 	})
 	return errors.Join(err, failed)

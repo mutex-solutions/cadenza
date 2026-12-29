@@ -197,12 +197,12 @@ func shownQuestion(text string) string {
 // template asked one.
 func (s *Service) describeAsk(ctx context.Context, owner kernel.OwnerID, p *Post, info *EventInfo) error {
 	info.Asks, info.OnlyAsks = p.Question, p.Question
-	qs, err := s.store.ListQuestions(ctx, owner, p.ThreadID)
+	qs, err := s.store.ListPostQuestions(ctx, owner, p.ID)
 	if err != nil {
 		return err
 	}
 	for _, q := range qs {
-		if q.PostID != p.ID || q.SessionID != p.SessionID {
+		if q.SessionID != p.SessionID {
 			continue
 		}
 		if q.RetryID == "post:"+p.RetryID || q.Ordinal == 0 && q.CreatedAt.Sub(p.CreatedAt) <= PostGrace {

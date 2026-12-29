@@ -52,7 +52,8 @@ export function mergeLines(base: string, mine: string, theirs: string, keepTheir
   const texts: string[] = [];
   const numbered = numbering(texts);
   const b = numbered(base);
-  const m = changes(b, numbered(mine));
+  const myLines = numbered(mine);
+  const m = changes(b, myLines);
   const t = changes(b, numbered(theirs));
   const out: number[] = [];
   let clashes = 0;
@@ -112,17 +113,37 @@ export function mergeLines(base: string, mine: string, theirs: string, keepTheir
       add(out, mineLines);
       if (theirsHere.length && !sameLines(mineLines, theirLines)) {
         clashes++;
-        if (keepTheirs)
-          add(
-            out,
-            theirLines.filter((n) => !mineLines.includes(n)),
-          );
+        addTheirs(out, mineLines, theirLines, keepTheirs);
       }
     }
     at = end;
   }
   add(out, b, at);
+  if (clashes && !keepTheirs) putBack(out, myLines, texts);
   return { text: out.map((n) => texts[n]).join("\n"), clashes };
+}
+
+/**
+ * Their lines of a clash, after mine. With keepTheirs, those mine don't have there stay. Without, they are marked with
+ * negative numbers: a retry can move one of my lines into this clash, and its old place may go elsewhere in the merge.
+ */
+function addTheirs(out: number[], mineLines: number[], theirLines: number[], keepTheirs: boolean): void {
+  for (const n of theirLines) {
+    if (!keepTheirs) out.push(-1 - n);
+    else if (!mineLines.includes(n)) out.push(n);
+  }
+}
+
+/** Takes the marked lines out again, but for one of mine that is nowhere else in the merge: it stays at its clash. */
+function putBack(out: number[], mine: number[], texts: string[]): void {
+  const missing = new Set(mine);
+  for (const n of out) missing.delete(n);
+  let write = 0;
+  for (const n of out) {
+    if (n >= 0) out[write++] = n;
+    else if (missing.delete(-1 - n) && texts[-1 - n]?.trim()) out[write++] = -1 - n;
+  }
+  out.length = write;
 }
 
 /**

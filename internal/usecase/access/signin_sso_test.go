@@ -31,7 +31,7 @@ func withSSO(t *testing.T, e *signinEnv) {
 
 // ssoRound starts an SSO sign-in in c and comes back with code; the
 // provider answers with e.sso.claims, given the nonce it was sent.
-func ssoRound(t *testing.T, e *signinEnv, c access.Client, current kernel.OwnerID, code string) (access.Grant, string, error) {
+func ssoRound(t *testing.T, e *signinEnv, c access.Client, current *accessdomain.Principal, code string) (access.Grant, string, error) {
 	t.Helper()
 	out, err := e.sg.SSOStart(ctx, c, current, access.SSOStartInput{Return: "/settings"})
 	if err != nil {
@@ -49,7 +49,7 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
 	beforeMail := len(e.SigninMail.Sent())
-	g, next, err := ssoRound(t, e, browser(), "", "good-code")
+	g, next, err := ssoRound(t, e, browser(), nil, "good-code")
 	wantNoDeviceNotice(t, e.SigninMail, beforeMail)
 	if err != nil || next != "/settings" || g.Device.Method != access.MethodSSO || g.Device.Idle != accessdomain.SSOIdle {
 		t.Fatalf("sso sign-in: %+v %q %v", g, next, err)
@@ -63,7 +63,7 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 	}
 	e.sso.claims.Email = "mai.new@acme.dev"
 	e.sso.claims.Groups = []string{"cadenza-admins"}
-	again, _, err := ssoRound(t, e, browser(), "", "good-code")
+	again, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	if err != nil || again.Device.Account != acct.ID {
 		t.Fatalf("matched by issuer and subject, not email: %+v %v", again, err)
 	}
@@ -71,7 +71,7 @@ func TestSSOFirstSignInMakesAMember(t *testing.T) {
 		t.Fatal("the admin group makes an admin at sign-in")
 	}
 	e.sso.claims.Groups = nil
-	_, _, _ = ssoRound(t, e, browser(), "", "good-code")
+	_, _, _ = ssoRound(t, e, browser(), nil, "good-code")
 	if acct, _ = e.Store.Access().Account(ctx, acct.ID); acct.Role != access.AccountMember {
 		t.Fatal("leaving the admin group takes admin away at the next sign-in")
 	}
@@ -85,7 +85,7 @@ func TestSSOExplainsUnverifiedEmailOnAnAllowedDomain(t *testing.T) {
 	withSSO(t, e)
 	for _, verified := range []bool{false, true, false} {
 		e.sso.claims.EmailVerified = verified
-		_, _, err := ssoRound(t, e, browser(), "", "good-code")
+		_, _, err := ssoRound(t, e, browser(), nil, "good-code")
 		if verified {
 			must(t, err)
 			continue
@@ -101,19 +101,19 @@ func TestSSORefusals(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
 	e.sso.claims.Nonce = "a nonce from another attempt"
-	_, _, err := ssoRound(t, e, browser(), "", "good-code")
+	_, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	wantKind(t, err, kernel.KindUnauthorized)
 	e.sso.claims.Nonce = ""
 
 	e.sso.claims.Issuer = "https://evil.example.com"
-	_, _, err = ssoRound(t, e, browser(), "", "good-code")
+	_, _, err = ssoRound(t, e, browser(), nil, "good-code")
 	wantKind(t, err, kernel.KindUnauthorized)
 	e.sso.claims.Issuer = issuer
 
-	_, _, err = ssoRound(t, e, browser(), "", "bad-code")
+	_, _, err = ssoRound(t, e, browser(), nil, "bad-code")
 	wantKind(t, err, kernel.KindUnauthorized)
 
-	out, _ := e.sg.SSOStart(ctx, browser(), "", access.SSOStartInput{Return: "//evil.example.com"})
+	out, _ := e.sg.SSOStart(ctx, browser(), nil, access.SSOStartInput{Return: "//evil.example.com"})
 	u, _ := url.Parse(out.URL)
 	other := browser()
 	other.Binding = "another browser"
@@ -121,7 +121,7 @@ func TestSSORefusals(t *testing.T) {
 	wantKind(t, err, kernel.KindUnauthorized)
 
 	e.sso.claims.Email, e.sso.claims.Subject = "eve@other.dev", "sub-eve"
-	_, _, err = ssoRound(t, e, browser(), "", "good-code")
+	_, _, err = ssoRound(t, e, browser(), nil, "good-code")
 	wantKind(t, err, kernel.KindForbidden)
 	if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.HasPrefix(refusal.Msg, "Your company account may not join") {
 		t.Errorf("domain refusal: %v", err)
@@ -134,9 +134,9 @@ func TestSSORefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.sso.claims.Email, e.sso.claims.Subject = "boss@acme.dev", "sub-boss"
-	_, _, err = ssoRound(t, e, browser(), "", "good-code")
+	_, _, err = ssoRound(t, e, browser(), nil, "good-code")
 	wantKind(t, err, kernel.KindConflict) // never matched by email alone
-	g, _, err := ssoRound(t, e, browser(), e.owner.Owner, "good-code")
+	g, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
 	if err != nil || g.Device.Account != e.owner.Owner {
 		t.Fatalf("signed in, the owner connects their SSO account: %+v %v", g, err)
 	}
@@ -154,7 +154,7 @@ func TestPendingEmailDoesNotBlockSSOFirstSignIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	tok := verifyToken(t, e.SigninMail)
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	if err != nil {
 		t.Fatalf("SSO first sign-in by the real owner: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestSSOOnlyKeepsTheOwnersRecovery(t *testing.T) {
 	if _, err := e.sg.RecoverySignin(ctx, browser(), codes[0]); err != nil {
 		t.Fatalf("the owner can still recover with SSO only: %v", err)
 	}
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,6 +248,14 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		"https://cadenza.test./blob/x",
 		"https://CADENZA.test:0443/blob/x",
 		"https://app.example.com:99999/cb",
+		// Hosts a browser rewrites, maybe to this server's own.
+		"https://cadenza\u3002test/sources/callback",
+		"https://cadenza%E3%80%82test/sources/callback",
+		"https://\uff43adenza.test/sources/callback",
+		"https://caf\u00e9.example/sources/callback",
+		"https://3405803783/sources/callback",
+		"https://0xcb.0.0x71.7/sources/callback",
+		"https://203.0.113.07/sources/callback",
 	} {
 		_, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: challenge, Redirect: redirect})
 		wantKind(t, err, kernel.KindInvalid)
@@ -261,6 +269,8 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		// A web app with several servers, on its own origin.
 		"https://app.example.com/sources/callback?state=s",
 		"http://localhost:5173/sources/callback",
+		"https://xn--caf-dma.example/sources/callback",
+		"https://203.0.113.7/sources/callback",
 	} {
 		out, err := e.sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: challenge, Redirect: redirect})
 		if err != nil {
@@ -269,6 +279,21 @@ func TestAppCodeOnlyRedirectsToTheAppLinks(t *testing.T) {
 		u, err := url.Parse(out.URL)
 		if err != nil || u.Query().Get("code") == "" || u.Query().Get("state") != "s" && strings.Contains(redirect, "state=s") {
 			t.Fatalf("%s -> %q", redirect, out.URL)
+		}
+	}
+}
+
+// A server's own address counts as its own however the configuration spells it.
+func TestAppCodeKnowsItsOwnHostInAnySpelling(t *testing.T) {
+	e := newSigninEnv(t)
+	for own, redirect := range map[string]string{
+		"https://caf\u00e9.example": "https://xn--caf-dma.example/sources/callback",
+		"https://[2001:db8:0::7]":   "https://[2001:db8::7]/sources/callback",
+	} {
+		sg := access.NewSignin(access.SigninDeps{Store: e.Store.Access(), Clock: e.Clock, Pub: e.Bus, BaseURL: own})
+		_, err := sg.AppCode(ctx, e.owner, access.AppCodeInput{Challenge: access.PKCEChallenge("v"), Redirect: redirect})
+		if !kernel.Is(err, kernel.KindInvalid) {
+			t.Errorf("%s took %s for another origin: %v", own, redirect, err)
 		}
 	}
 }
@@ -467,7 +492,7 @@ func TestSSOKeepsTheCompanysName(t *testing.T) {
 	}
 	e.sg.OnSSOJoin(e.Sharing.KeepCompanyName)
 	e.sso.claims.Username = `ACME\Long`
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,10 +502,126 @@ func TestSSOKeepsTheCompanysName(t *testing.T) {
 	}
 	// Later sign-ins change nothing.
 	e.sso.claims.Username = "other"
-	if _, _, err := ssoRound(t, e, browser(), "", "good-code"); err != nil {
+	if _, _, err := ssoRound(t, e, browser(), nil, "good-code"); err != nil {
 		t.Fatal(err)
 	}
 	if again, err := e.Sharing.People(ctx, g.Device.Account); err != nil || again.Suggested != "long" {
 		t.Fatalf("after signing in again %+v, %v", again.Names, err)
+	}
+}
+
+// The saved client secret belongs to the provider it was entered for: another
+// issuer needs its own, also when SSO is off in between.
+func TestSSOSecretStaysWithItsIssuer(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	save := func(change func(*access.SSOSettingsView)) error {
+		s, err := e.sg.Settings(ctx)
+		must(t, err)
+		change(s.SSO)
+		_, err = e.sg.ChangeSettings(ctx, e.owner, access.SigninSettingsChange{SSO: s.SSO})
+		return err
+	}
+	const other = "https://id.example.com"
+	must(t, save(func(v *access.SSOSettingsView) { v.Name, v.Issuer = "Acme", issuer+"/" })) // the same issuer
+	wantKind(t, save(func(v *access.SSOSettingsView) { v.Issuer = other }), kernel.KindInvalid)
+	if s, _ := e.sg.Settings(ctx); s.SSO.Issuer != issuer {
+		t.Fatalf("a refused change was saved: %+v", s.SSO)
+	}
+	must(t, save(func(v *access.SSOSettingsView) { v.On = false }))
+	must(t, save(func(v *access.SSOSettingsView) { v.On = true })) // off and on keeps it
+	must(t, save(func(v *access.SSOSettingsView) { v.On, v.Issuer = false, other }))
+	wantKind(t, save(func(v *access.SSOSettingsView) { v.On = true }), kernel.KindInvalid)
+	must(t, save(func(v *access.SSOSettingsView) { v.On, v.ClientSecret = true, "its own" }))
+}
+
+// Connecting a company account changes how the account signs in, so it needs
+// what adding a passkey needs: the person's own sign-in from the last 10
+// minutes, still there when the provider answers.
+func TestConnectingSSONeedsARecentSignIn(t *testing.T) {
+	refused := func(t *testing.T, e *signinEnv, p *accessdomain.Principal) {
+		t.Helper()
+		e.sso.lastReq = access.SSORequest{}
+		_, err := e.sg.SSOStart(ctx, browser(), p, access.SSOStartInput{Return: "/admin/signin"})
+		wantKind(t, err, kernel.KindForbidden)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Fix, "Sign in again") {
+			t.Errorf("the refusal doesn't say what to do: %v", err)
+		}
+		if e.sso.lastReq.State != "" {
+			t.Error("the browser was sent to the provider")
+		}
+		if _, err := e.Store.Access().SSOAccount(ctx, issuer, "sub-mai"); !kernel.Is(err, kernel.KindNotFound) {
+			t.Fatalf("the company account was connected: %v", err)
+		}
+	}
+	t.Run("an old sign-in", func(t *testing.T) {
+		e := newSigninEnv(t)
+		withSSO(t, e)
+		e.Clock.Advance(11 * time.Minute)
+		refused(t, e, e.owner)
+	})
+	t.Run("a device approved by code", func(t *testing.T) {
+		e := newSigninEnv(t)
+		withSSO(t, e)
+		_, _, out := letPhoneIn(t, e)
+		refused(t, e, e.auth(t, out.Token))
+	})
+	t.Run("signed out meanwhile", func(t *testing.T) {
+		e := newSigninEnv(t)
+		withSSO(t, e)
+		out, err := e.sg.SSOStart(ctx, browser(), e.owner, access.SSOStartInput{})
+		must(t, err)
+		must(t, e.sg.EndDevice(ctx, e.owner, e.owner.DeviceID))
+		e.sso.claims.Nonce = e.sso.lastReq.Nonce
+		u, _ := url.Parse(out.URL)
+		_, _, err = e.sg.SSOFinish(ctx, browser(), u.Query().Get("state"), "good-code")
+		wantKind(t, err, kernel.KindForbidden)
+		if refusal, ok := errors.AsType[*kernel.Error](err); !ok || !strings.Contains(refusal.Msg, "Sign in again") {
+			t.Errorf("the message alone doesn't say what to do: %v", err)
+		}
+	})
+	t.Run("another company account than the one connected", func(t *testing.T) {
+		e := newSigninEnv(t)
+		withSSO(t, e)
+		e.sso.claims.Issuer = issuer + "/" // as some providers write it
+		_, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
+		must(t, err)
+		e.Clock.Advance(11 * time.Minute)
+		e.sso.claims.Subject = "sub-other"
+		_, _, err = ssoRound(t, e, browser(), e.owner, "good-code")
+		wantKind(t, err, kernel.KindForbidden)
+	})
+	t.Run("connected before", func(t *testing.T) {
+		e := newSigninEnv(t)
+		withSSO(t, e)
+		_, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
+		must(t, err)
+		e.Clock.Advance(11 * time.Minute)
+		g, _, err := ssoRound(t, e, browser(), e.owner, "good-code")
+		if err != nil || g.Device.Account != e.owner.Owner {
+			t.Fatalf("signing in again with a connected company account: %+v %v", g, err)
+		}
+	})
+}
+
+// With SSO only on, an admin who signs out before connecting a company
+// account could not sign in again: they turn SSO only off first.
+func TestConnectingSSOWithSSOOnly(t *testing.T) {
+	e := newSigninEnv(t)
+	withSSO(t, e)
+	acct := &access.Account{ID: "o_admin", Email: "admin@acme.dev", Role: access.AccountAdmin, CreatedAt: e.Clock.Now()}
+	must(t, e.Store.Access().InTx(ctx, func(r access.Repo) error { return r.CreateSigninAccount(ctx, acct) }))
+	admin := &accessdomain.Principal{Owner: acct.ID, DeviceID: "d_old"}
+	for _, only := range []bool{false, true} {
+		s, err := e.sg.Settings(ctx)
+		must(t, err)
+		s.SSO.Only = only
+		_, err = e.sg.ChangeSettings(ctx, e.owner, access.SigninSettingsChange{SSO: s.SSO})
+		must(t, err)
+		_, err = e.sg.SSOStart(ctx, browser(), admin, access.SSOStartInput{})
+		refusal, ok := errors.AsType[*kernel.Error](err)
+		if !ok || strings.HasPrefix(refusal.Fix, "Turn SSO only off") != only {
+			t.Errorf("SSO only %t: %v", only, err)
+		}
 	}
 }

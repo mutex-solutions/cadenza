@@ -55,6 +55,18 @@ describe("terms at first run", () => {
   });
 });
 
+/** Fills in the counter-notice form and sends it. */
+async function sendCounter() {
+  fireEvent.change(await screen.findByLabelText("Why the takedown is a mistake"), { target: { value: "I wrote it" } });
+  fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Bo" } });
+  fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "bo@example.com" } });
+  fireEvent.change(screen.getByLabelText("Your postal address"), { target: { value: "1 Road" } });
+  fireEvent.click(screen.getByLabelText(/removed by mistake/));
+  fireEvent.click(screen.getByLabelText(/I consent to the jurisdiction/));
+  fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Bo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send counter-notice" }));
+}
+
 describe("report pages", () => {
   it("open without signing in and send a takedown notice with its statements", async () => {
     history.replaceState(null, "", "/report?url=https%3A%2F%2Fcadenza.example.com%2Fp%2Fabc");
@@ -62,6 +74,7 @@ describe("report pages", () => {
     renderWith(<App />, services);
     const url = (await screen.findByLabelText("Address of the content")) as HTMLInputElement;
     expect(url.value).toBe("https://cadenza.example.com/p/abc");
+    expect(screen.queryByText(/We read every report/)).toBeNull();
     fireEvent.change(screen.getByLabelText("What is wrong"), { target: { value: "copyright" } });
     fireEvent.change(screen.getByLabelText("Which work it copies, and where the original is"), { target: { value: "my photo" } });
     fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
@@ -82,6 +95,45 @@ describe("report pages", () => {
       accurate: true,
       signature: "Ana Example",
     });
+  });
+
+  /** Sends a report for the reason, with everything the form asks for. */
+  async function sendReport(reason: "copyright" | "malware") {
+    history.replaceState(null, "", "/report?url=https%3A%2F%2Fc.test%2Fp%2Fabc");
+    fireEvent.change(await screen.findByLabelText("What is wrong"), { target: { value: reason } });
+    const details = screen.getByLabelText(reason === "copyright" ? /Which work it copies/ : "Details");
+    fireEvent.change(details, { target: { value: "my words" } });
+    fireEvent.change(screen.getByLabelText("Address of the content"), { target: { value: "https://c.test/p/abc" } });
+    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "ana@example.com" } });
+    if (reason === "copyright") {
+      for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+      fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Ana" } });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Send report" }));
+  }
+
+  it("says that a report was only counted, never that it was received", async () => {
+    history.replaceState(null, "", "/report");
+    const { services } = makeServices({ "POST /api/v1/reports": () => ({ body: { id: "rp_other", status: "counted" } }) });
+    renderWith(<App />, services);
+    await sendReport("malware");
+    expect(await screen.findByText("Already being looked at")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("what you wrote was not kept");
+    expect(screen.queryByText("Report received")).toBeNull();
+    expect(document.body.textContent).not.toContain("rp_other");
+  });
+
+  it("says that a notice was not stored and where to send it, and keeps the words", async () => {
+    history.replaceState(null, "", "/report");
+    const error = { kind: "conflict", message: "your report was not stored: full", fix: "send your notice to help@example.com instead" };
+    const { services } = makeServices({ "POST /api/v1/reports": () => ({ status: 409, body: { error } }) });
+    renderWith(<App />, services);
+    await sendReport("copyright");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Your report was not stored: full.Send your notice to help@example.com instead.");
+    expect((screen.getByLabelText(/Which work it copies/) as HTMLTextAreaElement).value).toBe("my words");
+    expect(screen.queryByText("Report received")).toBeNull();
   });
 
   it("sends the version the page showed, but not with another address", async () => {
@@ -222,16 +274,38 @@ describe("report pages", () => {
       "POST /api/v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: restore } }),
     });
     renderWith(<App />, services);
-    fireEvent.change(await screen.findByLabelText("Why the takedown is a mistake"), { target: { value: "I wrote it" } });
-    fireEvent.change(screen.getByLabelText("Your name"), { target: { value: "Bo" } });
-    fireEvent.change(screen.getByLabelText("Your email"), { target: { value: "bo@example.com" } });
-    fireEvent.change(screen.getByLabelText("Your postal address"), { target: { value: "1 Road" } });
-    fireEvent.click(screen.getByLabelText(/removed by mistake/));
-    fireEvent.click(screen.getByLabelText(/I consent to the jurisdiction/));
-    fireEvent.change(screen.getByLabelText("Signature: type your full name"), { target: { value: "Bo" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send counter-notice" }));
+    await sendCounter();
     expect(await screen.findByText("Counter-notice received")).toBeTruthy();
-    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({ address: "1 Road", consent_jurisdiction: true });
+    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({
+      address: "1 Road",
+      consent_jurisdiction: true,
+      turnstile: "",
+    });
+  });
+
+  it("sends the human check's token with a counter-notice", async () => {
+    history.replaceState(null, "", "/report/counter?id=rp_1");
+    const actions: unknown[] = [];
+    vi.stubGlobal("turnstile", {
+      render: (_el: HTMLElement, o: Record<string, unknown>) => {
+        actions.push(o.action);
+        (o.callback as (token: string) => void)("tok-2");
+        return "w1";
+      },
+      reset: vi.fn(),
+      remove: vi.fn(),
+    });
+    const { services, f } = makeServices({
+      "GET /api/v1/version": () => ({
+        body: { server: "1", api: 1, min_cli_version: "1", setup_needed: false, turnstile_site_key: "site-key" },
+      }),
+      "POST /api/v1/reports/rp_1/counter": () => ({ body: { id: "rp_1", status: "countered", restore_after: Date.UTC(2026, 11, 28) } }),
+    });
+    renderWith(<App />, services);
+    await sendCounter();
+    expect(await screen.findByText("Counter-notice received")).toBeTruthy();
+    expect(actions).toEqual(["counter"]);
+    expect(f.of("POST", "/api/v1/reports/rp_1/counter")[0]!.body).toMatchObject({ turnstile: "tok-2" });
   });
 
   it("shows the server's error, such as an address on another server", async () => {

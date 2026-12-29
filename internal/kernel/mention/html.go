@@ -5,10 +5,10 @@ import "strings"
 // blockTags begin HTML that goes on to the next blank line (CommonMark 4.6).
 var blockTags = words(`address article aside base basefont blockquote body caption center col colgroup dd details dialog dir div dl dt
 	fieldset figcaption figure footer form frame frameset h1 h2 h3 h4 h5 h6 head header hr html iframe legend li link main menu
-	menuitem nav noframes ol optgroup option p param search section summary table tbody td tfoot th thead title tr track ul`)
+	menuitem meta nav noframes ol optgroup option p param search section summary table tbody td tfoot th thead title tr track ul`)
 
 // special are the kinds of HTML that aren't tags, by how they begin and end.
-var special = []struct{ start, end string }{{"<!--", "-->"}, {"<?", "?>"}, {"<![cdata[", "]]>"}, {"<!", ">"}}
+var special = []struct{ start, end string }{{"<!--", "-->"}, {"<?", "?>"}, {"<![CDATA[", "]]>"}, {"<!", ">"}}
 
 // rawTags begin HTML that goes on until one of them closes.
 var rawTags = words("pre script style textarea")
@@ -30,8 +30,10 @@ func endsHTML(line, until string) bool {
 // rawEnd stands for the end of any of the rawTags.
 const rawEnd = "</"
 
-// isSpecial: a "<!" is HTML only before a letter, as in <!DOCTYPE.
-func isSpecial(s, start string) bool { return start != "<!" || len(s) > 2 && isLetter(s[2]) }
+// isSpecial: a "<!" is HTML only before a capital, as in <!DOCTYPE.
+func isSpecial(s, start string) bool {
+	return start != "<!" || len(s) > 2 && 'A' <= s[2] && s[2] <= 'Z'
+}
 
 // htmlBlock reports whether s begins a block of HTML, and what ends it: ""
 // for a blank line.
@@ -39,46 +41,82 @@ func htmlBlock(s string, inParagraph bool) (until string, ok bool) {
 	if !strings.HasPrefix(s, "<") {
 		return "", false
 	}
-	low := strings.ToLower(s)
 	for _, k := range special {
-		if strings.HasPrefix(low, k.start) && isSpecial(s, k.start) {
+		if strings.HasPrefix(s, k.start) && isSpecial(s, k.start) {
 			return k.end, true
 		}
 	}
-	until, ok, raw := tagBlock(low)
+	until, ok, raw := tagBlock(strings.ToLower(s))
 	if ok || raw {
 		return until, ok
 	}
-	end, whole := tagEnd(s)
-	return "", whole && !inParagraph && strings.Trim(s[end:], space) == ""
+	return "", !inParagraph && lineTag(s, false)
 }
 
 // tagBlock is htmlBlock for the tags that begin one by their name.
-// raw: it is one of the rawTags, whose closing tag begins none.
+// A closing textarea, unlike the other raw tags, can start a whole-line block.
 func tagBlock(low string) (until string, ok, raw bool) {
-	name := strings.TrimPrefix(low[1:], "/")
+	name, closing := strings.CutPrefix(low[1:], "/")
+	if closing {
+		name = strings.TrimLeft(name, " ")
+	}
 	n := 0
-	for n < len(name) && isAlnum(name[n]) {
+	for n < len(name) && (isAlnum(name[n]) || name[n] == '-') {
 		n++
 	}
 	name, after := name[:n], name[n:]
-	ends := after == "" || strings.ContainsAny(after[:1], " \t\r>")
-	if rawTags[name] {
-		return rawEnd, ends && !strings.HasPrefix(low, "</"), true
+	ends := after == "" || strings.ContainsAny(after[:1], " \r>") || strings.HasPrefix(after, "/>")
+	switch {
+	case rawTags[name]:
+		return rawEnd, (ends || after[0] == '\t') && !closing, !closing || name != "textarea"
+	case blockTags[name]:
+		return "", ends || lineTag(low, true), false // after a tab only as a whole tag
 	}
-	return "", blockTags[name] && (ends || strings.HasPrefix(after, "/>")), false
+	return "", false, false
+}
+
+// lineTag reports whether s is one tag and nothing else: the last kind of
+// HTML block (CommonMark 4.6). Before its ">" and after it stand only spaces,
+// and a closing tag may end with "/>" here.
+func lineTag(s string, closingAttributes bool) bool {
+	i := 1
+	closing := strings.HasPrefix(s, "</")
+	if closing {
+		i = len(s) - len(strings.TrimLeft(s[2:], " "))
+	}
+	if i >= len(s) || !isLetter(s[i]) {
+		return false
+	}
+	for i < len(s) && (isAlnum(s[i]) || s[i] == '-') {
+		i++
+	}
+	for !closing || closingAttributes {
+		next, more := attributeEnd(s, i)
+		if !more {
+			break
+		}
+		if next < 0 {
+			return false
+		}
+		i = next
+	}
+	rest, ok := strings.CutPrefix(strings.TrimPrefix(strings.TrimLeft(s[i:], " "), "/"), ">")
+	return ok && strings.Trim(rest, " \r") == ""
 }
 
 // angleEnd is where the HTML or the address in angle brackets that s begins
 // with ends. When it is neither, n is how far that took to see.
 func angleEnd(s string) (n int, ok bool) {
 	for _, k := range special {
-		if len(s) < len(k.start) || !strings.EqualFold(s[:len(k.start)], k.start) || !isSpecial(s, k.start) {
+		if !strings.HasPrefix(s, k.start) || !isSpecial(s, k.start) {
 			continue
 		}
 		from := len(k.start)
-		if k.start == "<!--" {
+		switch k.start {
+		case "<!--":
 			from = 2 // <!--> is whole
+		case "<?":
+			from = 1 // and so is <?>
 		}
 		if i := strings.Index(s[from:], k.end); i >= 0 {
 			return from + i + len(k.end), true

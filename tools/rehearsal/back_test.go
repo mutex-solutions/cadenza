@@ -163,3 +163,41 @@ func TestGoingBackCountsLostShares(t *testing.T) {
 		}
 	}
 }
+
+func TestTheOldReleaseStartsOnlyWhereNoMigrationRan(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, _, err := freePorts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const refuses = "#!/bin/sh\necho 'the database is newer than this cadenza-server supports'\nexit 1\n"
+	starts := fmt.Sprintf(program, os.DevNull, self)
+	for _, c := range []struct {
+		name, program string
+		migrated      bool
+		problems      int
+	}{
+		{"starts, no migration", starts, false, 0}, {"refuses, a migration", refuses, true, 0},
+		{"starts, a migration", starts, true, 1}, {"refuses, no migration", refuses, false, 1},
+	} {
+		dir := t.TempDir()
+		used := site{name: "used", dir: filepath.Join(dir, "used")}
+		if err := os.MkdirAll(used.data(), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		old := filepath.Join(dir, "old")
+		if err := os.WriteFile(old, []byte(c.program), 0o700); err != nil { //nolint:gosec // a program must be executable
+			t.Fatal(err)
+		}
+		h := host{port: port, dumps: t.TempDir()}
+		r := &run{client: newClient(h.url(), newReport(io.Discard), "v0.3.18"), host: h}
+		r.oldServer = old
+		r.startsOrRefuses(t.Context(), used, c.migrated)
+		if len(r.report.problems) != c.problems {
+			t.Errorf("%s: problems %q, want %d", c.name, strings.Join(r.report.problems, "; "), c.problems)
+		}
+	}
+}

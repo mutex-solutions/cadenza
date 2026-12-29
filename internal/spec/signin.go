@@ -233,7 +233,7 @@ type SigninSettingsChange struct {
 }
 
 // SSOSettings configure company SSO. ClientSecret is write-only: it is never
-// returned; an empty one on save keeps the stored secret.
+// returned; an empty one on save keeps the stored secret while Issuer stays.
 type SSOSettings struct {
 	On           bool     `json:"on"`
 	Name         string   `json:"name"`

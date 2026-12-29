@@ -1,7 +1,7 @@
 /** A connection under way: the code to confirm on the source, then how it ended. */
 import { Linking } from "react-native";
 import type { ConnectionStart } from "@cadenza/app-transport/api";
-import { connectionLine, spellCode } from "@cadenza/app-state";
+import { confirmPage, connectionLine, spellCode } from "@cadenza/app-state";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 
@@ -26,10 +26,11 @@ export function ConnectSteps({
     case "pending": {
       const how = (code: string) =>
         `Open ${there}, signed in to the account you want to use, and confirm code ${code}. It works for 10 minutes. Once connected, ${connectionLine(`this ${one}`)}`;
+      const page = confirmPage(conn.confirm_url);
       return (
         <>
           <Note accessibilityLabel={how(spellCode(conn.code))}>{how(conn.code)}</Note>
-          <Button title={`Open ${there}`} kind="primary" onPress={() => void Linking.openURL(conn.confirm_url)} testID="connect-open" />
+          {page ? <Button title={`Open ${there}`} kind="primary" onPress={() => void Linking.openURL(page)} testID="connect-open" /> : null}
           {failed && onCheck ? <Button title="Check again" onPress={onCheck} testID="connect-check" /> : null}
         </>
       );

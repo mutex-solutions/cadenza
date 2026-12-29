@@ -43,10 +43,13 @@ export function chartShape(spec: Row): { line: boolean; points: number[] } {
   const mark = isRow(one.mark) ? one.mark.type : one.mark;
   const data = isRow(one.data) ? one.data : isRow(spec.data) ? spec.data : {};
   const encoding = isRow(one.encoding) ? one.encoding : {};
-  const line = ["line", "area", "point", "trail"].includes(String(mark));
+  const line = typeof mark === "string" && ["line", "area", "point", "trail"].includes(mark);
   const numbers = (axis: unknown) => {
-    const field = isRow(axis) ? String(axis.field) : "";
-    return (Array.isArray(data.values) ? data.values.slice(0, 24) : []).map((v) => (isRow(v) ? Number(v[field]) : Number(v)));
+    const field = isRow(axis) && typeof axis.field === "string" ? axis.field : "";
+    return (Array.isArray(data.values) ? data.values.slice(0, 24) : []).map((v) => {
+      const value: unknown = isRow(v) ? v[field] : v;
+      return typeof value === "number" || typeof value === "string" ? Number(value) : NaN;
+    });
   };
   const found = [encoding.y, encoding.x].map(numbers).find((n) => n.length && n.every(Number.isFinite)) ?? [3, 5, 4, 7, 6];
   const top = Math.max(...found);

@@ -1,9 +1,10 @@
 // Moving a canvas that was never published to another source while it is being written: the text and its files are
 // saved there first, and only then is the draft here dropped, so there is never a moment without a copy.
-import { uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
+import { fetchFile, uploadFiles, type Client, PlainError } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { DRAFT_REQUEST_WAIT_MS, DraftHold } from "./drafts.ts";
 import type { DraftText } from "./draftTexts.ts";
+import { fileFrom } from "../sources/linkPlaces.ts";
 
 interface MoveDraft {
   /** The editor's hold on the draft here. */
@@ -107,13 +108,25 @@ async function carry(m: MoveDraft, f: FileRef): Promise<FileRef> {
   }
 }
 
+/**
+ * Whether a file of the source may be read at link (fileFrom). A source reached over https has its files on https too,
+ * unless they are on its own host, as behind a proxy it doesn't know of, or it says that they are there.
+ */
+async function isFileLink(client: Client, link: string): Promise<boolean> {
+  const how = await fileFrom(client, link);
+  if (how !== "likely") return !!how;
+  const [at, source] = [new URL(link), new URL(client.baseUrl)];
+  return at.protocol === "https:" || source.protocol === "http:" || at.hostname === source.hostname;
+}
+
 /** The file and its preview go as they are, checked: the text may name them by their hash. */
 async function copy(m: MoveDraft, f: FileRef, signal: AbortSignal): Promise<FileRef> {
   const doFetch: typeof fetch = (input, init) => (m.fetch ?? globalThis.fetch)(input, { ...init, signal });
   const read = async (sha256: string): Promise<Blob> => {
     const { url } = await m.from.call("file-url", { params: { sha256 }, signal });
-    const res = await doFetch(url);
-    if (!res.ok) throw new PlainError(`Couldn't read ${f.name}. Try again.`);
+    const res = await fetchFile(url, (at) => isFileLink(m.from, at), {}, doFetch).catch((cause: unknown) => {
+      throw new PlainError(`Couldn't read ${f.name}. Try again.`, { cause });
+    });
     return res.blob();
   };
   const data = await read(f.sha256);

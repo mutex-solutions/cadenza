@@ -7,10 +7,10 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/mcptools"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -67,7 +67,7 @@ func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput,
 	files := 0
 	for i := range out.Items {
 		files += len(out.Items[i].Files)
-		if err := c.a.saveResponseFiles(ctx, &out.Items[i]); err != nil {
+		if err := c.saveResponseFiles(ctx, &out.Items[i]); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				if transient == nil {
 					transient = err
@@ -227,8 +227,11 @@ func (a *App) writeStart(t spec.TemplateInfo, file string) error {
 	_, page, found := strings.Cut(def.Guide, "```html\n")
 	page, _, ends := strings.Cut(page, "```")
 	if !found || !ends {
-		return kernel.Invalid("template %s has no page to start from", t.Name).
-			WithFix("only web-page has one; `cadenza templates %s` shows this one's slots and example", t.Name)
+		refused := kernel.Invalid("template %s has no page to start from", t.Name)
+		if !hintID(t.Name) {
+			return refused.WithFix("only web-page has one")
+		}
+		return refused.WithFix("only web-page has one; `cadenza templates %s` shows this one's slots and example", t.Name)
 	}
 	out, err := os.OpenFile(a.abs(file), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // the agent names its own file
 	if errors.Is(err, fs.ErrExist) {
@@ -241,18 +244,11 @@ func (a *App) writeStart(t spec.TemplateInfo, file string) error {
 	if err = errors.Join(err, out.Close()); err != nil {
 		return kernel.Invalid("writing the page: %v", err)
 	}
-	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" -- " + shellWord(file) + "`"})
-}
-
-// plainWord is text every shell reads as one word, as it is.
-var plainWord = regexp.MustCompile(`^[\w./:@%+,=\-]+$`)
-
-// shellWord is s as one word of a command line: quoted when it needs to be.
-func shellWord(s string) string {
-	if plainWord.MatchString(s) {
-		return s
+	word, ok := prepare.QuotePath(a.Self.GOOS, file)
+	if !ok {
+		word = "<the file>"
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return a.print(map[string]string{"file": file, "next": "write your page between <body> and </body>, then run `cadenza post --title \"…\" -- " + word + "`"})
 }
 
 func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
@@ -267,10 +263,10 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 	if f.pos[0] == "-" {
 		b, err = io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
 	} else {
-		b, err = os.ReadFile(a.abs(f.pos[0]))
+		b, err = a.readToSend(f.pos[0])
 	}
 	if err != nil {
-		return kernel.Invalid("reading the template: %v", err)
+		return notRead(err, "reading the template", "")
 	}
 	if b, err = utf8JSON("the template", b); err != nil {
 		return err
@@ -293,7 +289,7 @@ func cmdMakeTemplate(ctx context.Context, a *App, args []string) error {
 		}
 	}
 	var out spec.MakeTemplateOutput
-	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: b}, &out); err != nil {
+	if err := c.call(ctx, "add-template", nil, nil, spec.MakeTemplateInput{Definition: redactJSON(b)}, &out); err != nil {
 		return err
 	}
 	return a.print(mcptools.TemplateAnswer(out))

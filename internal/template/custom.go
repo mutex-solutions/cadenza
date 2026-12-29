@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	stdhtml "html"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -40,13 +41,14 @@ type Field struct {
 	Fields   []Field  `json:"fields,omitempty"`
 }
 
-// StoredBlock reads a saved definition without applying today's authoring limits.
+// StoredBlock reads a saved definition without applying today's authoring
+// limits. Its texts read clean, also when they are from before a check.
 func StoredBlock(name string, raw json.RawMessage) (CustomBlock, error) {
 	var b CustomBlock
 	if json.Unmarshal(raw, &b) != nil || b.Name != name {
 		return b, kernel.Invalid("invalid stored block")
 	}
-	b.Title = cleanTitle(b.Title)
+	b.clean(&cleaner{})
 	return b, nil
 }
 
@@ -73,8 +75,8 @@ func BlockSample(raw json.RawMessage, limit int) (CustomBlock, []byte, error) {
 	if err := b.checkCode(); err != nil {
 		return b, nil, err
 	}
-	if !plainLine(b.UseFor, maxUseForChars) || !validGuide(b.Guide) {
-		return b, nil, kernel.Invalid("keep the description to one line of 200 characters and the guide to %d characters", maxGuideChars)
+	if !shortText(b.UseFor) || !validGuide(b.Guide) {
+		return b, nil, kernel.Invalid("keep the description to one line of 200 characters and the guide to %d characters, "+unseenProblem, maxGuideChars)
 	}
 	total := 0
 	if err := checkFields(b.Fields, false, &total); err != nil {
@@ -108,16 +110,21 @@ func CustomName(name string) bool {
 	return !builtin
 }
 
+// shortText checks a block's description and the texts of its fields.
+func shortText(s string) bool {
+	return utf8.RuneCountInString(s) <= maxUseForChars && seenLine(s)
+}
+
 func validGuide(s string) bool {
-	if utf8.RuneCountInString(s) > maxGuideChars {
-		return false
-	}
-	for _, r := range s {
-		if r != '\n' && r != '\r' && r != '\t' && kernel.BreaksPlainLine(r) {
-			return false
-		}
-	}
-	return true
+	return utf8.RuneCountInString(s) <= maxGuideChars && cleanLines(s)
+}
+
+// cleanLines is kernel.OneCleanLine for a text that may have several lines.
+func cleanLines(s string) bool { return !strings.ContainsFunc(s, breaksGuide) }
+
+// breaksGuide says which signs a guide may not have: it has lines, unlike a label.
+func breaksGuide(r rune) bool {
+	return r != '\n' && r != '\r' && r != '\t' && kernel.BreaksPlainLine(r)
 }
 
 func checkFields(fields []Field, nested bool, total *int) error {
@@ -161,16 +168,16 @@ func (f Field) checkDefinition() error {
 		return kernel.Invalid("set the maximum for %q to 0 or more", f.Name)
 	case f.Type != "list" && len(f.Fields) > 0:
 		return kernel.Invalid("only lists can have fields: check %q", f.Name)
-	case !plainLine(f.Label, maxUseForChars):
-		return kernel.Invalid("keep the label for %q to one line of at most %d characters", f.Name, maxUseForChars)
-	case !plainLine(f.Hint, maxUseForChars):
-		return kernel.Invalid("keep the hint for %q to one line of at most %d characters", f.Name, maxUseForChars)
+	case !shortText(f.Label):
+		return kernel.Invalid("keep the label for %q to one line of at most %d characters, "+unseenProblem, f.Name, maxUseForChars)
+	case !shortText(f.Hint):
+		return kernel.Invalid("keep the hint for %q to one line of at most %d characters, "+unseenProblem, f.Name, maxUseForChars)
 	case len(f.Choices) > 100 || f.Type == "choice" && len(f.Choices) == 0:
 		return kernel.Invalid("give %q 1 to 100 choices", f.Name)
 	}
 	for _, choice := range f.Choices {
-		if !plainLine(choice, maxUseForChars) {
-			return kernel.Invalid("keep each choice for %q to one line of at most %d characters", f.Name, maxUseForChars)
+		if !shortText(choice) {
+			return kernel.Invalid("keep each choice for %q to one line of at most %d characters, "+unseenProblem, f.Name, maxUseForChars)
 		}
 	}
 	return nil
@@ -213,7 +220,10 @@ func values(fields []Field, data map[string]any, pictures *[]media.DrawingImage)
 	return nil
 }
 
-const maxFilled = 512 << 10
+const (
+	maxFilled       = 512 << 10
+	maxPlacesFilled = 20000
+)
 
 var placeRE = regexp.MustCompile(`\{\{([#^/]?)([a-z][a-z0-9_]*)\}\}`)
 
@@ -267,7 +277,7 @@ func fillPictures(b CustomBlock, raw json.RawMessage, limit int, saving bool) ([
 	if b.CSS != "" {
 		out.add("<style>" + b.CSS + "</style>")
 	}
-	left := 20000
+	left := maxPlacesFilled
 	if err := expand(&out, places, b.Fields, m, &left); err != nil {
 		return nil, nil, err
 	}
@@ -352,14 +362,37 @@ func checkRows(f Field, v any, pictures *[]media.DrawingImage) error {
 	return nil
 }
 
+// picture reads {"file": {...}} or the picture itself. The value is stored as
+// it was sent and read again for the files a page shows (DataFiles), so
+// neither part of it may name another file.
 func picture(v any) (media.DrawingImage, bool) {
-	if obj, ok := v.(map[string]any); ok && obj["file"] != nil {
-		v = obj["file"]
+	around, ok := v.(map[string]any)
+	if ok && around["file"] != nil {
+		v = around["file"]
+		around = maps.Clone(around)
+		delete(around, "file")
 	}
-	var p media.DrawingImage
+	var p, also media.DrawingImage
 	raw, _ := json.Marshal(v)
 	err := json.Unmarshal(raw, &p)
-	return p, err == nil && p.Ref().Validate() == nil && media.KindOf(p.Type) == media.KindImage
+	inside, _ := v.(map[string]any)
+	if err != nil || nests(inside) || nests(around) || p.Ref().Validate() != nil || media.KindOf(p.Type) != media.KindImage {
+		return p, false
+	}
+	raw, _ = json.Marshal(around)
+	_ = json.Unmarshal(raw, &also)
+	return p, (also.SHA256 == "" || also.SHA256 == p.SHA256) && (also.PreviewSHA256 == "" || also.PreviewSHA256 == p.PreviewSHA256)
+}
+
+// nests says whether a value of m is itself an object or a list.
+func nests(m map[string]any) bool {
+	for _, v := range m {
+		switch v.(type) {
+		case map[string]any, []any:
+			return true
+		}
+	}
+	return false
 }
 
 func (f Field) checkText(v any) error {

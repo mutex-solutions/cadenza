@@ -253,7 +253,8 @@ export class KeptFiles {
     }
   }
 
-  private async local(sha256: string, hints: FileHints): Promise<string | undefined> {
+  /** looked: the files whose preview this is, so that two naming each other end the search. */
+  private async local(sha256: string, hints: FileHints, looked: readonly string[] = []): Promise<string | undefined> {
     const hint = hints[sha256];
     if (!hint || !SHA.test(sha256)) return undefined;
     if (keptAs(hint, this.limits) === "open")
@@ -262,7 +263,8 @@ export class KeptFiles {
     if (bytes) return `data:${TYPE.test(hint.type) ? hint.type : "application/octet-stream"};base64,${bytes}`;
     // The system may empty the cache while the app runs: what is left is read again before the next keep.
     this.have = undefined;
-    return hint.preview && hint.preview !== sha256 ? this.local(hint.preview, hints) : undefined;
+    const tried = [...looked, sha256];
+    return hint.preview && !tried.includes(hint.preview) ? this.local(hint.preview, hints, tried) : undefined;
   }
 
   /** Removes the kept copy of a file, and of its preview. */

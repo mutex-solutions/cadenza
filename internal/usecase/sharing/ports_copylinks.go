@@ -30,6 +30,9 @@ type DoorRepo interface {
 	// fingerprint oldHash; nobody has used it. A NotFound error if the copy
 	// was removed or renewed since it was read.
 	RenewDoor(ctx context.Context, c *Copy, oldHash string) error
+	// MoveReports has the reports about the page at the path from, and about
+	// its files, name the path to.
+	MoveReports(ctx context.Context, from, to string) error
 	// UseDoor records who used a link for one person; false if somebody was first.
 	UseDoor(ctx context.Context, c *Copy, by kernel.OwnerID, at time.Time) (bool, error)
 	// AcceptCopy lets person in, again too when they had left; the time of the

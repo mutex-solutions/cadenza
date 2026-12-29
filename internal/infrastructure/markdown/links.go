@@ -18,6 +18,14 @@ const (
 	externalTarget = "_blank"
 )
 
+// An address and its title can stand once in a text and be used by name many
+// times. All uses together write at most maxTargetsPerByte times the text's
+// length, or minTargets in a short one; links past that keep only their words.
+const (
+	maxTargetsPerByte = 8
+	minTargets        = 16 << 10
+)
+
 // linkPolicy removes links and images whose target is not allowed and marks
 // external links. A removed link keeps its text; a removed image becomes its
 // alt text.
@@ -37,11 +45,20 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 		}
 		return ast.WalkContinue, nil
 	})
+	room := min(maxAddresses, max(minTargets, maxTargetsPerByte*len(src)))
 	for _, n := range links {
 		switch n := n.(type) {
 		case *ast.Link:
+			if !fits(&room, n.Destination, n.Title) {
+				unwrap(n)
+				continue
+			}
 			apply(n, string(n.Destination), func() { unwrap(n) })
 		case *ast.Image:
+			if !fits(&room, n.Destination, n.Title) {
+				replace(n, ast.NewString(textOf(n, src)))
+				continue
+			}
 			if sha, ok := attached(files, string(n.Destination)); ok {
 				n.Destination = []byte(library.FileScheme + sha)
 				continue
@@ -57,6 +74,22 @@ func (linkPolicy) Transform(doc *ast.Document, reader text.Reader, pc parser.Con
 			apply(n, string(n.URL(src)), func() { replace(n, ast.NewString(n.Label(src))) })
 		}
 	}
+}
+
+// maxAddresses is the most bytes the addresses and titles of a text's links
+// and images add up to. Those written at the link are always within it: a text
+// has at most MaxInput characters of four bytes. A reference repeats its own at
+// every use, and past this a use is only its words.
+const maxAddresses = 4*MaxInput + 100_000
+
+// fits takes a link's address and title from room, if they fit.
+func fits(room *int, address, title []byte) bool {
+	n := len(address) + len(title)
+	if n > *room {
+		return false
+	}
+	*room -= n
+	return true
 }
 
 // attached finds an image destination among the post's files by name:

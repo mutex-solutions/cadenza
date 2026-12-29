@@ -1586,6 +1586,33 @@ func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams
 	return items, nil
 }
 
+const sendSpeaker = `-- name: SendSpeaker :one
+SELECT id FROM replies WHERE owner_id = ?1 AND thread_id = ?2
+  AND send_id = ?3 AND send_id <> '' AND author_id = ?4
+ORDER BY CASE WHEN verdict <> '' THEN 0 WHEN kind = 'answer' THEN 1 ELSE 2 END, seq, created_at, id LIMIT 1
+`
+
+type SendSpeakerParams struct {
+	OwnerID  string
+	ThreadID string
+	SendID   string
+	AuthorID string
+}
+
+// The reply that stands for one author's send: its verdict, else its first
+// answer, else its first reply.
+func (q *Queries) SendSpeaker(ctx context.Context, arg SendSpeakerParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, sendSpeaker,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.SendID,
+		arg.AuthorID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const setAgentReply = `-- name: SetAgentReply :execrows
 UPDATE replies SET agent_reply = ?1, agent_reply_at = ?2
 WHERE owner_id = ?3 AND id = ?4

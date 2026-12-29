@@ -120,3 +120,50 @@ func TestAnotherServersNameIsCountedInCharacters(t *testing.T) {
 	_, err := f.Sharing.RequestConnection(ctx, strings.Repeat("ế", 121), "192.0.2.1", false)
 	wantKind(t, err, kernel.KindInvalid, "a name of 121 characters")
 }
+
+// A server that asks to connect chose its own name: the person who confirms sees it on
+// one line and without signs nobody sees, before and after confirming.
+func TestConnectionNameIsShownAsItIsSeen(t *testing.T) {
+	f := setup(t)
+	for asked, want := range map[string]string{
+		"Ho\u202eme\r\n\u200b": "Home",
+		"Máy\u2066 của Mai":    "Máy của Mai",
+		"\u200b\u2060":         "192.0.2.1",
+	} {
+		req, err := f.Sharing.RequestConnection(ctx, asked, "192.0.2.1", false)
+		must(t, err)
+		waiting, err := f.Sharing.PendingConnectionByCode(ctx, req.Code)
+		must(t, err)
+		approved, err := f.Sharing.ApproveConnection(ctx, f.ana, "ana@acme.dev", req.Code)
+		must(t, err)
+		poll, err := f.Sharing.PollConnection(ctx, req.ID, req.Secret)
+		must(t, err)
+		k, err := f.Sharing.AuthenticateHostKey(ctx, poll.Token)
+		must(t, err)
+		if waiting.Name != want || approved != want || k.Label != want {
+			t.Errorf("%q: asked as %q, approved as %q, key %q", asked, waiting.Name, approved, k.Label)
+		}
+	}
+}
+
+// An answer that arrives before its account is deleted, and is read after,
+// makes no key: it would outlive the account, whose suspension is only in
+// this process's memory.
+func TestADeletedAccountMakesNoHostKey(t *testing.T) {
+	f := setup(t)
+	must(t, f.Accounts.DeleteSelf(ctx, f.bao, mailOf(t, f, f.bao)))
+	_, err := f.Sharing.AddHostKey(ctx, f.bao, "Home")
+	wantKind(t, err, kernel.KindUnauthorized, "a key for an account that is gone")
+	keys, err := f.Store.Sharing().ListHostKeys(ctx, f.bao)
+	must(t, err)
+	if len(keys) != 0 {
+		t.Fatalf("keys %+v", keys)
+	}
+}
+
+func mailOf(t *testing.T, f *fixture, id kernel.OwnerID) string {
+	t.Helper()
+	a, err := f.Accounts.Get(ctx, id)
+	must(t, err)
+	return a.Email
+}

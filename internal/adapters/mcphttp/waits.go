@@ -43,17 +43,32 @@ func (b *backend) Wait(ctx context.Context, id string, d time.Duration, ready mc
 	return specmap.WaitOutputToSpec(out), err
 }
 
+// maxHeld is the largest request whose call may wait: it stays in memory until
+// the wait ends. A wait names one thing, in a few hundred bytes.
+const maxHeld = 64 << 10
+
+// holdOpen counts a wait against the account's open calls until leave runs, or
+// refuses it.
+func (b *backend) holdOpen() (leave func(), err error) {
+	if b.size > maxHeld {
+		return nil, kernel.Invalid("a call that waits can be up to 64 KB, and this request is larger").
+			WithFix("make the same call again in a request of its own, with nothing but its arguments")
+	}
+	if b.d.HoldOpen == nil {
+		return func() {}, nil
+	}
+	return b.d.HoldOpen(b.p.Owner)
+}
+
 // waitPosted is the wait for all answers of a post. It counts against the
 // account's open calls and ends when the client is gone or the server stops,
 // and then acknowledges nothing.
 func (b *backend) waitPosted(ctx context.Context, id string, d time.Duration, ready mcptools.Ready) (any, error) { //nolint:contextcheck // the wait follows the client, see backend.client
-	if b.d.HoldOpen != nil {
-		leave, err := b.d.HoldOpen(b.p.Owner)
-		if err != nil {
-			return nil, err
-		}
-		defer leave()
+	leave, err := b.holdOpen()
+	if err != nil {
+		return nil, err
 	}
+	defer leave()
 	listening, stop := b.client, func() {}
 	if b.d.StreamContext != nil {
 		listening, stop = b.d.StreamContext(listening)
@@ -102,13 +117,11 @@ func (o *opener) RequestState(ctx context.Context, id string, d time.Duration) (
 // it back just then the state is read once more, and else the wait goes on.
 func (b *backend) hold(opening context.Context, d time.Duration, kind, id string,
 	state func(context.Context) (waiting bool, err error), take func(context.Context) (taken bool, err error)) error {
-	if b.d.HoldOpen != nil {
-		leave, err := b.d.HoldOpen(b.p.Owner)
-		if err != nil {
-			return err
-		}
-		defer leave()
+	leave, err := b.holdOpen()
+	if err != nil {
+		return err
 	}
+	defer leave()
 	listening, stop := b.client, func() {}
 	if b.d.StreamContext != nil {
 		listening, stop = b.d.StreamContext(listening)

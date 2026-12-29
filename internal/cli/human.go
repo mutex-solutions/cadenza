@@ -154,7 +154,16 @@ func innerLabel(k string) string {
 		return "Computer"
 	}
 	k = strings.ReplaceAll(k, "_", " ")
-	return strings.ToUpper(k[:1]) + k[1:]
+	return capital(k)
+}
+
+// capital is s with a capital first letter.
+func capital(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 || r == utf8.RuneError {
+		return s
+	}
+	return strings.ToUpper(string(r)) + s[n:]
 }
 
 func innerName(k string) string { return innerLabel(k) + ":" }
@@ -400,7 +409,7 @@ func sentence(s string) string {
 	if s == "" {
 		return s
 	}
-	return stop(strings.ToUpper(s[:1]) + s[1:])
+	return stop(capital(s))
 }
 
 // errorSentence is sentence for an error message. One that starts with a

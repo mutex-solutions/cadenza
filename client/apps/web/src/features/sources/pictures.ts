@@ -1,6 +1,7 @@
 // Pictures and video of the servers added in this browser. The page's security policy lets them load only from the
 // addresses a cookie names (webapp.AddedServers on the server), since only this browser knows the list. A server
 // may keep its files elsewhere (object storage), which shows in the links it gives, so that address goes there too.
+import { fileFrom } from "@cadenza/app-state";
 import { cookieName, originOf, read } from "./blockedPictures.ts";
 import type { SourceScope, SourcesState } from "./sourceModel.ts";
 
@@ -40,10 +41,8 @@ export function followSources(r: { getState: () => SourcesState; scope: (id: str
   const had = read();
   write(sources.map(({ source }) => had.find((s) => s[0] === source.url) ?? [source.url]));
   for (const { source } of sources) {
-    const thumb = r
-      .scope(source.id)
-      ?.library.getState()
-      .items.find((i) => i.thumb_url)?.thumb_url;
-    if (thumb) sawFile(source.url, thumb);
+    const scope = r.scope(source.id);
+    const thumb = scope?.library.getState().items.find((i) => i.thumb_url)?.thumb_url;
+    if (scope && thumb) void fileFrom(scope.client, thumb, { from: source.url }).then((ok) => ok && sawFile(source.url, thumb));
   }
 }

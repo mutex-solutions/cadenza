@@ -63,3 +63,35 @@ func TestReferenceBatchesKeepMultilineTitlesAndProse(t *testing.T) {
 		t.Errorf("reference-like text split a paragraph: %.100s", got)
 	}
 }
+
+// A reference repeats its address and title at every use. What that adds up
+// to is bounded: past it the words stay without their link, and links with
+// their own address, however many, all stay.
+func TestRepeatedAddressesStayBounded(t *testing.T) {
+	r := New()
+	long := strings.Repeat("a", 45_000)
+	for name, text := range map[string]string{
+		"links":             "[a]: https://" + long + "\n\n" + strings.Repeat("[a] ", 13_000),
+		"titles":            "[a]: https://b.c '" + long + "'\n\n" + strings.Repeat("[a] ", 13_000),
+		"pictures":          "[a]: https://" + long + "\n\n" + strings.Repeat("![a] ", 10_000),
+		"titles of a file":  "[a]: a.png '" + long + "'\n\n" + strings.Repeat("![a] ", 10_000),
+		"escaped addresses": "[a]: https://b.c?" + strings.Repeat("&", 45_000) + "\n\n" + strings.Repeat("[a] ", 13_000),
+	} {
+		for kind, got := range map[string]string{"text": r.RenderFiles(text, map[string]string{"a.png": "0123"}), "note": r.RenderNote(text, nil)} {
+			if len(got) > 4<<20 {
+				t.Errorf("%s in a %s: %d bytes became %d", name, kind, len(text), len(got))
+			}
+			if n := strings.Count(got, "a "); n < 9_000 {
+				t.Errorf("%s in a %s: %d of the words are left", name, kind, n)
+			}
+		}
+	}
+	const own = "[a](https://example.org/a/b/c) "
+	if n := strings.Count(r.Render(strings.Repeat(own, MaxInput/len(own))), "<a "); n != MaxInput/len(own) {
+		t.Errorf("%d links are left of a text of only links", n)
+	}
+	guide := "[a]: https://example.org/guide\n\n" + strings.Repeat("[a] ", 2_000)
+	if n := strings.Count(r.Render(guide), "<a "); n != 2_000 {
+		t.Errorf("%d of 2000 uses of an ordinary reference are links", n)
+	}
+}

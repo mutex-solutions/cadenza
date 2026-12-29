@@ -246,7 +246,7 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 			if err != nil {
 				return out, err
 			}
-			p, err := a.download(ctx, u.URL, dir, uniqueName(ref.Name, used))
+			p, err := c.download(ctx, u.URL, dir, uniqueName(ref.Name, used))
 			if err != nil {
 				return out, err
 			}

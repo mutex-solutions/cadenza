@@ -278,9 +278,12 @@ function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions
   const many = opts.sourceNames ?? libs.length >= 2;
   const out: LibraryRow[] = [];
   const ctx = (lib: SourceLibrary): Ctx => ({ lib, now: opts.now, many, out, opts, always: alwaysOf(lib, opts) });
+  // In a search or filter the star stays beside its row, whatever the grouping.
+  const found = opts.limited === false;
   const sectionsOf = (lib: SourceLibrary, items: LibraryItem[]) =>
     buildSections(items, groupBy, {
       counts: lib.counts,
+      inlineStars: found,
       beyond: lib.starred,
       view: lib.view,
       boxes: opts.limited && !!lib.view,
@@ -290,8 +293,6 @@ function rowsOf(libs: SourceLibrary[], groupBy: GroupBy, opts: LibraryRowOptions
     return out;
   }
   const flat = groupBy === "none" || groupBy === "date";
-  // What a filter or a search found is one list in its order, and a star stands beside its row, as on the web.
-  const found = flat && opts.limited === false;
   // Starred stands above every source, also in the one flat list.
   const stars = libs.map((lib) => (lib.signedIn && !found ? starredOf(lib) : []));
   if (stars.some((rows) => rows.length)) {

@@ -95,7 +95,7 @@ describe("signing out of a source", () => {
     r.stop();
   });
 
-  it("while it is away ends the sign-in on the next visit, whoever is signed in then", async () => {
+  it("while it is away ends the sign-in on the next visit of the same account", async () => {
     const { at, calls, data, open, r } = await browser();
     at.away = true;
     await r.signOut("a.example");
@@ -104,11 +104,39 @@ describe("signing out of a source", () => {
     expect(data.has("cadenza.source-token.a.example")).toBe(false);
 
     at.away = false;
-    const later = open("o_2");
+    const later = open();
     later.start();
     await settled(data);
     later.stop();
     expect(calls).toEqual(["refresh r1", "logout Bearer a2"]);
+  });
+
+  it("while it is away leaves nothing of the sign-in once another account signs in", async () => {
+    const { at, calls, data, open, r } = await browser();
+    at.away = true;
+    r.resetSession();
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(data.get(OWED)).toContain('"r1"');
+
+    at.away = false;
+    const later = open("o_2");
+    expect(data.has(OWED)).toBe(false);
+    later.start();
+    await new Promise((ok) => setTimeout(ok, 0));
+    later.stop();
+    expect(calls).toEqual([]);
+  });
+
+  it("on its way when another account signs in is not kept again", async () => {
+    const { at, data, open, r } = await browser();
+    at.logout = 503;
+    const out = r.signOut("a.example");
+    open("o_2");
+    await out;
+    r.retrySignOuts();
+    await new Promise((ok) => setTimeout(ok, 0));
+    r.stop();
+    expect(data.has(OWED)).toBe(false);
   });
 
   it("deletes what was written for it at once, without waiting for the source's answer", async () => {

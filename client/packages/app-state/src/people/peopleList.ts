@@ -199,9 +199,18 @@ export class PeopleList {
     return this.fill(splitPeople(this.state.typed)).boxes.flatMap((b) => (usable(b) ? b.name : []));
   }
 
-  /** Marks every @name: on another server it can be somebody else, so each is looked at again. */
-  doubtHandles(why: string): void {
-    if (this.state.busy || !this.state.boxes.some((b) => b.name.startsWith("@"))) return;
+  /**
+   * Marks every @name: on another server it can be somebody else, so each is looked at again. typedToo: also one still
+   * typed, which becomes a box for it.
+   */
+  doubtHandles(why: string, typedToo = false): void {
+    if (this.state.busy) return;
+    const isHandle = (entry: string) => {
+      const { name, wrong } = this.read(entry);
+      return !wrong && name.startsWith("@");
+    };
+    if (typedToo && splitPeople(this.state.typed).some(isHandle)) this.add();
+    if (!this.state.boxes.some((b) => b.name.startsWith("@"))) return;
     this.set({ boxes: this.state.boxes.map((b) => (b.name.startsWith("@") ? { ...b, wrong: why } : b)), said: why });
   }
 

@@ -1,6 +1,6 @@
 import { clock } from "@cadenza/app-state";
 import type { CommentButtons } from "./comment-buttons.ts";
-import { h } from "./dom.ts";
+import { h, slotNamed } from "./dom.ts";
 import type { Marker, MediaPlace, Spot } from "./types.ts";
 
 /** A point where a pick started. */
@@ -122,10 +122,6 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   return spot;
 }
 
-function cssEscape(s: string): string {
-  return s.replace(/["\\]/g, "\\$&");
-}
-
 /** Draws pinned-comment markers on a post's attachment sections. */
 export class MarkerLayer {
   private readonly doc: Document;
@@ -172,7 +168,7 @@ export class MarkerLayer {
     const s = m.spot;
     const section = this.sections.find((x) => Number(x.dataset.index) === s.attachment);
     if (!section) return;
-    const slot = s.block ? section.querySelector<HTMLElement>(`.cz-slot[data-slot="${cssEscape(s.block)}"]`) : null;
+    const slot = s.block ? slotNamed(section, s.block) : null;
     const scope: HTMLElement = slot ?? section;
     if (this.onLine(m, scope) || this.onImage(m, scope) || this.onVideo(m, scope) || this.buttons?.has(s)) return;
     // On the version as a whole: it is with the replies, and a pin at the first part would only seem to be about that.
@@ -185,9 +181,11 @@ export class MarkerLayer {
   private onLine(m: Marker, scope: HTMLElement): boolean {
     const s = m.spot;
     if (s.line === undefined) return false;
+    // Another server may send anything as the line.
+    const line = Number(s.line);
     const row =
-      scope.querySelector(`.cz-line[data-line="${s.line}"][data-side="${s.side === "old" ? "old" : "new"}"]`) ??
-      scope.querySelector(`.cz-line[data-line="${s.line}"]`);
+      scope.querySelector(`.cz-line[data-line="${line}"][data-side="${s.side === "old" ? "old" : "new"}"]`) ??
+      scope.querySelector(`.cz-line[data-line="${line}"]`);
     const cell = row?.querySelector(".cz-line-text");
     if (!cell) return false;
     cell.append(this.button(m));

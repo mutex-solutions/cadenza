@@ -131,14 +131,19 @@ func TestTextFilesWarnAboutSecrets(t *testing.T) {
 			t.Errorf("%s: the bytes changed", name)
 		}
 	}
-	for name, content := range map[string]string{"clean.log": "all fine\n", "nul.bin": "\x00" + line, "latin.bin": "\xff" + line} {
+	// A log in an old Windows encoding is text too.
+	p, err := File(context.Background(), writeFile(t, "latin.log", []byte("caf\xe9\n"+line)), Options{})
+	if err != nil || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "found 1 secret-looking value(s) (github-token)") {
+		t.Errorf("latin.log: %v, warnings %q", err, p.Warnings)
+	}
+	for name, content := range map[string]string{"clean.log": "all fine\n", "nul.bin": "\x00" + line, "data.bin": "\xff\x01" + line} {
 		p, err := File(context.Background(), writeFile(t, name, []byte(content)), Options{})
 		if err != nil || len(p.Warnings) != 0 {
 			t.Errorf("%s: %v, warnings %q", name, err, p.Warnings)
 		}
 	}
 	long := writeFile(t, "long.log", []byte("a line\n"+line))
-	p, err := File(context.Background(), long, Options{Limits: Limits{ScanBytes: 7}})
+	p, err = File(context.Background(), long, Options{Limits: Limits{ScanBytes: 7}})
 	if err != nil || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "only the first") {
 		t.Errorf("over the scan limit: %v, warnings %q", err, p.Warnings)
 	}
@@ -255,5 +260,43 @@ func TestAPrivateKeyInUTF16IsRefused(t *testing.T) {
 	for _, content := range [][]byte{le, be} {
 		_, err := File(context.Background(), writeFile(t, "deploy.log", content), Options{})
 		requireInvalid(t, err)
+	}
+}
+
+// UTF-16 without its byte order mark is read as the same text: a log is
+// checked, a page and a note go up as UTF-8 with secrets hidden, and a private
+// key is refused.
+func TestUTF16WithoutAMarkIsReadAsText(t *testing.T) {
+	bare := func(text string) map[string][]byte {
+		le, be := inUTF16(text)
+		return map[string][]byte{"little endian": le[2:], "big endian": be[2:]}
+	}
+	token := "ghp_" + strings.Repeat("Ab1", 12)
+	for order, content := range bare("<p>Café, token " + token + "</p>") {
+		for _, name := range []string{"app.log", "page.html", "note.md", "note.txt"} {
+			p, err := File(context.Background(), writeFile(t, name, content), Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "1 secret-looking value(s) (github-token)") {
+				t.Errorf("%s, %s: warnings %q", name, order, p.Warnings)
+			}
+			got := p.Text
+			if !p.Inline {
+				got = string(checkRef(t, p))
+			}
+			want := "<p>Café, token [redacted github-token]</p>"
+			if name == "app.log" {
+				want = string(content)
+			}
+			if got != want {
+				t.Errorf("%s, %s: got %q", name, order, got)
+			}
+		}
+	}
+	for order, content := range bare("-----BEGIN RSA PRIVATE KEY" + "-----\nMIIE\n") {
+		if _, err := File(context.Background(), writeFile(t, "deploy.log", content), Options{}); err == nil {
+			t.Errorf("%s: a private key was taken", order)
+		}
 	}
 }

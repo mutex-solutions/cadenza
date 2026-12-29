@@ -19,11 +19,13 @@ export function ValueSwitchRow(props: {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const scale = useTextScale();
-  // Leave room for the switch and spacing, then at least one whole word beside the times and chevron.
-  const large = useLargeText() || width < 145 + 165 * scale;
-  // On a phone 360 wide the whole title fits once the times take 12 less. Phones from 390 on stay as they are.
-  const whole = 145 + 223 * scale;
-  const tight = width < Math.min(390, whole) && width >= whole - 12;
+  // Page padding, card border, row padding, switch and gaps, then the label, times and arrow.
+  const fixed = 2 * (16 + 1 + 16) + 51 + 2 * 8 + 2 * 4 + 6;
+  const words = 0.6 * (16 * props.title.length + (props.noValue ? 0 : 15 * props.value.length));
+  const whole = fixed + (words + 18) * scale;
+  // The title is never broken: on a phone 360 wide the times take 12 less, and where that is not enough they go below.
+  const large = useLargeText() || width < whole - 12;
+  const tight = !large && width < whole;
   const value = props.noValue ? null : (
     <Pressable
       testID="quiet-times"
@@ -36,13 +38,21 @@ export function ValueSwitchRow(props: {
       onPress={props.onOpen}
       style={[styles.value, large && styles.ownLine, tight && styles.tight, { opacity: props.on ? 1 : 0 }]}
     >
-      <Text style={[styles.valueText, { color: colors.muted }]}>{props.value}</Text>
+      <Text style={[styles.valueText, { color: colors.muted }]} numberOfLines={1} adjustsFontSizeToFit>
+        {props.value}
+      </Text>
       <Icon name="chev" size={18 * scale} color={colors.muted} />
     </Pressable>
   );
   return (
     <View style={[styles.duo, large && styles.wrap]}>
-      <Text style={[styles.title, styles.grow, { color: colors.text }]} accessibilityElementsHidden importantForAccessibility="no">
+      <Text
+        style={[styles.title, { color: colors.text }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+      >
         {props.title}
       </Text>
       {large ? null : value}
@@ -66,11 +76,11 @@ const styles = StyleSheet.create({
   // The same 50 as every row: its two buttons are 44 high themselves.
   duo: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 50, paddingVertical: 3, paddingHorizontal: 16 },
   wrap: { flexWrap: "wrap" },
-  title: { fontFamily: MONO, fontSize: 16, lineHeight: 22 },
-  grow: { flex: 1, flexBasis: "auto" },
+  // Grow from the label's natural width so the switch can wrap before the label shrinks.
+  title: { flexGrow: 1, fontFamily: MONO, fontSize: 16, lineHeight: 22 },
   value: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingHorizontal: 4 },
   ownLine: { flexBasis: "100%", justifyContent: "flex-end" },
   tight: { gap: 2, paddingHorizontal: 0 },
-  valueText: { fontFamily: MONO, fontSize: 15, lineHeight: 21 },
-  switch: { minHeight: 44, minWidth: 51, justifyContent: "center", alignItems: "flex-end" },
+  valueText: { flexShrink: 1, fontFamily: MONO, fontSize: 15, lineHeight: 21 },
+  switch: { minHeight: 44, minWidth: 51, marginLeft: "auto", justifyContent: "center", alignItems: "flex-end" },
 });

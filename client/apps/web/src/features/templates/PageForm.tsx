@@ -10,7 +10,7 @@ import { ErrorText } from "@cadenza/ui-web";
 import { ApiError, errorLine } from "@cadenza/app-transport";
 import { useRetryWhenBack } from "../artifact/useRetryWhenBack.ts";
 import { backTo, builtIn } from "./catalog.ts";
-import { type Field, type Values, fieldsFor, complete, dataFor, shownWhileTyping, wrong } from "./fields.ts";
+import { type Field, type Values, fieldsFor, complete, dataFor, shownWhileTyping, valueOf, wrong } from "./fields.ts";
 import { FieldInput } from "./FieldInput.tsx";
 import { HOME } from "../../app/unsentWords.ts";
 import { claimForm, type KeptForm } from "./keptForm.ts";
@@ -228,7 +228,7 @@ export default function PageForm({ kind, name }: { kind: string; name: string })
             <FieldInput
               key={f.name}
               field={f}
-              value={values[f.name]}
+              value={valueOf(values, f)}
               change={(v) => {
                 setValues((prev) => ({ ...prev, [f.name]: v }));
                 if (!onScreen.current) kept?.late(f.name, v);

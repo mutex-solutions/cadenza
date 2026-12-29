@@ -133,7 +133,7 @@ func TestAnAdminDoesNotDecideAboutTheirOwnPage(t *testing.T) {
 	other, _ := f.Member(t, "second-admin@acme.dev", account.RoleAdmin)
 	_, err = f.Legal.DecideAs(ctx, f.ana, rep.ID, reject)
 	wantKind(t, err, kernel.KindForbidden, "a report about the admin's own page, with another admin there")
-	if list, err := f.Legal.List(ctx); err != nil || list.Reports[0].Status != legal.ReportReceived {
+	if list, err := f.Legal.List(ctx, legal.ReportsQuery{}); err != nil || list.Reports[0].Status != legal.ReportReceived {
 		t.Fatalf("the refused decision changed the report: %+v, %v", list, err)
 	}
 	must(t, f.Accounts.Suspend(ctx, f.ana, other, account.SuspendInput{Suspended: true, Reason: "test"}))
@@ -207,7 +207,7 @@ func TestAnAdminDoesNotSeeWhoReportedTheirPage(t *testing.T) {
 	must(t, err)
 	seenBy := func(admin kernel.OwnerID) string {
 		t.Helper()
-		list, err := f.Legal.ListAs(ctx, admin)
+		list, err := f.Legal.ListAs(ctx, admin, legal.ReportsQuery{})
 		must(t, err)
 		r := list.Reports[0]
 		if r.Reason != legal.ReasonCopyright || r.Path == "" {
@@ -285,4 +285,14 @@ func TestAnAgentHearsThatThePersonsCopyWasTakenDown(t *testing.T) {
 	if !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), word) {
 		t.Errorf("asking again: %+v, %v", out, err)
 	}
+}
+
+func TestCopyFileHonoursTheFilesTakedown(t *testing.T) {
+	f := setup(t)
+	sent := f.send(t, "@bao")
+	c, err := f.Sharing.PersonCopy(ctx, f.ana, slugOf(sent.Link))
+	must(t, err)
+	f.Sharing.UseTakedowns(func(link string) bool { return link == sent.Link+"/files/"+f.file.SHA256 })
+	_, err = f.Sharing.CopyFile(ctx, c, f.file.SHA256)
+	wantKind(t, err, kernel.KindNotFound, "a file taken down")
 }

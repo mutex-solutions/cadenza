@@ -117,6 +117,17 @@ describe("the comments of a place", () => {
     },
   );
 
+  it("are counted at no more than a heading's words, however long the line and whatever it repeats", () => {
+    const counts = headingCounts([reply("n", { kind: "note", text: `On “${"”: ".repeat(6000)}` })], "p");
+    expect(counts[""]).toBe(1);
+    expect(Object.keys(counts).join("").length).toBeLessThan(20_000);
+  });
+
+  it("are counted at the longest heading there is, also with emojis and a number", () => {
+    const [, , label] = headingLabels(Array(3).fill("🚀".repeat(90))) as [string, string, string];
+    expect(headingCounts([reply("n", commentSaid({ label }, "ok"))], "p")[label]).toBe(1);
+  });
+
   it("are found again on a long heading with an emoji where it is cut", () => {
     const label = headingLabels([`${"x".repeat(79)}🚀 launch`])[0]!;
     const { kind, text } = commentSaid({ label }, "Why?");

@@ -357,6 +357,9 @@ func testOriginalsInvitedTwice(t *testing.T, s Store) {
 		got := ""
 		if len(rows) == 1 {
 			got = rows[0].Role
+			if rows[0].LinkID != l.ID {
+				t.Errorf("case %d: link %q, want %q", i, rows[0].LinkID, l.ID)
+			}
 		}
 		if got != c.want {
 			t.Errorf("case %d: offered %q, want %q", i, got, c.want)

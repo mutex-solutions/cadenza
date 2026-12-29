@@ -16,6 +16,8 @@ type Repo interface {
 	// LockOwner serializes count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+	// CheckAccount refuses a deleted or suspended account after LockOwner.
+	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
 	HostRepo
 	CopyRepo
 	DoorRepo
@@ -138,9 +140,11 @@ type CopyRepo interface {
 	ListActiveSent(ctx context.Context, owner kernel.OwnerID, artifactID string) ([]sharingdomain.Sent, error)
 	// ListSentTo lists the copies an owner sent to one person here.
 	ListSentTo(ctx context.Context, owner, recipient kernel.OwnerID) ([]sharingdomain.Sent, error)
-	// ListAutoSync lists copies kept in sync, not removed and behind their
-	// original, after the (updated_at, id) cursor, oldest first.
-	ListAutoSync(ctx context.Context, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
+	// ListSyncLanes lists the accounts and hosts that have copies for ListAutoSync.
+	ListSyncLanes(ctx context.Context) ([]SyncLane, error)
+	// ListAutoSync lists a lane's copies kept in sync, not removed and behind
+	// their original, after the (updated_at, id) cursor, oldest first.
+	ListAutoSync(ctx context.Context, lane SyncLane, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
 	// CountSendsSince counts each address reached since a time.
 	CountSendsSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (SendCounts, error)
 
@@ -247,6 +251,9 @@ type Received struct {
 type PeopleRepo interface {
 	// Profiles returns one profile per requested account, defaulting like GetProfile.
 	Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error)
+	// HandlesFor returns one handle per requested account, as viewer knows it
+	// (see MovedAway), "" for who has none.
+	HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kernel.OwnerID) (map[kernel.OwnerID]string, error)
 	// GetProfile returns the owner's profile, or DefaultProfile when unset.
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
 	// SaveProfile stores p; a Conflict error if another account has its handle.
@@ -285,8 +292,8 @@ type PeopleRepo interface {
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error
-	// Standing says whether owner always accepts from person and whether they blocked them.
-	Standing(ctx context.Context, owner, person kernel.OwnerID) (contact, blocked bool, err error)
+	// Standing is what owner and person decided about each other.
+	Standing(ctx context.Context, owner, person kernel.OwnerID) (Standing, error)
 	ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
 
 	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already blocked: nothing changes

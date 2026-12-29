@@ -2,6 +2,7 @@ package kernel
 
 import (
 	"slices"
+	"strings"
 	"unicode"
 )
 
@@ -46,14 +47,24 @@ func tagged(region string) []rune {
 // SeenSigns is s without the characters nobody sees, and without the blanks
 // that are no spaces. What a language or an emoji needs stays where it needs it.
 func SeenSigns(s string) string {
-	if !slices.ContainsFunc([]rune(s), hides) {
+	return ReplaceUnseen(s, func(rune) string { return "" })
+}
+
+// ReplaceUnseen is s with what instead gives for each character that SeenSigns
+// leaves out.
+func ReplaceUnseen(s string, instead func(rune) string) string {
+	if strings.IndexFunc(s, hides) < 0 {
 		return s
 	}
 	rs := []rune(s)
-	out := make([]rune, 0, len(rs))
+	var seen kept
+	var out strings.Builder
 	for i := 0; i < len(rs); i++ {
 		if n := flagAt(rs[i:]); n > 0 {
-			out = append(out, rs[i:i+n]...)
+			for _, r := range rs[i : i+n] {
+				seen.add(r)
+			}
+			out.WriteString(string(rs[i : i+n]))
 			i += n - 1
 			continue
 		}
@@ -61,11 +72,33 @@ func SeenSigns(s string) string {
 		if i+1 < len(rs) {
 			next = rs[i+1]
 		}
-		if !hides(rs[i]) || needed(out, rs[i], next) {
-			out = append(out, rs[i])
+		if hides(rs[i]) && !needed(seen, rs[i], next) {
+			out.WriteString(instead(rs[i]))
+			continue
 		}
+		seen.add(rs[i])
+		out.WriteRune(rs[i])
 	}
-	return string(out)
+	return out.String()
+}
+
+// kept is what needed knows of the text that stays so far: whether there is
+// any, its last character, and the letter the marks at its end stand on. The
+// letter is 0 straight after a character nobody sees, so two never follow each
+// other. A text of any length is read once with it.
+type kept struct {
+	any          bool
+	last, letter rune
+}
+
+func (k *kept) add(r rune) {
+	switch {
+	case hides(r) && !unicode.Is(unicode.Variation_Selector, r):
+		k.letter = 0
+	case !unicode.Is(unicode.M, r):
+		k.letter = r
+	}
+	k.any, k.last = true, r
 }
 
 func flagAt(rs []rune) int {
@@ -87,15 +120,14 @@ func hides(r rune) bool {
 }
 
 // needed reports whether a language or an emoji needs r between before and next.
-func needed(before []rune, r, next rune) bool {
-	if len(before) == 0 {
+func needed(before kept, r, next rune) bool {
+	if !before.any {
 		return false
 	}
-	last := before[len(before)-1]
+	last, letter := before.last, before.letter
 	if unicode.Is(unicode.Variation_Selector, r) {
 		return takesStyle(last, r)
 	}
-	letter := baseOf(before)
 	switch r {
 	case joiner:
 		return unicode.In(letter, joining...) || isEmoji(last) && isEmoji(next)
@@ -127,20 +159,6 @@ func takesStyle(last, selector rune) bool {
 		return unicode.Is(unicode.Han, last)
 	}
 	return last == informationEmoji || unicode.In(last, unicode.S, unicode.P, unicode.N) || unicode.In(last, styled...)
-}
-
-// baseOf is the letter the marks at the end of rs stand on; 0 straight after a
-// character nobody sees, so two never follow each other.
-func baseOf(rs []rune) rune {
-	for i := len(rs) - 1; i >= 0; i-- {
-		if hides(rs[i]) && !unicode.Is(unicode.Variation_Selector, rs[i]) {
-			return 0
-		}
-		if !unicode.Is(unicode.M, rs[i]) {
-			return rs[i]
-		}
-	}
-	return 0
 }
 
 // isEmoji reports a part an emoji sequence is joined from.

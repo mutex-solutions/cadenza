@@ -61,6 +61,15 @@ describe("PNG pictures", () => {
     expect([item!.name, item!.type]).toEqual(["Shot.webp", "image/webp"]);
   });
 
+  it("stay PNG where the browser can't make WebP, as Safari: a drawing's picture may not be a JPEG", async () => {
+    const jpeg = {
+      toWebP: async (b: Blob) => ({ full: b, preview: new Blob(["p"], { type: "image/jpeg" }), type: "image/jpeg", width: 1, height: 1 }),
+    };
+    const [item] = await toUploadItems([noted()], jpeg, account(false));
+    expect([item!.name, item!.type, item!.preview?.type]).toEqual(["Shot.png", "image/png", "image/jpeg"]);
+    expect(await item!.data.text()).not.toContain("Secret");
+  });
+
   it.each(["", "application/octet-stream"])("are pictures too when the browser calls them %j", async (type) => {
     const file = new File([noted()], "Shot.PNG", { type });
     const [sharp] = await toUploadItems([file], fakeConverter, account(true));

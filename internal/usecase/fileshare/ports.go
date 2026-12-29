@@ -17,6 +17,9 @@ type Blobs interface {
 	// WriteBlob stores the bytes only if they are size long and hash to sha256.
 	WriteBlob(ctx context.Context, sha256 string, size int64, r io.Reader) error
 	Stat(ctx context.Context, sha256 string) (size int64, exists bool, err error)
+	// VerifiesHash reports whether the store refuses uploaded bytes that don't
+	// have the hash they are stored under.
+	VerifiesHash() bool
 }
 
 // Settings is the server's key-value settings, which hold the sender name,
@@ -32,6 +35,9 @@ type Library interface {
 	Export(ctx context.Context, owner kernel.OwnerID, id string, version int) (library.Exported, error)
 	// RoomForArtifact refuses a new artifact over the account's limit.
 	RoomForArtifact(ctx context.Context, owner kernel.OwnerID) error
+	// CheckImport refuses what Import would, before the files are stored, and
+	// returns the files the artifact will show.
+	CheckImport(ctx context.Context, in library.Imported, read library.ReadImported) ([]media.FileRef, error)
 	Import(ctx context.Context, owner kernel.OwnerID, in library.Imported) (library.PublishOutput, error)
 }
 
@@ -43,7 +49,18 @@ type Quota interface {
 // Files records the owner's stored files and signs links to them.
 type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
-	// Adopt records files whose bytes the server wrote for the owner.
+	// LockFiles keeps files from being dropped as unused until its unlock.
+	LockFiles(sha256s []string) func()
+	// DropUnused deletes the bytes of the files nobody has on record.
+	DropUnused(ctx context.Context, sha256s []string) error
+	// Adopt records files whose bytes the server wrote for the owner, within
+	// their storage limit.
 	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
-	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
+	// AdoptWith is Adopt together with the change that uses the files: store
+	// records them in its own transaction.
+	AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
+	// AdoptedURL signs a link to a file adopted just now.
+	AdoptedURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
+	// Open opens the bytes of a file the owner has.
+	Open(ctx context.Context, owner kernel.OwnerID, sha256 string) (io.ReadCloser, error)
 }

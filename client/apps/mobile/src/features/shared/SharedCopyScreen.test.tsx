@@ -145,6 +145,25 @@ describe("SharedCopyScreen", () => {
     await waitFor(() => expect(mockInject.mock.calls.some(([js]) => String(js).includes("https://files.test/pic"))).toBe(true));
   });
 
+  it("gives the page no file from a place the source says it has none at", async () => {
+    const attachments = [{ index: 0, file: { sha256: SHA, size: 1, name: "a.pdf", type: "application/pdf" } }];
+    const withFile = { ...copy, content: { ...copy.content, post: { ...copy.content.post, attachments } } };
+    const client = fakeClient({
+      version: () => ({ links_at: { files: ["https://files.test"], pages: [] } }),
+      shared: () => ({ items: [item] }),
+      "shared-copy": () => withFile,
+      "shared-file": () => ({ url: "https://other.test/pic", expires: 1 }),
+    });
+    await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });
+    await screen.findByRole("header", { name: "Đà Nẵng team trip" });
+    await act(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await says({ type: "ready" });
+    await says({ type: "resolve", id: 7, sha256: SHA });
+    await waitFor(() => expect(client.call).toHaveBeenCalledWith("shared-file", { params: { id: "c1", sha256: SHA } }));
+    await act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+    expect(mockInject.mock.calls.some(([js]) => String(js).includes("other.test"))).toBe(false);
+  });
+
   it("says when nothing at the link is shared with you", async () => {
     const client = fakeClient({ shared: () => ({ items: [{ ...item, state: "request", title: undefined, link: undefined }] }) });
     await renderInApp(<SharedCopyScreen slug="trip1234" onBack={jest.fn()} />, { client });

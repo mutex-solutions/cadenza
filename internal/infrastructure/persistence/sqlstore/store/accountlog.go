@@ -69,7 +69,7 @@ func (r *repo) AddInviteStop(ctx context.Context, email string, at time.Time) er
 func (r *repo) CreateAccountReport(ctx context.Context, rp *account.Report) error {
 	return wrap(r.q.CreateAccountReport(ctx, db.CreateAccountReportParams{ID: rp.ID, Kind: rp.Kind, AccountID: string(rp.AccountID),
 		TargetRef: rp.TargetRef, Title: rp.Title, Reason: rp.Reason, Reporter: rp.Reporter, Snapshot: rp.Snapshot,
-		CreatedAt: ms(rp.CreatedAt), ShownAt: msOrZero(rp.ShownAt), SeenVersion: int64(rp.SeenVersion)}), "create report")
+		CreatedAt: ms(rp.CreatedAt), ShownAt: msOrZero(rp.ShownAt), SeenVersion: int64(rp.SeenVersion), ReporterID: string(rp.ReporterID)}), "create report")
 }
 
 func (r *repo) GetAccountReport(ctx context.Context, id string) (*account.Report, error) {
@@ -79,7 +79,8 @@ func (r *repo) GetAccountReport(ctx context.Context, id string) (*account.Report
 	}
 	return &account.Report{ID: x.ID, Kind: x.Kind, AccountID: kernel.OwnerID(x.AccountID), TargetRef: x.TargetRef, Title: x.Title,
 		Reason: x.Reason, Reporter: x.Reporter, Snapshot: x.Snapshot, Status: x.Status, HandledBy: kernel.OwnerID(x.HandledBy),
-		Note: x.Note, CreatedAt: tm(x.CreatedAt), ClosedAt: nullTime(x.ClosedAt), ShownAt: tmOrZero(x.ShownAt), SeenVersion: int(x.SeenVersion)}, nil
+		Note: x.Note, CreatedAt: tm(x.CreatedAt), ClosedAt: nullTime(x.ClosedAt), ShownAt: tmOrZero(x.ShownAt), SeenVersion: int(x.SeenVersion),
+		ReporterID: kernel.OwnerID(x.ReporterID)}, nil
 }
 
 func (r *repo) ListAccountReports(ctx context.Context) ([]account.Report, error) {
@@ -98,8 +99,8 @@ func (r *repo) CountOpenAccountReports(ctx context.Context) (int64, error) {
 	return n, wrap(err, "count open reports")
 }
 
-func (r *repo) OpenAccountReportOn(ctx context.Context, kind, targetRef, snapshot string) (string, error) {
-	id, err := r.q.OpenAccountReportOn(ctx, db.OpenAccountReportOnParams{Kind: kind, TargetRef: targetRef, Snapshot: snapshot})
+func (r *repo) OpenAccountReportOn(ctx context.Context, by kernel.OwnerID, kind, targetRef, snapshot string) (string, error) {
+	id, err := r.q.OpenAccountReportOn(ctx, db.OpenAccountReportOnParams{Kind: kind, TargetRef: targetRef, Snapshot: snapshot, ReporterID: string(by)})
 	return id, notFound(err, "open report")
 }
 

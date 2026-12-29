@@ -311,6 +311,21 @@ describe("kept files", () => {
     expect(await files.get(A, HINTS)).toBe(`data:image/webp;base64,${btoa("pre")}`);
   });
 
+  it("stops looking when two files name each other as their preview", async () => {
+    const { files, state } = setup();
+    state.offline = true;
+    state.fail = true;
+    let looks = 0;
+    const endless = (preview: string) => ({
+      preview,
+      get type() {
+        if (++looks > 50) throw new Error("still looking");
+        return "image/png";
+      },
+    });
+    await expect(files.get(A, { [A]: endless(B), [B]: endless(C), [C]: endless(A) })).rejects.toThrow("Can't reach the server");
+  });
+
   it("fails as before for a file that was never kept", async () => {
     const { files, state } = setup();
     state.fail = true;

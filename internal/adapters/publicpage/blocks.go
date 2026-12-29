@@ -71,32 +71,41 @@ type fileValue struct {
 	Height int    `json:"height"`
 }
 
-// slotsHTML draws a View's slots; base is the page's path, which serves
-// the copy's files under base/files/. A view with pages draws them one
-// after the other.
-func slotsHTML(raw json.RawMessage, base string) markup {
+// drawnPage is the page that parts are drawn on. base is its path, which
+// serves the copy's files under base/files/.
+type drawnPage struct {
+	base string
+	// chartCells is how many table cells its charts have so far.
+	chartCells int
+}
+
+// slotsHTML draws a View's slots on the page. A view with pages draws them
+// one after the other.
+func slotsHTML(raw json.RawMessage, on *drawnPage) markup {
 	var v viewData
 	if json.Unmarshal(raw, &v) != nil {
 		return ""
 	}
 	var b strings.Builder
-	if !pagesHTML(&b, v, base) {
+	if !pagesHTML(&b, v, on) {
 		for _, s := range v.Slots {
 			fmt.Fprintf(&b, `<div class="slot" data-block="%s"><h2>%s</h2>`, esc(s.Block), esc(s.title()))
-			blockHTML(&b, s.Block, s.Value, base)
+			blockHTML(&b, s.Block, s.Value, on)
 			b.WriteString("</div>")
 		}
 	}
 	return markup(b.String())
 }
 
-// drawer draws one block's value; base is the page's path.
-type drawer func(b *strings.Builder, raw json.RawMessage, base string)
+// drawer draws one block's value on the page.
+type drawer func(b *strings.Builder, raw json.RawMessage, on *drawnPage)
 
 // drawers are the blocks the page draws, by kind; an unknown kind draws
 // nothing but its label.
 var drawers = map[string]drawer{
-	"text":      func(b *strings.Builder, raw json.RawMessage, _ string) { writeMarkdown(b, decode[markdownValue](raw)) },
+	"text": func(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
+		writeMarkdown(b, decode[markdownValue](raw))
+	},
 	"callout":   calloutHTML,
 	"list":      listHTML,
 	"checklist": checklistHTML,
@@ -106,27 +115,27 @@ var drawers = map[string]drawer{
 	"webpage":   fileBlock(false),
 	"gallery":   galleryHTML,
 	"compare":   compareHTML,
-	"chart":     func(b *strings.Builder, raw json.RawMessage, _ string) { chartHTML(b, raw) },
+	"chart":     chartHTML,
 	"table":     tableHTML,
-	"metrics":   func(b *strings.Builder, raw json.RawMessage, _ string) { metricsHTML(b, raw) },
-	"code": func(b *strings.Builder, raw json.RawMessage, _ string) {
+	"metrics":   func(b *strings.Builder, raw json.RawMessage, _ *drawnPage) { metricsHTML(b, raw) },
+	"code": func(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 		c := decode[struct{ Code, Filename string }](raw)
 		writeSource(b, c.Filename, c.Code)
 	},
-	"diff": func(b *strings.Builder, raw json.RawMessage, _ string) {
+	"diff": func(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 		d := decode[struct{ Diff, Filename string }](raw)
 		writeSource(b, d.Filename, d.Diff)
 	},
-	"diagram": func(b *strings.Builder, raw json.RawMessage, _ string) {
+	"diagram": func(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 		writeSource(b, "", decode[struct{ Mermaid string }](raw).Mermaid)
 	},
 	"links":   linksHTML,
-	"choices": func(b *strings.Builder, raw json.RawMessage, _ string) { choicesHTML(b, raw, "h3") },
+	"choices": func(b *strings.Builder, raw json.RawMessage, _ *drawnPage) { choicesHTML(b, raw, "h3") },
 }
 
-func blockHTML(b *strings.Builder, block string, raw json.RawMessage, base string) {
+func blockHTML(b *strings.Builder, block string, raw json.RawMessage, on *drawnPage) {
 	if draw, ok := drawers[block]; ok {
-		draw(b, raw, base)
+		draw(b, raw, on)
 	}
 }
 
@@ -137,7 +146,7 @@ func decode[T any](raw json.RawMessage) T {
 	return v
 }
 
-func calloutHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+func calloutHTML(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 	c := decode[struct {
 		Tone string        `json:"tone"`
 		Text markdownValue `json:"text"`
@@ -147,7 +156,7 @@ func calloutHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 	b.WriteString("</div>")
 }
 
-func listHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+func listHTML(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 	b.WriteString(`<ul class="list">`)
 	for _, it := range decode[[]markdownValue](raw) {
 		b.WriteString("<li>")
@@ -157,7 +166,7 @@ func listHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 	b.WriteString("</ul>")
 }
 
-func checklistHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+func checklistHTML(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 	b.WriteString(`<ul class="checklist">`)
 	for _, it := range decode[[]struct {
 		Text markdownValue `json:"text"`
@@ -175,13 +184,13 @@ func checklistHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 }
 
 func fileBlock(image bool) drawer {
-	return func(b *strings.Builder, raw json.RawMessage, base string) {
+	return func(b *strings.Builder, raw json.RawMessage, on *drawnPage) {
 		v := decode[pictureValue](raw)
 		if v.File.Block != nil {
 			fmt.Fprintf(b, "<pre>%s</pre>", esc(template.CustomBlockText(v.File.Block.Data)))
 			return
 		}
-		writeFile(b, v.File, v.Alt, image, base)
+		writeFile(b, v.File, v.Alt, image, on.base)
 	}
 }
 
@@ -192,28 +201,28 @@ type pictureValue struct {
 	Alt  string    `json:"alt"`
 }
 
-func galleryHTML(b *strings.Builder, raw json.RawMessage, base string) {
+func galleryHTML(b *strings.Builder, raw json.RawMessage, on *drawnPage) {
 	for _, it := range decode[[]struct {
 		pictureValue
 		Caption string `json:"caption"`
 	}](raw) {
 		b.WriteString("<figure>")
-		writeFile(b, it.File, it.Alt, true, base)
+		writeFile(b, it.File, it.Alt, true, on.base)
 		writeCaption(b, it.Caption)
 		b.WriteString("</figure>")
 	}
 }
 
-func compareHTML(b *strings.Builder, raw json.RawMessage, base string) {
+func compareHTML(b *strings.Builder, raw json.RawMessage, on *drawnPage) {
 	c := decode[struct {
 		Before  pictureValue `json:"before"`
 		After   pictureValue `json:"after"`
 		Caption string       `json:"caption"`
 	}](raw)
 	b.WriteString(`<figure class="compare"><div><span lang="en">Before</span>`)
-	writeFile(b, c.Before.File, c.Before.Alt, true, base)
+	writeFile(b, c.Before.File, c.Before.Alt, true, on.base)
 	b.WriteString(`</div><div><span lang="en">After</span>`)
-	writeFile(b, c.After.File, c.After.Alt, true, base)
+	writeFile(b, c.After.File, c.After.Alt, true, on.base)
 	b.WriteString("</div>")
 	writeCaption(b, c.Caption)
 	b.WriteString("</figure>")
@@ -225,7 +234,7 @@ func writeCaption(b *strings.Builder, caption string) {
 	}
 }
 
-func tableHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+func tableHTML(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 	t := decode[struct {
 		Columns []string `json:"columns"`
 		Rows    [][]any  `json:"rows"`
@@ -233,7 +242,7 @@ func tableHTML(b *strings.Builder, raw json.RawMessage, _ string) {
 	writeTable(b, t.Columns, t.Rows)
 }
 
-func linksHTML(b *strings.Builder, raw json.RawMessage, _ string) {
+func linksHTML(b *strings.Builder, raw json.RawMessage, _ *drawnPage) {
 	b.WriteString(`<ul class="list">`)
 	for _, it := range decode[[]struct {
 		Title string `json:"title"`
@@ -304,8 +313,10 @@ func metricsHTML(b *strings.Builder, raw json.RawMessage) {
 	b.WriteString("</dl>")
 }
 
-// chartHTML shows a chart's inline data as a table until the viewer draws it.
-func chartHTML(b *strings.Builder, raw json.RawMessage) {
+// chartHTML shows a chart's inline data until the viewer draws it: as a table,
+// or as a list of each row's named values where the table is larger than
+// template.MaxChartCells or than what the charts before it left of the page's.
+func chartHTML(b *strings.Builder, raw json.RawMessage, on *drawnPage) {
 	var spec struct {
 		Title any `json:"title"`
 		Data  struct {
@@ -326,6 +337,14 @@ func chartHTML(b *strings.Builder, raw json.RawMessage) {
 			}
 		}
 	}
+	size := len(spec.Data.Values) * len(cols)
+	if size > min(template.MaxChartCells, template.MaxChartsCells-on.chartCells) {
+		b.WriteString(`<div class="chart">`)
+		writeRows(b, spec.Data.Values)
+		b.WriteString("</div>")
+		return
+	}
+	on.chartCells += size
 	rows := make([][]any, 0, len(spec.Data.Values))
 	for _, row := range spec.Data.Values {
 		r := make([]any, len(cols))
@@ -339,6 +358,22 @@ func chartHTML(b *strings.Builder, raw json.RawMessage) {
 		writeTable(b, cols, rows)
 	}
 	b.WriteString("</div>")
+}
+
+// writeRows lists rows with the values they have, each with its name.
+func writeRows(b *strings.Builder, rows []map[string]any) {
+	b.WriteString("<ul>")
+	for _, row := range rows {
+		b.WriteString("<li>")
+		for i, name := range sortedKeys(row) {
+			if i > 0 {
+				b.WriteString(" | ")
+			}
+			fmt.Fprintf(b, "%s: %s", esc(name), esc(cell(row[name])))
+		}
+		b.WriteString("</li>")
+	}
+	b.WriteString("</ul>")
 }
 
 func writeTable(b *strings.Builder, cols []string, rows [][]any) {

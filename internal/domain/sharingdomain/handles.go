@@ -22,6 +22,9 @@ const (
 	NotFreePerHour = 10
 	// NobodyPerHour is how many handles that nobody has it can send to.
 	NobodyPerHour = 10
+	// AgentNobodyPerHour is how many handles that nobody has are looked up for
+	// the texts of its own agents, all of them together.
+	AgentNobodyPerHour = 200
 )
 
 // Where a kept handle came from.

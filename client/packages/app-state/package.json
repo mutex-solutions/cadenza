@@ -20,6 +20,7 @@
     "./test/libraryRows": "./src/test/libraryRows.ts",
     "./test/png": "./src/test/png.ts",
     "./test/notes": "./src/test/noteServer.ts",
+    "./test/links": "./src/test/links.ts",
     "./test/mentions": "./src/test/mentions.ts",
     "./test/names": "./src/test/nameServer.ts"
   },

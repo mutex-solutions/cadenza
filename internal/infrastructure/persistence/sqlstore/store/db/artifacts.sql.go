@@ -456,8 +456,15 @@ func (q *Queries) ListDraftsToKeep(ctx context.Context, arg ListDraftsToKeepPara
 }
 
 const listNewDraftTexts = `-- name: ListNewDraftTexts :many
-SELECT id, title, body FROM drafts WHERE owner_id = ?1 AND artifact_id = ''
+SELECT id, title, body FROM drafts WHERE owner_id = ?1 AND artifact_id = '' AND id > ?2
+ORDER BY id LIMIT CAST(?3 AS BIGINT)
 `
+
+type ListNewDraftTextsParams struct {
+	OwnerID  string
+	AfterID  string
+	RowLimit int64
+}
 
 type ListNewDraftTextsRow struct {
 	ID    string
@@ -465,9 +472,10 @@ type ListNewDraftTextsRow struct {
 	Body  string
 }
 
-// The words of the drafts with no canvas behind them, to search them.
-func (q *Queries) ListNewDraftTexts(ctx context.Context, ownerID string) ([]ListNewDraftTextsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listNewDraftTexts, ownerID)
+// The words of the drafts with no canvas behind them, to search them: a few
+// at a time, by id, after a given one.
+func (q *Queries) ListNewDraftTexts(ctx context.Context, arg ListNewDraftTextsParams) ([]ListNewDraftTextsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNewDraftTexts, arg.OwnerID, arg.AfterID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}

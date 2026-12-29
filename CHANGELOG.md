@@ -3,6 +3,42 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.19
+
+### What got better
+
+- **This version includes security fixes.** Update your server, the CLI and the apps.
+- Server: mentions, automatic updates of copies, notifications and large exports take turns. One busy account or slow server is less likely to hold up the others.
+- Public pages with many large charts load less data before the charts appear.
+- CLI: if the server can't tell the CLI where to fetch a file, the answer stays in the inbox until you try again.
+- Web: when you connect a company account, the app tells you up front if you need to sign in again.
+- Admins: content reports come in pages, with undecided reports first. After the first email, the server groups new reports into 15-minute summaries. It sends any waiting summary before it stops.
+- Admins can set aside a counter-notice from the wrong person.
+- The report form tells you if it only counted your report. If it can't keep a copyright notice, it tells you where to write.
+- On servers with email set up, you get an email when an app signs in through a browser.
+
+### Repairs
+
+- **Safari can save drawings.** Web: Safari now keeps PNG pictures as PNG instead of JPEG when they fit the 25 MB limit. This preserves transparency but can mean larger uploads.
+- Web, Phone: **a line you just typed no longer disappears** when someone else saves the same note at the same time.
+- Web, Phone: in narrow windows, **Share** keeps its **Send** button and the field for people while it creates the first page.
+- Web: with a filter on, starred artifacts stay in their group, as on the phone.
+- Web, Phone: if the server asks you to wait, your note saves automatically after the wait, even if you keep typing.
+- Web, Phone: an @name lights up only where the word really ends.
+- An invitation by email ends when its link is taken down.
+- Blocking somebody from a copy they sent ends what the two of you shared, as blocking under **People** does. Unblocking doesn't open it again.
+- When you import an account, the server skips templates and blocks it can't save and tells you which ones it skipped.
+- Cadenza filters out invisible characters in template text, names and command output. It keeps the ones needed for writing and emoji.
+
+### If you run your own server
+
+- **Back up before updating.** This version changes the database, and v0.3.18 doesn't start on it afterwards. Back up the bucket too if your files are in S3.
+- Leave some free room in the server's temporary folder (`TMPDIR`): exports are written there first. With `CADENZA_S3_CHECKSUM=none`, uploads are too, and are checked before they count as stored.
+- If the server starts before the network is ready, it tries again later to announce itself.
+- Servers saved as Public, including those set up at home with v0.1, no longer announce themselves on the local network by default.
+- Each account can save notes up to 240 times a minute and search drafts up to 240 times a minute.
+- `cadenza-server export` and `cadenza-server open` need the server stopped. The help and the reference now say so.
+
 ## v0.3.18
 
 ### What you notice

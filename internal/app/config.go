@@ -265,7 +265,10 @@ func (c *Config) InContainer() {
 }
 
 // Secure reports whether the public URL is HTTPS (cookies get the Secure flag).
-func (c Config) Secure() bool { return strings.HasPrefix(c.PublicURL, "https://") }
+func (c Config) Secure() bool {
+	scheme, _, ok := strings.Cut(c.PublicURL, "://")
+	return ok && strings.EqualFold(scheme, "https")
+}
 
 // BlobDir is where files are kept on local disk in trial mode; empty when
 // they are in S3.

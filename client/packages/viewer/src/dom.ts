@@ -1,3 +1,4 @@
+import { markdownTemplate } from "./markdown.ts";
 import type { Ctx } from "./types.ts";
 
 interface Props {
@@ -65,18 +66,11 @@ export function isMarkdown(v: unknown): v is { md: string; html: string } {
   return typeof v === "object" && v !== null && typeof (v as { html?: unknown }).html === "string";
 }
 
-/**
- * Markdown HTML from the server (already sanitized there) goes in as HTML. Links inside it still only open web
- * addresses, in a new tab.
- */
+/** Use the same Markdown rules as the summary, then route links through the host. */
 export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
   const el = h(ctx.doc, "div", { class: cls });
   if (isMarkdown(v)) {
-    el.innerHTML = v.html;
-    for (const box of Array.from(el.querySelectorAll("input"))) {
-      box.lang = "en";
-      box.setAttribute("aria-label", box.checked ? "Done" : "To do");
-    }
+    el.append(markdownTemplate(ctx.doc, v.html).content);
     for (const a of Array.from(el.querySelectorAll("a"))) {
       const href: string | null = a.getAttribute("href");
       if (!isWebUrl(href)) {
@@ -86,8 +80,6 @@ export function markdown(ctx: Ctx, v: unknown, cls = "cz-md"): HTMLElement {
         if (!raw.startsWith("mailto:")) a.removeAttribute("href");
         continue;
       }
-      a.setAttribute("target", "_blank");
-      a.setAttribute("rel", "noopener noreferrer");
       a.addEventListener("click", (e) => {
         e.preventDefault();
         openLink(ctx, href);
@@ -129,4 +121,9 @@ export function whenVisible(ctx: Ctx, el: Element, f: () => void): void {
   );
   io.observe(el);
   ctx.cleanups.push(() => io.disconnect());
+}
+
+/** Look up the literal part name stored with a comment. */
+export function slotNamed(section: HTMLElement, name: string): HTMLElement | undefined {
+  return Array.from(section.querySelectorAll<HTMLElement>(".cz-slot")).find((slot) => slot.dataset.slot === name);
 }

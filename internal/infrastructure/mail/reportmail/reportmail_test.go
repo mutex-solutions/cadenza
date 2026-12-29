@@ -77,6 +77,23 @@ func TestReportReceivedEmailsEachAdmin(t *testing.T) {
 	}
 }
 
+// Reports that came after the last email are told by their number.
+func TestMoreReportsEmailsTheirNumber(t *testing.T) {
+	for n, want := range map[int][2]string{
+		1:  {"1 more report on Cadenza", "Read it and decide"},
+		12: {"12 more reports on Cadenza", "Read them and decide"},
+	} {
+		m := &fakeMailer{enabled: true}
+		if err := New(m, fakeAdmins{to: []string{"ana@acme.dev", "owner@acme.dev"}}, "https://api.acme.dev", "https://app.acme.dev").MoreReports(context.Background(), n); err != nil {
+			t.Fatal(err)
+		}
+		if len(m.sent) != 2 || m.sent[0].Subject != want[0] || !strings.Contains(m.sent[1].Text, want[1]) ||
+			!strings.Contains(m.sent[1].Text, "https://app.acme.dev/admin/reports") {
+			t.Errorf("%d reports: %+v", n, m.sent)
+		}
+	}
+}
+
 // A report about what a person was sent goes to each admin with its id and
 // where to decide it. One refused address doesn't stop the others.
 func TestAccountReportedEmailsEachAdmin(t *testing.T) {

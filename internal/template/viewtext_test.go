@@ -2,6 +2,8 @@ package template
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -54,5 +56,59 @@ func TestCustomBlockTextKeepsNamesNotPictureMetadata(t *testing.T) {
 	got := CustomBlockText(json.RawMessage(`{"logo":{"name":"logo.png","type":"image/png","size":45,"sha256":"abcdef"},"links":[{"file":"Notes","html":"Text"}]}`))
 	if got != "links: Notes Text\nlogo: logo.png" {
 		t.Fatalf("custom text: %q", got)
+	}
+}
+
+// chartOf is a view with one chart of n rows, each with a name of its own.
+func chartOf(n int) json.RawMessage {
+	rows := make([]string, n)
+	for i := range rows {
+		rows[i] = fmt.Sprintf(`{"k%d":%d}`, i, i)
+	}
+	return json.RawMessage(`{"slots":[{"name":"g","block":"chart","value":{"data":{"values":[` + strings.Join(rows, ",") + `]}}}]}`)
+}
+
+func TestChartAsTextNamesTheValuesOfALargeTable(t *testing.T) {
+	got := ViewText(chartOf(4000))
+	if want := 4000; strings.Count(got, "\n") != want || !strings.HasPrefix(got, "k0: 0\nk1: 1\n") || !strings.HasSuffix(got, "\nk3999: 3999\n") {
+		t.Errorf("%d bytes, %d lines, starts %.60q", len(got), strings.Count(got, "\n"), got)
+	}
+	if got := ViewText(chartOf(122)); !strings.HasPrefix(got, "k0 | k1 | k10 | ") { // 14,884 cells
+		t.Errorf("a table below the limit: %.60q", got)
+	}
+	if got := ViewText(chartOf(123)); !strings.HasPrefix(got, "k0: 0\n") { // 15,129 cells
+		t.Errorf("a table above the limit: %.60q", got)
+	}
+}
+
+// The limit is for the whole chart, however many tables its data is in.
+func TestChartAsTextCountsAllItsTables(t *testing.T) {
+	var one View
+	if err := json.Unmarshal(chartOf(100), &one); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := json.Marshal(one.Slots[0].Value.(map[string]any)["data"].(map[string]any)["values"])
+	view := fmt.Sprintf(`{"slots":[{"name":"g","block":"chart","value":{"datasets":{"a":%s,"b":%s,"c":[{"x":"May","y":[1,2],"z":null},7]}}}]}`, rows, rows)
+	got := ViewText(json.RawMessage(view))
+	if !strings.HasPrefix(got, "k0 | k1 | ") || !strings.Contains(got, "\nk0: 0\nk1: 1\n") || !strings.HasSuffix(got, "\nx | y | z\nMay | 1 2 | \n7\n") {
+		t.Errorf("starts %.40q, ends %q", got, got[max(0, len(got)-60):])
+	}
+}
+
+// So is one for all charts of a view, which they use in order.
+func TestChartsAsTextShareTheirCells(t *testing.T) {
+	var one View
+	if err := json.Unmarshal(chartOf(122), &one); err != nil { // 14,884 cells
+		t.Fatal(err)
+	}
+	chart, _ := json.Marshal(one.Slots[0])
+	small := `{"name":"g","block":"chart","value":{"data":{"values":[{"x":1,"y":2}]}}}`
+	view := `{"slots":[` + strings.Repeat(string(chart)+",", 5) + small + `]}`
+	got := ViewText(json.RawMessage(view))
+	if tables, lists := strings.Count(got, "k0 | k1 | "), strings.Count(got, "k0: 0\nk1: 1\n"); tables != 4 || lists != 1 {
+		t.Errorf("%d tables and %d lists of values", tables, lists)
+	}
+	if !strings.HasSuffix(got, "\nx | y\n1 | 2\n") {
+		t.Errorf("a small one after them ends %q", got[len(got)-40:])
 	}
 }

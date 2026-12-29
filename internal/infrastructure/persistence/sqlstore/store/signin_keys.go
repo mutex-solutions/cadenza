@@ -128,6 +128,11 @@ func (r *repo) SSOAccount(ctx context.Context, issuer, subject string) (kernel.O
 	return kernel.OwnerID(id), nil
 }
 
+func (r *repo) SSOIssuers(ctx context.Context, account kernel.OwnerID) ([]string, error) {
+	issuers, err := r.q.ListSSOIssuers(ctx, string(account))
+	return issuers, wrap(err, "list SSO issuers")
+}
+
 func (r *repo) LinkSSO(ctx context.Context, issuer, subject string, account kernel.OwnerID, at time.Time) error {
 	return wrap(r.q.CreateSSOIdentity(ctx, db.CreateSSOIdentityParams{Issuer: issuer, Subject: subject, OwnerID: string(account),
 		CreatedAt: ms(at)}), "link SSO identity")

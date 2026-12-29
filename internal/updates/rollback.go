@@ -62,10 +62,6 @@ func (p *Publisher) rollbackPointer(ctx context.Context, in RollbackInput, platf
 		return Pointer{}, err
 	}
 	m.CreatedAt = p.now().UTC().Format(timeFormat)
-	if m.Metadata == nil {
-		m.Metadata = map[string]string{}
-	}
-	m.Metadata[MetadataPlatform] = platform
 	if m.Extra == nil {
 		m.Extra = map[string]any{}
 	}
@@ -84,6 +80,9 @@ func (p *Publisher) rollbackPointer(ctx context.Context, in RollbackInput, platf
 	return Pointer{Kind: PointerUpdate, UpdateID: m.ID}, nil
 }
 
+// readManifest reads an update to publish again. What it returns gets a new
+// signature, so the stored one must hold, and the signed body must be of this
+// very update: a bucket can hold a changed or misplaced one.
 func (p *Publisher) readManifest(ctx context.Context, runtime, platform, id string) (Manifest, error) {
 	if !updateIDPattern.MatchString(id) {
 		return Manifest{}, fmt.Errorf("update id %q is not a lower-case UUID", id)
@@ -96,9 +95,15 @@ func (p *Publisher) readManifest(ctx context.Context, runtime, platform, id stri
 	if err != nil {
 		return Manifest{}, err
 	}
+	if err := p.Signer.verify(old); err != nil {
+		return Manifest{}, fmt.Errorf("update %s cannot be published again: %w", id, err)
+	}
 	var m Manifest
 	if err := json.Unmarshal([]byte(old.Body), &m); err != nil {
 		return Manifest{}, fmt.Errorf("update %s: %w", id, err)
+	}
+	if got := m.Metadata[MetadataPlatform]; m.ID != id || m.RuntimeVersion != runtime || got != platform {
+		return Manifest{}, fmt.Errorf("update %s cannot be published again: the bucket has update %s for %s, runtime %s, in its place", id, m.ID, got, m.RuntimeVersion)
 	}
 	return m, nil
 }

@@ -2,7 +2,7 @@ import { fireEvent } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PostView, ReplyView } from "@cadenza/app-transport/api";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
-import { PostCard } from "./PostCard.tsx";
+import { PostCard, sceneOf } from "./PostCard.tsx";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -53,4 +53,23 @@ it("shows a drawing once, with its words and the picture's pin target", () => {
   );
   expect(container.querySelectorAll(".cz-attachment")).toHaveLength(1);
   expect(container.querySelector('[data-index="0"] .cz-pick-area img')?.getAttribute("alt")).toBe(post.summary);
+});
+
+it("takes a drawing's scene, not a picture that is named like one", () => {
+  const picture = { sha256: "p", name: "a.excalidraw", size: 1, type: "image/png" };
+  const file = { ...picture, sha256: "j", type: "application/octet-stream" };
+  const attachments = [picture, file].map((f, index) => ({ index, file: f }));
+  expect(sceneOf({ id: "p1", attachments } as unknown as PostView, true)?.sha256).toBe("j");
+});
+
+it("shows a picture in the text that is named like a drawing", async () => {
+  const picture = { sha256: "p", name: "a.excalidraw", size: 1, type: "image/png" };
+  const summary_html = '<p>Look</p><img src="cadenza-file:p" alt="A">';
+  const post = { id: "p1", seq: 1, created_at: 0, title: "Plan", summary_html, attachments: [{ index: 0, file: picture }] };
+  const { services } = makeServices({});
+  const asked: string[] = [];
+  services.resolveFile = async (hash) => (asked.push(hash), "https://files.test/a.png");
+  const { container } = renderWith(<PostCard post={post} replies={[]} onViewer={() => {}} pictures={{ onOpen: () => {} }} />, services);
+  await vi.waitFor(() => expect(container.querySelector(".post-summary img")?.getAttribute("src")).toBe("https://files.test/a.png"));
+  expect(asked).toEqual(["p"]);
 });

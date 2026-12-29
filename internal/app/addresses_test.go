@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 func TestVersionSharesOnlyTheInterfaceScan(t *testing.T) {
@@ -151,7 +152,7 @@ func TestDiscoveryInBannerAndAddresses(t *testing.T) {
 }
 
 func TestQRForAdvertisedNameOnly(t *testing.T) {
-	s := Server{cfg: Config{Addr: "192.168.1.20:20123", Discovery: true}}
+	s := Server{accounts: account.NewService(account.Deps{}), cfg: Config{Addr: "192.168.1.20:20123", Discovery: true}}
 	addrs, _ := s.cfg.Addresses("")
 	for _, a := range addrs {
 		if a.Kind != "mdns" {
@@ -198,6 +199,22 @@ func TestBoundToOneAddress(t *testing.T) {
 		PrintAddresses(&b, c, "cz_setup_abc", true)
 		if got := strings.Contains(b.String(), "localhost"); got != strings.Contains(tc.want, "localhost") {
 			t.Errorf("%s: localhost printed: %v\n%s", tc.addr, got, b.String())
+		}
+	}
+}
+
+func TestPublicQRUsesOnlyPublicAddress(t *testing.T) {
+	const public = "https://example.com"
+	s := Server{cfg: Config{Addr: ":20123", Mode: spec.ModeLocal}, accounts: account.NewService(account.Deps{Config: account.Config{ModeEnv: account.ModePublic}})}
+	for _, tc := range []struct {
+		address string
+		want    int
+	}{{"http://192.168.1.20:20123", http.StatusNotFound}, {public, http.StatusOK}} {
+		s.cfg.PublicURL = tc.address
+		w := httptest.NewRecorder()
+		s.serveQR(w, httptest.NewRequest(http.MethodGet, "/api/v1/server/qr.svg?url="+tc.address, nil))
+		if w.Code != tc.want {
+			t.Errorf("%s: got %d, want %d", tc.address, w.Code, tc.want)
 		}
 	}
 }

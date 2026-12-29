@@ -36,6 +36,37 @@ func TestMermaidMistakes(t *testing.T) {
 	}
 }
 
+// The viewer's test draws the same file with the real Vega: a chart with a
+// mistake is refused there, every other one is drawn.
+func TestChartsThatMakeTooManyRows(t *testing.T) {
+	b, err := os.ReadFile("testdata/chart-rows.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Most   int
+		Charts []struct {
+			Name, Mistake string
+			Spec          map[string]any
+		}
+	}
+	if err := json.Unmarshal(b, &file); err != nil {
+		t.Fatal(err)
+	}
+	if file.Most != maxMadeRows {
+		t.Errorf("the viewer's limit is %d rows, this one %d", file.Most, maxMadeRows)
+	}
+	for _, c := range file.Charts {
+		got := ""
+		for _, m := range chartMistakes(c.Spec) {
+			got += m.what
+		}
+		if got != c.Mistake {
+			t.Errorf("%s:\n got %s\nwant %s", c.Name, got, c.Mistake)
+		}
+	}
+}
+
 func TestChartMistakes(t *testing.T) {
 	const rows = `"data":{"values":[{"x":"a","y":1}]}`
 	for spec, want := range map[string][]string{

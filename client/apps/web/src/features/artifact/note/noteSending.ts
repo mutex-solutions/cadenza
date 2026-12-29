@@ -1,6 +1,7 @@
 // Sending canvas text that closed pages left in this browser, each as its own editor would have sent it.
 import {
   isRefused,
+  nextTryIn,
   NoteClosed,
   NoteHold,
   NoteWaits,
@@ -49,11 +50,25 @@ export function untilForgotten(client: Client, scope: string, mark = forgottenMa
   return whileSignedIn(client, () => forgottenMark(scope) === mark);
 }
 
+// A new pass (including a reconnect) must not ask this source again before its deadline.
+const deadlines = new WeakMap<Client, number>();
+const limited = (client: Client) => (deadlines.get(client) ?? 0) > Date.now();
+
 /**
  * Sends one editor's kept text as it is now, and forgets just that. The caller has claimed the editor. Throws when the
  * server can't be reached; the text stays kept.
  */
 export async function send(client: Client, scope: string, editor: string): Promise<void> {
+  if (limited(client)) return;
+  try {
+    await sendOne(client, scope, editor);
+  } catch (e) {
+    if (e instanceof ApiError && e.rateLimited) deadlines.set(client, Date.now() + nextTryIn(e, 1000));
+    throw e;
+  }
+}
+
+async function sendOne(client: Client, scope: string, editor: string): Promise<void> {
   const own = untilForgotten(client, scope);
   const now = unsentNote<KeptNote>(scope, editor);
   // Another tab may have learned of a refusal while this pass waited for the editor.
@@ -93,6 +108,7 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
   let left = 0;
   const mark = forgottenMark(scope);
   for (const { editor, entry } of unsentNotes<KeptNote>(scope)) {
+    if (limited(client)) return left + 1;
     // Signed out meanwhile: this text is not for whoever is signed in now.
     if (forgottenMark(scope) !== mark) return 0;
     // Closed to the person: were they let in again, it would be published by surprise. Only Save can send it.
@@ -102,6 +118,7 @@ async function sendKept(client: Client, scope: string, note?: string, say?: (mes
     try {
       await send(client, scope, editor);
     } catch (e) {
+      if (e instanceof ApiError && e.rateLimited) return left + 1;
       if (!(e instanceof NoteWaits)) left++;
       if (say && isRefused(e) && !named.has(editorOf(editor))) {
         named.add(editorOf(editor));
@@ -131,11 +148,23 @@ interface Sources {
 }
 
 /** The same for this server and every other source that is signed in and has notes: an older one would publish. */
-export async function sendAllUnsentNotes(client: Client, sources: Sources, say?: (message: string) => void): Promise<void> {
-  await sendUnsentNotes(client, "home", undefined, say);
+export async function sendAllUnsentNotes(client: Client, sources: Sources, say?: (message: string) => void) {
+  let until = Infinity;
+  let other = false;
+  async function pass(id: string, target: Client) {
+    if (!unsentNotes(id).length) return;
+    if (!limited(target) && (id === "home" || (await serverHas(target, "notes")))) await sendUnsentNotes(target, id, undefined, say);
+    const deadline = deadlines.get(target);
+    if (deadline && deadline > Date.now()) until = Math.min(until, deadline);
+    else if (unsentNotes(id).length) other = true;
+  }
+  await pass("home", client);
   for (const { source } of sources.getState().sources) {
     const scope = sources.scope(source.id);
-    if (scope && unsentNotes(source.id).length && (await serverHas(scope.client, "notes")))
-      await sendUnsentNotes(scope.client, source.id, undefined, say);
+    if (scope) await pass(source.id, scope.client);
   }
+  return Number.isFinite(until) ? { until, other } : undefined;
 }
+
+/** Which note a kept text belongs to. */
+export const noteKey = (state: NoteHoldState) => (state.artifactId ? `a:${state.artifactId}` : `d:${state.draftId ?? state.newId}`);

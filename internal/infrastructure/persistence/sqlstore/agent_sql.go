@@ -139,10 +139,11 @@ func InboxStateSQL(d Dialect, v permissiondomain.Viewer) (string, []any) {
 }
 
 // AgentUpdatesSQL lists the news the session may read, newest change first,
-// each with the version it knows and who wrote the latest one.
+// each with the version it knows and who wrote the latest one, by the handle
+// the owner knows.
 func AgentUpdatesSQL(d Dialect, v permissiondomain.Viewer, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
-	query := `SELECT ` + agentRow + `, r.version, COALESCE(v.author_id, ''), COALESCE(v.author_agent, ''), COALESCE(v.restored_from, 0), COALESCE(h.handle, '')
+	query := `SELECT ` + agentRow + `, r.version, COALESCE(v.author_id, ''), COALESCE(v.author_agent, ''), COALESCE(v.restored_from, 0), ` + knownHandle("t.owner_id", "h.owner_id", "h") + `
 FROM (SELECT t.id AS artifact_id, r.version ` + b.news(v) + `
   ORDER BY t.updated_at DESC, t.id DESC LIMIT ` + b.at(limit) + `) r
 JOIN threads t ON t.id = r.artifact_id` + agentRowJoins + `LEFT JOIN posts v ON v.owner_id = t.owner_id AND v.thread_id = t.id AND v.seq = ` + latestVersion + `

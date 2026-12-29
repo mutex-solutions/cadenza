@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters"
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
@@ -35,6 +36,18 @@ func (c Config) webAppURL() string {
 		return c.Hosted.WebURL
 	}
 	return c.PublicURL
+}
+
+// pageOrigins are where this server's pages are: at its public address, and in
+// its web app.
+func (c Config) pageOrigins() []string {
+	var out []string
+	for _, a := range []string{c.PublicURL, c.webAppURL()} {
+		if u, err := url.Parse(a); err == nil && u.Host != "" && !slices.Contains(out, u.Scheme+"://"+u.Host) {
+			out = append(out, u.Scheme+"://"+u.Host)
+		}
+	}
+	return out
 }
 
 // storageOrigins are object storage's origins, which the apps load files

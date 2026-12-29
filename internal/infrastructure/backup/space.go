@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 )
@@ -35,6 +36,9 @@ func measure(file string) (total, database int64, err error) {
 		if err != nil {
 			return 0, 0, fmt.Errorf("read the backup: %w", err)
 		}
+		if h.Size > math.MaxInt64-total {
+			return 0, 0, errors.New("the backup says it unpacks to more than any disk holds: it is damaged")
+		}
 		total += h.Size
 		if strings.HasPrefix(h.Name, databaseDir) {
 			database += h.Size
@@ -52,7 +56,7 @@ func checkSpace(total, database int64, free uint64, freeErr error) error {
 	if freeErr != nil {
 		return fmt.Errorf("check free space: %w", freeErr)
 	}
-	if need := uint64(total + database); need > free { //nolint:gosec // both are sums of non-negative tar sizes
+	if need := uint64(total) + uint64(database); need > free { //nolint:gosec // both are sums of non-negative tar sizes
 		return fmt.Errorf("the restore needs %d bytes free in the data folder and %d are", need, free)
 	}
 	return nil

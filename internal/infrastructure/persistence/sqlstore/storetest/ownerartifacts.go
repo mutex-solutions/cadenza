@@ -256,6 +256,35 @@ func testReplyGrantIndependence(t *testing.T, s Store) {
 	}
 }
 
+// RepliesLeaveTogether takes back the two replies that share one grant at the
+// same moment, on an engine that runs transactions side by side: the second
+// waits for the first, so the grant goes with the last of them. wait returns
+// once a transaction waits for a lock.
+func RepliesLeaveTogether(t *testing.T, s Store, wait func()) {
+	mID, _ := seed(t, s)
+	replyGrant(t, s, mID, "r_1", "t_shared")
+	replyGrant(t, s, mID, "r_2", "t_shared")
+	takeBack := func(r library.Repo, reply string) error {
+		_, err := r.DeleteReplyGrants(ctx, owner, reply)
+		return err
+	}
+	second := make(chan error, 1)
+	must(t, s.Library().InTx(ctx, func(r library.Repo) error {
+		if err := takeBack(r, "r_1"); err != nil {
+			return err
+		}
+		go func() {
+			second <- s.Library().InTx(ctx, func(r library.Repo) error { return takeBack(r, "r_2") })
+		}()
+		wait()
+		return nil
+	}))
+	must(t, <-second)
+	if left := replyGrantRows(t, s, "t_shared"); len(left) != 0 {
+		t.Fatalf("both replies are taken back, but their grant stays: %+v", left)
+	}
+}
+
 // testReplyGrantLeavesDirectGrant: taking back a reply leaves a direct grant
 // for the same artifact and machine in place.
 func testReplyGrantLeavesDirectGrant(t *testing.T, s Store) {

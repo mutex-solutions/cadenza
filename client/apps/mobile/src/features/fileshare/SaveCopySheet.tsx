@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFileName } from "@cadenza/app-state";
+import { cadenzaFileName, fileFrom } from "@cadenza/app-state";
 import { downloadCopy, uploadFiles, PlainError } from "@cadenza/app-transport";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -37,7 +37,10 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
     setError("");
     try {
       const out = await src.call("artifact-export", { params: { id: f.id }, body: {} });
-      const data = await downloadCopy(out.url);
+      const data = await downloadCopy(
+        out.url,
+        async (at) => !!(await fileFrom(src, at, { from: sources.conns[f.source]?.source.url, own: sources.conns[to]?.source?.url })),
+      );
       const [ref] = await uploadFiles(dest, [{ data, name: cadenzaFileName(f.title), type: "application/octet-stream" }]);
       if (!ref) throw new PlainError("The copy couldn't be uploaded. Try again.");
       const opened = await dest.call("artifact-file-open", {

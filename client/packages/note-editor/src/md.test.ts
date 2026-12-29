@@ -110,3 +110,28 @@ describe("the Markdown line scanner", () => {
     expect(lineClass(scanLine("plain", ""))).toBe("");
   });
 });
+
+it("reads a long line of marks that never close without going to its end from each", () => {
+  for (const mark of ["[", "**a ", "_a ", "~~a "]) {
+    const line = `**b** ${mark.repeat(Math.floor(100_000 / mark.length))}`;
+    const start = performance.now();
+    expect(scanLine(line, "").spans.map((s) => s.kind)).toEqual(["syntax", "strong", "syntax"]);
+    expect(performance.now() - start, mark).toBeLessThan(2000);
+  }
+});
+
+it("still draws a long bold run and a long link", () => {
+  expect(hidden(`a **${"b ".repeat(900)}c** [${"d".repeat(400)}](https://a.test/${"e".repeat(1500)})`)).toMatch(
+    /^\*\*\|\*\*\|\[\|\]\(https/,
+  );
+});
+
+it("finds formatting after a long unfinished list of references", { timeout: 500 }, () => {
+  const references = "[draft ".repeat(14000);
+  expect(hidden(references + "**end**")).toBe("**|**");
+});
+
+it("keeps reading after an unfinished reference or a longer opening code mark", () => {
+  expect(hidden("[one] [two](here) and ``three`")).toBe("[|](here)|`|`");
+  expect(hidden("*one *two **three** and `four`")).toBe("*|*|`|`");
+});

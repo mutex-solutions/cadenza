@@ -14,7 +14,7 @@ const (
 )
 
 // MentionNotice resolves a private sharing event for the owner. Never send
-// a late question after a decision, a change of name or a block.
+// a late question after a decision, a change of name or the owner's own block.
 func (s *Service) MentionNotice(ctx context.Context, owner kernel.OwnerID, id, ref string) (Mention, bool, error) {
 	person, ask := strings.CutPrefix(ref, mentionAskRef)
 	if !ask {
@@ -55,12 +55,12 @@ func (s *Service) currentMention(ctx context.Context, r Repo, w *mentionWork) (b
 	}
 	m := w.m
 	now := s.d.Clock.Now()
-	had, err := w.stands(ctx, r, now)
+	had, err := w.stands(ctx, s, r, now)
 	if err != nil {
 		return false, err
 	}
 	if m.State == mentionAsked {
-		return !w.blocked && (had.State == "" || m.PromptSeq != 0 && had.State == librarydomain.ShareRemoved), nil
+		return had.State == "" || m.PromptSeq != 0 && had.State == librarydomain.ShareRemoved, nil
 	}
 	return had.open(now) || had.State == librarydomain.ShareIn, nil
 }

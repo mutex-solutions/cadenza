@@ -24,6 +24,21 @@ func TestOpenQuestionsOfASessionAreCountedFromTheirIndex(t *testing.T) {
 	}
 }
 
+// The reply that stands for a send is found among those of that send, not
+// among all the artifact ever had.
+func TestTheRepliesOfASendAreFoundByTheirIndex(t *testing.T) {
+	url := os.Getenv("CADENZA_TEST_POSTGRES")
+	if url == "" {
+		t.Skip("CADENZA_TEST_POSTGRES not set")
+	}
+	reset(t, url)
+	openForTest(t, url)
+	got := planWithoutScans(t, url, storetest.NamedQuery(t, "library.sql", "SendSpeaker", "'x'"))
+	if !strings.Contains(got, "replies_send") {
+		t.Fatalf("the reply is not found by replies_send:\n%s", got)
+	}
+}
+
 // planWithoutScans is how Postgres would run query when it may not read a
 // whole table.
 func planWithoutScans(t *testing.T, url, query string) string {

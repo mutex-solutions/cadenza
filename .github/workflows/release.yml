@@ -186,11 +186,18 @@ jobs:
           secret-files: ${{ steps.update-check-key.outputs.secret }}
           outputs: type=image,name=${{ env.SERVER_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
+      # The server runs in a step of its own, without the master key. The
+      # check after it reads what the server said and starts nothing we built.
+      - name: Ask the pushed image for its update check
+        env:
+          IMAGE: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}
+        run: docker run --rm --network none "$IMAGE" update-check > "$RUNNER_TEMP/update-check-said"
+
       - name: Check the update check key of the pushed image
         env:
           UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
           IMAGE: ${{ env.SERVER_IMAGE }}@${{ steps.server.outputs.digest }}
-        run: python3 -I scripts/update-check-key.py image "$IMAGE"
+        run: python3 -I scripts/update-check-key.py image "$IMAGE" "$RUNNER_TEMP/update-check-said"
 
       # The web app alone, for serving it on its own origin (split;
       # deploy/hosted/README.md).
@@ -303,10 +310,18 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -tags=nodynamic,nopgxregisterdefaulttypes \
             -ldflags "-s -w -X main.Version=${GITHUB_REF_NAME#v}" -o "$RUNNER_TEMP/cadenza-server" ./cmd/cadenza-server
 
+      # As for the image, in a step without the master key and in a container:
+      # the one of the Dockerfile, with no network and nothing of this job.
+      - name: Ask that build for its update check
+        run: |
+          base=$(grep '^FROM ' Dockerfile | tail -n 1 | cut -d ' ' -f 2)
+          docker run --rm --network none --read-only --cap-drop ALL -v "$RUNNER_TEMP/cadenza-server:/cadenza-server:ro" \
+            "$base" /cadenza-server update-check > "$RUNNER_TEMP/update-check-said"
+
       - name: Check the update check key of that build
         env:
           UPDATE_CHECK_MASTER: ${{ secrets.UPDATE_CHECK_MASTER }}
-        run: python3 -I scripts/update-check-key.py program "$RUNNER_TEMP/cadenza-server"
+        run: python3 -I scripts/update-check-key.py program "$RUNNER_TEMP/cadenza-server" "$RUNNER_TEMP/update-check-said"
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7

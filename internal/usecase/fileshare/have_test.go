@@ -13,6 +13,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 )
 
@@ -78,6 +79,38 @@ func TestOpenSaysYouHaveIt(t *testing.T) {
 	}
 }
 
+type beforeStore struct {
+	fileshare.Files
+	openAnother func()
+}
+
+func (f beforeStore) LockFiles(hashes []string) func() {
+	f.openAnother()
+	return f.Files.LockFiles(hashes)
+}
+
+func TestOpeningTwoVersionsRemembersBoth(t *testing.T) {
+	mai := newSide(t, 2)
+	v3, v5 := fileOf(t, 1, "t_1", 3), fileOf(t, 1, "t_1", 5)
+	var first fileshare.OpenFileOutput
+	files := beforeStore{mai.Files, func() {
+		first = mai.openIn(t, mai.owner, v3, fileshare.OpenFileInput{})
+	}}
+	other := &side{mai.Env, mai.owner, fileshare.NewService(fileshare.Deps{
+		Library: mai.Library, Files: files, Blobs: mai.Blobs, Settings: mai.Store.Settings(),
+		Clock: mai.Clock, Key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{2}, 32)), TempDir: t.TempDir(),
+	})}
+	second := other.openIn(t, mai.owner, v5, fileshare.OpenFileInput{})
+	for _, v := range []struct {
+		file []byte
+		want string
+	}{{v3, first.ArtifactID}, {v5, second.ArtifactID}} {
+		if out := mai.openIn(t, mai.owner, v.file, check); out.Have == nil || out.Have.ArtifactID != v.want {
+			t.Errorf("remembered %+v, want %s", out.Have, v.want)
+		}
+	}
+}
+
 // A deleted artifact doesn't count: what is left is named, and with nothing left the file opens.
 func TestHaveItForgetsWhatYouDeleted(t *testing.T) {
 	mai := newSide(t, 2)
@@ -106,6 +139,7 @@ func TestHaveItNeedsTheSameSenderAndAccount(t *testing.T) {
 	if out := mai.openIn(t, mai.owner, fileOf(t, 1, "t_2", 3), check); out.Status != fileshare.OpenFileOpened {
 		t.Fatalf("another artifact of the sender: %+v", out)
 	}
+	testkit.AddAccounts(t, mai.Store, "o_other")
 	if out := mai.openIn(t, "o_other", file, check); out.Status != fileshare.OpenFileOpened {
 		t.Fatalf("another account: %+v", out)
 	}

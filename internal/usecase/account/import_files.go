@@ -81,6 +81,10 @@ func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables 
 		return written, err
 	}
 	return written, s.d.Archive.ImportRows(ctx, owner, func(r Repo) error {
+		// The account may have closed while the files were written.
+		if err := r.CheckAccount(ctx, owner); err != nil {
+			return err
+		}
 		return s.checkImportQuota(ctx, r, owner, tables)
 	}, tables)
 }

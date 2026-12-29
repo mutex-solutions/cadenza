@@ -303,7 +303,7 @@ func (q *Queries) DeleteEventsBefore(ctx context.Context, before int64) (int64, 
 	return result.RowsAffected()
 }
 
-const deleteUploadGrantsBefore = `-- name: DeleteUploadGrantsBefore :exec
+const deleteUploadGrantsBefore = `-- name: DeleteUploadGrantsBefore :execrows
 DELETE FROM upload_grants WHERE owner_id = ?1 AND created_at < ?2
 `
 
@@ -312,9 +312,12 @@ type DeleteUploadGrantsBeforeParams struct {
 	Before  int64
 }
 
-func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUploadGrantsBeforeParams) error {
-	_, err := q.db.ExecContext(ctx, deleteUploadGrantsBefore, arg.OwnerID, arg.Before)
-	return err
+func (q *Queries) DeleteUploadGrantsBefore(ctx context.Context, arg DeleteUploadGrantsBeforeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteUploadGrantsBefore, arg.OwnerID, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deliverHeldNotifications = `-- name: DeliverHeldNotifications :execrows
@@ -433,6 +436,15 @@ func (q *Queries) EnableDevice(ctx context.Context, arg EnableDeviceParams) erro
 		arg.OwnerID,
 		arg.ID,
 	)
+	return err
+}
+
+const endQuestionRetries = `-- name: EndQuestionRetries :exec
+UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < ?1
+`
+
+func (q *Queries) EndQuestionRetries(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, endQuestionRetries, before)
 	return err
 }
 
@@ -1031,11 +1043,46 @@ func (q *Queries) OldestEventSeq(ctx context.Context, ownerID string) (int64, er
 	return oldest, err
 }
 
-const pendingQuestionRetries = `-- name: PendingQuestionRetries :many
-SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
-WHERE status = 'retry' AND created_at <= ?1
-ORDER BY created_at, id LIMIT 256
+const ownersWithUploadGrantsBefore = `-- name: OwnersWithUploadGrantsBefore :many
+SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < ?1
 `
+
+func (q *Queries) OwnersWithUploadGrantsBefore(ctx context.Context, before int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, ownersWithUploadGrantsBefore, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var owner_id string
+		if err := rows.Scan(&owner_id); err != nil {
+			return nil, err
+		}
+		items = append(items, owner_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingQuestionRetries = `-- name: PendingQuestionRetries :many
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+    ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
+  FROM notifications n WHERE n.status = 'retry' AND n.created_at <= ?1) r
+WHERE r.nth <= CAST(?2 AS BIGINT)
+ORDER BY r.nth, r.created_at, r.id LIMIT 256
+`
+
+type PendingQuestionRetriesParams struct {
+	Before   int64
+	PerOwner int64
+}
 
 type PendingQuestionRetriesRow struct {
 	ID        string
@@ -1045,8 +1092,10 @@ type PendingQuestionRetriesRow struct {
 	CreatedAt int64
 }
 
-func (q *Queries) PendingQuestionRetries(ctx context.Context, before int64) ([]PendingQuestionRetriesRow, error) {
-	rows, err := q.db.QueryContext(ctx, pendingQuestionRetries, before)
+// Each account's oldest first, then each one's second, so the accounts take
+// turns however many one of them has.
+func (q *Queries) PendingQuestionRetries(ctx context.Context, arg PendingQuestionRetriesParams) ([]PendingQuestionRetriesRow, error) {
+	rows, err := q.db.QueryContext(ctx, pendingQuestionRetries, arg.Before, arg.PerOwner)
 	if err != nil {
 		return nil, err
 	}
@@ -1072,6 +1121,23 @@ func (q *Queries) PendingQuestionRetries(ctx context.Context, before int64) ([]P
 		return nil, err
 	}
 	return items, nil
+}
+
+const pruneDevices = `-- name: PruneDevices :exec
+DELETE FROM devices WHERE devices.owner_id = ?1 AND devices.disabled_at IS NOT NULL AND devices.id NOT IN (
+  SELECT d.id FROM devices d WHERE d.owner_id = ?1 AND d.disabled_at IS NOT NULL
+  ORDER BY d.disabled_at DESC, d.id LIMIT CAST(?2 AS BIGINT))
+`
+
+type PruneDevicesParams struct {
+	OwnerID string
+	Keep    int64
+}
+
+// Of the devices an account turned off, only the latest stay.
+func (q *Queries) PruneDevices(ctx context.Context, arg PruneDevicesParams) error {
+	_, err := q.db.ExecContext(ctx, pruneDevices, arg.OwnerID, arg.Keep)
+	return err
 }
 
 const pruneNotifiedEvents = `-- name: PruneNotifiedEvents :exec
@@ -1282,4 +1348,24 @@ func (q *Queries) UnfinishedBytes(ctx context.Context, arg UnfinishedBytesParams
 	var bytes int64
 	err := row.Scan(&bytes)
 	return bytes, err
+}
+
+const uploadGrantTime = `-- name: UploadGrantTime :one
+SELECT created_at FROM upload_grants
+WHERE owner_id = ?1 AND created_at >= ?2
+ORDER BY created_at DESC LIMIT 1 OFFSET CAST(?3 AS BIGINT)
+`
+
+type UploadGrantTimeParams struct {
+	OwnerID string
+	Since   int64
+	Skip    int64
+}
+
+// When the owner's upload that has skip newer ones was handed out.
+func (q *Queries) UploadGrantTime(ctx context.Context, arg UploadGrantTimeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, uploadGrantTime, arg.OwnerID, arg.Since, arg.Skip)
+	var created_at int64
+	err := row.Scan(&created_at)
+	return created_at, err
 }

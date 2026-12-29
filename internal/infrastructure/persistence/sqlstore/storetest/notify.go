@@ -273,7 +273,7 @@ func notifyRetry(t *testing.T, r notifydomain.Repo) {
 	if len(log) != 1 || log[0].ID != e.ID || log[0].Status != e.Status {
 		t.Fatalf("retry log: %+v", log)
 	}
-	rows, err := r.PendingQuestionRetries(ctx, notifyNow)
+	rows, err := r.PendingQuestionRetries(ctx, notifyNow, 40)
 	must(t, err)
 	if len(rows) != 1 || rows[0].QuestionID != e.QuestionID || rows[0].Attempt != 2 || rows[0].DeviceID != e.DeviceID {
 		t.Fatalf("pending: %+v", rows)

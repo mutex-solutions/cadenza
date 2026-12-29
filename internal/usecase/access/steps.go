@@ -76,10 +76,14 @@ func bindingHash(binding string) string {
 	return kernel.HashSecret(binding)
 }
 
+// pairingKept is how long a pairing outlives its code, so that a computer
+// still asking hears that the code expired.
+const pairingKept = time.Hour
+
 // CleanSteps deletes expired sign-in steps, email codes that expired or
 // ended, email guards with nothing left to remember, and the security log
-// lines written for addresses with no account; the server runs it now and
-// then. The steps are separate statements on purpose: each is idempotent,
+// lines written for addresses with no account, and old pairings; the server
+// runs it now and then. The steps are separate statements on purpose: each is idempotent,
 // and one failing leaves the others for the next run.
 func (s *Signin) CleanSteps(ctx context.Context) (int, error) {
 	now := s.d.Clock.Now()
@@ -91,6 +95,7 @@ func (s *Signin) CleanSteps(ctx context.Context) (int, error) {
 			return s.d.Store.DeleteQuietEmailCodeGuards(ctx, now, now.Add(-attemptWindow), now.Add(-emailFailureMemory), now.Add(-emailLockoutMemory))
 		},
 		func() (int, error) { return s.d.Store.DeleteUnownedSecurityLog(ctx) },
+		func() (int, error) { return s.d.Store.DeleteOldPairings(ctx, now.Add(-pairingKept)) },
 	} {
 		n, err := clean()
 		total += n

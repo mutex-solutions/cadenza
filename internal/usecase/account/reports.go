@@ -49,8 +49,8 @@ const (
 const MaxPersonReason = 1000
 
 // FileReport records a report for the admins (the hook for blocking and
-// Report this page). It returns the report's id. Reporting the same copy
-// again while the first report is open returns that one and tells nobody,
+// Report this page). It returns the report's id. The same person reporting the
+// same copy again while their report is open gets that one and tells nobody,
 // unless the copy holds something else by now; a reason the open report
 // doesn't have yet is added to it, or refused when it has no room for more.
 func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) {
@@ -63,16 +63,14 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
 		Title: kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Title)), 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
-		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion}
+		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion, ReporterID: in.By}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {
 		if in.By != "" {
 			if err := repo.LockOwner(ctx, in.By); err != nil {
 				return err
 			}
-			// A copy sent to a person has that one recipient, so an open
-			// report about it is by the same person.
-			id, err := repo.OpenAccountReportOn(ctx, r.Kind, r.TargetRef, r.Snapshot)
+			id, err := repo.OpenAccountReportOn(ctx, in.By, r.Kind, r.TargetRef, r.Snapshot)
 			if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 				return err
 			}
@@ -109,10 +107,10 @@ func cutSnapshot(text string) string {
 	return text
 }
 
-// CheckRoom refuses in as FileReport would when the open report about the same
-// copy has no room for its reason, and stores nothing.
+// CheckRoom refuses in as FileReport would when their open report about the
+// same copy has no room for its reason, and stores nothing.
 func (s *Service) CheckRoom(ctx context.Context, in NewReport) error {
-	id, err := s.d.Store.OpenAccountReportOn(ctx, in.Kind, clip(in.TargetRef, 128), cutSnapshot(in.Snapshot))
+	id, err := s.d.Store.OpenAccountReportOn(ctx, in.By, in.Kind, clip(in.TargetRef, 128), cutSnapshot(in.Snapshot))
 	if kernel.Is(err, kernel.KindNotFound) {
 		return nil
 	}
@@ -209,9 +207,12 @@ func summary(r *Report, names map[kernel.OwnerID]string) ReportSummary {
 		CreatedAt: kernel.Millis(r.CreatedAt)}
 }
 
-// mayHandle refuses an admin the report about their own account while
-// another admin can handle it.
+// mayHandle refuses who is no admin any more, and an admin the report about
+// their own account while another admin can handle it.
 func mayHandle(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) error {
+	if _, err := actingAdmin(ctx, r, admin); err != nil {
+		return err
+	}
 	if rep.AccountID != admin {
 		return nil
 	}

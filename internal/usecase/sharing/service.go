@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/linkbase"
@@ -37,11 +38,17 @@ type Service struct {
 	refused *refusals
 	// looks orders what sources say of the copies they hold.
 	looks *looks
+	// turns shares the automatic updates out between accounts and hosts.
+	turns *syncTurns
 	// reserved are the handles nobody can choose here.
 	reserved sharingdomain.Reserved
 	// notFree and nobody count handles tried that aren't free, and sends to
 	// handles nobody has: many are a search for who is here.
 	notFree, nobody *hourly
+	// agentNobody is nobody for what an owner's own agents write.
+	agentNobody *hourly
+	// mentionAfter is the owner whose mention was looked up last.
+	mentionAfter atomic.Pointer[kernel.OwnerID]
 	// toldAgain counts tellings of an address used for the same page before.
 	toldAgain *hourly
 	// mails are the emails going out behind an answer.
@@ -110,9 +117,9 @@ func NewService(d Deps) *Service {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(),
+	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
-		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
+		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), agentNobody: newHourly(d.Clock, sharingdomain.AgentNobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
 }
 
 // server is this server's host name, shown with every handle.

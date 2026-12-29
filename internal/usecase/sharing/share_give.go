@@ -157,6 +157,9 @@ func (g *giving) lock(ctx context.Context, r Repo) error {
 	if err != nil {
 		return err
 	}
+	if err := r.CheckAccount(ctx, g.owner); err != nil {
+		return err
+	}
 	if err := r.HoldArtifact(ctx, g.owner, g.artifactID); err != nil {
 		return err
 	}
@@ -169,12 +172,10 @@ func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g givin
 	if err := r.ClearOwnerPrompt(ctx, g.owner, g.artifactID, g.to.person.Handle); err != nil {
 		return gift{}, err
 	}
-	if blocked, err := r.IsBlocked(ctx, g.owner, person); err != nil {
+	if err := notBlockedBy(ctx, r, g.owner, person); err != nil {
 		return gift{}, err
-	} else if blocked {
-		return gift{}, kernel.Conflict("you blocked this person").WithFix("unblock them in Settings → People first")
 	}
-	had, err := personOn(ctx, r, g.artifactID, person, g.now)
+	had, err := s.personOn(ctx, r, g.artifactID, person, g.now)
 	if err != nil {
 		return gift{}, err
 	}
@@ -204,6 +205,31 @@ func (s *Service) giveHandle(ctx context.Context, r Repo, rec *recorder, g givin
 	return gift{with: with, mail: shown && !repeat && !had.CreatedAt.After(g.now.Add(-mailAgain))}, err
 }
 
+// notBlockedBy refuses to send something by @name to a person owner blocked.
+func notBlockedBy(ctx context.Context, r Repo, owner, person kernel.OwnerID) error {
+	blocked, err := r.IsBlocked(ctx, owner, person)
+	if err == nil && blocked {
+		return errYouBlocked()
+	}
+	return err
+}
+
+// Standing is what two people decided about each other, for what one of them
+// gets from the other.
+type Standing struct {
+	Contact bool // they always accept from the other
+	Blocked bool // they blocked the other
+	// BlockedBy says that the other, the sender, blocked them.
+	BlockedBy bool
+}
+
+// Closed reports whether nothing goes from the one to the other.
+func (st Standing) Closed() bool { return st.Blocked || st.BlockedBy }
+
+func errYouBlocked() error {
+	return kernel.Conflict("you blocked this person").WithFix("unblock them in Settings → People first")
+}
+
 // mailAgain is how long somebody who was removed and invited again gets no
 // second email.
 const mailAgain = time.Hour
@@ -212,16 +238,11 @@ const mailAgain = time.Hour
 // they always accept from the owner (by their handle only), or declined without a word because they
 // take nothing from them or said no before. shown is whether they see it.
 func (s *Service) ask(ctx context.Context, r Repo, rec *recorder, p *SharePerson, had SharePerson, g giving) (shown bool, err error) {
-	contact, blocked, err := r.Standing(ctx, p.Person, p.Owner)
+	st, err := r.Standing(ctx, p.Person, p.Owner)
 	if err != nil {
 		return false, err
 	}
-	if !blocked {
-		if blocked, err = r.IsBlocked(ctx, p.Owner, p.Person); err != nil {
-			return false, err
-		}
-	}
-	d := sharingdomain.Deliver(g.to.person, contact, blocked || s.suspended(p.Person))
+	d := sharingdomain.Deliver(g.to.person, st.Contact, st.Closed() || s.suspended(p.Person))
 	if d == sharingdomain.Accept && (g.to.person.Handle == "" || g.byEmail) {
 		// Without a handle the others would see somebody without a name: accepting
 		// gives them one. By an address, being in at once would tell whose it is.
@@ -369,7 +390,7 @@ func (g *giving) line(action string) library.TraceLine {
 
 // personOn is where person stands with the artifact now, the zero SharePerson
 // for nowhere.
-func personOn(ctx context.Context, r Repo, artifactID string, person kernel.OwnerID, now time.Time) (SharePerson, error) {
+func (s *Service) personOn(ctx context.Context, r Repo, artifactID string, person kernel.OwnerID, now time.Time) (SharePerson, error) {
 	if person == "" {
 		return SharePerson{}, nil
 	}
@@ -380,15 +401,30 @@ func personOn(ctx context.Context, r Repo, artifactID string, person kernel.Owne
 	if err != nil {
 		return p, err
 	}
-	err = stillMailed(ctx, r, &p, now)
+	err = s.stillMailed(ctx, r, &p, now)
 	return p, err
 }
 
+// linkIsDown reports whether an admin took down the link with this id. A mailed
+// one that is down brings nothing, as if it were deleted, until it is restored.
+func (s *Service) linkIsDown(id string) bool { return id != "" && s.isDown(shareLinkPath+id) }
+
+// longOver is an end that has passed whenever somebody compares it with the
+// time: a caller may have read the clock before the row.
+var longOver = time.UnixMilli(1).UTC()
+
 // stillMailed makes p, an invitation by handle that ended, the one in the email
 // they got as well, while that waits: each of the two has its own role and end.
-// A role the owner chose stays.
-func stillMailed(ctx context.Context, r Repo, p *SharePerson, now time.Time) error {
+// A role the owner chose stays. An invitation by email whose link an admin took
+// down is over.
+func (s *Service) stillMailed(ctx context.Context, r Repo, p *SharePerson, now time.Time) error {
 	asked := p.State == librarydomain.ShareInvited || p.State == librarydomain.ShareDeclined
+	if asked && s.linkIsDown(p.LinkID) {
+		if p.mailed() && p.open(now) {
+			p.EndsAt = longOver
+		}
+		return nil
+	}
 	if !asked || p.CameBy != CameByHandle || p.LinkID == "" || p.open(now) {
 		return nil
 	}
@@ -425,28 +461,6 @@ func offered(p *SharePerson, l *MailedLink, now time.Time) string {
 		return l.Role
 	}
 	return higher(l.Role, role)
-}
-
-// open reports whether an invitation runs, also one the person said no to.
-func (p *SharePerson) open(now time.Time) bool {
-	return (p.State == librarydomain.ShareInvited || p.State == librarydomain.ShareDeclined) && (p.EndsAt.IsZero() || now.Before(p.EndsAt))
-}
-
-// saidNo reports whether the person declined. Removing them and giving it again
-// doesn't ask a second time.
-func (p *SharePerson) saidNo() bool {
-	return (p.State == librarydomain.ShareDeclined || p.State == librarydomain.ShareRemoved) && !p.AcceptedAt.IsZero()
-}
-
-// mailed reports whether the owner sees the row as the address an email went
-// to: who has that address shows only once they are in.
-func (p *SharePerson) mailed() bool {
-	return p.State != librarydomain.ShareIn && p.CameBy == CameByEmail && p.LinkID != ""
-}
-
-// shownByName reports whether the owner's list has a line for the row.
-func (p *SharePerson) shownByName(now time.Time) bool {
-	return p.State == librarydomain.ShareIn || p.open(now) && !p.mailed()
 }
 
 // givenMail is the email about an artifact, nil when none goes out. With a

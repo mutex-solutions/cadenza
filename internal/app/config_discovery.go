@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/discovery"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -55,4 +56,16 @@ func parseOnOff(name, v string) (set, on bool, err error) {
 	default:
 		return false, false, fmt.Errorf("%s must be on or off", name)
 	}
+}
+
+// followStoredMode turns the discovery default off when the stored mode is
+// Public. That mode is known only after the account service loads. The
+// setting stays for the banner and for later Local mode requests.
+func (p *parts) followStoredMode() {
+	if !p.Config.Discovery || p.Config.discoverySet || !p.Services.Accounts.Public() {
+		return
+	}
+	p.Config.Discovery = false
+	p.Discovery = nil
+	p.API.SetAddresses(p.Config.versionAddresses(listenIPs, time.Now))
 }

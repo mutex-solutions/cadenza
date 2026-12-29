@@ -241,6 +241,10 @@ ORDER BY r.id
 		return `-- name: BlockVersions :many
 SELECT version, source, created_at FROM blocks WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
 `
+	case "CancelApprovedDeviceRequests":
+		return `-- name: CancelApprovedDeviceRequests :exec
+UPDATE device_requests SET status = 'cancelled' WHERE owner_id = $1 AND status = 'approved'
+`
 	case "CancelDeviceRequestsFrom":
 		return `-- name: CancelDeviceRequestsFrom :exec
 UPDATE device_requests SET status = 'cancelled'
@@ -522,6 +526,11 @@ SELECT CAST(COUNT(*) AS BIGINT) FROM mutes
 WHERE owner_id = $1
   AND ((scope = 'session' AND subject_id = $2) OR (scope = 'machine' AND subject_id = $3))
 `
+	case "CountOnReport":
+		return `-- name: CountOnReport :execrows
+UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END AS BIGINT) + 1 AS TEXT)
+WHERE id = $1 AND status = 'received'
+`
 	case "CountOpenAccessRequests":
 		return `-- name: CountOpenAccessRequests :one
 SELECT
@@ -533,6 +542,12 @@ WHERE owner_id = $2 AND machine_id = $3 AND status = 'open' AND expires_at > $4
 	case "CountOpenAccountReports":
 		return `-- name: CountOpenAccountReports :one
 SELECT COUNT(*) FROM account_reports WHERE status = 'open'
+`
+	case "CountOpenNotices":
+		return `-- name: CountOpenNotices :one
+SELECT COUNT(*) FROM reports
+WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST($1 AS TEXT)
+  OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
 `
 	case "CountOpenQuestionsOfSession":
 		return `-- name: CountOpenQuestionsOfSession :one
@@ -593,10 +608,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
 	case "CreateAccountReport":
 		return `-- name: CreateAccountReport :exec
 INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at,
-  shown_at, seen_version)
+  shown_at, seen_version, reporter_id)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, 'open', '', '', $9, NULL,
-  $10, $11)
+  $10, $11, $12)
 `
 	case "CreateAgentSession":
 		return `-- name: CreateAgentSession :exec
@@ -889,12 +904,20 @@ DELETE FROM reply_grants WHERE owner_id = $1 AND grant_id = $2
 		return `-- name: DeleteHostKey :exec
 DELETE FROM host_keys WHERE owner_id = $1 AND id = $2
 `
+	case "DeleteHostKeysWithoutAccount":
+		return `-- name: DeleteHostKeysWithoutAccount :execrows
+DELETE FROM host_keys WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = host_keys.owner_id)
+`
 	case "DeleteMachineGrants":
 		return `-- name: DeleteMachineGrants :exec
 DELETE FROM grants
 WHERE grants.owner_id = $1 AND ((grants.scope = 'machine' AND grants.subject_id = $2)
   OR (grants.scope = 'session' AND grants.subject_id IN
     (SELECT s.id FROM agent_sessions s WHERE s.owner_id = $1 AND s.machine_id = $2)))
+`
+	case "DeleteMachinesWithoutAccount":
+		return `-- name: DeleteMachinesWithoutAccount :execrows
+DELETE FROM machines WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = machines.owner_id)
 `
 	case "DeleteMute":
 		return `-- name: DeleteMute :exec
@@ -903,6 +926,10 @@ DELETE FROM mutes WHERE owner_id = $1 AND id = $2
 	case "DeleteOldEmailCodes":
 		return `-- name: DeleteOldEmailCodes :execrows
 DELETE FROM email_codes WHERE expires_at <= $1 OR used_at IS NOT NULL
+`
+	case "DeleteOldPairings":
+		return `-- name: DeleteOldPairings :execrows
+DELETE FROM pairings WHERE expires_at < $1 AND status <> 'approved'
 `
 	case "DeleteOwnerWebSessions":
 		return `-- name: DeleteOwnerWebSessions :exec
@@ -958,7 +985,7 @@ DELETE FROM replies WHERE owner_id = $1 AND id = $2 AND delivered_at IS NULL
 DELETE FROM security_log WHERE owner_id = ''
 `
 	case "DeleteUploadGrantsBefore":
-		return `-- name: DeleteUploadGrantsBefore :exec
+		return `-- name: DeleteUploadGrantsBefore :execrows
 DELETE FROM upload_grants WHERE owner_id = $1 AND created_at < $2
 `
 	case "DeleteWebSession":
@@ -1036,6 +1063,13 @@ DELETE FROM sent_copies WHERE owner_id = $1 AND id = $2 AND host_id <> '' AND re
 SELECT owner_id, artifact_id FROM deleted_artifacts WHERE deleted_at <= $1
 ORDER BY deleted_at, artifact_id LIMIT CAST($2 AS BIGINT)
 `
+	case "EarlierMentions":
+		return `-- name: EarlierMentions :many
+SELECT earlier.seq, earlier.owner_id, earlier.artifact_id, earlier.first_place, earlier.by_kind, earlier.by_id, earlier.handle_text, earlier.excerpt, earlier.name_seq, earlier.level_at_save, earlier.created_at, earlier.pending, earlier.already_in FROM mention_asks m JOIN mention_asks earlier
+  ON earlier.owner_id = m.owner_id AND earlier.artifact_id = m.artifact_id
+  AND earlier.handle_text = m.handle_text AND earlier.pending AND earlier.seq < m.seq
+WHERE m.seq = $1 ORDER BY earlier.seq
+`
 	case "EmailCodeLockedUntil":
 		return `-- name: EmailCodeLockedUntil :one
 SELECT locked_until FROM email_code_guards WHERE email = $1 AND purpose = $2
@@ -1057,6 +1091,10 @@ DELETE FROM agent_archives WHERE owner_id = $1 AND artifact_id = $2
 	case "EndInviteLink":
 		return `-- name: EndInviteLink :execrows
 UPDATE invite_links SET ended = 1 WHERE id = $1 AND ended = 0
+`
+	case "EndQuestionRetries":
+		return `-- name: EndQuestionRetries :exec
+UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < $1
 `
 	case "EnsureEmailCodeGuard":
 		return `-- name: EnsureEmailCodeGuard :exec
@@ -1173,7 +1211,7 @@ SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_e
 `
 	case "GetAccountReport":
 		return `-- name: GetAccountReport :one
-SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version FROM account_reports WHERE id = $1
+SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version, reporter_id FROM account_reports WHERE id = $1
 `
 	case "GetAgentArchive":
 		return `-- name: GetAgentArchive :one
@@ -1643,9 +1681,10 @@ SELECT sc.id, sc.owner_id, sc.artifact_id, sc.title, sc.audience, sc.host_id, sc
 FROM sent_copies sc
 JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
 WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
-  AND (CAST($1 AS TEXT) = '' OR sc.updated_at > $2
-    OR (sc.updated_at = $2 AND sc.id > $1))
-ORDER BY sc.updated_at, sc.id LIMIT CAST($3 AS BIGINT)
+  AND sc.owner_id = $1 AND sc.host_id = $2
+  AND (CAST($3 AS TEXT) = '' OR sc.updated_at > $4
+    OR (sc.updated_at = $4 AND sc.id > $3))
+ORDER BY sc.updated_at, sc.id LIMIT CAST($5 AS BIGINT)
 `
 	case "ListBlocked":
 		return `-- name: ListBlocked :many
@@ -1769,7 +1808,8 @@ SELECT id, owner_id, scope, subject_id, created_at FROM mutes WHERE owner_id = $
 `
 	case "ListNewDraftTexts":
 		return `-- name: ListNewDraftTexts :many
-SELECT id, title, body FROM drafts WHERE owner_id = $1 AND artifact_id = ''
+SELECT id, title, body FROM drafts WHERE owner_id = $1 AND artifact_id = '' AND id > $2
+ORDER BY id LIMIT CAST($3 AS BIGINT)
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many
@@ -1889,10 +1929,29 @@ SELECT kind, files FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY 
 `
 	case "ListReports":
 		return `-- name: ListReports :many
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
-  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
-  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
-FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST($1 AS BIGINT)
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
+  r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
+  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(p.place AS BIGINT) AS place,
+  (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
+  (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
+FROM (
+  SELECT q.id, q.place FROM (
+    SELECT id, created_at,
+      CASE WHEN status = 'received' AND reason IN ('copyright', 'illegal') THEN 1 WHEN status = 'received' THEN 2
+        WHEN status = 'countered' THEN 3 WHEN status = 'disabled' THEN 4 ELSE 5 END AS place
+    FROM reports
+  ) q
+  WHERE q.place > CAST($1 AS BIGINT)
+    OR (q.place = CAST($1 AS BIGINT) AND (q.created_at < CAST($2 AS BIGINT)
+      OR (q.created_at = CAST($2 AS BIGINT) AND q.id < CAST($3 AS TEXT))))
+  ORDER BY q.place, q.created_at DESC, q.id DESC LIMIT CAST($4 AS BIGINT)
+) p JOIN reports r ON r.id = p.id
+ORDER BY p.place, r.created_at DESC, r.id DESC
+`
+	case "ListSSOIssuers":
+		return `-- name: ListSSOIssuers :many
+SELECT DISTINCT issuer FROM sso_identities WHERE owner_id = $1 ORDER BY issuer
 `
 	case "ListSecurityLog":
 		return `-- name: ListSecurityLog :many
@@ -1939,6 +1998,14 @@ SELECT owner_id, artifact_id, person_id, role, state, came_by, link_id, sent_to_
 	case "ListSuspendedAccounts":
 		return `-- name: ListSuspendedAccounts :many
 SELECT id FROM accounts WHERE suspended_at IS NOT NULL
+`
+	case "ListSyncLanes":
+		return `-- name: ListSyncLanes :many
+SELECT DISTINCT sc.owner_id, sc.host_id
+FROM sent_copies sc
+JOIN threads t ON t.id = sc.artifact_id AND t.owner_id = sc.owner_id
+WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
+ORDER BY sc.owner_id, sc.host_id
 `
 	case "ListThreadAttachments":
 		return `-- name: ListThreadAttachments :many
@@ -2186,6 +2253,16 @@ SELECT CAST(COALESCE((
     AND NOT EXISTS (SELECT 1 FROM share_invites i WHERE i.copy_id = c.id AND (i.email_only = 1 OR i.expires_at > i.created_at))
 ) THEN 'known' ELSE 'ask' END) AS TEXT) AS standing
 `
+	case "MentionsWaiting":
+		return `-- name: MentionsWaiting :one
+SELECT COUNT(*) FROM mention_asks WHERE owner_id = $1 AND pending
+`
+	case "MoveReports":
+		return `-- name: MoveReports :exec
+UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
+WHERE path = CAST($2 AS TEXT)
+  OR substr(path, 1, length(CAST($2 AS TEXT)) + 1) = CAST($2 AS TEXT) || '/'
+`
 	case "MovedAway":
 		return `-- name: MovedAway :many
 SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
@@ -2211,7 +2288,7 @@ WHERE owner_id = $1 AND session_id = $2 AND artifact_id = $3 AND status = 'open'
 	case "OpenAccountReportOn":
 		return `-- name: OpenAccountReportOn :one
 SELECT id FROM account_reports WHERE status = 'open' AND kind = $1 AND target_ref = $2
-AND snapshot = $3
+AND snapshot = $3 AND reporter_id = $4
 ORDER BY created_at, id LIMIT 1
 `
 	case "OpenCopyInviteTo":
@@ -2225,6 +2302,13 @@ SELECT q.id, q.owner_id, q.thread_id, q.post_id, q.session_id, q.text, q.text_ht
 WHERE q.owner_id = $1 AND q.thread_id = $2 AND q.status = 'open' AND NOT q.review
   AND p.seq < $3
 ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal, q.created_at, q.id
+`
+	case "OpenReportsOf":
+		return `-- name: OpenReportsOf :many
+SELECT id FROM reports
+WHERE status = 'received' AND (path = CAST($1 AS TEXT)
+  OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
+ORDER BY created_at DESC, id DESC LIMIT CAST($2 AS BIGINT)
 `
 	case "OpenReviewQuestions":
 		return `-- name: OpenReviewQuestions :many
@@ -2244,6 +2328,10 @@ WHERE a.owner_id = $1 AND a.artifact_id = $2
   AND NOT a.pending AND a.by_kind = 'person' AND a.by_id = a.owner_id AND a.excerpt <> ''
 ORDER BY a.seq
 `
+	case "OwnersWithUploadGrantsBefore":
+		return `-- name: OwnersWithUploadGrantsBefore :many
+SELECT DISTINCT owner_id FROM upload_grants WHERE created_at < $1
+`
 	case "OwnersWithoutAccount":
 		return `-- name: OwnersWithoutAccount :many
 SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHERE a.id IS NULL ORDER BY o.created_at
@@ -2261,15 +2349,14 @@ ORDER BY p.created_at
 UPDATE sent_copies SET sync = 'manual', sync_paused = 1
 WHERE owner_id = $1 AND artifact_id = $2 AND removed_at IS NULL
 `
-	case "PendingMentions":
-		return `-- name: PendingMentions :many
-SELECT seq, owner_id, artifact_id, first_place, by_kind, by_id, handle_text, excerpt, name_seq, level_at_save, created_at, pending, already_in FROM mention_asks WHERE pending ORDER BY seq LIMIT 64
-`
 	case "PendingQuestionRetries":
 		return `-- name: PendingQuestionRetries :many
-SELECT id, owner_id, device_id, thread_id, created_at FROM notifications
-WHERE status = 'retry' AND created_at <= $1
-ORDER BY created_at, id LIMIT 256
+SELECT r.id, r.owner_id, r.device_id, r.thread_id, r.created_at FROM (
+  SELECT n.id, n.owner_id, n.device_id, n.thread_id, n.created_at,
+    ROW_NUMBER() OVER (PARTITION BY n.owner_id ORDER BY n.created_at, n.id) AS nth
+  FROM notifications n WHERE n.status = 'retry' AND n.created_at <= $1) r
+WHERE r.nth <= CAST($2 AS BIGINT)
+ORDER BY r.nth, r.created_at, r.id LIMIT 256
 `
 	case "PickedUpReplies":
 		return `-- name: PickedUpReplies :many
@@ -2325,6 +2412,12 @@ ORDER BY p.seq DESC LIMIT CAST($4 AS BIGINT)
 	case "ProfileByHandle":
 		return `-- name: ProfileByHandle :one
 SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = $1 AND handle <> ''
+`
+	case "PruneDevices":
+		return `-- name: PruneDevices :exec
+DELETE FROM devices WHERE devices.owner_id = $1 AND devices.disabled_at IS NOT NULL AND devices.id NOT IN (
+  SELECT d.id FROM devices d WHERE d.owner_id = $1 AND d.disabled_at IS NOT NULL
+  ORDER BY d.disabled_at DESC, d.id LIMIT CAST($2 AS BIGINT))
 `
 	case "PruneNotifiedEvents":
 		return `-- name: PruneNotifiedEvents :exec
@@ -2436,6 +2529,10 @@ SELECT $1, $2, $3, $4, $5,
   COALESCE(NULLIF(CAST($9 AS BIGINT), 0), (SELECT seq FROM mention_clock WHERE id = 1)),
   COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = $1), 'view')
 WHERE EXISTS (SELECT 1 FROM share_profiles p WHERE p.owner_id = $1 AND p.handle <> '')
+`
+	case "QuotaFor":
+		return `-- name: QuotaFor :one
+SELECT max_artifacts, max_bytes FROM quotas WHERE owner_id = $1
 `
 	case "ReachShared":
 		return `-- name: ReachShared :one
@@ -2585,6 +2682,7 @@ FROM reply_grants rg
 JOIN grants g ON g.owner_id = rg.owner_id AND g.id = rg.grant_id
 WHERE rg.owner_id = $1 AND rg.reply_id = $2
 ORDER BY g.created_at, g.id
+FOR UPDATE OF g
 `
 	case "ReplyPlace":
 		return `-- name: ReplyPlace :one
@@ -2704,6 +2802,12 @@ ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated_at = excluded.updat
 UPDATE agent_archives SET seen_at = $1
 WHERE owner_id = $2 AND artifact_id = $3 AND archived_at = $4
   AND seen_at = 0
+`
+	case "SendSpeaker":
+		return `-- name: SendSpeaker :one
+SELECT id FROM replies WHERE owner_id = $1 AND thread_id = $2
+  AND send_id = $3 AND send_id <> '' AND author_id = $4
+ORDER BY CASE WHEN verdict <> '' THEN 0 WHEN kind = 'answer' THEN 1 ELSE 2 END, seq, created_at, id LIMIT 1
 `
 	case "SendTookUp":
 		return `-- name: SendTookUp :exec
@@ -2934,7 +3038,9 @@ WHERE id = $2 AND ended_at IS NULL
 SELECT CAST((SELECT COUNT(*) FROM share_contacts c
     WHERE c.owner_id = $1 AND c.person_id = $2) AS BIGINT) AS contact,
   CAST((SELECT COUNT(*) FROM share_blocks b
-    WHERE b.owner_id = $1 AND b.person_id = $2) AS BIGINT) AS blocked
+    WHERE b.owner_id = $1 AND b.person_id = $2) AS BIGINT) AS blocked,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = $2 AND b.person_id = $1) AS BIGINT) AS blocked_by
 `
 	case "StarForMember":
 		return `-- name: StarForMember :exec
@@ -3185,6 +3291,12 @@ UPDATE threads SET session_id = $1, title = $2, title_words = $3, status = $4,
   next_seq = $5, updated_at = $6, read_at = $7,
   unpublished = $8, summary = $9
 WHERE owner_id = $10 AND id = $11
+`
+	case "UploadGrantTime":
+		return `-- name: UploadGrantTime :one
+SELECT created_at FROM upload_grants
+WHERE owner_id = $1 AND created_at >= $2
+ORDER BY created_at DESC LIMIT 1 OFFSET CAST($3 AS BIGINT)
 `
 	case "UpsertQuota":
 		return `-- name: UpsertQuota :exec
