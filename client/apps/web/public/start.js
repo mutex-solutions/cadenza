@@ -15,14 +15,17 @@
     removeEventListener("drop", keep);
     addEventListener("drop", keep);
   };
-  addEventListener("dragover", over);
-  addEventListener("drop", last, true);
+  const start = () => {
+    addEventListener("dragover", over);
+    addEventListener("drop", last, true);
+  };
+  start();
   const stop = () => {
     removeEventListener("dragover", over);
     removeEventListener("drop", last, true);
     removeEventListener("drop", keep);
   };
-  window.cadenzaDropped = { files, stop };
+  window.cadenzaDropped = { files, start, stop };
 })();
 // Asks for what shows first, before the app has loaded: see src/app/early.ts.
 (() => {
