@@ -142,7 +142,7 @@ func (b *backend) actor() library.Actor {
 func (b *backend) Show(ctx context.Context, in mcptools.ShowArgs) (any, error) {
 	if len(in.Files) > 0 {
 		return nil, kernel.Invalid("this server cannot read files on your machine").
-			WithFix("upload them with the upload tool and pass file_refs, or run `cadenza mcp` locally")
+			WithFix("upload them with the upload tool and pass file_refs")
 	}
 	show := spec.ShowInput{Lang: in.Lang, ThreadID: in.ThreadID, NewThread: in.NewThread, Title: in.Title, Summary: in.Summary, Notify: in.NotifyTitle,
 		Review: in.Review, Questions: in.Questions, BaseVersion: in.BaseVersion}
@@ -255,10 +255,16 @@ func (b *backend) Open(ctx context.Context, in mcptools.OpenArgs) (any, error) {
 			return nil, err
 		}
 	}
+	// Keep the full history and request id for existing remote readers.
+	shown := struct {
+		mcptools.ShownOpen
+		RequestID string                `json:"request,omitempty"`
+		Content   *spec.ArtifactContent `json:"content"`
+	}{out.Shown(), out.RequestID, out.Content}
 	if len(out.Content.Posts) == 0 || out.Content.Artifact.SharedBy != "" {
-		return out, nil
+		return shown, nil
 	}
-	return out, b.acknowledge(ctx, mcptools.OpenedVersion(out.Content))
+	return shown, b.acknowledge(ctx, mcptools.OpenedVersion(out.Content))
 }
 
 // opener reaches artifacts through the library as the backend's session.
