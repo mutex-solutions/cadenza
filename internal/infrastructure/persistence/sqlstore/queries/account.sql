@@ -61,6 +61,12 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.ar
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
 
+-- name: StoredKeys :many
+-- The files, templates and blocks an import finds in the account.
+SELECT CAST('file' AS TEXT) AS kind, f.sha256 AS name, CAST(0 AS BIGINT) AS version FROM files f WHERE f.owner_id = sqlc.arg(owner_id)
+UNION ALL SELECT 'template', t.name, t.version FROM templates t WHERE t.owner_id = sqlc.arg(owner_id)
+UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id);
+
 -- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
   + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT);
