@@ -231,6 +231,59 @@ test.describe("when files that a screen's own file needs can't be had", () => {
   });
 });
 
+test.describe("when a part of the drawing editor can't be had", () => {
+  // Requests must reach page.route.
+  test.use({ serviceWorkers: "block" });
+
+  for (const [which, parts] of [
+    ["one part", /\/assets\/drawing3-/],
+    ["several parts", /\/assets\/drawing[0357]-/],
+    ["the file that links them", /\/assets\/drawingLinks-/],
+  ] as const)
+    test(`${which}: it opens without a reload when they are back, with the drawing that was open`, async ({ page }) => {
+      const editor = page.locator(".draw-page");
+      const board = editor.locator("canvas.interactive");
+      const newDrawing = async () => {
+        await page.getByRole("button", { name: "Add a note or files" }).first().click();
+        await page.getByRole("menuitem", { name: "New drawing" }).click();
+      };
+      let gone = false;
+      let refused = 0;
+      await page.route(
+        (url) => parts.test(url.pathname),
+        (r) => (gone ? (refused++, r.abort()) : r.continue()),
+      );
+      await page.route(`${server.url}/`, (r) => (gone && !r.request().isNavigationRequest() ? r.abort() : r.continue()));
+      await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+      await page.goto(server.url);
+      await expect(link(page, "First plan")).toBeVisible();
+      await newDrawing();
+      const at = (await board.boundingBox())!;
+      await expect(editor.locator(".excalidraw-container")).toBeFocused();
+      await page.keyboard.press("r");
+      await page.mouse.move(at.x + 400, at.y + 250);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 520, at.y + 330, { steps: 4 });
+      await page.mouse.up();
+      await expect(editor.getByRole("button", { name: "Save", exact: true })).toHaveAttribute("aria-disabled", "false");
+
+      page.on("dialog", (d) => void d.accept());
+      await page.goto(server.url);
+      await expect(link(page, "First plan")).toBeVisible();
+      const loads = pageLoads(page);
+      gone = true;
+      await newDrawing();
+      await expect(away(page)).toBeVisible();
+      expect(refused).toBeGreaterThan(0);
+      gone = false;
+      await expect(board).toBeVisible({ timeout: 20_000 });
+      await expect(editor).toContainText("You have changes that aren't saved.");
+      await editor.getByRole("button", { name: "Save them" }).click();
+      await expect(editor.locator(".draw-bar [role=status]")).toHaveText(/^Saved · version/);
+      expect(loads()).toBe(0);
+    });
+});
+
 test.describe("when something else answers", () => {
   // Requests must reach page.route, not the service worker.
   test.use({ serviceWorkers: "block" });

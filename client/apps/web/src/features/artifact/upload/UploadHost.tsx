@@ -1,7 +1,10 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { S } from "@cadenza/strings";
 import { lazy } from "../../../app/lazy.ts";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { onKeptDrawing, type KeptRequest } from "../drawing/keptRequests.ts";
+import { takeEarlyDrops } from "./earlyFiles.ts";
 import { onUploadRequest } from "./uploadRequests.ts";
 import { useFileDrop } from "./useFileDrop.ts";
 
@@ -9,17 +12,35 @@ import { useFileDrop } from "./useFileDrop.ts";
 const KeptDrawing = lazy(() => import("../drawing/KeptDrawing.tsx"));
 const UploadDialog = lazy(() => import("./UploadDialog.tsx"));
 
-/** Mounted once by the app shell: dropped, pasted or picked files open the upload dialog, a kept drawing its editor. */
+/** In the dialog's place while it loads. That the server is away, the shared message says. */
+function Waiting({ files }: { files: File[] }) {
+  return createPortal(
+    <div className="toast on" role="status">
+      <span>{S.app.upload(files.length)}</span>
+    </div>,
+    document.getElementById("notices") ?? document.body,
+  );
+}
+
+/**
+ * Mounted once by the app shell: dropped, pasted or picked files open the upload dialog, a kept drawing its editor.
+ * Files dropped while the dialog is open, or still loads, get one of their own after it. What is pasted then is the
+ * dialog's: a name copied from a spreadsheet comes with a picture of it, and belongs in the Name field.
+ */
 export function UploadHost() {
-  const [files, setFiles] = useState<File[] | null>(null);
+  const [{ nth, waiting }, setFiles] = useState<{ nth: number; waiting: File[][] }>({ nth: 0, waiting: [] });
+  const files = waiting[0];
   const [drawing, setDrawing] = useState<KeptRequest>();
   const take = useCallback((f: File[]) => {
     keepPage();
-    setFiles((cur) => cur ?? f);
+    setFiles((s) => ({ ...s, waiting: [...s.waiting, f] }));
   }, []);
-  const over = useFileDrop(take, files === null);
+  const over = useFileDrop(take, !files);
+  useEffect(() => takeEarlyDrops().forEach(take), [take]);
   useEffect(() => onUploadRequest(take), [take]);
   useEffect(() => onKeptDrawing(setDrawing), []);
+  // One closed while it still sends says so again when it is done: that must not close the next.
+  const close = () => setFiles((s) => (s.nth === nth ? { nth: nth + 1, waiting: s.waiting.slice(1) } : s));
   return (
     <>
       {over && (
@@ -33,8 +54,8 @@ export function UploadHost() {
         </Suspense>
       )}
       {files && (
-        <Suspense fallback={null}>
-          <UploadDialog files={files} onClose={() => setFiles(null)} />
+        <Suspense fallback={<Waiting files={files} />}>
+          <UploadDialog key={nth} files={files} onClose={close} />
         </Suspense>
       )}
     </>

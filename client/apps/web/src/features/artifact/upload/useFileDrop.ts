@@ -6,12 +6,11 @@ function filesOf(list: FileList | null | undefined): File[] {
 
 /**
  * Drop or paste files anywhere to upload them; pasting into a field still pastes text. Returns whether files are
- * being dragged over the window.
+ * being dragged over the window. With pastes off, what is pasted stays with the field it is pasted into.
  */
-export function useFileDrop(onFiles: (files: File[]) => void, on = true): boolean {
+export function useFileDrop(onFiles: (files: File[]) => void, pastes = true): boolean {
   const [over, setOver] = useState(false);
   useEffect(() => {
-    if (!on) return;
     const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const enter = (e: DragEvent) => {
       if (!hasFiles(e)) return;
@@ -33,7 +32,7 @@ export function useFileDrop(onFiles: (files: File[]) => void, on = true): boolea
       if (files.length) onFiles(files);
     };
     const paste = (e: ClipboardEvent) => {
-      if (e.defaultPrevented) return;
+      if (!pastes || e.defaultPrevented) return;
       const files = filesOf(e.clipboardData?.files);
       if (!files.length) return;
       e.preventDefault();
@@ -49,6 +48,6 @@ export function useFileDrop(onFiles: (files: File[]) => void, on = true): boolea
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  }, [onFiles, on]);
+  }, [onFiles, pastes]);
   return over;
 }
