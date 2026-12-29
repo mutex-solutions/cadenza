@@ -149,6 +149,28 @@ func testOpenedTextTakesRoom(t *testing.T, s Store) {
 	if got := usage() - before; got != 3+10+7+8+2+2 {
 		t.Errorf("the opened artifact takes %d bytes, want 32", got)
 	}
+	testDeletedTextTakesRoom(t, s, usage)
+}
+
+// A deleted artifact's text stays stored until the purge, and counts until then.
+func testDeletedTextTakesRoom(t *testing.T, s Store, usage func() int64) {
+	t.Helper()
+	lib := s.Library()
+	before := usage()
+	th, err := library.NewOwnerArtifact(owner, librarydomain.KindUpload, "deleted", t0)
+	must(t, err)
+	must(t, lib.CreateThread(ctx, th))
+	must(t, lib.CreatePost(ctx, &library.Post{ID: "p_deleted", Owner: owner, ThreadID: th.ID, Seq: 1, RetryID: "deleted", Summary: "cà", SummaryHTML: "<p>cà</p>", CreatedAt: t0}))
+	must(t, s.Settings().SetSetting(ctx, "file_origin:"+string(owner)+":"+th.ID, "{}"))
+	must(t, lib.RemoveArtifact(ctx, th, t0))
+	if got := usage() - before; got != 3+10 {
+		t.Errorf("deleted, the opened artifact takes %d bytes, want 13", got)
+	}
+	_, err = lib.PurgeArtifact(ctx, owner, th.ID, library.ContentFiles{})
+	must(t, err)
+	if got := usage(); got != before {
+		t.Errorf("purged, the opened artifact takes %d bytes", got-before)
+	}
 }
 
 // Every version of a template or block counts, by its bytes, beside the 1024
