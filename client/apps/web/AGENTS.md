@@ -42,5 +42,7 @@ pnpm size                          # bundle budgets (size-budgets.json)
   `startCalls` (`cmd/cadenza-gen/typescript.go`), an icon into `StartIcon`, words of later screens into `S.libraryLater`.
 - The library's rows come first: what they don't need waits for `useFirstScreen` (`src/app/firstScreen.ts`), and
   `public/start.js` asks for the list before the app has loaded. `client/e2e/src/ui/library-first-rows.spec.ts` counts it.
+- `public/start.js` also gets the app's own script and stylesheet again when one is lost, and says so with its own few
+  words and inline style (`client/e2e/specs/first-script.spec.ts`). `sw.js` keeps it, so that it runs offline too.
 - Wording comes from the design mock; data-dependent wording from
   `@cadenza/app-state`.

@@ -1,6 +1,7 @@
 // What public/start.js asks for as the page opens, and that the app takes exactly those answers.
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { S } from "@cadenza/strings";
 import { App } from "./App.tsx";
 import { groupByPref } from "./prefs.ts";
 import start from "../../public/start.js?raw";
@@ -389,4 +390,8 @@ it("asks for template pages on first load and when reading an artifact", async (
   expect(page.of("GET", "/api/v1/library")[0]?.headers["Cadenza-App-Shows"]).toBe("drawings,templates");
   await services.client.call("thread-view", { params: { id: "t1" } });
   expect(f.of("GET", "/api/v1/threads/t1")[0]?.headers["Cadenza-App-Shows"]).toContain("templates");
+});
+
+it("the page says the app's own words when the app can't load", () => {
+  for (const words of [S.app.away, S.app.needsReload, S.app.reload]) expect(start).toContain(`"${words}"`);
 });
