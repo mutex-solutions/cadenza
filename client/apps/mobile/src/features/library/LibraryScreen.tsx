@@ -40,6 +40,7 @@ import { useFolded } from "./useFolded";
 import { useGroupByPref } from "./useGroupByPref";
 import { useLibraryView } from "./useLibraryView";
 import { useListPlace } from "./useListPlace";
+import { useLostSources } from "./useLostSources";
 import { useOpenOn } from "./useOpenOn";
 import { NEAR_END } from "./useLoadOn";
 import { useRowMenu, type RowMenuLinks } from "./useRowMenu";
@@ -72,7 +73,10 @@ export interface LibraryScreenProps {
 /** What the list says of servers that are away or moved, and the room its line takes at the list's end. */
 function useAway(libs: ReturnType<typeof useLibrary>["libs"], tone: ReturnType<typeof emptyMessage>["tone"], rows: number) {
   const moved = useShell().sources.movedTo ?? {};
-  const offline = cantReach(libs.filter((l) => !moved[l.source.id]));
+  const here = libs.filter((l) => !moved[l.source.id]);
+  const offline = cantReach(here);
+  // Only the line knows of a server that went away since: what stands above and between the rows would move them.
+  const away = cantReach(here, useLostSources());
   // Kept once it is gone: a list scrolled to its end would move.
   const [room, setRoom] = useState(0);
   return {
@@ -80,7 +84,7 @@ function useAway(libs: ReturnType<typeof useLibrary>["libs"], tone: ReturnType<t
     offline,
     // The notice above the list says why nothing is there.
     onlyMoved: tone === "offline" && !offline,
-    offlineLine: rows > 0 || tone !== "offline" ? offline : undefined,
+    offlineLine: rows > 0 || tone !== "offline" ? away : undefined,
     room,
     setRoom,
   };

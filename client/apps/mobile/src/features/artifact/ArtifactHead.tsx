@@ -4,6 +4,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import { MONO, useTheme } from "../../theme";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { crumbs, metaLine } from "./artifactView";
 import { MemberLine } from "./member/MemberLine";
@@ -50,7 +51,7 @@ export function ArtifactHead(props: {
           {where.join(" · ")}
         </Text>
       ) : null}
-      <Text
+      <Title
         ref={heading}
         testID="artifact-title"
         accessibilityRole="header"
@@ -59,7 +60,7 @@ export function ArtifactHead(props: {
         style={[styles.title, { color: colors.text }]}
       >
         {t.title?.replace(/([-_])(?=\S)/g, "$1\u200b") || "Untitled"}
-      </Text>
+      </Title>
       <Text style={[styles.meta, { color: colors.muted }]}>
         <Text testID="artifact-meta">{metaLine(t, view.posts, shownId, shortAgo(t.updated_at), row)}</Text>
         {!pending && <MadeBy posts={view.posts} id={shownId} thread={t} />}

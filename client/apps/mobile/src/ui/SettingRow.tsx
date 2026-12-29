@@ -4,6 +4,7 @@ import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
 import { Text } from "./Text";
+import { useWholeWords } from "./wholeWords";
 import { useLargeText, useTextScale } from "./useLargeText";
 
 const ZERO = "\u200b";
@@ -42,12 +43,19 @@ export function SettingRow(props: {
   const color = props.tone === "add" ? colors.accentInk : props.tone === "danger" ? colors.danger : colors.text;
   const label = props.label ?? [props.title, spokenValue(props.value)].filter(Boolean).join(", ");
   const end = props.value || props.right || props.chevron || props.out;
+  // As wide as the row: a title with no room beside its value goes on a line of its own, but an arrow alone stays beside it.
+  const alone = !props.value && !props.right;
+  const less = 2 * SIDE + (props.left ? 24 : 0) + (alone && end ? GAP + 18 * scale : 0);
+  const { onLayout, maxFontSizeMultiplier, style } = useWholeWords(props.title, styles.title.fontSize, less);
   const body = (
     <>
       {/* Large words need the room. */}
       {props.icon && !large ? <Icon name={props.icon} color={props.bad ? colors.danger : colors.text2} /> : null}
       {props.left}
-      <Text style={[styles.title, !props.value && !props.right && styles.alone, { color }, props.tone === "add" && styles.strong]}>
+      <Text
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+        style={[styles.title, alone && styles.alone, { color }, props.tone === "add" && styles.strong, style]}
+      >
         {props.title}
       </Text>
       {end ? (
@@ -68,6 +76,7 @@ export function SettingRow(props: {
     return (
       <View
         testID={props.testID}
+        onLayout={onLayout}
         style={[styles.row, !!props.right && styles.field]}
         accessible={!props.right}
         accessibilityLabel={props.right ? undefined : label}
@@ -85,12 +94,17 @@ export function SettingRow(props: {
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={props.onPress}
+      onLayout={onLayout}
       style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.sheet2 : "transparent", opacity: disabled ? 0.5 : 1 }]}
     >
       {body}
     </Pressable>
   );
 }
+
+/** The room at a row's sides, and between its parts. */
+const SIDE = 16;
+const GAP = 10;
 
 const styles = StyleSheet.create({
   row: {
@@ -99,11 +113,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     // A row that may wrap keeps its line at the top of its least height without this.
     alignContent: "center",
-    columnGap: 10,
+    columnGap: GAP,
     rowGap: 4,
     minHeight: 50,
     paddingVertical: 8,
-    paddingHorizontal: 16,
+    paddingHorizontal: SIDE,
   },
   /** A field is tall enough itself. */
   field: { paddingVertical: 3 },

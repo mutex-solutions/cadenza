@@ -10,6 +10,7 @@ import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { LinkButton } from "../../ui/LinkButton";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { PagesBar } from "../artifact/PagesBar";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { PostWebView } from "../artifact/PostWebView";
@@ -135,9 +136,9 @@ export function SharedCopyScreen(props: { slug: string; /** The page its link na
           onContentSizeChange={pages.onContentSizeChange}
         >
           <View style={[styles.head, around]}>
-            <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            <Title ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
               {copy.content.title || "Untitled"}
-            </Text>
+            </Title>
             <Text style={[styles.text, { color: colors.muted }]}>{receivedLine(copy.item.from, copy.content.version)} · read-only</Text>
             <LinkButton label={S.sharing.report} danger onPress={() => setReporting(true)} />
             {remove ? (

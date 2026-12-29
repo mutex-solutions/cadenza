@@ -3,6 +3,7 @@ import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { useSpokenOnIOS } from "./spoken";
 import { Text } from "./Text";
+import { Title } from "./Title";
 import { useLargeText, useTextScale } from "./useLargeText";
 
 /**
@@ -30,7 +31,7 @@ export function FaultRow(props: {
     <View testID={props.testID} style={[styles.row, large && styles.wrap]}>
       <Icon name={props.done ? "check" : "alert"} size={22 * scale} color={props.done ? colors.good : colors.danger} />
       <View style={[styles.words, large && styles.wide]} accessible accessibilityLiveRegion="polite" accessibilityLabel={said}>
-        {props.head ? <Text style={[styles.title, { color: colors.text }]}>{props.head}</Text> : null}
+        {props.head ? <Title style={[styles.title, { color: colors.text }]}>{props.head}</Title> : null}
         <Text style={[props.head ? styles.under : styles.title, { color: colors.text }]}>{props.words}</Text>
       </View>
       {fix ? (

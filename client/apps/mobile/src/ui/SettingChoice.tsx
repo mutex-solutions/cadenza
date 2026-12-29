@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import type { IconName } from "./icons";
 import { SwitchTrack } from "./SwitchTrack";
 import { Text } from "./Text";
+import { Title } from "./Title";
 import { useLargeText } from "./useLargeText";
 
 interface Choice {
@@ -39,7 +40,7 @@ function ChoiceRow(props: Choice & { role: "radio" | "switch"; checked: boolean;
     >
       {props.icon && !large ? <Icon name={props.icon} color={disabled ? colors.muted : colors.text2} /> : null}
       <View style={styles.words}>
-        <Text style={[styles.title, { color: colors.text }, dim]}>{props.title}</Text>
+        <Title style={[styles.title, { color: colors.text }, dim]}>{props.title}</Title>
         {props.sub ? <Text style={[styles.sub, { color: colors.muted }]}>{props.sub}</Text> : null}
       </View>
       {props.says ? <Text style={[styles.says, { color: colors.muted }, dim]}>{props.says}</Text> : null}

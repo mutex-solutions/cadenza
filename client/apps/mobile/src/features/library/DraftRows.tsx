@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { nextTryIn, shortAgo, sourceHint, type RowFacts } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
@@ -10,7 +11,7 @@ import { PHONE } from "../../lib/notes/store";
 import { sourceHasNotes } from "../../native/notePrefs";
 import { MONO, useTheme } from "../../theme";
 import { onHold } from "../../ui/hold";
-import { useLargeText } from "../../ui/useLargeText";
+import { useLargeText, useVeryLargeText } from "../../ui/useLargeText";
 import { usePhoneNotes } from "../note/usePhoneNotes";
 import { DraftSheets, type Held, type Written } from "./DraftSheets";
 import { RowFactLines } from "./RowFactLines";
@@ -99,6 +100,7 @@ export function DraftRows(props: {
   const { colors } = useTheme();
   const { nav, sources } = useShell();
   const large = useLargeText();
+  const below = useVeryLargeText();
   const query = (props.query ?? "").trim().toLowerCase();
   const phone = usePhoneNotes();
   // A note the phone's row stands for, or that has become a canvas, needs no row as a draft.
@@ -173,10 +175,10 @@ export function DraftRows(props: {
               pressed && { backgroundColor: colors.sheet2 },
             ]}
           >
-            <View style={styles.titleRow}>
-              <Text numberOfLines={large ? undefined : 2} style={[styles.title, { color: colors.text }]}>
+            <View style={[styles.titleRow, below && styles.wrap]}>
+              <Title numberOfLines={large ? undefined : 2} style={[styles.title, below && styles.whole, { color: colors.text }]}>
                 {row.title}
-              </Text>
+              </Title>
               <Text style={[styles.when, { color: colors.muted }]}>{shortAgo(row.at, props.now)}</Text>
             </View>
             <RowFactLines facts={factsOf(row)} />
@@ -193,5 +195,7 @@ const styles = StyleSheet.create({
   row: { padding: 14 },
   titleRow: { flexDirection: "row", alignItems: "baseline", gap: 10 },
   title: { flex: 1, fontFamily: MONO, fontSize: 14.5, lineHeight: 21, fontWeight: "600" },
+  wrap: { flexWrap: "wrap" },
+  whole: { flexBasis: "100%" },
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16 },
 });
