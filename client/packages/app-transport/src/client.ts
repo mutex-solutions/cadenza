@@ -296,7 +296,8 @@ type SentParts = RequestParts & { same: (accepted: boolean) => boolean; fetch: R
  * is learned. The browser adds whatever session it has by then, also one another tab started for somebody else.
  */
 function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{ owner_id?: string }>) {
-  // A web app on another origin than the API can't read its CSRF cookie, so it keeps the value /api/v1/me returned.
+  // A web app on another origin than the API can't read its CSRF cookie, nor can one that WebKit opened by a bare IPv6
+  // address, so it keeps the value /api/v1/me returned.
   let learned: string | undefined;
   /** Whose session it was when the server last said so. */
   let known: { session: string; owner: string } | undefined;
@@ -320,13 +321,15 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
       if (endpointOf(name).auth !== "none" && name !== "logout") await samePerson(fromCookie);
       return fromCookie;
     }
-    // Only an API on another origin keeps its cookie out of reach. Calls that need no sign-in are not checked;
-    // every other change is, also the ones under /api/v1/auth/ (adding a passkey, signing out).
-    if (baseUrl && !learned && endpointOf(name).auth !== "none") {
-      try {
-        await askMe();
-      } catch {
-        // signed out: the change itself gets the server's answer
+    // The cookie is out of reach, or there is none. Calls that need no sign-in are not checked; every other change is,
+    // also the ones under /api/v1/auth/ (adding a passkey, signing out).
+    if ((baseUrl || opts.csrf) && !learned && endpointOf(name).auth !== "none") {
+      const was = known;
+      // Signed out: the change itself gets the server's answer.
+      await askMe().catch(() => undefined);
+      if (was && known && known.owner !== was.owner && name !== "logout") {
+        [known, learned] = [was, undefined]; // this page is still the other person's
+        throw someoneElse();
       }
     }
     return learned;
@@ -337,7 +340,7 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
   /** The server said who is signed in. */
   const heard = (me: { csrf?: string; owner_id?: string }) => {
     learned = me.csrf || undefined;
-    const session = opts.csrf?.();
+    const session = opts.csrf?.() || learned;
     if (me.owner_id) known = session ? { session, owner: me.owner_id } : undefined;
   };
   /** After a sign-in or a sign-out nobody is known until the server says who. */

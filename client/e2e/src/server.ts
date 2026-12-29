@@ -35,7 +35,7 @@ const startTimeoutMs = 15_000;
  * Starts a server in Local mode on SQLite in a fresh temp folder and waits
  * until it is healthy. env adds or overrides settings; a value of "" unsets
  * one (CADENZA_MODE: "" leaves the mode switchable). host is the name it is
- * opened by; it listens on 127.0.0.1 either way. bin is the server to run:
+ * opened by; it listens on 127.0.0.1, or on ::1 when host is "[::1]". bin is the server to run:
  * this build's, or an earlier release's.
  */
 export async function startServer(env: Record<string, string> = {}, host = "127.0.0.1", bin = serverBin()): Promise<OwnServer> {
@@ -48,7 +48,7 @@ export async function startServer(env: Record<string, string> = {}, host = "127.
     const proc = spawn(bin, ["serve"], {
       env: {
         ...process.env,
-        CADENZA_ADDR: `127.0.0.1:${port}`,
+        CADENZA_ADDR: `${host === "[::1]" ? host : "127.0.0.1"}:${port}`,
         CADENZA_PUBLIC_URL: url,
         CADENZA_DATA_DIR: join(dir, "data"),
         CADENZA_DATABASE: `sqlite:${join(dir, "data", "cadenza.db")}`,
