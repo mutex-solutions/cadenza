@@ -25,7 +25,8 @@ func EditView(old, change json.RawMessage, add bool, at int) (json.RawMessage, e
 		return encode(before)
 	}
 	for i, slot := range before.Slots {
-		if slot.Added {
+		// The sentence for the rest was about the view before this one.
+		if slot.Added && !slot.isRestNotice() {
 			if err := after.insert(slot, min(i, len(after.Slots))); err != nil {
 				return nil, err
 			}

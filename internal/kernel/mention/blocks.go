@@ -175,6 +175,13 @@ func (s *splitter) match(l *line) int {
 			}
 		case l.blank():
 			if c.empty {
+				// CommonMark keeps the outer item, but the server renderer
+				// ends the whole list. The next indent can be code there.
+				for j := range i {
+					if !s.open[j].quote {
+						return j
+					}
+				}
 				return i
 			}
 		case l.indent() < c.indent:

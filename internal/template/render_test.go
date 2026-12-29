@@ -105,9 +105,15 @@ func TestRenderBuiltinExamplesAfterUpload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := d.Render(data, upperRenderer{}); err != nil {
-			t.Errorf("%s: %v", d.Name, err)
+		view, err := d.Render(data, upperRenderer{})
+		if err != nil {
+			t.Fatalf("%s: %v", d.Name, err)
 		}
+		out, err := Rerender(view, upperRenderer{})
+		if err != nil {
+			t.Fatalf("%s: %v", d.Name, err)
+		}
+		checkRerenderedBounds(t, out)
 	}
 }
 
