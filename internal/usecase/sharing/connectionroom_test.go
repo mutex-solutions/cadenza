@@ -184,3 +184,93 @@ func TestOneNetworkHoldsOnlySoManyRequests(t *testing.T) {
 	clock.Advance(ConnectionTTL + time.Second)
 	must("2001:db8:1:ffff::1")
 }
+
+// A new request doesn't look through the ones that are kept, whether it is
+// refused or takes the place of one that is over.
+func TestARequestLooksAtNoneOfTheOthers(t *testing.T) {
+	s, _, _ := roomService()
+	ask := func(from string) error {
+		_, err := s.RequestConnection(t.Context(), "Home", from, false)
+		return err
+	}
+	for i := range maxConnRequestsOfNetwork {
+		if err := ask(fmt.Sprintf("2001:db8:1:%x::1", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	over := s.mustAsk(t)
+	for len(s.conns().requests) < maxConnRequests {
+		s.mustAsk(t)
+	}
+	if err := s.DenyConnection(t.Context(), over.Code); err != nil {
+		t.Fatal(err)
+	}
+	requests := s.conns().requests
+	for id := range requests {
+		if id != over.ID {
+			requests[id] = nil // looking at it would panic
+		}
+	}
+	wantTryLater(t, ask("2001:db8:1:ffff::1"))
+	if err := ask("2001:db8:2::1"); err != nil {
+		t.Fatalf("the place of the refused one: %v", err)
+	}
+	wantTryLater(t, ask("2001:db8:2::1"))
+	if _, ok := requests[over.ID]; ok || len(requests) != maxConnRequests {
+		t.Fatalf("%d requests, the refused one still kept: %v", len(requests), ok)
+	}
+}
+
+// However its requests end, a network's count goes back to nothing, and
+// nothing of them stays.
+func TestRequestsThatEndAreNotCounted(t *testing.T) {
+	const home, away = "2001:db8:1::1", "2001:db8:2::1"
+	s, clock, _ := roomService()
+	c := s.conns()
+	ask := func(from string) ConnectionRequestOutput {
+		t.Helper()
+		out, err := s.RequestConnection(t.Context(), "Home", from, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	waiting := func(when string, want int) {
+		t.Helper()
+		if n := c.waiting["2001:db8:1::/48"]; n != want {
+			t.Errorf("%s: %d wait, want %d", when, n, want)
+		}
+	}
+	denied, fetched, unfetched, expired, polled := ask(home), ask(home), ask(home), ask(home), ask(home)
+	poll := func(r ConnectionRequestOutput, want string) {
+		t.Helper()
+		if out, err := s.PollConnection(t.Context(), r.ID, r.Secret); err != nil || out.Status != want {
+			t.Fatalf("%+v %v, want %s", out, err, want)
+		}
+	}
+	for range 2 {
+		_ = s.DenyConnection(t.Context(), denied.Code) // again: not waiting any more
+	}
+	waiting("one refused", 4)
+	for _, r := range []ConnectionRequestOutput{fetched, unfetched} {
+		c.requests[r.ID].status, c.requests[r.ID].token = ConnConnected, "key"
+	}
+	poll(fetched, ConnConnected)
+	poll(fetched, ConnConnected)
+	waiting("one fetched", 3)
+	clock.Advance(ConnectionTTL + time.Second)
+	poll(polled, ConnExpired)
+	waiting("one polled too late", 2)
+	ask(away)
+	waiting("their time is over", 1)
+	if _, err := s.ApproveConnection(t.Context(), "o", "Ana", expired.Code); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("confirmed too late: %v", err)
+	}
+	poll(unfetched, ConnConnected) // its server still came for the key
+	waiting("all ended", 0)
+	clock.Advance(2*ConnectionTTL + time.Second)
+	ask(away)
+	if len(c.requests) != 1 || len(c.byCode) != 1 || len(c.byAge) != 1 || len(c.over) != 0 || len(c.waiting) != 1 {
+		t.Errorf("kept: %d requests, %d codes, %d by age, %d over, %v", len(c.requests), len(c.byCode), len(c.byAge), len(c.over), c.waiting)
+	}
+}

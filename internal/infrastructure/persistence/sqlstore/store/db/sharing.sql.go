@@ -1309,7 +1309,7 @@ func (q *Queries) ListAutoSync(ctx context.Context, arg ListAutoSyncParams) ([]S
 }
 
 const listBlocked = `-- name: ListBlocked :many
-SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = ?1 ORDER BY b.created_at, b.person_id
@@ -1319,7 +1319,6 @@ type ListBlockedRow struct {
 	PersonID   string
 	Handle     string
 	Name       string
-	Email      string
 	WhoCanSend string
 }
 
@@ -1336,7 +1335,6 @@ func (q *Queries) ListBlocked(ctx context.Context, ownerID string) ([]ListBlocke
 			&i.PersonID,
 			&i.Handle,
 			&i.Name,
-			&i.Email,
 			&i.WhoCanSend,
 		); err != nil {
 			return nil, err
@@ -1398,7 +1396,7 @@ func (q *Queries) ListBlockers(ctx context.Context, viewer string) ([]ListBlocke
 }
 
 const listContacts = `-- name: ListContacts :many
-SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
 WHERE c.owner_id = ?1 ORDER BY c.created_at, c.person_id
@@ -1408,7 +1406,6 @@ type ListContactsRow struct {
 	PersonID   string
 	Handle     string
 	Name       string
-	Email      string
 	WhoCanSend string
 }
 
@@ -1425,7 +1422,6 @@ func (q *Queries) ListContacts(ctx context.Context, ownerID string) ([]ListConta
 			&i.PersonID,
 			&i.Handle,
 			&i.Name,
-			&i.Email,
 			&i.WhoCanSend,
 		); err != nil {
 			return nil, err

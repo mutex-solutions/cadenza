@@ -387,6 +387,28 @@ describe("CanvasScreen", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "pop" });
   });
 
+  it("saves everything typed once a server that takes no more saves for a while takes them again", async () => {
+    let limited = true;
+    const save = jest.fn<(o: unknown) => object>(() => {
+      if (limited) throw new ApiError("rate_limited", "too many attempts", 429, undefined, undefined, { retryAfter: 42 });
+      return { id: "d1", updated_at: 1, revision: 1 };
+    });
+    await renderInApp(<CanvasScreen />, { client: fakeClient({ "draft-save": save }) });
+    const typeOn = async (text: string, ms: number) => {
+      await fireEvent.changeText(screen.getByTestId("canvas-body"), text);
+      await act(async () => jest.advanceTimersByTimeAsync(ms));
+    };
+    await typeOn("one", SAVE_AFTER_MS);
+    expect(save).toHaveBeenCalledTimes(1);
+    limited = false;
+    await typeOn("one two", 20_000);
+    await typeOn("one two three", 21_000);
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => jest.advanceTimersByTimeAsync(1_000));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ body: expect.objectContaining({ body: "one two three" }) }));
+  });
+
   it("doesn't say this phone keeps your words when it couldn't write them", async () => {
     const client = fakeClient({
       "draft-save": () => {

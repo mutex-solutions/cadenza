@@ -1,4 +1,4 @@
-import type { SyncState } from "@cadenza/app-transport";
+import { ApiError, type SyncState } from "@cadenza/app-transport";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SaveAgain } from "./saveAgain.ts";
 
@@ -58,4 +58,23 @@ it("does not repeat what the server refused, nor anything after it was stopped",
   vi.advanceTimersByTime(60_000);
   expect(again).not.toHaveBeenCalled();
   expect(heard.size).toBe(0);
+});
+
+it("waits as long as the server asks, also when the connection comes back or somebody types on", () => {
+  const { saver, again, becomes } = setup();
+  const limited = new ApiError("rate_limited", "too many attempts", 429, undefined, undefined, { retryAfter: 42 });
+  expect(saver.wait(800)).toBe(800);
+  saver.failed(limited);
+  vi.advanceTimersByTime(12_000);
+  expect(saver.wait(800)).toBe(30_000);
+  becomes("offline");
+  becomes("live");
+  vi.advanceTimersByTime(29_999);
+  expect(again).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(again).toHaveBeenCalledTimes(1);
+  expect(saver.wait(800)).toBe(800);
+  saver.failed(limited);
+  saver.saved();
+  expect(saver.wait(800)).toBe(800);
 });

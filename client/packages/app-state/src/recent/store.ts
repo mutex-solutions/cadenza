@@ -1,5 +1,5 @@
 // The Recently viewed list of one device, kept on a shelf the app gives (localStorage, the phone's store).
-import { forgetRecent, parseRecent, rememberOpened, serializeRecent, type RecentEntry, type RecentOpen } from "./recent.ts";
+import { forgetRecent, keptTitle, parseRecent, rememberOpened, serializeRecent, type RecentEntry, type RecentOpen } from "./recent.ts";
 
 /** Where the list is kept, as text. */
 export interface RecentShelf {
@@ -53,7 +53,8 @@ export class RecentStore {
   }
 
   /** Names an entry once its title is known (a link opened before it was), without moving it. */
-  retitle(url: string, title: string): void {
+  retitle(url: string, name: string): void {
+    const title = keptTitle(name);
     if (!title || !this.state.entries.some((e) => e.url === url && e.title !== title)) return;
     this.save(this.state.entries.map((e) => (e.url === url ? { ...e, title } : e)));
   }

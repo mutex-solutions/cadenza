@@ -68,6 +68,9 @@ func (to draftSave) store(ctx context.Context, r Repo, rec *recorder, owner kern
 	if to.created {
 		return createDraft(ctx, r, rec, to.draft, now)
 	}
+	if to.unchanged {
+		return nil
+	}
 	if err := r.UpdateDraft(ctx, to.draft); err != nil {
 		return err
 	}
@@ -133,6 +136,9 @@ type draftSave struct {
 	// draft already holds the new content.
 	draft   *Draft
 	created bool
+	// unchanged says that draft was all of this before: it stays as it is,
+	// with its revision, and nobody hears of the save.
+	unchanged bool
 	// aside is a new draft for the text that draft held, which the save's
 	// app may not have shown.
 	aside *Draft
@@ -326,11 +332,23 @@ func (s *Service) updatedDraft(ctx context.Context, r Repo, owner kernel.OwnerID
 	}
 	// A live draft's base is the server's: every version added since was
 	// kept from it or put into it.
+	base := d.BaseVersion
 	if in.BaseVersion != 0 && (!in.Live || !d.Live) {
-		d.BaseVersion = in.BaseVersion
+		base = in.BaseVersion
 	}
-	d.Live = in.Live
-	return to, d.Update(c, now)
+	err = to.put(c, in.Live, base, now)
+	return to, err
+}
+
+// put changes the draft to what a save says, unless it is that already.
+func (to *draftSave) put(c DraftContent, live bool, base int, now time.Time) error {
+	d := to.draft
+	if d.holds(c) && d.Live == live && d.BaseVersion == base {
+		to.unchanged = true
+		return nil
+	}
+	d.Live, d.BaseVersion = live, base
+	return d.Update(c, now)
 }
 
 // movedOn is draftMovedOn naming the draft's canvas, where the editor finds

@@ -199,6 +199,20 @@ describe("RecentStore", () => {
     expect(s.getState().entries.map((e) => e.title)).toEqual(["Artifact a", "Release notes"]);
     expect(changes).toBe(1);
   });
+  it("keeps a title as short as others, whatever a page says it is", async () => {
+    const sh = shelf(serializeRecent([art("a", 1, { title: "x".repeat(5000) })]));
+    const s = new RecentStore({ shelf: sh, now: () => 9 });
+    await s.load();
+    s.opened({ ...pub, title: "y".repeat(5000) });
+    const titles = () => s.getState().entries.map((e) => e.title);
+    expect(titles()).toEqual(["y".repeat(200), "x".repeat(200)]);
+    s.retitle(pub.url, "📌".repeat(5000));
+    expect(titles()[0]).toBe("📌".repeat(200));
+    s.retitle(pub.url, "ề".repeat(200));
+    expect(titles()[0]).toBe("ề".repeat(200));
+    await flush();
+    expect(sh.raw!.length).toBeLessThan(1500);
+  });
   it("starts empty when the shelf fails, and shows or hides the list", async () => {
     const s = new RecentStore({
       shelf: { read: () => Promise.reject(new Error("locked")), write: () => Promise.reject(new Error("full")) },

@@ -29,6 +29,7 @@ func (r *repo) GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdom
 	return toProfile(p), nil
 }
 
+// Profiles leaves out the emails: only their owners see those (GetProfile).
 func (r *repo) Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error) {
 	out := make(map[kernel.OwnerID]sharingdomain.Profile, len(ids))
 	var args []any
@@ -44,7 +45,7 @@ func (r *repo) Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.O
 	if len(args) == 0 {
 		return out, nil
 	}
-	rows, err := r.read.QueryContext(ctx, `SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, asked, changed_at, taken
+	rows, err := r.read.QueryContext(ctx, `SELECT owner_id, handle, name, who_can_send, kept, kept_from, asked, changed_at, taken
 FROM share_profiles WHERE owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {
 		return nil, wrap(err, "read profiles")
@@ -52,7 +53,7 @@ FROM share_profiles WHERE owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	defer rows.Close()
 	for rows.Next() {
 		var p db.ShareProfile
-		if err := rows.Scan(&p.OwnerID, &p.Handle, &p.Name, &p.Email, &p.WhoCanSend, &p.Kept, &p.KeptFrom, &p.Asked, &p.ChangedAt, &p.Taken); err != nil {
+		if err := rows.Scan(&p.OwnerID, &p.Handle, &p.Name, &p.WhoCanSend, &p.Kept, &p.KeptFrom, &p.Asked, &p.ChangedAt, &p.Taken); err != nil {
 			return nil, wrap(err, "read profile")
 		}
 		out[kernel.OwnerID(p.OwnerID)] = toProfile(p)
@@ -128,13 +129,14 @@ func (r *repo) Standing(ctx context.Context, owner, person kernel.OwnerID) (shar
 	return sharing.Standing{Contact: n.Contact > 0, Blocked: n.Blocked > 0, BlockedBy: n.BlockedBy > 0}, wrap(err, "read contact")
 }
 
-// listed is a contact or blocked person, with their profile when they have one.
-type listed struct{ id, handle, name, email, who string }
+// listed is a contact or blocked person, with what others see of their profile
+// when they have one.
+type listed struct{ id, handle, name, who string }
 
 func toProfiles(rows []listed) []sharingdomain.Profile {
 	out := make([]sharingdomain.Profile, 0, len(rows))
 	for _, x := range rows {
-		out = append(out, sharingdomain.Profile{Owner: kernel.OwnerID(x.id), Handle: x.handle, Name: x.name, Email: x.email, WhoCanSend: x.who})
+		out = append(out, sharingdomain.Profile{Owner: kernel.OwnerID(x.id), Handle: x.handle, Name: x.name, WhoCanSend: x.who})
 	}
 	return out
 }
@@ -146,7 +148,7 @@ func (r *repo) ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharin
 	}
 	ls := make([]listed, 0, len(rows))
 	for _, x := range rows {
-		ls = append(ls, listed{x.PersonID, x.Handle, x.Name, x.Email, x.WhoCanSend})
+		ls = append(ls, listed{x.PersonID, x.Handle, x.Name, x.WhoCanSend})
 	}
 	return toProfiles(ls), nil
 }
@@ -171,7 +173,7 @@ func (r *repo) ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharing
 	}
 	ls := make([]listed, 0, len(rows))
 	for _, x := range rows {
-		ls = append(ls, listed{x.PersonID, x.Handle, x.Name, x.Email, x.WhoCanSend})
+		ls = append(ls, listed{x.PersonID, x.Handle, x.Name, x.WhoCanSend})
 	}
 	return toProfiles(ls), nil
 }

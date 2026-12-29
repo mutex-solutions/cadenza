@@ -226,10 +226,11 @@ function useSaving(hold: DraftHold, place: Place) {
       dirty.current = true;
       setContent(latest.current);
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => void save().catch(() => undefined), SAVE_AFTER_MS);
+      const pause = again.current?.wait(SAVE_AFTER_MS) ?? SAVE_AFTER_MS;
+      timer.current = setTimeout(() => void save().catch(() => undefined), pause);
       shelveSoon();
     },
-    [save, shelveSoon],
+    [save, shelveSoon, again],
   );
 
   /** Saves what is not saved yet (Cancel and going back keep the draft). */

@@ -100,6 +100,9 @@ func (p Profile) Label() string {
 	return "@" + p.Handle
 }
 
+// maxEmail is the longest address mail can be sent to.
+const maxEmail = 254
+
 // NormalEmail checks an address and lowercases it.
 func NormalEmail(s string) (string, error) {
 	if err := kernel.CheckMailAddress(s); err != nil {
@@ -108,6 +111,9 @@ func NormalEmail(s string) (string, error) {
 	a, err := mail.ParseAddress(strings.TrimSpace(s))
 	if err != nil || a.Name != "" || !strings.Contains(a.Address, ".") {
 		return "", kernel.Invalid("%q is not an email address", s).WithFix("send to an email like mai@example.com, or a @handle")
+	}
+	if len(a.Address) > maxEmail {
+		return "", kernel.Invalid("an email address has at most %d characters", maxEmail).WithFix("check the address")
 	}
 	return strings.ToLower(a.Address), nil
 }

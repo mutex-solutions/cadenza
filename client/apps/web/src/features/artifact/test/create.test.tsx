@@ -470,6 +470,35 @@ describe("the canvas editor", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("saves what is typed on only once a server that takes no more saves for a while takes them again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let limited = true;
+    const { services, f } = makeServices({
+      ...noDrafts,
+      "POST /api/v1/drafts": () =>
+        limited
+          ? { status: 429, body: { error: { kind: "rate_limited", message: "too many attempts", retry_after: 42 } } }
+          : { body: { id: "d_11", updated_at: 1, revision: 1 } },
+    });
+    renderWith(<CanvasEditor />, services);
+    await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
+    const typeOn = async (value: string, ms: number) => {
+      fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value } });
+      await act(() => vi.advanceTimersByTimeAsync(ms));
+    };
+    await typeOn("one", 1000);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    limited = false;
+    await typeOn("one two", 15_000);
+    await typeOn("one two three", 15_000);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(13_000));
+    await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
+    const saves = f.of("POST", "/api/v1/drafts");
+    expect(saves).toHaveLength(2);
+    expect(saves[1]?.body).toMatchObject({ body: "one two three" });
+  });
+
   it("puts text whose save is still on its way in the browser's storage", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { services } = makeServices({ ...noDrafts, "POST /api/v1/drafts": () => new Promise<never>(() => undefined) });

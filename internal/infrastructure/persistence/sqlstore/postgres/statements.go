@@ -1722,7 +1722,7 @@ ORDER BY sc.updated_at, sc.id LIMIT CAST($5 AS BIGINT)
 `
 	case "ListBlocked":
 		return `-- name: ListBlocked :many
-SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = $1 ORDER BY b.created_at, b.person_id
@@ -1739,7 +1739,7 @@ SELECT DISTINCT owner_id, machine_id FROM key_requests WHERE state <> 'closed' O
 `
 	case "ListContacts":
 		return `-- name: ListContacts :many
-SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
 WHERE c.owner_id = $1 ORDER BY c.created_at, c.person_id
