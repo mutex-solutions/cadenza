@@ -1,6 +1,6 @@
 import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { useState } from "react";
+import { Profiler, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Confirm } from "./Confirm.tsx";
 import { Dialog } from "./Dialog.tsx";
@@ -362,6 +362,18 @@ describe("Dialog", () => {
     );
     expect(document.activeElement).toBe(screen.getByRole("group", { name: "Keys" }));
     expect(document.activeElement?.textContent).toBe("A long list");
+  });
+
+  it("closes with an Escape pressed the moment it is on the page", () => {
+    const close = vi.fn();
+    render(
+      <Profiler id="shown" onRender={() => fireEvent.keyDown(document.body, { key: "Escape" })}>
+        <Dialog title="Rename" onClose={close}>
+          <input />
+        </Dialog>
+      </Profiler>,
+    );
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it("returns focus to the opener of the dialog whose place it took, also over several", () => {

@@ -66,11 +66,19 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
       throw e;
     }
   });
-  // The sheet scrolls by what came or went: the button just pressed stays under the pointer.
+  // The sheet scrolls by what came or went: the button just pressed stays under the pointer. Safari scrolls by whole pixels
+  // and drops the fraction: once that is most of a pixel, one more makes up for it.
   useLayoutEffect(() => {
     const row = actions.current;
     const sheet = row?.closest(".dlg-b");
-    if (row && sheet && stood.current !== undefined) sheet.scrollTop += row.getBoundingClientRect().top - stood.current;
+    const before = stood.current;
+    if (!row || !sheet || before === undefined) return;
+    const moved = () => row.getBoundingClientRect().top - before;
+    const distance = moved();
+    sheet.scrollTop += distance;
+    // At exactly half a pixel, removing the message must undo the rounding that added it.
+    const left = moved();
+    sheet.scrollTop += distance < 0 ? -Math.round(-left) : Math.round(left);
   }, [stale, test.error, test.busy]);
   const issuer = (s = "") => s.trim().replace(/\/+$/, "");
   const newIssuer = !!cur?.issuer && issuer(f.issuer) !== issuer(cur.issuer);
