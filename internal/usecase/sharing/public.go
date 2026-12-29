@@ -187,9 +187,10 @@ func (s *Service) PersonCopy(ctx context.Context, viewer kernel.OwnerID, slug st
 	return c, err
 }
 
-// Sender is who sent a copy, as others see them.
-func (s *Service) Sender(ctx context.Context, c *Copy) (Person, error) {
-	return s.person(ctx, c.Owner, &viewer{server: s.server()})
+// Sender is who sent a copy, as viewer may know them (profileFor).
+func (s *Service) Sender(ctx context.Context, viewer kernel.OwnerID, c *Copy) (Person, error) {
+	p, err := s.profileFor(ctx, viewer, c.Owner)
+	return personView(p, s.server(), nil), err
 }
 
 // PersonRequest is the share request at /s/<slug> while it waits for

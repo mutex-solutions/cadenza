@@ -68,6 +68,32 @@ func NewOldHandle(owner kernel.OwnerID, handle, why string, now time.Time) OldHa
 // Held reports whether others still can't have it.
 func (o *OldHandle) Held(now time.Time) bool { return o.Until.IsZero() || now.Before(o.Until) }
 
+// Blocker is somebody who blocked a person, with what that person knew of them
+// at that moment. It is all they see of them until the block ends.
+type Blocker struct {
+	Handle, Name string
+	At           time.Time
+	// Moved says that their handle is another one now.
+	Moved bool
+}
+
+// Known is their profile p as the person they blocked sees it.
+func (b Blocker) Known(p Profile) Profile {
+	p.Handle, p.Name = b.Handle, b.Name
+	return p
+}
+
+// Label is how they are called, "" where the person they blocked knew neither.
+func (b Blocker) Label() string {
+	if b.Handle == "" && b.Name == "" {
+		return ""
+	}
+	return b.Known(Profile{}).Label()
+}
+
+// Hides reports whether they gave o up after the block.
+func (b Blocker) Hides(o *OldHandle) bool { return !o.EndedAt.Before(b.At) }
+
 // HandleOf is a typed handle without its @, or an error when no handle can
 // be written that way.
 func HandleOf(typed string) (string, error) {

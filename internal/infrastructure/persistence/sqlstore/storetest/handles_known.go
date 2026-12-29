@@ -13,15 +13,16 @@ import (
 // movesAway has who, known as before, block owner and then take now.
 func movesAway(t *testing.T, s Store, who kernel.OwnerID, before, now string) {
 	t.Helper()
+	must(t, s.Sharing().SaveProfile(ctx, handled(who, before)))
+	must(t, s.Sharing().AddBlock(ctx, who, owner, at))
 	p := handled(who, now)
 	p.ChangedAt = at.Add(time.Hour)
 	must(t, s.Sharing().AddOldHandle(ctx, sharingdomain.NewOldHandle(who, before, sharingdomain.HandleChanged, p.ChangedAt)))
 	must(t, s.Sharing().SaveProfile(ctx, p))
-	must(t, s.Sharing().AddBlock(ctx, who, owner, at))
 }
 
 // The library's rows name the sender of a copy by the handle its reader
-// knows, on every page and in a search, as MovedAway says it.
+// knows, on every page and in a search, as Blockers says it.
 func testLibrarySenderKnown(t *testing.T, s Store) {
 	movesAway(t, s, "o_sender", "sender.old", "sender.now")
 	for _, id := range []string{"c_1", "c_2"} {
@@ -48,7 +49,7 @@ func testLibrarySenderKnown(t *testing.T, s Store) {
 	}
 	check("moved away", "sender.old")
 	must(t, s.Sharing().PurgeOldHandles(ctx, at.Add(3*sharingdomain.UsedBeforeFor)))
-	check("once the old handle is forgotten", "")
+	check("once the old handle is forgotten", "sender.old")
 	must(t, s.Sharing().RemoveBlock(ctx, "o_sender", owner))
 	check("without the block", "sender.now")
 }

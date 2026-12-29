@@ -60,8 +60,8 @@ FROM share_profiles WHERE owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	return out, wrap(rows.Err(), "read profiles")
 }
 
-// HandlesFor is one statement, so an agent's reads don't ask for who moved away
-// besides. The rule is that of the query MovedAway.
+// HandlesFor is one statement, so an agent's reads don't ask for who blocked
+// viewer besides. The rule is that of the query ListBlockers.
 func (r *repo) HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kernel.OwnerID) (map[kernel.OwnerID]string, error) {
 	out := make(map[kernel.OwnerID]string, len(ids))
 	args := []any{string(viewer)}
@@ -77,10 +77,7 @@ func (r *repo) HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kern
 	if len(marks) == 0 {
 		return out, nil
 	}
-	rows, err := r.read.QueryContext(ctx, `SELECT p.owner_id, CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
-    SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
-  THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-    ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE p.handle END
+	rows, err := r.read.QueryContext(ctx, `SELECT p.owner_id, COALESCE(b.handle, p.handle)
 FROM share_profiles p LEFT JOIN share_blocks b ON b.owner_id = p.owner_id AND b.person_id = `+arg(r.dialect, 1)+`
 WHERE p.owner_id IN (`+strings.Join(marks, ",")+`)`, args...)
 	if err != nil {

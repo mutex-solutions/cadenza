@@ -408,17 +408,14 @@ func (q *Queries) MentionPreviousPost(ctx context.Context, arg MentionPreviousPo
 
 const mentionSettings = `-- name: MentionSettings :many
 SELECT CAST(COALESCE(s.level, 'view') AS TEXT) AS level, CAST(COALESCE(a.person_id, '') AS TEXT) AS person_id,
-  -- As in MovedAway, keep the name the viewer knew before a block.
-  CAST(CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
-      SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
-    THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle,
-  CAST(CASE WHEN b.owner_id IS NOT NULL THEN '' ELSE COALESCE(p.name, '') END AS TEXT) AS name
+  -- Who blocked the owner is named as at the block, as in ListBlockers.
+  CAST(COALESCE(b.handle, p.handle, '') AS TEXT) AS handle,
+  CAST(COALESCE(b.name, p.name, '') AS TEXT) AS name
 FROM mention_clock c LEFT JOIN mention_settings s ON s.owner_id = ?1
 LEFT JOIN mention_permissions a ON a.owner_id = ?1 AND a.allowed
 LEFT JOIN share_profiles p ON p.owner_id = a.person_id
 LEFT JOIN share_blocks b ON b.owner_id = a.person_id AND b.person_id = a.owner_id
-WHERE c.id = 1 ORDER BY handle, a.person_id
+WHERE c.id = 1 ORDER BY COALESCE(b.handle, p.handle, ''), a.person_id
 `
 
 type MentionSettingsRow struct {

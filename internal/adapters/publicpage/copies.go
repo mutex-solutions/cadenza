@@ -154,7 +154,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only")
-	from, err := p.d.Sharing.Sender(r.Context(), c)
+	from, err := p.d.Sharing.Sender(r.Context(), viewer, c)
 	if err != nil {
 		p.fail(w, err)
 		return

@@ -252,7 +252,7 @@ func testArchiveSameServer(t *testing.T, s Store) {
 func archiveTests() map[string]func(*testing.T, Store) {
 	return map[string]func(*testing.T, Store){
 		"ArchiveSharing":         testArchiveSharing,
-		"ArchiveSharingMoved":    testArchiveSharingMovedAway,
+		"ArchiveSharingBlockers": testArchiveSharingBlockers,
 		"ArchiveLastPlace":       testImportLastPlace,
 		"ArchiveAndUpload":       testImportAndUploadShareRoom,
 		"ArchiveSameServer":      testArchiveSameServer,

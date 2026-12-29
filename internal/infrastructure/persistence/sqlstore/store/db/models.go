@@ -813,6 +813,8 @@ type ShareBlock struct {
 	OwnerID   string
 	PersonID  string
 	CreatedAt int64
+	Handle    string
+	Name      string
 }
 
 type ShareContact struct {

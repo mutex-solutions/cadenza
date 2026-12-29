@@ -139,20 +139,25 @@ func (s *Service) receivedAs(ctx context.Context, c *Copy, state string) (Incomi
 
 // handleOnce refuses a second copy of one original for a person who has one
 // that was sent to a handle they had before: the sender's server can't know.
-// Somebody who blocked the sender and then changed their handle is not given
-// away.
+// What somebody who blocked the sender changed since is not given away.
 func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target, rows []Received) error {
 	at := slices.IndexFunc(rows, func(o Received) bool { return o.Origin.ByHandle && c.sameOriginal(&o) })
 	if at < 0 {
 		return nil
 	}
 	old, err := r.OldHandles(ctx, to.person.Owner)
-	if err != nil || !slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool { return !o.EndedAt.Before(rows[at].Recipient.CreatedAt) }) {
-		return err // sent to the same handle: the sender's server may have lost the first answer
-	}
-	away, err := r.MovedAway(ctx, c.Owner)
-	if _, moved := away[to.person.Owner]; err != nil || moved {
+	if err != nil {
 		return err
+	}
+	blockers, err := r.Blockers(ctx, c.Owner)
+	b, blocks := blockers[to.person.Owner]
+	if err != nil || b.Moved {
+		return err
+	}
+	if !slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool {
+		return !o.EndedAt.Before(rows[at].Recipient.CreatedAt) && (!blocks || !b.Hides(&o))
+	}) {
+		return nil // sent to the same handle: the sender's server may have lost the first answer
 	}
 	return kernel.Conflict("@%s already has a copy of this", to.person.Handle).
 		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again")
