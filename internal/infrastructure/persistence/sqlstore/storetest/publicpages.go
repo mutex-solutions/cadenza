@@ -23,6 +23,8 @@ func publicPageTests() map[string]func(*testing.T, Store) {
 		"PageReaderToldAgain":     testPageReaderToldAgain,
 		"PageInviteCountsOnce":    testPageInviteCountsOnce,
 		"PagesArePaged":           testPagesArePaged,
+		"CopiesUnderNewerPages":   testSharedTwoLists(receivedPage, receivedCopy),
+		"PagesUnderNewerCopies":   testSharedTwoLists(receivedCopy, receivedPage),
 		"InviteForOneAddress":     testInviteForOneAddress,
 	}
 }
