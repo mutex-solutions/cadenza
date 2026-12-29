@@ -29,6 +29,7 @@ import { useNameLine, useNameLineState } from "../names/useNameLine";
 import { CopyActions } from "./CopyActions";
 import { PeopleToReach } from "./PeopleToReach";
 import { ShareDest } from "./ShareDest";
+import { useDoubtHandles } from "./useDoubtHandles";
 import { usePeopleSend } from "./usePeopleSend";
 import { useVia } from "./useVia";
 
@@ -45,6 +46,7 @@ export function SendToPerson(props: {
   const { hosts, copies } = props.data;
   const [people] = useState(() => new PeopleList(readRecipient));
   const { options, hostId, chosen, name: server, pick, gone, current, setHostId } = useVia(props.here, hosts);
+  useDoubtHandles(people, gone ? undefined : { at: hostId, name: server }, chosen);
   const limit = limitLine(people, hostId, props.data.left);
   const hint = accountFirstLine(people, hostId, props.data);
   const line = useNameLine(client, hostId, gone);

@@ -194,6 +194,18 @@ describe("SendToPerson", () => {
     );
   });
 
+  it("asks to look at each @name again once another server is chosen", async () => {
+    const s = setup([WORK, { ...WORK, id: "h3", name: "Club", url: "https://cz.club.test" }]);
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai, chi@example.com,");
+    await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+    await waitFor(() => expect(screen.getByText("On Club this could be someone else. Press to check.")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-send", expect.anything()));
+    const to = s.client.call.mock.calls.filter(([route]) => route === "copy-send").map(([, o]) => (o as { body: { to: string } }).body.to);
+    expect(to).toEqual(["chi@example.com"]);
+  });
+
   it("can't change Via while it sends: the name on the line is that source's", async () => {
     const s = setup([WORK]);
     const answer = s.client.call.getMockImplementation()!;
