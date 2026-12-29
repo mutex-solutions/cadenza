@@ -9,8 +9,8 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/httpencoding"
 )
 
-// Only inbox ids, library pages and artifact reads opt in. Keep compression
-// off by default, especially for authentication responses.
+// Only inbox ids, library pages, what others shared and artifact reads opt in.
+// Keep compression off by default, especially for authentication responses.
 func readingJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	w.Header().Add("Vary", "Accept-Encoding")
 	return sendJSON(w, http.StatusOK, v, httpencoding.Accepts(r.Header.Get("Accept-Encoding"), "gzip"))

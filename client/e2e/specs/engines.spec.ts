@@ -188,12 +188,17 @@ test("a library row can be read from its first moment, also when the browser is 
   const row = app.row(/Checkout redesign/);
   await expect(row).toBeVisible();
   const first = await row.evaluate((el) => {
-    const moves = (el.closest(".lrow") ?? el).getAnimations();
+    const li = el.closest<HTMLElement>(".lrow") ?? el;
+    // The movement ends once the row has eased in, so it starts again here and is held at its first step.
+    li.style.animationName = "none";
+    li.getBoundingClientRect();
+    li.style.animationName = "";
+    const moves = li.getAnimations();
     for (const move of moves) {
       move.pause();
       move.currentTime = 0;
     }
-    return { moves: moves.length, opacity: getComputedStyle(el.closest(".lrow") ?? el).opacity };
+    return { moves: moves.length, opacity: getComputedStyle(li).opacity };
   });
   expect(first).toEqual({ moves: 1, opacity: "1" });
 });
