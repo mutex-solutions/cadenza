@@ -154,9 +154,7 @@ func twoServers(t *testing.T) (f *fixture, home *sharing.Service, w *across, hos
 	t.Helper()
 	f = setup(t)
 	w = &across{to: f.Sharing}
-	home = sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: f.Library, Files: f.Files, Remote: w,
-		Renderer: testkit.Markdown{}, Mailer: f.Mail, Accounts: f.Accounts, Clock: f.Clock, Publisher: f.Bus,
-		BaseURL: "https://home.test", AllowLoopback: true})
+	home = f.homeAt(w, f.Clock)
 	key, err := f.Sharing.AddHostKey(ctx, f.ana, "Home")
 	must(t, err)
 	host, err = home.AddHost(ctx, f.ana, sharing.ShareHostInput{Name: "Team", URL: teamURL, Key: key.Key})
@@ -164,6 +162,13 @@ func twoServers(t *testing.T) (f *fixture, home *sharing.Service, w *across, hos
 	host, err = home.SetHost(ctx, f.ana, host.ID, sharing.ShareHostSettings{Publishes: new(true)})
 	must(t, err)
 	return f, home, w, host
+}
+
+// homeAt is Ana's own server, with a clock of its own.
+func (f *fixture) homeAt(w *across, clock kernel.Clock) *sharing.Service {
+	return sharing.NewService(sharing.Deps{Store: f.Store.Sharing(), Artifacts: f.Library, Files: f.Files, Remote: w,
+		Renderer: testkit.Markdown{}, Mailer: f.Mail, Accounts: f.Accounts, Clock: clock, Publisher: f.Bus,
+		BaseURL: "https://home.test", AllowLoopback: true})
 }
 
 func copiesOf(t *testing.T, svc *sharing.Service, f *fixture) []sharing.SentCopy {

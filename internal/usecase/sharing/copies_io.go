@@ -62,15 +62,19 @@ type PublishInput struct {
 	// Name is only for the owner; EndsAt (Unix milliseconds) is 0 for never.
 	Name   string `json:"name,omitempty"`
 	EndsAt int64  `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now, 0 for never.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// SendID names this publish: the same again returns the page it made.
 	SendID string `json:"send_id,omitempty"`
 }
 
 // CopySetInput sets a public page; nil fields stay as they are.
 type CopySetInput struct {
-	On     *bool   `json:"on,omitempty"`
-	EndsAt *int64  `json:"ends_at,omitempty"`
-	Name   *string `json:"name,omitempty"`
+	On     *bool  `json:"on,omitempty"`
+	EndsAt *int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now, 0 for never.
+	EndsInDays *int    `json:"ends_in_days,omitempty"`
+	Name       *string `json:"name,omitempty"`
 }
 
 // PageTellInput is who to tell about a public page.
@@ -135,6 +139,8 @@ type IncomingCopy struct {
 	Origin   CopyOrigin  `json:"origin"`
 	// EndsAt is a public copy's end, only for a host that sets pages.
 	EndsAt int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: the host counts the days by its own clock.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// OnePerson: a copy by link that only the first who accepts it gets.
 	OnePerson bool `json:"one_person,omitempty"`
 	// As is SendInput.As, for the account of the host key.
@@ -150,7 +156,9 @@ func (in IncomingCopy) byHandle() bool {
 type IncomingCopySet struct {
 	On     *bool  `json:"on,omitempty"`
 	EndsAt *int64 `json:"ends_at,omitempty"`
-	Renew  string `json:"renew,omitempty"`
+	// EndsInDays is IncomingCopy's.
+	EndsInDays *int   `json:"ends_in_days,omitempty"`
+	Renew      string `json:"renew,omitempty"`
 }
 
 // IncomingCopyOutput is the host's answer: the copy's id, link and state.

@@ -228,7 +228,7 @@ describe("publishing", () => {
     fireEvent.click(within(change).getByRole("switch", { name: "Keep up to date" }));
     fireEvent.click(within(change).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
-    expect(f.of("POST", "/api/v1/copies/sc1")[0]?.body).toEqual({ ends_at: 0 });
+    expect(f.of("POST", "/api/v1/copies/sc1")[0]?.body).toEqual({ ends_at: 0, ends_in_days: 0 });
     expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(0);
   });
 
@@ -445,6 +445,7 @@ it("copies a frozen version with a one-person link and an end on a capable host"
     version: 4,
     one_person: true,
     ends_at: expect.any(Number),
+    ends_in_days: 30,
     send_id: expect.any(String),
   });
   click("Copied");

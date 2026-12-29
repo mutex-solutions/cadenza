@@ -275,7 +275,16 @@ export { fileLink } from "./artifact/memberFile.ts";
 export { everyObjectHas } from "./links/kinds.ts";
 export { webAddress } from "./links/webAddress.ts";
 export { doorUrl, looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
-export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
+export {
+  APP_REDIRECT,
+  createPkce,
+  exchangeCode,
+  needsRefresh,
+  readSignInReturn,
+  refreshTokens,
+  signInUrl,
+  tokenLife,
+} from "./signin/appSignIn.ts";
 export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
 export { needsFreshSignIn, signInAgain } from "./signin/freshSignIn.ts";
 export type { Tokens } from "./signin/appSignIn.ts";
@@ -376,7 +385,7 @@ export {
   unpublishWords,
 } from "./sharing/publicPages.ts";
 export { publishedHint, publishedOrNot, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
-export { aloneRows, choicesLine, endsAfter, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { aloneRows, choicesLine, endsIn, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {

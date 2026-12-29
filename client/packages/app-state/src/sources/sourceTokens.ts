@@ -34,7 +34,7 @@ export class SourceTokens {
   private readonly exclusive: NonNullable<SourceTokensOptions["exclusive"]>;
   private readonly now: () => number;
   /** The access tokens, in memory only, each with the refresh token it came with. */
-  private readonly access = new Map<string, { token: string; expiresAt: number; refresh: string }>();
+  private readonly access = new Map<string, { token: string; expiresAt: number; lasts?: number; refresh: string }>();
   /** A refresh running for a source, so calls at the same moment share it. */
   private readonly pending = new Map<string, Promise<void>>();
   private readonly listeners = new Set<(id: string) => void>();
@@ -88,7 +88,7 @@ export class SourceTokens {
 
   private keep(id: string, t: Tokens, was = true): void {
     this.shelf.setItem(TOKEN_PREFIX + id, t.refresh);
-    this.access.set(id, { token: t.access, expiresAt: t.expiresAt, refresh: t.refresh });
+    this.access.set(id, { token: t.access, expiresAt: t.expiresAt, lasts: t.lasts, refresh: t.refresh });
     if (!was) this.changed(id);
   }
 
@@ -125,7 +125,7 @@ export class SourceTokens {
     const refresh = this.refreshToken(id);
     if (!refresh || this.signIn(id) !== asked) return;
     const a = this.token(id) ? this.access.get(id) : undefined;
-    if (a && !needsRefresh({ access: a.token, refresh, expiresAt: a.expiresAt }, this.now())) return;
+    if (a && !needsRefresh({ access: a.token, refresh, expiresAt: a.expiresAt, lasts: a.lasts }, this.now())) return;
     const key = `${id} ${asked}`;
     let p = this.pending.get(key);
     if (!p) {

@@ -34,7 +34,8 @@ func (s *Service) RequestDevice(ctx context.Context, in DeviceAsk) (DeviceReques
 	if err != nil {
 		return DeviceRequestOutput{}, err
 	}
-	return DeviceRequestOutput{RequestID: d.ID, Code: d.Code, Secret: secret, Expires: kernel.Millis(d.ExpiresAt)}, nil
+	return DeviceRequestOutput{RequestID: d.ID, Code: d.Code, Secret: secret, Expires: kernel.Millis(d.ExpiresAt),
+		ExpiresIn: int(DeviceRequestTTL / time.Second)}, nil
 }
 
 // codeTries is how many codes a request draws before giving up; with a few
@@ -300,7 +301,8 @@ func (s *Service) claimTrusted(ctx context.Context, r Repo, b *eventlog.Batch, d
 	if _, err := b.Append(ctx, r, changed); err != nil {
 		return DevicePoll{}, err
 	}
-	out := DevicePollOutput{Status: DeviceApproved, DeviceID: d.DeviceID, Token: token, Expires: kernel.Millis(expires)}
+	out := DevicePollOutput{Status: DeviceApproved, DeviceID: d.DeviceID, Token: token, Expires: kernel.Millis(expires),
+		ExpiresIn: int(DeviceSessionTTL / time.Second)}
 	return DevicePoll{Out: out, Cookie: token, CookieUntil: expires}, nil
 }
 
@@ -349,7 +351,7 @@ func (s *Service) claimSignin(ctx context.Context, r Repo, b *eventlog.Batch, d 
 		out.Cookie, out.CookieUntil = out.Out.Token, dev.CookieUntil()
 	}
 	dev.TokenHash = kernel.HashSecret(out.Out.Token)
-	out.Out.Expires = kernel.Millis(dev.TokenExpiresAt)
+	out.Out.Expires, out.Out.ExpiresIn = kernel.Millis(dev.TokenExpiresAt), int(dev.TokenExpiresAt.Sub(now)/time.Second)
 	if err := s.addApproved(ctx, r, b, dev, by, refresh); err != nil {
 		return DevicePoll{}, err
 	}

@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import {
   endLine,
-  endsAfter,
+  endsIn,
   OLD_HOST,
   PAGE_ENDS,
   setPage,
@@ -136,7 +136,7 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
         try {
           if (newEnd || newName) {
             await setPage(client, page.id, {
-              ...(newEnd ? { ends_at: endsAfter(days) } : {}),
+              ...(newEnd ? endsIn(days) : {}),
               ...(newName ? { name: name.trim() } : {}),
             }).catch((e: unknown) => lost(e, { ...(newEnd ? { days: undefined } : {}), ...(newName ? { name: undefined } : {}) }));
             has.current = { ...has.current, ...(newEnd ? { days } : {}), name: name.trim() };

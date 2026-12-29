@@ -91,7 +91,7 @@ func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl tim
 		name = ""
 	}
 	l := link{method: http.MethodGet, sha: sha256, exp: s.expiry(ttl), typ: contentType(ct), name: name}
-	return files.FileURL{URL: s.url(ctx, l), Expires: l.exp * 1000}, nil
+	return files.FileURL{URL: s.url(ctx, l), Expires: l.exp * 1000, ExpiresIn: int(ttl / time.Second)}, nil
 }
 
 // expiry rounds up to whole seconds so a link never expires early.

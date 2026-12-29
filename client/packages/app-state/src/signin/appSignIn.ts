@@ -1,6 +1,6 @@
 // How the phone app signs in to a source: the browser's sign-in page returns a one-time code, which the app
 // redeems with its PKCE verifier for an access token and a refresh token that rotates on every use.
-import { errorFromResponse, withTimeLimit } from "@cadenza/app-transport";
+import { clockError, errorFromResponse, hearServer, withTimeLimit } from "@cadenza/app-transport";
 
 /** Where the browser returns to after signing in; the server adds the code. */
 export const APP_REDIRECT = "cadenza://signin";
@@ -28,8 +28,10 @@ export interface CryptoDeps {
 export interface Tokens {
   access: string;
   refresh: string;
-  /** When the access token expires (ms). */
+  /** When the access token expires (ms), by this device's clock, right or wrong. */
   expiresAt: number;
+  /** For how long it was given (ms); missing in a sign-in kept by an older app. */
+  lasts?: number;
 }
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -88,23 +90,34 @@ interface TokenBody {
   refresh_token: string;
   /** When the access token expires, in Unix milliseconds. */
   expires: number;
+  /** For how many seconds, from a server since 0.3.23. */
+  expires_in?: number;
+}
+
+/** When a token just received runs out by this device's clock. An older server says it by its own, which it also tells. */
+export function tokenLife(t: Pick<TokenBody, "expires" | "expires_in">, server: string): Pick<Tokens, "expiresAt" | "lasts"> {
+  if (t.expires_in === undefined) return { expiresAt: t.expires - clockError(server) };
+  const lasts = t.expires_in * 1000;
+  return { expiresAt: Date.now() + lasts, lasts };
 }
 
 /** How long the server has to answer. Every call of a source waits for a refresh, so one that hangs would stop them all. */
 const TOKEN_LIMIT_MS = 30_000;
 
 function postToken(fetchFn: typeof fetch, origin: string, body: object): Promise<Tokens> {
+  const server = origin.replace(/\/+$/, "");
   return withTimeLimit(TOKEN_LIMIT_MS, async (signal) => {
-    const res = await fetchFn(`${origin.replace(/\/+$/, "")}${TOKEN_PATH}`, {
+    const res = await fetchFn(`${server}${TOKEN_PATH}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(body),
       credentials: "omit",
       signal,
     });
+    hearServer(server, res);
     if (!res.ok) throw await errorFromResponse(res);
     const t = (await res.json()) as TokenBody;
-    return { access: t.access_token, refresh: t.refresh_token, expiresAt: t.expires };
+    return { access: t.access_token, refresh: t.refresh_token, ...tokenLife(t, server) };
   });
 }
 
@@ -118,7 +131,7 @@ export function refreshTokens(fetchFn: typeof fetch, origin: string, refresh: st
   return postToken(fetchFn, origin, { grant: "refresh_token", refresh_token: refresh });
 }
 
-/** True within a minute of the access token's expiry. */
+/** True within a minute of the access token's expiry, and when it seems to last longer than it was given for: then the clock was set back. */
 export function needsRefresh(t: Tokens, now: number): boolean {
-  return now >= t.expiresAt - REFRESH_MARGIN_MS;
+  return now >= t.expiresAt - REFRESH_MARGIN_MS || t.expiresAt - now > (t.lasts ?? Infinity);
 }

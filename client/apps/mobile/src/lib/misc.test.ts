@@ -11,7 +11,8 @@ describe("FileUrlCache", () => {
     let now = 0;
     const fetchUrl = vi.fn(async (sha: string) => ({
       url: `https://s3/${sha}?n=${fetchUrl.mock.calls.length}`,
-      expires: now + 10 * 60_000,
+      expires: 1,
+      expires_in: 600,
     }));
     const c = new FileUrlCache(fetchUrl, () => now);
     const [a, b] = await Promise.all([c.get("x"), c.get("x")]);
@@ -26,7 +27,7 @@ describe("FileUrlCache", () => {
   it("drops expired links when a different file is opened", async () => {
     let now = 0;
     const c = new FileUrlCache(
-      async (url) => ({ url, expires: now + 120_000 }),
+      async (url) => ({ url, expires: 1, expires_in: 120 }),
       () => now,
     );
     await Promise.all([c.get("a"), c.get("b"), c.get("c")]);
@@ -35,7 +36,7 @@ describe("FileUrlCache", () => {
     expect(c["urls"].size).toBe(1);
   });
   it("evicts the oldest signed link after 128 files even if all are still fresh", async () => {
-    const fetchUrl = vi.fn(async (url: string) => ({ url, expires: 120_000 }));
+    const fetchUrl = vi.fn(async (url: string) => ({ url, expires: 1, expires_in: 120 }));
     const c = new FileUrlCache(fetchUrl, () => 0);
     for (let i = 0; i <= 128; i++) await c.get(String(i));
     fetchUrl.mockClear();
@@ -61,6 +62,23 @@ describe("FileUrlCache", () => {
     const c = new FileUrlCache(fetchUrl);
     expect(await c.get("x")).toBe("https://s3/own/x");
     expect(await c.get("x", undefined, "t_9")).toBe("https://s3/t_9/x");
+  });
+  it("doesn't use a link past its end when somebody sets the clock back", async () => {
+    vi.useFakeTimers({ now: 1_000_000_000 });
+    try {
+      const fetchUrl = vi.fn(async (sha: string) => ({ url: `https://s3/${sha}`, expires: 1, expires_in: 600 }));
+      const c = new FileUrlCache(fetchUrl);
+      await c.get("x");
+      vi.setSystemTime(0);
+      vi.advanceTimersByTime(8 * 60_000);
+      await c.get("x");
+      expect(fetchUrl).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_000);
+      await c.get("x");
+      expect(fetchUrl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("does not cache failures", async () => {
     const fetchUrl = vi

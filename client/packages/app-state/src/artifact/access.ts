@@ -1,3 +1,4 @@
+import { serverNow } from "@cadenza/app-transport";
 import type { AccessRequest, ArtifactAccess, Grant, Machine, Session } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { ALL_AGENTS, NO_AGENT, ONLY_YOU, TITLE_ONLY } from "./accessSign.ts";
@@ -83,14 +84,14 @@ export function grantAgain(g: GrantAgain): GrantAgain {
 }
 
 /** Open requests to read one artifact, oldest first, leaving out expired ones. */
-export function openRequestsFor(requests: AccessRequest[], artifactId: string, now: number = Date.now()): AccessRequest[] {
+export function openRequestsFor(requests: AccessRequest[], artifactId: string, now: number = serverNow()): AccessRequest[] {
   return requests
     .filter((r) => r.artifact_id === artifactId && r.status === "open" && r.expires_at > now)
     .sort((a, b) => a.created_at - b.created_at);
 }
 
 /** "expires in 23 h" / "expires in 12 min". */
-export function expiresIn(expiresAt: number, now: number = Date.now()): string {
+export function expiresIn(expiresAt: number, now: number = serverNow()): string {
   const min = Math.max(1, Math.round((expiresAt - now) / 60_000));
   return min < 60 ? `expires in ${min} min` : `expires in ${Math.round(min / 60)} h`;
 }

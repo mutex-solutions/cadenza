@@ -1,7 +1,8 @@
 import type { Event as ChangeEvent, ThreadView } from "../api.gen.ts";
+import { steadyNow } from "../serverClock.ts";
 import { ApiError } from "../client.ts";
 import { ChangeFeed, changedThread, deviceChange } from "./changeFeed.ts";
-import { EMPTY, MAX_BACKOFF_MS, MAX_SSE_ERRORS, REST_POLL_MS, syncOptions } from "./defaults.ts";
+import { EMPTY, MAX_BACKOFF_MS, MAX_SSE_ERRORS, REST_POLL_MS, syncOptions, waitAfter } from "./defaults.ts";
 import { newestChange, readChanges } from "./eventLog.ts";
 import { listenToStream } from "./eventStream.ts";
 import { FirstReads } from "./firstReads.ts";
@@ -123,7 +124,7 @@ export class SyncEngine {
     }
     if (epoch !== this.epoch) return;
     this.starting = false;
-    if (this.state.cursor || this.retryAt > Date.now()) this.firstReads.release();
+    if (this.state.cursor || this.retryAt > steadyNow()) this.firstReads.release();
     this.connect();
   }
 
@@ -340,7 +341,7 @@ export class SyncEngine {
 
   private async poll(): Promise<void> {
     if (!this.running) return;
-    const remaining = this.retryAt - Date.now();
+    const remaining = this.retryAt - steadyNow();
     if (remaining > 0) return this.pollIn(remaining);
     const polls = this.polls;
     const active = () => polls === this.polls;
@@ -381,9 +382,7 @@ export class SyncEngine {
           },
         );
         if (!active()) return;
-        if (outcome === "reset") {
-          this.reset();
-        }
+        if (outcome === "reset") this.reset();
       }
     } catch (err) {
       if (!active()) return;
@@ -400,8 +399,8 @@ export class SyncEngine {
     } else {
       this.backoff = Math.min(this.backoff ? this.backoff * 2 : this.o.pollMs * 2, MAX_BACKOFF_MS);
       const floor = (this.state.error?.retryAfter ?? 0) * 1000;
-      const delay = Math.max(this.backoff, floor) + 1 + Math.floor(Math.random() * this.backoff * 0.2);
-      if (floor > 0) this.retryAt = Date.now() + delay;
+      const delay = waitAfter(this.backoff, floor);
+      if (floor > 0) this.retryAt = steadyNow() + delay;
       return this.pollIn(delay);
     }
     this.pollIn(this.resting ? REST_POLL_MS : this.o.pollMs);

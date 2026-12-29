@@ -10,6 +10,10 @@ export const MAX_BACKOFF_MS = 60_000;
 /** How often an engine at rest asks for changes. */
 export const REST_POLL_MS = 60_000;
 
+/** How long to wait after a failed poll: what the server asked at least, and not every device at the same moment. */
+export const waitAfter = (backoff: number, floor: number): number =>
+  Math.max(backoff, floor) + 1 + Math.floor(Math.random() * backoff * 0.2);
+
 export function syncOptions(opts: SyncOptions) {
   // An option passed as undefined keeps its default: setTimeout(poll, undefined) would poll without pause.
   return {

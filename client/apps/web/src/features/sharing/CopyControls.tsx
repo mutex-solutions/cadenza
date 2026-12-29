@@ -1,4 +1,5 @@
 /** What you can do to a copy you sent: keep it up to date, update it when it is behind, remove it; or try one again that was not confirmed. */
+import { serverNow } from "@cadenza/app-transport";
 import { useState } from "react";
 import { NameLine, shareAgain, syncHint, type CopyWords } from "@cadenza/app-state";
 import type { SentCopy } from "@cadenza/app-transport/api";
@@ -25,7 +26,7 @@ export function CopyControls({ copy, words, onChanged }: { copy: SentCopy; words
   const hint = syncHint(copy, "New versions go to the copy on their own.");
   const newest = copy.version + copy.behind;
   // A canvas's copy takes new text ten quiet minutes after the last change.
-  const waits = synced && !!copy.waits_until && copy.waits_until > Date.now();
+  const waits = synced && !!copy.waits_until && copy.waits_until > serverNow();
   const remove = copy.audience === "public" ? "Unpublish" : "Take back";
   const setSync = (sync: boolean) => void act.run(() => client.call("copy-sync", { params: { id }, body: { sync } }));
   const toggleSync = () => {

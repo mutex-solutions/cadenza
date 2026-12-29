@@ -340,7 +340,7 @@ describe("the links", () => {
     fireEvent.click(inDialog("Access").getByRole("radio", { name: "Never" }));
     fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     expect(await one.findByText(/never expires/)).toBeTruthy();
-    expect(f.of("POST", "/api/v1/share-links/sl_c").at(-1)?.body).toEqual({ ends_at: 0 });
+    expect(f.of("POST", "/api/v1/share-links/sl_c").at(-1)?.body).toEqual({ ends_at: 0, ends_in_days: 0 });
 
     expect(one.queryByText(/won't be removed/)).toBeNull();
     fireEvent.click(one.getByRole("button", { name: /^Reset link/ }));

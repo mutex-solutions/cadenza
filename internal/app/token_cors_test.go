@@ -46,7 +46,7 @@ func TestWebAppsCallWithTokensOnly(t *testing.T) {
 	}
 	lib := do(t, http.MethodGet, srv.URL+"/api/v1/library", "Origin", otherApp, "Authorization", "Bearer "+token)
 	if lib.StatusCode != http.StatusOK || lib.Header.Get("Access-Control-Allow-Origin") != otherApp ||
-		lib.Header.Get("Access-Control-Allow-Credentials") != "" || !strings.Contains(lib.Header.Get("Access-Control-Expose-Headers"), "Retry-After") {
+		lib.Header.Get("Access-Control-Allow-Credentials") != "" || !strings.Contains(lib.Header.Get("Access-Control-Expose-Headers"), "Retry-After, Date") {
 		t.Fatalf("a token read: %d %v", lib.StatusCode, lib.Header)
 	}
 	star := do(t, http.MethodPost, srv.URL+"/api/v1/threads/t_none/read", "Origin", otherApp, "Authorization", "Bearer "+token,

@@ -8,6 +8,9 @@ type CopySetInput struct {
 	On *bool `json:"on,omitempty"`
 	// EndsAt is in Unix milliseconds, at most ten years ahead; 0 is never.
 	EndsAt *int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now by the server's clock, 0
+	// for never.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// Name is at most 80 characters.
 	Name *string `json:"name,omitempty"`
 }
@@ -40,6 +43,8 @@ type PageTold struct {
 type IncomingCopySet struct {
 	On     *bool  `json:"on,omitempty"`
 	EndsAt *int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt, by the clock of the server the copy is on.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// Renew is the link to reset. The old link stops working. Repeating the
 	// call with the old link returns the current one without resetting it.
 	Renew string `json:"renew,omitempty"`

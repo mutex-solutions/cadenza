@@ -642,7 +642,7 @@ describe("SignInScreen: an emailed code", () => {
     expect(browser).not.toHaveBeenCalled();
   });
 
-  it("shows a wrong code, offers Resend after its countdown, and another address", async () => {
+  it.each([0, -86_400_000])("shows a wrong code, Resend after its countdown (clock set %d ms), and another address", async (jump) => {
     jest.useFakeTimers();
     let n = 0;
     const onDone = await toCode({ "app-token": new PlainError("wrong code"), "email-link": () => ({ ...SENT, attempt: `att${++n}` }) });
@@ -653,6 +653,7 @@ describe("SignInScreen: an emailed code", () => {
     // A countdown that is announced talks every second.
     expect(screen.getByText("Resend in 30s").props.accessibilityLiveRegion).toBeUndefined();
     expect(screen.queryByTestId("resend-code")).toBeNull();
+    jest.setSystemTime(Date.now() + jump);
     await act(async () => {
       jest.advanceTimersByTime(30_000);
     });

@@ -138,7 +138,9 @@ describe("Share, Publish", () => {
     await press("page-change");
     await fireEvent.press(screen.getByRole("tab", { name: "1 day" }));
     await press("page-save");
-    await waitFor(() => expect(s.calls("copy-set")).toEqual([{ params: { id: "c1" }, body: { ends_at: expect.any(Number) } }]));
+    await waitFor(() =>
+      expect(s.calls("copy-set")).toEqual([{ params: { id: "c1" }, body: { ends_at: expect.any(Number), ends_in_days: 1 } }]),
+    );
     expect(await screen.findByText("Expires in 1 day")).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Publish" })).toBeTruthy();
     expect(s.calls("copy-publish")).toEqual([]);

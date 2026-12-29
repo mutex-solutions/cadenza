@@ -128,7 +128,7 @@ describe("the end of a page", () => {
     lost = false;
     await choose("Never");
     await press("Done");
-    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1").at(-1)?.body).toEqual({ ends_at: 0 }));
+    await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1").at(-1)?.body).toEqual({ ends_at: 0, ends_in_days: 0 }));
   });
 
   it("takes the page out of what is public at that moment", async () => {
@@ -179,7 +179,7 @@ describe("another page meanwhile", () => {
     await press("Done");
     await waitFor(() => expect(s.f.of("POST", "/api/v1/copies/a")).toHaveLength(1));
     expect(s.f.of("POST", "/api/v1/copies/b")).toHaveLength(0);
-    expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number) });
+    expect(s.f.of("POST", "/api/v1/copies/a")[0]?.body).toEqual({ ends_at: expect.any(Number), ends_in_days: expect.any(Number) });
   });
 
   it("closes Change when its page was unpublished elsewhere", async () => {

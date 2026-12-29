@@ -10,6 +10,9 @@ type CopyLinkInput struct {
 	// EndsAt (Unix milliseconds, at most ten years ahead; 0 is never) is when
 	// nobody new can accept it any more. Who has it by then keeps it.
 	EndsAt int64 `json:"ends_at,omitempty"`
+	// EndsInDays goes before EndsAt: days from now by the server's clock, 0
+	// for never.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// OnePerson: only the first who accepts it gets it.
 	OnePerson bool `json:"one_person,omitempty"`
 	// As is SendInput.As: whoever opens the link sees who shares.

@@ -19,16 +19,19 @@ export function nextTryIn(e: unknown, ms: number): number {
 export class SaveRetries {
   private tries = 0;
   private until = 0;
+  private asked = 0;
 
   /** A save failed with e: the wait before the next try. */
   failed(e: unknown, now: number, ms = retryDelay(this.tries++)): number {
-    this.until = now + nextTryIn(e, 0);
+    this.asked = nextTryIn(e, 0);
+    this.until = now + this.asked;
     return nextTryIn(e, ms);
   }
 
   /** The wait after typing, usually ms. */
   pause(ms: number, now: number): number {
-    return Math.max(ms, this.until - now);
+    // Never longer than the server asked for, also when somebody sets the clock back.
+    return Math.max(ms, Math.min(this.until - now, this.asked));
   }
 
   /** The server answered. */

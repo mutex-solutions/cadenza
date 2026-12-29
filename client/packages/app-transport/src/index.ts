@@ -6,6 +6,7 @@ export { heldBack, orSay, PlainError } from "./apiError.ts";
 export { addEndpoints, ApiError, csrfFromCookies, endpointOf, neverLeft } from "./client.ts";
 export type { Client, Input, Output, ParamNames, RequestSession } from "./client.ts";
 export { createClient } from "./everyCall.ts";
+export { clockError, hearServer, leftOf, serverNow, steadyNow } from "./serverClock.ts";
 export { errorFromResponse } from "./errorResponse.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";

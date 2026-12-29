@@ -446,3 +446,13 @@ func TestALinkSealedWithAnotherKeyCanBeReset(t *testing.T) {
 	must(t, err)
 	p.accept(t, p.chi, renewed.Link)
 }
+
+func TestACopyLinkEndsInDaysWhateverTheDevicesClockSays(t *testing.T) {
+	eachPlace(t, func(t *testing.T, p published) {
+		said := p.Clock.Now().Add(-time.Hour).UnixMilli()
+		c := p.link(t, sharing.CopyLinkInput{EndsAt: said, EndsInDays: new(1)})
+		if want := p.Clock.Now().Add(24 * time.Hour).UnixMilli(); c.EndsAt != want {
+			t.Errorf("ends %d, want %d", c.EndsAt, want)
+		}
+	})
+}

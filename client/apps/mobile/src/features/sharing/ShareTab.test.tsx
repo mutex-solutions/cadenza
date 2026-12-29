@@ -55,7 +55,9 @@ describe("the tab Share", () => {
     await type("@mai,");
     await press("share-give");
     await waitFor(() =>
-      expect(bodies(s.calls("share-give"))).toEqual([{ to: "@mai", role: "view", ends_at: expect.any(Number), as: undefined }]),
+      expect(bodies(s.calls("share-give"))).toEqual([
+        { to: "@mai", role: "view", ends_at: expect.any(Number), ends_in_days: 7, as: undefined },
+      ]),
     );
     expect(await screen.findByText("1 invited")).toBeTruthy();
     expect(screen.getByTestId("first-share")).toBeTruthy();

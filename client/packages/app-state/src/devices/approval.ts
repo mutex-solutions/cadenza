@@ -1,7 +1,8 @@
 // Connecting a phone or browser with a code: the new device shows a code and waits until a signed-in one approves or denies it.
 import type { DeviceRequestOutput, PendingDevice } from "@cadenza/app-transport/api";
-import { ApiError, type Client, PlainError } from "@cadenza/app-transport";
+import { ApiError, type Client, PlainError, serverNow, steadyNow } from "@cadenza/app-transport";
 import { timeAgo } from "../format.ts";
+import { tokenLife } from "../signin/appSignIn.ts";
 
 /** How often the new device asks whether it was approved. */
 export const DEVICE_POLL_MS = 2000;
@@ -28,8 +29,9 @@ export interface DeviceSignIn {
   token: string;
   deviceId: string;
   refreshToken?: string;
-  /** When the token runs out (ms), for a token that is renewed. */
+  /** When the token runs out, for a token that is renewed: as Tokens has it. */
   expiresAt?: number;
+  lasts?: number;
   /** The account it signed in to, on a Public mode server: shown so the person can check it is theirs. */
   account?: string;
 }
@@ -46,6 +48,7 @@ interface DeviceAsk {
 export interface WaitOptions {
   intervalMs?: number;
   sleep?: (ms: number) => Promise<void>;
+  /** A clock that nobody sets, not the time of day. */
   now?: () => number;
   /** Polled before each request; true stops with "cancelled". */
   cancelled?: () => boolean;
@@ -107,12 +110,14 @@ const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Polls until the request is approved (its sign-in) or ends (DeviceRefusedError). */
 export async function waitForApproval(client: Client, req: DeviceRequestOutput, o: WaitOptions = {}): Promise<DeviceSignIn> {
   const sleep = o.sleep ?? realSleep;
-  const now = o.now ?? Date.now;
+  const now = o.now ?? steadyNow;
+  // A server from before 0.3.23 says only until when, by a clock that this device's may not agree with. It answers "expired" itself.
+  const end = req.expires_in === undefined ? Infinity : now() + req.expires_in * 1000;
   let limited = 0;
   let offline = 0;
   for (;;) {
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
-    if (req.expires && now() >= req.expires) throw new DeviceRefusedError("expired");
+    if (now() >= end) throw new DeviceRefusedError("expired");
     let out;
     try {
       out = await client.call("trusted-device-poll", { params: { id: req.request_id }, body: { secret: req.secret } });
@@ -132,7 +137,9 @@ export async function waitForApproval(client: Client, req: DeviceRequestOutput, 
     if (o.cancelled?.()) throw new DeviceRefusedError("cancelled");
     if (out.status === "approved" && out.token) {
       const signIn: DeviceSignIn = { token: out.token, deviceId: out.device_id ?? "", ...(out.account ? { account: out.account } : {}) };
-      return out.refresh_token ? { ...signIn, refreshToken: out.refresh_token, expiresAt: out.expires ?? 0 } : signIn;
+      return out.refresh_token
+        ? { ...signIn, refreshToken: out.refresh_token, ...tokenLife({ ...out, expires: out.expires ?? 0 }, client.baseUrl) }
+        : signIn;
     }
     if (out.status === "denied" || out.status === "expired") throw new DeviceRefusedError(out.status);
     await sleep(o.intervalMs ?? DEVICE_POLL_MS);
@@ -145,7 +152,7 @@ export function pendingLine(p: Pick<PendingDevice, "name" | "code">): string {
 }
 
 /** What to check before approving: what kind of device asked, when, and from which address. */
-export function pendingDetail(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = Date.now()): string {
+export function pendingDetail(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = serverNow()): string {
   const asked = `${p.kind === "phone" ? "Phone" : "Browser"} · asked ${ago(p.created_at, now)}`;
   return p.where ? `${asked} · from ${p.where}` : asked;
 }
@@ -154,7 +161,7 @@ export function pendingDetail(p: Pick<PendingDevice, "kind" | "where" | "created
  * What the person approving can trust, because the server saw it rather than the new device saying so: what kind of
  * device asked, how long ago and from which address.
  */
-export function approveFacts(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = Date.now()): string {
+export function approveFacts(p: Pick<PendingDevice, "kind" | "where" | "created_at">, now: number = serverNow()): string {
   const asked = `This server saw a ${p.kind === "phone" ? "phone" : "browser"} ask ${ago(p.created_at, now)}`;
   return p.where ? `${asked}, from ${p.where}.` : `${asked}.`;
 }

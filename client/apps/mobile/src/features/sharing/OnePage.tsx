@@ -5,7 +5,7 @@ import {
   copyWaitLine,
   endLine,
   holdsLine,
-  endsAfter,
+  endsIn,
   FINISH_FIRST,
   finishFirst,
   resetPageAsk,
@@ -90,7 +90,7 @@ export function OnePage(
     const name = form.name.trim();
     const change: CopySetInput = {
       ...(name !== (page.name ?? "") ? { name } : {}),
-      ...(form.days !== undefined ? { ends_at: endsAfter(form.days) } : {}),
+      ...(form.days !== undefined ? endsIn(form.days) : {}),
     };
     const sync = form.sync !== (page.sync === "auto");
     if (!sync && !Object.keys(change).length) return close();

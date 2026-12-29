@@ -1,5 +1,6 @@
 // The five places of a library row, the same on every row and every width: from whom, what it is, who can see it, what
 // waits, and when. The usual is a sign; only what is special gets words.
+import { clockError } from "@cadenza/app-transport";
 import { agentLabel, agentMark, repoName } from "../format.ts";
 import { fileSize } from "../fileSize.ts";
 import { accessSign, TITLE_ONLY } from "../artifact/accessSign.ts";
@@ -97,7 +98,7 @@ function seeOf(it: RowItem, o: FactsOptions): RowFacts["see"] {
     if (!isOriginal(it)) return { icon: "people", words: ["Copy"], tip: "A copy" };
     return { icon: "people", words: [upper(may(it.role))], tip: `You ${may(it.role)} it. It is ${nameOf(it.from)}’s` };
   }
-  const { open, by } = publicSign(it, o.now);
+  const { open, by } = publicSign(it, o.now + clockError());
   const people = [
     it.shared_with && plural(it.shared_with, "person", "people"),
     it.invited && `${it.invited} invited`,

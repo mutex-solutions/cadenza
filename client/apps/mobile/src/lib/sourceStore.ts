@@ -57,7 +57,13 @@ function parseToken(text: string | null): SourceToken | null {
       return out;
     }
     if (t.kind === "app" && typeof t.access === "string" && typeof t.refresh === "string" && typeof t.expiresAt === "number") {
-      return { kind: "app", access: t.access, refresh: t.refresh, expiresAt: t.expiresAt };
+      return {
+        kind: "app",
+        access: t.access,
+        refresh: t.refresh,
+        expiresAt: t.expiresAt,
+        ...(typeof t.lasts === "number" ? { lasts: t.lasts } : {}),
+      };
     }
   } catch {
     // a value written by an older build: treated as signed out
