@@ -75,10 +75,7 @@ func (s *Service) StartImport(owner kernel.OwnerID) (release func(), err error) 
 // ImportLimit is the largest upload the account's import takes: its free
 // storage plus room for the tables, within the server's cap.
 func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64, error) {
-	limit := int64(MaxImportBytes)
-	if c := s.d.Config.ImportMaxBytes; c > 0 {
-		limit = min(limit, c)
-	}
+	limit := s.importCap()
 	q := s.Limits(owner)
 	if q.MaxBytes <= 0 {
 		return limit, nil
@@ -90,12 +87,21 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 	return min(limit, max(q.MaxBytes-(u.Bytes-u.Definitions), 0)+importSlack), nil
 }
 
+// importCap is the server's own limit on an import.
+func (s *Service) importCap() int64 {
+	if c := s.d.Config.ImportMaxBytes; c > 0 {
+		return min(c, MaxImportBytes)
+	}
+	return MaxImportBytes
+}
+
 // openExport reads the export's directory within its budgets and refuses,
-// from the declared sizes alone, tables larger than an import decodes or
-// a file larger than any stored. archive/zip holds each entry to its
+// from the declared sizes alone, tables larger than an import decodes, a file
+// larger than any stored, or files larger than maxFiles together: an export
+// holds its files as they are, so they take no more unpacked than uploaded. archive/zip holds each entry to its
 // declared size, so nothing read later can be larger. It returns the
 // declared bytes of the files, for the quota.
-func openExport(ra io.ReaderAt, size int64) (*zip.Reader, int64, error) {
+func openExport(ra io.ReaderAt, size, maxFiles int64) (*zip.Reader, int64, error) {
 	zr, err := zipdir.Open(ra, size, maxDirectoryBytes, maxImportEntries)
 	if errors.Is(err, zipdir.ErrTooLarge) {
 		return nil, 0, errTooLarge()
@@ -119,7 +125,7 @@ func openExport(ra io.ReaderAt, size int64) (*zip.Reader, int64, error) {
 			}
 			fileBytes += n
 		}
-		if tableBytes > maxTableBytes {
+		if tableBytes > maxTableBytes || fileBytes > maxFiles {
 			return nil, 0, errTooLarge()
 		}
 	}

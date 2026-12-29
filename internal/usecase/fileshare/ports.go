@@ -36,8 +36,8 @@ type Library interface {
 	// RoomForArtifact refuses a new artifact over the account's limit.
 	RoomForArtifact(ctx context.Context, owner kernel.OwnerID) error
 	// CheckImport refuses what Import would, before the files are stored, and
-	// returns the files the artifact will show.
-	CheckImport(ctx context.Context, in library.Imported, read library.ReadImported) ([]media.FileRef, error)
+	// returns the files the artifact will show and the bytes its text takes.
+	CheckImport(ctx context.Context, in *library.Imported, read library.ReadImported) (shown []media.FileRef, text int64, err error)
 	Import(ctx context.Context, owner kernel.OwnerID, in library.Imported) (library.PublishOutput, error)
 }
 
@@ -49,6 +49,8 @@ type Quota interface {
 // Files records the owner's stored files and signs links to them.
 type Files interface {
 	Confirm(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
+	// Recorded says which files the owner has on record at just their size.
+	Recorded(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (map[string]bool, error)
 	// LockFiles keeps files from being dropped as unused until its unlock.
 	LockFiles(sha256s []string) func()
 	// DropUnused deletes the bytes of the files nobody has on record.
@@ -56,9 +58,10 @@ type Files interface {
 	// Adopt records files whose bytes the server wrote for the owner, within
 	// their storage limit.
 	Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error
-	// AdoptWith is Adopt together with the change that uses the files: store
-	// records them in its own transaction.
-	AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
+	// AdoptWith is Adopt together with the change that uses the files, which
+	// takes text more bytes of the account's room: store records them in its own
+	// transaction.
+	AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, text int64, store func(files.RecordFiles) error) error
 	// AdoptedURL signs a link to a file adopted just now.
 	AdoptedURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
 	// Open opens the bytes of a file the owner has.

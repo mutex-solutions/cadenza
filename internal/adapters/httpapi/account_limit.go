@@ -38,7 +38,8 @@ func (a *API) AllowAccount(owner kernel.OwnerID, endpoint string) error {
 // report lands on the admins' list, finding people reads who is here,
 // first-share reads every version, a new device writes rows, starting a
 // connection asks the address the account typed and keeps the answer for a
-// while, and saving a note or searching the drafts reads long texts and files.
+// while, saving a note or searching the drafts reads long texts and files, and
+// opening a .cadenza file reads and unpacks it.
 // app-code and passkey-add-start store a sign-in step for a while. Templates
 // and blocks are up to 256 KB, and checking or previewing one fills its blocks.
 var accountPerMinute = map[string]int{
@@ -59,6 +60,7 @@ var accountPerMinute = map[string]int{
 	"shared-artifact-report": reportsPerMinute,
 	"people-find":            findsPerMinute,
 	"app-code":               stepsPerMinute,
+	"artifact-file-open":     opensPerMinute,
 	"passkey-add-start":      stepsPerMinute,
 }
 
@@ -76,6 +78,10 @@ const templateReadsPerMinute = 1200
 
 // stepsPerMinute is far more than a person signing apps in needs.
 const stepsPerMinute = 30
+
+// opensPerMinute is far more than a person opens: each file takes a look and,
+// from someone new, a yes.
+const opensPerMinute = 60
 
 // registersPerMinute lets every device an account may have register again at
 // once, as after an update.

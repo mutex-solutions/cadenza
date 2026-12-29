@@ -67,7 +67,7 @@ func (s *Service) Import(ctx context.Context, owner, expected kernel.OwnerID, ra
 func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.ReaderAt, size int64) (tables []Table, blobs map[string]*zip.File, out ImportOutput, err error) {
 	ctx, cancel := s.checking(ctx)
 	defer cancel()
-	zr, fileBytes, err := openExport(ra, size)
+	zr, fileBytes, err := openExport(ra, size, s.importCap())
 	if err != nil {
 		return nil, nil, out, err
 	}

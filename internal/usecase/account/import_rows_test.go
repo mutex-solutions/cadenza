@@ -40,14 +40,14 @@ func bareDirectory(n int) []byte {
 func TestImportStopsReadingADirectoryWithTooManyEntries(t *testing.T) {
 	file := bareDirectory(700_000)
 	r := &countedReads{ReaderAt: bytes.NewReader(file)}
-	if _, _, err := openExport(r, int64(len(file))); !kernel.Is(err, kernel.KindInvalid) {
+	if _, _, err := openExport(r, int64(len(file)), MaxImportBytes); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("700,000 entries: %v", err)
 	}
 	if most := 47*maxImportEntries + 1<<20; r.n > most {
 		t.Fatalf("read %d bytes of the directory, want at most %d", r.n, most)
 	}
 	file = bareDirectory(maxImportEntries)
-	if zr, _, err := openExport(bytes.NewReader(file), int64(len(file))); err != nil || len(zr.File) != maxImportEntries {
+	if zr, _, err := openExport(bytes.NewReader(file), int64(len(file)), MaxImportBytes); err != nil || len(zr.File) != maxImportEntries {
 		t.Fatalf("as many entries as an export may have: %v", err)
 	}
 }
