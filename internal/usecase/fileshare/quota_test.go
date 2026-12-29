@@ -75,8 +75,20 @@ func TestOpeningAFileCountsAgainstTheQuota(t *testing.T) {
 	if _, err := mai.share.Open(ctx, bob, fileshare.OpenFileInput{File: ref, Accept: true}); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := mai.Accounts.Usage(ctx, bob); u.Bytes < 2<<20 {
-		t.Fatalf("the opened files count as the owner's: %d bytes", u.Bytes)
+	once := used(t, mai, bob)
+	if once < 2<<20 {
+		t.Fatalf("the opened files count as the owner's: %d bytes", once)
+	}
+	// Opening it again takes only the text, not another copy of data.bin.
+	text := once - ref.Size - big.Size
+	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxBytes: once + text}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mai.share.Open(ctx, bob, fileshare.OpenFileInput{File: ref, Accept: true}); err != nil {
+		t.Fatalf("reopening with room for the text: %v", err)
+	}
+	if got := used(t, mai, bob); got != once+text {
+		t.Fatalf("second open: %d bytes, want %d", got, once+text)
 	}
 }
 

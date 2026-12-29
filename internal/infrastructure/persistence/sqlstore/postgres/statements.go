@@ -3190,7 +3190,10 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0)
     + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = $1), 0) AS BIGINT) AS definitions,
   CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
     WHERE t.owner_id = $1), 0) AS BIGINT) AS opened
 `
 	case "SumStoredBytesByAccount":
@@ -3201,7 +3204,10 @@ SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
   UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
     + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    FROM (
+      SELECT owner_id, id FROM threads
+      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
 ) AS stored GROUP BY owner_id
 `
 	case "SyncAgentLink":

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
@@ -88,6 +89,90 @@ func TestWhatAFileUnfoldsToTakesRoom(t *testing.T) {
 	}
 	if got := used().Bytes; got != ref.Size+2*once {
 		t.Errorf("opened twice it takes %d bytes, want %d", got, ref.Size+2*once)
+	}
+}
+
+func TestOpenedTextCountsUntilPurge(t *testing.T) {
+	mai := sharedServer(t)
+	bob, _ := mai.Member(t, "bob@example.com", account.RoleMember)
+	ref := uploadAs(t, mai, bob, "in.cadenza", media.TypeOctetStream, samePage(t, 2, "plan"))
+	open := func() (fileshare.OpenFileOutput, error) {
+		return mai.share.Open(ctx, bob, fileshare.OpenFileInput{File: ref, Accept: true})
+	}
+	first, err := open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	once := used(t, mai, bob)
+	if once <= ref.Size {
+		t.Fatalf("first open: %d bytes", once)
+	}
+	if err := mai.Library.Delete(ctx, bob, first.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
+	checkRoom(t, mai, bob, once)
+	// Two opens compete for the space for one more copy of the text.
+	limit := 2*once - ref.Size
+	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxBytes: limit}); err != nil {
+		t.Fatal(err)
+	}
+	openTwiceForOnePlace(t, open)
+	checkRoom(t, mai, bob, limit)
+	// Undo needs an artifact place, but the text is already paid for.
+	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxBytes: limit, MaxArtifacts: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mai.Library.Restore(ctx, bob, first.ArtifactID); !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "artifact limit") {
+		t.Fatalf("restore without a place: %v", err)
+	}
+	if err := mai.Accounts.SetQuota(ctx, mai.owner, bob, account.QuotaInput{MaxBytes: limit, MaxArtifacts: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mai.Library.Restore(ctx, bob, first.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
+	checkRoom(t, mai, bob, limit)
+	if err := mai.Library.Delete(ctx, bob, first.ArtifactID); err != nil {
+		t.Fatal(err)
+	}
+	mai.Clock.Advance(library.DeleteGrace)
+	checkRoom(t, mai, bob, limit)
+	if res, err := mai.Library.Sweep(ctx); err != nil || res.Purged != 1 {
+		t.Fatalf("sweep: %+v, %v", res, err)
+	}
+	checkRoom(t, mai, bob, once)
+}
+
+func checkRoom(t *testing.T, mai *side, bob kernel.OwnerID, want int64) {
+	t.Helper()
+	if got := used(t, mai, bob); got != want {
+		t.Errorf("account: %d bytes, want %d", got, want)
+	}
+	all, err := mai.Store.Account().AllUsage(ctx)
+	if err != nil || all[bob].Bytes != want {
+		t.Errorf("admin list: %d bytes, want %d: %v", all[bob].Bytes, want, err)
+	}
+}
+
+func openTwiceForOnePlace(t *testing.T, open func() (fileshare.OpenFileOutput, error)) {
+	t.Helper()
+	var ready sync.WaitGroup
+	ready.Add(2)
+	done := make(chan error, 2)
+	for range 2 {
+		go func() {
+			ready.Done()
+			ready.Wait()
+			_, err := open()
+			done <- err
+		}()
+	}
+	a, b := <-done, <-done
+	if a != nil {
+		a, b = b, a
+	}
+	if a != nil || !kernel.Is(b, kernel.KindForbidden) || !strings.Contains(b.Error(), "storage limit") {
+		t.Fatalf("want one open and one storage refusal: %v, %v", a, b)
 	}
 }
 
