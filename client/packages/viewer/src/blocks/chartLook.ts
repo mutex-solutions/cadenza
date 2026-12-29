@@ -43,6 +43,11 @@ export function themedConfig(el: HTMLElement): Record<string, unknown> {
     point: { color: ink, filled: true },
     area: { color: ink, opacity: 0.25 },
     arc: { stroke: colors.bg },
+    // Vega-Lite draws these in black, whatever the color of the other marks.
+    text: { color: ink },
+    rule: { color: ink },
+    boxplot: { rule: { color: ink }, median: { color: colors.bg } },
+    header: { labelColor: muted, titleColor: muted, labelFont: font, titleFont: font, labelFontSize: size, titleFontSize: size },
     axis,
     // Large names side by side would run into one another in a narrow place.
     axisX: { labelAngle: narrow && scale > 1.3 ? -45 : 0, domain: true, ticks: false, grid: false },
