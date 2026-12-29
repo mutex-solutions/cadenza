@@ -11,6 +11,13 @@ export function dayText(ms: number, now?: number): string {
   return now !== undefined && d.getUTCFullYear() === new Date(now).getUTCFullYear() ? day : `${day} ${d.getUTCFullYear()}`;
 }
 
+/** The day something was made, on this device's clock: "5 Jan", with the year when it is not this one. */
+export function madeDay(ms: number, now: number): string {
+  const d = new Date(ms);
+  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === new Date(now).getFullYear() ? day : `${day} ${d.getFullYear()}`;
+}
+
 /** A moment on this device's clock, e.g. "5 Jan 2027, 09:05". */
 export function momentText(ms: number): string {
   const d = new Date(ms);
