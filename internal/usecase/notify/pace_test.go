@@ -14,6 +14,7 @@ import (
 func TestOneAccountIsSentOnlySoManyNotificationsAMinute(t *testing.T) {
 	e, owner, _ := setup(t)
 	for i := range notify.SendsPerMinute + 5 {
+		e.Clock.Advance(time.Millisecond) // the log shows the newest first, so each line needs a time of its own
 		n, err := e.Notify.Test(ctx, owner)
 		if err != nil {
 			t.Fatal(err)
