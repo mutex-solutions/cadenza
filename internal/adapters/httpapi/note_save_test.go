@@ -487,3 +487,23 @@ func TestOnlyTheWriterSeesTheNoteSaveReceipt(t *testing.T) {
 		}
 	}
 }
+
+// Once Ana stopped writing for a while, her text is kept as a version. Mai's
+// save, made from the version before it, meets it as any other version: it is
+// refused as stale and not as "writing now", so that Mai's app reads Ana's text
+// and sends both. Put in after it unread, Mai's text would leave Ana's out.
+func TestASaveMeetsTheOwnersRestedTextAsAVersion(t *testing.T) {
+	w, note, _ := newSharedNote(t)
+	w.mustCall(t, "POST", "/api/v1/drafts", w.anaToken, spec.DraftInput{ArtifactID: note, BaseVersion: 1, Title: "Trip", Body: "ana's", Live: true, Revision: new(int64)}, nil)
+	w.Clock.Advance(2 * time.Minute)
+	if code, _, e := w.save(t, note, w.maiToken, spec.NoteSaveInput{BaseVersion: 1, Body: "mai's"}); code != 409 || e.Reason != kernel.ReasonStale {
+		t.Fatalf("mai's save over text she has not read: %d %+v", code, e)
+	}
+	if _, v, _ := w.view(t, note, w.maiToken, spec.ShowsAuthors); len(v.Posts) != 2 || v.Posts[1].Summary != "ana's" {
+		t.Fatalf("ana's text is the latest version: %+v", v.Posts)
+	}
+	code, out, e := w.save(t, note, w.maiToken, spec.NoteSaveInput{BaseVersion: 2, Body: "ana's\nmai's"})
+	if code != 200 || out.Version != 3 {
+		t.Errorf("mai's save with both: %d %+v %+v", code, out, e)
+	}
+}

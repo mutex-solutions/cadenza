@@ -215,7 +215,7 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 		var policy string
 		if !s.cfg.Trial() || !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
 			var added []string
-			if s.cfg.WebSources {
+			if s.cfg.webSources(public()) {
 				added = webapp.AddedServers(r)
 			}
 			policy = s.contentSecurityPolicy(public(), added) //nolint:contextcheck // naming the bucket on AWS calls nothing
@@ -237,7 +237,7 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 func (s *Server) contentSecurityPolicy(public bool, added []string) string {
 	files := s.cfg.storageOrigins()
 	var reach []string
-	if s.cfg.WebSources {
+	if s.cfg.webSources(public) {
 		files, reach = append(files, added...), webapp.WebSourceOrigins
 	}
 	return webapp.ContentSecurityPolicy(files, reach, public && s.cfg.Accounts.TurnstileSiteKey != "")

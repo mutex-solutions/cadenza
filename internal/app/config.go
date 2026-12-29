@@ -56,8 +56,9 @@ type Config struct {
 	// WebSources lets this server's own web app add other servers as sources
 	// (CADENZA_WEB_SOURCES); on by default in Local mode, off in Public mode.
 	// Other apps can always add this server.
-	WebSources   bool
-	HomePassword *bool // nil leaves the choice to the owner
+	WebSources    bool
+	webSourcesSet bool  // CADENZA_WEB_SOURCES was set, so it doesn't follow the mode
+	HomePassword  *bool // nil leaves the choice to the owner
 
 	S3 S3Config // object storage; when Bucket is empty, files are kept on local disk (trial mode)
 
@@ -226,7 +227,7 @@ func (c *Config) applyNetworkDefaults(discoverySet, discoveryOn, sourcesSet, sou
 	} else {
 		c.Discovery = c.Local()
 	}
-	c.WebSources = c.Local()
+	c.WebSources, c.webSourcesSet = c.Local(), sourcesSet
 	if sourcesSet {
 		c.WebSources = sourcesOn
 	}
@@ -359,3 +360,7 @@ func s3Config(get func(string) string) S3Config {
 		AccessKey: get("CADENZA_S3_ACCESS_KEY"), SecretKey: get("CADENZA_S3_SECRET_KEY"),
 		Checksum: get("CADENZA_S3_CHECKSUM"), SetCORS: get("CADENZA_S3_CORS") == "1"}
 }
+
+// webSources is WebSources in the mode the server runs in now, which a stored
+// setting can make Public: only one that was set stays on there.
+func (c Config) webSources(public bool) bool { return c.WebSources && (c.webSourcesSet || !public) }

@@ -72,6 +72,7 @@ type Client struct {
 	// Own reads this server's own signed file links.
 	Own     *http.Client
 	Version string // sent as the User-Agent
+	places  knownPlaces
 }
 
 // New returns a client that reaches hosts over hc (http.DefaultClient when
@@ -181,8 +182,16 @@ func (c *Client) copyFile(ctx context.Context, from string, to files.Upload) err
 // Create publishes a copy on the host.
 func (c *Client) Create(ctx context.Context, conn sharing.Conn, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
-	err := c.call(ctx, conn, http.MethodPost, pathCopies, in, &out)
-	out.Link = c.pageLink(ctx, conn.URL, out.Link)
+	if err := c.call(ctx, conn, http.MethodPost, pathCopies, in, &out); err != nil {
+		out.Link = ""
+		return out, err
+	}
+	var err error
+	out.Link, err = c.pageLink(ctx, conn.URL, out.Link)
+	if in.ID == "" {
+		// This source would make another copy when it is asked again.
+		return out, nil
+	}
 	return out, err
 }
 
@@ -190,7 +199,8 @@ func (c *Client) Create(ctx context.Context, conn sharing.Conn, in sharing.Incom
 func (c *Client) Update(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopy) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
 	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id, in, &out)
-	out.Link = c.pageLink(ctx, conn.URL, out.Link)
+	// The update is made; the copy keeps the link it was made with.
+	out.Link, _ = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 
@@ -208,8 +218,12 @@ func (c *Client) Can(ctx context.Context, conn sharing.Conn) (sharing.ShareHostC
 // SetPage ends a public copy on the host, switches it or gives it a new address.
 func (c *Client) SetPage(ctx context.Context, conn sharing.Conn, id string, in sharing.IncomingCopySet) (sharing.IncomingCopyOutput, error) {
 	var out sharing.IncomingCopyOutput
-	err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id+"/set", in, &out)
-	out.Link = c.pageLink(ctx, conn.URL, out.Link)
+	if err := c.call(ctx, conn, http.MethodPost, pathCopies+"/"+id+"/set", in, &out); err != nil {
+		out.Link = ""
+		return out, err
+	}
+	var err error
+	out.Link, err = c.pageLink(ctx, conn.URL, out.Link)
 	return out, err
 }
 

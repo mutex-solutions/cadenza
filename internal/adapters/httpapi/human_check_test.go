@@ -70,17 +70,16 @@ func TestHumanCheckGuardsThePublicForms(t *testing.T) {
 	}
 }
 
-// The counter-notice form needs the check too. A form opened before the
-// server had it sends no such field and still works.
+// The counter-notice form needs the check too, also when it sends no such field.
 func TestHumanCheckGuardsTheCounterNotice(t *testing.T) {
 	h, browser, human := humanHarness(t)
 	counter := h.srv.URL + "/api/v1/reports/" + kernel.NewID("rp") + "/counter"
-	token := func(s string) spec.CounterInput { return spec.CounterInput{Turnstile: &s} }
+	token := func(s string) spec.CounterInput { return spec.CounterInput{Turnstile: s} }
 	postWant(t, "a new form without the check", http.StatusForbidden, browser, counter, token(""))
 	postWant(t, "a new form with a wrong one", http.StatusForbidden, browser, counter, token("script"))
 	postWant(t, "a new form with it", http.StatusNotFound, browser, counter, token("person"))
-	postWant(t, "a form from before the check", http.StatusNotFound, browser, counter, spec.CounterInput{})
-	if len(human.actions) != 3 || human.actions[2] != "counter" {
+	postWant(t, "a form that names none", http.StatusForbidden, browser, counter, spec.CounterInput{})
+	if len(human.actions) != 4 || human.actions[3] != "counter" {
 		t.Fatalf("checked %v", human.actions)
 	}
 }

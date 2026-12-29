@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -299,4 +300,18 @@ func TestAgentWriteOnItsOwnArtifactSaysWhatToDo(t *testing.T) {
 			t.Errorf("%s: another session's says %+v, a missing one %+v", path, got, want)
 		}
 	}
+}
+
+// An agent's save is not put after text the owner wrote meanwhile: it reads
+// that first.
+func TestMemberAgentReadsTheOwnersRestedTextBeforeItSaves(t *testing.T) {
+	w, note, _ := newSharedNote(t)
+	key := w.invitedAgent(t)
+	path := "/api/v1/shared-artifacts/" + note + "/note"
+	w.mustCall(t, "POST", "/api/v1/drafts", w.anaToken, spec.DraftInput{ArtifactID: note, BaseVersion: 1, Title: "Trip", Body: "ana's", Files: w.text(t, note, w.anaToken).Files, Live: true, Revision: new(int64)}, nil)
+	w.Clock.Advance(2 * time.Minute)
+	if code, e := w.call(t, "POST", path, key, map[string]any{"body": "agent's", "base_version": 1}, nil); code != 409 || e.Reason != kernel.ReasonStale {
+		t.Errorf("%d %+v", code, e)
+	}
+	w.mustCall(t, "POST", path, key, map[string]any{"body": "ana's, agent's", "base_version": 2}, nil)
 }

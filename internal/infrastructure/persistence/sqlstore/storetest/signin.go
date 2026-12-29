@@ -242,7 +242,11 @@ func testSteps(t *testing.T, a access.Store) {
 		CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}
 	must(t, a.CreateStep(ctx, st))
 	must(t, a.CreateStep(ctx, &access.Step{IDHash: "sh2", Kind: access.StepSSO, Data: []byte("{}"), CreatedAt: t0, ExpiresAt: t0}))
-	_, err := a.TakeStep(ctx, access.StepSSO, "sh1")
+	must(t, a.CreateStep(ctx, &access.Step{IDHash: "sh3", Kind: access.StepAppCode, Data: []byte("{}"), CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}))
+	must(t, a.DeleteSteps(ctx, access.StepAppCode))
+	_, err := a.TakeStep(ctx, access.StepAppCode, "sh3")
+	wantNotFound(t, err)
+	_, err = a.TakeStep(ctx, access.StepSSO, "sh1")
 	wantNotFound(t, err)
 	got, err := a.TakeStep(ctx, access.StepEmailVerify, "sh1")
 	must(t, err)

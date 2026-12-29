@@ -54,6 +54,9 @@ type EmailCodeRepo interface {
 	// client asked for it, and returns it; NotFound otherwise, leaving the
 	// attempt as it was.
 	TakeEmailLink(ctx context.Context, linkHash, purpose, bindingHash string, now time.Time, maxTries int) (*EmailCode, error)
+	// EndAccountEmailCodes ends every live attempt of the account, with its
+	// code and its link.
+	EndAccountEmailCodes(ctx context.Context, account kernel.OwnerID, at time.Time) error
 	// DeleteOldEmailCodes deletes attempts that expired at now or ended.
 	DeleteOldEmailCodes(ctx context.Context, now time.Time) (int, error)
 

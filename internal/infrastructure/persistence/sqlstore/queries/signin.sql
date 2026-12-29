@@ -101,6 +101,9 @@ VALUES (sqlc.arg(id_hash), sqlc.arg(kind), sqlc.arg(owner_id), sqlc.arg(binding_
 DELETE FROM signin_steps WHERE id_hash = sqlc.arg(id_hash) AND kind = sqlc.arg(kind)
 RETURNING *;
 
+-- name: DeleteSigninSteps :exec
+DELETE FROM signin_steps WHERE kind = sqlc.arg(kind);
+
 -- name: DeleteExpiredSigninSteps :execrows
 DELETE FROM signin_steps WHERE expires_at <= sqlc.arg(now);
 

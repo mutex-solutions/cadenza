@@ -128,9 +128,16 @@ func (c *Client) RequestConnection(ctx context.Context, apiURL, name string) (sh
 		return sharing.ConnectionRequestOutput{}, err
 	}
 	// The apps open this address, so it is a page of the source or nothing.
-	if u, ok := webLink(out.ConfirmURL, confirmPath); !ok || !c.isOf(ctx, apiURL, u, pagesOf) {
+	u, ok := webLink(out.ConfirmURL, confirmPath)
+	err := errElsewhere
+	if ok {
+		err = c.isOf(ctx, apiURL, u, pagesOf)
+	}
+	if errors.Is(err, errElsewhere) {
 		return sharing.ConnectionRequestOutput{}, kernel.Unavailable("the source sent the address of another server to confirm at").
 			WithFix("check the address, or connect another source")
+	} else if err != nil {
+		return sharing.ConnectionRequestOutput{}, err
 	}
 	return sharing.ConnectionRequestOutput{ID: out.ID, Code: out.Code, Secret: out.Secret,
 		Expires: time.UnixMilli(out.Expires), ConfirmURL: out.ConfirmURL}, nil

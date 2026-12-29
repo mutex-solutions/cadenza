@@ -115,6 +115,10 @@ func (r *repo) TakeStep(ctx context.Context, kind, idHash string) (*access.Step,
 		Data: []byte(s.Data), CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
 }
 
+func (r *repo) DeleteSteps(ctx context.Context, kind string) error {
+	return wrap(r.q.DeleteSigninSteps(ctx, kind), "delete sign-in steps")
+}
+
 func (r *repo) DeleteExpiredSteps(ctx context.Context, now time.Time) (int, error) {
 	n, err := r.q.DeleteExpiredSigninSteps(ctx, ms(now))
 	return int(n), wrap(err, "delete expired sign-in steps")
