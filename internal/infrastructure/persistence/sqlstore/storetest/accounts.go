@@ -263,6 +263,24 @@ func testInvites(t *testing.T, s Store) {
 	}
 }
 
+// Lifting a stop takes only that address's, and it can be stopped again.
+func testInviteStopLifted(t *testing.T, s Store) {
+	r := s.Account()
+	must(t, r.AddInviteStop(ctx, "b@x.dev", t0))
+	must(t, r.AddInviteStop(ctx, "c@x.dev", t0))
+	must(t, r.RemoveInviteStop(ctx, "b@x.dev"))
+	must(t, r.RemoveInviteStop(ctx, "b@x.dev"))
+	for email, want := range map[string]bool{"b@x.dev": false, "c@x.dev": true} {
+		if stopped, err := r.InviteStopped(ctx, email); err != nil || stopped != want {
+			t.Fatalf("after b's stop is lifted, %s stopped = %v %v", email, stopped, err)
+		}
+	}
+	must(t, r.AddInviteStop(ctx, "b@x.dev", t0))
+	if stopped, _ := r.InviteStopped(ctx, "b@x.dev"); !stopped {
+		t.Fatal("stopped again after it was lifted")
+	}
+}
+
 // An open report's reason and the version seen can be replaced; a closed one
 // keeps its own.
 func testReportReason(t *testing.T, s Store) {

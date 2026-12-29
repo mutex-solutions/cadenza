@@ -87,7 +87,7 @@ func TestAnInvitationClosesWithABlock(t *testing.T) {
 					must(t, f.Sharing.Block(ctx, nam, string(f.ana), true))
 				}
 				must(t, f.choose(f.ana, "quiet.place"))
-				look, err := f.Sharing.LookInvite(ctx, token)
+				look, err := f.Sharing.LookInvite(ctx, "", token)
 				if by == "nobody" {
 					if err != nil || look.From.Handle != "quiet.place" {
 						t.Errorf("without a block: %+v %v", look, err)

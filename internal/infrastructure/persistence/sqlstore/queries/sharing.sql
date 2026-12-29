@@ -229,6 +229,11 @@ VALUES (sqlc.arg(copy_id), sqlc.arg(person_id), sqlc.arg(state), sqlc.arg(prev_s
 -- name: GetRecipient :one
 SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
 
+-- name: GetOpenRecipient :one
+-- No row while the person's account is suspended.
+SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id)
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = copy_recipients.person_id AND a.suspended_at IS NOT NULL);
+
 -- name: ListRecipients :many
 SELECT * FROM copy_recipients WHERE copy_id = sqlc.arg(copy_id) ORDER BY person_id;
 
@@ -420,6 +425,11 @@ ON CONFLICT (copy_id, person_id) DO UPDATE SET from_id = excluded.from_id, state
 
 -- name: GetPageReader :one
 SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id);
+
+-- name: GetOpenPageReader :one
+-- No row while the person's account is suspended.
+SELECT * FROM shared_pages WHERE copy_id = sqlc.arg(copy_id) AND person_id = sqlc.arg(person_id)
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = shared_pages.person_id AND a.suspended_at IS NOT NULL);
 
 -- name: UpdatePageReader :exec
 UPDATE shared_pages SET state = sqlc.arg(state), prev_state = sqlc.arg(prev_state), updated_at = sqlc.arg(updated_at)

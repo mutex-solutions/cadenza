@@ -71,3 +71,33 @@ test("a row's sign of who can read it is 16 px, and its agent has a face at one 
     }
   }
 });
+
+test("the rows under Allow again stay after the press, and a second click opens none of them", async ({ page, world }) => {
+  const email = "mai@example.com";
+  let stopped = true;
+  await page.route("**/api/v1/me", async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), email } });
+  });
+  await page.route("**/api/v1/account/invites-stopped", (route) => route.fulfill({ json: stopped ? { email } : {} }));
+  await page.route("**/api/v1/account/invites-allow", (route) => {
+    stopped = false;
+    return route.fulfill({ json: {} });
+  });
+  for (const width of [1280, 390]) {
+    stopped = true;
+    await page.setViewportSize({ width, height: 850 });
+    await open(page, world, "/settings/account");
+    await page.addStyleTag({ content: "html { font-size: 200% !important }" });
+    const allow = page.getByRole("button", { name: "Allow again" });
+    await allow.scrollIntoViewIfNeeded();
+    const log = page.getByRole("button", { name: /^Security log/ });
+    const before = (await log.boundingBox())!.y;
+    const at = (await allow.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(page.getByText(`Invites to ${email} are allowed again`)).toBeVisible();
+    expect((await log.boundingBox())!.y, `at ${width}px`).toBeGreaterThanOrEqual(before);
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(page.getByRole("dialog"), `at ${width}px`).toHaveCount(0);
+  }
+});

@@ -70,9 +70,15 @@ type Repo interface {
 	CloseInvitesTo(ctx context.Context, email string, at time.Time) error
 	InviteStopped(ctx context.Context, email string) (bool, error)
 	AddInviteStop(ctx context.Context, email string, at time.Time) error
+	// RemoveInviteStop lifts the stop of an address; nothing when there is none.
+	RemoveInviteStop(ctx context.Context, email string) error
 	// CancelShareInvites ends the open invites to artifacts and copies an
 	// address has.
 	CancelShareInvites(ctx context.Context, email string, at time.Time) error
+	// EndMailedShares ends the artifacts, copies and pages given to an address
+	// that wait for the account with it. What came by its handle goes on waiting,
+	// and who gave it reads the same as before.
+	EndMailedShares(ctx context.Context, email string, at time.Time) ([]EndedShare, error)
 
 	CreateAccountReport(ctx context.Context, r *Report) error
 	GetAccountReport(ctx context.Context, id string) (*Report, error)
@@ -116,6 +122,13 @@ type Repo interface {
 
 	// Settings of the server, inside a transaction with the rest.
 	Settings
+}
+
+// EndedShare is something that waited for a person and doesn't any more: an
+// artifact's id or a copy's.
+type EndedShare struct {
+	Person kernel.OwnerID
+	ID     string
 }
 
 // Store runs fn in one transaction.

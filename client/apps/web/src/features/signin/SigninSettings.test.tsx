@@ -264,6 +264,86 @@ describe("Settings → Sign-in", () => {
     expect(screen.queryByText(/Waiting for you to verify/)).toBeNull();
   });
 
+  it("says that invites to the email are stopped, and allows them again", async () => {
+    let stopped = true;
+    let fails = true;
+    const { services, f } = makeServices({
+      "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "member", email: "mai@acme.dev" } }),
+      "GET /api/v1/account/invites-stopped": () => ({ body: stopped ? { email: "mai@acme.dev" } : {} }),
+      "POST /api/v1/account/invites-allow": () => {
+        if (fails) return { status: 409, body: { error: { kind: "conflict", message: "this isn't your account's email" } } };
+        stopped = false;
+        return { body: {} };
+      },
+    });
+    renderWith(<SigninSettings />, services);
+    expect(await screen.findByText("Invites to this address are stopped.")).toBeTruthy();
+    const allow = screen.getByRole("button", { name: "Allow again" });
+    const row = allow.closest("li");
+    fireEvent.click(allow);
+    expect(await screen.findByText(/This isn't your account's email/i)).toBeTruthy();
+    expect(screen.getByText("Invites to this address are stopped.")).toBeTruthy();
+    fails = false;
+    fireEvent.click(allow);
+    const said = await screen.findByText("Invites to mai@acme.dev are allowed again");
+    expect(said.getAttribute("role")).toBe("status");
+    // Its row and the button's place stay, so nothing below moves under the pointer; the button is out of reach.
+    expect(said.closest("li")).toBe(row);
+    expect(allow.isConnected).toBe(true);
+    expect(allow.style.visibility).toBe("hidden");
+    expect(screen.queryByRole("button", { name: "Allow again" })).toBeNull();
+    expect(f.of("POST", "/api/v1/account/invites-allow")[1]?.body).toEqual({ email: "mai@acme.dev" });
+    expect(screen.queryByText(/are stopped/)).toBeNull();
+    // Stopped once more from an email in another tab.
+    stopped = true;
+    fireEvent.focus(window);
+    expect(await screen.findByText("Invites to this address are stopped.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Allow again" })).toBeTruthy();
+    expect(screen.queryByText(/are allowed again/)).toBeNull();
+  });
+
+  it("keeps the unseen button from a press, and the message about allowed invites goes with the address", async () => {
+    let me = { owner_id: "o", role: "member", email: "mai@acme.dev" };
+    let stopped = true;
+    const { services } = makeServices({
+      "GET /api/v1/me": () => ({ body: me }),
+      "GET /api/v1/account/invites-stopped": () => ({ body: stopped ? { email: "mai@acme.dev" } : {} }),
+      "POST /api/v1/account/invites-allow": () => {
+        stopped = false;
+        return { body: {} };
+      },
+    });
+    renderWith(<SigninSettings />, services);
+    const allow = await screen.findByRole<HTMLButtonElement>("button", { name: "Allow again" });
+    fireEvent.click(allow);
+    expect(await screen.findByText("Invites to mai@acme.dev are allowed again")).toBeTruthy();
+    // A key still on the button reaches nothing.
+    expect(allow.disabled).toBe(true);
+    // The email was changed in another tab: the message was about the old one.
+    me = { ...me, email: "new@acme.dev" };
+    fireEvent.focus(window);
+    expect(await screen.findByText("new@acme.dev")).toBeTruthy();
+    expect(screen.queryByText(/are allowed again/)).toBeNull();
+  });
+
+  it("has no line about invites when none are stopped or the server is older", async () => {
+    for (const answer of [{ body: {} }, { status: 404, body: { error: { kind: "not_found", message: "no such route" } } }]) {
+      const { services, f } = makeServices({
+        "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "member", email: "mai@acme.dev" } }),
+        "GET /api/v1/account/invites-stopped": () => answer,
+        "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+        "GET /api/v1/auth/log": () => ({ body: { entries: [] } }),
+      });
+      const view = renderWith(<SigninSettings />, services);
+      expect(await screen.findByText("mai@acme.dev")).toBeTruthy();
+      await waitFor(() => expect(f.of("GET", "/api/v1/account/invites-stopped")).toHaveLength(1));
+      await act(async () => undefined);
+      expect(screen.queryByText(/are stopped/)).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("offers to add an email when the account has none", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }) });
     renderWith(

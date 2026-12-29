@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -42,6 +43,25 @@ func testPageReaders(t *testing.T, s Store) {
 	}
 	if other, err := st.ListSharedPages(ctx, owner, "o_other", nil, 10); err != nil || len(other) != 0 {
 		t.Errorf("from somebody else: %+v %v", other, err)
+	}
+}
+
+// testPageReaderSuspended: somebody whose account is suspended reads neither
+// the list of pages nor their row of one.
+func testPageReaderSuspended(t *testing.T, s Store) {
+	st := s.Sharing()
+	addPage(t, s, "c_page", sharingdomain.ShareAccepted, t0)
+	must(t, s.Account().CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleMember, CreatedAt: t0}))
+	if _, err := st.GetOpenPageReader(ctx, "c_page", owner); err != nil {
+		t.Errorf("before: %v", err)
+	}
+	_, err := s.Account().SetSuspended(ctx, owner, &t0)
+	must(t, err)
+	if rows, err := st.ListSharedPages(ctx, owner, "", nil, 10); err != nil || len(rows) != 0 {
+		t.Errorf("listed: %+v %v", rows, err)
+	}
+	if _, err := st.GetOpenPageReader(ctx, "c_page", owner); !kernel.Is(err, kernel.KindNotFound) {
+		t.Errorf("the page: %v", err)
 	}
 }
 

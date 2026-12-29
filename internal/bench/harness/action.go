@@ -198,6 +198,7 @@ var Unmeasured = map[string]string{
 	"invite-revoke":          "needs an open invite; one conditional update and a log row",
 	"invite-check":           "needs an invite token; one indexed read",
 	"invite-stop":            "needs an invite token; two writes, once per address",
+	"invites-allow":          "needs a stopped address; one delete by key",
 	"account-report":         "needs a report; one indexed read and a log row",
 	"account-report-resolve": "needs a report the admin handles; one conditional update and a log row",
 	"trusted-device-request": "rate-limited like pair-start, which is measured; one insert and its event",

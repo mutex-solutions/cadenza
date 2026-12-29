@@ -135,6 +135,12 @@ type InviteList struct {
 	Invites []InviteView `json:"invites"`
 }
 
+// StoppedInvites says whether the account's own address stopped all invites.
+type StoppedInvites struct {
+	// Email is the account's confirmed address while it takes no invites, else "".
+	Email string `json:"email,omitempty"`
+}
+
 // InviteInfo is what the sign-up page shows for an invite link.
 type InviteInfo struct {
 	Email     string `json:"email"`

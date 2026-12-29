@@ -45,3 +45,38 @@ func TestSendersNeedMoreThanUnseenCharacters(t *testing.T) {
 		t.Errorf("an unseen address: %v", err)
 	}
 }
+
+// Characters that show nothing make no name, signature or address, and are left
+// out of one that has something to read.
+func TestSendersNeedMoreThanCharactersNobodySees(t *testing.T) {
+	for _, blank := range []string{"\u200b", "\u2060\ufeff", "\u3164", "\u2800", "\u00ad", "\u200d \ufe0f"} {
+		for field, set := range map[string]func(*ReportInput){
+			"name":      func(in *ReportInput) { in.Name = blank },
+			"signature": func(in *ReportInput) { in.Signature = blank },
+		} {
+			in := copyright()
+			set(&in)
+			if _, err := NewReport(in, hosts, monday); !kernel.Is(err, kernel.KindInvalid) {
+				t.Errorf("a report with the %s %q: %v", field, blank, err)
+			}
+		}
+		for field, set := range map[string]func(*CounterInput){
+			"name":      func(in *CounterInput) { in.Name = blank },
+			"signature": func(in *CounterInput) { in.Signature = blank },
+			"address":   func(in *CounterInput) { in.Address = blank },
+		} {
+			c := counter()
+			set(&c)
+			if err := (&Report{Status: ReportDisabled}).AddCounter(c, monday); !kernel.Is(err, kernel.KindInvalid) {
+				t.Errorf("a counter-notice with the %s %q: %v", field, blank, err)
+			}
+		}
+	}
+	const persian = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645" // its non-joiner is part of the spelling
+	in := copyright()
+	in.Name, in.Signature = "Ana\u200b", persian
+	r, err := NewReport(in, hosts, monday)
+	if err != nil || r.Name != "Ana" || r.Signature != persian {
+		t.Errorf("report = %+v, %v", r, err)
+	}
+}

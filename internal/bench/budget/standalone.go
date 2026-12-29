@@ -91,6 +91,7 @@ var standalone = map[string]Latency{
 	"invite-claim":              write(2, 5, 25),
 	"invite-create":             write(2, 5, 25),
 	"invite-revoke":             write(2, 5, 25),
+	"invites-allow":             write(2, 5, 25),
 	"invite-stop":               write(2, 5, 25),
 	"link-resolve":              ms(1, 3, 8),
 	"logout":                    write(2, 5, 25),

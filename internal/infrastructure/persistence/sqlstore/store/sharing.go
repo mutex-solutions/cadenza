@@ -380,6 +380,15 @@ func (r *repo) GetRecipient(ctx context.Context, copyID string, person kernel.Ow
 	return &out, nil
 }
 
+func (r *repo) GetOpenRecipient(ctx context.Context, copyID string, person kernel.OwnerID) (*sharingdomain.Recipient, error) {
+	rc, err := r.q.GetOpenRecipient(ctx, db.GetOpenRecipientParams{CopyID: copyID, PersonID: string(person)})
+	if err := notFound(err, "recipient"); err != nil {
+		return nil, err
+	}
+	out := fromRecipient(rc)
+	return &out, nil
+}
+
 func fromRecipient(rc db.CopyRecipient) sharingdomain.Recipient {
 	return sharingdomain.Recipient{CopyID: rc.CopyID, Person: kernel.OwnerID(rc.PersonID), State: rc.State, Prev: rc.PrevState,
 		OpenedAt: openedAt(rc.OpenedAt), Delivered: rc.Delivered != 0, CreatedAt: tm(rc.CreatedAt), UpdatedAt: tm(rc.UpdatedAt)}

@@ -1144,6 +1144,33 @@ DELETE FROM agent_archives WHERE owner_id = $1 AND artifact_id = $2
 		return `-- name: EndInviteLink :execrows
 UPDATE invite_links SET ended = 1 WHERE id = $1 AND ended = 0
 `
+	case "EndMailedCopies":
+		return `-- name: EndMailedCopies :many
+UPDATE copy_recipients SET state = 'declined', prev_state = '', updated_at = $1
+WHERE state = 'request' AND copy_id IN (SELECT i.copy_id FROM share_invites i WHERE i.email = $2 AND i.email_only = 1)
+RETURNING person_id, copy_id
+`
+	case "EndMailedPages":
+		return `-- name: EndMailedPages :many
+UPDATE shared_pages SET state = 'declined', prev_state = '', updated_at = $1
+WHERE state = 'request' AND told_at = 0
+  AND copy_id IN (SELECT i.copy_id FROM share_invites i WHERE i.email = $2 AND i.email_only = 1)
+  AND person_id IN (SELECT a.id FROM accounts a WHERE a.email = $2)
+RETURNING person_id, copy_id
+`
+	case "EndMailedPeople":
+		return `-- name: EndMailedPeople :many
+
+UPDATE share_people SET
+  state = CASE WHEN came_by = 'email' THEN 'declined' ELSE state END,
+  ends_at = CASE WHEN came_by = 'email' THEN $1 ELSE ends_at END,
+  link_id = CASE WHEN came_by = 'email' THEN link_id ELSE '' END,
+  sent_to_sealed = CASE WHEN came_by = 'email' THEN sent_to_sealed ELSE '' END
+WHERE state IN ('invited', 'declined') AND (came_by <> 'email' OR ends_at = 0 OR ends_at > $1)
+  AND artifact_id IN (SELECT l.artifact_id FROM share_invites i JOIN share_links l ON l.id = i.copy_id WHERE i.email = $2 AND i.email_only = 1)
+  AND link_id IN (SELECT i.copy_id FROM share_invites i WHERE i.email = $2 AND i.email_only = 1)
+RETURNING person_id, artifact_id
+`
 	case "EndQuestionRetries":
 		return `-- name: EndQuestionRetries :exec
 UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < $1
@@ -1400,6 +1427,16 @@ SELECT id, owner_id, scope, subject_id, created_at FROM mutes WHERE owner_id = $
 	case "GetNotifySettings":
 		return `-- name: GetNotifySettings :one
 SELECT settings FROM notify_settings WHERE owner_id = $1
+`
+	case "GetOpenPageReader":
+		return `-- name: GetOpenPageReader :one
+SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = $1 AND person_id = $2
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = shared_pages.person_id AND a.suspended_at IS NOT NULL)
+`
+	case "GetOpenRecipient":
+		return `-- name: GetOpenRecipient :one
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = $1 AND person_id = $2
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = copy_recipients.person_id AND a.suspended_at IS NOT NULL)
 `
 	case "GetOwner":
 		return `-- name: GetOwner :one
@@ -2698,6 +2735,10 @@ DELETE FROM share_contacts WHERE owner_id = $1 AND person_id = $2
 	case "RemoveCopy":
 		return `-- name: RemoveCopy :exec
 UPDATE copies SET removed_at = CAST($1 AS BIGINT) WHERE id = $2 AND removed_at IS NULL
+`
+	case "RemoveInviteStop":
+		return `-- name: RemoveInviteStop :exec
+DELETE FROM invite_stops WHERE email = $1
 `
 	case "RemoveMachine":
 		return `-- name: RemoveMachine :execrows

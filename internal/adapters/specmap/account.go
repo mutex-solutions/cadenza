@@ -76,6 +76,11 @@ func InviteToSpec(v account.InviteView) spec.Invite {
 	return spec.Invite(v)
 }
 
+// StoppedInvitesToSpec converts the use case's StoppedInvites to the contract's.
+func StoppedInvitesToSpec(v account.StoppedInvites) spec.StoppedInvites {
+	return spec.StoppedInvites(v)
+}
+
 // InviteInfoToSpec converts the use case's InviteInfo to the contract's.
 func InviteInfoToSpec(v account.InviteInfo) spec.InviteInfo {
 	return spec.InviteInfo(v)

@@ -216,7 +216,7 @@ func allowedRepeats(name string, call *tracedCall, postgres bool) bool {
 	case "artifact-people": // Check access again before returning the roster.
 		allowed["PolicyRows"] = true
 		allowed["GetThreadRow"] = true
-	case "invite-link-create", "passkey-add-start", "account-export", "account-suspend", "account-remove", "account-quota", "account-handle-remove", "invite-revoke", "person-always", "person-block", "invite-claim",
+	case "invite-link-create", "passkey-add-start", "account-export", "account-suspend", "account-remove", "account-quota", "account-handle-remove", "invite-revoke", "invites-allow", "person-always", "person-block", "invite-claim",
 		"invite-link-end", "report-decide", "reports", "report-view",
 		"signin-settings-set", "signin-settings-change",
 		"pair-approve":
