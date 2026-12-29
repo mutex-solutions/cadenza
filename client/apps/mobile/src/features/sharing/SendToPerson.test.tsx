@@ -359,7 +359,7 @@ describe("SendToPerson", () => {
         "copy-send": () => ({}),
       });
       const s = setup([WORK]);
-      const conns = { "cz.work.test": { source: { id: "cz.work.test" }, signedIn: true, client: work } };
+      const conns = { "cz.work.test": { source: { id: "cz.work.test", url: "https://cz.work.test" }, signedIn: true, client: work } };
       const shell = fakeShell({ sources: { ...s.shell.sources, conns } as unknown as Shell["sources"] });
       await renderInApp(s.ui, { client, shell });
       await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
@@ -373,6 +373,23 @@ describe("SendToPerson", () => {
           body: { to: "@mai.tran", host_id: "h2", send_id: ID, as: "long" },
         }),
       );
+    });
+
+    it("asks a source whose server moved for its people, at the address it has now", async () => {
+      const work = fakeClient({ "people-find": () => ({ people: [MAI] }) });
+      const client = fakeClient({
+        people: () => KEPT,
+        "share-host-handle": () => ({ suggested: "long", suggested_from: "email", server: "cz.work.test" }),
+        "people-find": () => ({ people: [] }),
+      });
+      const s = setup([WORK]);
+      // Added at another address than the one it is at, which is the one the copy goes through.
+      const conns = { "old.work.test": { source: { id: "old.work.test", url: WORK.url }, signedIn: true, client: work } };
+      const shell = fakeShell({ sources: { ...s.shell.sources, conns } as unknown as Shell["sources"] });
+      await renderInApp(s.ui, { client, shell });
+      await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
+      await fireEvent(screen.getByTestId("share-to"), "focus");
+      expect(await screen.findByRole("button", { name: "Mai Tran, @mai.tran on Work" })).toBeTruthy();
     });
 
     it("keeps the old words, without a line, on a server from before", async () => {

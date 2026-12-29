@@ -160,9 +160,9 @@ export function sourceForNotification<T extends { id: string; url: string }>(
   relayServers: ReadonlyMap<string, string>,
 ): T | undefined {
   if (target.origin) {
-    // By source id, so the hosted service matches on its web or its API host.
+    // Its address now, else the one it was added at: a server that moved may still name that one.
     const id = sourceId(target.origin);
-    return sources.find((s) => sourceId(s.url) === id);
+    return sources.find((s) => sourceId(s.url) === id) ?? sources.find((s) => s.id === id);
   }
   if (target.server) return sources.find((s) => relayServers.get(s.id) === target.server);
   return target.key ? undefined : sources[0];

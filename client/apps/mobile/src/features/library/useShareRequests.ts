@@ -139,7 +139,8 @@ export function useShareRequests() {
   /** The public pages you were told about and took: the library's rows are copies only. */
   const pages = listed((items) => items.filter((i) => i.what === "page" && i.state === "accepted"));
   const senders = useSenders(bySource);
-  const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn)?.[1] ?? "";
+  // A source whose server moved has its own notice, which says what to do.
+  const error = Object.entries(errors).find(([id, text]) => text && conns[id]?.signedIn && !sources.movedTo?.[id])?.[1] ?? "";
   return { requests, pages, senders, error, load, reload, actions };
 }
 

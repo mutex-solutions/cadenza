@@ -114,6 +114,11 @@ describe("settings sync", () => {
     expect(stampChanges(v, sourceEntries([], stamps), stamps, 99)["home:7380"]).toBe(99);
   });
 
+  it("sends a server that moved as it was added, so that other devices keep it", () => {
+    const moved = { id: "old.example", url: "https://new.example", addedAs: "https://old.example", name: "Old", addedAt: 1 };
+    expect(sourceEntries([moved], {})).toEqual({ "old.example": { url: "https://old.example", name: "Old" } });
+  });
+
   it("sends a source kept here after a removal as removed, also when it changes here", () => {
     const list = markRemovedElsewhere(
       [{ id: "acme.example", url: "https://acme.example", name: "Acme", addedAt: 1 }],

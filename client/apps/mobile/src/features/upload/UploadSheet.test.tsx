@@ -36,11 +36,11 @@ const PENDING: PendingUpload = {
 
 const MACHINES = { machines: [{ id: "m1", name: "vm0", created_at: 0, last_seen_at: 0, sessions: 1 }] };
 
-function shellWith(ids: { id: string; name: string; signedIn: boolean }[], handlers: Parameters<typeof fakeClient>[0] = {}) {
+function shellWith(ids: { id: string; name: string; signedIn: boolean; url?: string }[], handlers: Parameters<typeof fakeClient>[0] = {}) {
   const clients = new Map(ids.map((s) => [s.id, fakeClient({ machines: () => MACHINES, ...handlers })]));
   const shell = fakeShell({
     sources: {
-      list: ids.map((s) => ({ id: s.id, name: s.name, url: `https://${s.id}.test` })),
+      list: ids.map((s) => ({ id: s.id, name: s.name, url: s.url ?? `https://${s.id}.test` })),
       conns: Object.fromEntries(ids.map((s) => [s.id, { source: { id: s.id }, signedIn: s.signedIn, client: clients.get(s.id) }])),
     } as never,
   });
@@ -438,8 +438,8 @@ describe("UploadSheet", () => {
 
   it("tells two sources with the same name apart by their address", async () => {
     const { shell } = shellWith([
-      { id: "192.168.1.5:8080", name: "Cadenza", signedIn: true },
-      { id: "192.168.1.5:9090", name: "Cadenza", signedIn: true },
+      { id: "192.168.1.5:8080", name: "Cadenza", signedIn: true, url: "http://192.168.1.5:8080" },
+      { id: "192.168.1.5:9090", name: "Cadenza", signedIn: true, url: "http://192.168.1.5:9090" },
     ]);
     await renderInApp(<UploadSheet pending={PENDING} {...props()} />, { shell });
     expect(screen.getByRole("radio", { name: "Cadenza, 192.168.1.5:8080" })).toBeTruthy();

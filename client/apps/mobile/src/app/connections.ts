@@ -41,6 +41,10 @@ export interface ConnectDeps {
   /** Another value once somebody else has the source: the connections of the person before send nothing more. */
   person?: (id: string) => number;
   saveToken: (id: string, t: SourceToken) => Promise<void>;
+  /** The source's address by now; connections made before it moved send there too. */
+  address?: (id: string) => string | undefined;
+  /** Told with every answer whether the server sends the app to another address. */
+  heard?: (source: Source, away: boolean) => void;
   /** A 401: the source shows as signed out. */
   onSignedOut: (id: string) => void;
   /** An artifact was written on this phone, and the source has it: its row joins the library at once. */
@@ -81,6 +85,8 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const person = d.person?.(source.id);
   const auth = sourceAuth({
     origin: api,
+    at: () => d.address?.(source.id) ?? api,
+    heard: (away) => d.heard?.(source, away),
     mine: () => d.person?.(source.id) === person,
     get: () => d.token(source.id),
     save: (t) => d.saveToken(source.id, t),

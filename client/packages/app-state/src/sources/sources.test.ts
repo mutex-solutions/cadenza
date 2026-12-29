@@ -3,6 +3,7 @@ import { HOSTED_LINK_HOST, HOSTED_URL, isHostedAddress, sourceId } from "./addre
 import {
   addSource,
   defaultName,
+  moveSource,
   orderSources,
   parseSources,
   removeSource,
@@ -25,6 +26,32 @@ describe("sourceId and defaultName", () => {
   ])("%s → %s, %s", (url, id, name) => {
     expect(sourceId(url)).toBe(id);
     expect(defaultName(url)).toBe(name);
+  });
+});
+
+describe("a source whose server moved", () => {
+  const old = { id: "old.example", name: "Old", url: "https://old.example", addedAt: 1 };
+  const moved = moveSource(old, "https://notes.example.com");
+  it("keeps its id and what it was added as, also when it moves again or back", () => {
+    expect(moved).toEqual({ ...old, url: "https://notes.example.com", addedAs: old.url });
+    expect(moveSource(moved, "https://third.example")).toEqual({ ...moved, url: "https://third.example" });
+    expect(moveSource(moved, old.url)).toEqual(old);
+    expect(moveSource({ ...old, url: "http://old.example" }, old.url)).toEqual(old);
+    expect(parseSources(serializeSources([moved]))).toEqual([moved]);
+  });
+  it("is found by both addresses, the one it is at first", () => {
+    const next = { ...old, id: "old.example.2" };
+    expect(sourceForUrl([moved], "https://notes.example.com/a/1")).toBe(moved);
+    expect(sourceForUrl([moved], "https://old.example/a/1")).toBe(moved);
+    expect(sourceForUrl([moved, next], "https://old.example/a/1")).toBe(next);
+  });
+  it("leaves its old address to another server, and its new one to nobody", () => {
+    const other = addSource([moved], "https://old.example", 2);
+    expect(other.ok && other.source).toMatchObject({ id: "old.example.2", url: "https://old.example" });
+    expect(addSource([moved], "https://notes.example.com", 2).ok).toBe(false);
+  });
+  it("is told apart by the address it is at", () => {
+    expect(sourceHint([moved, { id: "x", name: "Old" }], moved)).toBe("notes.example.com");
   });
 });
 

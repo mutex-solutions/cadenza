@@ -1,5 +1,5 @@
 // How a source comes to this phone: signed in to, brought by settings sync, or given another name.
-import { addSource, markRemovedElsewhere, renameSource, sourceId, type Source } from "@cadenza/app-state";
+import { addSource, markRemovedElsewhere, moveSource, renameSource, sourceForUrl, sourceId, type Source } from "@cadenza/app-state";
 import { createClient, PlainError } from "@cadenza/app-transport";
 import { homeFetch } from "../lib/homeFetch";
 import type { Disk } from "../lib/kept/disk";
@@ -23,9 +23,14 @@ export function arrivals(o: {
   const { store, diskOf, arriving, newPerson } = o;
   const { listNow, tokens, change } = o.savedSources;
   return {
-    async add(url: string, token: SourceToken): Promise<Source> {
-      // By id: the hosted service is the same source on its web and API hosts.
-      const existing = listNow.current.find((s) => s.id === sourceId(url));
+    async add(url: string, token: SourceToken, asked?: string): Promise<Source> {
+      const list = listNow.current;
+      const here = list.find((s) => sourceId(s.url) === sourceId(url));
+      // A source that may have moved here. It has only when the same account is there: another server's is a source of its own.
+      const from = here ? undefined : (asked && sourceForUrl(list, asked)) || sourceForUrl(list, url);
+      const account = from && (await accountOf(url, token, true));
+      const moved = from && account && (await store.isAccount(from.id, account)) ? moveSource(from, url) : undefined;
+      const existing = here ?? moved;
       const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
       if (!added.ok) throw new PlainError(added.error);
       // A server that has moved to https is asked there from now on: its key doesn't go out unencrypted first.
@@ -33,13 +38,14 @@ export function arrivals(o: {
       const source = https ? { ...added.source, url } : added.source;
       arriving.add(source.id);
       try {
-        const account = await accountOf(source.url, token, !!existing);
-        // Whoever signs in starts with nothing kept from a sign-in before.
-        await diskOf(source.id)
-          .clear()
-          .catch(() => undefined);
+        // Whoever signs in starts with nothing kept from a sign-in before, but for the same account's at another address.
+        if (!moved)
+          await diskOf(source.id)
+            .clear()
+            .catch(() => undefined);
         // What the last person searched for goes too.
-        if (await store.signedInAs(source.id, account, !!existing)) newPerson(source.id);
+        const owner = moved && account ? account : await accountOf(source.url, token, !!existing);
+        if (await store.signedInAs(source.id, owner, !!existing)) newPerson(source.id);
         const was = tokens.current[source.id];
         tokens.current[source.id] = token;
         await store.setToken(source.id, token);
@@ -51,7 +57,7 @@ export function arrivals(o: {
         // Signing in to one that another device removed takes it back.
         await change((now) =>
           markRemovedElsewhere(
-            now.some((s) => s.id === source.id) ? now.map((s) => (s.id === source.id ? { ...s, url: source.url } : s)) : [...now, source],
+            now.some((s) => s.id === source.id) ? now.map((s) => (s.id === source.id ? moveSource(s, source.url) : s)) : [...now, source],
             source.id,
             false,
           ),
@@ -63,6 +69,8 @@ export function arrivals(o: {
     },
     async addSignedOut(url: string, name?: string): Promise<void> {
       const id = sourceId(url);
+      // One that moved there is here already, under the address it was added at.
+      if ((sourceForUrl(listNow.current, url)?.id ?? id) !== id) return;
       if (!listNow.current.some((s) => s.id === id) && !arriving.has(id)) await store.forgetLeftovers(id);
       await change((now) => {
         const here = now.find((s) => s.id === id);

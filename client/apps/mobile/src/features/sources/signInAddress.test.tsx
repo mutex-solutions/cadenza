@@ -31,14 +31,14 @@ function web(answers: Record<string, unknown>, to: (at: URL) => string | undefin
 }
 
 const LOCAL = {
-  version: { mode: "local" },
+  version: { mode: "local", server: "0.3.20", api: 1 },
   "auth/methods": { password: true },
   "auth/login": { token: "tok" },
   "trusted-devices/requests": { request_id: "r1", code: "KQ7-4XM", secret: "s", expires: Date.now() + 600_000 },
   "trusted-devices/requests/r1/poll": { status: "approved", token: "tok", device_id: "d1" },
 };
 const PUBLIC = {
-  version: { mode: "public" },
+  version: { mode: "public", server: "0.3.20", api: 1 },
   "auth/methods": { password: true, email_code: true },
   "auth/login": { token: "tok" },
   "auth/email": { attempt: "a1", resend_in: 30 },
@@ -81,10 +81,27 @@ it("approves this phone at a server's https address", async () => {
   expect(told).toEqual(["https://nas.local trusted-devices/requests", "https://nas.local trusted-devices/requests/r1/poll"]);
 });
 
-it("stops at Connect when the server is at another address", async () => {
-  web(PUBLIC, (at) => (at.hostname === "nas.local" ? "https://other.example/api/v1/version" : undefined));
+it("goes on at the address a server moved to, and names it before anything is typed", async () => {
+  const told = web(PUBLIC, (at) => (at.hostname === "nas.local" ? `https://notes.example.com${at.pathname}` : undefined));
+  const onDone = await connect("https://nas.local");
+  expect(await screen.findByText("This server's address is now notes.example.com.")).toBeTruthy();
+  await withPassword();
+  await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  // With the address the person gave: a source they have from there moves along.
+  expect(onDone.mock.calls[0]).toEqual([
+    "https://notes.example.com",
+    { kind: "password", token: "tok" },
+    expect.anything(),
+    "https://nas.local",
+  ]);
+  expect(told).toEqual(["https://notes.example.com auth/login"]);
+});
+
+it("takes the sign-in page of a Wi-Fi for no server", async () => {
+  web({}, (at) => (at.hostname === "nas.local" ? "https://portal.hotel.example/login" : undefined));
   await connect("https://nas.local");
-  expect(await screen.findByText(AWAY)).toBeTruthy();
+  expect(await screen.findByText("Couldn't reach this server. Check the address and try again.")).toBeTruthy();
+  expect(screen.queryByText(/portal/)).toBeNull();
   expect(screen.getByRole("header", { name: "Connect your server" })).toBeTruthy();
 });
 

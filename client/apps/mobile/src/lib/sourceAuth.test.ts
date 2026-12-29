@@ -46,6 +46,47 @@ describe("a source whose answer names another address", () => {
   });
 });
 
+describe("a source whose server moved", () => {
+  it("is asked at its new address, also by what began before", async () => {
+    let address = "http://nas.local";
+    const asked: string[] = [];
+    const auth = sourceAuth({
+      origin: address,
+      at: () => address,
+      get: () => ({ kind: "password", token: "p" }),
+      save: async () => undefined,
+      now: () => 0,
+      fetch: async (input) => {
+        asked.push(String(input));
+        return json({});
+      },
+    });
+    const send = () => auth.fetch("http://nas.local/api/v1/me", { headers: { Authorization: "Bearer p" } });
+    await send();
+    address = "https://nas.local:8443";
+    await send();
+    expect(asked).toEqual(["http://nas.local/api/v1/me", "https://nas.local:8443/api/v1/me"]);
+  });
+
+  it("renews its sign-in at the new address, also for what began before", async () => {
+    const asked: string[] = [];
+    let token: SourceToken = { kind: "app", access: "acc1", refresh: "ref1", expiresAt: 0 };
+    const auth = sourceAuth({
+      origin: "http://nas.local:8080",
+      at: () => "https://nas.local:8443",
+      get: () => token,
+      save: async (t) => void (token = t),
+      now: () => 1_000_000,
+      fetch: async (input) => {
+        asked.push(String(input));
+        return json({ access_token: "acc2", refresh_token: "ref2", expires: 9e12 });
+      },
+    });
+    await auth.fetch("http://nas.local:8080/api/v1/me", { headers: { Authorization: "Bearer acc1" } });
+    expect(asked).toEqual(["https://nas.local:8443/api/v1/auth/app/token", "https://nas.local:8443/api/v1/me"]);
+  });
+});
+
 describe("sourceAuth", () => {
   it("passes a password login's token through unchanged", async () => {
     const s = setup({ kind: "password", token: "p" });
