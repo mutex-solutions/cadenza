@@ -3102,17 +3102,24 @@ VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11)
 ON CONFLICT (artifact_id, person_id) DO UPDATE SET state = excluded.state, invited_at = excluded.invited_at, excerpt = excluded.excerpt
 `
-	case "SumAllFileBytes":
-		return `-- name: SumAllFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files
+	case "SumAllStoredBytes":
+		return `-- name: SumAllStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
+  + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT)
 `
-	case "SumFileBytes":
-		return `-- name: SumFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = $1
+	case "SumStoredBytes":
+		return `-- name: SumStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0) AS BIGINT) AS files,
+  CAST(COALESCE((SELECT SUM(octet_length(t.definition)) FROM templates t WHERE t.owner_id = $1), 0)
+    + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = $1), 0) AS BIGINT) AS definitions
 `
-	case "SumFileBytesByAccount":
-		return `-- name: SumFileBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY owner_id
+	case "SumStoredBytesByAccount":
+		return `-- name: SumStoredBytesByAccount :many
+SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
+  SELECT owner_id, size FROM files
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
+) AS stored GROUP BY owner_id
 `
 	case "SyncAgentLink":
 		return `-- name: SyncAgentLink :execrows

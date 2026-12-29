@@ -47,6 +47,14 @@ func (c *checker) custom(lookup BlockLookup, s Slot, v any) any {
 		return nil
 	}
 	data, _ := encode(v)
+	if c.example {
+		if err := fitting.check(*b, data); err != nil {
+			c.add(err.Error(), "check the fields of "+b.Name)
+			return nil
+		}
+		c.res.Refs = append(c.res.Refs, media.FileRef{})
+		return nil
+	}
 	page, pics, err := FillPictures(*b, data)
 	if err != nil {
 		c.add(err.Error(), "check the fields of "+b.Name)

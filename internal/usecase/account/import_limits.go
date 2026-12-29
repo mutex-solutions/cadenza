@@ -87,7 +87,7 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 	if err != nil {
 		return 0, err
 	}
-	return min(limit, max(q.MaxBytes-u.Bytes, 0)+importSlack), nil
+	return min(limit, max(q.MaxBytes-(u.Bytes-u.Definitions), 0)+importSlack), nil
 }
 
 // openExport reads the export's directory within its budgets and refuses,

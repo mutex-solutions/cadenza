@@ -24,7 +24,7 @@ func OpenStored(raw json.RawMessage) (Definition, StoredExample, error) {
 // it. Only those slots are read, so trying each block of a template once
 // reads its example once.
 func (e StoredExample) Fits(b CustomBlock) bool {
-	c := &checker{mode: Local}
+	c := &checker{mode: Local, example: true}
 	for _, s := range e.d.Slots {
 		value, filled := e.values[s.Name]
 		if string(s.Block) != b.Name || !filled {

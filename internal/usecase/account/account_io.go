@@ -33,8 +33,10 @@ type ServerMode struct {
 // Usage is what an account stores, against its limits. A limit of 0 means
 // no limit.
 type Usage struct {
-	Artifacts    int64 `json:"artifacts"`
-	Bytes        int64 `json:"bytes"`
+	Artifacts int64 `json:"artifacts"`
+	Bytes     int64 `json:"bytes"`
+	// Definitions is the part of Bytes that is templates and blocks.
+	Definitions  int64 `json:"-"`
 	Machines     int64 `json:"machines"`
 	MaxArtifacts int64 `json:"max_artifacts"`
 	MaxBytes     int64 `json:"max_bytes"`
