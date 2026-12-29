@@ -5,6 +5,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -27,15 +29,12 @@ func TestTheServerClosesConnectionsThatAskForNothing(t *testing.T) {
 	case err := <-ended:
 		t.Fatal(err)
 	}
-	var first net.Conn
-	for i := range 1001 {
-		c, err := net.Dial("tcp", addr)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer c.Close()
-		if i == 0 {
-			first = c
+	var first, last net.Conn
+	for range 1001 {
+		last = dial(t, addr)
+		defer last.Close()
+		if first == nil {
+			first = last
 		}
 	}
 	if err := first.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil {
@@ -43,5 +42,26 @@ func TestTheServerClosesConnectionsThatAskForNothing(t *testing.T) {
 	}
 	if _, err := first.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
 		t.Fatalf("the longest waiting connection is still open: %v", err)
+	}
+	if err := last.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := last.Read(make([]byte, 1)); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the newest connection was closed too: %v", err)
+	}
+}
+
+// dial connects, again while the system turns it away: some reset a connection
+// that comes before the server took the ones already waiting.
+func dial(t *testing.T, addr string) net.Conn {
+	t.Helper()
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		c, err := net.Dial("tcp", addr)
+		if err == nil {
+			return c
+		}
+		if !errors.Is(err, syscall.ECONNRESET) || time.Now().After(end) {
+			t.Fatal(err)
+		}
 	}
 }
