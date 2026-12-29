@@ -181,6 +181,40 @@ describe("where the kept viewer comes from", () => {
     expect(await v.part("chart")).toBe(CHART);
   });
 
+  it.each(["list", "remove", "write"] as const)(
+    "clears the earlier parts the next time when a new script came and %s failed",
+    async (what) => {
+      const NEW = "window.CadenzaViewer={v:2}";
+      const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart", "viewer-own": "1" });
+      const { v } = web({ [`${AT}/viewer.js`]: NEW, [`${AT}/viewer-chart.js`]: CHART }, disk);
+      const real = disk[what].bind(disk) as (...a: unknown[]) => Promise<never>;
+      let failed = false;
+      vi.spyOn(disk, what).mockImplementation(async (...a: unknown[]) => {
+        // The mark goes; the part is what can't be removed.
+        if (failed || a[0] === "viewer-own") return real(...a);
+        failed = true;
+        throw new Error("unavailable");
+      });
+      await v.refresh();
+      expect(failed).toBe(true);
+      // Artifacts open all the same.
+      expect(await v.get()).toBe(NEW);
+      await v.refresh();
+      expect(await v.part("chart")).toBe(CHART);
+    },
+  );
+
+  it("keeps the earlier script with its parts while the phone can't take its mark away", async () => {
+    const NEW = "window.CadenzaViewer={v:2}";
+    const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart", "viewer-own": "1" });
+    const { v } = web({ [`${AT}/viewer.js`]: NEW, [`${AT}/viewer-chart.js`]: CHART }, disk);
+    vi.spyOn(disk, "remove").mockRejectedValueOnce(new Error("unavailable"));
+    await v.refresh();
+    expect([await v.get(), await v.part("chart")]).toEqual([SCRIPT, "earlier chart"]);
+    await v.refresh();
+    expect([await v.get(), await v.part("chart")]).toEqual([NEW, CHART]);
+  });
+
   it("stays as kept while the server is out of reach", async () => {
     const { v } = web({}, fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": CHART }));
     await v.refresh();

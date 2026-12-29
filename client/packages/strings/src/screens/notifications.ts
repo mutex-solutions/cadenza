@@ -4,6 +4,7 @@ export const notifications = {
   pushNotSetUp: "Push not set up",
   noSetup: "Unavailable here",
   failed: "Couldn't save",
+  choseSince: "Not saved. Try again.",
   ask: "Get a notification when an agent needs you",
   askFrom: (source: string) => `From ${source}, on this phone.`,
   turnOn: "Turn on",

@@ -6,7 +6,10 @@ import { homeFetch } from "../homeFetch";
 import type { Disk } from "./disk";
 
 const VIEWER = "viewer.js";
-/** There once every kept part came from the server's own address. Earlier versions of the app also followed it elsewhere. */
+/**
+ * There while every kept part came with the kept script, from the server's own address. Earlier versions of the app also
+ * followed it elsewhere.
+ */
 const OWN = "viewer-own";
 const PART = /^[a-z][a-z0-9-]{0,30}$/;
 const partFile = (name: string) => `viewer-${name}.js`;
@@ -101,6 +104,8 @@ export class KeptViewer {
     const text = await script(this.o, this.o.url, "CadenzaViewer");
     if (text === undefined) return;
     if (text !== (await this.get())) {
+      // Gone until the earlier parts are: what fails before that is done again the next time.
+      await this.o.disk.remove(OWN);
       this.text = text;
       await this.o.disk.write(VIEWER, text);
     } else if ((await this.o.disk.read(OWN).catch(() => undefined)) !== undefined) return;

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, jest } from "@jest/globals";
 import { ApiError } from "@cadenza/app-transport";
 import { aNotifyPhone, type NotifyPhone } from "../test/notifyPhone";
-import { oweNotifySettings, readNotifySettings, sendNotifySettings } from "./notifySettings";
+import { cameTooLate, oweNotifySettings, readNotifySettings, sendNotifySettings } from "./notifySettings";
 
 jest.mock("../native/notifications", () => ({
   enableNotifications: jest.fn(),
@@ -72,6 +72,63 @@ it.each([
   home.at.settings = { ...home.at.settings, shows_rev: rev };
   await sendNotifySettings(store, "home", home.client);
   expect(home.at.settings.shows).toBe(shows);
+});
+
+/** Another device chose this at the server. */
+const chosenElsewhere = (shows: "nothing" | "who") => {
+  const { at } = phone.home;
+  at.settings = { ...at.settings, shows, shows_rev: at.settings.shows_rev! + 1 };
+};
+
+it("a press to show more on a page that is behind gives way to the newer choice, also later", async () => {
+  const { store, home } = phone;
+  const page = (await store.notifySettings("home")).seen;
+  chosenElsewhere("nothing");
+  // The phone may have read the newer choice when the press comes, before the page shows it.
+  await readNotifySettings(store, "home", home.client);
+  await oweNotifySettings(store, "home", { shows: "everything", publish: false });
+  const late = await sendNotifySettings(store, "home", home.client, { shows: "everything" }, page).catch((e: unknown) => e);
+  expect(cameTooLate(late)).toBe(true);
+  expect(home.at.settings).toMatchObject({ shows: "nothing", shows_rev: 6, publish: false });
+  expect(await store.notifySettings("home")).toEqual({ seen: home.at.settings });
+  await sendNotifySettings(store, "home", home.client);
+  expect(changes()).toEqual([{ publish: false }]);
+});
+
+it("a press refused by the server is not kept, and what the server has instead is", async () => {
+  const { store, home } = phone;
+  const page = (await store.notifySettings("home")).seen;
+  home.call.mockImplementationOnce(async () => home.at.settings);
+  home.call.mockImplementationOnce(async () => {
+    chosenElsewhere("nothing");
+    throw new ApiError("conflict", "changed", 409, undefined, undefined, { reason: "stale", notifications: home.at.settings });
+  });
+  await oweNotifySettings(store, "home", { shows: "everything" });
+  await expect(sendNotifySettings(store, "home", home.client, { shows: "everything" }, page)).rejects.toThrow("changed");
+  expect(await store.notifySettings("home")).toEqual({ seen: home.at.settings });
+  await sendNotifySettings(store, "home", home.client);
+  expect(changes()).toEqual([{ shows: "everything", private_titles: false, shows_rev: 5 }]);
+});
+
+it("quick taps on the same page are this phone's own, until somebody else chooses", async () => {
+  const { store, home } = phone;
+  const real = home.call.getMockImplementation()!;
+  home.call.mockImplementation(async (name, o) => {
+    const said = (await real(name, o)) as typeof home.at.settings;
+    if (name !== "notification-settings-change") return said;
+    return (home.at.settings = { ...said, shows_rev: said.shows_rev! + 1 });
+  });
+  const page = (await store.notifySettings("home")).seen;
+  const tap = (shows: "nothing" | "who" | "everything") => sendNotifySettings(store, "home", home.client, { shows }, page);
+  await Promise.all([tap("nothing"), tap("who"), tap("everything")]);
+  expect(home.at.settings).toMatchObject({ shows: "everything", shows_rev: 8 });
+  chosenElsewhere("nothing");
+  await expect(tap("everything")).rejects.toThrow("Not saved. Try again.");
+  expect(home.at.settings.shows).toBe("nothing");
+  // Less is never too late.
+  chosenElsewhere("who");
+  await tap("nothing");
+  expect(home.at.settings.shows).toBe("nothing");
 });
 
 it("sends a choice pressed now also where the server has it, so an older one on its way comes too late", async () => {
