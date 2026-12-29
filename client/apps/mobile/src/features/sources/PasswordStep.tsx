@@ -14,26 +14,33 @@ export function PasswordStep(props: {
 }) {
   const [password, setPassword] = useState("");
   return (
-    <StepScreen title={S.onboarding.passwordTitle} onBack={props.onBack} note={S.onboarding.passwordNote(props.host)}>
-      <Field
-        testID="password"
-        label={S.onboarding.password}
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        autoCapitalize="none"
-        returnKeyType="go"
-        onSubmitEditing={() => password && props.onSubmit(password)}
-        error={props.error}
-      />
-      <CardButton
-        testID="login"
-        label={S.account.signIn}
-        primary
-        busy={props.busy}
-        disabled={!password}
-        onPress={() => props.onSubmit(password)}
-      />
-    </StepScreen>
+    <StepScreen
+      title={S.onboarding.passwordTitle}
+      onBack={props.onBack}
+      note={S.onboarding.passwordNote(props.host)}
+      form={
+        <>
+          <Field
+            testID="password"
+            label={S.onboarding.password}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            returnKeyType="go"
+            onSubmitEditing={() => password && props.onSubmit(password)}
+            error={props.error}
+          />
+          <CardButton
+            testID="login"
+            label={S.account.signIn}
+            primary
+            busy={props.busy}
+            disabled={!password}
+            onPress={() => props.onSubmit(password)}
+          />
+        </>
+      }
+    />
   );
 }
