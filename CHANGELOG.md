@@ -18,6 +18,7 @@ notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
 ### Repairs
 
+- Web, Phone: lines with points, bars with their numbers on them and box plots are drawn again. Since v0.3.19 they stayed empty.
 - Phone: on Android, saving a picture or a file into a folder works.
 - Phone: **Save a copy** stays with the server you chose. It could jump back to the first one.
 - Phone: with several servers, **Allow notifications** works also when you never chose one of them before.
