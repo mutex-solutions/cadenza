@@ -23,7 +23,7 @@ afterEach(() => cleanups.splice(0).forEach((f) => f()));
 type Web = Record<string, { to: string } | { owner: string } | "portal">;
 
 /** The phone with these sources, signed in to each as "ana", on this web. keyed: each address that was sent a key. */
-async function phone(list: Source[], web: Web) {
+async function phone(list: Source[], web: Web, account = "o_ana") {
   const keyed: string[] = [];
   jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const at = new URL(String(input));
@@ -53,7 +53,7 @@ async function phone(list: Source[], web: Web) {
   const disks = new Map(list.map((s) => [s.id, fakeDisk({ "a_1.json": "{}" })]));
   for (const { id } of list) {
     data.set(tokenKey(id), JSON.stringify({ kind: "password", token: "ana" }));
-    data.set(accountKey(id), "o_ana");
+    data.set(accountKey(id), account);
     data.set(unsentKey(id), "words");
   }
   const diskOf = (id: string) => disks.get(id) ?? disks.set(id, fakeDisk()).get(id)!;
@@ -134,6 +134,33 @@ it("another server at the address one moved away from is a source of its own", a
     ["old.example.2", "https://old.example"],
   ]);
   expect(p.keyed.filter((k) => k === "https://notes.example.com ben")).toEqual([]);
+});
+
+// Whoever sets a server up has the same account id on every server.
+it.each([undefined, "https://old.example"])(
+  "a server somebody set up where another one was is not that one: asked at %s",
+  async (asked) => {
+    const moved: Source = { ...src("https://old.example"), url: "https://notes.example.com", addedAs: "https://old.example" };
+    const to = asked ? "https://new.example" : "https://old.example";
+    const web: Web = { "https://notes.example.com": { owner: "o_owner" }, "https://old.example": asked ? { to } : { owner: "o_owner" } };
+    const p = await phone([moved], { ...web, ...(asked ? { [to]: { owner: "o_owner" } } : {}) }, "o_owner");
+    await act(async () => void (await p.result.current.add(to, { kind: "password", token: "ben" }, asked)));
+    await settle();
+    expect(p.result.current.list?.map((s) => s.url)).toEqual(["https://notes.example.com", to]);
+    expect(p.data.get(unsentKey(moved.id))).toBe("words");
+    expect(p.disks.get(moved.id)!.files.has("a_1.json")).toBe(true);
+    expect(p.keyed.filter((k) => k === `${to} ana`)).toEqual([]);
+  },
+);
+
+it("the server somebody set up moves along when it says where it is now", async () => {
+  const from = src("https://old.example");
+  const to = "https://notes.example.com";
+  const p = await phone([from], { "https://old.example": { to }, [to]: { owner: "o_owner" } }, "o_owner");
+  await waitFor(() => expect(p.result.current.movedTo).not.toEqual({}));
+  await act(async () => void (await p.result.current.add(to, { kind: "password", token: "new" }, from.url)));
+  expect(p.result.current.list).toEqual([{ ...from, url: to, addedAs: from.url }]);
+  expect(p.data.get(unsentKey(from.id))).toBe("words");
 });
 
 it("says nothing of a move to an address that is another source here already", async () => {

@@ -7,6 +7,9 @@ import { endReplaced, unreached } from "../lib/owedSignOuts";
 import { bearerOf } from "../lib/sourceAuth";
 import type { SourceStore, SourceToken } from "../lib/sourceStore";
 
+/** The account of whoever set a server up. It is the same on every server, so it doesn't tell one from another. */
+const FIRST_ACCOUNT = "o_owner";
+
 export function arrivals(o: {
   store: SourceStore;
   savedSources: {
@@ -29,7 +32,9 @@ export function arrivals(o: {
       // A source that may have moved here. It has only when the same account is there: another server's is a source of its own.
       const from = here ? undefined : (asked && sourceForUrl(list, asked)) || sourceForUrl(list, url);
       const account = from && (await accountOf(url, token, true));
-      const moved = from && account && (await store.isAccount(from.id, account)) ? moveSource(from, url) : undefined;
+      // With the first account, only the server itself can say so: at the address it has now, it sent the phone here.
+      const says = account !== FIRST_ACCOUNT || (!!asked && !!from && sourceId(from.url) === sourceId(asked));
+      const moved = from && account && says && (await store.isAccount(from.id, account)) ? moveSource(from, url) : undefined;
       const existing = here ?? moved;
       const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
       if (!added.ok) throw new PlainError(added.error);
