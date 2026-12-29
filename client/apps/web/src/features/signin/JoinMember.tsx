@@ -1,7 +1,7 @@
 /** Opening the page never takes a place. Confirm the new account first. */
 import { useCallback, useEffect, useState } from "react";
 import { readVersion } from "@cadenza/app-state";
-import type { Output } from "@cadenza/app-transport";
+import { ApiError, type Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -41,13 +41,20 @@ export function JoinMember({ token, onDone }: { token: string; onDone: () => voi
       human.reset();
     }
   });
+  const problem = error ?? join.error;
+  const closed = problem instanceof ApiError && problem.kind === "not_found";
   if (codes) return <RecoveryCodesDialog codes={codes} onClose={onDone} beforeFirstPasskey />;
   return (
     <AuthPage title="Join this server">
       <p className="auth-lede">You’ll switch to a new member account in this browser. Save your recovery codes on the next screen.</p>
       {!version && !error && <p role="status">Loading…</p>}
-      <ErrorText error={error} onRetry={load} />
-      {version && (
+      <ErrorText error={closed ? problem : error} onRetry={closed ? undefined : load} />
+      {closed && (
+        <a className="btn pri block auth-act" href="/signin">
+          Back to sign in
+        </a>
+      )}
+      {version && !closed && (
         <form
           className="form"
           onSubmit={(e) => {

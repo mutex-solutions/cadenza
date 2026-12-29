@@ -54,6 +54,25 @@ const dropFile = (page: Page) =>
     );
   });
 
+peopleTest("a closed invitation leads back to sign in", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/signin/email#token=cz_join_missing");
+  await expect(page.getByRole("alert")).toContainText("no longer valid");
+  await page.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("a file dropped on a public copy stays on the device", async ({ page, cadenza }) => {
+  const { client } = cadenza.owner;
+  const host = cadenza.seed.host!;
+  const id = await makeCanvas(client, "Weekend", "Walk home.");
+  const { link } = await client.call("copy-publish", { params: { id }, body: { host_id: host.id } });
+  await page.goto(new URL(link!, host.server.url).href);
+  await expect(page.getByRole("heading", { name: "Weekend" }).first()).toBeVisible();
+  expect(await dropFile(page)).toEqual([true, true]);
+  await expect(page.getByRole("status").filter({ hasText: "1 file not uploaded" })).toBeVisible();
+});
+
 emptyTest.describe("a file dropped as the library opens", () => {
   // Requests must reach page.route.
   emptyTest.use({ serviceWorkers: "block" });
