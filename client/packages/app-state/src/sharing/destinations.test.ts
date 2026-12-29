@@ -280,20 +280,38 @@ describe("sending to a person", () => {
     expect(sendVia(hosted, [host({ name: "This server" })])).toEqual([{ value: "", label: "Cadenza Hosted" }]);
   });
   it("leaves a Local source out once another source is connected: it can't send to people", () => {
-    const via = sendVia(home, [host(), acme]);
-    expect(via).toEqual([
+    expect(sendVia(home, [host(), acme])).toEqual([
       { value: "h1", label: "Cadenza Hosted" },
       { value: "h2", label: "Acme" },
     ]);
-    expect(viaChoice(via, "")).toEqual({ hostId: "h1", pick: true, gone: false });
-    expect(viaChoice(via, "h2")).toEqual({ hostId: "h2", pick: true, gone: false });
-    expect(viaChoice(sendVia(home, [acme]), "")).toEqual({ hostId: "h2", pick: true, gone: false });
+    expect(viaChoice(home, [host(), acme], {})).toMatchObject({ hostId: "h1", name: "Cadenza Hosted", pick: true, gone: false });
+    expect(viaChoice(home, [host(), acme], { chosen: "h2" })).toMatchObject({ hostId: "h2", name: "Acme", pick: true, gone: false });
+    expect(viaChoice(home, [acme], {})).toMatchObject({ hostId: "h2", pick: true, gone: false });
   });
   it("shows no Via for this source alone", () => {
-    expect(viaChoice(sendVia(home, []), "")).toEqual({ hostId: "", pick: false, gone: false });
+    expect(viaChoice(home, [], {})).toMatchObject({ hostId: "", name: "Home", pick: false, gone: false });
   });
   it("takes no other server for a chosen one that is gone", () => {
-    expect(viaChoice(sendVia(hosted, [acme]), "h9")).toEqual({ hostId: "h9", pick: true, gone: true });
+    expect(viaChoice(hosted, [acme], { chosen: "h9" })).toMatchObject({ hostId: "h9", pick: true, gone: true });
+  });
+  it("takes no other server for the one it began on, whatever comes and goes", () => {
+    const { first } = viaChoice(home, [host(), acme], {});
+    expect(first).toBe("h1");
+    expect(viaChoice(home, [acme, host()], { first })).toMatchObject({ hostId: "h1", gone: false });
+    expect(viaChoice(home, [acme], { first })).toMatchObject({ hostId: "h1", pick: true, gone: true });
+    expect(viaChoice(home, [host({ disconnected: true }), acme], { first })).toMatchObject({ hostId: "h1", gone: true });
+    const away = viaChoice(home, [acme], { first });
+    expect(viaChoice(home, [host(), acme], away).gone).toBe(true);
+    expect(viaChoice(home, [acme], { first, chosen: "h2" })).toMatchObject({ hostId: "h2", gone: false });
+    // This server turned Local: the ones it is connected to are not taken for it.
+    const own = viaChoice({ ...home, mode: "public" }, [acme], {}).first;
+    expect(own).toBe("");
+    expect(viaChoice(home, [acme], { first: own })).toMatchObject({ hostId: "", gone: true });
+  });
+  it("begins on the server connected later when this one had nowhere to send", () => {
+    const { first } = viaChoice(home, [], {});
+    expect(first).toBeUndefined();
+    expect(viaChoice(home, [acme], { first })).toMatchObject({ hostId: "h2", gone: false, first: "h2" });
   });
   it("lists the copies people still have, with their state and the source they went through", () => {
     const sent = copy({ id: "p1", audience: "person", to: "@bao", state: "opened", host_id: "h1", behind: 2 });

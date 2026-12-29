@@ -98,6 +98,28 @@ func TestAnInviteLeavesOutANameThatReadsAsALink(t *testing.T) {
 	}
 }
 
+// So does a handle, in the email to somebody new and in the one to an account.
+func TestAnEmailLeavesOutAHandleThatReadsAsALink(t *testing.T) {
+	for handle, shown := range map[string]bool{"www.example.com": false, "help.example.com": false, "ana.tran": true} {
+		t.Run(handle, func(t *testing.T) {
+			f := setup(t)
+			f.Member(t, "dan@acme.dev", account.RoleMember)
+			f.Handle(t, f.ana, handle)
+			who := "Someone on "
+			if shown {
+				who = "@" + handle + " on "
+			}
+			for _, to := range []string{"new@acme.dev", "dan@acme.dev"} {
+				f.send(t, to)
+				mail := f.Mail.Last()
+				if mail.To != to || !strings.HasPrefix(mail.Subject, who) || strings.Contains(mail.Text, handle) != shown {
+					t.Errorf("to %s: %q\n%q", to, mail.Subject, mail.Text)
+				}
+			}
+		})
+	}
+}
+
 // An account's email reaches it without a profile email set.
 func TestSendToAnAccountsEmail(t *testing.T) {
 	f := setup(t)

@@ -5,7 +5,7 @@ import type { PeopleList } from "@cadenza/app-state";
  * A @handle belongs to one server. When the field's people go to another one, each is marked to be looked at again.
  * chosen: what was picked by hand.
  */
-export function useDoubtHandles(people: PeopleList, server: { at: string; name: string } | undefined, chosen: string) {
+export function useDoubtHandles(people: PeopleList, server: { at: string; name: string } | undefined, chosen: string | undefined) {
   const { busy } = useSyncExternalStore(people.subscribe, people.getState);
   const before = useRef({ at: server?.at, chosen });
   const at = server?.at;

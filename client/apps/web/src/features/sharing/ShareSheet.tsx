@@ -26,6 +26,8 @@ import { PersonCopyCard } from "./PersonCopyCard.tsx";
 import { PublishPane } from "./PublishPane.tsx";
 import { SendPane } from "./SendPane.tsx";
 import type { Shared } from "./shared.ts";
+import { useNewPage } from "./useNewPage.ts";
+import { useVia } from "./useVia.ts";
 
 type View = { at: "give" } | { at: "new" } | { at: "copies" } | { at: "pages" } | { at: "page"; id: string } | OriginalAt;
 
@@ -52,6 +54,9 @@ export function ShareSheet({
   onClose: () => void;
 }) {
   const draft = useShareDraft(what, here, sharing);
+  // Where things go is kept here: a pane is taken down with each look at another one.
+  const via = useVia(here, data.hosts);
+  const newPage = useNewPage(here, data.hosts);
   const own = sharing.data;
   const can = own !== null;
   // At home nobody else can come to it, so Share starts on what works there, whatever was open last.
@@ -166,7 +171,12 @@ export function ShareSheet({
         from,
       );
     case "new":
-      return shell("New page", <PublishPane fresh what={what} here={here} data={data} error={error} onPages={pages} />, pages, true);
+      return shell(
+        "New page",
+        <PublishPane fresh what={what} here={here} data={data} next={newPage} error={error} onPages={pages} />,
+        pages,
+        true,
+      );
     // A page that was unpublished elsewhere while it was open leads back to the list.
     case "page":
     case "pages":
@@ -214,10 +224,10 @@ export function ShareSheet({
           ) : tab === "copy" ? (
             <>
               <ErrorText error={error} />
-              <SendPane allowLinks={!!own} what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
+              <SendPane allowLinks={!!own} what={what} here={here} data={data} via={via} onCopies={() => setView({ at: "copies" })} />
             </>
           ) : (
-            <PublishPane what={what} here={here} data={data} error={error} onPages={pages} />
+            <PublishPane what={what} here={here} data={data} next={newPage} error={error} onPages={pages} />
           )}
         </>,
         undefined,

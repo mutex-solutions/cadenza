@@ -20,6 +20,7 @@ import {
   TELL_PEOPLE,
   tellPeople,
   type PageChoices,
+  type PageConnections,
   type PublishPlace,
   type PeopleList,
   type Publisher,
@@ -52,6 +53,7 @@ import { usePeopleSend } from "./usePeopleSend";
 
 export interface PublishProps extends GiveProps {
   people: PeopleList;
+  connections: PageConnections;
   publisher: Publisher;
   choices: PageChoices;
   places: PublishPlace[];
@@ -111,7 +113,8 @@ export function PublishTab(
   };
   const tells = data.give && !!can?.tell;
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
-  const hostId = at?.here ? "" : ((page ? page.host_id : place?.hostId) ?? "");
+  const destination = (page ? page.host_id : place?.hostId) ?? "";
+  const hostId = at?.here ? "" : destination;
   const line = useNameLine(client, hostId, !tells);
   const tell = usePeopleSend(
     people,
@@ -119,7 +122,15 @@ export function PublishTab(
       if (!line || over()) return undefined;
       let done: SendResult | undefined;
       let on = page;
-      await act.run(async () => (done = await tellPeople(client, people, { page: async () => (on ??= await publish()).id, hostId, line })));
+      await act.run(
+        async () =>
+          (done = await tellPeople(client, people, {
+            page: async () => (on ??= await publish()).id,
+            hostId,
+            line,
+            current: props.connections.current(destination),
+          })),
+      );
       // Whoever was not reached is still in the field, to try again for this page.
       if (on && done?.sent.length && !done.failed.length) props.onFinished?.(on);
       return done;

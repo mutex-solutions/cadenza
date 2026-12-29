@@ -1,5 +1,4 @@
 /** Share → Send a copy: a private copy of one version for one or several people, and the way to the copies sent. */
-import { useState } from "react";
 import {
   addressOf,
   copiesSentCount,
@@ -11,8 +10,6 @@ import {
   accountFirstLine,
   nobodyToSend,
   limitLine,
-  sendVia,
-  viaChoice,
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
@@ -28,29 +25,31 @@ import { PeopleForm } from "./PeopleForm.tsx";
 import type { Shared } from "./shared.ts";
 import { useHostCan } from "./useHostCan.ts";
 import { useSending } from "./useSending.ts";
+import type { ViaNow } from "./useVia.ts";
 
 export function SendPane({
   what,
   here,
   data,
+  via,
   onCopies,
   allowLinks,
 }: {
   what: Shared;
   here: ShareSource;
   data: ShareCopies;
+  /** Where copies go through. */
+  via: ViaNow;
   onCopies: () => void;
   allowLinks: boolean;
 }) {
   const { client, sources } = useServices();
   const { hosts, copies } = data;
   const { id, version, note, reload } = what;
-  const [chosen, setHostId] = useState("");
-  const via = sendVia(here, hosts);
-  const { hostId, pick, gone } = viaChoice(via, chosen);
-  const server = via.find((v) => v.value === hostId)?.label ?? here.name;
+  const { options, hostId, chosen, name: server, pick, gone, current, setHostId } = via;
   const sending = useSending(
-    async (people, line) => (gone ? undefined : sendCopies(client, people, { id, hostId, chosen, version, line, first: picturesStored })),
+    async (people, line) =>
+      gone ? undefined : sendCopies(client, people, { id, hostId, chosen, current, version, line, first: picturesStored }),
     reload,
     {
       at: hostId,
@@ -95,7 +94,7 @@ export function SendPane({
         disabled={gone || (invites && !can) || link.busy}
         beside={offer && link.button}
       >
-        {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={via} disabled={link.busy} />}
+        {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={options} disabled={link.busy} />}
         {offer && link.fields}
       </PeopleForm>
       {offer && link.result}

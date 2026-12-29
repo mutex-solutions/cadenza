@@ -55,6 +55,25 @@ function setup(
   return { list, calls, call, send, to, answer, line };
 }
 
+it("checks Via after preparing the copy and before each recipient", async () => {
+  const s = setup("@mai, @bao, @chi");
+  let connected = true;
+  const way = { id: "t_1", hostId: "", line: s.line, current: () => connected };
+  const first = async () => {
+    connected = false;
+  };
+  await sendCopies({ call: s.call } as never, s.list, { ...way, first });
+  expect(s.to()).toEqual([]);
+  connected = true;
+  s.answer.refuse = (to) => {
+    if (to === "@bao") connected = false;
+  };
+  expect(await sendCopies({ call: s.call } as never, s.list, way)).toEqual({ sent: ["@mai", "@bao"], failed: ["@chi"] });
+  expect(s.to()).toEqual(["@mai", "@bao"]);
+  await s.send();
+  expect(s.to()).toEqual(["@chi"]);
+});
+
 it("sends one call for each, also for what is still typed, each under an id of its own", async () => {
   const s = setup("mai@example.com, @bao, mai@");
   s.list.type("chi");

@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/onesite"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -151,16 +152,19 @@ func (s *Service) mail(ctx context.Context, m Mail) bool {
 	return true
 }
 
-// inviterName is who an invite says it is from. The account's name counts only
-// if it can't become a link in the email (sharingdomain.MailName); the
-// verified address stands in for it.
+// inviterName is who an invite says it is from. A handle and a name count only
+// if they can't become a link in the email (onesite.ReadsAsAddress,
+// sharingdomain.MailName); the verified address stands in for them.
 func inviterName(profile sharingdomain.Profile, by *Account) string {
-	name := profile.MailName()
+	name, handle := profile.MailName(), profile.Handle
+	if onesite.ReadsAsAddress(handle) {
+		handle = ""
+	}
 	switch {
-	case profile.Handle != "" && name != "":
-		return name + " (@" + profile.Handle + ")"
-	case profile.Handle != "":
-		return "@" + profile.Handle
+	case handle != "" && name != "":
+		return name + " (@" + handle + ")"
+	case handle != "":
+		return "@" + handle
 	case name != "":
 		return name
 	case sharingdomain.MailName(by.Name) == "" && by.Name != "":

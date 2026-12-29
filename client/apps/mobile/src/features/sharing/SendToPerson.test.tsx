@@ -338,9 +338,10 @@ describe("SendToPerson", () => {
       await press("Send");
       await waitFor(() => expect(sends()).toHaveLength(1));
       await act(async () => leave());
-      await screen.findByText("They will see you as @club.mai on club.test");
+      expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
       await act(async () => answer());
-      expect(screen.getByText("They will see you as @club.mai on club.test")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+      expect(await screen.findByText("They will see you as @club.mai on club.test")).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId("share-to"), "@bao");
       await press("Send");
       await waitFor(() => expect(sends()).toHaveLength(2));
@@ -405,17 +406,17 @@ describe("SendToPerson", () => {
   });
 });
 
-it("asks which server a copy goes through when the one you chose is gone", async () => {
+it.each(["Work", "Club"])("asks which server a copy goes through when %s, begun on or chosen, is gone", async (at) => {
   const CLUB: ShareHost = { ...WORK, id: "h3", name: "Club", url: "https://club.test" };
   const client = fakeClient({ "share-host-handle": () => ({}), "copy-send": () => ({}) });
   let leave = () => {};
   function Share() {
     const [hosts, setHosts] = useState([WORK, CLUB]);
-    leave = () => setHosts([WORK]);
+    leave = () => setHosts([WORK, CLUB].filter((h) => h.name !== at));
     return <SendToPerson id="t1" here={{ ...HERE, mode: "local" }} data={{ hosts, copies: [] }} onDone={jest.fn()} />;
   }
   await renderInApp(<Share />, { client, shell: fakeShell() });
-  await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+  if (at === "Club") await fireEvent.press(screen.getByRole("tab", { name: at }));
   await fireEvent.changeText(screen.getByTestId("share-to"), "mai@example.com");
   await act(async () => leave());
   expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
@@ -423,6 +424,6 @@ it("asks which server a copy goes through when the one you chose is gone", async
   await fireEvent(screen.getByTestId("share-to"), "submitEditing");
   await fireEvent(screen.getByTestId("share-to"), "submitEditing");
   expect(client.call).not.toHaveBeenCalledWith("copy-send", expect.anything());
-  await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
+  await fireEvent.press(screen.getByRole("tab", { name: at === "Club" ? "Work" : "Club" }));
   expect(screen.queryByText(/not connected any more/)).toBeNull();
 });

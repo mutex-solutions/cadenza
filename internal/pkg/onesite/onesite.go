@@ -46,6 +46,23 @@ func site(host string) string {
 	return s
 }
 
+// ReadsAsAddress reports whether a mail program may make a link of name, or of
+// its beginning: it has a "www.", or a dot before a top-level domain that
+// exists, or it is an address of numbers. mai.tran is none of these. name is in
+// small letters, digits, dots, dashes and underscores, as an @name is.
+func ReadsAsAddress(name string) bool {
+	if _, err := netip.ParseAddr(plain(name)); err == nil || strings.Contains(name, "www.") {
+		return true
+	}
+	for _, label := range strings.Split(name, ".")[1:] {
+		end, _, _ := strings.Cut(strings.ReplaceAll(label, "_", "-"), "-")
+		if end != "" && listed("a."+end) {
+			return true
+		}
+	}
+	return false
+}
+
 // listed reports whether the list has a rule for the name's ending. For any
 // other name the package answers with the last label, not as an ICANN one.
 func listed(host string) bool {

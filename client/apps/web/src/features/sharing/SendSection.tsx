@@ -1,5 +1,5 @@
 /** Share → Send a copy, on an older server: one or several, by @name or email, then the copies people have. Via shows only with a choice. */
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
   addressOf,
   personCopies,
@@ -8,8 +8,6 @@ import {
   accountFirstLine,
   limitLine,
   nobodyToSend,
-  sendVia,
-  viaChoice,
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
@@ -23,6 +21,7 @@ import { PeopleField } from "./PeopleField.tsx";
 import { PersonCopyCard } from "./PersonCopyCard.tsx";
 import { useSendOffers } from "./useSendOffers.ts";
 import { useSending } from "./useSending.ts";
+import { useVia } from "./useVia.ts";
 
 export function SendSection({
   id,
@@ -40,15 +39,14 @@ export function SendSection({
 }) {
   const { client } = useServices();
   const { hosts, copies } = data;
-  const [chosen, setHostId] = useState("");
-  const via = sendVia(here, hosts);
-  const { hostId, pick, gone } = viaChoice(via, chosen);
+  const { options, hostId, chosen, name, pick, gone, current, setHostId } = useVia(here, hosts);
   const sending = useSending(
-    async (list, line) => (gone ? undefined : sendCopies(client, list, { id, hostId, chosen, version, line, first: picturesStored })),
+    async (list, line) =>
+      gone ? undefined : sendCopies(client, list, { id, hostId, chosen, current, version, line, first: picturesStored }),
     onDone,
     {
       at: hostId,
-      name: via.find((v) => v.value === hostId)?.label ?? here.name,
+      name,
       host: hostId,
       chosen,
     },
@@ -91,7 +89,7 @@ export function SendSection({
               <small>They get a read-only copy. Someone new gets a request first.</small>
             </p>
           )}
-          {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={via} disabled={busy} />}
+          {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={options} disabled={busy} />}
           <span className="sr-only" role="status">
             {sent}
           </span>
