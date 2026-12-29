@@ -29,14 +29,14 @@ export async function placeAnswered(sourceId: string, keep: boolean): Promise<vo
 
 /** The choice, read again each time `when` changes; undefined until it is read. */
 export function useSavedPlace(when?: unknown): string | undefined {
-  const [place, setPlace] = useState<string>();
+  const [read, setRead] = useState<{ when: unknown; place: string }>();
   useEffect(() => {
     let live = true;
-    setPlace(undefined);
-    void savedPlace().then((p) => live && setPlace(p));
+    void savedPlace().then((place) => live && setRead({ when, place }));
     return () => {
       live = false;
     };
   }, [when]);
-  return place;
+  // One read for something else is not the answer, not even for one picture.
+  return read && read.when === when ? read.place : undefined;
 }

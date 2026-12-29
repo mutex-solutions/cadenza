@@ -404,3 +404,25 @@ describe("SendToPerson", () => {
     });
   });
 });
+
+it("asks which server a copy goes through when the one you chose is gone", async () => {
+  const CLUB: ShareHost = { ...WORK, id: "h3", name: "Club", url: "https://club.test" };
+  const client = fakeClient({ "share-host-handle": () => ({}), "copy-send": () => ({}) });
+  let leave = () => {};
+  function Share() {
+    const [hosts, setHosts] = useState([WORK, CLUB]);
+    leave = () => setHosts([WORK]);
+    return <SendToPerson id="t1" here={{ ...HERE, mode: "local" }} data={{ hosts, copies: [] }} onDone={jest.fn()} />;
+  }
+  await renderInApp(<Share />, { client, shell: fakeShell() });
+  await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+  await fireEvent.changeText(screen.getByTestId("share-to"), "mai@example.com");
+  await act(async () => leave());
+  expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
+  expect(screen.getByTestId("share-send")).toBeDisabled();
+  await fireEvent(screen.getByTestId("share-to"), "submitEditing");
+  await fireEvent(screen.getByTestId("share-to"), "submitEditing");
+  expect(client.call).not.toHaveBeenCalledWith("copy-send", expect.anything());
+  await fireEvent.press(screen.getByRole("tab", { name: "Work" }));
+  expect(screen.queryByText(/not connected any more/)).toBeNull();
+});

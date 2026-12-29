@@ -41,6 +41,9 @@ export interface PublishPlace {
   here?: boolean;
 }
 
+/** Which place it is while a sheet is open: this server gets its id as a place only with its first page. */
+export const placeKey = (p: PublishPlace): string => (p.here ? "here" : p.hostId);
+
 /** Every place a new page can live, also one that has pages already, and the servers that could be connected. */
 export function publishPlaces(
   here: ShareSource,

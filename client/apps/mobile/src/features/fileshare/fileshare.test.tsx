@@ -156,13 +156,21 @@ describe("ExportSheet", () => {
   });
 });
 
+/** One signed-in source, src1, that answers with this client. */
+const oneSource = (client: ReturnType<typeof fakeClient>) => {
+  const shell = fakeShell();
+  const source = { id: "src1", name: "Home", url: "https://cadenza.test", addedAt: 0 };
+  Object.assign(shell.sources, { list: [source], conns: { src1: { source, signedIn: true, client } } });
+  return shell;
+};
+
 describe("OpenFileSheet", () => {
   it("ignores cancellation but explains a wrong file before reading or uploading it", async () => {
     jest
       .mocked(pickFiles)
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ uri: "f", name: "plan.txt", type: "text/plain" }]);
-    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client: fakeClient({}), shell: fakeShell() });
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell: oneSource(fakeClient({})) });
     const choose = screen.getByTestId("open-file-choose");
     await fireEvent.press(choose);
     expect(screen.queryByText("Choose a .cadenza file.")).toBeNull();
@@ -179,8 +187,8 @@ describe("OpenFileSheet", () => {
     const client = fakeClient({
       "artifact-file-open": () => ({ status: "opened", title: "Plan", version: 1, files: 0, sender: SENDER, artifact_id: "t9" }),
     });
-    const shell = fakeShell();
-    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client, shell });
+    const shell = oneSource(client);
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell });
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
     expect(shell.sources.library.returned).toHaveBeenCalledWith("src1", "t9");
@@ -196,8 +204,8 @@ describe("OpenFileSheet", () => {
           ? { status: "opened", title: "Plan", version: 1, files: 0, sender: SENDER, artifact_id: "t9" }
           : { status: "new_sender", title: "Plan", version: 2, files: 1, sender: SENDER },
     });
-    const shell = fakeShell();
-    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client, shell });
+    const shell = oneSource(client);
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell });
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     expect(await screen.findByText(/is new to you/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("open-file-accept"));
@@ -211,33 +219,82 @@ it("shows a title from someone new on one line", async () => {
   jest.mocked(uploadFiles).mockResolvedValue([REF]);
   const title = `Plan\n\n\u202eB  \u2028${"c".repeat(5000)}`;
   const client = fakeClient({ "artifact-file-open": () => ({ status: "new_sender", title, version: 2, files: 1, sender: SENDER }) });
-  await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client, shell: fakeShell() });
+  await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell: oneSource(client) });
   await fireEvent.press(screen.getByTestId("open-file-choose"));
   expect(await screen.findByText(/They sent “Plan B c{200,400}” \(v2, 1 file\)\.$/)).toBeTruthy();
 });
 
 describe("where a .cadenza file opens", () => {
-  const conn = (id: string, name: string) => ({ source: { id, name }, signedIn: true });
-  const shell = (two: boolean) => {
-    const conns = { src1: conn("src1", "Home"), ...(two && { src2: conn("src2", "Work") }) };
-    return fakeShell({ sources: { list: Object.values(conns).map((c) => c.source), conns } as never });
+  /** The sheet with these signed in, and what each was asked. */
+  const clients = { Home: fakeClient({}), Work: fakeClient({}), New: fakeClient({}) };
+  type Name = keyof typeof clients;
+  const withSources = (from: Name, ...names: Name[]) => {
+    const list = names.map((name) => ({ id: name, name, url: `https://${name}.test`, addedAt: 0 }));
+    const conns = Object.fromEntries(list.map((s) => [s.id, { source: s, signedIn: true, client: clients[s.name as Name] }]));
+    return [
+      <OpenFileSheet key="open" visible from={from} onClose={jest.fn()} />,
+      { shell: fakeShell({ sources: { list, conns } as never }) },
+    ] as const;
+  };
+  const nothingGoes = async () => {
+    expect(screen.getByText("Choose a server.")).toBeTruthy();
+    expect(screen.getByTestId("open-file-choose")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("open-file-choose"));
+    expect(uploadFiles).not.toHaveBeenCalled();
   };
 
   it("can be changed for this file, until it is on its way", async () => {
-    jest.mocked(pickFiles).mockReturnValue(new Promise(() => undefined));
-    const onSource = jest.fn();
-    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={onSource} />, { client: fakeClient({}), shell: shell(true) });
+    jest.mocked(pickFiles).mockResolvedValue([{ uri: "f", name: "plan.cadenza", type: "application/octet-stream" }]);
+    jest.mocked(readFiles).mockResolvedValue([]);
+    jest.mocked(uploadFiles).mockReturnValue(new Promise(() => undefined));
+    await renderInApp(...withSources("Home", "Home", "Work"));
     expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
     await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
-    expect(onSource).toHaveBeenCalledWith("src2");
+    expect(screen.getByText(/in Work\./)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     expect(screen.queryByRole("radio")).toBeNull();
+    await waitFor(() => expect(uploadFiles).toHaveBeenCalledWith(clients.Work, []));
   });
 
   it("is only named with one source", async () => {
-    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client: fakeClient({}), shell: shell(false) });
+    await renderInApp(...withSources("Home", "Home"));
     expect(screen.getByText(/in Home\./)).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("is asked for again after the source signed out, also when it is back", async () => {
+    const view = await renderInApp(...withSources("Work", "Home", "Work"));
+    await view.rerender(inApp(...withSources("Work", "Home")));
+    expect(screen.getByRole("radio", { name: "Home" })).not.toBeChecked();
+    await nothingGoes();
+    await view.rerender(inApp(...withSources("Work", "Home", "Work")));
+    expect(screen.getByRole("radio", { name: "Work" })).not.toBeChecked();
+    await nothingGoes();
+  });
+
+  it("stays the same when another source comes before it", async () => {
+    const view = await renderInApp(...withSources("Home", "Home"));
+    await view.rerender(inApp(...withSources("Home", "New", "Home")));
+    expect(screen.getByRole("radio", { name: "Home" })).toBeChecked();
+    expect(screen.getByTestId("open-file-choose")).toBeEnabled();
+  });
+
+  it("asks nothing more about a file whose source signed out: it is chosen again for another", async () => {
+    jest.mocked(pickFiles).mockResolvedValue([{ uri: "f", name: "plan.cadenza", type: "application/octet-stream" }]);
+    jest.mocked(readFiles).mockResolvedValue([]);
+    jest.mocked(uploadFiles).mockResolvedValue([REF]);
+    clients.Work.call.mockImplementation(async (name) =>
+      name === "artifact-file-open" ? { status: "new_sender", title: "Plan", version: 2, files: 1, sender: SENDER } : {},
+    );
+    const view = await renderInApp(...withSources("Work", "Home", "Work"));
+    await fireEvent.press(screen.getByTestId("open-file-choose"));
+    expect(await screen.findByTestId("open-file-accept")).toBeTruthy();
+    await view.rerender(inApp(...withSources("Work", "Home")));
+    expect(screen.queryByTestId("open-file-accept")).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "Home" }));
+    expect(screen.queryByTestId("open-file-accept")).toBeNull();
+    expect(screen.getByTestId("open-file-choose")).toBeEnabled();
+    expect(clients.Home.call).not.toHaveBeenCalled();
   });
 });
 
@@ -255,8 +312,8 @@ describe("OpenFileSheet with a file you already have", () => {
           ? { ...file, status: "have_it", have }
           : { ...file, status: "opened", artifact_id: "t9" },
     });
-    const shell = fakeShell();
-    await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client, shell });
+    const shell = oneSource(client);
+    await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell });
     await fireEvent.press(screen.getByTestId("open-file-choose"));
     expect(await screen.findByText("You already have this: My plan (v1). This file contains v2.")).toBeTruthy();
     return { client, shell };

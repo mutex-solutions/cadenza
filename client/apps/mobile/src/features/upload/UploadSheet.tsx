@@ -19,6 +19,7 @@ import { MONO, useTheme } from "../../theme";
 import { placesOf, startPlace } from "../../lib/newPlace";
 import { placeAnswered, useSavedPlace } from "../../native/newPlace";
 import { PlaceChoice } from "../place/PlaceChoice";
+import { useChosenSource } from "../sources/useChosenSource";
 import { AlsoLinks } from "../sharing/AlsoLinks";
 import { fileLine, publishUpload, uploadAudienceApplied, uploadRetryId, type PendingFile, type UploadAudience } from "./uploads";
 
@@ -84,10 +85,10 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
   const saved = useSavedPlace(props.pending);
   /** Where it goes without asking; none until the choice is read. */
   const start = saved === undefined ? undefined : startPlace(sources, saved);
-  /** Picked for these files; when that source signs out, the sheet asks again rather than taking another. */
-  const [picked, setPicked] = useState<string>();
+  // Chosen for these files; when that source goes, the sheet asks again. Nothing is until the phone read where they start.
+  const chosen = useChosenSource(saved === undefined ? [] : targets, props.pending, start);
   const [keep, setKeep] = useState(false);
-  const to = picked === undefined ? start : targets.find((s) => s.id === picked)?.id;
+  const { to } = chosen;
   const asks = saved !== undefined && start === undefined;
   const [rows, setRows] = useState<Row[]>(() => rowsOf(props.pending));
   const [error, setError] = useState("");
@@ -110,7 +111,6 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
     setRows(rowsOf(props.pending));
     setTyped(null);
     setChoice("owner");
-    setPicked(undefined);
     setKeep(false);
     setError("");
     retryId.current = uploadRetryId();
@@ -280,10 +280,10 @@ export function UploadSheet(props: { pending: PendingUpload | null; onClose: () 
       </View>
       {ok.length ? <Field label="Name" value={title} onChangeText={setTyped} testID="upload-title" /> : null}
       {ok.length > 1 ? <Note>These files become one upload, so they stay together.</Note> : null}
-      {saved === undefined || !targets.length ? null : targets.length === 1 && to && !asks ? (
+      {saved === undefined || !targets.length ? null : targets.length === 1 && to && !asks && !chosen.asks ? (
         <Note testID="upload-to">{`To ${targets[0]?.name}`}</Note>
       ) : (
-        <PlaceChoice label="To" places={targets} value={to} onChange={setPicked} asks={asks} keep={keep} onKeep={setKeep} />
+        <PlaceChoice label="To" places={targets} value={to} onChange={chosen.choose} asks={asks} keep={keep} onKeep={setKeep} />
       )}
       {ok.length ? (
         <>

@@ -252,11 +252,7 @@ export function Home(props: {
           <TemplateSheet places={templateSources} onSource={setFileTo} onClose={() => setSheet(null)} />
         </SourceScope>
       ) : null}
-      {fileTo ? (
-        <SourceScope sourceId={fileTo}>
-          <OpenFileSheet visible={sheet === "file"} onClose={() => setSheet(null)} onSource={setFileTo} />
-        </SourceScope>
-      ) : null}
+      {fileTo ? <OpenFileSheet visible={sheet === "file"} from={fileTo} onClose={() => setSheet(null)} /> : null}
       {share ? (
         <SourceScope sourceId={share.source}>
           <ShareSheet

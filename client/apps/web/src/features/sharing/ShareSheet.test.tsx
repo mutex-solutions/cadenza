@@ -412,6 +412,19 @@ it.each([
   await waitFor(() => expect(f.of("POST", path)).toHaveLength(1));
 });
 
+it("Send waits for a drawing's picture that is on its way", async () => {
+  const path = "/api/v1/artifacts/t_1/send";
+  const { f } = open({ ["POST " + path]: () => ({ body: sent({ audience: "person" }) }) });
+  fireEvent.change(await screen.findByLabelText("Email or @name"), { target: { value: "@mai" } });
+  const picture = Promise.withResolvers<void>();
+  storesPicture(picture.promise);
+  click("Send");
+  await act(async () => void (await new Promise((done) => setTimeout(done))));
+  expect(f.of("POST", path)).toHaveLength(0);
+  picture.resolve();
+  await waitFor(() => expect(f.of("POST", path)).toHaveLength(1));
+});
+
 it("explains whose words will go public when resuming a paused page", async () => {
   open({}, { copies: [sent({ sync: "manual", sync_paused: true })] });
   await publishTab();

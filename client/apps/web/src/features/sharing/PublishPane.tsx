@@ -2,7 +2,7 @@
  * Share → Publish. The newest page anybody can open is the one in force: it is what Copy link copies and what Change
  * changes. Without one (or with `fresh`, from New page) the choices are for the page to come.
  */
-import { useReducer, useState } from "react";
+import { useReducer, useRef, useState } from "react";
 import {
   addressOf,
   choicesLine,
@@ -32,10 +32,12 @@ import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { ByHand } from "./ByHand.tsx";
 import { Cell } from "./Cell.tsx";
-import { ChangeNewPage, ChangePage } from "./ChangePage.tsx";
+import { ChangeNewPage, ChangePage, placeOptions } from "./ChangePage.tsx";
 import { ConnectRow } from "./ConnectRow.tsx";
 import { PeopleForm } from "./PeopleForm.tsx";
+import { HostSelect } from "./HostSelect.tsx";
 import type { Shared } from "./shared.ts";
+import { useChosenPlace } from "./useChosenPlace.ts";
 import { useHostCan } from "./useHostCan.ts";
 import { useSending } from "./useSending.ts";
 
@@ -68,17 +70,25 @@ export function PublishPane({
   const justMade = made?.before === data && open(made.copy) ? made : undefined;
   const page = justMade?.copy ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
   const [, draw] = useReducer((n: number) => n + 1, 0);
+  const start = places.find((p) => p.address === shareDestPref.get()) ?? places[0];
+  const { place, choose } = useChosenPlace(places, start);
   const [choices, setChoices] = useState<PageChoices>(() => ({
-    hostId: (places.find((p) => p.address === shareDestPref.get()) ?? places[0])?.hostId ?? "",
+    hostId: start?.hostId ?? "",
     name: "",
     days: 0,
     sync: syncNewCopiesPref.get(),
   }));
-  const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
+  const change = (c: PageChoices) => {
+    setChoices(c);
+    choose(c.hostId);
+  };
+  // The people in the field are of the place there was, until another is chosen.
+  const before = useRef(place);
+  if (place) before.current = place;
   const older = version !== undefined && latest !== undefined && version < latest;
   const wanted: PageChoices = { ...choices, hostId: place?.hostId ?? "", sync: choices.sync && !older };
   // Until the hosts arrive, use the place we published to. This server's public address may differ from this tab's.
-  const at = justMade?.place ?? (page ? pagePlace(page, here, data.hosts) : place);
+  const at = justMade?.place ?? (page ? pagePlace(page, here, data.hosts) : (place ?? before.current));
   const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
   const [publisher] = useState(() => new Publisher(client));
   // What Change was opened for. Another page can come meanwhile, and must not get what was chosen for this one.
@@ -132,6 +142,19 @@ export function PublishPane({
       <Cell line="Public pages" more={pagesCount(pages)} onOpen={onPages} />
     </div>
   );
+  if (!page && !place && places.length > 0)
+    return (
+      <>
+        <HostSelect
+          label="Where it lives"
+          value=""
+          gone
+          onChange={(hostId) => change({ ...choices, hostId })}
+          options={placeOptions(places)}
+        />
+        {list}
+      </>
+    );
   if (!page && !place)
     return (
       <>
@@ -152,7 +175,7 @@ export function PublishPane({
         more: holdsLine({ place: places.length > 1 ? pagePlace(page, here, data.hosts).name : "", sync: page.sync === "auto" }),
       }
     : choicesLine(wanted, places.length > 1 ? place : undefined);
-  const change = (
+  const changeRow = (
     <div className="cell-g">
       <Cell line={words.line} more={words.more}>
         <Button variant="link" aria-label="Change the end and more" onClick={() => setChanging({ page })}>
@@ -196,11 +219,11 @@ export function PublishPane({
           disabled={copy.busy}
           verb={page ? undefined : "Publish and send"}
         >
-          {change}
+          {changeRow}
         </PeopleForm>
       ) : (
         <>
-          {change}
+          {changeRow}
           <div className="share-two" data-long={page ? undefined : ""}>
             {copyButton}
           </div>
@@ -216,7 +239,7 @@ export function PublishPane({
         (changing.page ? (
           still(changing.page) && <ChangePage page={changing.page} onChanged={reload} onClose={() => setChanging(undefined)} />
         ) : (
-          <ChangeNewPage choices={wanted} places={places} older={older} onDone={setChoices} onClose={() => setChanging(undefined)} />
+          <ChangeNewPage choices={wanted} places={places} older={older} onDone={change} onClose={() => setChanging(undefined)} />
         ))}
     </>
   );

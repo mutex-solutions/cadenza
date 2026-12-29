@@ -285,13 +285,15 @@ describe("sending to a person", () => {
       { value: "h1", label: "Cadenza Hosted" },
       { value: "h2", label: "Acme" },
     ]);
-    expect(viaChoice(via, "")).toEqual({ hostId: "h1", pick: true });
-    expect(viaChoice(via, "h2")).toEqual({ hostId: "h2", pick: true });
-    expect(viaChoice(sendVia(home, [acme]), "")).toEqual({ hostId: "h2", pick: true });
+    expect(viaChoice(via, "")).toEqual({ hostId: "h1", pick: true, gone: false });
+    expect(viaChoice(via, "h2")).toEqual({ hostId: "h2", pick: true, gone: false });
+    expect(viaChoice(sendVia(home, [acme]), "")).toEqual({ hostId: "h2", pick: true, gone: false });
   });
   it("shows no Via for this source alone", () => {
-    expect(viaChoice(sendVia(home, []), "")).toEqual({ hostId: "", pick: false });
-    expect(viaChoice(sendVia(hosted, [acme]), "gone")).toEqual({ hostId: "", pick: true });
+    expect(viaChoice(sendVia(home, []), "")).toEqual({ hostId: "", pick: false, gone: false });
+  });
+  it("takes no other server for a chosen one that is gone", () => {
+    expect(viaChoice(sendVia(hosted, [acme]), "h9")).toEqual({ hostId: "h9", pick: true, gone: true });
   });
   it("lists the copies people still have, with their state and the source they went through", () => {
     const sent = copy({ id: "p1", audience: "person", to: "@bao", state: "opened", host_id: "h1", behind: 2 });

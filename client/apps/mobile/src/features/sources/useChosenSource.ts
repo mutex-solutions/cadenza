@@ -1,21 +1,13 @@
 import { useState } from "react";
-
-interface Choice {
-  opening: string | null;
-  /** undefined: nothing to choose from yet. "": the one chosen went away, and only the person chooses the next. */
-  id: string | undefined;
-  asks: boolean;
-}
+import { keepChosen, type Chosen } from "@cadenza/app-state";
 
 /**
- * The source chosen in a sheet. It stays for as long as it is among `sources`, whatever happens to the others. Once it is
- * gone nothing is chosen, also with one other left. Each `opening` begins at `start`.
+ * The source chosen in a sheet, by the rule of keepChosen: once it is gone nothing is chosen until the person chooses.
+ * Each `opening` begins at `start`.
  */
-export function useChosenSource(sources: readonly { id: string }[], opening: string | null, start: string | undefined) {
-  const [was, setWas] = useState<Choice>({ opening, id: start, asks: false });
-  let now = was.opening === opening ? was : { opening, id: start, asks: false };
-  if (now.id === undefined && start) now = { ...now, id: start };
-  if (now.id && !sources.some((s) => s.id === now.id)) now = { ...now, id: "", asks: true };
+export function useChosenSource(sources: readonly { id: string }[], opening: unknown, start: string | undefined) {
+  const [was, setWas] = useState<Chosen>({ opening, id: undefined, asks: false });
+  const now = keepChosen(was, sources, opening, start);
   // Set while drawing: no picture in between shows the choice before.
   if (now !== was) setWas(now);
   return {
