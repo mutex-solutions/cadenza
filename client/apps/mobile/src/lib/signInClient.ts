@@ -6,7 +6,7 @@ import { homeFetch, SentAway, sameAddress } from "./homeFetch";
 export const signInFetch = homeFetch(undefined, sameAddress);
 
 /** A client that isn't signed in yet. A call whose answer names another address fails with SentAway. */
-export function signInClient(url: string): Client {
+export function signInClient(url: string, check?: () => Promise<string>): Client {
   let away: SentAway | undefined;
   const client = createClient({
     baseUrl: url,
@@ -22,6 +22,10 @@ export function signInClient(url: string): Client {
   });
   // The client gives every request without an answer the same words.
   const call = (async (...args: Parameters<Client["call"]>) => {
+    if (check) {
+      const now = await check();
+      if (now !== url) return signInClient(now).call(...args);
+    }
     away = undefined;
     try {
       return await client.call(...args);
