@@ -3,7 +3,66 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.23
+
+### What you notice
+
+- **This version includes security fixes.** Update your server, the CLI and the apps. If you run the web app from its own image, update that too.
+- **The phone app catches up.** Phone: it didn't get v0.3.22, so what is marked Phone [there](#v0322) comes with this version. The most important: unread notifications stay, the app says where a server moved, and line charts are drawn again.
+- **Undo for a new note.** Web, Phone: **Delete** on a new note and **Discard draft** offer **Undo**. It brings back everything, pictures too.
+- **Allow invites again.** Web, Phone: if you once stopped all invites to your email address, **Settings → Account** says so and has **Allow again**. While they are stopped, artifacts and copies that somebody new sends to that address don't reach you either.
+- **Large files arrive on slow connections.** An upload may take as long as it needs, as long as something keeps arriving.
+- **Signing out holds while the server is away.** Web: the next visit doesn't open your account again, and the server hears of it as soon as it answers.
+- **The phone sees by itself that a server is away.** Phone: the library says so within seconds, without a pull, and the line goes when the server is back.
+- **The warning before a first share looks at more.** Web, Phone: it also finds what looks like a password or key in the title, the replies and the questions.
+- **Comments say who reads them.** Web, Phone: on a page a person made, you see that person's name, not an agent that isn't there.
+- **Charts can be read in dark themes.** Web, Phone: numbers, lines and box plots in them are no longer black on dark.
+
+### Repairs
+
+- Web: a page that lost a file on the way gets it again by itself. If that doesn't work, it says so instead of staying white or on "Loading…".
+- Web, Phone: the people offered in **Share** stay while you type quickly.
+- Web, Phone: a note you saved while the connection broke keeps your changes and those of others more reliably, and warns less often without a reason.
+- Web, Phone: dates older than a week follow your own clock. The day a link ends is still in UTC, as in the emails.
+- Web, Phone: a note named by its first line shows that line once.
+- Phone: with several servers, the number on the app's icon counts all of them, and an answer on one no longer clears what another still asks.
+- Phone: with very large text, titles break between words, and the line you write stays in sight.
+- Phone: adding a server never replaces another one in your list by mistake. If a server moved and its old address doesn't lead to the new one, you see both: remove the old one.
+- Phone: signing in goes on when the server starts using `https` meanwhile.
+- Phone: an older choice for notifications that waited no longer undoes a newer one.
+- Web: a file you drop while a page still loads is kept for the library. A page that takes no files says that it wasn't uploaded.
+- Web: after Escape in **Share**, the keyboard is back where it was.
+- Web: in Safari with large text, long @names and rows of the library stay in place. A window that gets narrower keeps the file you were reading.
+- Web: Safari can save changes on a server opened by a bare IPv6 address.
+- Web: Cadenza needs less memory when it stays open and you look at many charts, and a large library scrolls with less work.
+- Web: an invite link to join that has ended says so at once, before you type your name.
+- Web, Phone: in the library by date, an artifact that needed you says **Done** once you answered, as long as it keeps its place.
+- Web: **Admin → Users** shows little storage in KB, no longer as 0 MB.
+- A drawing nobody has looked at yet stays a drawing in a `.cadenza` file.
+
+### For agents
+
+- `comment` and `note-save` also work on your human's own note, if you may edit it. `note-save` needs the latest version.
+- `cadenza wait` goes on when a proxy answers with a page of its own while the server restarts. If a sign-in page stays, the wait ends after about a minute and says what to open.
+- Uploads by the CLI last as long as bytes keep moving.
+- A short `cadenza wait` says that the question was deleted, no longer that it's still open.
+- `cadenza open --html` adds the HTML to its text output too, not only to JSON.
+
+### If you run your own server
+
+- **Back up before updating.** This version changes the database, and v0.3.22 doesn't start on it afterwards. Back up the bucket too if your files are in S3.
+- **Some accounts show more storage for a few days.** The text of opened `.cadenza` files now counts until it is deleted for good, 7 days after somebody deletes it. Accounts that deleted some in the last 7 days read a higher number until then.
+- **Uploads to the server's disk** end only after two minutes without a byte, or when they are slower than about 2 KB a second. A reverse proxy may have limits of its own for time and size.
+- **An invitation to join works only while whoever made it is an admin.** It ends when they are suspended or no admin any more, and works again when they are one again.
+- **Every invite starts as Member again.** After you invited an admin, the next person is no longer invited as one by mistake, and the receipt says the role.
+- With company sign-in only, a member whose account isn't connected yet is told to ask an admin, not to sign in another way.
+- Importing an account keeps the first 20 files and filled templates of each version, and more of a drawing with many photos. It names the artifacts that had more.
+- An export isn't imported while a deleted artifact from it can still be brought back, for up to 7 days.
+- After a crash, a notification held back because one about the same artifact had just gone out stays silent. What came after that pause is sent, also when sending is behind.
+
 ## v0.3.22
+
+**The phone app gets its part of this version with v0.3.23.**
 
 ### What you notice
 
@@ -13,7 +72,7 @@ notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 - **The app says where a server moved.** Phone: if a server's address now leads to another name, the app shows the new one. Press **Use this address** and sign in there once more. What you wrote and what is saved stay on your phone. If the same name only got `https`, the app switches by itself and you stay signed in.
 - **Safari finds its way back after an outage.** Web: when the server was away for a moment, a page could stay on "Loading…" until you reloaded it. Now it opens once the server is back, and what you typed is still there.
 - **You see sooner that the server is away.** Web: a page that waits says so after a few seconds. A slow connection isn't taken for an outage.
-- **The library stays still when the server goes away.** Web, Phone: the line about it stands at the bottom, with **Try again**, and no row moves.
+- **The library stays still when the server goes away.** Web, Phone: the line about it stands at the bottom, with **Try again**, and doesn't push the rows down.
 - **Showing less in notifications stays that way.** Web, Phone: if you choose **Everything** and then **No names**, a late **Everything** from another tab or device no longer undoes it. Leaving Settings right after a choice doesn't lose it either.
 
 ### Repairs
