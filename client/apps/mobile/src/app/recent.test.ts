@@ -34,31 +34,50 @@ describe("pageTitle", () => {
 });
 
 describe("linkTitle", () => {
-  const html = (body: string, ok = true) => vi.fn(async () => ({ ok, text: async () => body }) as unknown as Response);
+  /** The web: where an address is sent on to, and what is asked and read. */
+  function web(page: string, to: Record<string, string> = {}) {
+    const [asked, read]: [string[], string[]] = [[], []];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      asked.push(String(input));
+      expect(init).toMatchObject({ redirect: "manual", credentials: "omit" });
+      const location = to[String(input)];
+      return location ? new Response(null, { status: 302, headers: { location } }) : new Response("<", { status: 206 });
+    };
+    return { asked, read, o: { clientFor: () => undefined, fetch, read: async (at: string) => (read.push(at), page) } };
+  }
+  const PAGE = "<title>Release notes · Cadenza</title>";
+
   it("asks a signed-in source on the link's host first", async () => {
     const call = vi.fn(async () => ({ title: "Plan" }));
-    const fetch = html("");
-    const title = await linkTitle("https://c.example.com/s/abc", {
-      clientFor: (host) => (host === "c.example.com" ? ({ call } as unknown as Client) : undefined),
-      fetch,
-    });
-    expect(title).toBe("Plan");
+    const { asked, o } = web("");
+    const clientFor = (host: string) => (host === "c.example.com" ? ({ call } as unknown as Client) : undefined);
+    expect(await linkTitle("https://c.example.com/s/abc", { ...o, clientFor })).toBe("Plan");
     expect(call).toHaveBeenCalledWith("link-resolve", { query: { url: "https://c.example.com/s/abc" } });
-    expect(fetch).not.toHaveBeenCalled();
+    expect(asked).toEqual([]);
   });
-  it("reads a public page itself, without cookies, when no source knows it", async () => {
-    const fetch = html("<title>Release notes · Cadenza</title>");
-    expect(await linkTitle("https://other.example/p/rel", { clientFor: () => undefined, fetch })).toBe("Release notes");
-    expect(fetch).toHaveBeenCalledWith("https://other.example/p/rel", expect.objectContaining({ credentials: "omit" }));
+  it("reads a public page itself, from where its link is sent on to, when no source knows it", async () => {
+    const { read, o } = web(PAGE, { "https://other.example/p/rel": "https://new.example/p/rel" });
+    expect(await linkTitle("https://other.example/p/rel", o)).toBe("Release notes");
+    expect(await linkTitle("http://192.168.1.5:7380/p/rel", o)).toBe("Release notes");
+    expect(read).toEqual(["https://new.example/p/rel", "http://192.168.1.5:7380/p/rel"]);
   });
-  it("gives up quietly: a /s/ page it can't read, a failed page, an error", async () => {
-    expect(await linkTitle("https://other.example/s/x", { clientFor: () => undefined, fetch: html("<title>T · Cadenza</title>") })).toBe(
-      "",
-    );
-    expect(
-      await linkTitle("https://other.example/p/x", { clientFor: () => undefined, fetch: html("<title>T · Cadenza</title>", false) }),
-    ).toBe("");
-    const fail = vi.fn(async () => Promise.reject(new Error("offline")));
-    expect(await linkTitle("https://other.example/p/x", { clientFor: () => undefined, fetch: fail as unknown as typeof fetch })).toBe("");
+  it("asks nothing of this phone, nor of the network around it for a page from the internet", async () => {
+    const from = "https://other.example/p/x";
+    for (const to of ["http://127.0.0.1:8081/reboot", "http://[::ffff:0:0]/x", "http://192.168.1.1/reboot", "http://nas.local/x"]) {
+      const { asked, read, o } = web(PAGE, { [from]: to });
+      expect(await linkTitle(from, o)).toBe("");
+      expect(asked).toEqual([from]);
+      expect(read).toEqual([]);
+    }
+    const { asked, o } = web(PAGE);
+    expect(await linkTitle("http://localhost:8081/p/x", o)).toBe("");
+    expect(asked).toEqual([]);
+  });
+  it("gives up quietly: a /s/ page it can't read, a page without a title, an error", async () => {
+    expect(await linkTitle("https://other.example/s/x", web(PAGE).o)).toBe("");
+    expect(await linkTitle("https://other.example/p/x", web("").o)).toBe("");
+    const fail = async () => Promise.reject(new Error("offline"));
+    expect(await linkTitle("https://other.example/p/x", { ...web(PAGE).o, fetch: fail })).toBe("");
+    expect(await linkTitle("https://other.example/p/x", { ...web(PAGE).o, read: fail })).toBe("");
   });
 });

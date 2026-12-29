@@ -13,7 +13,8 @@ export interface InstallMarker {
   set(): Promise<void>;
 }
 
-async function everyKey(store: SecureStoreLike): Promise<string[]> {
+/** The names of everything the app may have kept, by the lists it keeps of them. */
+export async function everyKey(store: SecureStoreLike): Promise<string[]> {
   const listed = await store.getItemAsync(STORE_KEYS.sources).catch(() => null);
   const ids = listed ? parseSources(listed).map((s) => s.id) : [];
   const pins = keyPinNames(await store.getItemAsync(STORE_KEYS.keyPins).catch(() => null));

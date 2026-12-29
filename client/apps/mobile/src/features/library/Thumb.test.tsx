@@ -11,7 +11,7 @@ const item = (thumb_url?: string) =>
 const keeper = (kept?: string) => ({
   keep: jest.fn<ThumbKeeper["keep"]>(async () => undefined),
   get: jest.fn<ThumbKeeper["get"]>(async () => kept),
-  loads: jest.fn<ThumbKeeper["loads"]>(async () => true),
+  loads: jest.fn<ThumbKeeper["loads"]>(async (url) => url),
 });
 const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
 
@@ -47,13 +47,24 @@ describe("Thumb", () => {
     await rerender(<Thumb item={item(URL)} thumbs={thumbs} />);
     expect(image().props.source).toEqual({ uri: URL });
     expect(thumbs.keep).toHaveBeenCalledTimes(1);
-    expect(thumbs.keep).toHaveBeenCalledWith(URL);
+    expect(thumbs.keep).toHaveBeenCalledWith(URL, URL);
+  });
+
+  it("draws and keeps a picture that is sent on from where it is", async () => {
+    const at = "https://files.example/" + "a".repeat(64);
+    const thumbs = keeper();
+    thumbs.loads.mockResolvedValue(at);
+    await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    expect(image().props.source).toEqual({ uri: at });
+    expect(thumbs.keep).toHaveBeenCalledWith(URL, at);
+    await act(async () => fireEvent(image(), "error"));
+    expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();
   });
 
   it("shows the file's type instead of a picture from somewhere else than its source", async () => {
     for (const kept of [undefined, KEPT]) {
       const thumbs = keeper(kept);
-      thumbs.loads.mockResolvedValue(false);
+      thumbs.loads.mockResolvedValue(undefined);
       const { unmount } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);
       if (kept) await fireEvent(image(), "error");
       expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();

@@ -24,6 +24,7 @@ const SENDER = { name: "Mai Tran", fingerprint: "MT-12", new: true };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("P", { status: 206 }));
 });
 
 afterEach(() => {
@@ -82,6 +83,16 @@ describe("ExportSheet", () => {
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText("Couldn't download the file. Try again.")).toBeTruthy();
+    expect(downloadToShare).not.toHaveBeenCalled();
+  });
+
+  it("fetches nothing from an address the source's link is sent on to when that isn't the source's", async () => {
+    const asked = jest.mocked(globalThis.fetch);
+    asked.mockImplementation(async () => new Response(null, { status: 302, headers: { location: "http://127.0.0.1:9000/x" } }));
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    expect(await screen.findByText("Couldn't download the file. Try again.")).toBeTruthy();
+    expect(asked.mock.calls.map(([url, init]) => [url, init?.redirect])).toEqual([["https://cz.test/dl/x", "manual"]]);
     expect(downloadToShare).not.toHaveBeenCalled();
   });
 

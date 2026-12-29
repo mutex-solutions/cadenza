@@ -44,10 +44,7 @@ export async function blobBytes(blob: Blob): Promise<ArrayBuffer> {
   return base64Bytes(url.slice(url.indexOf(",") + 1)).buffer as ArrayBuffer;
 }
 
-/**
- * Lowercase hex SHA-256, in plain JavaScript where SubtleCrypto is missing (plain-HTTP pages, some phones).
- * @internal Exported for its tests.
- */
+/** Lowercase hex SHA-256, in plain JavaScript where SubtleCrypto is missing (plain-HTTP pages, some phones). */
 export async function sha256Hex(
   data: Blob | ArrayBuffer | Uint8Array,
   subtle: Pick<SubtleCrypto, "digest"> | null = globalThis.crypto?.subtle ?? null,

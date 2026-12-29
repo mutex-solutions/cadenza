@@ -28,8 +28,8 @@ interface Options {
   disk: Disk;
   /** Is the server known to be out of reach right now? */
   offline: () => boolean;
-  /** Whether a link is one of the source's own; any is when not given. */
-  takes?: (url: string) => Promise<boolean>;
+  /** Where the picture at a link is, when that is one of the source's own places; the link itself when not given. */
+  address?: (url: string) => Promise<string | undefined>;
   /** Told each link the library loads. */
   saw?: (url: string) => void;
   limits?: Limits;
@@ -46,9 +46,9 @@ export class KeptThumbs {
     this.limits = o.limits ?? LIMITS;
   }
 
-  /** Keeps a thumbnail shown in the library, unless it is kept already. */
-  keep(url: string): Promise<void> {
-    this.queue = this.queue.then(() => this.keepNow(url)).catch(() => undefined);
+  /** Keeps a thumbnail shown in the library, unless it is kept already. at: where it is, when loads just said so. */
+  keep(url: string, at?: string): Promise<void> {
+    this.queue = this.queue.then(() => this.keepNow(url, at)).catch(() => undefined);
     return this.queue;
   }
 
@@ -61,20 +61,21 @@ export class KeptThumbs {
     return bytes ? `data:image/webp;base64,${bytes}` : undefined;
   }
 
-  /** Whether the picture may be loaded from the source at this link. */
-  async loads(url: string): Promise<boolean> {
-    if (this.o.takes && !(await this.o.takes(url))) return false;
-    this.o.saw?.(url);
-    return true;
+  /** Where the picture of this link may be loaded from the source; undefined when it may not. */
+  async loads(url: string): Promise<string | undefined> {
+    const at = this.o.address ? await this.o.address(url) : url;
+    if (at) this.o.saw?.(at);
+    return at;
   }
 
-  private async keepNow(url: string): Promise<void> {
+  private async keepNow(url: string, known?: string): Promise<void> {
     const sha = shaOf(url);
     if (!sha || this.tooBig.has(sha) || this.o.offline()) return;
     const have = await this.names();
     if (have.has(nameOf(sha))) return;
-    if (!(await this.loads(url))) return;
-    const size = await this.o.disk.download(url, nameOf(sha)).catch(() => undefined);
+    const at = known ?? (await this.loads(url));
+    if (!at) return;
+    const size = await this.o.disk.download(at, nameOf(sha)).catch(() => undefined);
     if (size === undefined) return;
     if (size > this.limits.file) {
       this.tooBig.add(sha);

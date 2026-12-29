@@ -49,11 +49,15 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
     ref.current = useAddSource(top);
     return null;
   }
-  const here = { signedIn: true };
+  const here = { signedIn: true, as: TOKEN };
   const shell = (conns = {}) => {
     const library = { getState: () => ({ allLibs: [] }) };
     const list = [{ id: "cz.test", name: "Work", url: URL_ }];
-    return { nav, toast, sources: { add, isSignedIn: () => here.signedIn, conns, list, library, modes: {} } } as unknown as Shell;
+    return {
+      nav,
+      toast,
+      sources: { add, isSignedIn: (_: string, as = here.as) => here.signedIn && as === here.as, conns, list, library, modes: {} },
+    } as unknown as Shell;
   };
   const ui = (value: Shell) => (
     <ShellContext.Provider value={value}>
@@ -180,6 +184,21 @@ describe("useAddSource", () => {
     answer(NEW);
     await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
     expect(s.shown()).toEqual([library]);
+  });
+
+  it("shows nothing of one account to another that signed in to the source before the answer", async () => {
+    let answer = (_: unknown) => {};
+    mockAnswers.people = new Promise((r) => (answer = r));
+    let codes = (_: unknown) => {};
+    mockAnswers.passkeys = new Promise((r) => (codes = r));
+    mockAnswers.me = { owner_id: "ana", role: "member" };
+    const s = await signIn({ name: "library" });
+    s.here.as = { kind: "password", token: "ben" };
+    answer(NEW);
+    codes({ old_recovery_codes: true });
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(s.shown()).toEqual([library]);
+    expect(s.toast.mock.calls).toEqual([["Signed in to Work"]]);
   });
 
   it("shows nothing when the sign-in could not be kept", async () => {

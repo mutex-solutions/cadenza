@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { ApiError, type SyncEngine } from "@cadenza/app-transport";
 import { screenReaderProblems } from "../../test/a11y";
@@ -44,6 +44,9 @@ const says = (m: object) =>
   fireEvent(screen.getByTestId("webview"), "message", { nativeEvent: { data: JSON.stringify({ ...m, k: "test-key" }) } });
 
 describe("SharedCopyScreen", () => {
+  // Every file is where its link says.
+  beforeEach(() => void jest.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("x", { status: 206 })));
+  afterEach(() => void jest.restoreAllMocks());
   it("moves a screen reader to the copy's title once it is there", async () => {
     const reader = screenReaderOn();
     const client = fakeClient({ shared: () => ({ items: [item] }), "shared-copy": () => copy });

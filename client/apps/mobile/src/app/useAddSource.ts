@@ -41,7 +41,7 @@ export function useAddSource(top: Screen): (url: string, token: SourceToken, als
     const s = await sources.add(url, token);
     toast(`Signed in to ${s.name}`);
     void inTime(recoveryReminder(client, s.id).catch(() => null)).then((remember) => {
-      if (!remember || !sources.isSignedIn(s.id)) return;
+      if (!remember || !sources.isSignedIn(s.id, token)) return;
       toast(`Replace your shorter recovery codes for ${s.name} in Settings → Account on the web.`, undefined, 0);
       void remember().catch(() => undefined);
     });
@@ -53,8 +53,8 @@ export function useAddSource(top: Screen): (url: string, token: SourceToken, als
     const link = top.name === "add-source" ? top.link : undefined;
     setNext(link && routeLink(link, [s], () => true).kind !== "sign-in" ? { source: s.id, link } : undefined);
     void inTime(asked).then((name) => {
-      // Signed out or removed meanwhile, the source has no screen to show.
-      if (name && sources.isSignedIn(s.id)) nav({ type: "offer", screen: { name: "your-name", source: s.id, ...name } });
+      // Signed out or removed meanwhile, the source has no screen to show; somebody else's sign-in has its own.
+      if (name && sources.isSignedIn(s.id, token)) nav({ type: "offer", screen: { name: "your-name", source: s.id, ...name } });
     });
   };
 }

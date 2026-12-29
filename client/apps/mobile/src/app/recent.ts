@@ -1,6 +1,6 @@
 // Recently viewed on this phone, kept in the secure store, and the titles of links opened before their page was read.
-import { RecentStore } from "@cadenza/app-state";
-import type { Client } from "@cadenza/app-transport";
+import { isPrivateHost, RecentStore } from "@cadenza/app-state";
+import { elsewhere, fileAddress, type Client } from "@cadenza/app-transport";
 import type { SecureStoreLike } from "../lib/session";
 import { STORE_KEYS } from "../lib/storeKeys";
 
@@ -24,13 +24,17 @@ export function pageTitle(html: string): string {
   return m?.[1] ? m[1].replace(/&(amp|lt|gt|quot|#34|#39);/g, (_, e: string) => ENTITIES[e] ?? "").trim() : "";
 }
 
-const TITLE_WAIT_MS = 8000;
+/** Whether a public page may be read at an address its link leads to: never on this phone, nor in the network around it when the link isn't. */
+const readable = (at: string, link: URL) => elsewhere(at) && (isPrivateHost(link.hostname) || !isPrivateHost(new URL(at).hostname));
 
 /**
  * The title of a public or shared link the in-app browser opened: from a signed-in source on the link's host, which
- * says it only to who may read it, else from a public page itself. "" when neither tells.
+ * says it only to who may read it, else from a public page itself. "" when neither tells. read: the start of a page.
  */
-export async function linkTitle(url: string, o: { clientFor: (host: string) => Client | undefined; fetch: typeof fetch }): Promise<string> {
+export async function linkTitle(
+  url: string,
+  o: { clientFor: (host: string) => Client | undefined; fetch: typeof fetch; read: (url: string) => Promise<string> },
+): Promise<string> {
   try {
     const u = new URL(url);
     const client = o.clientFor(u.host);
@@ -40,14 +44,8 @@ export async function linkTitle(url: string, o: { clientFor: (host: string) => C
     }
     // A /s/ page needs its reader's browser sign-in, which the app doesn't share.
     if (!u.pathname.startsWith("/p/")) return "";
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), TITLE_WAIT_MS);
-    try {
-      const res = await o.fetch(url, { signal: ctl.signal, credentials: "omit" });
-      return res.ok ? pageTitle(await res.text()) : "";
-    } finally {
-      clearTimeout(timer);
-    }
+    const at = await fileAddress(url, (next) => readable(next, u), o.fetch);
+    return at ? pageTitle(await o.read(at)) : "";
   } catch {
     return "";
   }

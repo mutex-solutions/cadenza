@@ -6,6 +6,7 @@ import { deviceChange } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
+import { bearerOf, isOf } from "../lib/sourceAuth";
 import { arrivals } from "./arriveSource";
 import { connect, type SourceConn } from "./connections";
 import { endOnServer, removals, type SourceHooks } from "./leaveSource";
@@ -21,8 +22,8 @@ export interface Sources extends SourceAbout {
   /** The list as it is now, also before the next render. */
   listNow(): Source[];
   conns: Record<string, SourceConn>;
-  /** Whether the person is signed in to it now, also before the next render. */
-  isSignedIn(id: string): boolean;
+  /** Whether the person is signed in to it now, also before the next render; as: with the sign-in that began with this token. */
+  isSignedIn(id: string, as?: SourceToken): boolean;
   library: SourcesLibraryStore;
   /** Adds a source signed in with token (or updates the token of one already there). */
   add(url: string, token: SourceToken): Promise<Source>;
@@ -47,7 +48,7 @@ export interface Sources extends SourceAbout {
  */
 export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on: SourceHooks = {}): Sources {
   const savedSources = useSavedSources(store);
-  const { saved, listNow, tokens, signedOut } = savedSources;
+  const { saved, listNow, tokens, signedOut, nextPerson } = savedSources;
   /** The sources a sign-in is on its way to. */
   const [arriving] = useState(() => new Set<string>());
   const libraryRef = useRef<SourcesLibraryStore | null>(null);
@@ -77,10 +78,19 @@ export function useSources(store: SourceStore, diskOf: (id: string) => Disk, on:
     list,
     listNow: () => listNow.current,
     conns,
-    isSignedIn: (id) => !!find(id) && !!tokens.current[id],
+    isSignedIn: (id, as) => {
+      const now = tokens.current[id];
+      return !!find(id) && !!now && (!as || isOf(bearerOf(as), now));
+    },
     ...about,
     library,
-    ...arrivals({ store, savedSources, diskOf, arriving, newPerson: () => void library.setFilter(EMPTY_FILTER) }),
+    ...arrivals({
+      ...{ store, savedSources, diskOf, arriving },
+      newPerson: (id) => {
+        nextPerson(id);
+        void library.setFilter(EMPTY_FILTER);
+      },
+    }),
     ...removals({ savedSources, on, endSignIn, forgetKept, arriving }),
     async signOut(id, comingBack = false) {
       await endSignIn(id);
@@ -103,7 +113,7 @@ function useConnections(
     diskOf: (id: string) => Disk;
   },
 ): Record<string, SourceConn> {
-  const { saved, tokens, signedOut } = savedSources;
+  const { saved, tokens, signedOut, personOf } = savedSources;
   const { libraryRef, changes, diskOf, recent } = o;
   const connectionFor = useMemo(() => {
     const bySource = new WeakMap<Source, SourceConn>();
@@ -113,6 +123,7 @@ function useConnections(
       const conn = connect(s, {
         recent,
         token: (id) => tokens.current[id] ?? null,
+        person: personOf,
         saveToken: async (id, t) => {
           tokens.current[id] = t;
           await store.setToken(id, t);
@@ -135,7 +146,7 @@ function useConnections(
       bySource.set(s, conn);
       return conn;
     };
-  }, [store, signedOut, tokens, changes, diskOf, libraryRef, recent]);
+  }, [store, signedOut, tokens, personOf, changes, diskOf, libraryRef, recent]);
   return useMemo(() => Object.fromEntries((saved?.sources ?? []).map((s) => [s.id, connectionFor(s)])), [saved, connectionFor]);
 }
 
@@ -183,6 +194,10 @@ function useSavedSources(store: SourceStore) {
   // Tokens change on every refresh; keep them out of React state so a refresh
   // doesn't rebuild every connection.
   const tokens = useRef<Record<string, SourceToken>>({});
+  /** Goes up when somebody left a source for good or somebody else signed in. A sign-in that ran out is the same person's. */
+  const people = useRef<Record<string, number>>({});
+  const personOf = useCallback((id: string) => people.current[id] ?? 0, []);
+  const nextPerson = useCallback((id: string) => void (people.current[id] = personOf(id) + 1), [personOf]);
   // The list as it is now: several changes in a row, as sync makes them, come before the next render.
   const listNow = useRef<Source[]>([]);
 
@@ -220,16 +235,17 @@ function useSavedSources(store: SourceStore) {
       // The person signing out counts, also when the server had ended the sign-in just before.
       if (ended && !tokens.current[id]) return;
       delete tokens.current[id];
+      if (!ended) nextPerson(id);
       const gone = store.signOut(id, ended);
       setSaved((s) => s && { ...s, tokens: { ...tokens.current } });
       await gone;
     },
-    [store],
+    [store, nextPerson],
   );
   // A phone that can't delete the words now does so before someone else signs in here.
   const signedOut = useCallback((id: string, ended: boolean) => leave(id, ended).catch(() => undefined), [leave]);
 
-  return { saved, listNow, tokens, change, leave, signedOut };
+  return { saved, listNow, tokens, change, leave, signedOut, personOf, nextPerson };
 }
 
 /** Follows each signed-in source's changes while the app is on screen, and loads the library. */

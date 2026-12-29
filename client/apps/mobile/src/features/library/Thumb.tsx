@@ -36,11 +36,11 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
     let live = true;
     setShown(undefined);
     const fromSource = async () => {
-      const loads = await thumbs.loads(url).catch(() => false);
+      const at = await thumbs.loads(url).catch(() => undefined);
       if (!live) return;
-      if (!loads) return setFailed(url);
-      setShown(url);
-      void thumbs.keep(url);
+      if (!at) return setFailed(url);
+      setShown(at);
+      void thumbs.keep(url, at);
     };
     thumbs.get(url).then((kept) => (kept && live ? setShown(kept) : fromSource()), fromSource);
     return () => {
@@ -66,8 +66,8 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
                 failedPictures.add(picture);
                 setFailed(url);
               };
-              if (shown === url) return none();
-              void (thumbs?.loads(url) ?? Promise.resolve(true)).then((loads) => (loads ? setShown(url) : none()), none);
+              if (!thumbs || !shown.startsWith("data:")) return none();
+              void thumbs.loads(url).then((at) => (at ? setShown(at) : none()), none);
             }}
             onLoad={() => failedPictures.delete(picture)}
             style={props.item.kind === "drawing" ? styles.drawing : StyleSheet.absoluteFill}

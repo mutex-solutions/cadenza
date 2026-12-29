@@ -1,5 +1,5 @@
-import { fileFrom, fileLink, ownFileLink, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
-import { ApiError, createClient, endpointOf, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
+import { fileFrom, fileLink, ownFileAddress, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
+import { ApiError, createClient, endpointOf, fileAddress, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
@@ -36,6 +36,8 @@ export interface SourceConn {
 export interface ConnectDeps {
   recent?: RecentStore;
   token: (id: string) => SourceToken | null;
+  /** Another value once somebody else has the source: the connections of the person before send nothing more. */
+  person?: (id: string) => number;
   saveToken: (id: string, t: SourceToken) => Promise<void>;
   /** A 401: the source shows as signed out. */
   onSignedOut: (id: string) => void;
@@ -74,8 +76,10 @@ function askingFirst(client: Client, offline: () => boolean, question: () => Pro
 export function connect(source: Source, d: ConnectDeps): SourceConn {
   // The hosted service answers on its API host, not the web address the source is known by.
   const api = source.url;
+  const person = d.person?.(source.id);
   const auth = sourceAuth({
     origin: api,
+    mine: () => d.person?.(source.id) === person,
     get: () => d.token(source.id),
     save: (t) => d.saveToken(source.id, t),
     fetch: (input, init) => globalThis.fetch(input, init),
@@ -118,11 +122,12 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
   const takes = async (url: string) => !!(await fileFrom(client, url));
   const urls = new FileUrlCache(async (sha256, name, of) => {
     const link = await fileLink(client, sha256, name, of);
-    sawFileLink(api, await ownFileLink(client, link.url));
-    return link;
+    const url = await ownFileAddress(client, link.url);
+    sawFileLink(api, url);
+    return { ...link, url };
   });
   const files = new KeptFiles({ url: (sha256, name, of) => urls.get(sha256, name, of), disk, offline });
-  const thumbs = new KeptThumbs({ disk, offline, takes, saw: (url) => sawFileLink(api, url) });
+  const thumbs = new KeptThumbs({ disk, offline, address: (url) => fileAddress(url, takes), saw: (url) => sawFileLink(api, url) });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js` });
   const drafts = new KeptDrafts({ client, disk });
   const token = d.token(source.id);
