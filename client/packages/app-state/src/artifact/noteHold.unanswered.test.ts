@@ -1,6 +1,6 @@
 // What a note holds after a save whose answer never came.
 import { createClient } from "@cadenza/app-transport";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { noteServer } from "../test/noteServer.ts";
 import { NoteHold } from "./noteHold.ts";
 import { NoteWaits } from "./noteHoldState.ts";
