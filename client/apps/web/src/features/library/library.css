@@ -1054,8 +1054,10 @@
 .side-list .lib-offline {
   padding-inline: 0.5rem;
 }
-/* A row that keys move to stays clear of it. */
-:root:has(.lib-offline),
+/* A row that keys move to stays clear of it. The page's own in em: see html in app.css. */
+:root:has(.lib-offline) {
+  scroll-padding-bottom: clamp(5em, (20em - 100vw) * 999, 9em);
+}
 .side-list:has(.lib-offline) {
   scroll-padding-bottom: clamp(5rem, (20rem - 100vw) * 999, 9rem);
 }

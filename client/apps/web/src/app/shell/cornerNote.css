@@ -43,7 +43,8 @@
 /* Where it lies over the rows, the last ones scroll clear of it, also when keys move the focus. */
 @media (max-width: 88rem) {
   :root:has(.corner-note) {
-    scroll-padding-bottom: 12rem;
+    /* em: see html in app.css. */
+    scroll-padding-bottom: 12em;
   }
   :root:has(.corner-note) .lib-main {
     padding-bottom: 12rem;
