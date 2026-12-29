@@ -7,7 +7,7 @@ export function SecurityLog() {
   const [open, setOpen] = useState(false);
   return (
     <section className="set-section" aria-label="Security log">
-      <ul className="set-cells set-after-note">
+      <ul className="set-cells set-own">
         <li>
           <button type="button" className="set-cell" onClick={() => setOpen(true)}>
             <span className="set-tx">

@@ -88,9 +88,9 @@ export default function LibraryPage() {
             <SourceBands
               compact={false}
               homeState={state}
-              home={(shut) => (
+              home={(shut, banded) => (
                 <>
-                  <LibraryList state={state} compact={false} shut={shut} />
+                  <LibraryList state={state} compact={false} shut={shut} banded={banded} />
                   <NeedsYouNews state={state} />
                 </>
               )}

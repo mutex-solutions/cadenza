@@ -27,8 +27,9 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
-  /* Anything scrolled into view stops below the sticky bars (Settings' back bar, the library's top). */
-  scroll-padding-top: 4rem;
+  /* Anything scrolled into view stops below the sticky bars (Settings' back bar, the library's top).
+     In em: on this element Safari counts a rem as 16px whatever the text size, and em is the same length. */
+  scroll-padding-top: 4em;
 }
 /* Settings → Text size: a little denser on a desktop (15px at Default). */
 @media (min-width: 64rem) and (pointer: fine) {

@@ -177,7 +177,16 @@ func allRows(t *testing.T, db *sql.DB, name, when string) []map[string]string {
 	return out
 }
 
-// keptRows checks that the upgrade changed no value, and gave new columns nothing.
+// filledIn is what the upgrade puts in a new column, by "table.column": a block
+// keeps how the one who made it is known, and a person is found by their handle and name.
+var filledIn = map[string]func(row map[string]string) string{
+	"share_blocks.handle":         func(map[string]string) string { return "bob" },
+	"share_blocks.name":           func(map[string]string) string { return "Bob" },
+	"share_profiles.search_words": func(row map[string]string) string { return sqlstore.PeopleWords(row["handle"], row["name"]) },
+}
+
+// keptRows checks that the upgrade changed no value, and gave new columns
+// nothing but what is filledIn.
 func keptRows(t *testing.T, name string, was, is []map[string]string) {
 	t.Helper()
 	if len(was) != len(is) {
@@ -188,6 +197,12 @@ func keptRows(t *testing.T, name string, was, is []map[string]string) {
 			before, had := was[i][col]
 			if had && row[col] != before {
 				t.Errorf("%s.%s: %q became %q in %v", name, col, before, row[col], was[i])
+			}
+			if fill := filledIn[name+"."+col]; fill != nil {
+				if want := fill(row); row[col] != want {
+					t.Errorf("%s: the new %s says %q, want %q", name, col, row[col], want)
+				}
+				continue
 			}
 			if !had && row[col] != "0" && row[col] != "false" && row[col] != "" {
 				t.Errorf("%s: the new %s says %q for a row from before", name, col, row[col])

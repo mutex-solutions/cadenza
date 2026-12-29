@@ -25,7 +25,6 @@ export default function CounterPage() {
   const set = (patch: Partial<Input<"report-counter">>) => setForm((f) => ({ ...f, ...patch }));
   const human = useHumanCheck("counter");
   const action = useAction(async () => {
-    // Always sent: a form without it counts as one from before the check.
     const turnstile = (await human.ready()) ?? "";
     try {
       setSent(await client.call("report-counter", { params: { id: id.trim() }, body: { ...form, turnstile } }));

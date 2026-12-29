@@ -1,12 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { STORE_KEYS, tokenKey, unsavedCanvasKey, unsentKey } from "../lib/storeKeys";
+import { accountKey, notifySettingsKey, STORE_KEYS, tokenKey, unsavedCanvasKey, unsentKey } from "../lib/storeKeys";
 import { secureStore } from "./secureStore";
 
 const native = vi.hoisted(() => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 1, setItemAsync: vi.fn(async () => undefined), getItemAsync: vi.fn() }));
 vi.mock("expo-secure-store", () => native);
 
-it("keeps tokens and what a person wrote out of backups that another phone can restore", async () => {
-  for (const key of [unsentKey("home"), unsavedCanvasKey("home")]) {
+it("keeps tokens, accounts and what a person wrote or read out of backups that another phone can restore", async () => {
+  const read = [STORE_KEYS.recent, STORE_KEYS.legacyToken, accountKey("home"), notifySettingsKey("home")];
+  for (const key of [unsentKey("home"), unsavedCanvasKey("home"), ...read]) {
     await secureStore.setItemAsync(key, "words");
     expect(native.setItemAsync).toHaveBeenLastCalledWith(key, "words", { keychainAccessible: 1 });
   }

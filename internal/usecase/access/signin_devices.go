@@ -72,7 +72,8 @@ func (s *Signin) EndDevice(ctx context.Context, p *accessdomain.Principal, id st
 // EndOtherDevices signs out everywhere but the caller's device, unless the
 // caller's device was approved by code. An app
 // device handed off from a browser is detached from that parent first, so
-// signing the browser out does not end the app that asked.
+// signing the browser out does not end the app that asked. Devices approved on
+// a Local server go too, and so does an approval no device has collected yet.
 func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal) error {
 	// Otherwise someone handed a device by mistake could sign the account's
 	// owner out of every device they could notice it from.
@@ -90,15 +91,49 @@ func (s *Signin) EndOtherDevices(ctx context.Context, p *accessdomain.Principal)
 				return err
 			}
 		}
-		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, s.d.Clock.Now())
-		if err != nil || n == 0 {
+		now := s.d.Clock.Now()
+		n, err := r.EndOtherSigninDevices(ctx, p.Owner, p.DeviceID, now)
+		if err != nil {
 			return err
+		}
+		if s.localMode() {
+			approved, err := endOtherApproved(ctx, r, p, now)
+			if err != nil {
+				return err
+			}
+			n += approved
+		}
+		if n == 0 {
+			return nil
 		}
 		if err := s.log(ctx, r, p.Owner, LogDeviceEnded, nil, "everywhere else"); err != nil {
 			return err
 		}
 		return s.tellEnded(ctx, r, b, p.Owner, "")
 	})
+}
+
+// endOtherApproved removes the devices approved in Local mode but the caller's,
+// and cancels what was approved but not collected. It returns how many it removed.
+func endOtherApproved(ctx context.Context, r Repo, p *accessdomain.Principal, now time.Time) (int, error) {
+	if err := r.CancelApprovedDeviceRequests(ctx, p.Owner); err != nil {
+		return 0, err
+	}
+	devices, err := r.ListTrustedDevices(ctx, p.Owner)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := range devices {
+		if devices[i].ID == p.WebDevice {
+			continue
+		}
+		if err := r.RemoveTrustedDevice(ctx, p.Owner, devices[i].ID, now); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	return n, nil
 }
 
 // tellEnded tells the account's other apps that a device was signed out, so

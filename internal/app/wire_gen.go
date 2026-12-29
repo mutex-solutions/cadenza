@@ -103,7 +103,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	libraryStore := infrastructure.LibraryStore(database)
 	filesService := usecase.NewFiles(repo, blobStore, clock, service, dropper)
 	catalogdomainRepo := infrastructure.CatalogRepo(database)
-	catalogService := usecase.NewCatalog(catalogdomainRepo, renderer, clock)
+	catalogService := usecase.NewCatalog(catalogdomainRepo, renderer, clock, service)
 	permissionStore := infrastructure.PermissionStore(database)
 	permissionService := usecase.NewPermission(permissionStore, libraryStore, accessService, clock, bus)
 	libraryPorts := usecase.LibraryPorts{
@@ -185,6 +185,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	legalPorts := usecase.LegalPorts{
 		Store:    legalRepo,
 		Sharing:  sharingService,
+		Library:  libraryService,
 		Accounts: service,
 		Notify:   notifier,
 		Clock:    clock,

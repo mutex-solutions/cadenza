@@ -263,6 +263,26 @@ func TestAPrivateKeyInUTF16IsRefused(t *testing.T) {
 	}
 }
 
+// A log in UTF-32, or in UTF-16 with hardly any English in it and no byte order
+// mark, is checked like any other, and a private key in it is refused.
+func TestWideLogsAreChecked(t *testing.T) {
+	utf32 := func(text string) []byte {
+		b, _ := binary.Append(nil, binary.LittleEndian, []rune(text)) // runes have a fixed size
+		return b
+	}
+	chinese := strings.Repeat("服务器日志记录了所有请求和回答的内容", 40) + "\n"
+	token := "token used: ghp_" + strings.Repeat("Ab1", 12) + "\n"
+	bare, _ := inUTF16(chinese + token)
+	for name, content := range map[string][]byte{"mark.log": utf32("\ufeff" + token), "no-mark.log": utf32(token), "chinese.log": bare[2:]} {
+		p, err := File(context.Background(), writeFile(t, name, content), Options{})
+		if err != nil || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "(github-token)") {
+			t.Errorf("%s: %v, %+v", name, err, p)
+		}
+	}
+	_, err := File(context.Background(), writeFile(t, "deploy.log", utf32("-----BEGIN RSA PRIVATE KEY"+"-----\nMIIE\n")), Options{})
+	requireInvalid(t, err)
+}
+
 // UTF-16 without its byte order mark is read as the same text: a log is
 // checked, a page and a note go up as UTF-8 with secrets hidden, and a private
 // key is refused.

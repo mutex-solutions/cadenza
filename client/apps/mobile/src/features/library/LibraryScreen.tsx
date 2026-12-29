@@ -9,6 +9,7 @@ import { useLibrary, useRecent, useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
 import { Sheet } from "../../ui/Sheet";
+import { MovedNotice } from "../sources/MovedNotice";
 import { AgentPublishNotices } from "./AgentPublishNotice";
 import type { BoxActions } from "./BoxRow";
 import { EmptyState } from "./EmptyState";
@@ -20,6 +21,7 @@ import { loadAtEnd } from "./loadAtEnd";
 import { LibraryHeader } from "./LibraryHeader";
 import { NotifyCard } from "./NotifyCard";
 import { NoSources } from "./NoSources";
+import { OfflineLine } from "./OfflineLine";
 import { PullStatus } from "./PullStatus";
 import { cantReach, pullResult } from "./pullResult";
 import { RecentSection } from "./RecentSection";
@@ -48,6 +50,9 @@ import { DraftRows } from "./DraftRows";
 import { NewPill } from "./NewPill";
 import type { ScrollKeep } from "./useScrollKeep";
 
+/** Between the last row and the line that says a source is away. */
+const CLEAR = 16;
+
 /** What the library asks of the screen around it. */
 export interface LibraryScreenProps {
   /** The artifact open beside the sidebar, highlighted. */
@@ -64,7 +69,28 @@ export interface LibraryScreenProps {
   menu: RowMenuLinks;
 }
 
-/** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
+/** What the list says of servers that are away or moved, and the room its line takes at the list's end. */
+function useAway(libs: ReturnType<typeof useLibrary>["libs"], tone: ReturnType<typeof emptyMessage>["tone"], rows: number) {
+  const moved = useShell().sources.movedTo ?? {};
+  const offline = cantReach(libs.filter((l) => !moved[l.source.id]));
+  // Kept once it is gone: a list scrolled to its end would move.
+  const [room, setRoom] = useState(0);
+  return {
+    moved,
+    offline,
+    // The notice above the list says why nothing is there.
+    onlyMoved: tone === "offline" && !offline,
+    offlineLine: rows > 0 || tone !== "offline" ? offline : undefined,
+    room,
+    setRoom,
+  };
+}
+
+/** How many there are in all; undefined until a source you are signed in to has loaded: 0 would be wrong. */
+function countOf(hasSources: boolean, libs: ReturnType<typeof useLibrary>["allLibs"], total: number, pages: number): number | undefined {
+  return hasSources && !libs.some((l) => l.signedIn) ? undefined : total + pages;
+}
+
 /** What a group's head and foot do: fold, show more or fewer, sign in. */
 function useBoxActions(fold: BoxActions["fold"], { onSignIn, selected }: Pick<LibraryScreenProps, "onSignIn" | "selected">): BoxActions {
   const { library } = useShell().sources;
@@ -80,6 +106,7 @@ function useBoxActions(fold: BoxActions["fold"], { onSignIn, selected }: Pick<Li
   );
 }
 
+/** The library: every source merged, with filters, share requests, pull to refresh and a row menu on long-press. */
 export function LibraryScreen(props: LibraryScreenProps) {
   const { colors } = useTheme();
   const { sources, toast, recent } = useShell();
@@ -147,19 +174,16 @@ export function LibraryScreen(props: LibraryScreenProps) {
     change();
     toast(text, () => recent.restore(before));
   };
-  const showingRecent = opened.showing;
   const archived = state.filter.also.includes("archived");
-  const requests = view.query.trim() || showingRecent || archived || signedOut.length ? [] : shares.requests;
+  const requests = view.query.trim() || opened.showing || archived || signedOut.length ? [] : shares.requests;
   // The library's own counts are of artifacts and copies: a list that shows pages counts them too.
-  const pages = showingRecent || signedOut.length ? [] : listedPages(shares.pages, state.filter);
+  const pages = opened.showing || signedOut.length ? [] : listedPages(shares.pages, state.filter);
 
   const empty = emptyMessage(state.libs, state.filter, view.names);
   // No source has given its saved library or the server's yet.
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
-  // Until a source you are signed in to has loaded, a count of 0 would be wrong.
-  const total = sources.list?.length && !state.allLibs.some((l) => l.signedIn) ? undefined : view.totals.total;
-  const all = total === undefined ? undefined : total + pages.length;
-  const offline = cantReach(state.libs);
+  const all = countOf(!!sources.list?.length, state.allLibs, view.totals.total, pages.length);
+  const { moved, offline, onlyMoved, offlineLine, room, setRoom } = useAway(state.libs, empty.tone, rows.length);
   const actions = useRowMenu(
     menuItem?.source ?? "",
     props.menu,
@@ -175,7 +199,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         testID="library"
         {...events}
         keyboardShouldPersistTaps="handled"
-        data={showingRecent ? [] : rows}
+        data={opened.showing ? [] : rows}
         keyExtractor={(r) => r.key}
         renderItem={renderRow}
         ListHeaderComponent={
@@ -199,12 +223,19 @@ export function LibraryScreen(props: LibraryScreenProps) {
               onChange={changeFilter}
               onOpenFilter={() => setSheet("filter")}
               recent={
-                recent ? { count: opened.entries.length, showing: showingRecent, onToggle: () => recent.show(!showingRecent) } : undefined
+                recent ? { count: opened.entries.length, showing: opened.showing, onToggle: () => recent.show(!opened.showing) } : undefined
               }
             />
-            {props.sidebar || covered || view.query.trim() || showingRecent ? null : <NotifyCard />}
+            {props.sidebar || covered || view.query.trim() || opened.showing ? null : <NotifyCard />}
+            {sources.list?.some((s) => moved[s.id]) ? (
+              <View style={styles.moved}>
+                {sources.list.map((s) => (
+                  <MovedNotice key={s.id} source={s} />
+                ))}
+              </View>
+            ) : null}
             <LibraryUsage refresh={pulls} />
-            {showingRecent ? (
+            {opened.showing ? (
               <RecentSection
                 entries={opened.entries}
                 libs={state.libs}
@@ -216,24 +247,19 @@ export function LibraryScreen(props: LibraryScreenProps) {
                 onClear={() => undoable(S.libraryLater.recentCleared, () => recent?.clear())}
               />
             ) : null}
-            {/* An unreachable source says so once: in the empty state, or the quiet line below. */}
+            {/* An unreachable source says so once: in the empty state, or the quiet line at the foot. */}
             {state.error && !offline && empty.tone !== "offline" ? (
               <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
             ) : null}
-            {offline && (rows.length || empty.tone !== "offline") ? (
-              <Text testID="offline-line" style={[styles.note, { color: colors.muted }]}>
-                {offline} Showing what was saved.
-              </Text>
-            ) : null}
-            {props.sidebar || showingRecent || isFiltering({ ...state.filter, q: "" }) ? null : (
+            {props.sidebar || opened.showing || isFiltering({ ...state.filter, q: "" }) ? null : (
               <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
             {requests.length ? <ShareRequestsHead /> : null}
             {!view.query.trim() && shares.error && !offline ? (
               <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
             ) : null}
-            {showingRecent ? null : <StillReading state={state} />}
-            {rows.length && !showingRecent && nothingNeedsYou(state.libs, state.filter) ? (
+            {opened.showing ? null : <StillReading state={state} />}
+            {rows.length && !opened.showing && nothingNeedsYou(state.libs, state.filter) ? (
               <LiveText testID="nothing-needs-you" style={[styles.note, { color: colors.text }]}>
                 {S.library.nothingNeedsYou}
               </LiveText>
@@ -257,13 +283,13 @@ export function LibraryScreen(props: LibraryScreenProps) {
           </View>
         }
         ListEmptyComponent={
-          showingRecent ? undefined : starting ? (
+          opened.showing ? undefined : starting ? (
             <EmptyState testID="library-loading" title={S.libraryLater.loading} />
           ) : signedOut.length ? (
             <SignedOut sources={signedOut} onSignIn={props.onSignIn} />
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
-          ) : (draftsShown || pages.length) && empty.tone !== "offline" ? undefined : (
+          ) : onlyMoved || ((draftsShown || pages.length) && empty.tone !== "offline") ? undefined : (
             <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
           )
         }
@@ -280,22 +306,29 @@ export function LibraryScreen(props: LibraryScreenProps) {
             tintColor={colors.accent}
           />
         }
-        onEndReached={showingRecent ? undefined : loadMore}
+        onEndReached={opened.showing ? undefined : loadMore}
         onEndReachedThreshold={NEAR_END}
-        {...loadAtEnd(() => !showingRecent && loadMore(), stoppedAt)}
+        {...loadAtEnd(() => !opened.showing && loadMore(), stoppedAt)}
         ListFooterComponent={
-          <View testID="library-end" style={[styles.foot, { paddingBottom: covered }]}>
-            {/* Folded rows add no height, so the end may never be reached by scrolling. */}
-            {!showingRecent && state.libs.some((l) => l.reachable && l.view?.next) ? (
-              <LinkButton testID="load-more" label={S.library.loadMore} onPress={loadMore} />
-            ) : null}
-          </View>
+          <ListEnd room={covered + (room && room + CLEAR)} libs={state.libs} onMore={opened.showing ? undefined : loadMore} />
         }
       />
-      {view.query.trim() || showingRecent ? null : <AgentPublishNotices onHeight={setCovered} />}
+      {view.query.trim() || opened.showing ? null : <AgentPublishNotices onHeight={setCovered} />}
+      {offlineLine ? (
+        // Not as a pull does, whose line above the rows would move them.
+        <OfflineLine
+          text={offlineLine}
+          above={covered}
+          onRoom={setRoom}
+          onRetry={() => {
+            void sources.library.reload();
+            shares.reload();
+          }}
+        />
+      ) : null}
       <NewPill
-        {...(!showingRecent && view.waiting)}
-        above={covered}
+        {...(!opened.showing && view.waiting)}
+        above={covered + (offlineLine ? room : 0)}
         onPress={() => {
           const row = showNew();
           if (row) bring(row);
@@ -325,6 +358,17 @@ export function LibraryScreen(props: LibraryScreenProps) {
   );
 }
 
+/** The list's end: room for what lies over it, and Load more. Folded rows add no height, so the end may never be reached by scrolling. */
+function ListEnd({ room, libs, onMore }: { room: number; libs: ReturnType<typeof useLibrary>["libs"]; onMore?: () => void }) {
+  return (
+    <View testID="library-end" style={[styles.foot, { paddingBottom: room }]}>
+      {onMore && libs.some((l) => l.reachable && l.view?.next) ? (
+        <LinkButton testID="load-more" label={S.library.loadMore} onPress={onMore} />
+      ) : null}
+    </View>
+  );
+}
+
 function LibraryUsage({ refresh }: { refresh: number }) {
   const { sources, nav } = useShell();
   return sources.list?.map((s, _index, list) => {
@@ -344,5 +388,6 @@ function LibraryUsage({ refresh }: { refresh: number }) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   note: { fontFamily: MONO, fontSize: 13, paddingHorizontal: 16, paddingTop: 12 },
+  moved: { paddingHorizontal: 16 },
   foot: { minHeight: 48, alignItems: "center" },
 });

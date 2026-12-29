@@ -60,18 +60,22 @@ func (s *Service) noMailAt(ctx context.Context, sent *sharingdomain.Sent) bool {
 	if sent.HostID == "" {
 		return s.noMail()
 	}
-	can, err := s.HostCan(ctx, sent.Owner, sent.HostID)
+	h, err := s.askable(ctx, sent.Owner, sent.HostID)
+	var can ShareHostCan
+	if err == nil {
+		can, err = s.hostCan(ctx, h)
+	}
 	if err != nil {
 		s.log.WarnContext(ctx, "asking a source whether it sends email failed", "copy", sent.ID, "error", err)
 	}
 	return can.NoMail
 }
 
-// SendCounts separates copies, notices about pages and gifts of originals.
+// SendCounts separates copies and public pages, notices about pages and gifts of originals.
 type SendCounts struct{ Copies, Told, Given int }
 
-// sentThisHour counts what owner sent to people here in the last hour: copies,
-// public pages they told somebody about, and artifacts they gave.
+// sentThisHour counts what owner sent from here in the last hour: copies to
+// people, public pages, whom they told about those, and artifacts they gave.
 func sentThisHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) (int, error) {
 	n, err := r.CountSendsSince(ctx, owner, now.Add(-time.Hour))
 	return n.Copies + n.Told + n.Given, err

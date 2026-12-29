@@ -18,28 +18,31 @@ func (s *Service) Settings(ctx context.Context, owner kernel.OwnerID) (notifydom
 func (s *Service) SaveSettings(ctx context.Context, owner kernel.OwnerID, in notifydomain.Preferences) (notifydomain.Preferences, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
-	if !in.SaysWhatItShows() {
-		// Refused here, a save costs no read of what is stored.
-		if _, err := notifydomain.NewSettings(in.Replacing(notifydomain.DefaultPreferences())); err != nil {
-			return notifydomain.Preferences{}, err
-		}
-		now, err := s.settings(ctx, owner)
-		if err != nil {
-			return notifydomain.Preferences{}, err
-		}
-		in = in.Replacing(now.Preferences)
+	// Refused here, a save costs no read of what is stored.
+	if _, err := notifydomain.NewSettings(in.Replacing(notifydomain.DefaultPreferences())); err != nil {
+		return notifydomain.Preferences{}, err
 	}
-	return s.saveSettings(ctx, owner, in)
+	now, err := s.settings(ctx, owner)
+	if err != nil {
+		return notifydomain.Preferences{}, err
+	}
+	return s.saveSettings(ctx, owner, in.Replacing(now.Preferences))
 }
 
 // ChangeSettings changes only the settings c names, so two devices changing
-// different ones at the same moment both get their way.
+// different ones at the same moment both get their way. A choice to show more
+// made before somebody else's choice is refused with ReasonStale; then it
+// returns the settings as they are, and none of c is saved.
 func (s *Service) ChangeSettings(ctx context.Context, owner kernel.OwnerID, c notifydomain.PreferencesChange) (notifydomain.Preferences, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	now, err := s.settings(ctx, owner)
 	if err != nil {
 		return notifydomain.Preferences{}, err
+	}
+	if now.TooLate(c) {
+		return now.Preferences, kernel.Conflict("what notifications show was changed meanwhile").WithReason(kernel.ReasonStale).
+			WithFix("look at the settings again, then choose")
 	}
 	return s.saveSettings(ctx, owner, now.With(c))
 }

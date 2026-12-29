@@ -47,6 +47,14 @@
   font: 600 0.8125rem/1.125rem var(--sans);
   color: var(--ink);
 }
+/* No taller than the heading beside it: it comes and goes, and the rows below stay where they are. */
+.src-again {
+  flex: none;
+  min-height: 0;
+  margin-left: auto;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
 .src-in:hover {
   background: var(--sheet3);
 }

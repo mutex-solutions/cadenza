@@ -2,6 +2,7 @@
 // under the file's sha256, which both kinds of file store put in the signed link's path: the link the kept library
 // still holds finds the copy even after it expired.
 import type { Disk } from "./disk";
+import type { Picture } from "./picture";
 
 /** Size limits in bytes, for one thumbnail and for all of a source's. */
 interface Limits {
@@ -24,13 +25,16 @@ function shaOf(url: string): string | undefined {
 /** What tells two pictures apart: the file a link names, whatever its signature; the link itself when it names none. */
 export const pictureOf = (url: string): string => shaOf(url) ?? url;
 
+/** Image decoders go by the bytes, not the type named here. */
+const dataLink = (base64: string) => `data:image/webp;base64,${base64}`;
+
 interface Options {
   disk: Disk;
   /** Is the server known to be out of reach right now? */
   offline: () => boolean;
-  /** Whether a link is one of the source's own; any is when not given. */
-  takes?: (url: string) => Promise<boolean>;
-  /** Told each link the library loads. */
+  /** Reads the picture at a link, only from the source's own places; one over max bytes without its bytes. */
+  read: (url: string, max: number) => Promise<Picture>;
+  /** Told where each picture the library loads is. */
   saw?: (url: string) => void;
   limits?: Limits;
 }
@@ -38,18 +42,10 @@ interface Options {
 export class KeptThumbs {
   private have: Promise<Set<string>> | undefined;
   private queue: Promise<void> = Promise.resolve();
-  /** Pictures found too big to keep, so they aren't downloaded again each time their row shows. */
-  private tooBig = new Set<string>();
   private readonly limits: Limits;
 
   constructor(private readonly o: Options) {
     this.limits = o.limits ?? LIMITS;
-  }
-
-  /** Keeps a thumbnail shown in the library, unless it is kept already. */
-  keep(url: string): Promise<void> {
-    this.queue = this.queue.then(() => this.keepNow(url)).catch(() => undefined);
-    return this.queue;
   }
 
   /** The kept copy of a thumbnail as a data: link; undefined when there is none. */
@@ -57,30 +53,25 @@ export class KeptThumbs {
     const sha = shaOf(url);
     if (!sha) return undefined;
     const bytes = await this.o.disk.base64(nameOf(sha)).catch(() => undefined);
-    // Image decoders go by the bytes, not the type named here.
-    return bytes ? `data:image/webp;base64,${bytes}` : undefined;
+    return bytes ? dataLink(bytes) : undefined;
   }
 
-  /** Whether the picture may be loaded from the source at this link. */
-  async loads(url: string): Promise<boolean> {
-    if (this.o.takes && !(await this.o.takes(url))) return false;
-    this.o.saw?.(url);
-    return true;
+  /** The picture of this link from the source, as an image draws it; kept too when it is small. Fails where it may not be read. */
+  async loads(url: string): Promise<string> {
+    const { at, base64 } = await this.o.read(url, this.limits.file);
+    this.o.saw?.(at);
+    if (base64 === undefined) return at;
+    // Drawn without waiting for the phone's disk.
+    this.queue = this.queue.then(() => this.keep(url, base64)).catch(() => undefined);
+    return dataLink(base64);
   }
 
-  private async keepNow(url: string): Promise<void> {
+  private async keep(url: string, base64: string): Promise<void> {
     const sha = shaOf(url);
-    if (!sha || this.tooBig.has(sha) || this.o.offline()) return;
+    if (!sha || this.o.offline() || (base64.length * 3) / 4 > this.limits.file + 2) return;
     const have = await this.names();
     if (have.has(nameOf(sha))) return;
-    if (!(await this.loads(url))) return;
-    const size = await this.o.disk.download(url, nameOf(sha)).catch(() => undefined);
-    if (size === undefined) return;
-    if (size > this.limits.file) {
-      this.tooBig.add(sha);
-      await this.o.disk.remove(nameOf(sha));
-      return;
-    }
+    await this.o.disk.write(nameOf(sha), base64, "base64");
     have.add(nameOf(sha));
     await this.makeRoom(have);
   }

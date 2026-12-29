@@ -23,7 +23,7 @@ var routeLimits = map[string]routeLimit{
 	"account-import":               {400, 2, 2},
 	"account-quota":                {404, 4, 5},
 	"account-remove":               {404, 5, 5},
-	"account-report":               {404, 3, 3},
+	"account-report":               {404, 3, 4}, // PostgreSQL: one look at a time, so that two tabs log once
 	"account-report-resolve":       {404, 3, 3},
 	"account-reports":              {200, 4, 4},
 	"account-role":                 {400, 2, 2},
@@ -129,7 +129,7 @@ var routeLimits = map[string]routeLimit{
 	"invite-create":                {400, 2, 2},
 	"invite-link-create":           {200, 8, 10},
 	"invite-link-end":              {404, 4, 4},
-	"invite-link-join":             {400, 1, 1},
+	"invite-link-join":             {400, 2, 2}, // the link is looked at before the name
 	"invite-revoke":                {404, 4, 4},
 	"invite-stop":                  {404, 1, 1},
 	"invites":                      {200, 5, 5},
@@ -189,8 +189,8 @@ var routeLimits = map[string]routeLimit{
 	"report":                       {400, 0, 0},
 	"report-counter":               {404, 0, 0},
 	"report-decide":                {404, 3, 3},
-	"report-view":                  {404, 2, 2},
-	"reports":                      {200, 4, 4},
+	"report-view":                  {404, 3, 3},
+	"reports":                      {200, 5, 5},
 	"responses-ack":                {200, 2, 3},
 	"retention":                    {200, 4, 4},
 	"retention-set":                {400, 2, 2},

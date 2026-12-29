@@ -243,10 +243,12 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 
 // checkDeletion re-reads the account and the actor inside the deletion's
 // transaction: an account whose address or role changed since it was
-// checked, or an actor who lost the right meanwhile, stops the deletion.
+// checked, or an actor who lost the right meanwhile, stops the deletion. So
+// does a suspension for somebody deleting themselves: their content stays.
 func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deletion) error {
 	var email, role string
-	err := tx.QueryRowContext(ctx, "SELECT email, role FROM accounts WHERE id = "+p, string(del.Owner)).Scan(&email, &role)
+	var targetSuspended sql.NullInt64
+	err := tx.QueryRowContext(ctx, "SELECT email, role, suspended_at FROM accounts WHERE id = "+p, string(del.Owner)).Scan(&email, &role, &targetSuspended)
 	if errors.Is(err, sql.ErrNoRows) {
 		return kernel.NotFound("account %s was deleted already", del.Owner)
 	}
@@ -257,6 +259,9 @@ func checkDeletion(ctx context.Context, tx *sql.Tx, p string, del account.Deleti
 		return kernel.Conflict("the account changed while it was being deleted").WithFix("check it and try again")
 	}
 	if del.Actor == del.Owner {
+		if targetSuspended.Valid {
+			return kernel.Forbidden("this account is suspended").WithFix("ask the server's admins")
+		}
 		return nil
 	}
 	var actorRole string

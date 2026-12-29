@@ -50,10 +50,13 @@ describe("buildHostHtml", () => {
       "base-uri": "'none'",
       "form-action": "'none'",
     });
-    // Each script after the policy carries the nonce, and so does each one the page adds.
+    // Each script of the page's own carries the nonce, and so does the one the page adds. One the server serves has none:
+    // with it the policy would let the script come from wherever the server's answer sends the page.
     const after = html.slice(html.indexOf(hostCsp(page)));
-    expect(after.match(/<script(?! nonce="n1")/g)).toBeNull();
-    expect(after.match(/createElement\("script"\);\s+s\.nonce = NONCE;/g)).toHaveLength(2);
+    expect(after.match(/<script(?! nonce="n1")[^>]*>/g)).toEqual(['<script src="/viewer/viewer.js">']);
+    expect(after).not.toMatch(/<script nonce="n1"[^>]* src=/);
+    expect(after.match(/createElement\("script"\);\s+s\.nonce = NONCE;/g)).toHaveLength(1);
+    expect(after).toMatch(/createElement\("script"\);\s+s\.src = "\/viewer\/viewer-"/);
   });
 
   it("lets pictures and video load from where the server's files are too", () => {
@@ -74,7 +77,7 @@ describe("buildHostHtml", () => {
   });
 
   it("loads the viewer from the server and defines the bridge", () => {
-    expect(html).toContain('<script nonce="n1" src="/viewer/viewer.js"></script>');
+    expect(html).toContain('<script src="/viewer/viewer.js"></script>');
     expect(html.indexOf("/viewer/viewer.js")).toBeLessThan(html.indexOf("window.__cz ="));
     expect(html).toContain('send({ type: "ready" })');
     expect(html).toContain('var KEY = "k3y";');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NoteFiles } from "./noteFiles.ts";
+import { drawingPlaced, NoteFiles } from "./noteFiles.ts";
 
 const file = (name: string) => ({ sha256: `sha-${name}`, size: 1, type: "image/png", name });
 const names = (files: { name: string }[]) => files.map((f) => f.name);
@@ -22,6 +22,14 @@ describe("the files of a note", () => {
     expect(names(files.of(all, text))).toEqual(["secret.png", "plan.png"]);
     expect(names(files.of(all, "![Picture](plan.png)"))).toEqual(["plan.png"]);
     expect(names(files.of(all, text))).toEqual(["secret.png", "plan.png"]);
+  });
+
+  it("finds a drawing's place by its name or by the address of its own file", () => {
+    const [map, plan] = ["map", "plan"].map((name) => ({ ...file(`${name}.excalidraw`), type: "application/octet-stream" }));
+    const text = `![Map](cadenza-file:${map!.sha256})`;
+    expect(drawingPlaced(map!.name, [map!, plan!], text)).toBe(true);
+    expect(drawingPlaced(plan!.name, [map!, plan!], text)).toBe(false);
+    expect(drawingPlaced(plan!.name, [], "![Plan](plan.excalidraw)")).toBe(true);
   });
 
   it("keeps a file the text never named", () => {

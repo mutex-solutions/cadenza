@@ -2,6 +2,7 @@ package mcphttp_test
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -128,5 +129,36 @@ func TestAskingForAccessOverMCPIsCounted(t *testing.T) {
 	out, failed := call(t, connect(t, srv.URL, key), "open", map[string]any{"artifact": show.ThreadID, "reason": "style"})
 	if !failed || !strings.Contains(out, "try again in 40 s") {
 		t.Fatalf("asking for access over the limit: %s", out)
+	}
+}
+
+// Reading or saving one template counts for the account, whichever session asks,
+// as on the HTTP API. The list doesn't.
+func TestTemplatesReadOverMCPCountForTheAccount(t *testing.T) {
+	var asked []string
+	_, srv, sk := setupDeps(t, func(_ *testkit.Env, d *mcphttp.Deps) {
+		d.AllowAccount = func(owner kernel.OwnerID, endpoint string) error {
+			asked = append(asked, endpoint)
+			if owner == "" || len(asked) > 1 {
+				return kernel.RateLimited(40 * time.Second)
+			}
+			return nil
+		}
+	})
+	cs := connect(t, srv.URL, sk)
+	if out, failed := call(t, cs, "templates", map[string]any{}); failed || len(asked) != 0 {
+		t.Fatalf("the list: %s, counted %v", out, asked)
+	}
+	if out, failed := call(t, cs, "templates", map[string]any{"name": "note"}); failed {
+		t.Fatalf("a template within the limit: %s", out)
+	}
+	if out, failed := call(t, cs, "templates", map[string]any{"name": "note"}); !failed || !strings.Contains(out, "try again in 40 s") {
+		t.Fatalf("a template over the limit: %s", out)
+	}
+	if out, failed := call(t, cs, "add-template", map[string]any{"definition": map[string]any{"name": "x"}}); !failed || !strings.Contains(out, "try again in 40 s") {
+		t.Fatalf("saving over the limit: %s", out)
+	}
+	if want := []string{"template", "template", "add-template"}; !slices.Equal(asked, want) {
+		t.Errorf("counted %v, want %v", asked, want)
 	}
 }

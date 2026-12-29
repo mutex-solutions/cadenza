@@ -3,9 +3,11 @@ package httpapi_test
 import (
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -47,11 +49,14 @@ func TestAgentWriteLimitIsConfigurable(t *testing.T) {
 		t.Fatalf("write 4 of 3: %d", code)
 	}
 	off := newHarnessWith(t, func(d *httpapi.Deps) { d.AgentWritesPerMinute = -1 })
-	off.Owner(t)
+	_, owner := off.Owner(t)
 	s, _ = off.Session(t, off.Machine(t, "vm-1"), "s-1")
 	for i := range 700 {
 		if code, _ := off.call(t, "POST", "/api/v1/posts", s, spec.ShowInput{}, nil); code == http.StatusTooManyRequests {
 			t.Fatalf("limited after %d writes with the limit off", i)
+		}
+		if code, _ := off.call(t, "POST", "/api/v1/drafts", owner, spec.DraftInput{BaseVersion: -1}, nil); code == http.StatusTooManyRequests {
+			t.Fatalf("limited after %d draft saves with the limit off", i)
 		}
 	}
 }
@@ -143,6 +148,42 @@ func TestNoteSavesAreRateLimited(t *testing.T) {
 	}
 	if code, _ := h.call(t, "GET", "/api/v1/drafts", ana, nil, nil); code != http.StatusOK {
 		t.Errorf("another call of the account: %d", code)
+	}
+}
+
+// Eight editors that save as fast as they can never meet the limit; a loop
+// does, also with saves that are refused, and is told how long to wait.
+func TestDraftSavesAreRateLimited(t *testing.T) {
+	env := testkit.New(t)
+	h := harnessFor(t, env, func(d *httpapi.Deps) { d.Clock = env.Clock })
+	h.Public(t)
+	_, ana := h.Member(t, "ana@example.com", account.RoleMember)
+	_, bao := h.Member(t, "bao@example.com", account.RoleMember)
+	var d spec.DraftOutput
+	if code, e := h.call(t, "POST", "/api/v1/drafts", ana, spec.DraftInput{Title: "Plan", Body: "x"}, &d); code >= 300 {
+		t.Fatalf("the first save: %d %+v", code, e)
+	}
+	stale := d.Revision + 7
+	save := func(who string) (int, spec.ErrorBody) {
+		return h.call(t, "POST", "/api/v1/drafts", who, spec.DraftInput{ID: d.ID, Title: "Plan", Body: "y", Revision: &stale}, nil)
+	}
+	for i := range 599 {
+		if code, e := save(ana); code != http.StatusConflict {
+			t.Fatalf("save %d: %d %+v", i+2, code, e)
+		}
+	}
+	if code, e := save(ana); code != http.StatusTooManyRequests || e.Kind != "rate_limited" || e.RetryAfter == 0 {
+		t.Errorf("save 601 of one account: %d %+v", code, e)
+	}
+	if code, _ := save(bao); code != http.StatusNotFound {
+		t.Errorf("another account's save: %d", code)
+	}
+	if code, _ := h.call(t, "GET", "/api/v1/drafts/"+d.ID, ana, nil, nil); code != http.StatusOK {
+		t.Errorf("reading the draft: %d", code)
+	}
+	h.Clock.Advance(time.Minute)
+	if code, _ := save(ana); code != http.StatusConflict {
+		t.Errorf("a minute later: %d", code)
 	}
 }
 

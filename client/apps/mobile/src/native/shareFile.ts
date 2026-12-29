@@ -1,5 +1,6 @@
 /** Hands a file to the system share sheet as the file itself, not as a link to it. */
-import { Directory, File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { FILE_LIMIT_MS, orSay, PlainError, withTimeLimit } from "@cadenza/app-transport";
 import { systemScreen } from "./systemScreen";
@@ -11,6 +12,16 @@ export async function downloadToShare(url: string, name: string): Promise<string
     if (dest.exists) dest.delete();
     const file = await withTimeLimit(FILE_LIMIT_MS, (signal) => File.downloadFileAsync(url, dest, { signal }));
     return file.uri;
+  });
+}
+
+/** Puts the bytes of a file to share on the phone; returns where they are. */
+export async function writeToShare(data: Uint8Array, name: string): Promise<string> {
+  return orSay("Couldn't put the file on this phone. Free up some space and try again.", async () => {
+    const dest = new File(Paths.cache, name);
+    if (dest.exists) dest.delete();
+    await dest.write(data);
+    return dest.uri;
   });
 }
 
@@ -35,8 +46,31 @@ export async function pickFolder(): Promise<Directory | undefined> {
 export async function saveInto(folder: Directory, uri: string, name: string, type: string): Promise<void> {
   await orSay("Couldn't save the file there. Choose another folder and try again.", async () => {
     const dest = folder.createFile(name, type);
-    await new File(uri).copy(dest, { overwrite: true });
+    try {
+      await (Platform.OS === "android" ? fill(dest, new File(uri)) : new File(uri).copy(dest, { overwrite: true }));
+    } catch (e) {
+      // No empty or half a file is left in somebody's folder.
+      if (dest.exists) dest.delete();
+      throw e;
+    }
   });
+}
+
+const PART = 1024 * 1024;
+
+/** Writes a file into a new one, part by part. Android's copy deletes the file it is to replace, and then can't write it in a picked folder. */
+async function fill(dest: File, from: File): Promise<void> {
+  const read = from.open(FileMode.ReadOnly);
+  try {
+    const write = dest.open(FileMode.WriteOnly);
+    try {
+      for (let part = await read.readBytes(PART); part.length > 0; part = await read.readBytes(PART)) await write.writeBytes(part);
+    } finally {
+      write.close();
+    }
+  } finally {
+    read.close();
+  }
 }
 
 /**

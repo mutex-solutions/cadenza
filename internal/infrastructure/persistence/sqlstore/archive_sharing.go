@@ -11,19 +11,25 @@ import (
 )
 
 // knownHandle is the handle that viewer may know person by, whose profile is
-// joined as profile: for one who blocked them and got another since, the one
-// from then or none, by the same rule as the query MovedAway.
+// joined as profile: for one who blocked them, the one from then, as in the
+// query ListBlockers.
 func knownHandle(viewer, person, profile string) string {
-	return `COALESCE((SELECT CASE WHEN ` + profile + `.changed_at >= b.created_at
-			OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at)
-		THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-			ORDER BY o.ended_at, o.id LIMIT 1), '') END
-		FROM share_blocks b WHERE b.owner_id = ` + person + ` AND b.person_id = ` + viewer + `), ` + profile + `.handle, '')`
+	return knownColumn("handle", viewer, person, profile)
+}
+
+// knownName is knownHandle for the name.
+func knownName(viewer, person, profile string) string {
+	return knownColumn("name", viewer, person, profile)
+}
+
+func knownColumn(column, viewer, person, profile string) string {
+	return `COALESCE((SELECT b.` + column + ` FROM share_blocks b WHERE b.owner_id = ` + person + ` AND b.person_id = ` + viewer + `), ` +
+		profile + `.` + column + `, '')`
 }
 
 // ExportSharing streams the account's sharing records without the app's list size limits.
 func ExportSharing(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerID, emit func(account.Row) error) error {
-	person := `SELECT x.person_id, ` + knownHandle("x.owner_id", "x.person_id", "p") + ` AS handle, COALESCE(p.name, '') AS name FROM `
+	person := `SELECT x.person_id, ` + knownHandle("x.owner_id", "x.person_id", "p") + ` AS handle, ` + knownName("x.owner_id", "x.person_id", "p") + ` AS name FROM `
 	profile := ` x LEFT JOIN share_profiles p ON p.owner_id = x.person_id WHERE x.owner_id = `
 	for _, part := range []struct{ kind, query string }{
 		{"profile", `SELECT handle FROM share_profiles WHERE owner_id = `},

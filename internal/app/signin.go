@@ -10,13 +10,17 @@ import (
 
 const cleanStepsEvery = time.Hour
 
-// cleanSteps deletes expired sign-in steps every hour until ctx ends.
-func (s *Server) cleanSteps(ctx context.Context, sg *access.Signin) {
+// cleanSteps deletes expired sign-in steps, and agent sessions nobody used
+// for long, every hour until ctx ends.
+func (s *Server) cleanSteps(ctx context.Context, sg *access.Signin, agents *access.Service) {
 	t := time.NewTicker(cleanStepsEvery)
 	defer t.Stop()
 	for {
 		if _, err := sg.CleanSteps(ctx); err != nil && ctx.Err() == nil {
 			s.log.Warn("deleting expired sign-in steps failed", "error", err)
+		}
+		if _, err := agents.CleanSessions(ctx); err != nil && ctx.Err() == nil {
+			s.log.Warn("deleting unused agent sessions failed", "error", err)
 		}
 		select {
 		case <-ctx.Done():

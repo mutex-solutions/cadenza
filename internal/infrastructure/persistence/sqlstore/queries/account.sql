@@ -37,8 +37,17 @@ SELECT owner_id, COUNT(*) AS n FROM (
   SELECT owner_id FROM drafts WHERE artifact_id = ''
 ) AS places GROUP BY owner_id;
 
--- name: SumFileBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY owner_id;
+-- name: SumStoredBytesByAccount :many
+-- Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
+-- a small file can unfold to much of it.
+SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
+  SELECT owner_id, size FROM files
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
+  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+) AS stored GROUP BY owner_id;
 
 -- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id;
@@ -53,11 +62,18 @@ SELECT owner_id, CAST(MAX(at) AS BIGINT) AS n FROM (
 -- name: CountArtifacts :one
 SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
 
--- name: SumFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = sqlc.arg(owner_id);
+-- name: SumStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS files,
+  CAST(COALESCE((SELECT SUM(octet_length(t.definition)) FROM templates t WHERE t.owner_id = sqlc.arg(owner_id)), 0)
+    + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS definitions,
+  CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
 
--- name: SumAllFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files;
+-- name: SumAllStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
+  + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT);
 
 -- name: CountMachines :one
 SELECT COUNT(*) FROM machines WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL;
@@ -141,6 +157,10 @@ WHERE id = sqlc.arg(id) AND status = 'open';
 -- name: AddAdminAction :exec
 INSERT INTO admin_log (id, at, actor, action, target, detail)
 VALUES (sqlc.arg(id), sqlc.arg(at), sqlc.arg(actor), sqlc.arg(action), sqlc.arg(target), sqlc.arg(detail));
+
+-- name: CountAdminActions :one
+SELECT COUNT(*) FROM admin_log
+WHERE at > sqlc.arg(since) AND actor = sqlc.arg(actor) AND action = sqlc.arg(action) AND target = sqlc.arg(target);
 
 -- name: ListAdminActions :many
 SELECT * FROM admin_log ORDER BY at DESC, id DESC LIMIT 200;

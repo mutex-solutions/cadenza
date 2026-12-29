@@ -10,8 +10,9 @@ function load({ fetchImpl, wins = [] } = {}) {
   const cache = { addAll: vi.fn(async () => {}), put: vi.fn(async (k, v) => store.set(typeof k === "string" ? k : k.url, v)) };
   const caches = {
     open: vi.fn(async () => cache),
-    keys: vi.fn(async () => ["old", "cadenza-shell-v1", "cadenza-shell-v2"]),
+    keys: vi.fn(async () => ["old", "cadenza-shell-v1", "cadenza-shell-v2", "cadenza-shows-less"]),
     delete: vi.fn(async () => true),
+    has: vi.fn(async () => false),
     match: vi.fn(
       async (k) =>
         store.get(typeof k === "string" ? new URL(k, "https://cz.test").href.replace("https://cz.test", "") || k : k.url) ??
@@ -50,6 +51,21 @@ describe("service worker", () => {
       "Claude Code · vm-03",
       expect.objectContaining({ body: "Keep promo visible?", tag: "t_81", data: { url: "/t/t_81", kind: "question" } }),
     );
+  });
+
+  it("says nothing of what it is about while a choice to show less waits, or when the browser can't say", async () => {
+    for (const has of [async (name) => name === "cadenza-shows-less", async () => Promise.reject(new Error("blocked"))]) {
+      const { handlers, self, caches } = load();
+      caches.has = vi.fn(has);
+      const e = event({
+        data: { json: () => ({ kind: "question", title: "Claude Code", body: "Sell?", url: "/a/t_1", thread_id: "t_1" }) },
+      });
+      handlers.push(e);
+      await Promise.all(e.waits);
+      expect(self.registration.showNotification.mock.calls).toEqual([
+        ["Cadenza", expect.objectContaining({ body: "Open Cadenza to see it.", tag: "t_1", data: { url: "/a/t_1", kind: "question" } })],
+      ]);
+    }
   });
 
   it("rings for a question while an older notification of the same artifact is still there, and keeps one per artifact", async () => {
@@ -242,6 +258,8 @@ describe("service worker", () => {
     // The cache before this one may hold a proxy's page under a script's address.
     expect(caches.delete).toHaveBeenCalledWith("cadenza-shell-v1");
     expect(caches.delete).not.toHaveBeenCalledWith("cadenza-shell-v2");
+    // A new version of the app doesn't end what the person still waits for.
+    expect(caches.delete).not.toHaveBeenCalledWith("cadenza-shows-less");
   });
 
   it("never keeps a web page that answered for a built asset, nor gives it to the page", async () => {

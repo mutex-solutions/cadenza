@@ -314,7 +314,9 @@ type Files interface {
 	ConfirmFor(ctx context.Context, by, owner kernel.OwnerID, refs []media.FileRef, store func(files.RecordFiles) error) error
 	// DownloadURL signs a link to a stored file, which downloads as name.
 	DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256, name string) (files.FileURL, error)
-	ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, session string, ref media.FileRef, limit int64) ([]byte, error)
+	// ReadAgentUpload reads a file the session may use, or has just uploaded.
+	// fresh is that the owner had no record of it a moment ago.
+	ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, session string, ref media.FileRef, fresh bool, limit int64) ([]byte, error)
 	// ReadConfirmed reads a file inside the callback that confirmed it.
 	ReadConfirmed(ctx context.Context, ref media.FileRef, limit int64) ([]byte, error)
 	WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, b []byte, store func(files.RecordFiles) error) error

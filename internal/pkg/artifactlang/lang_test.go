@@ -6,7 +6,8 @@ import (
 )
 
 func TestOptionalLanguage(t *testing.T) {
-	for _, tag := range []string{"", "vi", "en-GB", "zh-Hant-TW", "es-419", "und", "x-private", "x-a-a", "en-x-1901-1901", "en-a-foo-b-foo", "de-1901-x-1901"} {
+	for _, tag := range []string{"", "vi", "en-GB", "zh-Hant-TW", "es-419", "und", "x-private", "x-a-a", "en-x-1901-1901", "en-a-foo-b-foo", "de-1901-x-1901",
+		"x" + strings.Repeat("-a", 127)} { // 255 bytes, the most
 		if err := Check(tag); err != nil {
 			t.Errorf("%q: %v", tag, err)
 		}

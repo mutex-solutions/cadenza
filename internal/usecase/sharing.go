@@ -45,6 +45,7 @@ func NewNotify(p NotifyPorts) *notify.Service {
 type LegalPorts struct {
 	Store    legal.Repo
 	Sharing  *sharing.Service
+	Library  *library.Service
 	Accounts *account.Service
 	Notify   legal.Notifier
 	Clock    kernel.Clock
@@ -62,6 +63,7 @@ func NewLegal(ctx context.Context, s Settings, p LegalPorts) (*legal.Service, er
 		return nil, err
 	}
 	p.Sharing.UseTakedowns(svc.Down)
+	p.Library.UseTakedowns(svc.IsDown)
 	return svc, nil
 }
 

@@ -48,7 +48,7 @@ func PushConfigToSpec(v notify.PushConfig) spec.PushConfig {
 // NotificationSettingsToSpec converts the owner's notification choices to the contract's.
 func NotificationSettingsToSpec(v notifydomain.Preferences) spec.NotificationSettings {
 	return spec.NotificationSettings{Question: v.Question, Review: v.Review, Request: v.Request, Publish: v.Publish,
-		Shows: v.Shows, PrivateTitles: v.PrivateTitles, Quiet: spec.QuietHours(v.Quiet)}
+		Shows: v.Shows, ShowsRev: v.ShowsRev, PrivateTitles: v.PrivateTitles, Quiet: spec.QuietHours(v.Quiet)}
 }
 
 // NotificationSettingsFromSpec converts the contract's notification choices to the domain's.
@@ -60,7 +60,7 @@ func NotificationSettingsFromSpec(v spec.NotificationSettings) notifydomain.Pref
 // NotificationSettingsChangeFromSpec converts the contract's change of notification choices to the domain's.
 func NotificationSettingsChangeFromSpec(v spec.NotificationSettingsChange) notifydomain.PreferencesChange {
 	c := notifydomain.PreferencesChange{Question: v.Question, Review: v.Review, Request: v.Request, Publish: v.Publish,
-		Shows: v.Shows, PrivateTitles: v.PrivateTitles}
+		Shows: v.Shows, ShowsRev: v.ShowsRev, PrivateTitles: v.PrivateTitles}
 	if v.Quiet != nil {
 		c.Quiet = notifydomain.QuietHoursChange(*v.Quiet)
 	}

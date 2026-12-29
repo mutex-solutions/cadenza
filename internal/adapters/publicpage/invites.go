@@ -29,6 +29,10 @@ func (p *Pages) stop(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if wait := p.stops.wait(p.clientIP(r), p.now()); wait > 0 {
+		p.tooMany(w, wait, "Try again in %d s, then open the link again.")
+		return
+	}
 	stop := p.d.Sharing.StopInvites
 	if strings.HasPrefix(token, account.PrefixInvite) {
 		stop = p.d.Accounts.StopInvites

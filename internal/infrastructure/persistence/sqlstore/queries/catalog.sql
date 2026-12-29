@@ -24,7 +24,7 @@ AND version > 1 AND version <> sqlc.arg(next_version)
 AND version = (SELECT use_version FROM catalog_heads h WHERE h.owner_id = sqlc.arg(owner_id) AND h.kind = 'block' AND h.name = sqlc.arg(name));
 
 -- name: TemplateVersions :many
-SELECT * FROM templates WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) ORDER BY version DESC;
+SELECT version, source, created_at FROM templates WHERE owner_id = sqlc.arg(owner_id) AND name = sqlc.arg(name) ORDER BY version DESC;
 
 -- name: TemplatesWithoutBlock :many
 SELECT name, version FROM templates

@@ -30,6 +30,7 @@ beforeEach(async () => {
   jest.mocked(secureStore.setItemAsync).mockClear();
 });
 
+const HOME: Source = { id: "home", name: "Home", url: "https://home.example", addedAt: 0 };
 const items = [libItem("a1", { title: "Checkout", open_questions: 1 }), yourItem("y1", { title: "Sketch" })];
 const counts = { total: 9, matching: 2, needs_you: 1, starred: 0, clients: [], agents: [], authors: [] };
 
@@ -527,10 +528,29 @@ describe("LibraryScreen share requests", () => {
     }
   });
 
+  it.each([
+    ["the only server", 1, "This server moved to notes.example.com."],
+    ["one of two servers", 2, "Home moved to notes.example.com."],
+  ])("says where %s moved, in place of that it can't be reached", async (_name, count, words) => {
+    const libs = [{ ...sourceLib("home", []), reachable: false }, sourceLib("work", items)].slice(0, count);
+    const list = [HOME, { ...HOME, id: "work", name: "Work", url: "https://work.example" }].slice(0, count);
+    const library = fakeLibrary({ libs });
+    const { client } = fakeClient({ shared: new PlainError("can't reach home") });
+    const conns = { home: { signedIn: true, client } };
+    const { Wrapper, nav } = shellWith(library, list, conns, undefined, { movedTo: { home: "https://notes.example.com" } });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    expect(screen.getByText(words)).toBeTruthy();
+    await act(async () => undefined);
+    expect(screen.queryByText(/^Can't reach/)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Use this address" }));
+    expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
+  });
+
   it("says a source is unreachable once, not again for its requests", async () => {
     await withRequests({ shared: new PlainError("can't reach home") }, false);
     expect(await screen.findByTestId("offline-line")).toBeTruthy();
-    expect(screen.queryByText("Can't reach home.")).toBeNull();
+    expect(screen.getAllByText("Can't reach home.")).toEqual([screen.getByTestId("offline-line")]);
   });
 });
 

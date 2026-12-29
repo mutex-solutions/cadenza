@@ -111,7 +111,7 @@ doesn't recover, restart the server (`kubectl -n <ns> rollout restart deploy/<ap
 One account may hold 200 live pages and waiting agents open at once; more are told to try again in 10 seconds.
 `cadenza_open_calls_refused_total` counts those. Nobody reaches it by normal use, so look for a client that opens
 connections in a loop: the ingress log shows which address calls `/api/v1/events/stream` or a `/wait` address most, and
-`cadenza_sse_streams` how many streams are open. If it goes on, suspend the account under **Admin → Accounts**.
+`cadenza_sse_streams` how many streams are open. If it goes on, suspend the account under **Admin → Users**.
 
 ### AppSignupsFull
 
@@ -187,7 +187,8 @@ file two accounts hold counts twice). Files deleted before the rise don't hide i
    their own.
 4. Many new accounts that each store a little: [close sign-up](#close-sign-up).
 
-Uploads that were started and never finished are not in this number: compare it with the bucket's own size now and then.
+The number also holds templates and blocks, which are in the database, not in the bucket.
+Uploads that were started and never finished are not in it: compare it with the bucket's own size now and then.
 One account can leave at most its storage limit and 1 GB of them a day, and without a storage limit any amount. An S3
 store holds each upload to the size it was asked for.
 

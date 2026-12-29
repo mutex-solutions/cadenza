@@ -24,7 +24,7 @@ func (a *API) version(w http.ResponseWriter, r *http.Request, _ *accessdomain.Pr
 	addresses, discovery := a.addresses(mode, linkbase.From(r.Context()))
 	return ok(w, spec.Version{Server: a.d.Version, API: spec.APIVersion, MinCLIVersion: a.d.MinCLIVersion, MinAppVersion: a.d.MinAppVersion,
 		SetupNeeded: !has && !a.d.Signin.ClaimByEmail(), SetupByEmail: !has && a.d.Signin.SetupByEmail(),
-		SetupTokenNeeded: !has && a.setupTokenNeeded(r), OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.d.WebSources, HostedOff: a.d.HostedOff,
+		SetupTokenNeeded: !has && a.setupTokenNeeded(r), OwnerUnclaimed: !has && a.d.Signin.ClaimByEmail(), Mode: mode, Legal: a.d.LegalLinks, WebSources: a.webSources(mode), HostedOff: a.d.HostedOff,
 		Signup: a.signupMode(has, methods), TurnstileSiteKey: a.humanSiteKey(),
 		SigninMethods: specmap.SigninMethodNames(methods), ShareHosts: nonNil(a.d.ShareHosts), LinksAt: a.linksAt(r.Context()),
 		Push: spec.PushCapability{Web: true, Apps: a.d.PushApps}, Addresses: addresses, Discovery: discovery,
@@ -55,7 +55,7 @@ func (a *API) signupMode(hasOwner bool, m access.SigninMethods) string {
 func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 	ctx := r.Context()
 	out := spec.ServerStatus{Version: a.d.Version, Mode: a.d.Mode, Signup: specmap.Signup(a.d.Signin.Signup()),
-		WebSources: a.d.WebSources, Push: spec.Check{Configured: true, OK: true, Detail: "browsers only"}}
+		Push: spec.Check{Configured: true, OK: true, Detail: "browsers only"}}
 	if a.d.Accounts != nil {
 		out.Mode = a.d.Accounts.Mode()
 		fair := a.d.Accounts.FairUse()
@@ -63,6 +63,7 @@ func (a *API) adminStatus(w http.ResponseWriter, r *http.Request, _ *accessdomai
 		q := a.d.Accounts.DefaultQuota()
 		out.Quotas = spec.AccountQuotaInput{MaxArtifacts: q.MaxArtifacts, MaxBytes: q.MaxBytes}
 	}
+	out.WebSources = a.webSources(out.Mode)
 	if a.d.PushApps {
 		out.Push.Detail = "browsers and phone apps"
 	}

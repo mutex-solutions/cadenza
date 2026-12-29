@@ -54,7 +54,7 @@ func TestADownloadEndsForAClientThatDrips(t *testing.T) {
 		t.Fatalf("the drip got %d writes, then %v", n, err)
 	}
 	slow := &slowClient{takes: time.Second}
-	if n, err := slow.reads(pacedMinRate, 10_000); err != nil {
+	if n, err := slow.reads(20<<10, 10_000); err != nil {
 		t.Fatalf("a slow but steady client got %d writes, then %v", n, err)
 	}
 }

@@ -67,6 +67,21 @@ describe("choosing a @name after sign-up", () => {
     });
   });
 
+  it.each([
+    [400, ["people-set"]],
+    [499, ["people-set"]],
+    [500, ["people-set", "people"]],
+  ])("asks what was saved only when the server didn't say no: %i", async (status, asked) => {
+    const { client, calls } = fakeClient({
+      people: () => own({ handle: "mai.t" }),
+      "people-set": () => Promise.reject(new ApiError("invalid", "no", status)),
+    });
+    const choice = new NameChoice(client, own());
+    choice.type("mai.t");
+    await choice.save();
+    expect(calls.map((c) => c.name)).toEqual(asked);
+  });
+
   it("goes on when the answer was lost but the name was saved", async () => {
     const { client, calls } = fakeClient({
       people: () => own({ handle: "mai.t" }),

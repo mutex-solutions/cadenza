@@ -82,7 +82,7 @@ describe("the kept viewer", () => {
     const { disk, fetch, v } = viewer();
     expect(await v.get()).toBeUndefined();
     await v.refresh();
-    expect(fetch).toHaveBeenCalledWith("https://cz.test/viewer/viewer.js");
+    expect(fetch).toHaveBeenCalledWith("https://cz.test/viewer/viewer.js", expect.objectContaining({ redirect: "manual" }));
     expect(await v.get()).toBe("window.CadenzaViewer={v:2}");
     expect(disk.files.get("viewer.js")).toBe("window.CadenzaViewer={v:2}");
   });
@@ -116,11 +116,119 @@ describe("the kept viewer", () => {
   });
 });
 
+describe("where the kept viewer comes from", () => {
+  const AT = "https://cz.test/viewer";
+  const [SCRIPT, CHART] = ["window.CadenzaViewer={}", "window.CadenzaViewerLazy={chart:{}}"];
+  /** The web: a text is a script, sent: an address the answer names instead. */
+  function web(answers: Record<string, string | { sent: string }>, disk = fakeDisk()) {
+    const asked: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      let at = String(input);
+      asked.push(at);
+      let answer = answers[at];
+      // As the phone does by itself unless it is told not to.
+      while (typeof answer === "object" && init?.redirect !== "manual") {
+        at = answer.sent;
+        asked.push(at);
+        answer = answers[at];
+      }
+      if (answer === undefined) throw new Error("offline");
+      if (typeof answer === "object") return new Response(null, { status: 302, headers: { location: answer.sent } });
+      return new Response(answer, { headers: { "Content-Type": "text/javascript" } });
+    };
+    return { asked, disk, answers, v: new KeptViewer({ disk, url: `${AT}/viewer.js`, fetch }) };
+  }
+
+  it.each(["http://127.0.0.1:9000/x", "http://192.168.1.1/x", "https://other.test/viewer/viewer.js"])("is never %s", async (sent) => {
+    const { asked, disk, v } = web({ [`${AT}/viewer.js`]: { sent }, [`${AT}/viewer-chart.js`]: { sent }, [sent]: `${SCRIPT};${CHART}` });
+    await v.refresh();
+    expect(await v.get()).toBeUndefined();
+    expect(await v.part("chart")).toBeUndefined();
+    expect(asked).toEqual([`${AT}/viewer.js`, `${AT}/viewer-chart.js`]);
+    expect([...disk.files.keys()]).toEqual([]);
+  });
+
+  it("may be another path of the server's own", async () => {
+    const { v } = web({ [`${AT}/viewer.js`]: { sent: "/v2/viewer.js" }, "https://cz.test/v2/viewer.js": SCRIPT });
+    await v.refresh();
+    expect(await v.get()).toBe(SCRIPT);
+  });
+
+  it("is made sure of once for what an earlier app kept: a wrong script and wrong parts are replaced", async () => {
+    const answers = { [`${AT}/viewer.js`]: SCRIPT, [`${AT}/viewer-chart.js`]: CHART };
+    const had = { "viewer.js": SCRIPT, "viewer-chart.js": "CadenzaViewerLazy of another address" };
+    const { asked, disk, v } = web(answers, fakeDisk(had));
+    await v.refresh();
+    expect(await v.part("chart")).toBe(CHART);
+    expect(asked).toHaveLength(2);
+    // From then on a part stays until the script changes.
+    const again = web(answers, disk);
+    await again.v.refresh();
+    expect(await again.v.part("chart")).toBe(CHART);
+    expect(again.asked).toEqual([`${AT}/viewer.js`]);
+    const wrong = web(answers, fakeDisk({ "viewer.js": "CadenzaViewer of another address" }));
+    await wrong.v.refresh();
+    expect(await wrong.v.get()).toBe(SCRIPT);
+    expect(wrong.disk.files.get("viewer.js")).toBe(SCRIPT);
+  });
+
+  it("tries again when the phone could not list the earlier parts", async () => {
+    const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart" });
+    vi.spyOn(disk, "list").mockRejectedValueOnce(new Error("unavailable"));
+    const { v } = web({ [`${AT}/viewer.js`]: SCRIPT, [`${AT}/viewer-chart.js`]: CHART }, disk);
+    await v.refresh();
+    await v.refresh();
+    expect(await v.part("chart")).toBe(CHART);
+  });
+
+  it.each(["list", "remove", "write"] as const)(
+    "clears the earlier parts the next time when a new script came and %s failed",
+    async (what) => {
+      const NEW = "window.CadenzaViewer={v:2}";
+      const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart", "viewer-own": "1" });
+      const { v } = web({ [`${AT}/viewer.js`]: NEW, [`${AT}/viewer-chart.js`]: CHART }, disk);
+      const real = disk[what].bind(disk) as (...a: unknown[]) => Promise<never>;
+      let failed = false;
+      vi.spyOn(disk, what).mockImplementation(async (...a: unknown[]) => {
+        // The mark goes; the part is what can't be removed.
+        if (failed || a[0] === "viewer-own") return real(...a);
+        failed = true;
+        throw new Error("unavailable");
+      });
+      await v.refresh();
+      expect(failed).toBe(true);
+      // Artifacts open all the same.
+      expect(await v.get()).toBe(NEW);
+      await v.refresh();
+      expect(await v.part("chart")).toBe(CHART);
+    },
+  );
+
+  it("keeps the earlier script with its parts while the phone can't take its mark away", async () => {
+    const NEW = "window.CadenzaViewer={v:2}";
+    const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart", "viewer-own": "1" });
+    const { v } = web({ [`${AT}/viewer.js`]: NEW, [`${AT}/viewer-chart.js`]: CHART }, disk);
+    vi.spyOn(disk, "remove").mockRejectedValueOnce(new Error("unavailable"));
+    await v.refresh();
+    expect([await v.get(), await v.part("chart")]).toEqual([SCRIPT, "earlier chart"]);
+    await v.refresh();
+    expect([await v.get(), await v.part("chart")]).toEqual([NEW, CHART]);
+  });
+
+  it("stays as kept while the server is out of reach", async () => {
+    const { v } = web({}, fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": CHART }));
+    await v.refresh();
+    expect(await v.get()).toBe(SCRIPT);
+    expect(await v.part("chart")).toBe(CHART);
+  });
+});
+
 describe("the kept viewer's parts", () => {
   const CHART = "window.CadenzaViewerLazy={chart:{}}";
   const js = (text: string, type = "text/javascript") => new Response(text, { status: 200, headers: { "Content-Type": type } });
   function setup(disk = fakeDisk(), parts: Record<string, () => Response> = {}) {
-    const fetch = vi.fn(async (url: string) => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
       if (url.endsWith("/viewer.js")) return js(`window.CadenzaViewer={v:${disk.files.size}}`);
       const answer = parts[url];
       if (!answer) throw new Error("offline");
@@ -182,7 +290,7 @@ describe("the kept viewer's parts", () => {
     const { disk, v } = setup(fakeDisk({ "viewer.js": "old CadenzaViewer", "viewer-chart.js": CHART, "library.json": "{}" }));
     expect(await v.part("chart")).toBe(CHART);
     await v.refresh();
-    expect([...disk.files.keys()].sort()).toEqual(["library.json", "viewer.js"]);
+    expect([...disk.files.keys()].sort()).toEqual(["library.json", "viewer-own", "viewer.js"]);
     expect(await v.part("chart")).toBeUndefined();
   });
 });
@@ -389,7 +497,7 @@ describe("kept files", () => {
     const bytes = (high: boolean) =>
       [0xfeff, ...units].map((u) => (high ? String.fromCharCode(u >> 8, u & 255) : String.fromCharCode(u & 255, u >> 8))).join("");
     const disk = fakeDisk({ [`f-${A}`]: bytes(false), [`f-${B}`]: bytes(true) });
-    const files = new KeptFiles({ url: async () => "", disk, offline: () => true });
+    const files = new KeptFiles({ url: async () => "", size: async () => undefined, disk, offline: () => true });
     const hint = { type: "text/csv", size: 10, name: "a.csv" };
     expect(await files.text(A, { [A]: hint })).toBe(text);
     expect(await files.text(B, { [B]: hint })).toBe(text);
@@ -522,47 +630,59 @@ describe("kept thumbnails", () => {
   function setup(over: { offline?: boolean; limits?: { file: number; total: number } } = {}) {
     const disk = fakeDisk();
     const state = { offline: over.offline ?? false };
-    const thumbs = new KeptThumbs({ disk, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
-    return { disk, state, thumbs };
+    const asked: string[] = [];
+    const read = async (url: string, max: number) => {
+      asked.push(url);
+      const text = disk.remote[url] ?? "";
+      return text.length > max ? { at: url } : { at: url, base64: btoa(text) };
+    };
+    const thumbs = new KeptThumbs({ disk, read, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
+    /** What the library draws, once the phone kept it. */
+    const loads = async (url: string) => {
+      const drawn = await thumbs.loads(url);
+      await new Promise<void>((done) => setImmediate(() => done()));
+      return drawn;
+    };
+    return { disk, state, thumbs, asked, loads };
   }
 
   it("keeps a thumbnail once, under its file, and gives it back after the link expired", async () => {
-    const { disk, thumbs } = setup();
+    const { disk, thumbs, loads } = setup();
     disk.remote = { [signed(A, 1)]: "webp" };
-    await thumbs.keep(signed(A, 1));
-    await thumbs.keep(signed(A, 1));
-    expect(disk.downloads).toEqual([signed(A, 1)]);
+    expect(await loads(signed(A, 1))).toBe(`data:image/webp;base64,${btoa("webp")}`);
+    const write = vi.spyOn(disk, "write");
+    await loads(signed(A, 1));
+    expect(write).not.toHaveBeenCalled();
     expect(await thumbs.get(signed(A, 2))).toBe(`data:image/webp;base64,${btoa("webp")}`);
     expect(await thumbs.get(signed(B, 1))).toBeUndefined();
   });
 
   it("finds the file in an S3 link's path too, and keeps nothing for a link that names none", async () => {
-    const { disk, thumbs } = setup();
+    const { disk, loads } = setup();
     disk.remote = { [`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`]: "webp" };
-    await thumbs.keep(`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`);
-    await thumbs.keep("https://files.test/thumb.png");
-    await thumbs.keep("not a link");
+    await loads(`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`);
+    await loads("https://files.test/thumb.png");
+    await loads("not a link");
     expect([...disk.files.keys()]).toEqual([`t-${A}`]);
   });
 
-  it("keeps nothing while the source is out of reach, or when the thumbnail is too big", async () => {
-    const { disk, state, thumbs } = setup({ offline: true, limits: { file: 3, total: 100 } });
-    disk.remote = { [signed(A, 1)]: "too big" };
-    await thumbs.keep(signed(A, 1));
-    expect(disk.downloads).toEqual([]);
-    state.offline = false;
-    await thumbs.keep(signed(A, 1));
+  it("keeps nothing while the source is out of reach, and draws a big picture from where it is", async () => {
+    const { disk, state, loads } = setup({ offline: true, limits: { file: 3, total: 100 } });
+    disk.remote = { [signed(A, 1)]: "webp", [signed(B, 1)]: "abc" };
+    await loads(signed(B, 1));
     expect(disk.files.size).toBe(0);
-    // Found too big once, it isn't downloaded again when its row shows next.
-    await thumbs.keep(signed(A, 2));
-    expect(disk.downloads).toEqual([signed(A, 1)]);
+    state.offline = false;
+    expect(await loads(signed(A, 1))).toBe(signed(A, 1));
+    expect(disk.files.size).toBe(0);
+    await loads(signed(B, 1));
+    expect([...disk.files.keys()]).toEqual([`t-${B}`]);
   });
 
   it("makes room by dropping the thumbnails kept longest ago, never the artifacts' files", async () => {
-    const { disk, thumbs } = setup({ limits: { file: 10, total: 8 } });
+    const { disk, loads } = setup({ limits: { file: 10, total: 8 } });
     await disk.write(`f-${C}`, "x".repeat(50));
     disk.remote = { [signed(A, 1)]: "aaaa", [signed(B, 1)]: "bbbb", [signed(C, 1)]: "cccc" };
-    for (const sha of [A, B, C]) await thumbs.keep(signed(sha, 1));
+    for (const sha of [A, B, C]) await loads(signed(sha, 1));
     expect([...disk.files.keys()]).toEqual([`f-${C}`, `t-${B}`, `t-${C}`]);
   });
 });

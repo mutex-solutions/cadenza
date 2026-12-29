@@ -69,6 +69,18 @@ export function AccountPage() {
             ) : (
               <SettingRow title={W.recoveryCodes} value={W.onTheWeb} />
             )}
+            {data?.sso ? (
+              <SettingRow
+                title={data.sso.name}
+                value={data.sso.connected ? S.companySignin.connected : S.companySignin.connect}
+                out={!data.sso.connected}
+                onPress={data.sso.connected ? undefined : () => openAccountPage(serverUrl)}
+                testID="company-account"
+              />
+            ) : null}
+          </CellGroup>
+          <Gap />
+          <CellGroup testID="security">
             <SettingRow title={W.securityLog} chevron onPress={openLog} testID="security-log" />
           </CellGroup>
         </>

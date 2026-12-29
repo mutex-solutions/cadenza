@@ -126,8 +126,8 @@ check](https://github.com/mutex-solutions/cadenza/blob/main/docs/update-check.md
   ([above](#the-daily-update-check-of-a-server)).
 - **Cloudflare Turnstile, only when a server turns it on.** A Public mode server whose operator sets
   `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET` (the hosted service may) shows Cloudflare's Turnstile
-  check on a few web forms used without signing in: asking for a sign-in code, first-run setup, reporting content
-  and accepting an account invite. On those forms your browser loads Cloudflare's script from
+  check on a few web forms used without signing in: asking for a sign-in code, first-run setup, reporting content,
+  sending a counter-notice and accepting an account invite. On those forms your browser loads Cloudflare's script from
   `challenges.cloudflare.com`, which may collect browser signals to tell people from scripts, and the server sends
   Cloudflare the check's token and your IP address to verify it. The check sends Cloudflare nothing else, and never
   your work. Without those settings, in Local mode, in the phone apps and anywhere you are signed in, Turnstile is

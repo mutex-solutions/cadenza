@@ -62,6 +62,24 @@ func ClipChars(v string, limit int) string {
 	return v
 }
 
+// maxNameBytes is more than any name keeps: with every accent as a character
+// of its own, a letter still takes well under 16 bytes.
+const maxNameBytes = 4 << 10
+
+// ShortName is the part of a name worth looking at, before it is composed,
+// cleaned and cut to its own limit: whoever sent it may have sent a megabyte.
+// A name that is refused when it is too long still is.
+func ShortName(v string) string {
+	if len(v) <= maxNameBytes {
+		return v
+	}
+	n := maxNameBytes
+	for n > 0 && !utf8.RuneStart(v[n]) {
+		n--
+	}
+	return v[:n]
+}
+
 // MaxRequestReason is the character limit for an agent's reason to open or share an artifact.
 const MaxRequestReason = 500
 
@@ -94,7 +112,14 @@ func CleanTitle(title string) string {
 // CleanName is a stored name as CheckName accepts it: on one line, with each
 // run of refused characters and spaces as one space.
 func CleanName(v string) string {
-	return strings.Join(strings.FieldsFunc(v, func(r rune) bool { return unseen(r) || unicode.IsSpace(r) }), " ")
+	return strings.Join(strings.FieldsFunc(v, nameSpace), " ")
+}
+
+func nameSpace(r rune) bool { return unseen(r) || unicode.IsSpace(r) }
+
+// HasName reports whether CleanName would leave anything, without building it.
+func HasName(v string) bool {
+	return strings.IndexFunc(v, func(r rune) bool { return !nameSpace(r) }) >= 0
 }
 
 func unseen(r rune) bool {

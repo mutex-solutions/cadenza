@@ -105,6 +105,7 @@ func configuredOn(t testing.TB, st *sqlite.Store, cfg account.Config) *Env {
 	e.Files.UseDropper(dropper)
 	e.Files.UseQuota(e.Accounts)
 	e.Catalog = catalog.NewService(st.Catalog(), Markdown{}, e.Clock)
+	e.Catalog.UseQuota(e.Accounts)
 	e.Permission = permission.NewService(permission.Deps{Store: st.Permission(), Artifacts: library.Artifacts{Store: st.Library()},
 		Sessions: e.Access, Clock: e.Clock, Publisher: e.Bus})
 	e.Library = library.NewService(library.Deps{Store: st.Library(), Files: e.Files, Templates: e.Catalog, Renderer: Markdown{},
@@ -118,6 +119,7 @@ func configuredOn(t testing.TB, st *sqlite.Store, cfg account.Config) *Env {
 		t.Fatal(err)
 	}
 	e.Sharing.UseTakedowns(legalSvc.Down)
+	e.Library.UseTakedowns(legalSvc.IsDown)
 	e.Legal = legalSvc
 	e.FileShare = fileshare.NewService(fileshare.Deps{Library: e.Library, Files: e.Files, Blobs: e.Blobs, Settings: st.Settings(),
 		Clock: e.Clock, Key: ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), TempDir: t.TempDir(), Quota: e.Accounts})

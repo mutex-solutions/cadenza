@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { agoText, dayKey, endsRecent, isFiltered, type GroupBy } from "@cadenza/app-state";
 import { type LibraryState } from "@cadenza/app-state/web";
 import type { DraftSummary, LibraryItem } from "@cadenza/app-transport/api";
@@ -6,10 +6,12 @@ import { S } from "@cadenza/strings";
 import { ErrorText } from "@cadenza/ui-web";
 import { rowsShown } from "../../app/rowsShown.ts";
 import { useServices } from "../../app/services.tsx";
+import { AwayLine } from "./AwayLine.tsx";
 import { Block, GroupHead } from "./LibraryGroups.tsx";
 import { ClosedNoteRows, DraftRow, LibraryEmpty, Older } from "./lazy.tsx";
 import { LibraryRow } from "./LibraryRow.tsx";
 import { useDrafts } from "./useDrafts.ts";
+import { useEndInView } from "./useEndInView.ts";
 import { useFolded } from "./useFolded.ts";
 import { useListKeys } from "./useListKeys.ts";
 import { useSections } from "./useLibrary.ts";
@@ -22,6 +24,8 @@ export interface LibraryListProps {
   currentId?: string;
   /** You folded the whole source: only the rows that always show. */
   shut?: boolean;
+  /** It stands under its source's band, which says itself that the source is away. */
+  banded?: boolean;
 }
 
 /**
@@ -43,6 +47,16 @@ function useLoadMore(state: LibraryState, shut: boolean) {
   return end;
 }
 
+/**
+ * What stands under the list while more can follow. When nothing does, it stays unseen as it was: its room keeps the rows
+ * of a list scrolled to its end where they are. An answer to other filters is another list, without that room.
+ */
+function useKept(more: ReactNode, list: unknown): ReactNode {
+  const last = useRef({ more, list });
+  if (more || last.current.list !== list) last.current = { more, list };
+  return last.current.more;
+}
+
 /** Opens the list as far as the open artifact: once for each artifact and order, so you can still fold what is around it. */
 function useReveal(state: LibraryState, id: string | undefined) {
   const { library } = useServices();
@@ -61,7 +75,7 @@ function draftGroup(d: DraftSummary, by: GroupBy, now: number): string {
 }
 
 /** The library's headings and rows, for the full page and the sidebar alike. */
-export function LibraryList({ state, compact, currentId, shut: allShut = false }: LibraryListProps) {
+export function LibraryList({ state, compact, currentId, shut: allShut = false, banded }: LibraryListProps) {
   const { library, source } = useServices();
   const now = Date.now();
   const byDate = state.groupBy === "date";
@@ -82,6 +96,23 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
     if (!compact) rowsShown(library, rows);
   }, [compact, library, rows]);
   const loaded = state.counts && state.view.pages.at(-1);
+  const more = useKept(
+    state.next && (
+      <>
+        <button type="button" className="btn" disabled={state.loadingMore} onClick={() => void library.loadMore()}>
+          {state.loadingMore ? S.library.loadingMore : S.library.loadMore}
+        </button>
+        {/* What a page brings can go into folded lines further up: this says that it came. */}
+        {limited && loaded && (
+          <p className="muted" role="status">
+            {S.library.loadedSoFar(state.view.pages.length, state.counts?.total ?? 0, agoText(loaded.updated_at, now))}
+          </p>
+        )}
+      </>
+    ),
+    state.answered,
+  );
+  useEndInView(list, !!state.next, !!state.error);
   const fold = (key: string) => {
     library.bring();
     toggleFold(key);
@@ -132,14 +163,6 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
 
   return (
     <div ref={list} className={`lib-list${compact ? " compact" : ""}`} aria-busy={state.loading} data-keylist>
-      {state.error && (
-        <p className="lib-offline" role="status">
-          Can't reach the server. Showing what was loaded before.{" "}
-          <button type="button" className="linkbtn" onClick={() => void library.reload()}>
-            {S.library.retry}
-          </button>
-        </p>
-      )}
       {!isFiltered(state.filters) && <ClosedNoteRows now={now} />}
       {draftRows && (
         <section className="lsec" aria-label={S.library.yours}>
@@ -174,19 +197,12 @@ export function LibraryList({ state, compact, currentId, shut: allShut = false }
           </section>
         );
       })}
-      {state.next && (
-        <div ref={end} className="lib-more">
-          <button type="button" className="btn" disabled={state.loadingMore} onClick={() => void library.loadMore()}>
-            {state.loadingMore ? S.library.loadingMore : S.library.loadMore}
-          </button>
-          {/* What a page brings can go into folded lines further up: this says that it came. */}
-          {limited && loaded && (
-            <p className="muted" role="status">
-              {S.library.loadedSoFar(state.view.pages.length, state.counts?.total ?? 0, agoText(loaded.updated_at, now))}
-            </p>
-          )}
+      {more && (
+        <div ref={end} className={state.next ? "lib-more" : "lib-more gone"}>
+          {more}
         </div>
       )}
+      {!banded && <AwayLine away={!!state.error} onRetry={() => void library.reload()} />}
     </div>
   );
 }

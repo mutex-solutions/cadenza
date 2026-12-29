@@ -5,7 +5,6 @@ import { ApiError } from "@cadenza/app-transport";
 import type { AttachmentView, FileRef } from "@cadenza/app-transport/api";
 import type { Disk } from "./disk";
 import { KEPT_SCHEME } from "./scheme";
-import { sizeAt } from "./size";
 import { utf16Text } from "./utf16";
 
 /** Size limits in bytes. */
@@ -110,8 +109,8 @@ interface Options {
   /** The server's signed link for a file, which downloads as name; of: somebody else's artifact it is in. */
   url: (sha256: string, name?: string, of?: string) => Promise<string>;
   disk: Disk;
-  /** How big the file at a signed link is, when the server says; asked of the link itself when not given. */
-  size?: (url: string) => Promise<number | undefined>;
+  /** How big the file at a signed link is, when the server says. */
+  size: (url: string) => Promise<number | undefined>;
   /** Is the server known to be out of reach right now? */
   offline: () => boolean;
   /** The size limits; the defaults when not given. */
@@ -294,7 +293,7 @@ export class KeptFiles {
     if (this.o.offline()) return undefined;
     const known = await this.o
       .url(sha256, name, of)
-      .then(this.o.size ?? ((url) => sizeAt(url)))
+      .then((url) => this.o.size(url))
       .catch(() => undefined);
     if (known !== undefined) this.sizes.set(sha256, known);
     return known;

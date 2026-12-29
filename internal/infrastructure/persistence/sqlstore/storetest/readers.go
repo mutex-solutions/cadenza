@@ -44,7 +44,7 @@ func testReaderCounts(t *testing.T, s Store) {
 		must(t, err)
 		setting := permissiondomain.Setting{ArtifactID: a.ID, Rule: rule, Hidden: rng.IntN(2) == 0}
 		grants := readerGrants(rng, machines, sessions)
-		rows, err := r.ListAgentSessions(ctx, owner)
+		rows, err := r.ListAgentSessions(ctx, owner, 100)
 		must(t, err)
 		want := 0
 		for _, row := range rows {

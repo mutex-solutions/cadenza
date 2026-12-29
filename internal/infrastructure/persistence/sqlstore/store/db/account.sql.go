@@ -156,6 +156,30 @@ func (q *Queries) CountAccounts(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countAdminActions = `-- name: CountAdminActions :one
+SELECT COUNT(*) FROM admin_log
+WHERE at > ?1 AND actor = ?2 AND action = ?3 AND target = ?4
+`
+
+type CountAdminActionsParams struct {
+	Since  int64
+	Actor  string
+	Action string
+	Target string
+}
+
+func (q *Queries) CountAdminActions(ctx context.Context, arg CountAdminActionsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countAdminActions,
+		arg.Since,
+		arg.Actor,
+		arg.Action,
+		arg.Target,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countArtifacts = `-- name: CountArtifacts :one
 SELECT COUNT(*) FROM threads WHERE owner_id = ?1
 `
@@ -850,46 +874,68 @@ func (q *Queries) SetAccountSuspended(ctx context.Context, arg SetAccountSuspend
 	return result.RowsAffected()
 }
 
-const sumAllFileBytes = `-- name: SumAllFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files
+const sumAllStoredBytes = `-- name: SumAllStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
+  + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT)
 `
 
-func (q *Queries) SumAllFileBytes(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, sumAllFileBytes)
+func (q *Queries) SumAllStoredBytes(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, sumAllStoredBytes)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
-const sumFileBytes = `-- name: SumFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = ?1
+const sumStoredBytes = `-- name: SumStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = ?1), 0) AS BIGINT) AS files,
+  CAST(COALESCE((SELECT SUM(octet_length(t.definition)) FROM templates t WHERE t.owner_id = ?1), 0)
+    + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = ?1), 0) AS BIGINT) AS definitions,
+  CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    WHERE t.owner_id = ?1), 0) AS BIGINT) AS opened
 `
 
-func (q *Queries) SumFileBytes(ctx context.Context, ownerID string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, sumFileBytes, ownerID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
+type SumStoredBytesRow struct {
+	Files       int64
+	Definitions int64
+	Opened      int64
 }
 
-const sumFileBytesByAccount = `-- name: SumFileBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY owner_id
+func (q *Queries) SumStoredBytes(ctx context.Context, ownerID string) (SumStoredBytesRow, error) {
+	row := q.db.QueryRowContext(ctx, sumStoredBytes, ownerID)
+	var i SumStoredBytesRow
+	err := row.Scan(&i.Files, &i.Definitions, &i.Opened)
+	return i, err
+}
+
+const sumStoredBytesByAccount = `-- name: SumStoredBytesByAccount :many
+SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
+  SELECT owner_id, size FROM files
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
+  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+) AS stored GROUP BY owner_id
 `
 
-type SumFileBytesByAccountRow struct {
+type SumStoredBytesByAccountRow struct {
 	OwnerID string
 	N       int64
 }
 
-func (q *Queries) SumFileBytesByAccount(ctx context.Context) ([]SumFileBytesByAccountRow, error) {
-	rows, err := q.db.QueryContext(ctx, sumFileBytesByAccount)
+// Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
+// a small file can unfold to much of it.
+func (q *Queries) SumStoredBytesByAccount(ctx context.Context) ([]SumStoredBytesByAccountRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumStoredBytesByAccount)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []SumFileBytesByAccountRow{}
+	items := []SumStoredBytesByAccountRow{}
 	for rows.Next() {
-		var i SumFileBytesByAccountRow
+		var i SumStoredBytesByAccountRow
 		if err := rows.Scan(&i.OwnerID, &i.N); err != nil {
 			return nil, err
 		}

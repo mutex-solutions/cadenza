@@ -17,6 +17,8 @@ type Dropper struct {
 	repo  Repo
 	blobs BlobStore
 	locks shaLocks
+	// rooms has a lock per owner, see LockRoom.
+	rooms shaLocks
 	// Each pin count is guarded by the corresponding stripe.
 	pins [shaStripeCount]int
 	// imports counts the imports that held LockFiles and ended.
@@ -39,6 +41,12 @@ func (d *Dropper) useClock(c kernel.Clock) { d.clock, d.started = c, c.Now() }
 
 // Lock locks sha's stripe and returns its unlock.
 func (d *Dropper) Lock(sha string) func() { return d.locks.lock(sha) }
+
+// LockRoom keeps what the owner stores as it is until its unlock: files are
+// checked against the storage limit and recorded under it, so two callers
+// can't both take the last room. It is taken after the file locks and before
+// a transaction, never the other way round.
+func (d *Dropper) LockRoom(owner kernel.OwnerID) func() { return d.rooms.lock(string(owner)) }
 
 // LockFiles pins the stripes against deletion until the import commits or
 // fails. Take one stripe at a time to wait out any delete already under way,

@@ -100,7 +100,7 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 		return ReportOutput{}, err
 	}
 	r.keepShown(shown, in.Version)
-	on, err := s.keep(ctx, r)
+	on, err := s.keep(ctx, r, missing)
 	if err != nil {
 		return ReportOutput{}, err
 	}
@@ -157,13 +157,20 @@ func (s *Service) Counter(ctx context.Context, id string, in CounterInput) (Coun
 	return CounterOutput{ID: r.ID, Status: r.Status, RestoreAfter: kernel.Millis(r.Counter.RestoreAfter)}, nil
 }
 
+// checkAdmin refuses an account that is no admin now: its request may have
+// come in while it still was one.
+func (s *Service) checkAdmin(ctx context.Context, admin kernel.OwnerID) error {
+	if s.d.CheckAdmin == nil {
+		return nil
+	}
+	return s.d.CheckAdmin(ctx, admin)
+}
+
 // DecideAs is Decide by one admin. A report about that admin's own page is
 // for another admin, if the server has one.
 func (s *Service) DecideAs(ctx context.Context, admin kernel.OwnerID, id string, in DecideReportInput) (OperatorReport, error) {
-	if s.d.CheckAdmin != nil {
-		if err := s.d.CheckAdmin(ctx, admin); err != nil {
-			return OperatorReport{}, err
-		}
+	if err := s.checkAdmin(ctx, admin); err != nil {
+		return OperatorReport{}, err
 	}
 	r, err := s.get(ctx, id)
 	if err != nil {
@@ -346,6 +353,9 @@ func (s *Service) List(ctx context.Context, q ReportsQuery) (ReportList, error) 
 // while another admin can decide it, it leaves out who sent it and their
 // words, which can say it too.
 func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID, q ReportsQuery) (ReportList, error) {
+	if err := s.checkAdmin(ctx, admin); err != nil {
+		return ReportList{}, err
+	}
 	out, err := s.List(ctx, q)
 	if err != nil {
 		return ReportList{}, err
@@ -372,14 +382,19 @@ func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID, q ReportsQue
 }
 
 // hideReporter leaves out of a report about an admin's own page who sent it,
-// and their words and the deciding admin's note, which can say it too.
+// and their words and the deciding admin's note, which can say it too. The
+// counter-notice, with its sender's address, is for the admins who decide.
 func hideReporter(r *OperatorReport) {
+	r.Counter = nil
 	r.Own, r.Name, r.Email, r.Details, r.Signature, r.Note = true, "", "", "", "", ""
 }
 
 // ViewAs is one report for one admin, with all of the page's text. It hides
 // what ListAs hides.
 func (s *Service) ViewAs(ctx context.Context, admin kernel.OwnerID, id string) (OperatorReport, error) {
+	if err := s.checkAdmin(ctx, admin); err != nil {
+		return OperatorReport{}, err
+	}
 	r, err := s.get(ctx, id)
 	if err != nil {
 		return OperatorReport{}, err
@@ -424,6 +439,12 @@ func (s *Service) Disabled(p string) (t Takedown, down bool) {
 		}
 	}
 	return Takedown{}, false
+}
+
+// IsDown reports whether a path of this server is taken down.
+func (s *Service) IsDown(p string) bool {
+	_, down := s.Disabled(p)
+	return down
 }
 
 func (s *Service) get(ctx context.Context, id string) (*Report, error) {

@@ -131,7 +131,8 @@ func TestUndoOfARemovalSurvivesTellingAgainDuringABlock(t *testing.T) {
 	}
 }
 
-// An invite to a page is one of the hour's sends from the moment it goes out:
+// An invite to a page is one of the hour's sends from the moment it goes out,
+// next to the page itself:
 // a repeat and its claim cost nothing more, in the same hour or a later one.
 func TestAnInviteToAPageCountsOnce(t *testing.T) {
 	p := hereOnly(t)
@@ -144,14 +145,14 @@ func TestAnInviteToAPageCountsOnce(t *testing.T) {
 	}
 	p.tell(t, c.ID, "new@acme.dev")
 	first := tokenIn(t, p.Mail.Last().Text)
-	want(1, "after the invite")
+	want(2, "after the invite")
 	p.tell(t, c.ID, "new@acme.dev")
-	want(1, "told again")
+	want(2, "told again")
 	p.Clock.Advance(time.Minute)
 	dan, _ := p.Member(t, "new@acme.dev", account.RoleMember)
 	_, err := p.Sharing.ClaimInvite(ctx, dan, first)
 	must(t, err)
-	want(1, "claimed")
+	want(2, "claimed")
 
 	p.tell(t, c.ID, "late@acme.dev")
 	second := tokenIn(t, p.Mail.Last().Text)
@@ -166,7 +167,7 @@ func TestNoInviteToAPageOverTheHoursLimit(t *testing.T) {
 	p := hereOnly(t)
 	c := p.make(t, sharing.PublishInput{})
 	p.tell(t, c.ID, "new@acme.dev")
-	p.useHour(t, sharingdomain.SendsPerHour-1)
+	p.useHour(t, sharingdomain.SendsPerHour-2)
 	mails := len(p.Mail.Sent)
 	_, err := p.svc.TellPage(ctx, p.ana, c.ID, sharing.PageTellInput{To: "more@acme.dev"})
 	wantKind(t, err, kernel.KindForbidden, "an invite over the hour's limit")

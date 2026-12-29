@@ -9,12 +9,18 @@ import { SourceServices } from "./SourceServices.tsx";
 import { useSources } from "./useSources.ts";
 import { isAway, type SourceView } from "./sourceModel.ts";
 
+/** Asks for the rows, and connects again: until then the band would say that the server is away. */
+function tryAgain(at?: { library: { reload(): Promise<void> }; sync: { reconnect(): void } }) {
+  void at?.library.reload();
+  at?.sync.reconnect();
+}
+
 /** One other source's rows, with its own services. */
 function SourceRows(props: { compact: boolean; currentId?: string; shut: boolean }) {
   const state = useLibrary();
   return (
     <>
-      <LibraryList state={state} {...props} />
+      <LibraryList state={state} {...props} banded />
       <NeedsYouNews state={state} currentId={props.currentId} />
     </>
   );
@@ -24,7 +30,12 @@ function OtherSource({ view, compact, currentId }: { view: SourceView; compact: 
   const { sources } = useServices();
   const scope = sources.scope(view.source.id);
   return (
-    <SourceBand id={view.source.id} name={view.source.name} line={{ host: new URL(view.source.url).host, ...view }}>
+    <SourceBand
+      id={view.source.id}
+      name={view.source.name}
+      line={{ host: new URL(view.source.url).host, ...view }}
+      onRetry={() => tryAgain(scope)}
+    >
       {(shut) =>
         scope && (
           <SourceServices scope={scope}>
@@ -45,7 +56,7 @@ export function SourceBands({
   currentSource,
 }: {
   /** This server's rows; when folded, only those that always show. */
-  home: (shut: boolean) => ReactNode;
+  home: (shut: boolean, banded?: boolean) => ReactNode;
   homeState: LibraryState;
   compact: boolean;
   currentId?: string;
@@ -53,21 +64,22 @@ export function SourceBands({
   currentSource?: string;
 }) {
   const st = useSources();
+  const { homeLibrary, sync } = useServices();
   const away = useSync(isAway);
   if (!st.enabled || st.sources.length === 0) return <>{home(false)}</>;
   const showHome = st.only === null || st.only === "home";
   const homeLine = {
     host: location.host,
     mode: st.homeMode,
-    status: away || homeState.error?.offline ? ("offline" as const) : ("ok" as const),
+    status: away || homeState.error ? ("offline" as const) : ("ok" as const),
     needs: homeState.counts?.needs_you ?? 0,
     total: homeState.counts?.total ?? 0,
   };
   return (
     <>
       {showHome && (
-        <SourceBand id="home" name={st.homeName} line={homeLine}>
-          {home}
+        <SourceBand id="home" name={st.homeName} line={homeLine} onRetry={() => tryAgain({ library: homeLibrary, sync })}>
+          {(shut) => home(shut, true)}
         </SourceBand>
       )}
       {st.sources

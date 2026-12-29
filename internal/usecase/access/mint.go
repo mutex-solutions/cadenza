@@ -37,7 +37,7 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 	defer s.mints.leave(group, call)
 	key := kernel.NewSecret(accessdomain.PrefixSession)
 	now := s.clock.Now()
-	m := mintAttempt{machine: machine, in: in, agent: agent, external: ext, key: key, now: now}
+	m := mintAttempt{started: s.newSessions, machine: machine, in: in, agent: agent, external: ext, key: key, now: now}
 	err := s.store.InTx(ctx, func(r Repo) error { return m.attempt(ctx, r) })
 	if kernel.Is(err, kernel.KindConflict) {
 		err = kernel.Conflict("another request minted a session key for this agent session at the same time").
@@ -52,9 +52,17 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 	return out, err
 }
 
+// Limits for the sessions one machine starts: far above what a hundred agents
+// at work need. A session that asks for its key again counts against neither.
+const (
+	sessionsPerMinute = 300
+	maxLiveSessions   = 20_000 // not ended, and used in the last SessionKeyIdleTTL
+)
+
 // mintAttempt is one MintSessionKey transaction; its out is the session it
 // returned.
 type mintAttempt struct {
+	started  *attempts
 	machine  *accessdomain.Principal
 	in       SessionKeyInput
 	agent    string
@@ -93,16 +101,32 @@ func (m *mintAttempt) attempt(ctx context.Context, r Repo) error {
 	}
 	// The machine key must not undo a revoke: the agent session id stays
 	// refused on this machine, and pairing again gives a new machine.
-	revoked, err := r.AgentSessionRevoked(ctx, m.machine.MachineID, m.agent, m.external)
+	before, err := r.BeforeNewSession(ctx, m.machine.MachineID, m.agent, m.external, m.now.Add(-accessdomain.SessionKeyIdleTTL))
 	if err != nil {
 		return err
 	}
-	if revoked {
+	if before.Revoked {
 		return errSessionRevoked()
+	}
+	if err := m.room(before.Live); err != nil {
+		return err
 	}
 	as = &accessdomain.AgentSession{ID: kernel.NewID("s"), Owner: m.machine.Owner, MachineID: m.machine.MachineID, Agent: m.agent,
 		ExternalID: m.external, Cwd: clip(m.in.Cwd, 512), Repo: clip(m.in.Repo, 512), KeyHash: kernel.HashSecret(m.key),
 		CreatedAt: m.now, LastUsedAt: m.now}
 	m.out = SessionKeyOutput{SessionID: as.ID, SessionKey: m.key}
 	return r.CreateAgentSession(ctx, as)
+}
+
+// room refuses one more session on a machine that started too many this
+// minute, or has too many live ones.
+func (m *mintAttempt) room(live int) error {
+	if _, ok := m.started.take(m.machine.MachineID, sessionsPerMinute); !ok {
+		return kernel.RateLimited(m.started.left(m.machine.MachineID))
+	}
+	if live >= maxLiveSessions {
+		return kernel.Forbidden("this computer has %d agent sessions in use, the most allowed", live).
+			WithFix("end sessions you no longer need in Settings, or go on in one that exists")
+	}
+	return nil
 }

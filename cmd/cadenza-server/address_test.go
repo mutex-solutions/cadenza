@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -104,5 +105,24 @@ func TestHTTPVersionReadsTheServer(t *testing.T) {
 	v, err := httpVersion(context.Background(), srv.URL)
 	if err != nil || !v.SetupNeeded {
 		t.Fatalf("version %+v, %v", v, err)
+	}
+}
+
+// Anything may answer at the server's address: of an answer that is no
+// version, only the status number is repeated.
+func TestHTTPVersionRepeatsOnlyTheStatusNumber(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer c.Close()
+		_, _ = io.WriteString(c, "HTTP/1.1 503 all is well\x1b]0;hello\x07\r\nContent-Length: 0\r\n\r\n")
+	}))
+	defer srv.Close()
+	_, err := httpVersion(t.Context(), srv.URL)
+	if err == nil || !strings.Contains(err.Error(), "503") || strings.Contains(err.Error(), "all is well") || strings.ContainsAny(err.Error(), "\x1b\x07") {
+		t.Fatalf("%q", err)
 	}
 }

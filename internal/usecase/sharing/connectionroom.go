@@ -7,9 +7,9 @@ import (
 )
 
 // How many connections by code are kept at once: requests other servers made
-// here, and connections started here, in all and by one account. An address
-// makes at most ten requests a minute, so it holds a small part of them. An
-// IPv6 /48 has many addresses of that kind and holds a tenth at most.
+// here, and connections started here, in all and by one account. An IPv4
+// address or an IPv6 /48 makes at most ten requests a minute, so it holds a
+// small part of them; a /48 never more than a tenth.
 const (
 	maxConnRequests          = 5000
 	maxConnRequestsOfNetwork = 500
@@ -38,36 +38,60 @@ func (st *connStart) over(now time.Time) bool {
 	return !st.asking && (st.status != ConnPending || now.After(st.expires))
 }
 
+// add keeps r. Called with mu held.
+func (c *connections) add(r *connRequest) {
+	c.byCode[r.code] = r
+	c.requests[r.id] = r
+	c.byAge = append(c.byAge, r)
+	c.waiting[r.network]++
+}
+
+// remove forgets r. Called with mu held.
+func (c *connections) remove(r *connRequest) {
+	if c.requests[r.id] != r {
+		return
+	}
+	delete(c.byCode, r.code)
+	delete(c.requests, r.id)
+	if !r.settled {
+		c.settle(r)
+	}
+}
+
+// settle stops counting r once nobody waits for it: r is over. Called with mu
+// held.
+func (c *connections) settle(r *connRequest) {
+	r.settled = true
+	c.over = append(c.over, r)
+	if c.waiting[r.network]--; c.waiting[r.network] == 0 {
+		delete(c.waiting, r.network)
+	}
+}
+
+// changed settles r if its new status ended it. Called with mu held.
+func (c *connections) changed(r *connRequest, now time.Time) {
+	if !r.settled && r.over(now) {
+		c.settle(r)
+	}
+}
+
 // roomForRequest reports whether one more request from network ("" for an IPv4
-// address) fits. A full list drops the oldest one that is over, never one that
-// still waits. Called with mu held.
+// address) fits. A full list drops one that is over, never one that still
+// waits. It looks at each request once, when its time ends, and not at all of
+// them for every new one. Called with mu held.
 func (c *connections) roomForRequest(network string, now time.Time) bool {
-	if network != "" {
-		waiting := 0
-		for _, r := range c.requests {
-			if r.network == network && !r.over(now) {
-				waiting++
-			}
-		}
-		if waiting >= maxConnRequestsOfNetwork {
-			return false
-		}
+	for len(c.byAge) > 0 && now.After(c.byAge[0].created.Add(ConnectionTTL)) {
+		c.changed(c.byAge[0], now)
+		c.byAge = c.byAge[1:]
 	}
-	if len(c.requests) < maxConnRequests {
-		return true
-	}
-	var oldest *connRequest
-	for _, r := range c.requests {
-		if r.over(now) && (oldest == nil || r.created.Before(oldest.created)) {
-			oldest = r
-		}
-	}
-	if oldest == nil {
+	if network != "" && c.waiting[network] >= maxConnRequestsOfNetwork {
 		return false
 	}
-	delete(c.byCode, oldest.code)
-	delete(c.requests, oldest.id)
-	return true
+	for len(c.requests) >= maxConnRequests && len(c.over) > 0 {
+		c.remove(c.over[0])
+		c.over = c.over[1:]
+	}
+	return len(c.requests) < maxConnRequests
 }
 
 func (c *connections) mayStart(owner string, now time.Time) bool {

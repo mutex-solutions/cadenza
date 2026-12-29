@@ -1,6 +1,7 @@
 package store
 
-// What a removed machine's agents still asked the owner, and how it closes.
+// What the agents of a removed machine, or one revoked session, still asked the
+// owner, and how it closes.
 
 import (
 	"context"
@@ -22,9 +23,23 @@ func (r *repo) lockMachineArtifacts(ctx context.Context, owner kernel.OwnerID, m
 	if err != nil {
 		return wrap(err, "list the machine's artifacts")
 	}
+	return r.lockArtifacts(ctx, owner, ids)
+}
+
+// lockSessionArtifacts is lockMachineArtifacts for one session that is revoked.
+// It returns how many there are: with none, nothing of the session is open.
+func (r *repo) lockSessionArtifacts(ctx context.Context, owner kernel.OwnerID, sessionID string) (int, error) {
+	ids, err := r.q.SessionArtifacts(ctx, db.SessionArtifactsParams{OwnerID: string(owner), SessionID: sessionID})
+	if err != nil {
+		return 0, wrap(err, "list the session's artifacts")
+	}
+	return len(ids), r.lockArtifacts(ctx, owner, ids)
+}
+
+func (r *repo) lockArtifacts(ctx context.Context, owner kernel.OwnerID, ids []string) error {
 	for _, id := range ids {
 		if _, err := r.q.LockThread(ctx, db.LockThreadParams{OwnerID: string(owner), ID: id}); err != nil {
-			return wrap(err, "lock the machine's artifacts")
+			return wrap(err, "lock an agent's artifacts")
 		}
 	}
 	return nil
@@ -41,6 +56,23 @@ func (r *repo) closeMachineAsks(ctx context.Context, owner kernel.OwnerID, machi
 	if err != nil {
 		return nil, wrap(err, "close the machine's publish requests")
 	}
+	return endedAsks(questions, shares), nil
+}
+
+// closeSessionAsks is closeMachineAsks for one session that is revoked.
+func (r *repo) closeSessionAsks(ctx context.Context, owner kernel.OwnerID, sessionID string, at time.Time) ([]access.EndedAccess, error) {
+	sends, err := r.q.CloseSessionPublishRequests(ctx, db.CloseSessionPublishRequestsParams{OwnerID: string(owner), SessionID: sessionID, DecidedAt: ms(at)})
+	if err != nil {
+		return nil, wrap(err, "close the session's publish requests")
+	}
+	shares := make([]db.CloseMachinePublishRequestsRow, 0, len(sends))
+	for _, p := range sends {
+		shares = append(shares, db.CloseMachinePublishRequestsRow(p))
+	}
+	return endedAsks(nil, shares), nil
+}
+
+func endedAsks(questions []db.CloseMachineQuestionsRow, shares []db.CloseMachinePublishRequestsRow) []access.EndedAccess {
 	out := make([]access.EndedAccess, 0, len(questions)+len(shares))
 	for _, q := range questions {
 		out = append(out, access.EndedAccess{Kind: eventlogdomain.EventQuestionChanged, ArtifactID: q.ThreadID, RefID: q.ID, SessionID: q.SessionID,
@@ -49,5 +81,5 @@ func (r *repo) closeMachineAsks(ctx context.Context, owner kernel.OwnerID, machi
 	for _, p := range shares {
 		out = append(out, access.EndedAccess{Kind: sharingdomain.EventPublishDecided, ArtifactID: p.ArtifactID, RefID: p.ID, SessionID: p.SessionID})
 	}
-	return out, nil
+	return out
 }

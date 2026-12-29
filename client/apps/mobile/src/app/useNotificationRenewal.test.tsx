@@ -178,6 +178,19 @@ describe("useNotificationRenewal", () => {
     expect(ensureNotifications).toHaveBeenLastCalledWith(next.client, expect.anything());
   });
 
+  it("renews for whoever signed in while the one before was being renewed, once", async () => {
+    const a = conn("a", true);
+    const next = conn("a", true);
+    let finish!: () => void;
+    jest.mocked(ensureNotifications).mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    const { rerender } = await render(<Probe conns={{ a }} store={store} />);
+    await act(async () => rerender(<Probe conns={{ a: next }} store={store} />));
+    expect(ensureNotifications).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(ensureNotifications).toHaveBeenCalledTimes(2);
+    expect(ensureNotifications).toHaveBeenLastCalledWith(next.client, expect.anything());
+  });
+
   it("renews a source that was renamed in the queue of its stored registration", async () => {
     const { rerender } = await render(<Probe conns={{ a: conn("a", true) }} store={store} />);
     await act(async () => rerender(<Probe conns={{ a: conn("a", true) }} store={store} />));

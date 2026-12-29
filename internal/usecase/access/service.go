@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -33,6 +34,8 @@ type Service struct {
 	guesses *attempts
 	// mints shares one key mint across concurrent callers for one session.
 	mints *mintGroups
+	// newSessions counts the agent sessions each machine started lately.
+	newSessions *attempts
 	// notices emails an account about a device signed in to it by code;
 	// nil sends nothing.
 	notices CodeNotices
@@ -96,7 +99,8 @@ func errAccountGone() error {
 
 // NewService returns the access service over its ports.
 func NewService(store Store, clock kernel.Clock, pub Publisher) *Service {
-	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), mints: newMintGroups()}
+	return &Service{store: store, clock: clock, pub: pub, guesses: newAttempts(clock), mints: newMintGroups(),
+		newSessions: newAttemptsPer(time.Minute, clock)}
 }
 
 // HasOwner reports whether first-run setup is done.
@@ -447,7 +451,7 @@ const maxName = 64
 // clipName is a name as it is kept: on one line and without signs nobody sees,
 // since a program may suggest it and notifications show a machine's.
 func clipName(name string) string {
-	return kernel.ClipChars(textform.Compose(kernel.CleanName(kernel.SeenSigns(name))), maxName)
+	return kernel.ClipChars(textform.Compose(kernel.CleanName(kernel.SeenSigns(kernel.ShortName(name)))), maxName)
 }
 
 // clip keeps the first n bytes of s, for ids and paths.

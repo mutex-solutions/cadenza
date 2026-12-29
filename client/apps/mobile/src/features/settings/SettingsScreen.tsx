@@ -8,6 +8,7 @@ import { runningVersion } from "../../native/appVersion";
 import { CellGroup } from "../../ui/CellGroup";
 import { Gap, SettingLabel, SettingPage } from "../../ui/SettingPage";
 import { SettingRow } from "../../ui/SettingRow";
+import { MovedNotice } from "../sources/MovedNotice";
 import { LeaveRows } from "./LeaveRows";
 import { NotificationsRow } from "./NotificationsRow";
 import { troubleOf, useServerFacts } from "./serverFacts";
@@ -67,6 +68,7 @@ export function SettingsScreen({ at = 0 }: { at?: number }) {
       {one ? (
         <>
           <SettingLabel>{one.name}</SettingLabel>
+          <MovedNotice source={one} />
           <SourceScope sourceId={one.id}>
             <SourceRows onOpen={open} />
           </SourceScope>
@@ -123,7 +125,8 @@ export function SettingsScreen({ at = 0 }: { at?: number }) {
 function ServerRow({ source: s, onPress }: { source: Source; onPress: () => void }) {
   const { sources } = useShell();
   const conn = sources.conns[s.id];
-  const trouble = troubleOf(useServerFacts(conn?.signedIn ? conn.client : undefined));
+  const fault = troubleOf(useServerFacts(conn?.signedIn ? conn.client : undefined));
+  const trouble = sources.movedTo?.[s.id] ? S.sources.moved : fault;
   return (
     <SettingRow
       icon="server"

@@ -22,6 +22,7 @@ describe("strings", () => {
   });
 
   it("fill in their parts", () => {
+    expect([1, 2].map(S.phoneSettings.copies)).toEqual(["1 copy", "2 copies"]);
     expect(S.member.notSavedRow("Trip")).toBe("Trip, not saved");
     expect(S.app.notFound("/x")).toBe("There's no page at /x.");
     expect(S.sources.removeQuestion("Home")).toBe("Remove Home from this phone?");

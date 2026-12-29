@@ -51,7 +51,7 @@ describe("the app opened while its server is away", () => {
     b.at.away = true;
     b.open();
     expect(await row()).toBeTruthy();
-    expect(screen.getByText(/Showing what was loaded before/)).toBeTruthy();
+    expect(screen.getByText("Can't reach the server.")).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Share requests" })).toBeNull();
   });
 
@@ -75,7 +75,7 @@ describe("the app opened while its server is away", () => {
     fireEvent.click(show);
     expect(await screen.findByRole("link", { name: /^New plan/ })).toBeTruthy();
     expect(await screen.findByRole("heading", { name: "Share requests" })).toBeTruthy();
-    expect(screen.queryByText(/Showing what was loaded before/)).toBeNull();
+    expect(screen.queryByText("Can't reach the server.")).toBeNull();
     await waitFor(() => expect(services.sources.getState().enabled).toBe(true));
   });
 

@@ -24,7 +24,7 @@ type MCP http.Handler
 func NewMCP(s Settings, svc Services, api *httpapi.API) MCP {
 	return mcphttp.New(mcphttp.Deps{Access: svc.Access, Library: svc.Library, Files: svc.Files, Catalog: svc.Catalog,
 		Sharing: svc.Sharing, Bus: svc.Bus, Version: s.Version, HoldOpen: api.HoldOpen, AllowWrite: api.AllowAgentWrite,
-		StreamContext: api.StreamContext})
+		AllowAccount: api.AllowAccount, StreamContext: api.StreamContext})
 }
 
 // NewAPI builds the HTTP API.

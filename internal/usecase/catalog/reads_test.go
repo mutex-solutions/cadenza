@@ -115,3 +115,37 @@ func TestATemplateWithoutVersionsTriesOnlySoMany(t *testing.T) {
 func block(name string, n int) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"name":%q,"fields":[],"html":"Card %d","sample":{}}`, name, n))
 }
+
+// Reading a template doesn't fill its blocks again: its example was checked
+// when it was saved. The blocks here fill to 9 MB.
+func TestReadingATemplateDoesNotFillItsBlocks(t *testing.T) {
+	s := catalog.NewService(testRepo(t), upper{}, kernel.NewFakeClock(time.Now()))
+	def := `{"name":"big","fields":[{"name":"rows","type":"list","fields":[{"name":"c","type":"text"}]}],"html":"{{#rows}}` +
+		strings.Repeat("{{c}}", 190) + `{{/rows}}","sample":{"rows":[{"c":"a"}]}}`
+	if _, err := s.Make(ctx, "o_1", "owner", json.RawMessage(def)); err != nil {
+		t.Fatal(err)
+	}
+	var slots, example []string
+	for i := range 20 {
+		slots = append(slots, fmt.Sprintf(`{"name":"s%d","block":"big","required":%v}`, i, i == 0))
+		example = append(example, fmt.Sprintf(`"s%d":{"rows":[%s]}`, i, strings.TrimSuffix(strings.Repeat(`{"c":"bbbbbbbbbbbbbbbbbbbbbbbbb"},`, 100), ",")))
+	}
+	def = `{"name":"wide","use_for":"x","guide":"x","slots":[` + strings.Join(slots, ",") + `],"example":{` + strings.Join(example, ",") + `}}`
+	if _, err := s.Make(ctx, "o_1", "owner", json.RawMessage(def)); err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	started := time.Now()
+	info, err := s.Get(ctx, "o_1", "wide")
+	took := time.Since(started)
+	runtime.ReadMemStats(&after)
+	if err != nil || len(info.Example) < 60_000 || len(info.Blocks) != 0 {
+		t.Fatalf("read %d bytes of example, %d kept blocks: %v", len(info.Example), len(info.Blocks), err)
+	}
+	made := (after.TotalAlloc - before.TotalAlloc) >> 10
+	t.Logf("%d KB, %v", made, took)
+	if made > 15<<10 {
+		t.Errorf("made %d KB to read a template of 71 KB", made)
+	}
+}

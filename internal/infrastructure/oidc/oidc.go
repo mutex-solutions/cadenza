@@ -145,7 +145,8 @@ func (s *SSO) withClient(ctx context.Context) context.Context {
 
 // signInFailed is a failed SSO sign-in; the cause stays in the logs.
 func signInFailed(msg string, cause error) error {
-	e := kernel.Unauthorized("SSO sign-in failed: %s", msg).WithFix("try signing in again; if it keeps failing, ask your admin to check the SSO settings")
+	e := kernel.Unauthorized("SSO sign-in failed: %s", msg).WithFix("try signing in again; if it keeps failing, ask your admin to check the SSO settings").
+		WithReason(kernel.ReasonSSOFailed)
 	e.Err = cause
 	return e
 }

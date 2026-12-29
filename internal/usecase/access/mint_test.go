@@ -19,6 +19,7 @@ type mintFakeStore struct {
 	winnerKey string
 	inTx      int
 	rekeys    int
+	before    BeforeNewSession
 }
 
 func (*mintFakeStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
@@ -44,8 +45,8 @@ func (s *mintFakeStore) GetAgentSessionByExternal(context.Context, string, strin
 	return &got, nil
 }
 
-func (s *mintFakeStore) AgentSessionRevoked(context.Context, string, string, string) (bool, error) {
-	return false, nil
+func (s *mintFakeStore) BeforeNewSession(context.Context, string, string, string, time.Time) (BeforeNewSession, error) {
+	return s.before, nil
 }
 
 func (s *mintFakeStore) CreateAgentSession(_ context.Context, as *accessdomain.AgentSession) error {
@@ -129,4 +130,20 @@ func TestMintGroupSharesOneCall(t *testing.T) {
 		t.Fatal("a later mint must start a new call")
 	}
 	group.leave(key, next)
+}
+
+// A machine with too many live sessions starts no more, and one that has its
+// session still gets a key for it.
+func TestMintSessionKeyStopsAtTheMostLiveSessions(t *testing.T) {
+	store := &mintFakeStore{before: BeforeNewSession{Live: maxLiveSessions}}
+	svc := NewService(store, kernel.NewFakeClock(time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)), nil)
+	machine := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: "o_1", MachineID: "m_1"}
+	in := SessionKeyInput{Agent: "claude-code", AgentSessionID: "one"}
+	if _, err := svc.MintSessionKey(context.Background(), machine, in); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("one session past the most: %v", err)
+	}
+	store.winner = &accessdomain.AgentSession{ID: "s_1", MachineID: "m_1"}
+	if out, err := svc.MintSessionKey(context.Background(), machine, in); err != nil || out.SessionID != "s_1" {
+		t.Fatalf("a session that exists: %+v %v", out, err)
+	}
 }

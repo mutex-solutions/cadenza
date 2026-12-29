@@ -35,7 +35,7 @@ func TestLibraryStatementsReadOnce(t *testing.T) {
 		allRows     = "SEARCH t USING COVERING INDEX threads_owner_counts (owner_id=?)\n"
 		machineRows = "SEARCH t USING COVERING INDEX threads_owner_counts (owner_id=? AND machine_id=?)\n"
 		words       = "SCAN threads_search"
-		reports     = "LIST SUBQUERY 4\nSEARCH d USING INDEX reports_by_status (status=?)\n"
+		reports     = "LIST SUBQUERY 5\nSEARCH d USING INDEX reports_by_status (status=?)\n"
 		twin        = "SEARCH o USING INDEX copy_heads_original (artifact_id=? AND owner_id=?)\n"
 	)
 	for _, c := range []struct {

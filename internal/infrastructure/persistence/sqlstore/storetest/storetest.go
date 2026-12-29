@@ -128,6 +128,8 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"KeysWithoutAccount":     testKeysWithoutAccount,
 		"OpenReports":            testOpenReports,
 		"OpenNotices":            testOpenNotices,
+		"MissingReports":         testMissingReports,
+		"ReportsOfLongAddresses": testReportsOfLongAddresses,
 		"ReportList":             testReportList,
 		"LongReport":             testLongReport,
 		"Terms":                  testTerms,
@@ -371,6 +373,7 @@ func testQuestions(t *testing.T, s Store) {
 	markWaiting(t, r, q2)
 	notifyOpenQuestion(t, s, th.ID, q.ID, q2.ID)
 	notifyArchivedQuestion(t, s, th, q2.ID)
+	notifySettled(t, s)
 	g2, _ := r.GetQuestion(ctx, owner, "q_2")
 	if g2.Choices != nil {
 		t.Fatal("no choices should read back as nil")

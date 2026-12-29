@@ -58,6 +58,35 @@ describe("a note written in this browser", () => {
   });
 });
 
+describe("a note whose first version comes after the page was loaded again", () => {
+  it("is in the list, and what somebody else added at that moment waits", async () => {
+    const stream = new Stream();
+    let items = [libItem("t1")];
+    const load = () =>
+      makeServices(
+        {
+          "GET /api/v1/events": () => ({ body: { events: [], last: 1 } }),
+          "GET /api/v1/library": () => libPage(items),
+          "POST /api/v1/drafts": () => ({ body: { id: "d1", revision: 1 } }),
+        },
+        { eventSource: () => stream as unknown as EventSource, pollMs: 1000 },
+      ).services;
+    const before = load();
+    await before.client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
+    before.library.stop();
+
+    const { library, sync } = load();
+    await sync.start();
+    await library.reload();
+    items = [libItem("theirs", { updated_at: Date.now() }), libItem("note", { updated_at: Date.now() }), ...items];
+    stream.emit("change", { seq: 2, kind: "draft.changed", ref: "d1", thread: "note", at: Date.now() });
+    await vi.waitFor(() => expect(library.getState().items.map((i) => i.id)).toContain("note"));
+    expect(library.getState().view.waiting.map((i) => i.id)).toEqual(["theirs"]);
+    sync.stop();
+    library.stop();
+  });
+});
+
 describe("the library after the server restarts", () => {
   it("lists what was made while the server was away, without a reload", async () => {
     let down = false;

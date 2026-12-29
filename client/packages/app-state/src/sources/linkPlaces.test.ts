@@ -1,9 +1,19 @@
 import type { Client } from "@cadenza/app-transport";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readVersion } from "../serverFeatures.ts";
-import { confirmPage, fileFrom, ownFileLink, pageFrom } from "./linkPlaces.ts";
+import { confirmPage, fileFrom, ownFileAddress, ownFileLink, pageFrom } from "./linkPlaces.ts";
 
 const AT = "https://api.example";
+
+/** Every address has a file, but for those that are sent on. */
+const sentOn: Record<string, string> = {};
+beforeEach(() => {
+  vi.stubGlobal("fetch", async (at: string) => {
+    const location = sentOn[at];
+    return location ? new Response(null, { status: 302, headers: { location } }) : new Response("x");
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
 const NAMED = { files: ["https://files.example"], pages: [AT, "https://App.example:443"] };
 
 /** A server at AT whose version says links_at; an Error is no answer. */
@@ -24,6 +34,11 @@ describe("a file of a server that says where its files are", () => {
       expect(await fileFrom(client, at), at).toBe(false);
     await expect(ownFileLink(client, "https://other.example/x")).rejects.toThrow("Couldn't get the file. Try again.");
     expect(await ownFileLink(client, "https://files.example/x")).toBe("https://files.example/x");
+    expect(await ownFileAddress(client, "https://files.example/x")).toBe("https://files.example/x");
+    sentOn["https://files.example/near"] = `${AT}/blob/y`;
+    expect(await ownFileAddress(client, "https://files.example/near")).toBe(`${AT}/blob/y`);
+    sentOn["https://files.example/away"] = "http://127.0.0.1:9000/x";
+    await expect(ownFileAddress(client, "https://files.example/away")).rejects.toThrow("Couldn't get the file. Try again.");
   });
 
   it("is asked for once, and again when it is somewhere new", async () => {
@@ -65,6 +80,17 @@ it("judges a file by its link alone where the server doesn't say", async () => {
   }
   expect(await fileFrom(server(NAMED, "").client, "https://files.example/x")).toBe("named");
   expect(await fileFrom(server(NAMED, "").client, "file:///x")).toBe(false);
+});
+
+it("takes no file of this device for the app's own server's, unless the page is from this device too", async () => {
+  const own = server(NAMED, "").client;
+  const here = ["http://127.0.0.1:9000/x", "http://localhost/x", "http://[::ffff:0:0]:9000/x"];
+  for (const at of here) expect(await fileFrom(own, at), at).toBe(false);
+  vi.stubGlobal("location", { origin: "https://home.example" });
+  for (const at of here) expect(await fileFrom(own, at), at).toBe(false);
+  expect(await fileFrom(own, "https://home.example/x")).toBe("named");
+  vi.stubGlobal("location", { origin: "http://localhost:7380" });
+  for (const at of here) expect(await fileFrom(own, at), at).toBe("named");
 });
 
 it("takes a page where the server has pages, and any before it has said", async () => {

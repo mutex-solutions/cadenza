@@ -45,10 +45,10 @@ for (const [where, start] of Object.entries(servers))
       await password.fill("e2e owner password, not a secret");
       await tab.getByRole("button", { name: "Sign in with the password" }).click();
       const inside = { name: "Skip to content" };
-      // A public server asks for the @name once, at the first sign-in.
-      const later = tab.getByRole("button", { name: "Not now", exact: true });
-      await expect(tab.getByRole("link", inside).or(later).first()).toBeAttached({ timeout: 15_000 });
-      if (await later.isVisible()) await later.click();
+      // The library can briefly offer its own Not now. Only the @name screen blocks entry.
+      const name = tab.getByRole("heading", { level: 1, name: "Your @name" });
+      await expect(tab.getByRole("link", inside).or(name).first()).toBeAttached({ timeout: 15_000 });
+      if (await name.isVisible()) await tab.getByRole("button", { name: "Not now", exact: true }).click();
       await expect(tab.getByRole("link", inside)).toBeAttached({ timeout: 15_000 });
       const mark = () => tab.evaluate(() => localStorage.getItem("cadenza.signedIn"));
       const signedIn = await mark();
@@ -59,7 +59,6 @@ for (const [where, start] of Object.entries(servers))
       await expect(password).toHaveCount(0);
       expect(await mark()).toBe(signedIn);
     } finally {
-      await context.close();
-      await server.stop();
+      await context.close().finally(() => server.stop());
     }
   });

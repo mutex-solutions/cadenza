@@ -10,22 +10,43 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// A log saved as UTF-16, as Windows tools do, is looked through like any other,
-// with or without its byte order mark, and past the first part read.
-func TestASecretInAUTF16LogIsFound(t *testing.T) {
-	text := strings.Repeat("all fine\r\n", 20_000) + "password=" + madeUpPassword + "\r\n"
+// A log saved as UTF-16 or UTF-32 is looked through like any other, with or
+// without its byte order mark, in any language, and past the first part read.
+func TestASecretInAWideLogIsFound(t *testing.T) {
+	english := strings.Repeat("all fine\r\n", 20_000)
+	chinese := strings.Repeat("服务器日志记录了所有请求和回答的内容", 40) + "\r\n"
+	utf32 := func(order binary.ByteOrder) func(string) []byte {
+		return func(s string) []byte {
+			b, _ := binary.Append(nil, order, []rune(s)) // runes have a fixed size
+			return b
+		}
+	}
+	utf16 := func(order binary.AppendByteOrder) func(string) []byte {
+		return func(s string) (b []byte) {
+			for _, u := range utf16.Encode([]rune(s)) {
+				b = order.AppendUint16(b, u)
+			}
+			return b
+		}
+	}
+
 	for name, c := range map[string]struct {
-		mark  string
-		order binary.AppendByteOrder
-	}{"little endian": {"\ufeff", binary.LittleEndian}, "big endian": {"\ufeff", binary.BigEndian},
-		"without a mark": {"", binary.LittleEndian}} {
+		text string
+		save func(string) []byte
+	}{
+		"UTF-16, little endian":          {"\ufeff" + english, utf16(binary.LittleEndian)},
+		"UTF-16, big endian":             {"\ufeff" + english, utf16(binary.BigEndian)},
+		"UTF-16 without a mark":          {english, utf16(binary.LittleEndian)},
+		"Chinese UTF-16 without a mark":  {chinese, utf16(binary.LittleEndian)},
+		"Chinese, big, without a mark":   {chinese, utf16(binary.BigEndian)},
+		"UTF-32, little endian":          {"\ufeff" + english, utf32(binary.LittleEndian)},
+		"UTF-32, big endian":             {"\ufeff" + english, utf32(binary.BigEndian)},
+		"UTF-32 without a mark":          {english, utf32(binary.LittleEndian)},
+		"Chinese UTF-32, without a mark": {chinese, utf32(binary.BigEndian)},
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := setup(t)
-			var b []byte
-			for _, u := range utf16.Encode([]rune(c.mark + text)) {
-				b = c.order.AppendUint16(b, u)
-			}
-			ref := f.UploadAs(t, f.a, "app.log", media.TypeOctetStream, b)
+			ref := f.UploadAs(t, f.a, "app.log", media.TypeOctetStream, c.save(c.text+"password="+madeUpPassword+"\r\n"))
 			out, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "Log", RetryID: "r1", Attachments: []library.AttachmentInput{{File: &ref}}})
 			mustOK(t, err)
 			wantCheck(t, f.firstShare(t, out.ThreadID).Check,

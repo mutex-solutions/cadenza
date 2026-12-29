@@ -215,7 +215,10 @@ func testPeople(t *testing.T, s Store) {
 	must(t, st.SaveProfile(ctx, sharingdomain.Profile{Owner: "mai", Handle: "mai", Email: "mai@example.com", WhoCanSend: sharingdomain.SendersApprove}))
 	profiles, err := st.Profiles(ctx, []kernel.OwnerID{"mai", "nobody", "mai"})
 	must(t, err)
-	if len(profiles) != 2 || profiles["mai"].Handle != "mai" || profiles["nobody"] != sharingdomain.DefaultProfile("nobody") {
+	if own, err := st.GetProfile(ctx, "mai"); err != nil || own.Email != "mai@example.com" {
+		t.Fatalf("mai's own profile: %+v %v", own, err)
+	}
+	if len(profiles) != 2 || profiles["mai"].Handle != "mai" || profiles["mai"].Email != "" || profiles["nobody"] != sharingdomain.DefaultProfile("nobody") {
 		t.Fatalf("profiles: %+v", profiles)
 	}
 	if err := st.SaveProfile(ctx, sharingdomain.Profile{Owner: "bao", Handle: "mai", WhoCanSend: sharingdomain.SendersApprove}); !kernel.Is(err, kernel.KindConflict) {
@@ -225,15 +228,25 @@ func testPeople(t *testing.T, s Store) {
 	must(t, st.AddContact(ctx, "bao", "mai", at))
 	must(t, st.AddContact(ctx, "bao", "mai", at))
 	must(t, st.AddBlock(ctx, "bao", "eve", at))
-	contacts, _ := st.ListContacts(ctx, "bao")
-	blocked, _ := st.ListBlocked(ctx, "bao")
-	if len(contacts) != 1 || contacts[0].Handle != "mai" || len(blocked) != 1 || blocked[0].Owner != "eve" {
-		t.Fatalf("contacts %+v blocked %+v", contacts, blocked)
-	}
+	must(t, st.SaveProfile(ctx, sharingdomain.Profile{Owner: "eve", Email: "eve@example.com", WhoCanSend: sharingdomain.SendersApprove}))
+	testPeopleLists(t, st)
 	if ok, _ := st.IsBlocked(ctx, "bao", "eve"); !ok {
 		t.Fatal("blocked")
 	}
 	testStanding(t, st)
+}
+
+// The lists of contacts and blocked people leave out the emails.
+func testPeopleLists(t *testing.T, st sharing.Store) {
+	t.Helper()
+	contacts, err := st.ListContacts(t.Context(), "bao")
+	must(t, err)
+	blocked, err := st.ListBlocked(t.Context(), "bao")
+	must(t, err)
+	if len(contacts) != 1 || contacts[0].Handle != "mai" || len(blocked) != 1 || blocked[0].Owner != "eve" ||
+		contacts[0].Email+blocked[0].Email != "" {
+		t.Fatalf("contacts %+v blocked %+v", contacts, blocked)
+	}
 }
 
 // Of the people bao knows, mai is a contact and eve is blocked.
@@ -277,7 +290,7 @@ func testShareInvites(t *testing.T, s Store) {
 	if open, _ := st.OpenShareInviteTo(ctx, "new@example.com", inv.ExpiresAt); open {
 		t.Fatal("an invite that ran out")
 	}
-	must(t, st.CancelShareInvites(ctx, "new@example.com", at.Add(time.Minute)))
+	must(t, s.Account().CancelShareInvites(ctx, "new@example.com", at.Add(time.Minute)))
 	if open, _ := st.OpenShareInviteTo(ctx, "new@example.com", at.Add(time.Minute)); open {
 		t.Fatal("stopping closes the invites to an address")
 	}

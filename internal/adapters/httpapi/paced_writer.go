@@ -12,14 +12,17 @@ const (
 	// pacedStall is the longest the client may take nothing at all, and the
 	// waiting it may cost the server in all before its speed counts.
 	pacedStall = time.Minute
-	// pacedMinRate is the least a client reads over the whole download.
+	// pacedMinRate is the least a client sends over a whole upload.
 	pacedMinRate = 32 << 10 // bytes per second
+	// exportMinRate is the least a client reads over a whole download, well
+	// below a slow phone network.
+	exportMinRate = 8 << 10 // bytes per second
 )
 
 var errReadsTooSlowly = errors.New("the client reads the download too slowly")
 
 // pacedWriter ends a download whose client stops reading or reads slower than
-// pacedMinRate. It counts only the time writes wait for the client, not the
+// exportMinRate. It counts only the time writes wait for the client, not the
 // time the server needs to make the next part.
 type pacedWriter struct {
 	w       http.ResponseWriter
@@ -34,7 +37,7 @@ func newPacedWriter(w http.ResponseWriter) *pacedWriter {
 }
 
 func (p *pacedWriter) Write(b []byte) (int, error) {
-	left := pacedStall + time.Duration(p.written/pacedMinRate)*time.Second - p.waited
+	left := pacedStall + time.Duration(p.written/exportMinRate)*time.Second - p.waited
 	if left <= 0 {
 		return 0, errReadsTooSlowly
 	}

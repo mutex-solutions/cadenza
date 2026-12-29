@@ -23,9 +23,11 @@ func NewFiles(repo files.Repo, blobs files.BlobStore, clock kernel.Clock, accoun
 	return svc
 }
 
-// NewCatalog builds the template catalog.
-func NewCatalog(repo catalogdomain.Repo, render template.Renderer, clock kernel.Clock) *catalog.Service {
-	return catalog.NewService(repo, render, clock)
+// NewCatalog builds the template catalog, held to each account's quota.
+func NewCatalog(repo catalogdomain.Repo, render template.Renderer, clock kernel.Clock, accounts *account.Service) *catalog.Service {
+	svc := catalog.NewService(repo, render, clock)
+	svc.UseQuota(accounts)
+	return svc
 }
 
 // NewPermission builds the permission context; it reads artifacts through

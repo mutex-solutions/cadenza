@@ -27,6 +27,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -51,6 +52,7 @@ type Server struct {
 	notify      *notify.Service
 	// signinSvc is signing in; its expired steps are cleaned while running.
 	signinSvc *access.Signin
+	accessSvc *access.Service
 	accounts  *account.Service
 	legal     *legal.Service
 	api       *httpapi.API
@@ -150,7 +152,7 @@ type parts struct {
 func assemble(p parts) *Server {
 	p.followStoredMode()
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
-	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
+	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin, accessSvc: svc.Access,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
 	local := func() bool { return !svc.Accounts.Public() }
@@ -215,7 +217,7 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 		var policy string
 		if !s.cfg.Trial() || !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
 			var added []string
-			if s.cfg.WebSources {
+			if s.cfg.webSources(public()) {
 				added = webapp.AddedServers(r)
 			}
 			policy = s.contentSecurityPolicy(public(), added) //nolint:contextcheck // naming the bucket on AWS calls nothing
@@ -237,7 +239,7 @@ func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 func (s *Server) contentSecurityPolicy(public bool, added []string) string {
 	files := s.cfg.storageOrigins()
 	var reach []string
-	if s.cfg.WebSources {
+	if s.cfg.webSources(public) {
 		files, reach = append(files, added...), webapp.WebSourceOrigins
 	}
 	return webapp.ContentSecurityPolicy(files, reach, public && s.cfg.Accounts.TurnstileSiteKey != "")
@@ -314,7 +316,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus, s.store.Settings()) })
 	start(s.pruneEvents)
-	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
+	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc, s.accessSvc) })
 	start(s.sendMail)
 	start(s.mailReports)
 	start(s.sweep)
@@ -401,7 +403,7 @@ func listenAndServe(srv *http.Server, listening func()) error {
 		return err
 	}
 	listening()
-	return srv.Serve(ln)
+	return connlimit.Serve(srv, ln)
 }
 
 // pruneEvents deletes events older than the retention window once a day.

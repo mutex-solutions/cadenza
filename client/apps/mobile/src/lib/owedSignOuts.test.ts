@@ -123,6 +123,23 @@ describe("a sign-out the server did not hear of", () => {
     expect(await store.owedSignOuts()).toEqual([{ url: URL_A, token: other, since: 1500 }]);
   });
 
+  it("is ended with its own token also when another came at the same moment", async () => {
+    const store = createSourceStore(memStore());
+    const other: SourceToken = { kind: "password", token: "tok-b" };
+    await oweSignOut(store, URL_A, PASSWORD, 1000);
+    await oweSignOut(store, URL_A, other, 1000);
+    await endOwedSignOuts(store, { fetch: server(offline).fetch, now: () => 2000 });
+    expect((await store.owedSignOuts()).map((o) => o.token)).toEqual([PASSWORD, other]);
+    // One goes through, the other not yet.
+    const half = server((_, bearer) => (bearer === "Bearer tok-a" ? new Response(null, { status: 204 }) : offline()));
+    await endOwedSignOuts(store, { fetch: half.fetch, now: () => 3000 });
+    expect((await store.owedSignOuts()).map((o) => o.token)).toEqual([other]);
+    const back = server(() => new Response(null, { status: 204 }));
+    await endOwedSignOuts(store, { fetch: back.fetch, now: () => 4000 });
+    expect(back.calls).toEqual(["/api/v1/auth/logout Bearer tok-b"]);
+    expect(await store.owedSignOuts()).toEqual([]);
+  });
+
   it("ignores a damaged list", async () => {
     const mem = memStore();
     const store = createSourceStore(mem);

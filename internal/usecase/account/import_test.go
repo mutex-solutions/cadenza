@@ -18,6 +18,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -227,9 +228,10 @@ func TestImportKeepsAViewWithoutItsTemplate(t *testing.T) {
 	must(t, err)
 	var buf bytes.Buffer
 	must(t, src.Accounts.Export(ctx, owner, &buf))
-	view := func(template string) string {
-		return `{"template":"` + template + `","version":3,"slots":[{"name":"body","block":"text","label":"Body",` +
-			`"value":{"md":"Hello **there**","html":"<meta http-equiv=\"refresh\"><b>evil</b>"}}]}`
+	view := func(name string) string {
+		return `{"template":"` + name + `","version":3,"slots":[{"name":"body","block":"text","label":"Body",` +
+			`"value":{"md":"Hello **there**","html":"<meta http-equiv=\"refresh\"><b>evil</b>"}},` +
+			`{"name":"table","block":"table","value":{"columns":["c"],"rows":[["` + strings.Repeat("x", template.MaxCellChars+1) + `"]]}}]}`
 	}
 	for name, kept := range map[string]bool{"elsewhere": true, "another": false} {
 		file := editJSONL(t, buf.Bytes(), "attachments", func(r map[string]any) {
@@ -243,6 +245,9 @@ func TestImportKeepsAViewWithoutItsTemplate(t *testing.T) {
 		got := string(posts[0].Attachments[0].View)
 		if strings.Contains(got, "meta") || strings.Contains(got, "evil") {
 			t.Fatalf("the archive's HTML was kept: %s", got)
+		}
+		if kept && !strings.Contains(got, "This part is too large") {
+			t.Error("import kept a long cell")
 		}
 		if shown := strings.Contains(got, `"html":"`+(testkit.Markdown{}).Render("Hello **there**")+`"`); shown != kept {
 			t.Fatalf("view of %q kept %v, want %v: %s", name, shown, kept, got)

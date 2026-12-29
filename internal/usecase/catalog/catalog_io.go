@@ -49,7 +49,7 @@ type Block struct {
 	InUse   int    `json:"in_use"`
 }
 
-// Version includes the definition for active, waiting and requested blocks.
+// Version includes the definition of the active, waiting and requested versions.
 type Version struct {
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`

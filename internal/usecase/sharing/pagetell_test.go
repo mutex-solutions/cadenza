@@ -308,10 +308,10 @@ func TestTellingCountsAsSending(t *testing.T) {
 	p.tell(t, c.ID, "@bao")
 	list, err := f.Sharing.Copies(ctx, f.ana, f.artifact)
 	must(t, err)
-	if list.Left.Copies != sharingdomain.SendsPerHour-1 {
+	if list.Left.Copies != sharingdomain.SendsPerHour-2 { // the page, and telling about it
 		t.Errorf("left %+v", list.Left)
 	}
-	p.useHour(t, sharingdomain.SendsPerHour-1)
+	p.useHour(t, sharingdomain.SendsPerHour-2)
 	_, err = f.Sharing.TellPage(ctx, f.ana, c.ID, sharing.PageTellInput{To: "@chi"})
 	wantKind(t, err, kernel.KindForbidden, "one over the hour's limit")
 	f.Clock.Advance(time.Hour + time.Second)

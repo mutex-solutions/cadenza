@@ -103,6 +103,8 @@ export function useSettingsSync(d: Deps): SettingsSync {
     void secureStore.setItemAsync(STORE_KEYS.settingsSync, JSON.stringify(c)).catch(() => undefined);
   }, []);
 
+  useThroughMoves(choice, setChoice, d.sources.list);
+
   const syncNow = useCallback(async () => {
     const c = conn(choice.through);
     if (!deps.current.ready || !choice.on || !choice.joined || !c) return;
@@ -137,6 +139,20 @@ export function useSettingsSync(d: Deps): SettingsSync {
   const { turnOn, join } = useFirstTime({ choice, setChoice, conn, kept, deps });
 
   return useMemo(() => ({ choice, last, setChoice, syncNow, turnOn, join }), [choice, last, setChoice, syncNow, turnOn, join]);
+}
+
+/** The source settings sync through may move to another address: the choice names the source by it, and goes along. */
+function useThroughMoves(choice: SyncChoice, setChoice: (c: SyncChoice) => void, list: Source[] | undefined): void {
+  const urls = useRef(new Map<string, string>());
+  useEffect(() => {
+    const { through } = choice;
+    if (!list || !through) return;
+    const its = list.some((s) => s.url === through)
+      ? undefined
+      : (list.find((s) => urls.current.get(s.id) === through) ?? list.find((s) => s.id === sourceId(through)));
+    urls.current = new Map(list.map((s) => [s.id, s.url]));
+    if (its) setChoice({ ...choice, through: its.url });
+  }, [choice, setChoice, list]);
 }
 
 /** What sync is setting here, by key: a change to just that is not the person's. */

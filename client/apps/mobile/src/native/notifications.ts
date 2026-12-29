@@ -16,7 +16,6 @@ import {
   getPresentedNotificationsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
-  setBadgeCountAsync,
   setNotificationChannelAsync,
   setNotificationHandler,
 } from "expo-notifications";
@@ -36,6 +35,7 @@ import {
 } from "../lib/pushRegistration";
 import type { PushRoute } from "../lib/push";
 import { S } from "@cadenza/strings";
+import { setAppBadge } from "./badge";
 import { DEV_APP } from "./devApp";
 import { PHONE_SYSTEM } from "./phoneSystem";
 
@@ -86,7 +86,8 @@ export async function systemLimit(): Promise<SystemLimit | null> {
   return silent ? { blocked: false, why: S.notifications.phoneSilences } : null;
 }
 
-async function askPermission(): Promise<void> {
+/** Asks the system for permission where it hasn't been given; fails as NotAllowed when notifications stay blocked. */
+export async function askPermission(): Promise<void> {
   if (OS === "android") {
     await setNotificationChannelAsync(CHANNEL, { name: "Cadenza", importance: AndroidImportance.HIGH });
   }
@@ -160,7 +161,7 @@ export function onRelayPush(): () => void {
       content: { title: shown.title, body: shown.body, data: { ...data, url: shown.url } },
       trigger: null,
     });
-    if (shown.badge !== null) void setBadgeCountAsync(shown.badge);
+    if (shown.badge !== null) setAppBadge(shown.badge);
   });
   return () => sub.remove();
 }

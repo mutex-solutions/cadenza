@@ -125,6 +125,9 @@ type SharedWith struct {
 	// Closed says that they can't open it now, though State is in: their
 	// account is suspended. Only the owner gets such a row.
 	Closed bool
+	// TakenDown says that an admin took down the link To was sent, so nobody
+	// can come in by it, though State is invited.
+	TakenDown bool
 }
 
 // Sharing is who can see the artifact. Invited people see who else is in, with

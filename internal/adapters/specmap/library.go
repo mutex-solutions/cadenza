@@ -1,6 +1,8 @@
 package specmap
 
 import (
+	"slices"
+
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -392,7 +394,11 @@ func ShowInputFromSpec(v spec.ShowInput) library.ShowInput {
 func DoneOutputToSpec(v library.DoneOutput) spec.DoneOutput { return spec.DoneOutput(v) }
 
 // ShowOutputToSpec converts the use case's ShowOutput to the contract's.
+// Without mentions the server looks up no names, so none were left out.
 func ShowOutputToSpec(v library.ShowOutput, mentions []sharing.MentionResult) spec.ShowOutput {
+	if v.NamesLeft != "" && len(mentions) > 0 {
+		v.Warnings = append(slices.Clone(v.Warnings), v.NamesLeft)
+	}
 	return spec.ShowOutput{ThreadID: v.ThreadID, PostID: v.PostID, URL: v.URL, Version: v.Version,
 		QuestionID: v.QuestionID, QuestionIDs: v.QuestionIDs, QuestionStatus: v.QuestionStatus, Warnings: v.Warnings,
 		Mentions: mapSlice(mentions, func(m sharing.MentionResult) spec.MentionResult {

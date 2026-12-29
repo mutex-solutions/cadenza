@@ -42,6 +42,9 @@ type Deps struct {
 	// AllowWrite counts a write of an agent session against its minute, or
 	// refuses it; nil doesn't count.
 	AllowWrite func(sessionID string) error
+	// AllowAccount counts a call against the minute of the session's account,
+	// under the name of the API's endpoint; nil doesn't count.
+	AllowAccount func(owner kernel.OwnerID, endpoint string) error
 	// StreamContext ends a wait's context when the server stops, too; nil
 	// leaves it.
 	StreamContext func(context.Context) (ctx context.Context, stop func())
@@ -295,12 +298,18 @@ func (b *backend) Share(ctx context.Context, in mcptools.ShareArgs) (any, error)
 
 func (b *backend) Templates(ctx context.Context, name string) (any, error) {
 	if name != "" {
+		if err := b.countAccount("template"); err != nil {
+			return nil, err
+		}
 		return specmap.Result(specmap.TemplateInfoToSpec)(b.d.Catalog.Get(ctx, b.p.Owner, name))
 	}
 	return specmap.Result(specmap.TemplateListToSpec)(b.d.Catalog.List(ctx, b.p.Owner))
 }
 
 func (b *backend) MakeTemplate(ctx context.Context, def json.RawMessage) (any, error) {
+	if err := b.countAccount("add-template"); err != nil {
+		return nil, err
+	}
 	return specmap.Result(specmap.MakeTemplateOutputToSpec)(b.d.Catalog.Make(ctx, b.p.Owner, catalogdomain.SourceAgent, def))
 }
 

@@ -121,6 +121,9 @@ func TestFairUseOffAllowsMoreCopiesAndInvites(t *testing.T) {
 	must(t, err)
 	p := published{fixture: f, svc: f.Sharing, host: h.ID}
 	page := p.make(t, sharing.PublishInput{})
+	for range 61 {
+		p.make(t, sharing.PublishInput{})
+	}
 	for range 62 {
 		p.tell(t, page.ID, "@bao")
 	}

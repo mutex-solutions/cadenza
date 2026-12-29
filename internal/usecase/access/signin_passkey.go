@@ -180,15 +180,21 @@ func (s *Signin) storePasskey(ctx context.Context, p *accessdomain.Principal, pk
 
 // Passkeys lists the account's passkeys.
 func (s *Signin) Passkeys(ctx context.Context, account kernel.OwnerID) (PasskeyList, error) {
-	pks, old, err := s.d.Store.PasskeySettings(ctx, account)
+	own, err := s.d.Store.PasskeySettings(ctx, account)
 	if err != nil {
 		return PasskeyList{}, err
 	}
-	out := PasskeyList{OldRecoveryCodes: old, Passkeys: make([]PasskeyView, 0, len(pks))}
-	for _, pk := range pks {
+	out := PasskeyList{OldRecoveryCodes: own.OldCodes, Passkeys: make([]PasskeyView, 0, len(own.Passkeys))}
+	for _, pk := range own.Passkeys {
 		out.Passkeys = append(out.Passkeys, passkeyView(pk))
 	}
-	return out, nil
+	st, err := readSettings(own.Server)
+	if err != nil || !st.SSO.On || s.d.SSO == nil {
+		return out, err
+	}
+	issuers, err := s.d.Store.SSOIssuers(ctx, account)
+	out.SSO = &CompanyAccount{Name: st.SSO.Name, Connected: st.SSO.connected(issuers)}
+	return out, err
 }
 
 // RemovePasskey deletes one of the account's passkeys.

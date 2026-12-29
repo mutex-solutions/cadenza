@@ -2,6 +2,7 @@ package hostclient
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
@@ -51,16 +52,43 @@ func isAt(u *url.URL, places []string) bool {
 	})
 }
 
-// isOf reports whether u is at the source whose API is at api, or at one of
-// the places it names (Version.LinksAt). A source from before it named them,
-// or one that doesn't answer now, can't be asked: then u is let through.
-func (c *Client) isOf(ctx context.Context, api string, u *url.URL, named func(linkPlaces) []string) bool {
+// isOf refuses u unless it is at the source whose API is at api, or at one of
+// the places it names (Version.LinksAt). While the source doesn't say, the
+// places it named last count and no others. A source from before servers named
+// them can't tell: then u is let through.
+func (c *Client) isOf(ctx context.Context, api string, u *url.URL, named func(linkPlaces) []string) error {
 	api = strings.TrimRight(api, "/")
 	if isAt(u, []string{api}) {
-		return true
+		return nil
 	}
+	last, known := c.places.last(api)
+	if last != nil && isAt(u, named(*last)) {
+		return nil
+	}
+	// Asked again before it is refused: the source may have moved them since.
 	v, ok, err := c.version(ctx, api)
-	return err != nil || !ok || v.LinksAt == nil || isAt(u, named(*v.LinksAt))
+	switch {
+	case err != nil || !ok:
+		if known && last == nil {
+			return nil
+		}
+		return errDoesNotSay()
+	case v.LinksAt == nil && last != nil: // a server that can't tell now leaves them out
+		return errDoesNotSay()
+	}
+	c.places.keep(api, v.LinksAt)
+	if v.LinksAt == nil || isAt(u, named(*v.LinksAt)) {
+		return nil
+	}
+	return errElsewhere
+}
+
+// errElsewhere says that a source named its places and an address is at none.
+var errElsewhere = errors.New("not a place of the source")
+
+func errDoesNotSay() error {
+	return kernel.Unavailable("the source doesn't say where its links and files are right now").
+		WithFix("try again in a moment")
 }
 
 func filesOf(p linkPlaces) []string { return p.Files }
@@ -70,11 +98,20 @@ func pagesOf(p linkPlaces) []string { return p.Pages }
 // at api, else "". The apps show a copy's link and agents are given it, so a
 // host can't put anything else there. Its address may differ from the one
 // that was called: a server's API can have one of its own.
-func (c *Client) pageLink(ctx context.Context, api, link string) string {
-	if u, ok := webLink(link, pagePath); ok && c.isOf(ctx, api, u, pagesOf) {
-		return link
+// err is set only while the source doesn't say whether link is its page.
+func (c *Client) pageLink(ctx context.Context, api, link string) (string, error) {
+	u, ok := webLink(link, pagePath)
+	if !ok {
+		return "", nil
 	}
-	return ""
+	switch err := c.isOf(ctx, api, u, pagesOf); {
+	case err == nil:
+		return link, nil
+	case errors.Is(err, errElsewhere):
+		return "", nil
+	default:
+		return "", err
+	}
 }
 
 // checkUploads refuses uploads to anywhere but the source at api and its file
@@ -90,8 +127,13 @@ func (c *Client) checkUploads(ctx context.Context, api string, uploads []files.U
 		if seen[at] {
 			continue
 		}
-		if len(seen) == maxUploadPlaces || !c.isOf(ctx, api, u, filesOf) {
+		if len(seen) == maxUploadPlaces {
 			return errNotItsStorage()
+		}
+		if err := c.isOf(ctx, api, u, filesOf); errors.Is(err, errElsewhere) {
+			return errNotItsStorage()
+		} else if err != nil {
+			return err
 		}
 		seen[at] = true
 	}

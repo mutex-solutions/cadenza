@@ -126,11 +126,8 @@ func (a *API) legalHandlers() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			// A form that was open while the server was updated has no check to send.
-			if in.Turnstile != nil {
-				if err := a.checkHuman(r, "report-counter", *in.Turnstile); err != nil {
-					return err
-				}
+			if err := a.checkHuman(r, "report-counter", in.Turnstile); err != nil {
+				return err
 			}
 			out, err := a.d.Legal.Counter(r.Context(), r.PathValue("id"), specmap.CounterInputFromSpec(in))
 			if err != nil {

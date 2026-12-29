@@ -11,17 +11,19 @@ import { Field } from "../../ui/Field";
 import { Note } from "../../ui/Note";
 import { SettingSheet } from "../../ui/SettingSheet";
 import { Text } from "../../ui/Text";
+import { placesOf } from "../../lib/newPlace";
 import { SourcePicker } from "../sources/SourcePicker";
+import { useChosenSource } from "../sources/useChosenSource";
 
 /** Pair a CLI: the install line and `cadenza login` with this source's address, then the code it shows. */
 export function PairSheet(props: { visible: boolean; onClose: () => void; onPaired?: () => void; chooseSource?: boolean }) {
   const { colors } = useTheme();
   const app = useApp();
   const { toast, sources } = useShell();
-  const targets = props.chooseSource ? (sources.list ?? []).filter((s) => sources.conns[s.id]?.signedIn) : [];
-  const [to, setTo] = useState(app.sourceId);
-  const client = (targets.length > 1 && sources.conns[to]?.client) || app.client;
-  const url = (targets.length > 1 && targets.find((s) => s.id === to)?.url) || app.serverUrl;
+  const targets = props.chooseSource ? placesOf(sources) : [];
+  const { to, asks, choose } = useChosenSource(targets, props.visible ? "open" : null, props.chooseSource ? app.sourceId : undefined);
+  const client = props.chooseSource ? to && sources.conns[to]?.client : app.client;
+  const url = props.chooseSource ? (targets.find((s) => s.id === to)?.url ?? "") : app.serverUrl;
   const login = loginCommands(url)[0]?.command ?? "cadenza login <address>";
   const copy = (text: string) => void Clipboard.setStringAsync(text).then(() => toast("Copied"));
   const [code, setCode] = useState("");
@@ -33,10 +35,10 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
     setCode("");
     setName("");
     setError("");
-    setTo(app.sourceId);
-  }, [props.visible, app.sourceId]);
+  }, [props.visible]);
 
   async function approve() {
+    if (!client) return;
     setBusy(true);
     setError("");
     try {
@@ -64,7 +66,7 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
           <Button
             title="Approve"
             kind="primary"
-            disabled={!codeComplete(code)}
+            disabled={!client || !codeComplete(code)}
             busy={busy}
             onPress={() => void approve()}
             testID="pair-approve"
@@ -91,7 +93,8 @@ export function PairSheet(props: { visible: boolean; onClose: () => void; onPair
         </Text>
         <Button title="Copy" accessibilityLabel="Copy the login command" onPress={() => copy(login)} testID="pair-copy-login" />
       </View>
-      <SourcePicker label="Pair with" sources={targets} value={to} onChange={setTo} />
+      <SourcePicker label="Pair with" sources={targets} value={to} onChange={choose} evenOne={asks} />
+      {props.chooseSource && !to ? <Note>Choose a server.</Note> : null}
       <Field
         label="Code"
         value={code}

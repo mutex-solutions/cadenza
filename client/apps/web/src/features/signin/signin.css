@@ -89,3 +89,17 @@
 .auth .owner-note + .btn {
   margin-top: 1rem;
 }
+
+/* Company SSO: sign in again before Test sign-in. */
+.sso-again {
+  margin-bottom: 0.5rem;
+  color: var(--muted);
+  font: 400 0.8125rem/1.1875rem var(--ui);
+}
+.sso-again p {
+  margin: 0;
+}
+/* Its words stand in line with the sentence. */
+.sso-again .linkbtn {
+  margin-left: -0.125rem;
+}

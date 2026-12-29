@@ -20,6 +20,7 @@ type Preferences struct {
 	// for apps and servers that know only on and off: off is ShowsEverything.
 	// NewSettings makes the two agree.
 	Shows         string     `json:"shows,omitempty"`
+	ShowsRev      int64      `json:"shows_rev,omitempty"` // grows with every choice of Shows, from 1
 	PrivateTitles bool       `json:"private_titles"`
 	Quiet         QuietHours `json:"quiet"`
 }
@@ -57,17 +58,14 @@ func (p Preferences) choose(shows *string, privateTitles *bool) Preferences {
 	return p
 }
 
-// SaysWhatItShows is whether p, sent as all the settings at once, means the
-// same whatever was stored before. An app that knows only private titles
-// doesn't: what it leaves alone stays as it is.
-func (p Preferences) SaysWhatItShows() bool {
-	return p.Shows != "" && p.PrivateTitles == (p.Shows != ShowsEverything)
-}
-
-// Replacing is p, sent as all the settings at once, in place of now.
+// Replacing is p, sent as all the settings at once, in place of now. An app
+// that knows only private titles leaves what notifications show as it is.
 func (p Preferences) Replacing(now Preferences) Preferences {
 	chosen := now.choose(&p.Shows, &p.PrivateTitles)
-	p.Shows, p.PrivateTitles = chosen.Shows, chosen.PrivateTitles
+	p.Shows, p.PrivateTitles, p.ShowsRev = chosen.Shows, chosen.PrivateTitles, now.ShowsRev
+	if p.Shows != now.Shows {
+		p.ShowsRev++
+	}
 	return p
 }
 
@@ -101,6 +99,7 @@ type QuietHours struct {
 type PreferencesChange struct {
 	Question, Review, Request, Publish, PrivateTitles *bool
 	Shows                                             *string
+	ShowsRev                                          *int64 // the ShowsRev the choice of Shows was made on, or nil
 	Quiet                                             QuietHoursChange
 }
 
@@ -110,13 +109,24 @@ type QuietHoursChange struct {
 	Start, End, TimeZone *string
 }
 
-// With is p with c's changes.
+// TooLate is whether c would show more than p does, and was made before
+// somebody chose what p shows. Showing less, or the same, is never too late.
+func (p Preferences) TooLate(c PreferencesChange) bool {
+	more := map[string]int{ShowsWho: 1, ShowsEverything: 2}
+	return c.ShowsRev != nil && *c.ShowsRev != p.ShowsRev && more[p.With(c).Shows] > more[p.Shows]
+}
+
+// With is p with c's changes. Choosing again what p shows counts as a choice:
+// a request to show more that is still on its way is then too late.
 func (p Preferences) With(c PreferencesChange) Preferences {
 	set(&p.Question, c.Question)
 	set(&p.Review, c.Review)
 	set(&p.Request, c.Request)
 	set(&p.Publish, c.Publish)
 	p = p.choose(c.Shows, c.PrivateTitles)
+	if c.Shows != nil || c.PrivateTitles != nil {
+		p.ShowsRev++
+	}
 	set(&p.Quiet.On, c.Quiet.On)
 	set(&p.Quiet.Start, c.Quiet.Start)
 	set(&p.Quiet.End, c.Quiet.End)
@@ -133,7 +143,7 @@ func set[T any](to, from *T) {
 // DefaultPreferences notify every kind, showing who and where, with quiet
 // hours off (22:00 to 07:00 once turned on).
 func DefaultPreferences() Preferences {
-	return Preferences{Question: true, Review: true, Request: true, Publish: true, Shows: showsUnchosen, PrivateTitles: true,
+	return Preferences{Question: true, Review: true, Request: true, Publish: true, Shows: showsUnchosen, ShowsRev: 1, PrivateTitles: true,
 		Quiet: QuietHours{Start: "22:00", End: "07:00", TimeZone: "UTC"}}
 }
 

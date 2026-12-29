@@ -61,6 +61,9 @@ func TestNamesAreOneLineOfPlainText(t *testing.T) {
 		"Ana\u2028Le":            "Ana Le",
 		"\u202eAna\u2066 \u200f": "Ana",
 	} {
+		if HasName(name) != (clean != "") {
+			t.Errorf("HasName(%q) disagrees with %q", name, clean)
+		}
 		if got := CleanName(name); got != clean {
 			t.Errorf("CleanName(%q) = %q, want %q", name, got, clean)
 		}
@@ -83,6 +86,19 @@ func TestJSONHasNUL(t *testing.T) {
 	} {
 		if got := JSONHasNUL([]byte(raw)); got != want {
 			t.Errorf("JSONHasNUL(%q) = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+func TestShortNameKeepsEveryNameThatFits(t *testing.T) {
+	// 200 letters, each with three accents of its own.
+	long := strings.Repeat("\u03b1\u0313\u0300\u0345", 200)
+	for in, want := range map[string]string{"": "", "Mai": "Mai", long: long,
+		strings.Repeat("a ", 5000):      strings.Repeat("a ", maxNameBytes/2),
+		"a" + strings.Repeat("ü", 5000): "a" + strings.Repeat("ü", maxNameBytes/2-1),
+	} {
+		if got := ShortName(in); got != want {
+			t.Errorf("%d bytes became %d, want %d", len(in), len(got), len(want))
 		}
 	}
 }

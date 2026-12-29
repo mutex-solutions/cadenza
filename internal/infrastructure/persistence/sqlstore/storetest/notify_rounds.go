@@ -1,6 +1,7 @@
 package storetest
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -66,4 +67,60 @@ func notifyArchivedQuestion(t *testing.T, s Store, thread *library.Thread, open 
 		t.Errorf("kept %+v, want only the news, not question %s", rows, open)
 	}
 	to(librarydomain.ThreadActive)
+}
+
+// logHolds: who's log is exactly the notifications ids, in any order.
+func logHolds(t *testing.T, s Store, who kernel.OwnerID, ids ...string) {
+	t.Helper()
+	log, err := s.Notify().ListNotifications(ctx, who, 10)
+	must(t, err)
+	got := make([]string, 0, len(log))
+	for _, e := range log {
+		got = append(got, e.ID)
+	}
+	slices.Sort(got)
+	if !slices.Equal(got, ids) {
+		t.Fatalf("the log: %v, want %v", got, ids)
+	}
+}
+
+// notifySettled: a held notification keeps what it is about, out of the log's
+// ids, through a claim that is undone, and one of them is dropped alone.
+func notifySettled(t *testing.T, s Store) {
+	t.Helper()
+	n := s.Notify()
+	const who kernel.OwnerID = "o_settled"
+	about := notifydomain.About{Kind: "sharing.changed", SessionID: "s_1", RefID: "mention:o_2"}
+	for _, e := range []notifydomain.Entry{{ID: "n_about", About: about, ThreadID: "t_9"}, {ID: "n_kept", About: about}, {ID: "n_plain"}} {
+		e.Owner, e.Status, e.CreatedAt = who, notifydomain.StatusHeld, t0
+		must(t, n.CreateNotification(ctx, &e))
+	}
+	claimed := func() []notifydomain.Entry {
+		t.Helper()
+		_, err := n.ClaimHeld(ctx, who)
+		must(t, err)
+		rows, err := n.ClaimedAbout(ctx, who)
+		must(t, err)
+		return rows
+	}
+	if rows, err := n.ClaimedAbout(ctx, who); err != nil || len(rows) != 0 {
+		t.Fatalf("before a claim: %+v %v", rows, err)
+	}
+	claimed()
+	must(t, n.UnclaimHeld(ctx, who))
+	rows := claimed()
+	if len(rows) != 2 || rows[0].About != about || rows[0].ThreadID != "t_9" || rows[1].About != about {
+		t.Fatalf("claimed: %+v", rows)
+	}
+	if gone, err := n.DropClaimed(ctx, "other", rows[0].ID); err != nil || gone {
+		t.Fatalf("another account drops it: %v %v", gone, err)
+	}
+	if gone, err := n.DropClaimed(ctx, who, rows[0].ID); err != nil || !gone {
+		t.Fatalf("drop: %v %v", gone, err)
+	}
+	logHolds(t, s, who, "n_kept", "n_plain")
+	must(t, n.UnclaimHeld(ctx, who))
+	if gone, err := n.DropClaimed(ctx, who, rows[1].ID); err != nil || gone {
+		t.Fatalf("dropped though it isn't claimed: %v %v", gone, err)
+	}
 }

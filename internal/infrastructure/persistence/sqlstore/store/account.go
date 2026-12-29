@@ -105,9 +105,11 @@ func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (account.Usage, err
 	if u.Artifacts, err = r.q.CountArtifactsAndDrafts(ctx, string(id)); err != nil {
 		return u, wrap(err, "count artifacts")
 	}
-	if u.Bytes, err = r.q.SumFileBytes(ctx, string(id)); err != nil {
-		return u, wrap(err, "sum file sizes")
+	stored, err := r.q.SumStoredBytes(ctx, string(id))
+	if err != nil {
+		return u, wrap(err, "sum what is stored")
 	}
+	u.Bytes, u.Definitions = stored.Files+stored.Definitions+stored.Opened, stored.Definitions
 	u.Machines, err = r.q.CountMachines(ctx, string(id))
 	return u, wrap(err, "count machines")
 }
@@ -126,9 +128,9 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 	for _, x := range arts {
 		add(x.OwnerID, func(u *account.Usage) { u.Artifacts = x.N })
 	}
-	bytes, err := r.q.SumFileBytesByAccount(ctx)
+	bytes, err := r.q.SumStoredBytesByAccount(ctx)
 	if err != nil {
-		return nil, wrap(err, "sum file sizes")
+		return nil, wrap(err, "sum what is stored")
 	}
 	for _, x := range bytes {
 		add(x.OwnerID, func(u *account.Usage) { u.Bytes = x.N })
@@ -140,9 +142,14 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 	return out, wrap(err, "count machines")
 }
 
+func (r *repo) AccountBytes(ctx context.Context, id kernel.OwnerID) (int64, error) {
+	stored, err := r.q.SumStoredBytes(ctx, string(id))
+	return stored.Files + stored.Definitions + stored.Opened, wrap(err, "sum what is stored")
+}
+
 func (r *repo) StoredBytes(ctx context.Context) (int64, error) {
-	n, err := r.q.SumAllFileBytes(ctx)
-	return n, wrap(err, "sum all file sizes")
+	n, err := r.q.SumAllStoredBytes(ctx)
+	return n, wrap(err, "sum what all accounts store")
 }
 
 func (r *repo) LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error) {

@@ -724,6 +724,7 @@ type Report struct {
 	ShownVersion     int64
 	ShownAt          int64
 	SeenVersion      int64
+	PageStart        string
 }
 
 type RequestLock struct {
@@ -813,6 +814,8 @@ type ShareBlock struct {
 	OwnerID   string
 	PersonID  string
 	CreatedAt int64
+	Handle    string
+	Name      string
 }
 
 type ShareContact struct {
@@ -891,17 +894,18 @@ type SharePerson struct {
 }
 
 type ShareProfile struct {
-	OwnerID    string
-	Handle     string
-	Name       string
-	Email      string
-	WhoCanSend string
-	Kept       string
-	KeptFrom   string
-	HandleKey  string
-	Asked      bool
-	ChangedAt  int64
-	Taken      string
+	OwnerID     string
+	Handle      string
+	Name        string
+	Email       string
+	WhoCanSend  string
+	Kept        string
+	KeptFrom    string
+	HandleKey   string
+	Asked       bool
+	ChangedAt   int64
+	Taken       string
+	SearchWords string
 }
 
 type SharedPage struct {

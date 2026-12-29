@@ -13,7 +13,8 @@ import (
 const turnstileOrigin = "https://challenges.cloudflare.com"
 
 // invitesPerMinute is how many invite sign-ups one client address may send
-// a minute: enough for a person, and few outbound human checks.
+// a minute, and how often it may stop invites: enough for a person, and few
+// outbound human checks.
 const invitesPerMinute = 5
 
 // humanSiteKey is the invite form's Turnstile site key, or "" when the check

@@ -89,3 +89,16 @@ func roomToReturn(ctx context.Context, w catalogdomain.CatalogReader, owner kern
 	}
 	return nil
 }
+
+// roomFor refuses a new version that takes the account over its storage limit.
+// Every version counts, also of removed names. Saving one again needs no room.
+func (s *Service) roomFor(ctx context.Context, w catalogdomain.Writer, row *catalogdomain.Stored) error {
+	if s.quota == nil || s.quota.StorageLimit(row.Owner) <= 0 {
+		return nil
+	}
+	used, err := w.AccountBytes(ctx, row.Owner)
+	if err != nil {
+		return err
+	}
+	return s.quota.AllowDefinition(row.Owner, used, int64(len(row.Definition)))
+}

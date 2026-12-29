@@ -164,6 +164,40 @@ func (q *Queries) ClaimNotifiedEvent(ctx context.Context, arg ClaimNotifiedEvent
 	return result.RowsAffected()
 }
 
+const claimedAbout = `-- name: ClaimedAbout :many
+SELECT id, thread_id FROM notifications
+WHERE owner_id = ?1 AND status = 'summarizing' AND id LIKE '%:%' ORDER BY created_at, id
+`
+
+type ClaimedAboutRow struct {
+	ID       string
+	ThreadID string
+}
+
+// The claimed notifications that say in a suffix of their id what they are about.
+func (q *Queries) ClaimedAbout(ctx context.Context, ownerID string) ([]ClaimedAboutRow, error) {
+	rows, err := q.db.QueryContext(ctx, claimedAbout, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ClaimedAboutRow{}
+	for rows.Next() {
+		var i ClaimedAboutRow
+		if err := rows.Scan(&i.ID, &i.ThreadID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const consumeUploadGrant = `-- name: ConsumeUploadGrant :exec
 DELETE FROM upload_grants
 WHERE owner_id = ?1 AND sha256 = ?2 AND upload_id = ?3
@@ -370,6 +404,23 @@ func (q *Queries) DisableSignInDevice(ctx context.Context, arg DisableSignInDevi
 		arg.SigninRef,
 	)
 	return err
+}
+
+const dropClaimed = `-- name: DropClaimed :execrows
+DELETE FROM notifications WHERE owner_id = ?1 AND id = ?2 AND status = 'summarizing'
+`
+
+type DropClaimedParams struct {
+	OwnerID string
+	ID      string
+}
+
+func (q *Queries) DropClaimed(ctx context.Context, arg DropClaimedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropClaimed, arg.OwnerID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const dropClosedClaimed = `-- name: DropClosedClaimed :execrows

@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -53,6 +56,64 @@ func TestImportRefusesDeclaredSizesOverTheLimits(t *testing.T) {
 	} {
 		e, owner := freshImport(t)
 		wantKind(t, importInto(t, e, owner, withRaw(t, base, name, size)), kernel.KindInvalid, name)
+	}
+}
+
+// Files that would unpack to more than the server lets an import be are refused
+// before any is unpacked, also without a storage limit.
+func TestImportRefusesFilesOverItsLimitTogether(t *testing.T) {
+	base := exportWithFile(t)
+	declaring := func(n int, size uint64) []byte {
+		file := base
+		for i := range n {
+			file = withRaw(t, file, fmt.Sprintf("files/%064x", i), size)
+		}
+		return file
+	}
+	const limit = 100 << 20
+	for name, c := range map[string]struct {
+		cap     int64
+		file    []byte
+		tooMuch bool
+	}{
+		"the built-in limit": {0, declaring(9, 500<<20), true},
+		"the server's own":   {limit, declaring(2, 60<<20), true},
+		"within it":          {limit, declaring(1, 60<<20), false},
+	} {
+		e, owner := freshImport(t)
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Clock: e.Clock, Archive: e.Store.Archive(), Blobs: e.Blobs,
+			Sweeper: files.NewDropper(e.Store.Files(), e.Blobs), Config: account.Config{ImportMaxBytes: c.cap}})
+		_, err := svc.Import(ctx, owner, "", bytes.NewReader(c.file), int64(len(c.file)))
+		if got := err != nil && strings.Contains(err.Error(), "too large to import"); got != c.tooMuch {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// An export packed again with its files compressed is small to upload and
+// whole in every count. It is held to the limit by what its files take
+// unpacked: over it none is stored, within it the import goes through.
+func TestImportHoldsACompressedExportToItsLimit(t *testing.T) {
+	file := rewrite(t, exportWithFile(t), func(_ string, b []byte) []byte { return b })
+	if len(file) > 100<<10 {
+		t.Fatalf("packed again the export is %d bytes", len(file))
+	}
+	sum := sha256.Sum256(bytes.Repeat([]byte{9}, 2<<20))
+	for name, c := range map[string]struct {
+		cap    int64
+		stored bool
+	}{
+		"a limit under its files": {1 << 20, false},
+		"a limit over them":       {4 << 20, true},
+	} {
+		e, owner := freshImport(t)
+		svc := account.NewService(account.Deps{Store: e.Store.Account(), Clock: e.Clock, Archive: e.Store.Archive(), Blobs: e.Blobs,
+			Sweeper: files.NewDropper(e.Store.Files(), e.Blobs), Config: account.Config{ImportMaxBytes: c.cap}})
+		_, err := svc.Import(ctx, owner, "", bytes.NewReader(file), int64(len(file)))
+		refused := err != nil && strings.Contains(err.Error(), "too large to import")
+		if _, stored := e.Blobs.Get(hex.EncodeToString(sum[:])); stored != c.stored || refused == c.stored || (c.stored && err != nil) {
+			t.Errorf("%s: its file stored %v, %v", name, stored, err)
+		}
 	}
 }
 
@@ -201,5 +262,26 @@ func TestImportLimit(t *testing.T) {
 	capped := account.NewService(account.Deps{Config: account.Config{ImportMaxBytes: 10 << 20}})
 	if got, err := capped.ImportLimit(ctx, bob); err != nil || got != 10<<20 {
 		t.Fatalf("CADENZA_IMPORT_MAX_MB: %d %v", got, err)
+	}
+}
+
+// Templates and blocks count for the account, but take nothing from the room
+// the files of an import have.
+func TestImportLimitLeavesTemplatesOut(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	bob, _ := e.Member(t, "bob@example.com", account.RoleMember)
+	must(t, e.Accounts.SetQuota(ctx, owner, bob, account.QuotaInput{MaxBytes: 1 << 20}))
+	before, err := e.Accounts.ImportLimit(ctx, bob)
+	must(t, err)
+	_, err = e.Catalog.Make(ctx, bob, "owner", json.RawMessage(`{"name":"card","fields":[{"name":"day","type":"text"}],"html":"<b>{{day}}</b>","sample":{"day":"Monday"}}`))
+	must(t, err)
+	u, err := e.Accounts.Usage(ctx, bob)
+	must(t, err)
+	if u.Bytes < 100 {
+		t.Fatalf("a block counts as %d bytes", u.Bytes)
+	}
+	if after, err := e.Accounts.ImportLimit(ctx, bob); err != nil || after != before {
+		t.Errorf("limit %d with a block, %d without: %v", after, before, err)
 	}
 }

@@ -325,3 +325,20 @@ RETURNING id, thread_id, session_id, ordinal;
 UPDATE publish_requests SET status = 'expired', decided_at = sqlc.arg(decided_at)
 WHERE owner_id = sqlc.arg(owner_id) AND machine_id = sqlc.arg(machine_id) AND status = 'open'
 RETURNING id, artifact_id, session_id;
+
+-- name: SessionArtifacts :many
+-- MachineArtifacts for one session that is revoked, also where the artifact is
+-- gone: with no row, nothing of the session is open.
+SELECT g.artifact_id FROM grants g
+WHERE g.owner_id = sqlc.arg(owner_id) AND g.scope = 'session' AND g.subject_id = sqlc.arg(session_id)
+UNION SELECT r.artifact_id FROM access_requests r
+WHERE r.owner_id = sqlc.arg(owner_id) AND r.session_id = sqlc.arg(session_id) AND r.status = 'open'
+UNION SELECT p.artifact_id FROM publish_requests p
+WHERE p.owner_id = sqlc.arg(owner_id) AND p.session_id = sqlc.arg(session_id) AND p.status = 'open'
+ORDER BY 1;
+
+-- name: CloseSessionPublishRequests :many
+-- CloseMachinePublishRequests for one session that is revoked.
+UPDATE publish_requests SET status = 'expired', decided_at = sqlc.arg(decided_at)
+WHERE owner_id = sqlc.arg(owner_id) AND session_id = sqlc.arg(session_id) AND status = 'open'
+RETURNING id, artifact_id, session_id;

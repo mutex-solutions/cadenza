@@ -36,5 +36,14 @@ func testNotifyShowsUpgrade(t *testing.T, s Store) {
 		if got, err = svc.Settings(ctx, who); err != nil || got.Shows != want || got.Review {
 			t.Errorf("stored %q, then another change: %+v, %v; want it to show %q", stored, got, err, want)
 		}
+		// What was stored before choices had a number counts as the first choice. An app takes a server
+		// that names no number for an older one, and a late choice to show more would get through.
+		first, nothing, everything := got.ShowsRev, notifydomain.ShowsNothing, notifydomain.ShowsEverything
+		_, err = svc.ChangeSettings(ctx, who, notifydomain.PreferencesChange{Shows: &nothing, ShowsRev: &first})
+		must(t, err)
+		_, err = svc.ChangeSettings(ctx, who, notifydomain.PreferencesChange{Shows: &everything, ShowsRev: &first})
+		if first != 1 || !kernel.HasReason(err, kernel.ReasonStale) {
+			t.Errorf("stored %q: number %d, and a late choice to show more: %v; want 1 and a refusal", stored, first, err)
+		}
 	}
 }

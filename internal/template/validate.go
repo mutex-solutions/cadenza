@@ -68,23 +68,34 @@ func (d Definition) Validate(data json.RawMessage, mode Mode) (Result, error) {
 // filled in and markdown strings typed as markdown, ready for Render.
 func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string]any) {
 	c := &checker{mode: mode}
-	if limit := d.maxData(); len(data) > limit {
+	return c, d.checkWith(c, data)
+}
+
+func overDataBytes(n, limit int) string {
+	if n <= limit {
+		return ""
+	}
+	return fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(n)), media.HumanSize(int64(limit)))
+}
+
+func (d Definition) checkWith(c *checker, data json.RawMessage) map[string]any {
+	if over := overDataBytes(len(data), d.maxData()); over != "" {
 		fix := "make text shorter or move large content into a file"
 		if d.document() {
 			fix = DocumentFix
 		}
-		c.add(fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(len(data))), media.HumanSize(int64(limit))), fix)
-		return c, nil
+		c.add(over, fix)
+		return nil
 	}
 	v, err := decodeJSON(data)
 	if err != nil {
 		c.add("data is not valid JSON: "+err.Error(), "pass one JSON object, e.g. "+d.exampleOrShape())
-		return c, nil
+		return nil
 	}
 	obj, ok := v.(map[string]any)
 	if !ok {
 		c.add("data must be a JSON object keyed by slot name", "pass one JSON object, e.g. "+d.exampleOrShape())
-		return c, nil
+		return nil
 	}
 	if d.single {
 		obj = map[string]any{"block": obj}
@@ -93,7 +104,7 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 	if n := c.files(); d.tooManyFiles(n) {
 		c.add(fmt.Sprintf("%d files; the limit is %d across all pages", n, MaxPagedFiles), "show fewer files, or post a second artifact")
 	}
-	return c, out
+	return out
 }
 
 func (d Definition) checkSlots(c *checker, obj map[string]any) map[string]any {
@@ -164,6 +175,7 @@ type problem struct{ msg, fix string }
 type checker struct {
 	blocks   BlockLookup
 	mode     Mode
+	example  bool // only whether the data fits is asked for, not the filled blocks
 	problems []problem
 	extra    int // problems beyond maxProblems, counted but not listed
 	res      Result

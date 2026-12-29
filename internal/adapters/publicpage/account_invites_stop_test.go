@@ -73,3 +73,36 @@ func stopFromPage(t *testing.T, c *accountInvite, body string) {
 		t.Fatalf("inviting the address again: %v", err)
 	}
 }
+
+// Stopping invites is limited per address like signing up by one, and counted
+// apart from it.
+func TestStoppingInvitesIsRateLimited(t *testing.T) {
+	c := newAccountInvite(t, account.RoleMember)
+	stop := func(ip string) *httptest.ResponseRecorder {
+		form := url.Values{"token": {c.token}, "csrf": {c.csrf}}
+		r := httptest.NewRequest("POST", c.e.BaseURL+"/invites/stop", strings.NewReader(form.Encode()))
+		r.RemoteAddr = ip + ":1234"
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Origin", c.e.BaseURL)
+		for _, ck := range c.csrfCookie {
+			r.AddCookie(ck)
+		}
+		w := httptest.NewRecorder()
+		c.pages.ServeHTTP(w, r)
+		return w
+	}
+	for range invitesPerMinute {
+		c.post(c.e.BaseURL, c.csrf)
+	}
+	for i := range invitesPerMinute {
+		if w := stop("192.0.2.1"); w.Code != http.StatusOK {
+			t.Fatalf("stop %d: %d", i, w.Code)
+		}
+	}
+	if w := stop("192.0.2.1"); w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "60" {
+		t.Fatalf("over the limit: %d, Retry-After %q", w.Code, w.Header().Get("Retry-After"))
+	}
+	if w := stop("192.0.2.2"); w.Code != http.StatusOK {
+		t.Fatalf("another address: %d", w.Code)
+	}
+}

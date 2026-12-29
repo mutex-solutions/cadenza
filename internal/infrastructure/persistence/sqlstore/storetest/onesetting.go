@@ -19,6 +19,7 @@ func signinTests() map[string]func(*testing.T, Store) {
 		"WrappedSecrets":       testWrappedSecrets,
 		"OneSetting":           testOneSetting,
 		"OldPairings":          testOldPairings,
+		"UnusedSessions":       testUnusedSessions,
 		"ReportsMove":          testReportsMove,
 		"OwnerPasskeysRemoved": testOwnerPasskeysRemoved,
 	}
@@ -57,6 +58,17 @@ func testOneSetting(t *testing.T, s Store) {
 	want.Question, want.Publish, want.Quiet.On, want.Quiet.End = false, false, true, end
 	if got, err := n.Settings(ctx, owner); err != nil || got != want {
 		t.Fatalf("notification settings = %+v, %v, want %+v", got, err, want)
+	}
+
+	// The number of the choice is stored too: "Everything" that arrives after
+	// "No names" is refused, also by a server that started again since.
+	nothing, everything := notifydomain.ShowsNothing, notifydomain.ShowsEverything
+	_, err = n.ChangeSettings(ctx, owner, notifydomain.PreferencesChange{Shows: &nothing, ShowsRev: &want.ShowsRev})
+	must(t, err)
+	n = notify.NewService(notify.Deps{Repo: s.Notify(), Clock: clock})
+	got, err := n.ChangeSettings(ctx, owner, notifydomain.PreferencesChange{Shows: &everything, ShowsRev: &want.ShowsRev})
+	if !kernel.HasReason(err, kernel.ReasonStale) || got.Shows != nothing || got.ShowsRev != want.ShowsRev+1 {
+		t.Fatalf("a late choice to show more: %+v, %v", got, err)
 	}
 }
 

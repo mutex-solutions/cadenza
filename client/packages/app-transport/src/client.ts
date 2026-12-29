@@ -10,6 +10,7 @@ import {
 import { ApiError, notSent, PlainError, unanswered, unreachable } from "./apiError.ts";
 import { answers, isAbort, lastWord } from "./leaving.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
+import { inTurns } from "./turns.ts";
 
 export { ApiError };
 
@@ -146,6 +147,10 @@ function noAnswer(name: EndpointName): ApiError {
   return changes(name) ? unanswered() : unreachable();
 }
 
+/** Gives a call as long as it may take, and says what a missing answer means for it. */
+const inTime = <T>(name: EndpointName, work: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T> =>
+  withTimeLimit(limitFor(name), work, signal, () => noAnswer(name));
+
 /** The calls that carry what you wrote, from a form that keeps it. */
 const WITH_WORDS: ReadonlySet<EndpointName> = new Set<EndpointName>(["answer", "send-answers", "add-reply"]);
 
@@ -153,6 +158,8 @@ const WITH_WORDS: ReadonlySet<EndpointName> = new Set<EndpointName>(["answer", "
 export function neverLeft(name: EndpointName): ApiError {
   return changes(name) ? notSent(WITH_WORDS.has(name)) : unreachable();
 }
+
+const someoneElse = () => new PlainError("Someone else signed in, so nothing else will be sent.");
 
 const CSRF_HEADER = "X-Cadenza-CSRF";
 const SHOWS_HEADER = "Cadenza-App-Shows";
@@ -303,7 +310,7 @@ function csrfKeeper(opts: ClientOptions, baseUrl: string, askMe: () => Promise<{
     if (owner_id === was.owner && opts.csrf?.() === session) return;
     // This page is still the other person's.
     known = was;
-    throw new PlainError("Someone else signed in, so nothing else will be sent.");
+    throw someoneElse();
   };
   const valueFor = async (name: EndpointName): Promise<string | undefined> => {
     if (opts.token || endpointOf(name).method === "GET") return undefined;
@@ -424,6 +431,7 @@ export function createClient(opts: ClientOptions = {}): Client {
   let templates = false;
   let acceptsDrawings = opts.showsAuthors !== "asked";
   const { call, shows } = authorCalls(opts, request);
+  const inTurn = inTurns();
 
   async function request<N extends EndpointName>(name: N, o: RequestParts): Promise<Output<N>> {
     const [session, same] = [opts.session?.(), csrf.sameSession()];
@@ -440,12 +448,12 @@ export function createClient(opts: ClientOptions = {}): Client {
     const csrfValue = await csrf.valueFor(name);
     if (csrfValue) headers[CSRF_HEADER] = csrfValue;
     if (o.unlimited) return exchange(name, sent, headers);
-    return withTimeLimit(
-      limitFor(name),
-      (signal) => exchange(name, { ...sent, signal }, headers),
-      o.signal,
-      () => noAnswer(name),
-    );
+    const once = () => inTime(name, (signal) => exchange(name, { ...sent, signal }, headers), o.signal);
+    if (!changes(name)) return once();
+    const may = () => {
+      if (!sent.same(true)) throw someoneElse();
+    };
+    return inTurn(o.params?.id ?? name, once, may, o.signal);
   }
 
   /** Sends one request and reads its answer. */

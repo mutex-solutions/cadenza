@@ -1,16 +1,25 @@
-import { useEffect, useRef, useState } from "react";
-import { SHOWS_TITLE, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "@cadenza/app-state";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { SHOWS_TITLE, SHOWS_TOAST, type Shows, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "@cadenza/app-state";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import { showsSending } from "../../app/notificationShows.ts";
 import { useServices } from "../../app/services.tsx";
+import type { Say } from "./Notice.tsx";
+
+const UNSAVED = {
+  more: "Not saved. Try again.",
+  less: "Not saved on the server yet. Cadenza tries again by itself.",
+};
 
 /**
  * What a notification shows: one of three, each with an example of its words, and who can read them on the way. It
  * stands on its own, wherever the notification settings are. While a choice is saved the others are not disabled,
- * which would take the keyboard's focus away: the last one picked meanwhile is saved next.
+ * which would take the keyboard's focus away. An older server, without a number for the choice, gets the last one picked
+ * meanwhile through onChange; any other gets each as app/notificationShows.ts says.
  */
 export function NotificationShows(props: {
   prefs: NotificationSettings;
   busy: boolean;
+  say: Say;
   onChange: (change: (now: NotificationSettings) => NotificationSettings) => void;
 }) {
   const { client } = useServices();
@@ -33,12 +42,19 @@ export function NotificationShows(props: {
     sent.current = picked;
     onChange((s) => withShows(s, picked));
   }, [busy, picked, onChange]);
-  const now = picked ?? showsNow(props.prefs);
+  const sending = showsSending(client);
+  const { trying, busy: underWay, unsaved } = useSyncExternalStore(sending.subscribe, sending.getState);
+  const server = sending.newest(props.prefs);
+  const now = picked ?? trying ?? sending.kept()?.shows ?? showsNow(server);
+  const pick = async (shows: Shows) => {
+    if (!server.shows_rev) setPicked(shows);
+    else if (await sending.choose(server, shows)) props.say(SHOWS_TOAST[showsNow(sending.newest(server))]);
+  };
   const readers = showsReaders(push);
   return (
     <>
       <h3 className="set-lbl">{SHOWS_TITLE}</h3>
-      <fieldset className="set-radios" aria-busy={props.busy}>
+      <fieldset className="set-radios" aria-busy={busy || !!underWay}>
         <legend className="sr-only">{SHOWS_TITLE}</legend>
         {showsChoices(props.prefs).map((c) => (
           <label key={c.value} className="set-radio">
@@ -47,7 +63,7 @@ export function NotificationShows(props: {
               name="notification-shows"
               checked={now === c.value}
               disabled={showsWaits(c.value, push)}
-              onChange={() => setPicked(c.value)}
+              onChange={() => void pick(c.value)}
             />
             <span>
               {c.label}
@@ -58,6 +74,7 @@ export function NotificationShows(props: {
           </label>
         ))}
       </fieldset>
+      {unsaved && <small role="alert">{UNSAVED[unsaved]}</small>}
       {readers && <p className="set-note">{readers}</p>}
     </>
   );

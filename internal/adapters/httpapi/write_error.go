@@ -47,6 +47,10 @@ func writeErr(w http.ResponseWriter, log *slog.Logger, err error) {
 		return
 	}
 	body := spec.Error{Error: spec.ErrorBody{Kind: string(ke.Kind), Message: ke.Msg, Fix: ke.Fix, RequestID: id, ArtifactID: ke.ArtifactID, Reason: ke.Reason, Free: ke.Free}}
+	var stale *staleSettings
+	if errors.As(err, &stale) {
+		body.Error.Notifications = &stale.now
+	}
 	if ke.RetryAfter > 0 {
 		body.Error.RetryAfter = kernel.Seconds(ke.RetryAfter)
 		w.Header().Set("Retry-After", strconv.Itoa(body.Error.RetryAfter))

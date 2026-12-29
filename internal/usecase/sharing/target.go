@@ -77,11 +77,11 @@ func (s *Service) byHandle(ctx context.Context, viewer kernel.OwnerID, handle st
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return p, err
 	}
-	away, awayErr := s.d.Store.MovedAway(ctx, viewer)
-	if awayErr != nil {
-		return sharingdomain.Profile{}, awayErr
+	blockers, blockersErr := s.d.Store.Blockers(ctx, viewer)
+	if blockersErr != nil {
+		return sharingdomain.Profile{}, blockersErr
 	}
-	if _, moved := away[p.Owner]; moved {
+	if blockers[p.Owner].Moved {
 		return sharingdomain.Profile{}, kernel.NotFound("nobody has this handle")
 	}
 	return p, err

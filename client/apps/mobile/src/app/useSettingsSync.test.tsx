@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, render } from "@testing-library/react-native";
+import { act, render, waitFor } from "@testing-library/react-native";
 import { SYNC_OFF, type Source } from "@cadenza/app-state";
 import { useSettingsSync, type SettingsSync } from "./useSettingsSync";
 import type { Sources } from "./useSources";
+import { STORE_KEYS } from "../lib/storeKeys";
 import { notePrefs } from "../native/notePrefs";
 import type { LookPrefs } from "../lib/palette";
 
@@ -82,6 +83,26 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
 }
 
 describe("useSettingsSync", () => {
+  it("goes on through a source whose server moved, wherever it moves", async () => {
+    const server = fakeServer();
+    const { ref, sources, Probe } = setup(server, [home]);
+    const view = await render(<Probe list={[home]} />);
+    await act(async () => void (await ref.current!.turnOn(home.url, ["appearance"])));
+    for (const url of ["https://home:7443", "https://notes.example.com"]) {
+      const moved = { ...home, url };
+      Object.assign(sources.conns[home.id]!, { source: moved });
+      await view.rerender(<Probe list={[moved]} />);
+      expect(ref.current!.choice).toMatchObject({ on: true, joined: true, through: url });
+    }
+    await view.unmount();
+    // The phone closed between the move and this: the choice still names the address the source was added at.
+    const kept = JSON.stringify({ on: true, joined: true, through: home.url, categories: ["appearance"] });
+    mockKept.set(STORE_KEYS.settingsSync, kept);
+    const again = await render(<Probe list={[{ ...home, url: "https://home:7443" }]} />);
+    await waitFor(() => expect(ref.current!.choice.through).toBe("https://home:7443"));
+    await again.unmount();
+  });
+
   it("joins at once when the source holds no settings yet, then syncs each source as its own entry", async () => {
     const server = fakeServer({ sources: { "acme.example": { v: { url: acme.url, name: "Acme" }, t: 5, by: "laptop" } } });
     const { ref, sources, Probe } = setup(server, [home]);

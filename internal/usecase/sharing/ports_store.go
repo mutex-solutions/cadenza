@@ -145,7 +145,7 @@ type CopyRepo interface {
 	// ListAutoSync lists a lane's copies kept in sync, not removed and behind
 	// their original, after the (updated_at, id) cursor, oldest first.
 	ListAutoSync(ctx context.Context, lane SyncLane, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
-	// CountSendsSince counts each address reached since a time.
+	// CountSendsSince counts each address reached and page published since a time.
 	CountSendsSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (SendCounts, error)
 
 	CreateCopy(ctx context.Context, c *Copy) error
@@ -252,7 +252,7 @@ type PeopleRepo interface {
 	// Profiles returns one profile per requested account, defaulting like GetProfile.
 	Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error)
 	// HandlesFor returns one handle per requested account, as viewer knows it
-	// (see MovedAway), "" for who has none.
+	// (see Blockers), "" for who has none.
 	HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kernel.OwnerID) (map[kernel.OwnerID]string, error)
 	// GetProfile returns the owner's profile, or DefaultProfile when unset.
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
@@ -284,11 +284,11 @@ type PeopleRepo interface {
 	// KnownOldHandles are the handles those people changed for another, the
 	// last first.
 	KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sharingdomain.OldHandle, error)
-	// MovedAway are the people who blocked viewer and got another handle
-	// since, each with the one viewer knew, "" when that is forgotten.
-	MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error)
-	// LiveHandles are everyone with a live handle.
-	LiveHandles(ctx context.Context) ([]sharingdomain.Profile, error)
+	// Blockers are the people who blocked viewer, each as viewer knew them.
+	Blockers(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Blocker, error)
+	// FindPeople lists at most limit people with a live handle after a handle,
+	// by handle: all who have the words as viewer knows them, and maybe others.
+	FindPeople(ctx context.Context, viewer kernel.OwnerID, words []string, after string, limit int) ([]sharingdomain.Profile, error)
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error
@@ -296,7 +296,9 @@ type PeopleRepo interface {
 	Standing(ctx context.Context, owner, person kernel.OwnerID) (Standing, error)
 	ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
 
-	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already blocked: nothing changes
+	// AddBlock keeps with the block how owner is known at that moment. Already
+	// blocked: nothing changes.
+	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error
 	RemoveBlock(ctx context.Context, owner, person kernel.OwnerID) error
 	IsBlocked(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
 	ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
@@ -307,8 +309,6 @@ type PeopleRepo interface {
 	// CountShareInvitesSince counts the email addresses sender gave something
 	// to since a time, whether or not they have an account.
 	CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID, since time.Time) (int, error)
-	// CancelShareInvites closes the open invites to an address that stopped them.
-	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
 	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
 	// ListOpenShareInvitesTo lists them, the oldest first, without those from

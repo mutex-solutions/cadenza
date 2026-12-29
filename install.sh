@@ -20,6 +20,9 @@
 # mid-transfer executes nothing.
 set -eu
 
+# Escape a folder name inside double quotes in a command to paste.
+inside_quotes() { printf '%s' "$1" | sed 's/[\\$"`]/\\&/g'; }
+
 main() {
 
 REPO="mutex-solutions/cadenza"
@@ -126,7 +129,7 @@ fi
 # shellcheck disable=SC2016 # $PATH is printed for the user to paste
 case ":$PATH:" in
   *":$install_dir:"*) ;;
-  *) printf '\n  To use cadenza in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$install_dir" ;;
+  *) printf '\n  To use cadenza in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$(inside_quotes "$install_dir")" ;;
 esac
 }
 

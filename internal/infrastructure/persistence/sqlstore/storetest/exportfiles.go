@@ -218,6 +218,8 @@ type droppedFrom struct{ b *byteBlobs }
 
 func (d droppedFrom) LockFiles([]string) func() { return func() {} }
 
+func (d droppedFrom) LockRoom(kernel.OwnerID) func() { return func() {} }
+
 func (d droppedFrom) Settled(context.Context, ...string) error { return nil }
 
 func (d droppedFrom) DropUnused(_ context.Context, shas []string) error {

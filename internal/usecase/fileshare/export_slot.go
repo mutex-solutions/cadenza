@@ -9,24 +9,33 @@ import (
 )
 
 const (
-	// Packing a file reads, compresses and stores up to its whole limit.
+	// Packing or opening a file reads, unpacks or compresses, and stores up to
+	// its whole limit.
 	maxPackingAccount = 2
 	maxPackingServer  = 4
-	// packingWait is how long an export waits for others to finish.
+	// packingWait is how long an export or an opening waits for others to finish.
 	packingWait = 15 * time.Second
 )
 
-// packing counts the files being packed. freed is closed and replaced when one
-// ends, which wakes every export that waits.
+// packing counts the files being packed, or those being opened. freed is closed
+// and replaced when one ends, which wakes everybody who waits.
 type packing struct {
+	busy  string // what the server says when no place gets free
 	mu    sync.Mutex
 	by    map[kernel.OwnerID]int
 	all   int
 	freed chan struct{}
 }
 
-func newPacking() *packing {
-	return &packing{by: map[kernel.OwnerID]int{}, freed: make(chan struct{})}
+func newPacking(busy string) *packing {
+	return &packing{busy: busy, by: map[kernel.OwnerID]int{}, freed: make(chan struct{})}
+}
+
+// takeInTime waits packingWait at most for a place.
+func (p *packing) takeInTime(ctx context.Context, owner kernel.OwnerID) (release func(), err error) {
+	t := time.NewTimer(packingWait)
+	defer t.Stop()
+	return p.take(ctx, owner, t.C)
 }
 
 // take waits for a place, at most until busy ends. Call release when the file
@@ -40,7 +49,7 @@ func (p *packing) take(ctx context.Context, owner kernel.OwnerID, busy <-chan ti
 		select {
 		case <-freed:
 		case <-busy:
-			return nil, kernel.Unavailable("the server is busy with other exports").WithFix("try again in a minute")
+			return nil, kernel.Unavailable("the server is busy %s", p.busy).WithFix("try again in a minute")
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}

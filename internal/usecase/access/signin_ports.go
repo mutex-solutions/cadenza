@@ -131,6 +131,7 @@ type Accounts interface {
 type Invites interface {
 	HoldMode() (release func(), err error)
 	NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in account.InviteLinkInput) (account.InviteLinkOutput, error)
+	CheckJoin(ctx context.Context, token, name string) error
 	JoinByLink(ctx context.Context, r account.JoinRepo, token, name string) (kernel.OwnerID, error)
 	LinkJoined()
 	InviteEmail(ctx context.Context, token string) (string, error)

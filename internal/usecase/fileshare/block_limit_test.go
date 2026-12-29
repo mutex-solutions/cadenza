@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/ed25519"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
 // A file with more filled templates than an artifact holds is refused at the
@@ -34,5 +36,23 @@ func TestOpenRefusesTooManyFilledTemplatesAtFirstLook(t *testing.T) {
 				t.Errorf("%d filled templates, accepted %v: %v", n, accept, err)
 			}
 		}
+	}
+}
+
+func TestOpenedFileLeavesOutOnlyTheLongCellTable(t *testing.T) {
+	s := newSide(t, 2)
+	raw := []byte(`{"template":"progress","data":{},"view":{"template":"progress","slots":[
+ {"name":"summary","block":"text","value":{"md":"beside"}},
+ {"name":"table","block":"table","value":{"columns":["c"],"rows":[["` + strings.Repeat("x", template.MaxCellChars+1) + `"]]}}]}}`)
+	view := oldRef("block.json", media.TypeOctetStream, raw)
+	a := cadenzafile.Artifact{ID: "t_plan", Title: "Plan", Kind: "post", Version: 1, Blocks: []cadenzafile.Block{{View: view}}}
+	id := openSignedArtifact(t, s, a, map[string][]byte{view.SHA256: raw})
+	v, err := s.Library.ThreadView(ctx, s.owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(v.Posts[0].Attachments[0].Data)
+	if !strings.Contains(got, "beside") || !strings.Contains(got, "This part is too large") {
+		t.Error("expected the summary and a sentence in place of the table")
 	}
 }

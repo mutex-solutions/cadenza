@@ -174,10 +174,11 @@ func testPurgeAfterConfirm(t *testing.T, s Store) {
 	}
 }
 
-// publicMode is the accounts of a server that takes public copies.
+// publicMode is the accounts of a server that takes public copies, any number
+// in an hour.
 type publicMode struct{ sharing.Accounts }
 
-func (publicMode) Limits(kernel.OwnerID) kernel.AccountLimits { return kernel.DefaultLimits(false) }
+func (publicMode) Limits(kernel.OwnerID) kernel.AccountLimits { return kernel.DefaultLimits(true) }
 func (publicMode) Public() bool                               { return true }
 func (publicMode) Suspended(kernel.OwnerID) bool              { return false }
 func (publicMode) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {

@@ -1,25 +1,11 @@
 import { createClient } from "@cadenza/app-transport";
 import { describe, expect, it } from "vitest";
 import { noteServer } from "../test/noteServer.ts";
+import { note, world } from "../test/noteWorld.ts";
 import { NoteHold } from "./noteHold.ts";
 import { NoteWaits } from "./noteHoldState.ts";
 
-const note = (body: string, title = "T") => ({ title, body, files: [] });
 const madeUp: unknown = expect.stringMatching(/^d_[a-z2-7]{26}$/);
-
-function world() {
-  const server = noteServer();
-  const client = createClient({ fetch: server.fetch });
-  const hold = (at: ConstructorParameters<typeof NoteHold>[1] = {}) => new NoteHold(client, at);
-  /** An editor on t_1, which has the given versions. */
-  const open = async (...versions: string[]) => {
-    server.note("t_1", ...versions);
-    const h = hold({ artifactId: "t_1" });
-    await h.open();
-    return h;
-  };
-  return { server, client, hold, open };
-}
 
 describe("saving a note", () => {
   it("sends a new note with an id of its own, revision 0 and live, then goes on by revision", async () => {
@@ -500,6 +486,21 @@ describe("a draft from before notes saved themselves", () => {
   });
 });
 
+describe("a note that changes before every save", () => {
+  it("is merged and sent seven times, then the save gives up for now", async () => {
+    const { server, open } = world();
+    const h = await open("start");
+    let n = 0;
+    const change = () => {
+      server.agentPost("t_1", `${server.text("t_1")}\nagent ${++n}`);
+      server.state.before = change;
+    };
+    server.state.before = change;
+    await expect(h.save(note("mine\nstart"))).rejects.toMatchObject({ kind: "conflict" });
+    expect(server.saves()).toHaveLength(7);
+  });
+});
+
 describe("two editors and an agent in any order", () => {
   it("never loses a line somebody wrote: it is in the text now or in a kept version", async () => {
     let seed = 11;
@@ -838,33 +839,4 @@ describe("a refused save", () => {
     expect(words).toEqual(expect.arrayContaining(["mine", "other"]));
     expect(text.body.split(/\s+/)).toEqual(expect.arrayContaining(["mine", "other"]));
   });
-});
-
-it("a line whose save got no answer is there once, after an agent wrote under it and more was typed", async () => {
-  const { server, hold } = world();
-  server.note("t_1", "base");
-  const h = hold({ artifactId: "t_1" });
-  await h.open();
-  server.state.loseAnswer = true;
-  await expect(h.save(note("base\nunique"))).rejects.toThrow();
-  server.idle();
-  server.agentPost("t_1", "base\nunique\nagent");
-  const { text } = await h.save(note("base\nunique\nlocal"));
-  expect(text.body).toBe("base\nunique\nlocal\nagent");
-  expect(server.text("t_1")).toBe(text.body);
-});
-
-it("a choice goes on from what was typed last, not from an earlier save that got no answer", async () => {
-  const { server, hold } = world();
-  server.note("t_1", "base");
-  const h = hold({ artifactId: "t_1" });
-  await h.open();
-  server.state.loseAnswer = true;
-  await expect(h.save(note("base\none"))).rejects.toThrow();
-  server.idle();
-  const [id, d] = [...server.drafts][0]!;
-  Object.assign(d, { body: "private", revision: d.revision + 1, live: false });
-  await expect(h.save(note("base\none\ntwo"))).rejects.toBeInstanceOf(NoteWaits);
-  server.drafts.delete(id);
-  expect((await h.useOld(note("base\none\ntwo"))).body).toBe("base\none\ntwo");
 });

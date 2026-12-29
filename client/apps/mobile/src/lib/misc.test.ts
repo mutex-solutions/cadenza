@@ -303,6 +303,12 @@ describe("navigation", () => {
       expect(ids.saved).not.toHaveBeenCalled();
     });
   });
+  it("finds a source whose server moved from a notification naming either address", () => {
+    const moved = { id: "old.example", url: "https://notes.example.com" };
+    const list = [{ id: "home", url: "https://home.example.com" }, moved];
+    expect(sourceForNotification(list, { id: "t_1", origin: "https://notes.example.com" }, new Map())).toBe(moved);
+    expect(sourceForNotification(list, { id: "t_1", origin: "https://old.example" }, new Map())).toBe(moved);
+  });
   it("finds the hosted source from a notification naming its host", () => {
     const hosted = { id: "cadenza.mutex.solutions", url: "https://cadenza.mutex.solutions" };
     const list = [{ id: "home", url: "https://home.example.com" }, hosted];

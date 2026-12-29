@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { HOSTED_URL, RecentStore, artifactOpened, heardFeatures, whenHeard } from "@cadenza/app-state";
 import { keysKnown } from "@cadenza/app-state/keys/switch";
-import { enablePushNotifications } from "../lib/pushRegistration";
+import { enablePushNotifications, ensurePushRegistration } from "../lib/pushRegistration";
 import { fileOrigins } from "../lib/fileOrigins";
+import { arriving } from "../test/arriving";
 import { fakeDisk } from "../test/disk";
+import { phoneAnswer } from "../test/phoneAnswer";
+import { sendsOnTo } from "../test/sendsOnTo";
 import { connect, type ConnectDeps } from "./connections";
 
 const deps = (): ConnectDeps => ({
@@ -50,6 +53,66 @@ describe("connect", () => {
   });
 });
 
+describe("a connection of somebody who left", () => {
+  /** Ana's connection, and what a server that knows both was asked, as whom. */
+  function ana() {
+    const now = { person: 1, token: "ana" };
+    const [asked, out]: [string[], string[]] = [[], []];
+    let answer = (_path: string): unknown => ({});
+    vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
+      const path = new URL(at).pathname.replace("/api/v1/", "");
+      asked.push(`${path} ${new Headers(init?.headers).get("Authorization") ?? ""}`.trim());
+      const body = answer(path);
+      return body instanceof Response ? body : Response.json(body);
+    });
+    const conn = connect(
+      { id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 },
+      {
+        ...deps(),
+        token: () => ({ kind: "password", token: now.token }),
+        person: () => now.person,
+        onSignedOut: () => out.push("signed out"),
+      },
+    );
+    return { conn, now, asked, out, answers: (f: typeof answer) => (answer = f) };
+  }
+
+  it("sends nothing as the next person, and signs them out of nothing", async () => {
+    const { conn, now, asked, out, answers } = ana();
+    answers(() => Response.json({ error: { kind: "unauthorized", message: "sign in" } }, { status: 401 }));
+    Object.assign(now, { person: 2, token: "ben" });
+    await expect(conn.client.call("me")).rejects.toThrow();
+    await expect(conn.client.call("star", { params: { id: "a1" } })).rejects.toThrow();
+    expect(conn.client.authHeaders()).toEqual({});
+    expect(asked).toEqual([]);
+    expect(out).toEqual([]);
+  });
+
+  it("registers this phone for nobody when the next person signs in halfway", async () => {
+    const { conn, now, asked, answers } = ana();
+    const saved = { deviceId: "d1", route: "fcm" as const };
+    answers((path) => {
+      if (path === "devices") Object.assign(now, { person: 2, token: "ben" });
+      return path === "devices" ? { devices: [] } : { items: [], providers: ["fcm"], device_id: "d2" };
+    });
+    const devices = {
+      ...{ get: async () => saved, set: async () => undefined, clear: async () => undefined, forget: async () => undefined },
+      ...{ wanted: async () => false, paused: async () => false, pause: async () => undefined, still: () => true, queue: {} },
+    };
+    const phone = { now: () => 1, os: "android" as const, hasExpoProject: false, deviceName: "Phone", fetch: globalThis.fetch };
+    const allowed = { askPermission: async () => undefined, hasPermission: async () => true, nativeToken: async () => "native" };
+    await expect(ensurePushRegistration({ client: conn.client, devices, ...phone, ...allowed })).rejects.toThrow();
+    expect(asked).toEqual(["devices Bearer ana"]);
+  });
+
+  it("goes on when the same person signed in again, as an open note does", async () => {
+    const { conn, now, asked } = ana();
+    now.token = "ana again";
+    await conn.client.call("me");
+    expect(asked).toEqual(["me Bearer ana again"]);
+  });
+});
+
 it("takes no file link to the phone itself from another server", async () => {
   const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
   let url = "http://localhost:9000/x";
@@ -66,21 +129,73 @@ it("takes files and pictures only from where a source says they are", async () =
   disk.remote[url] = disk.remote[its] = "abc";
   let given = url;
   const links_at = { files: ["https://files.example"], pages: [] };
-  vi.stubGlobal("fetch", async (at: string) => Response.json(at.endsWith("/version") ? { links_at } : { url: given, expires: 9e12 }));
+  vi.stubGlobal("fetch", async (at: string) =>
+    at === its ? phoneAnswer(["abc"]) : Response.json(at.endsWith("/version") ? { links_at } : { url: given, expires: 9e12 }),
+  );
   const source = { id: "home", name: "Home", url: "https://named.example.com", addedAt: 1 };
   const conn = connect(source, { ...deps(), disk: () => disk });
   const hints = (sha: string) => ({ [sha]: { type: "image/png", size: 3 } });
   // Kept for reading offline, shown, and a row's picture.
   await conn.files.keep(hints("c".repeat(64)));
   await expect(conn.files.get("ab")).rejects.toThrow("Couldn't get the file");
-  await conn.thumbs.keep(url);
-  expect(await conn.thumbs.loads(url)).toBe(false);
+  await expect(conn.thumbs.loads(url)).rejects.toThrow();
   expect([...disk.files.keys()]).toEqual([]);
   given = its;
   await conn.files.keep(hints("c".repeat(64)));
-  await conn.thumbs.keep(its);
+  await conn.thumbs.loads(its);
+  await vi.waitFor(() => expect([...disk.files.keys()]).toContain(`t-${"b".repeat(64)}`));
   expect([...disk.files.keys()].sort()).toEqual([`f-${"c".repeat(64)}`, `t-${"b".repeat(64)}`]);
   expect(fileOrigins(source.url)).toEqual(["https://files.example"]);
+});
+
+it("shows and keeps a file from where its link is sent on to, and none from outside its source", async () => {
+  const disk = fakeDisk({});
+  const sha = "d".repeat(64);
+  const link = `https://sent-on.example.com/blob/${sha}`;
+  let to = `https://files.sent-on.example/${sha}`;
+  disk.remote[to] = disk.remote["http://127.0.0.1:9000/x"] = "abc";
+  const links_at = { files: ["https://files.sent-on.example"], pages: [] };
+  vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
+    if (at === link)
+      return init?.redirect === "manual" ? new Response(null, { status: 302, headers: { location: to } }) : new Response("x");
+    if (at === to) return phoneAnswer(["abc"]);
+    return Response.json(at.endsWith("/version") ? { links_at } : { url: link, expires: 9e12 });
+  });
+  const source = { id: "sent", name: "Home", url: "https://sent-on.example.com", addedAt: 1 };
+  const open = () => connect(source, { ...deps(), disk: () => disk });
+  const conn = open();
+  expect(await conn.files.get(sha)).toBe(to);
+  // Read by the app itself: nothing follows the link again by itself.
+  expect(await conn.thumbs.loads(link)).toBe(`data:image/webp;base64,${btoa("abc")}`);
+  await conn.files.keep({ [sha]: { type: "image/png", size: 3 } });
+  await vi.waitFor(() => expect(disk.files.get(`t-${sha}`)).toBe("abc"));
+  expect(disk.downloads).toEqual([to]);
+  expect(fileOrigins(source.url)).toEqual(["https://files.sent-on.example"]);
+  to = "http://127.0.0.1:9000/x";
+  await disk.clear();
+  const again = open();
+  await expect(again.files.get(sha)).rejects.toThrow("Couldn't get the file");
+  await expect(again.thumbs.loads(link)).rejects.toThrow();
+  await again.files.keep({ [sha]: { type: "image/png", size: 3 } });
+  expect(disk.downloads).toHaveLength(1);
+});
+
+it("asks how big a file is only at its source's own places, also when the link leads elsewhere the second time", async () => {
+  const [link, away] = ["https://sized.example.com/blob/x", "http://127.0.0.1:9000/x"];
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
+    if (at !== link && at !== away) return Response.json({ url: link, expires: 9e12 });
+    asked.push(at);
+    // The first asking is for where the file is.
+    if (asked.length === 1) return new Response("x");
+    if (init?.redirect !== "manual") asked.push(away);
+    return new Response(null, { status: 302, headers: { location: away } });
+  });
+  // The phone's other way to ask goes where an answer sends it.
+  vi.stubGlobal("XMLHttpRequest", sendsOnTo(asked, away));
+  const conn = connect({ id: "sized", name: "Home", url: "https://sized.example.com", addedAt: 1 }, deps());
+  await conn.files.keep({ ["e".repeat(64)]: { type: "image/png" } });
+  expect(asked).toEqual([link, link]);
 });
 
 it("tells the screens what a source says when a change asks first whether it is back", async () => {
@@ -150,6 +265,17 @@ describe("an artifact others write in", () => {
   });
 });
 
+/** The first versions of two notes, of which this phone wrote the first; and whose the library is told they are. */
+const keptNotes = [
+  { seq: 2, kind: "draft.changed", ref: "d1", thread: "a1", at: 1 },
+  { seq: 3, kind: "draft.changed", ref: "d2", thread: "a2", at: 1 },
+];
+const onlyTheFirst = [
+  ["a1", "a1"],
+  ["a2", undefined],
+];
+const whose = (onChange: Mock) => onChange.mock.calls.map(([, , e, own]) => [(e as { thread: string }).thread, own as unknown]);
+
 describe("a note written on this phone", () => {
   it("is named to the library when it is kept, and when the source kept it by itself", async () => {
     vi.useFakeTimers();
@@ -174,20 +300,37 @@ describe("a note written on this phone", () => {
       await conn.client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
       await conn.client.call("draft-publish", { params: { id: "d1" }, query: { keep: true } });
       expect(onOwn.mock.calls).toEqual([["home", "a1"]]);
-      events = [
-        { seq: 2, kind: "draft.changed", ref: "d1", thread: "a1", at: 1 },
-        { seq: 3, kind: "draft.changed", ref: "d2", thread: "a2", at: 1 },
-      ];
+      events = keptNotes;
       await vi.advanceTimersByTimeAsync(5100);
-      expect(onChange.mock.calls.map(([, , e, own]) => [e.thread, own])).toEqual([
-        ["a1", "a1"],
-        ["a2", undefined],
-      ]);
+      expect(whose(onChange)).toEqual(onlyTheFirst);
     } finally {
       conn.sync.stop();
       vi.useRealTimers();
     }
   });
+});
+
+it("knows a note written just before the app was closed when its first version comes, and nobody else's", async () => {
+  vi.useFakeTimers();
+  let events: object[] = [];
+  vi.stubGlobal("fetch", async (at: string) =>
+    Response.json(new URL(at).pathname.endsWith("/events") ? { events, last: 1 + events.length } : { id: "d1", revision: 1, threads: [] }),
+  );
+  const disk = fakeDisk();
+  const onChange = vi.fn();
+  const open = () =>
+    connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, { ...deps(), onChange, disk: () => disk });
+  await open().client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
+  const conn = open();
+  try {
+    await conn.sync.start();
+    events = keptNotes;
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(whose(onChange)).toEqual(onlyTheFirst);
+  } finally {
+    conn.sync.stop();
+    vi.useRealTimers();
+  }
 });
 
 it("takes the first poll before reading lists and follows the next change without a startup reload", async () => {
@@ -253,55 +396,34 @@ describe("a source that was away", () => {
 
 describe("the viewer's script", () => {
   it("keeps the checked script from a phone download", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     const script = "window.CadenzaViewerLazy = {}";
-    vi.stubGlobal(
-      "XMLHttpRequest",
-      class {
-        status = 200;
-        responseText = script;
-        open = vi.fn();
-        onload = () => undefined;
-        getResponseHeader = () => "text/javascript";
-        send() {
-          this.onload();
-        }
-      },
-    );
+    const { res, piece, end } = arriving({ "Content-Type": "text/javascript" });
+    vi.stubGlobal("fetch", async () => res);
     const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
-    expect(await conn.viewer.part("chart")).toBe(script);
+    const part = conn.viewer.part("chart");
+    await new Promise((r) => setTimeout(r, 0));
+    piece(script);
+    end();
+    expect(await part).toBe(script);
   });
 
   it("lets a viewer part keep moving and stops it only when progress stops", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<Response>(() => undefined)),
-    );
-    const abort = vi.fn();
-    let progress: (event: { loaded: number }) => void = () => undefined;
-    vi.stubGlobal(
-      "XMLHttpRequest",
-      class {
-        abort = abort;
-        onprogress = progress;
-        open = vi.fn();
-        send() {
-          progress = this.onprogress;
-        }
-      },
-    );
+    const { res, piece } = arriving({ "Content-Type": "text/javascript" });
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", async (_: string, init?: RequestInit) => ((signal = init?.signal), res));
     try {
       const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
       const done = vi.fn();
       void conn.viewer.part("chart").then(done);
-      for (const loaded of [1, 2, 3]) {
+      for (let i = 0; i < 3; i++) {
         await vi.advanceTimersByTimeAsync(90_000);
-        progress({ loaded });
+        piece("x");
         expect(done).not.toHaveBeenCalled();
       }
+      expect(signal?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(abort).toHaveBeenCalledTimes(1);
+      expect(signal?.aborted).toBe(true);
       expect(done).toHaveBeenCalledWith(undefined);
     } finally {
       vi.useRealTimers();
@@ -310,7 +432,11 @@ describe("the viewer's script", () => {
 
   it("allows a fresh request after the viewer body stalls past two minutes", async () => {
     vi.useFakeTimers();
-    const fetch = vi.fn(async () => ({ ok: true, text: () => new Promise<string>(() => undefined) }));
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      headers: new Headers({ "Content-Type": "text/javascript" }),
+      text: () => new Promise<string>(() => undefined),
+    }));
     vi.stubGlobal("fetch", fetch);
     try {
       const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
@@ -412,6 +538,7 @@ describe("a change made while the source is known to be away", () => {
           wanted: async () => false,
           paused: async () => false,
           pause: async () => undefined,
+          still: () => true,
           queue: {},
         },
         now: () => 1,

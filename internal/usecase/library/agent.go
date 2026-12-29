@@ -50,6 +50,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 		return ShowOutput{}, err
 	}
 	nobodyAsked(plan.post, &out)
+	s.sayNamesLeft(ctx, plan.post, &out)
 	return out, nil
 }
 
@@ -86,7 +87,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
 	if singleScene(post) {
-		if err := s.agentScene(ctx, post); err != nil {
+		if err := s.agentScene(ctx, use, post); err != nil {
 			return nil, err
 		}
 	}
@@ -99,7 +100,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if in.ThreadID != "" && !singleScene(post) {
 		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
 	}
-	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
+	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr, undrawn: undrawn(post),
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
 }
 
@@ -131,6 +132,7 @@ type postPlan struct {
 	files          []media.FileRef
 	question       *TemplateQuestion
 	target         target
+	undrawn        string // what undrawn says of the post
 }
 
 // onlyAsks says whether the post is only a question (questionPost).
@@ -218,7 +220,7 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 	if err := s.recordPost(ctx, r, rec, a, t, post); err != nil {
 		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawn(post)...)}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawnWarning(pl.undrawn, t.ID)...)}
 	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
@@ -349,7 +351,7 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string)
 	if reads, err := s.stillReads(ctx, a, p.ThreadID); err != nil || !reads {
 		return out, err
 	}
-	out.Warnings = append(keptName(p, sent), undrawn(p)...)
+	out.Warnings = append(keptName(p, sent), undrawnWarning(undrawn(p), p.ThreadID)...)
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()
@@ -360,7 +362,18 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string)
 		return out, err
 	}
 	nobodyAsked(p, &out)
+	s.sayNamesLeft(ctx, p, &out)
 	return out, nil
+}
+
+// sayNamesLeft sets out.NamesLeft. The post is stored: that it can't be told
+// now is no failure.
+func (s *Service) sayNamesLeft(ctx context.Context, p *Post, out *ShowOutput) {
+	left, err := namesLeft(ctx, s.store, p)
+	if err != nil {
+		s.log.WarnContext(ctx, "telling which names of a post were not looked up", "post", p.ID, "err", err)
+	}
+	out.NamesLeft = left
 }
 
 // previewRef is the stored preview of an image. Its size is not in the post,

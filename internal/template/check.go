@@ -272,7 +272,7 @@ func checkChoices(c *checker, where string, v any, lim int) any {
 				continue
 			}
 			kw := fmt.Sprintf("%s field %q", w, k)
-			if list, ok := c.arr(kw, pv, "a list of short points", `["fast", "simple"]`, 20); ok {
+			if list, ok := c.arr(kw, pv, "a list of short points", `["fast", "simple"]`, maxPoints); ok {
 				pts := make([]any, 0, len(list))
 				for j, p := range list {
 					if s, ok := c.str(item(kw, j), p, MaxCellChars, true); ok {

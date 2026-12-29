@@ -1,5 +1,10 @@
 export const sources = {
   add: "Add server",
+  movedTo: (host: string) => `This server moved to ${host}.`,
+  oneMovedTo: (name: string, host: string) => `${name} moved to ${host}.`,
+  movedHow: "Sign in there once more. What you wrote and what is saved stay on this phone.",
+  useAddress: "Use this address",
+  moved: "Moved",
   remove: "Remove",
   keepIt: "Keep it",
   removeQuestion: (name: string) => `Remove ${name} from this phone?`,

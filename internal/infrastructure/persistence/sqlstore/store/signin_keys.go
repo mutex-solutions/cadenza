@@ -115,6 +115,10 @@ func (r *repo) TakeStep(ctx context.Context, kind, idHash string) (*access.Step,
 		Data: []byte(s.Data), CreatedAt: tm(s.CreatedAt), ExpiresAt: tm(s.ExpiresAt)}, nil
 }
 
+func (r *repo) DeleteSteps(ctx context.Context, kind string) error {
+	return wrap(r.q.DeleteSigninSteps(ctx, kind), "delete sign-in steps")
+}
+
 func (r *repo) DeleteExpiredSteps(ctx context.Context, now time.Time) (int, error) {
 	n, err := r.q.DeleteExpiredSigninSteps(ctx, ms(now))
 	return int(n), wrap(err, "delete expired sign-in steps")
@@ -169,15 +173,21 @@ func (r *repo) SaveSigninSettings(ctx context.Context, data []byte, at time.Time
 	return wrap(r.q.SaveSigninSettings(ctx, db.SaveSigninSettingsParams{Data: r.vault.Seal("signin_settings:1", string(data)), UpdatedAt: ms(at)}), "save sign-in settings")
 }
 
-func (r *repo) PasskeySettings(ctx context.Context, account kernel.OwnerID) ([]access.Passkey, bool, error) {
+func (r *repo) PasskeySettings(ctx context.Context, account kernel.OwnerID) (access.PasskeySettings, error) {
 	rows, err := r.q.PasskeySettings(ctx, string(account))
 	if err != nil {
-		return nil, false, wrap(err, "read passkey settings")
+		return access.PasskeySettings{}, wrap(err, "read passkey settings")
 	}
-	keys := make([]access.Passkey, 0, len(rows))
-	var old bool
+	out := access.PasskeySettings{Passkeys: make([]access.Passkey, 0, len(rows))}
+	if len(rows) > 0 && rows[0].Server.Valid {
+		raw, err := r.vault.Open("signin_settings:1", rows[0].Server.String)
+		if err != nil {
+			return access.PasskeySettings{}, err
+		}
+		out.Server = []byte(raw)
+	}
 	for _, row := range rows {
-		old = row.Remaining > 0
+		out.OldCodes = row.Remaining > 0
 		if !row.ID.Valid { // The reminder alone, with no passkeys.
 			continue
 		}
@@ -188,9 +198,9 @@ func (r *repo) PasskeySettings(ctx context.Context, account kernel.OwnerID) ([]a
 			CreatedAt: row.CreatedAt.Int64, LastUsedAt: row.LastUsedAt.Int64,
 		})
 		if err != nil {
-			return nil, false, err
+			return access.PasskeySettings{}, err
 		}
-		keys = append(keys, *pk)
+		out.Passkeys = append(out.Passkeys, *pk)
 	}
-	return keys, old, nil
+	return out, nil
 }

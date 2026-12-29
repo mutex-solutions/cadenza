@@ -1,10 +1,14 @@
 package storetest
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -99,13 +103,80 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if all[owner].Bytes != 1024 || len(all) != 1 {
 		t.Fatalf("all usage = %+v", all)
 	}
+	testOpenedTextTakesRoom(t, s)
 	other := fileRecord(sha('a'), 1000)
 	other.Owner = "o_2"
 	must(t, s.Files().SaveFile(ctx, other))
 	if n, err := r.StoredBytes(ctx); err != nil || n != 2024 {
 		t.Fatalf("stored bytes of all accounts = %d %v, want 2024", n, err)
 	}
+	testDefinitionsCount(t, s)
 	testQuotas(t, r)
+}
+
+// The text of an artifact opened from a file counts as stored, byte for byte;
+// that of any other, and what belongs to another account, doesn't.
+func testOpenedTextTakesRoom(t *testing.T, s Store) {
+	t.Helper()
+	lib := s.Library()
+	usage := func() int64 {
+		t.Helper()
+		u, err := s.Account().Usage(ctx, owner)
+		must(t, err)
+		all, err := s.Account().AllUsage(ctx)
+		must(t, err)
+		if all[owner].Bytes != u.Bytes {
+			t.Errorf("the account stores %d bytes, admins see %d", u.Bytes, all[owner].Bytes)
+		}
+		return u.Bytes
+	}
+	before := usage()
+	var ids []string
+	for _, title := range []string{"opened", "made"} {
+		th, err := library.NewOwnerArtifact(owner, librarydomain.KindUpload, title, t0)
+		must(t, err)
+		ids = append(ids, th.ID)
+		must(t, lib.CreateThread(ctx, th))
+		must(t, lib.CreatePost(ctx, &library.Post{ID: "p_" + title, Owner: owner, ThreadID: th.ID, Seq: 1, RetryID: title, Summary: "cà", SummaryHTML: "<p>cà</p>", CreatedAt: t0,
+			Attachments: []library.Attachment{{Template: "note", Version: 1, Data: json.RawMessage(`{"a":1}`), View: json.RawMessage(`{"b":22}`)},
+				{Index: 1, Template: "note", Version: 1, Data: json.RawMessage(`{}`), View: json.RawMessage(`{}`)}}}))
+	}
+	must(t, s.Settings().SetSetting(ctx, "file_origin:o_2:"+ids[1], "{}"))
+	if got := usage(); got != before {
+		t.Errorf("what the account made takes %d bytes", got-before)
+	}
+	must(t, s.Settings().SetSetting(ctx, "file_origin:"+string(owner)+":"+ids[0], "{}"))
+	if got := usage() - before; got != 3+10+7+8+2+2 {
+		t.Errorf("the opened artifact takes %d bytes, want 32", got)
+	}
+}
+
+// Every version of a template or block counts, by its bytes, beside the 1024
+// of the owner's files and the 32 of the opened artifact.
+func testDefinitionsCount(t *testing.T, s Store) {
+	t.Helper()
+	r := s.Account()
+	must(t, s.Catalog().Change(ctx, owner, func(w catalogdomain.Writer) error {
+		one := catalogdomain.Stored{Owner: owner, Name: "card", Version: 1, Source: "owner", Definition: json.RawMessage(`{"a":"é"}`), CreatedAt: t0}
+		two := one
+		two.Version, two.Definition = 2, json.RawMessage(`{"a":""}`)
+		if err := errors.Join(w.CreateTemplate(ctx, &one), w.CreateTemplate(ctx, &two), w.CreateBlock(ctx, &one)); err != nil {
+			return err
+		}
+		if n, err := w.AccountBytes(ctx, owner); err != nil || n != 1024+32+10+8+10 {
+			t.Errorf("account bytes while saving = %d %v", n, err)
+		}
+		return nil
+	}))
+	u, err := r.Usage(ctx, owner)
+	must(t, err)
+	all, err := r.AllUsage(ctx)
+	must(t, err)
+	n, err := r.StoredBytes(ctx)
+	must(t, err)
+	if u.Definitions != 28 || u.Bytes != 1084 || all[owner].Bytes != 1084 || all["o_2"].Bytes != 1000 || n != 2052 {
+		t.Errorf("usage %+v, admin %+v, all accounts %d", u, all, n)
+	}
 }
 
 func testQuotas(t *testing.T, r account.Store) {
@@ -235,8 +306,24 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 0 {
 		t.Fatalf("open reports after closing = %d, %v", n, err)
 	}
+	testAdminLog(t, r, owner)
+}
+
+func testAdminLog(t *testing.T, r account.Repo, owner kernel.OwnerID) {
+	t.Helper()
 	must(t, r.AddAction(ctx, &account.Action{ID: "al_1", At: t0, Actor: owner, Action: "role", Target: "o_2", Detail: "admin"}))
 	must(t, r.AddAction(ctx, &account.Action{ID: "al_2", At: t0.Add(time.Second), Actor: owner, Action: "mode", Detail: "public"}))
+	for _, c := range []struct {
+		action, target string
+		since          time.Time
+		want           bool
+	}{
+		{"role", "o_2", t0.Add(-time.Millisecond), true}, {"role", "o_2", t0, false}, {"role", "o_3", t0.Add(-time.Hour), false}, {"mode", "o_2", t0.Add(-time.Hour), false},
+	} {
+		if got, err := r.ActedSince(ctx, owner, c.action, c.target, c.since); err != nil || got != c.want {
+			t.Errorf("%s of %s since %s: %v, %v", c.action, c.target, c.since, got, err)
+		}
+	}
 	acts, err := r.ListActions(ctx)
 	must(t, err)
 	if len(acts) != 2 || acts[0].ID != "al_2" {
@@ -304,6 +391,13 @@ func testOwnersWithoutAccount(t *testing.T, s Store) {
 	wantNotFound(t, err)
 }
 
+// InviteIndexes is the index each statement about an address's open
+// invitations uses, by its file and name.
+var InviteIndexes = map[[2]string]string{
+	{"account.sql", "CloseInvitesTo"}:     "invites_open_email",
+	{"sharing.sql", "CancelShareInvites"}: "share_invites_open_email",
+}
+
 func testInviteLinks(t *testing.T, s Store) {
 	r := s.Account()
 	must(t, r.CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleAdmin, CreatedAt: t0}))
@@ -317,9 +411,13 @@ func testInviteLinks(t *testing.T, s Store) {
 	}
 	a := s.Access()
 	wantNotFound(t, a.UseInviteLink(ctx, "hash", "late", t0.Add(time.Hour)))
+	wantNotFound(t, r.CheckInviteLink(ctx, "hash", t0.Add(time.Hour)))
+	wantNotFound(t, r.CheckInviteLink(ctx, "another", t0))
+	must(t, r.CheckInviteLink(ctx, "hash", t0))
 	must(t, a.UseInviteLink(ctx, "hash", "first", t0))
 	must(t, r.EndInviteLink(ctx, l.ID))
 	wantNotFound(t, a.UseInviteLink(ctx, "hash", "second", t0))
+	wantNotFound(t, r.CheckInviteLink(ctx, "hash", t0))
 	links, err := r.InviteLinks(ctx)
 	must(t, err)
 	if len(links) != 1 || !links[0].Ended || links[0].Used != 1 || len(links[0].Joined) != 1 || links[0].Joined[0] != "first" {

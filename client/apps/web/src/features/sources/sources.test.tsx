@@ -146,7 +146,7 @@ describe("several sources in the library", () => {
     expect(within(work).getByRole("link", { name: /^Checkout redesign/ })).toBeTruthy();
     expect(lists()).toBe(asked);
     gone = [];
-    act(() => sync()?.reconnect());
+    fireEvent.click(within(work).getByRole("button", { name: "Try again: Work" }));
     await within(work).findByText("Online");
     // The next look for changes finds it out too, also of this server.
     gone = ["work", "home"];
@@ -156,6 +156,9 @@ describe("several sources in the library", () => {
       services.sync.reconnect();
     });
     await waitFor(() => expect(screen.queryByText("Online")).toBeNull());
+    gone = [];
+    fireEvent.click(within(home).getByRole("button", { name: "Try again: Home" }));
+    await within(home).findByText("Online");
     services.sources.stop();
     services.sync.stop();
   });

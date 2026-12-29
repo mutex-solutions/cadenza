@@ -59,7 +59,7 @@ func (a *App) checkGuides() (checkReport, error) {
 			if err != nil {
 				return rep, err
 			}
-			rep.add(copyStatus{placement: p, Project: in.Dir, Status: status, Fix: fixCommand(in, p, status)})
+			rep.add(copyStatus{placement: p, Project: in.Dir, Status: status, Fix: fixCommand(runtime.GOOS, in, p, status)})
 		}
 	}
 	if !rep.OK {
@@ -80,17 +80,20 @@ func (rep *checkReport) add(c copyStatus) {
 }
 
 // fixCommand is the command that rewrites in, or empty when it is ok.
-func fixCommand(in install, p placement, status string) string {
+func fixCommand(goos string, in install, p placement, status string) string {
 	switch {
 	case status == statusOK:
 		return ""
 	case status == statusForeign:
-		path, _ := prepare.QuotePath(runtime.GOOS, p.Path)
-		return "move " + path + " away, then " + fixCommand(in, p, statusMissing)
+		path, ok := prepare.QuotePath(goos, p.Path)
+		if !ok { // a shell there would read it as more than a path
+			return fixCommand(goos, in, p, statusMissing) + " (first move the file that is in its place somewhere else: " + p.Path + ")"
+		}
+		return "move " + path + " away, then " + fixCommand(goos, in, p, statusMissing)
 	case in.Agent == agentPlain:
 		return "cadenza setup"
 	case in.Dir != "":
-		dir, ok := prepare.QuotePath(runtime.GOOS, in.Dir)
+		dir, ok := prepare.QuotePath(goos, in.Dir)
 		if !ok { // a shell there would change the folder's name
 			return "in the project's folder: cadenza setup --project --agent " + prepare.ShellQuote(in.Agent)
 		}

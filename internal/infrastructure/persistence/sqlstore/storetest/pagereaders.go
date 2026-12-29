@@ -198,6 +198,6 @@ func testInviteForOneAddress(t *testing.T, s Store) {
 	open("c_page", "other@acme.dev", t0, false)
 	open("c_other", "new@acme.dev", t0, false)
 	open("c_page", "new@acme.dev", inv.ExpiresAt, false)
-	must(t, st.CancelShareInvites(ctx, "new@acme.dev", t0))
+	must(t, s.Account().CancelShareInvites(ctx, "new@acme.dev", t0))
 	open("c_page", "new@acme.dev", t0, false)
 }

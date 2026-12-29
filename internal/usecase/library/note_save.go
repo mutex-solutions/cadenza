@@ -303,7 +303,9 @@ func (e *ownerRests) Unwrap() error { return e.error }
 
 // onceOwnerRests makes an invited person's change of a note. When all that
 // refuses it is text the owner saved a while ago, that text is kept as a version
-// now and not after KeepAfter, and the change is tried against it.
+// now and not after KeepAfter, and the change is tried against it: made from
+// the version before, it is refused as any stale one, so that its writer reads
+// the owner's text and brings both together. The server merges nothing.
 func (s *Service) onceOwnerRests(ctx context.Context, x Reach, change func() error) error {
 	err := change()
 	var rests *ownerRests

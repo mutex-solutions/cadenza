@@ -111,6 +111,46 @@ func TestAReportedAdminOpensTheReportWithoutItsSender(t *testing.T) {
 	}
 }
 
+// A counter-notice carries a name and a postal address. An admin whose own page
+// it is about doesn't get it while another admin can decide.
+func TestAnAdminDoesNotGetTheCounterNoticeAboutTheirPage(t *testing.T) {
+	ctx := context.Background()
+	s, _, _ := newService(t, "")
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Decide(ctx, out.ID, DecideReportInput{Action: ActionDisable}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Counter(ctx, out.ID, counter()); err != nil {
+		t.Fatal(err)
+	}
+	others := true
+	s.d.PageOwner = func(context.Context, string) (kernel.OwnerID, error) { return "o_own", nil }
+	s.d.OtherAdmin = func(context.Context, kernel.OwnerID) (bool, error) { return others, nil }
+	read := func(who string, admin kernel.OwnerID, want bool) {
+		t.Helper()
+		list, err := s.ListAs(ctx, admin, ReportsQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		one, err := s.ViewAs(ctx, admin, out.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for where, r := range map[string]OperatorReport{"list": list.Reports[0], "report": one} {
+			if (r.Counter != nil) != want || r.Status != ReportCountered {
+				t.Errorf("%s, %s: %s with counter-notice %+v, want one: %v", who, where, r.Status, r.Counter, want)
+			}
+		}
+	}
+	read("the page's admin", "o_own", false)
+	read("another admin", "o_else", true)
+	others = false
+	read("the only admin", "o_own", true)
+}
+
 func TestALongSummaryIsCutBetweenLetters(t *testing.T) {
 	var r Report
 	r.keepShown(Shown{Summary: "a" + strings.Repeat("ế", maxShown)}, 0)

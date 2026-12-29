@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"slices"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -71,12 +70,14 @@ func (s *Service) fromFile(ctx context.Context, owner kernel.OwnerID, f *cadenza
 }
 
 // store stores the files refs of f as the owner's together with what use
-// stores, all or none.
-func (s *Service) store(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, refs []media.FileRef, use func(files.RecordFiles) error) error {
+// stores, text bytes of it, all or none.
+func (s *Service) store(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, refs []media.FileRef, text int64, use func(files.RecordFiles) error) error {
 	var hashes []string
-	var total int64
+	total := text
+	listed := map[string]bool{}
 	for _, ref := range refs {
-		if !slices.Contains(hashes, ref.SHA256) {
+		if !listed[ref.SHA256] {
+			listed[ref.SHA256] = true
 			hashes, total = append(hashes, ref.SHA256), total+f.Size(ref.SHA256)
 		}
 	}
@@ -85,18 +86,25 @@ func (s *Service) store(ctx context.Context, owner kernel.OwnerID, f *cadenzafil
 			return err
 		}
 	}
-	written, err := s.writeFiles(ctx, owner, f, hashes, refs, use)
+	written, err := s.writeFiles(ctx, owner, f, hashes, refs, func() error {
+		return s.d.Files.AdoptWith(ctx, owner, refs, text, use)
+	})
 	if err != nil {
 		return errors.Join(err, s.dropFiles(ctx, written))
 	}
 	return nil
 }
 
-// writeFiles writes and records the files, and returns those storage lacked.
-func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, hashes []string, refs []media.FileRef, use func(files.RecordFiles) error) (written []string, err error) {
+// writeFiles writes the files, has adopt record them, and returns those storage
+// lacked.
+func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, hashes []string, refs []media.FileRef, adopt func() error) (written []string, err error) {
 	defer s.d.Files.LockFiles(hashes)()
+	recorded, err := s.d.Files.Recorded(ctx, owner, refs)
+	if err != nil {
+		return nil, err
+	}
 	for _, sha := range hashes {
-		isNew, err := s.storeFile(ctx, f, sha)
+		isNew, err := s.storeFile(ctx, f, sha, recorded[sha])
 		if isNew {
 			written = append(written, sha)
 		}
@@ -104,7 +112,7 @@ func (s *Service) writeFiles(ctx context.Context, owner kernel.OwnerID, f *caden
 			return written, err
 		}
 	}
-	return written, s.d.Files.AdoptWith(ctx, owner, refs, use)
+	return written, adopt()
 }
 
 // dropFiles removes bytes that were written but not recorded, also when the
@@ -117,10 +125,15 @@ func (s *Service) dropFiles(ctx context.Context, written []string) error {
 }
 
 // storeFile stores one of the file's files. Bytes already stored are still
-// read from the .cadenza file and checked against their hash: opening a
-// file whose manifest only names a hash must not hand the owner someone
-// else's bytes. isNew says that storage lacked them.
-func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string) (isNew bool, err error) {
+// read from the .cadenza file and checked against their hash, unless the owner
+// has them on record: opening a file whose manifest only names a hash must not
+// hand the owner someone else's bytes. isNew says that storage lacked them.
+func (s *Service) storeFile(ctx context.Context, f *cadenzafile.File, sha string, recorded bool) (isNew bool, err error) {
+	if recorded {
+		if got, exists, err := s.d.Blobs.Stat(ctx, sha); err != nil || exists && got == f.Size(sha) {
+			return false, err
+		}
+	}
 	ok, err := s.stored(ctx, sha, f.Size(sha))
 	if err != nil {
 		return false, err

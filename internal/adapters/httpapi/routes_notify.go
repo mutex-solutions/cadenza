@@ -9,6 +9,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
+// staleSettings refuses a choice made on older settings and says what they are.
+type staleSettings struct {
+	error
+	now spec.NotificationSettings
+}
+
+func (e *staleSettings) Unwrap() error { return e.error }
+
 // notifyRoutes register phones and browsers for push and show what was sent.
 func (a *API) notifyRoutes() map[string]handler {
 	return map[string]handler{
@@ -67,7 +75,14 @@ func (a *API) notifyRoutes() map[string]handler {
 			if err := decode(r, &in); err != nil {
 				return err
 			}
-			return respond(w)(specmap.Result(specmap.NotificationSettingsToSpec)(a.d.Notify.ChangeSettings(r.Context(), p.Owner, specmap.NotificationSettingsChangeFromSpec(in))))
+			out, err := a.d.Notify.ChangeSettings(r.Context(), p.Owner, specmap.NotificationSettingsChangeFromSpec(in))
+			if kernel.HasReason(err, kernel.ReasonStale) {
+				return &staleSettings{error: err, now: specmap.NotificationSettingsToSpec(out)}
+			}
+			if err != nil {
+				return err
+			}
+			return ok(w, specmap.NotificationSettingsToSpec(out))
 		},
 		"notification-settings-set": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			var in spec.NotificationSettings

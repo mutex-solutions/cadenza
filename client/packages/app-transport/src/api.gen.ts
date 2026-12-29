@@ -458,6 +458,11 @@ export interface ClosedPage {
   host?: string;
 }
 
+export interface CompanyAccount {
+  name: string;
+  connected: boolean;
+}
+
 export interface ConnectionApproved {
   name: string;
 }
@@ -874,6 +879,7 @@ export interface ErrorBody {
   artifact_id?: string;
   reason?: string;
   free?: string[];
+  notifications?: NotificationSettings;
   retry_after?: number;
 }
 
@@ -1466,6 +1472,7 @@ export interface NotificationSettings {
   request: boolean;
   publish: boolean;
   shows?: string;
+  shows_rev?: number;
   private_titles: boolean;
   quiet: QuietHours;
 }
@@ -1476,6 +1483,7 @@ export interface NotificationSettingsChange {
   request?: boolean;
   publish?: boolean;
   shows?: string;
+  shows_rev?: number;
   private_titles?: boolean;
   quiet?: QuietHoursChange;
 }
@@ -1601,6 +1609,7 @@ export interface PasskeyAdded {
 export interface PasskeyList {
   old_recovery_codes?: boolean;
   passkeys: PasskeyView[];
+  sso?: CompanyAccount;
 }
 
 export interface PasskeyStartInput {
@@ -2443,6 +2452,7 @@ export interface SharedWith {
   link_id?: string;
   at?: number;
   closed?: boolean;
+  taken_down?: boolean;
 }
 
 export interface ShowInput {

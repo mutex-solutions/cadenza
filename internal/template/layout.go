@@ -80,8 +80,8 @@ func ParseLayoutWith(data json.RawMessage, blocks BlockLookup) (Layout, error) {
 }
 
 func (l *Layout) parse(c *checker, data json.RawMessage) map[string]any {
-	if len(data) > MaxDataBytes {
-		c.add(fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(len(data))), media.HumanSize(MaxDataBytes)),
+	if over := overDataBytes(len(data), MaxDataBytes); over != "" {
+		c.add(over,
 			"make text shorter or move large content into a file")
 		return nil
 	}

@@ -14,7 +14,8 @@ func ArtifactSharingToSpec(v sharing.ArtifactSharing) spec.ArtifactSharing {
 }
 
 func sharedWithToSpec(p sharing.SharedWith) spec.SharedWith {
-	return spec.SharedWith{Person: (*spec.Person)(p.Person), To: p.To, LinkID: p.LinkID, Role: p.Role, State: p.State, CameBy: p.CameBy, At: p.At, Closed: p.Closed}
+	return spec.SharedWith{Person: (*spec.Person)(p.Person), To: p.To, LinkID: p.LinkID, Role: p.Role, State: p.State, CameBy: p.CameBy, At: p.At,
+		Closed: p.Closed, TakenDown: p.TakenDown}
 }
 
 // GiveInputFromSpec converts the contract's ShareGiveInput to the use case's.

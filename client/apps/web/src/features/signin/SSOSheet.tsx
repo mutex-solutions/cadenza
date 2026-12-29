@@ -1,9 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { issuerProblem, needsFreshSignIn, parseDomains, signInAgain } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { SigninSettings } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { Button, Dialog, ErrorText, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { changeSigninSettings } from "./changeSigninSettings.ts";
+import "./signin.css";
+
+const T = S.companySignin;
 
 interface Props {
   settings: SigninSettings;
@@ -44,16 +49,29 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     };
     onSaved(await changeSigninSettings(client, { sso }));
   });
+  const actions = useRef<HTMLDivElement>(null);
+  const stood = useRef<number>(undefined);
+  /** Remembers where the buttons stand, right before what the test says comes or goes above them. */
+  const hold = () => (stood.current = actions.current?.getBoundingClientRect().top);
   const test = useAction(async () => {
+    hold();
     setStale(false);
     try {
       go((await client.call("sso-start", { body: { return: "/settings" } })).url);
     } catch (e) {
-      // With SSO only on, signing out could be for good: the server's words say what to do first.
-      setStale(needsFreshSignIn(e) && !cur?.only);
+      hold();
+      // With SSO only on, signing out is for good for everyone but the owner: the server says who can come back, and an
+      // older one doesn't.
+      setStale(needsFreshSignIn(e) && (!cur?.only || (e instanceof ApiError && e.reason === "sso_sign_in_again")));
       throw e;
     }
   });
+  // The sheet scrolls by what came or went: the button just pressed stays under the pointer.
+  useLayoutEffect(() => {
+    const row = actions.current;
+    const sheet = row?.closest(".dlg-b");
+    if (row && sheet && stood.current !== undefined) sheet.scrollTop += row.getBoundingClientRect().top - stood.current;
+  }, [stale, test.error, test.busy]);
   const issuer = (s = "") => s.trim().replace(/\/+$/, "");
   const newIssuer = !!cur?.issuer && issuer(f.issuer) !== issuer(cur.issuer);
   const submit = (e: FormEvent) => {
@@ -127,13 +145,16 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
             onToggle={() => setF({ ...f, only: !f.only })}
           />
         </div>
-        <ErrorText error={save.error ?? test.error} />
+        <ErrorText error={save.error ?? (stale ? null : test.error)} />
         {stale && (
-          <Button variant="link" onClick={() => void signInAgain(client, go, "/admin/signin")}>
-            Sign in again
-          </Button>
+          <div className="sso-again" role="alert">
+            <p>{T.testAgain}</p>
+            <Button variant="link" onClick={() => void signInAgain(client, go, "/admin/signin")}>
+              {T.signInAgain}
+            </Button>
+          </div>
         )}
-        <div className="dlg-actions">
+        <div className="dlg-actions" ref={actions}>
           <Button onClick={onClose}>Cancel</Button>
           <Button onClick={() => void test.run()} disabled={!cur?.on} busy={test.busy}>
             Test sign-in

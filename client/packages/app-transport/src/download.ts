@@ -1,8 +1,8 @@
-import { PlainError } from "./apiError.ts";
+import { PlainError, unreachable } from "./apiError.ts";
 import { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 
-/** This computer or phone itself, as an address names it once it is parsed. */
-const HERE = /^(localhost\.?|.+\.localhost\.?|127\.[\d.]+|0\.0\.0\.0|\[::1?\]|\[::ffff:7f[\da-f]{2}:[\da-f]+\])$/;
+/** This computer or phone itself, as an address names it once it is parsed: 127.* and 0.*, also written as an IPv6 one. */
+const HERE = /^(localhost\.?|.+\.localhost\.?|(127|0)\.[\d.]+|\[::1?\]|\[::(ffff:)?(7f[\da-f]{2}|[\da-f]{1,2}):[\da-f]+\])$/;
 
 /**
  * Whether url can be where the source at from keeps a file: there, or in a storage of its own at any other web address.
@@ -20,11 +20,32 @@ export function fileLinkOk(url: string, from: string, own?: string): boolean {
   }
 }
 
+/** Whether url is a web address, and not one of this device. */
+export const elsewhere = (url: string): boolean => fileLinkOk(url, "https://elsewhere.invalid");
+
 /** Whether a file may be read at an address. */
 export type FileAt = (url: string) => boolean | Promise<boolean>;
 
 /** How often a link may be sent on. */
 const MAX_HOPS = 5;
+
+/** Asks for a link and goes where it is sent on to, as long as ok takes each address; undefined when it doesn't. */
+async function follow(
+  url: string,
+  ok: FileAt,
+  init: RequestInit,
+  doFetch: typeof fetch,
+): Promise<{ at: string; res: Response } | undefined> {
+  let at = url;
+  for (let hops = 0; hops <= MAX_HOPS; hops++) {
+    if (!(await ok(at))) return undefined;
+    const res = await doFetch(at, { ...init, redirect: "manual" });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) return { at, res };
+    at = new URL(next, at).href;
+  }
+  return undefined;
+}
 
 /**
  * Reads a file, only from addresses that ok takes: a link that is sent on is followed on the phone where the next address
@@ -36,16 +57,31 @@ export async function fetchFile(
   init: RequestInit = {},
   doFetch: typeof fetch = globalThis.fetch,
 ): Promise<Response> {
-  let at = url;
-  for (let hops = 0; hops <= MAX_HOPS; hops++) {
-    if (!(await ok(at))) break;
-    const res = await doFetch(at, { ...init, redirect: "manual" });
-    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
-    if (!next && res.ok) return res;
-    if (!next) throw new Error(`status ${res.status}`);
-    at = new URL(next, at).href;
+  const got = await follow(url, ok, init, doFetch);
+  if (!got) throw new Error("not a link of the source's");
+  if (!got.res.ok) throw new Error(`status ${got.res.status}`);
+  return got.res;
+}
+
+/** How long the servers have to say where a file is. */
+const ADDRESS_LIMIT_MS = 30_000;
+
+/**
+ * Where the file at url is in the end, for what follows a link by itself: a download of the phone's system, a picture on
+ * screen. Undefined when ok doesn't take an address on the way. Only the first byte is asked for; whether there is a file
+ * shows when it is fetched. Fails as unreachable without an answer.
+ */
+export async function fileAddress(url: string, ok: FileAt, doFetch: typeof fetch = globalThis.fetch): Promise<string | undefined> {
+  const ctl = new AbortController();
+  const init: RequestInit = { headers: { Range: "bytes=0-0" }, credentials: "omit", signal: ctl.signal };
+  try {
+    return (await withTimeLimit(ADDRESS_LIMIT_MS, () => follow(url, ok, init, doFetch)))?.at;
+  } catch {
+    throw unreachable();
+  } finally {
+    // A server that ignores the range would send the whole file.
+    ctl.abort();
   }
-  throw new Error("not a link of the source's");
 }
 
 /**

@@ -9,9 +9,8 @@ const KEPT = "data:image/webp;base64,AAAA";
 const item = (thumb_url?: string) =>
   libItem("a1", { title: "Shot", files: { count: 1, ext: "png", type: "image/png", size: 9 }, ...(thumb_url ? { thumb_url } : {}) });
 const keeper = (kept?: string) => ({
-  keep: jest.fn<ThumbKeeper["keep"]>(async () => undefined),
   get: jest.fn<ThumbKeeper["get"]>(async () => kept),
-  loads: jest.fn<ThumbKeeper["loads"]>(async () => true),
+  loads: jest.fn<ThumbKeeper["loads"]>(async (url) => url),
 });
 const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
 
@@ -46,19 +45,28 @@ describe("Thumb", () => {
     const { rerender } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);
     await rerender(<Thumb item={item(URL)} thumbs={thumbs} />);
     expect(image().props.source).toEqual({ uri: URL });
-    expect(thumbs.keep).toHaveBeenCalledTimes(1);
-    expect(thumbs.keep).toHaveBeenCalledWith(URL);
+    expect(thumbs.loads).toHaveBeenCalledTimes(1);
+    expect(thumbs.loads).toHaveBeenCalledWith(URL);
+  });
+
+  it.each(["https://files.example/" + "a".repeat(64), KEPT])("draws what the source has, once (%#)", async (at) => {
+    const thumbs = keeper();
+    thumbs.loads.mockResolvedValue(at);
+    await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    expect(image().props.source).toEqual({ uri: at });
+    await act(async () => fireEvent(image(), "error"));
+    expect(thumbs.loads).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();
   });
 
   it("shows the file's type instead of a picture from somewhere else than its source", async () => {
     for (const kept of [undefined, KEPT]) {
       const thumbs = keeper(kept);
-      thumbs.loads.mockResolvedValue(false);
+      thumbs.loads.mockRejectedValue(new Error("not a link of the source's"));
       const { unmount } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);
       if (kept) await fireEvent(image(), "error");
       expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();
       expect(screen.getByText("PNG", { includeHiddenElements: true })).toBeTruthy();
-      expect(thumbs.keep).not.toHaveBeenCalled();
       await unmount();
     }
   });
@@ -68,7 +76,15 @@ describe("Thumb", () => {
     await render(<Thumb item={item(URL)} thumbs={thumbs} />);
     expect(thumbs.get).toHaveBeenCalledWith(URL);
     expect(image().props.source).toEqual({ uri: KEPT });
-    expect(thumbs.keep).not.toHaveBeenCalled();
+    expect(thumbs.loads).not.toHaveBeenCalled();
+  });
+
+  it("shows the file's type when the source has the same broken picture as the phone", async () => {
+    const thumbs = keeper(KEPT);
+    thumbs.loads.mockResolvedValue(KEPT);
+    await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+    await act(async () => fireEvent(image(), "error"));
+    expect(screen.getByText("PNG", { includeHiddenElements: true })).toBeTruthy();
   });
 
   it("draws no picture while the phone looks for its copy", async () => {
@@ -111,6 +127,6 @@ describe("Thumb", () => {
     const none = keeper();
     await render(<Thumb item={item()} thumbs={none} />);
     expect(none.get).not.toHaveBeenCalled();
-    expect(none.keep).not.toHaveBeenCalled();
+    expect(none.loads).not.toHaveBeenCalled();
   });
 });

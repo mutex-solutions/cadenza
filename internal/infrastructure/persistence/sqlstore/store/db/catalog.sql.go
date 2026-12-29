@@ -295,7 +295,7 @@ func (q *Queries) SetTemplateBlocks(ctx context.Context, arg SetTemplateBlocksPa
 }
 
 const templateVersions = `-- name: TemplateVersions :many
-SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC
+SELECT version, source, created_at FROM templates WHERE owner_id = ?1 AND name = ?2 ORDER BY version DESC
 `
 
 type TemplateVersionsParams struct {
@@ -303,24 +303,22 @@ type TemplateVersionsParams struct {
 	Name    string
 }
 
-func (q *Queries) TemplateVersions(ctx context.Context, arg TemplateVersionsParams) ([]Template, error) {
+type TemplateVersionsRow struct {
+	Version   int64
+	Source    string
+	CreatedAt int64
+}
+
+func (q *Queries) TemplateVersions(ctx context.Context, arg TemplateVersionsParams) ([]TemplateVersionsRow, error) {
 	rows, err := q.db.QueryContext(ctx, templateVersions, arg.OwnerID, arg.Name)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Template{}
+	items := []TemplateVersionsRow{}
 	for rows.Next() {
-		var i Template
-		if err := rows.Scan(
-			&i.OwnerID,
-			&i.Name,
-			&i.Version,
-			&i.Source,
-			&i.Definition,
-			&i.CreatedAt,
-			&i.Blocks,
-		); err != nil {
+		var i TemplateVersionsRow
+		if err := rows.Scan(&i.Version, &i.Source, &i.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

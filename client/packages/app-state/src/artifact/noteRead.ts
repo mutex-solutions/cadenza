@@ -5,7 +5,7 @@ import { isGone, latestOf, type DraftText } from "./draftTexts.ts";
 import { NoteClosed, type NoteOwner } from "./memberNote.ts";
 import { writersOf } from "./authors.ts";
 import { mergeStrip } from "./noteWords.ts";
-import type { OldDraft } from "./noteHoldState.ts";
+import type { NoteHoldState, OldDraft } from "./noteHoldState.ts";
 import { withoutBorrowedTitle } from "./noteTitle.ts";
 
 /** How often one read starts over. */
@@ -58,6 +58,17 @@ export async function readNote(
 
 /** Whether the live draft's text is in no version yet: then nothing but the draft holds it. */
 export const isUnkept = ({ draft }: NoteNow): boolean => !!draft?.live && !!draft.dirty;
+
+/**
+ * The body of a save that got no answer, when a version the owner made after this one has just that: so it arrived. The
+ * same line in any other text may be somebody else's. An invited person's save is known by its receipt alone: the
+ * owner's text is never theirs.
+ */
+export function arrivedBody({ view }: NoteNow, { baseVersion, unanswered, unansweredFirst, member }: NoteHoldState): string | undefined {
+  if (member) return undefined;
+  const tries = [unanswered?.body, unansweredFirst?.body];
+  return view.posts.find((p) => p.seq > baseVersion && p.made_by?.kind === "owner" && !p.author && tries.includes(p.summary))?.summary;
+}
 
 /** The text of a version. */
 const bodyOf = (view: ThreadView, version: number): string => view.posts.find((p) => p.seq === version)?.summary ?? "";

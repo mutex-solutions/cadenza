@@ -28,6 +28,10 @@ WHERE link_hash = sqlc.arg(link_hash) AND purpose = sqlc.arg(purpose) AND bindin
   AND used_at IS NULL AND expires_at > sqlc.arg(now) AND tries < sqlc.arg(max_tries)
 RETURNING *;
 
+-- Ends every live attempt of an account, for whichever client and purpose.
+-- name: EndAccountEmailCodes :exec
+UPDATE email_codes SET used_at = sqlc.arg(used_at) WHERE owner_id = sqlc.arg(owner_id) AND used_at IS NULL;
+
 -- name: DeleteOldEmailCodes :execrows
 DELETE FROM email_codes WHERE expires_at <= sqlc.arg(now) OR used_at IS NOT NULL;
 

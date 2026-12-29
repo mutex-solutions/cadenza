@@ -72,6 +72,20 @@ func (r *repo) CountOnReport(ctx context.Context, id string) (bool, error) {
 	return n > 0, wrap(err, "count a further report")
 }
 
+func (r *repo) MissingReports(ctx context.Context, limit int) ([]legal.Report, error) {
+	rs, err := r.q.MissingReports(ctx, int64(limit))
+	out := make([]legal.Report, 0, len(rs))
+	for _, x := range rs {
+		out = append(out, legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Status: legal.ReportReceived, CreatedAt: tm(x.CreatedAt)})
+	}
+	return out, wrap(err, "list reports about nothing")
+}
+
+func (r *repo) DropMissingReport(ctx context.Context, id string) (bool, error) {
+	n, err := r.q.DropMissingReport(ctx, id)
+	return n > 0, wrap(err, "drop a report about nothing")
+}
+
 func (r *repo) ListReports(ctx context.Context, after legal.ReportCursor, limit int) (legal.ReportPage, error) {
 	rs, err := r.q.ListReports(ctx, db.ListReportsParams{AfterPlace: int64(after.Place), AfterAt: after.CreatedAt, AfterID: after.ID,
 		RowLimit: int64(limit) + 1})

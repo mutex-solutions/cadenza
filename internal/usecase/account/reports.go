@@ -57,12 +57,12 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 	if in.Kind != ReportCopy && in.Kind != ReportAccount {
 		return "", kernel.Invalid("a report is about a copy or an account, not %q", in.Kind)
 	}
-	reporter := kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Reporter)), maxName)
+	reporter := kernel.ClipChars(textform.Compose(kernel.ShortName(strings.TrimSpace(in.Reporter))), maxName)
 	if reporter == "" {
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Title)), 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
+		Title: kernel.ClipChars(textform.Compose(kernel.ShortName(strings.TrimSpace(in.Title))), 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion, ReporterID: in.By}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {
@@ -246,6 +246,21 @@ func hasOtherAdmin(all []Account, admin kernel.OwnerID) bool {
 	return false
 }
 
+// openedAgainAfter is how long after an admin opened a report the log says
+// again that they did.
+const openedAgainAfter = time.Hour
+
+// logOpened writes that admin opened rep. Opening it again, or loading the
+// page again, is no news.
+func (s *Service) logOpened(ctx context.Context, r Repo, admin kernel.OwnerID, rep *Report) error {
+	const opened = "report-open"
+	logged, err := r.ActedSince(ctx, admin, opened, rep.ID, s.d.Clock.Now().Add(-openedAgainAfter))
+	if err != nil || logged {
+		return err
+	}
+	return s.log(ctx, r, admin, opened, rep.ID, rep.Title)
+}
+
 // OpenReport shows one report with its snapshot and, while it is open, what
 // became of the copy since. The first admin to open a report handles it; to
 // the others both stay closed. A report about an admin is for the other
@@ -253,6 +268,10 @@ func hasOtherAdmin(all []Account, admin kernel.OwnerID) bool {
 func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id string) (ReportView, error) {
 	var rep *Report
 	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		// Two tabs of the same admin check and write the log in turn.
+		if err := r.LockOwner(ctx, admin); err != nil {
+			return err
+		}
 		about, err := r.GetAccountReport(ctx, id)
 		if err != nil {
 			return err
@@ -266,13 +285,13 @@ func (s *Service) OpenReport(ctx context.Context, admin kernel.OwnerID, id strin
 		if rep, err = r.GetAccountReport(ctx, id); err != nil {
 			return err
 		}
-		if rep.HandledBy != admin && rep.Status != ReportOpen {
-			return kernel.Forbidden("another admin closed this report").WithFix("reload the list; only the admin who handled a report sees its snapshot")
-		}
 		if rep.HandledBy != admin {
+			if rep.Status != ReportOpen {
+				return kernel.Forbidden("another admin closed this report").WithFix("reload the list; only the admin who handled a report sees its snapshot")
+			}
 			return kernel.Forbidden("another admin is handling this report").WithFix("only the admin handling a report sees its snapshot")
 		}
-		return s.log(ctx, r, admin, "report-open", id, rep.Title)
+		return s.logOpened(ctx, r, admin, rep)
 	})
 	if err != nil {
 		return ReportView{}, err

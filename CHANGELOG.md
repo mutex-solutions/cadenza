@@ -1,7 +1,62 @@
 # Changelog
 
-Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
-current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
+Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
+notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
+
+## v0.3.22
+
+### What you notice
+
+- **This version includes security fixes.** Update your server, the CLI and the apps. If you run the web app from its own image, update that too.
+- **Unread notifications stay.** Phone: on Android, opening the app no longer clears all of them when nothing waits for your answer.
+- **Connect your company account in Settings.** Web: on a server with company sign-in, **Settings → Account** says whether your company account is connected, and has **Connect** if it isn't. The phone app says it too and opens that page.
+- **The app says where a server moved.** Phone: if a server's address now leads to another name, the app shows the new one. Press **Use this address** and sign in there once more. What you wrote and what is saved stay on your phone. If the same name only got `https`, the app switches by itself and you stay signed in.
+- **Safari finds its way back after an outage.** Web: when the server was away for a moment, a page could stay on "Loading…" until you reloaded it. Now it opens once the server is back, and what you typed is still there.
+- **You see sooner that the server is away.** Web: a page that waits says so after a few seconds. A slow connection isn't taken for an outage.
+- **The library stays still when the server goes away.** Web, Phone: the line about it stands at the bottom, with **Try again**, and no row moves.
+- **Showing less in notifications stays that way.** Web, Phone: if you choose **Everything** and then **No names**, a late **Everything** from another tab or device no longer undoes it. Leaving Settings right after a choice doesn't lose it either.
+
+### Repairs
+
+- Web, Phone: line charts you make from typed cells are drawn again, and so are charts with several layers, such as bars with their numbers on them. They were empty since v0.3.19.
+- Web, Phone: a note you just wrote stands in the library at once, not behind **1 new**.
+- Phone: on Android, saving a picture or a file into a folder works.
+- Phone: **Save a copy** stays with the server you chose. It could jump back to the first one.
+- Phone: with several servers, **Allow notifications** works also when you never chose one of them before.
+- Phone: with large text, the titles at the top and the buttons beside them stay whole.
+- Web: a file you drop before the library is ready waits for the upload window.
+- Web: the drawing editor opens again after an outage.
+- Web: when a company sign-in fails, the page says why in plain words.
+- A large export also finishes on a slow network.
+- Public pages with many visitors, posts with large charts and finding people on a server with many accounts are faster.
+- Web, Phone: a line no longer stands twice in a note when the connection broke while it was saved and somebody changed the line next to it.
+- Web, Phone: **Share** says "taken down" beside an emailed invitation whose link an admin took down.
+- The summary after quiet hours leaves out requests and shared copies that are already settled.
+- Phone: when you connect a server, **Continue** stays in sight above the keyboard, if there is room for it.
+- CLI: the command that `cadenza login` suggests works when you paste it, also on a Mac, where the path has a space in it. So do the commands that the install scripts print.
+
+### For agents
+
+- A post or reply with more than 200 new @names now says that only the first 200 were looked up.
+- All agents of an account together can read templates 1,200 times and add or change them 240 times a minute. After that they are told how long to wait.
+
+### If you run your own server
+
+- **Back up before updating.** This version changes the database, and v0.3.21 doesn't start on it afterwards. Back up the bucket too if your files are in S3.
+- **Does your server's address lead to another name?** Then people who added the old address have to sign in once more in the new phone app, which shows them the new name. Give people the address your server really has.
+- **More counts for an account's storage:** templates and blocks with all their versions, and the text of `.cadenza` files people opened, also from before. An account over its limit loses nothing, but may not be able to add files or templates.
+- **New limits for each account, a minute:** 2,400 small changes such as stars and renames, 600 saves of drafts, 240 each for saving, checking and previewing templates, and 60 opened `.cadenza` files. That is far above normal use. For small changes and drafts the apps wait and go on by themselves.
+- Publishing a public page counts in the 60 copies an account can send in an hour. `CADENZA_FAIR_USE=off` takes this limit away.
+- One computer can start 300 agent sessions a minute and have 20,000 in use. Sessions that nobody used for 90 days and that left nothing behind are deleted.
+- Requests to connect a server: 10 a minute for an IPv4 address, or for a whole IPv6 /48 network.
+- A connection ends when the other side reads nothing for two minutes, and one address keeps at most 1,000 connections that ask for nothing. Slow downloads go on.
+- What another server sends has the same limits as what is written on yours. On pages from before, a part that is larger says "This part is too large to show here."
+- **Your server is set to Public in Settings, but has only private addresses?** Its web app no longer offers **Add server**, like that of any other Public server. To keep it, set `CADENZA_WEB_SOURCES=on` **before** you update. Otherwise browsers forget their sign-ins to the servers people added there, and anything not sent to them yet.
+- Reports and counter-notices keep a name, a signature and a postal address on one line each. Earlier ones stay as they are.
+- If you use Cloudflare Turnstile, the counter-notice form always needs its check. A separate web app image older than v0.3.19 can't send the form any more: update it together with the server.
+- With fair use limits off, invite links to join have no daily limit either. One link is for at most 1,000,000 people.
+- On a Mac, `cadenza-server upgrade` also starts a service that you had stopped.
+- `cadenza-server upgrade --version` with an older version now says only that this one won't start on the newer database, and what to do.
 
 ## v0.3.21
 

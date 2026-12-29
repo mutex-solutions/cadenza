@@ -3,6 +3,7 @@
 import { connect } from "../../app/live.ts";
 import { forgetMarks } from "../../app/activeMarks.ts";
 import { noWayTo, offlineNow } from "../../app/noWayTo.ts";
+import { keptSaves } from "../../app/kept.ts";
 import {
   ownWork,
   addSource,
@@ -386,7 +387,7 @@ export class SourceRegistry {
       noWay: noWayTo(api),
       offline: offlineNow,
     });
-    const { client, own } = ownWork(direct, (id) => library.changed(id));
+    const { client, own } = ownWork(direct, (id) => library.changed(id), keptSaves);
     const library = new LibraryStore({ client, groupBy: this.groupBy });
     const sync = connect({
       libraryOnly: true,

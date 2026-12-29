@@ -159,6 +159,31 @@ describe("two writes of one pin", () => {
     expect(await comparedDuringAWarning(keyPins)).toEqual(pin({ pub: OTHER, name: "New" }));
   });
 
+  it("let a third one on a phone wait for the second", async () => {
+    vi.stubGlobal("navigator", {});
+    const { store } = memory();
+    const read = gate();
+    const release = gate();
+    const slow: PinStore = {
+      ...store,
+      async set(k, v) {
+        read.open();
+        await release.passed;
+        await store.set(k, v);
+      },
+    };
+    const first = savePin(store, row, pin(), "compared");
+    const second = savePin(slow, row, pin({ name: "Second" }), "compared");
+    await first;
+    await read.passed;
+    const third = savePin(store, row, pin({ name: "Third" }), "compared");
+    for (let i = 0; i < 50; i++) await new Promise((next) => setTimeout(next)); // every turn it could have used
+    expect((await readPin(store, row))?.name).toBe("Studio");
+    release.open();
+    await Promise.all([second, third]);
+    expect((await readPin(store, row))?.name).toBe("Third");
+  });
+
   it("are refused in a browser without locks", async () => {
     vi.stubGlobal("navigator", {});
     vi.stubGlobal("document", {});

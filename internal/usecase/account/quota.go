@@ -219,13 +219,28 @@ func (s *Service) allowUsage(ctx context.Context, r Repo, id kernel.OwnerID, add
 	if err != nil {
 		return err
 	}
-	if q.MaxBytes > 0 && add.Bytes > q.MaxBytes-u.Bytes {
-		return kernel.Forbidden("this would exceed the storage limit: %s", storageUsage(u.Bytes, q.MaxBytes)).
-			WithFix("delete artifacts you no longer need, then try again")
+	if q.MaxBytes > 0 && add.Bytes > q.MaxBytes-(u.Bytes-u.Definitions) {
+		return noRoom(u.Bytes, q.MaxBytes)
 	}
 	if checkPlaces && add.Artifacts > q.MaxArtifacts-u.Artifacts {
 		return kernel.Forbidden("this import would exceed the artifact limit: %s", kernel.ArtifactUsage(u.Artifacts, q.MaxArtifacts)).
 			WithFix("delete artifacts you no longer need, then try again")
 	}
 	return nil
+}
+
+// AllowDefinition refuses a new version of a template or block, of add bytes,
+// that would take the account over its storage limit (catalog.Quota). used is
+// all it stores. Files are held to the limit without the definitions
+// (allowUsage), so an account whose templates take it over can still use them.
+func (s *Service) AllowDefinition(id kernel.OwnerID, used, add int64) error {
+	if most := s.StorageLimit(id); most > 0 && add > most-used {
+		return noRoom(used, most)
+	}
+	return nil
+}
+
+func noRoom(used, most int64) error {
+	return kernel.Forbidden("this would exceed the storage limit: %s", storageUsage(used, most)).
+		WithFix("delete artifacts you no longer need, then try again")
 }

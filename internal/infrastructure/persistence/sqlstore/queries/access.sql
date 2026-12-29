@@ -107,11 +107,15 @@ DELETE FROM host_keys WHERE NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = ho
 SELECT * FROM agent_sessions
 WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NULL;
 
--- name: CountRevokedAgentSessions :one
--- The revoked sessions of one agent session id on a machine: a revoke holds
--- for that id until the machine is paired again.
-SELECT COUNT(*) FROM agent_sessions
-WHERE machine_id = sqlc.arg(machine_id) AND agent = sqlc.arg(agent) AND external_id = sqlc.arg(external_id) AND revoked_at IS NOT NULL;
+-- name: BeforeNewAgentSession :one
+-- The revoked sessions of one agent session id on a machine (a revoke holds
+-- for that id until the machine is paired again), and the machine's live ones.
+SELECT
+  CAST((SELECT COUNT(*) FROM agent_sessions r
+    WHERE r.machine_id = sqlc.arg(machine_id) AND r.agent = sqlc.arg(agent) AND r.external_id = sqlc.arg(external_id)
+      AND r.revoked_at IS NOT NULL) AS BIGINT) AS revoked,
+  CAST((SELECT COUNT(*) FROM agent_sessions l
+    WHERE l.machine_id = sqlc.arg(machine_id) AND l.revoked_at IS NULL AND l.last_used_at > sqlc.arg(used_since)) AS BIGINT) AS live;
 
 -- name: GetAgentSessionByKeyHash :one
 SELECT * FROM agent_sessions WHERE key_hash = sqlc.arg(key_hash);
@@ -153,4 +157,26 @@ SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.
   m.name AS machine_name
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = sqlc.arg(owner_id) AND s.revoked_at IS NULL AND m.removed_at IS NULL
-ORDER BY s.last_used_at DESC;
+ORDER BY s.last_used_at DESC, s.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: ListUnusedAgentSessions :many
+-- Sessions last used before a time that no stored row names. A revoked one
+-- counts only once its machine is gone: until then its id is refused. The last
+-- three tables have no index by session, so each is read once for all.
+SELECT s.id FROM agent_sessions s
+WHERE s.last_used_at < sqlc.arg(before)
+  AND (s.revoked_at IS NULL OR NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = s.machine_id AND m.removed_at IS NULL))
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM session_cursors c WHERE c.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM artifact_reads a WHERE a.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.owner_id = s.owner_id AND g.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM mutes u WHERE u.owner_id = s.owner_id AND u.scope = 'session' AND u.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM access_requests x WHERE x.machine_id = s.machine_id AND x.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM key_requests k WHERE k.owner_id = s.owner_id AND k.machine_id = s.machine_id AND k.session_id = s.id)
+  AND s.id NOT IN (SELECT b.session_id FROM publish_requests b)
+  AND s.id NOT IN (SELECT f.session_id FROM file_uploads f)
+  AND s.id NOT IN (SELECT w.actor_id FROM trace w WHERE w.actor_kind = 'agent')
+ORDER BY s.last_used_at, s.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

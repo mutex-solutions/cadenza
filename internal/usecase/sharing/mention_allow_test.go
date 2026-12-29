@@ -96,15 +96,23 @@ func TestMentionAskAgainAfterRevocation(t *testing.T) {
 
 func TestMentionPermissionUsesVisibleName(t *testing.T) {
 	f := setup(t)
+	f.named(t, f.bao, "Bao Le")
 	f.askBao(t)
 	f.answerBao(t, true)
-	must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
-	must(t, f.choose(f.bao, "quiet.place"))
-	settings, err := f.Sharing.MentionSettings(ctx, f.ana)
-	must(t, err)
-	if len(settings.Allowed) != 1 || settings.Allowed[0].Handle != "bao" {
-		t.Fatal("permission should show the name the owner knew")
+	check := func(when string) {
+		t.Helper()
+		settings, err := f.Sharing.MentionSettings(ctx, f.ana)
+		must(t, err)
+		if len(settings.Allowed) != 1 || settings.Allowed[0].Handle != "bao" || settings.Allowed[0].Name != "Bao Le" {
+			t.Errorf("%s: %+v, want the name the owner knew", when, settings.Allowed)
+		}
 	}
+	check("before")
+	must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+	check("blocked")
+	f.named(t, f.bao, "Quiet Person")
+	must(t, f.choose(f.bao, "quiet.place"))
+	check("with another name and handle")
 }
 
 func TestMentionAllowSettlesEarlierQueuedWords(t *testing.T) {

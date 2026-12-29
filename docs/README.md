@@ -22,4 +22,4 @@ What stays here:
   do with `cadenza draw`.
 - [maintainers/](maintainers/): release, store and benchmark setup for contributors, and how to
   [trace a server request](maintainers/tracing.md).
-- [release-notes/](release-notes/): the notes for each release.
+- [release-notes/](release-notes/): the longer notes of v0.2. Later releases are in the [changelog](../CHANGELOG.md).
