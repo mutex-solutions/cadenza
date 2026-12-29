@@ -171,4 +171,20 @@ describe("Title", () => {
     await render(<Title style={{ fontSize: 24 }}>Infrastructure</Title>);
     expect(most()).toBe(was);
   });
+  // One wide in the styles; a phone rounds it up to whole pixels.
+  it.each([1, 3 / 2.625, 2])("takes nothing from a heading only a screen reader meets, drawn %s wide", async (width) => {
+    const title = (style: object) => <Title style={style}>Infrastructure</Title>;
+    const plain = { fontSize: 15 };
+    const first = await render(title(plain));
+    const was = most();
+    expect(was).toBeGreaterThan(1.55);
+    await first.rerender(title({ ...plain, position: "absolute", width: 1 }));
+    await place(width);
+    // The same heading, seen again, and the next one of its size.
+    await first.rerender(title(plain));
+    expect(most()).toBe(was);
+    await first.unmount();
+    await render(title(plain));
+    expect(most()).toBe(was);
+  });
 });

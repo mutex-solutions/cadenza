@@ -32,7 +32,8 @@ export function useWholeWords(title: string, size: number, less = 0) {
     style: Platform.OS === "android" && most < fontScale ? FONTS_LINES : undefined,
     onLayout: (e: LayoutChangeEvent) => {
       const { width } = e.nativeEvent.layout;
-      if (width <= 0) return;
+      // Narrower than a letter is high is no place for a title: a heading hidden for screen readers, or one not laid out.
+      if (width < size) return;
       rooms.set(key, width);
       setMeasured(width);
     },
