@@ -114,6 +114,34 @@ func localPairing(f *fakeAPI, token *atomic.Value) {
 	f.answer("POST /api/v1/pair/pr_1/poll", spec.PairPollOutput{Status: spec.PairApproved, MachineID: "m_1", MachineName: "vm-03", MachineKey: "cz_mk_x"})
 }
 
+// The command --no-wait gives runs as it is, whatever the folder of the key is
+// called. In a name no Windows shell leaves alone, it gives none.
+func TestLoginGivesTheConsoleKeyAsOneWord(t *testing.T) {
+	f := newFakeAPI(t)
+	f.answer("GET /api/v1/version", spec.Version{API: spec.APIVersion, SetupNeeded: true})
+	dir := filepath.Join(t.TempDir(), "my $(id) data")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keyFile := filepath.Join(dir, "console.key")
+	if err := os.WriteFile(keyFile, []byte("cz_ck_local\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for goos, want := range map[string]string{
+		"linux":   "then run `cadenza login " + f.srv.URL + " --console-key '" + keyFile + "'`",
+		"windows": "then run this again",
+	} {
+		a, _, errOut := fakeApp(t)
+		a.Self.GOOS = goos
+		if code := a.Run([]string{"login", f.srv.URL, "--console-key", keyFile, "--no-wait"}); code == 0 {
+			t.Fatal("--no-wait must fail while setup is needed")
+		}
+		if !strings.Contains(errOut.String(), want) {
+			t.Errorf("%s: got %s\nwant %s", goos, errOut.String(), want)
+		}
+	}
+}
+
 // A server with no owner yet: --no-wait says what to do; otherwise login
 // waits for setup, opens the setup page, then pairs.
 func TestLoginWithConsoleKeyWaitsForSetup(t *testing.T) {

@@ -32,6 +32,9 @@ echo "\$*" >>"$t/docker.log"
 [ ! -e "$t/broken" ] || [ "\$2" != "\$(cat "$t/broken")" ] || exit 1
 EOF
 chmod +x "$t/bin/curl" "$t/bin/docker"
+# On a drive that runs no programs the shell would go past the stand-ins to the real ones.
+"$t/bin/docker" 2>/dev/null || { echo "error: no program runs in $t; set TMPDIR to a folder where one does" >&2; exit 2; }
+rm "$t/docker.log"
 cp "$root"/deploy/compose/* "$t/stack/"
 up() { PATH="$t/bin:$PATH" sh "$t/stack/up.sh" "$@" >"$t/out" 2>&1; }
 env="$t/stack/.env"

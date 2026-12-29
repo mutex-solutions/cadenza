@@ -29,8 +29,10 @@ curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/instal
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh -s -- postgres-rustfs    # or postgres, sqlite-rustfs
 ```
 
-`CADENZA_COMPOSE_DIR` chooses another folder and `CADENZA_VERSION=v0.3.0` a release. Each release also carries the
-stacks as `cadenza-compose.tar.gz`, if you would rather download and unpack them yourself. In that folder, or in
+`CADENZA_COMPOSE_DIR` chooses another folder and `CADENZA_VERSION=v0.3.0` a release. If the script stops because the
+drive shows every file as open to all accounts (`/mnt/c` in WSL, some network shares) and you know that nobody else can
+change the folder, put `CADENZA_TRUST_FOLDER=1` in front of `sh`. Each release also carries the stacks as
+`cadenza-compose.tar.gz`, if you would rather download and unpack them yourself. In that folder, or in
 this one in a clone:
 
 ```sh
