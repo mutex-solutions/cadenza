@@ -82,6 +82,16 @@ func TestLayoutRefusesALinkToNothing(t *testing.T) {
 	}
 }
 
+func TestBrokenLinkListsAllFortyTargets(t *testing.T) {
+	data := manyPages(20, 1, `{"block":"text","value":"intro"}`)
+	l := mustLayout(t, strings.Replace(data, "intro", "[missing](#gone)", 1))
+	_, err := l.Render(linkRenderer{})
+	fix := kerr(t, err).Fix
+	if !strings.Contains(fix, "#p19/") || strings.Contains(fix, "…") {
+		t.Errorf("expected a complete list: %s", fix)
+	}
+}
+
 func TestLayoutProblems(t *testing.T) {
 	page := func(id, blocks string) string {
 		return fmt.Sprintf(`{"id": %q, "title": "T", "blocks": [%s]}`, id, blocks)
@@ -139,6 +149,7 @@ func TestLayoutLimits(t *testing.T) {
 		name, data string
 		msg        string // "" = allowed
 	}{
+		{"40 character name", manyPages(1, 1, `{"name":"`+strings.Repeat("a", 40)+`","block":"text","value":"x"}`), ""},
 		{"64 pages", manyPages(64, 1, text), ""},
 		{"65 pages", manyPages(65, 1, text), "65 pages; the limit is 64"},
 		{"30 blocks on a page", manyPages(1, 30, text), ""},

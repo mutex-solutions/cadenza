@@ -20,6 +20,17 @@ it("uploads an inline photo as a picture without a data URL request", async () =
   expect(await sent[1]!.text()).toContain("file:hash");
   expect(fetch).not.toHaveBeenCalled();
 });
+it("opens the matching photo in a stored drawing", async () => {
+  const photo = { name: "map.png", type: "image/png", size: 1, sha256: "photo" };
+  const doc = { type: "excalidraw", elements: [{ type: "image", fileId: "a" }], files: { a: { dataURL: "file:photo" } } };
+  vi.stubGlobal("fetch", async (url: string) => new Response(url === "drawing" ? JSON.stringify(doc) : "a"));
+  const scene = await readScene(
+    { name: "map.excalidraw", type: "application/octet-stream", size: 100, sha256: "drawing", drawing: { shapes: 1, inside: [photo] } },
+    async (hash) => hash,
+  );
+  expect(scene.files.a?.dataURL).toBe("data:image/png;base64,YQ==");
+});
+
 it("explains why a file containing an embedded page cannot be added", async () => {
   await expect(
     readScene(new File([JSON.stringify({ type: "excalidraw", elements: [{ type: "embeddable" }] })], "plan.excalidraw"), async () => ""),

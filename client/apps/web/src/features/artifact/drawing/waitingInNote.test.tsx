@@ -85,6 +85,9 @@ it("puts a waiting drawing in with one press, once, beside the words written mea
   // In the place of the words that were there: nothing under it moves.
   expect(screen.getByText(/^Your drawing waits on this device/).hidden).toBe(true);
   expect(line.nextElementSibling).toBe(putIn());
+  const another = "other/drawing/map";
+  window.dispatchEvent(new StorageEvent("storage", { key: another }));
+  expect(line.textContent).toMatch(/still being edited/);
 
   Object.assign(note, { body: `${note.body}\nWritten on the phone`, version: 2 });
   at.writing = false;

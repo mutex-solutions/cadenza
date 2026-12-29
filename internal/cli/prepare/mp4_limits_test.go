@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+func TestMovieIndexMayEndInEmptyPadding(t *testing.T) {
+	if _, err := parseMoov(mkbox("free")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Boxes nested far deeper than any video nests them end the reading.
 func TestDeeplyNestedBoxesAreNotRead(t *testing.T) {
 	payload := []byte{}

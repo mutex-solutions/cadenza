@@ -66,6 +66,18 @@ func TestViewFilesAreTheValidatedFiles(t *testing.T) {
 	}
 }
 
+func TestFilledBlockTravelsAsHTML(t *testing.T) {
+	view := json.RawMessage(`{"slots":[{"name":"one","block":"webpage","value":{"file":{"sha256":"abc","name":"week.html","block":{"name":"weekly","version":1,"data":{"day":"Monday"}}}}}]}`)
+	out, err := ForViewer(view)
+	if err != nil || strings.Contains(string(out), "Monday") || !strings.Contains(string(out), "weekly") {
+		t.Errorf("viewer: %s, %v", out, err)
+	}
+	out, err = WithoutBlocks(view)
+	if err != nil || strings.Contains(string(out), "weekly") || !strings.Contains(string(out), "week.html") {
+		t.Errorf("older host: %s, %v", out, err)
+	}
+}
+
 // A block from a newer server is searched whole, so its files are kept; a
 // file shown twice counts once.
 func TestViewFilesOfUnknownBlocks(t *testing.T) {

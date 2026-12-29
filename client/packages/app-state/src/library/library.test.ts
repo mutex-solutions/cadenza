@@ -160,6 +160,7 @@ describe("wording", () => {
   const now = 10 * 24 * 3_600_000;
   it.each([
     [now - 10_000, "now", "just now"],
+    [now - 60_000, "1m", "1 minute ago"],
     [now - 4 * 60_000, "4m", "4 minutes ago"],
     [now - 60 * 60_000, "1h", "1 hour ago"],
     [now - 3 * 24 * 3_600_000, "3d", "3 days ago"],

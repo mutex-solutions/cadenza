@@ -45,6 +45,7 @@ func TestCheck(t *testing.T) {
 
 func TestCheckSVG(t *testing.T) {
 	for _, s := range []string{
+		`<svg>` + strings.Repeat(" ", MaxSVG-len(`<svg></svg>`)) + `</svg>`,
 		`<svg xmlns="http://www.w3.org/2000/svg"><defs><style>@font-face{src:url(data:font/woff2;base64,YQ==)}</style></defs><g clip-path="url(#a)"><path d="M0 0"/><text>Look @import</text></g></svg>`,
 		`<svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="data:image/png;base64,YQ=="/><use href="#a"/></svg>`,
 	} {
@@ -123,6 +124,9 @@ func TestDrawingLimits(t *testing.T) {
 	tooMany := make([]string, 21)
 	for i := range tooMany {
 		tooMany[i] = strings.Repeat("a", 64)
+	}
+	if err := Check([]byte(scene), tooMany[:20]); err != nil {
+		t.Errorf("20 inside files: %v", err)
 	}
 	if Check([]byte(scene), tooMany) == nil {
 		t.Error("accepted 21 inside files")

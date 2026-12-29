@@ -250,6 +250,19 @@ describe("a save that is refused", () => {
     expect(server.text("t_1")).toBe("offline\na\nb\nagent");
   });
 
+  it("uses a fresh draft id after learning the previous draft was published elsewhere", async () => {
+    const { server, open } = world();
+    const h = await open("v1");
+    await h.save(note("mine"));
+    const previous = h.draftId;
+    server.drafts.clear();
+    server.note("t_1", "v1", "mine");
+    await h.refresh(note("mine"));
+    await h.save(note("more"));
+    expect(h.draftId).toEqual(madeUp);
+    expect(h.draftId).not.toBe(previous);
+  });
+
   it("starts a new draft of the note when its draft is gone, from the latest version", async () => {
     const { server, open } = world();
     const h = await open("v1");
@@ -546,6 +559,18 @@ describe("text never becomes readable for more than the person chose", () => {
     expect(server.saves()).toEqual([]);
   });
 
+  it("asks to try later when the draft changed between answers seven times in a row", async () => {
+    let changes = 0;
+    const server = noteServer((c) => {
+      if (c.path.endsWith("/drafts/d_one") && changes++ < 7) server.drafts.get("d_one")!.revision++;
+      return undefined;
+    });
+    server.note("t_1", "public");
+    server.oldDraft("d_one", "t_1", "private");
+    const h = new NoteHold(createClient({ fetch: server.fetch }), { artifactId: "t_1" });
+    await expect(h.open()).rejects.toThrow("This note is being changed right now");
+  });
+
   it("never takes private text an older app saved between two answers for the note's own", async () => {
     let turned = false;
     const server = noteServer((c) => {
@@ -791,6 +816,8 @@ describe("a refused save", () => {
     await a.save(note("alpha from a"));
     server.idle();
     await a.refresh(note("alpha from a"));
+    // Version 2 was kept at 2 ms. The next save lands exactly one minute later.
+    server.state.clock = 2 + 60_000 - 1;
     await b.save(note("alpha from b"));
     const out = await a.refresh(note("alpha from a"));
     expect(out.text.body).toBe("alpha from b");
