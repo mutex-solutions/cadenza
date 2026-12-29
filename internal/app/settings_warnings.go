@@ -3,9 +3,36 @@ package app
 import (
 	"net"
 	"net/netip"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 )
+
+// onlyOne are settings that open something or act by themselves: 1 switches
+// them on and nothing else, so that no other word does it by chance.
+var onlyOne = []string{
+	"CADENZA_AUTO_SECRET_KEY", "CADENZA_EXPO", "CADENZA_S3_CORS",
+	"CADENZA_SHARE_HOSTS_LOOPBACK", "CADENZA_SSO_ALLOW_HTTP", "CADENZA_SSO_ALLOW_LOOPBACK",
+}
+
+// passedBy names those of onlyOne that hold a word which neither switches them
+// on nor says off.
+func passedBy(getenv func(string) string) (names []string) {
+	for _, name := range onlyOne {
+		set := getenv(name)
+		switch strings.ToLower(strings.TrimSpace(set)) {
+		case "", "0", "off", "false", "no":
+			continue
+		case "1":
+			// The automatic key is read as it stands, so a space beside the 1 counts.
+			if set == "1" || name != "CADENZA_AUTO_SECRET_KEY" {
+				continue
+			}
+		}
+		names = append(names, name)
+	}
+	return names
+}
 
 // warnAboutSettings logs settings that start but leave the server open or
 // its web app unusable.
@@ -26,6 +53,9 @@ func (s *Server) warnAboutSettings() {
 		s.sayHTTPBesideProxy()
 	}
 	s.warnAboutTwoNames()
+	for _, name := range s.cfg.passedBy {
+		s.log.Warn("the value of " + name + " is ignored; write 1 to switch it on")
+	}
 	if turnstile.TestSecret(s.cfg.Accounts.TurnstileSecret) {
 		s.log.Warn("Turnstile uses Cloudflare's test keys: the human check proves nothing; use real keys in production")
 	}
