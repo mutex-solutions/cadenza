@@ -26,6 +26,18 @@ describe("what this device wrote", () => {
     expect(mine.mock.calls).toEqual([["note"], ["a1"], ["a2"]]);
   });
 
+  it("names what was made from a template, and what an opened file or a saved copy became", async () => {
+    const mine = vi.fn();
+    const { client } = ownWork(answering({ "page-new": PUBLISHED, "artifact-file-open": { artifact_id: "copy" } }), mine);
+    await client.call("page-new", { body: { template: "plan", data: {}, title: "Plan" } });
+    await client.call("artifact-file-open", { body: { file: { sha256: "ab", name: "a.cadenza", size: 1, type: "" }, accept: true } });
+    expect(mine.mock.calls).toEqual([["note"], ["copy"]]);
+    // A file that was only looked at became nothing.
+    const looked = ownWork(answering({ "artifact-file-open": {} }), mine);
+    await looked.client.call("artifact-file-open", { body: { file: { sha256: "ab", name: "a.cadenza", size: 1, type: "" } } });
+    expect(mine).toHaveBeenCalledTimes(2);
+  });
+
   it("names nothing for a read, a refusal, or a note that has no words yet", async () => {
     const mine = vi.fn();
     const refused = new Error("no");
@@ -59,6 +71,27 @@ describe("what this device wrote", () => {
     expect(own({ ...kept, thread: undefined })).toBeUndefined();
     expect(own({ ...kept, ref: "d2" })).toBeUndefined();
     expect(mine).not.toHaveBeenCalled();
+  });
+
+  it("knows a draft saved just before the app was loaded again, and not one from long ago", async () => {
+    let text: string | undefined;
+    const kept = { read: () => text, write: (t: string) => void (text = t) };
+    let at = NOW;
+    const load = (id: string) => ownWork(answering({ "draft-save": { id, revision: 1 } }), vi.fn(), kept, () => at);
+    const news = (ref: string) => ({ seq: 1, kind: "draft.changed", at: 1, ref, thread: `note of ${ref}` });
+    const save = { body: { title: "Note", body: "", files: [], revision: 0 } };
+    await load("d1").client.call("draft-save", save);
+    at += 6 * 60_000;
+    await load("d2").client.call("draft-save", save);
+    const { own } = load("");
+    expect([own(news("d1")), own(news("d2")), own(news("d3"))]).toEqual(["note of d1", "note of d2", undefined]);
+    at += 5 * 60_000;
+    expect([own(news("d1")), own(news("d2"))]).toEqual([undefined, "note of d2"]);
+    // The old one goes with the next save.
+    await load("d3").client.call("draft-save", save);
+    expect(Object.keys(JSON.parse(text ?? "") as object)).toEqual(["d2", "d3"]);
+    text = "not ours";
+    expect(own(news("d2"))).toBeUndefined();
   });
 });
 

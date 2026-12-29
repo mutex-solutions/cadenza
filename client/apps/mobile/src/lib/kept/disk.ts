@@ -1,7 +1,7 @@
 // The folder of files the app keeps for one source, so its library and the artifacts opened before read without
 // the server: the sync engine's saved copy, the last library, the viewer and its parts, the library's thumbnails
 // and the files in those artifacts.
-import type { KeptLibraries, KeptLibrary } from "@cadenza/app-state";
+import type { KeptLibraries, KeptLibrary, KeptSaves } from "@cadenza/app-state";
 import type { KV } from "@cadenza/app-transport";
 
 interface DiskEntry {
@@ -32,6 +32,7 @@ export interface Disk {
 }
 
 const LIBRARY = "library.json";
+const SAVES = "saves.json";
 
 const fileOf = (key: string) => `${key.replace(/[^A-Za-z0-9._-]/g, "_")}.json`;
 
@@ -46,6 +47,22 @@ export function diskKV(disk: Disk): KV {
     get: <T>(key: string) => readJson<T>(disk, fileOf(key)),
     set: (key, value) => disk.write(fileOf(key), JSON.stringify(value)),
     delete: (key) => disk.remove(fileOf(key)),
+  };
+}
+
+/** The drafts of a source saved on this phone lately: their notes are your own also after the app was closed (ownWork). */
+export function keptSaves(disk: Disk): KeptSaves {
+  let saves: string | undefined;
+  disk.read(SAVES).then(
+    (text) => (saves ??= text),
+    () => undefined,
+  );
+  return {
+    read: () => saves,
+    write: (text) => {
+      saves = text;
+      disk.write(SAVES, text).catch(() => undefined);
+    },
   };
 }
 

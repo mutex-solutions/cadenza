@@ -19,7 +19,7 @@ import { forgetMarks } from "./activeMarks.ts";
 import { withEarly } from "./early.ts";
 import { fileResolver } from "./files.ts";
 import { apiUrl } from "./config.ts";
-import { read, SIGNED_IN } from "./kept.ts";
+import { keptSaves, read, SIGNED_IN } from "./kept.ts";
 import { homeSync, type HomeSync } from "./homeSync.ts";
 import { keptLibrary } from "./keptLibrary.ts";
 import { groupByPref } from "./prefs.ts";
@@ -106,7 +106,7 @@ function homeClient(o: ServiceOptions, unauthorized: Services["unauthorized"], o
 export function createServices(o: ServiceOptions = {}): Services {
   const unauthorized = { handler: () => {} };
   const direct = homeClient(o, unauthorized, (after) => sync.followFrom(after));
-  const { client, own } = ownWork(direct, (id) => library.changed(id));
+  const { client, own } = ownWork(direct, (id) => library.changed(id), keptSaves);
   const changeListeners = new Set<(e?: ChangeEvent) => void>();
   const storage = o.storage ?? indexedDBStorage("cadenza");
   const kept = keptLibrary(storage);
