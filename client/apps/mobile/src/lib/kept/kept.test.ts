@@ -204,6 +204,29 @@ describe("where the kept viewer comes from", () => {
     },
   );
 
+  it("never keeps a new script's parts beside the earlier script while the new one can't be written", async () => {
+    const NEW = "window.CadenzaViewer={v:2}";
+    const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart", "viewer-own": "1" });
+    const answers = { [`${AT}/viewer.js`]: NEW, [`${AT}/viewer-chart.js`]: CHART, [`${AT}/viewer-diagram.js`]: CHART };
+    const { v } = web(answers, disk);
+    const real = disk.write.bind(disk);
+    let full = true;
+    vi.spyOn(disk, "write").mockImplementation(async (name, ...a) => {
+      if (full && name === "viewer.js") throw new Error("no room");
+      return real(name, ...a);
+    });
+    await v.refresh();
+    await v.refresh();
+    // What is open now has the new script with its own parts; the next start without the server has the earlier ones.
+    expect([await v.get(), await v.part("chart"), await v.part("diagram")]).toEqual([NEW, CHART, CHART]);
+    expect(Object.fromEntries(disk.files)).toEqual({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart" });
+    full = false;
+    await v.refresh();
+    expect(Object.fromEntries(disk.files)).toEqual({ "viewer.js": NEW, "viewer-own": "1" });
+    expect(await v.part("chart")).toBe(CHART);
+    expect(disk.files.get("viewer-chart.js")).toBe(CHART);
+  });
+
   it("keeps the earlier script with its parts while the phone can't take its mark away", async () => {
     const NEW = "window.CadenzaViewer={v:2}";
     const disk = fakeDisk({ "viewer.js": SCRIPT, "viewer-chart.js": "earlier chart", "viewer-own": "1" });

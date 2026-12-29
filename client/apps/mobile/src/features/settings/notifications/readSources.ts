@@ -39,10 +39,11 @@ export async function kept(store: Store, { source }: SourceConn): Promise<Notify
 
 /** The settings of one source, and whether its server still lacks a change of them. */
 export async function keptSettings(store: Store, id: string, on: boolean): Promise<Pick<NotifySourceState, "settings" | "owed">> {
-  const { seen, ...kept } = await store.notifySettings(id);
+  const { seen, owedOn, ...kept } = await store.notifySettings(id);
   // What is off on this phone is not changed from here.
   const owed = on ? kept.owed : undefined;
-  return { settings: seen && withChange(seen, owed), owed: !!owed };
+  // A choice that waits hides what was chosen since: what is pressed over it was made on the same settings as it was.
+  return { settings: seen && { ...withChange(seen, owed), ...(owed && owedOn && { shows_rev: owedOn }) }, owed: !!owed };
 }
 
 /** Whether the server has this phone. One it lost is registered again as the app starts or comes back, not from here. */

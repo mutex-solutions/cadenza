@@ -51,6 +51,10 @@ export async function turnOne(at: Desk, conn: SourceConn, on: boolean): Promise<
   }
 }
 
+/** Tells these servers to stop while Allow notifications is off. Each source keeps its own choice. */
+const stopAll = (store: Store, conns: readonly SourceConn[]) =>
+  Promise.all(conns.map((c) => ensureNotifications(c.client, devicesOf(store, c.source.id)).catch(() => undefined)));
+
 /** Allow notifications, for every source at once. was: what it said before. */
 export async function allowAll(at: Desk, signedIn: readonly SourceConn[], on: boolean, was: boolean): Promise<void> {
   const { store } = at;
@@ -60,19 +64,26 @@ export async function allowAll(at: Desk, signedIn: readonly SourceConn[], on: bo
   // With one source its switch is the phone's: on is the person's yes to that source too.
   const chosen = signedIn.filter((_, i) => wanting[i] || (single && on));
   if (!on) {
-    await Promise.all(chosen.map((c) => ensureNotifications(c.client, devicesOf(store, c.source.id)).catch(() => undefined)));
+    await stopAll(store, chosen);
     return;
   }
   const [first, ...rest] = chosen;
+  let others: Promise<boolean>[] = [];
   try {
     // No server is chosen yet: the system is asked all the same, or each server's own switch would rest for good.
     if (!first) return await askPermission();
     // One asks the system, the others find it allowed.
     const ok = await connect(at, first);
     if (!ok && single && !wanting[0] && !was) await store.setNotificationsOff(true);
-    await Promise.all(rest.map((c) => connect(at, c)));
+    others = rest.map((c) => connect(at, c));
+    await Promise.all(others);
   } catch (e) {
-    if (!was) await store.setNotificationsOff(true);
+    if (!was) {
+      await store.setNotificationsOff(true);
+      // Off again, so no server keeps this phone: also none that was still taking it.
+      await Promise.allSettled(others);
+      await stopAll(store, chosen);
+    }
     throw e;
   }
 }
@@ -88,7 +99,7 @@ export async function changeAll(
   shown: ReadonlyMap<string, NotificationSettings | undefined>,
 ): Promise<boolean> {
   // Written down first, so closing the app loses nothing.
-  await Promise.all(conns.map((c) => oweNotifySettings(store, c.source.id, change)));
+  await Promise.all(conns.map(({ source: { id }, client }) => oweNotifySettings(store, id, change, client, shown.get(id))));
   const late = await Promise.all(
     conns.map(({ source: { id }, client }) => sendNotifySettings(store, id, client, change, shown.get(id)).then(() => false, cameTooLate)),
   );
