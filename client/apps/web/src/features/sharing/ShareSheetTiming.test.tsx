@@ -232,6 +232,33 @@ describe("telling people", () => {
     expect((field as HTMLInputElement).value).toBe("@bao");
   });
 
+  it.each([location.origin, "https://public.test"])("keeps the field and both buttons for the first page here at %s", async (url) => {
+    const hosts: ReturnType<typeof host>[] = [];
+    const pending = () => new Promise<never>(() => undefined);
+    const asked = vi.fn(pending);
+    const s = open(
+      {
+        [HOSTS]: () => (hosts.length && url !== location.origin ? pending() : { body: { hosts: [...hosts] } }),
+        "GET /api/v1/share-hosts/h_self/can": asked,
+        "POST /api/v1/share-hosts/here": () => {
+          hosts.push(host({ id: "h_self", here: true, url }));
+          return { body: hosts[0]! };
+        },
+        [PUBLISH]: () => {
+          s.copies.push(sent({ host_id: "h_self", link: `${url}/p/x` }));
+          return { body: s.copies[0]! };
+        },
+      },
+      { mode: "public" },
+    );
+    const field = await tell();
+    await press("Publish and copy link");
+    expect(await screen.findByText("Version 1 is public")).toBeTruthy();
+    expect(asked).toHaveBeenCalled();
+    expect(shown("Send")).toBe(true);
+    expect(await tell()).toBe(field);
+  });
+
   it("offers the people of this server only for a page on this server", async () => {
     open({}, { mode: "public", copies: [sent()] });
     await tell();

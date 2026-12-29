@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { hostCan, retryDelay, type HostCan } from "@cadenza/app-state";
+import { HERE_CAN, hostCan, retryDelay, type HostCan } from "@cadenza/app-state";
 import { errorText, useApp } from "../../context";
 
 export interface HostAnswer {
@@ -12,8 +12,8 @@ export interface HostAnswer {
 /** What each server said last: the next step of Share starts with it instead of waiting for the same answer. */
 const said = new WeakMap<object, Map<string, HostCan>>();
 
-/** What the server that holds a page or a copy can do with it. Nothing is asked without one. */
-export function useHostCan(hostId: string | undefined): HostAnswer {
+/** What the server that holds a page or a copy can do with it. Nothing is asked without one. here: it is this server, known before it answers. */
+export function useHostCan(hostId: string | undefined, here = false): HostAnswer {
   const { client } = useApp();
   const [got, setGot] = useState<{ of?: string; can?: HostCan; error?: string }>({});
   const [tries, setTries] = useState(0);
@@ -38,6 +38,6 @@ export function useHostCan(hostId: string | undefined): HostAnswer {
     };
   }, [client, hostId, tries]);
   const mine = got.of === hostId ? got : {};
-  const can = mine.can ?? said.get(client)?.get(hostId ?? "none");
+  const can = mine.can ?? said.get(client)?.get(hostId ?? "none") ?? (here ? HERE_CAN : undefined);
   return { can, error: can ? "" : (mine.error ?? ""), again: useCallback(() => setTries((n) => n + 1), []) };
 }

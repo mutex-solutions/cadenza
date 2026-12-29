@@ -275,6 +275,34 @@ describe("telling people", () => {
     expect(await screen.findByText("Version 3 is public")).toBeTruthy();
     expect(looks()).toEqual(before);
   });
+
+  it("keeps the field and both buttons when the first page makes this server a place", async () => {
+    const answer = held<object>();
+    const page = { ...PAGE, host_id: "h_self", link: "https://cadenza.test/p/x" };
+    const s = await openShare({
+      mode: "public",
+      hosts: [],
+      over: {
+        "share-host-can": () => answer.promise,
+        "share-host-here": () => {
+          s.state.hosts = [{ ...HOST, id: "h_self", url: "https://cadenza.test" }];
+          return s.state.hosts[0];
+        },
+        "copy-publish": () => {
+          s.state.copies = [page];
+          return page;
+        },
+      },
+    });
+    await tab("Publish");
+    await screen.findByTestId("page-tell");
+    await press("page-copy");
+    expect(await screen.findByText("Version 3 is public")).toBeTruthy();
+    expect(s.calls("share-host-can")).toHaveLength(1);
+    expect(screen.queryByTestId("page-tell")).toBeTruthy();
+    expect(screen.queryByTestId("share-to")).toBeTruthy();
+    await act(async () => answer.resolve(CAN));
+  });
 });
 
 describe("a page just made or changed", () => {

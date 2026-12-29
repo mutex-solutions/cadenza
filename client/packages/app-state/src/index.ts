@@ -342,6 +342,7 @@ export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export {
   endLine,
+  HERE_CAN,
   hostCan,
   type HostCan,
   resetPageAsk,

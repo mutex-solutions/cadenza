@@ -102,7 +102,7 @@ func rehearsal(ctx context.Context, o options, rep *report) error {
 	r.kills(ctx, b, whole, ran)
 	rep.section("The way back to the old release (%s)", engine)
 	r.listForTeam(ctx, r.site)
-	r.wayBack(ctx, b, r.site)
+	r.wayBack(ctx, b, r.site, ran)
 	return nil
 }
 
@@ -156,6 +156,10 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	if err := srv.stop(); err != nil {
 		return b, nil, err
 	}
+	left, err := r.leaveWaiting(ctx, r.site)
+	if err != nil {
+		return b, nil, err
+	}
 	if b.site, err = r.site.clone(ctx, "rehearsal_before"); err != nil {
 		return b, nil, err
 	}
@@ -164,6 +168,9 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 		return b, nil, err
 	}
 	r.upgraded = time.Now()
+	if err := r.findsWaiting(ctx, r.site, srv, left); err != nil {
+		return b, srv, err
+	}
 	r.settle(ctx, r.site)
 	if err := r.allRead(ctx, r.site, srv); err != nil {
 		return b, srv, err
