@@ -67,7 +67,7 @@ func (c *client) readInbox(ctx context.Context, ack bool) (spec.ResponsesOutput,
 	files := 0
 	for i := range out.Items {
 		files += len(out.Items[i].Files)
-		if err := c.a.saveResponseFiles(ctx, &out.Items[i]); err != nil {
+		if err := c.saveResponseFiles(ctx, &out.Items[i]); err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				if transient == nil {
 					transient = err

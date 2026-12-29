@@ -169,6 +169,11 @@ func (c *client) upload(ctx context.Context, files []prepared) (int, error) {
 		sizes[r.SHA256] = r.Size
 	}
 	for _, up := range resp.Uploads {
+		if err := c.checkFileLink(ctx, up.URL); err != nil {
+			return 0, err // before any file is sent
+		}
+	}
+	for _, up := range resp.Uploads {
 		open, ok := bodies[up.SHA256]
 		if !ok {
 			return 0, kernel.Internal(nil, "server asked for an unknown file %s", up.SHA256)
@@ -300,6 +305,7 @@ func downloadDest(dir, name string) (string, string, error) {
 const maxFileDownload = media.MaxVideoBytes
 
 // download saves a file from a signed link to dir/name and returns the path.
+// Commands call client.download, which checks where the link points first.
 func (a *App) download(ctx context.Context, url, dir, name string) (string, error) {
 	return a.downloadCapped(ctx, url, dir, name, maxFileDownload)
 }
