@@ -1,9 +1,13 @@
 // The shared viewer's script, kept from the server so an artifact opened before draws without it. Its parts (charts,
-// diagrams) are kept the first time the viewer needs them, since the diagram part alone is a few megabytes.
-import { withTimeLimit } from "@cadenza/app-transport";
+// diagrams) are kept the first time the viewer needs them, since the diagram part alone is a few megabytes. All of it
+// comes from the server's own address: an answer that names another one counts as none.
+import { arrivingText } from "../arrivingText";
+import { homeFetch } from "../homeFetch";
 import type { Disk } from "./disk";
 
 const VIEWER = "viewer.js";
+/** There once every kept part came from the server's own address. Earlier versions of the app also followed it elsewhere. */
+const OWN = "viewer-own";
 const PART = /^[a-z][a-z0-9-]{0,30}$/;
 const partFile = (name: string) => `viewer-${name}.js`;
 
@@ -11,56 +15,42 @@ interface Options {
   disk: Disk;
   /** Where the server serves the script; its parts are next to it. */
   url: string;
-  fetch?: (url: string) => Promise<Response>;
+  fetch?: typeof fetch;
 }
 
 const SCRIPT_IDLE = 120_000;
 
-/** The phone has no response streams. XHR reports progress even while the script is still arriving. */
-function download(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const x = new XMLHttpRequest();
-    x.open("GET", url);
-    const stop = () => {
-      x.abort();
-      resolve("");
-    };
-    let timer = setTimeout(stop, SCRIPT_IDLE);
-    let bytes = 0;
-    x.onprogress = (e) => {
-      if (e.loaded <= bytes) return;
-      bytes = e.loaded;
-      clearTimeout(timer);
-      timer = setTimeout(stop, SCRIPT_IDLE);
-    };
-    x.onerror = x.onabort = () => {
-      clearTimeout(timer);
-      resolve("");
-    };
-    x.onload = () => {
-      clearTimeout(timer);
-      resolve(x.status === 200 && /javascript/i.test(x.getResponseHeader("Content-Type") ?? "") ? x.responseText : "");
-    };
-    try {
-      x.send();
-    } catch (err) {
-      clearTimeout(timer);
-      reject(err);
-    }
-  });
-}
-
-/** Is this the server's script, or something else answering at its address (a sign-in page on hotel Wi-Fi)? */
+/**
+ * The script at url. Is it the server's, or something else answering at its address (a sign-in page on hotel Wi-Fi)? It
+ * may take as long as it needs while it keeps arriving.
+ */
 async function script(o: Options, url: string, mark: string): Promise<string | undefined> {
-  const text =
-    !o.fetch && typeof XMLHttpRequest !== "undefined"
-      ? await download(url)
-      : await withTimeLimit(SCRIPT_IDLE, async (signal) => {
-          const res = await (o.fetch ? o.fetch(url) : globalThis.fetch(url, { signal }));
-          const body = res.ok ? await res.text() : "";
-          return /javascript/i.test(res.headers.get("Content-Type") ?? "") ? body : "";
-        });
-  return text.includes(mark) ? text : undefined;
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let arrives: () => void = () => undefined;
+  const idle = new Promise<never>((_, reject) => {
+    arrives = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        reject(new Error("the script stopped arriving"));
+        ctl.abort();
+      }, SCRIPT_IDLE);
+    };
+  });
+  const read = async () => {
+    const res = await homeFetch(o.fetch)(url, { signal: ctl.signal });
+    if (!res.ok || !/javascript/i.test(res.headers.get("Content-Type") ?? "")) return undefined;
+    const text = await arrivingText(res, { heard: arrives });
+    return text.includes(mark) ? text : undefined;
+  };
+  arrives();
+  try {
+    return await Promise.race([read(), idle]);
+  } finally {
+    clearTimeout(timer);
+    // The rest of an answer that isn't the script is not fetched.
+    ctl.abort();
+  }
 }
 
 export class KeptViewer {
@@ -109,12 +99,15 @@ export class KeptViewer {
 
   private async ask(): Promise<void> {
     const text = await script(this.o, this.o.url, "CadenzaViewer");
-    if (text === undefined || text === (await this.get())) return;
-    this.text = text;
-    await this.o.disk.write(VIEWER, text);
+    if (text === undefined) return;
+    if (text !== (await this.get())) {
+      this.text = text;
+      await this.o.disk.write(VIEWER, text);
+    } else if ((await this.o.disk.read(OWN).catch(() => undefined)) !== undefined) return;
     // The parts go with the script they came with: a new script gets its own parts when it needs them.
     this.parts.clear();
-    const all = await this.o.disk.list().catch(() => []);
+    const all = await this.o.disk.list();
     for (const e of all) if (e.name !== VIEWER && /^viewer-.+\.js$/.test(e.name)) await this.o.disk.remove(e.name);
+    await this.o.disk.write(OWN, "1");
   }
 }

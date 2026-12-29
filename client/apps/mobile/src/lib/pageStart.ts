@@ -1,45 +1,25 @@
-// The start of a web page, for its title: a page may be of any size, and the phone reads whole answers only.
+// The start of a web page, for its title: a page may be of any size.
+import { fetchFile, withTimeLimit, type FileAt } from "@cadenza/app-transport";
+import { arrivingText } from "./arrivingText";
 
-type Handler = (() => unknown) | null;
-
-/** The part of XMLHttpRequest the reading uses. */
-export interface Reading {
-  status: number;
-  responseText: string;
-  timeout: number;
-  withCredentials: boolean;
-  onprogress: Handler;
-  onload: Handler;
-  onerror: Handler;
-  ontimeout: Handler;
-  open(method: string, url: string): void;
-  send(): void;
-  abort(): void;
-}
-
-const READ_MS = 8000;
+const READ_MS = 30_000;
 /** A title is among the first lines of a page. */
 const START = 256 * 1024;
 
-/** Up to max characters of the page at url, read without cookies; the request ends once they are here. "" when it can't be read. */
-export function pageStart(
-  url: string,
-  max = START,
-  open: () => Reading = () => new XMLHttpRequest() as unknown as Reading,
-): Promise<string> {
-  return new Promise((resolve) => {
-    const x = open();
-    const done = () => resolve(x.status === 200 ? x.responseText.slice(0, max) : "");
-    x.onprogress = () => {
-      if (x.responseText.length < max) return;
-      done();
-      x.abort();
-    };
-    x.onload = done;
-    x.onerror = x.ontimeout = () => resolve("");
-    x.open("GET", url);
-    x.timeout = READ_MS;
-    x.withCredentials = false;
-    x.send();
-  });
+/**
+ * Up to max characters of the page at url, read without cookies and only from addresses ok takes; the request ends once
+ * they are here. "" when it can't be read.
+ */
+export async function pageStart(url: string, ok: FileAt, doFetch: typeof fetch = globalThis.fetch, max = START): Promise<string> {
+  const ctl = new AbortController();
+  try {
+    return await withTimeLimit(READ_MS, async () => {
+      const res = await fetchFile(url, ok, { signal: ctl.signal, credentials: "omit" }, doFetch);
+      return (await arrivingText(res, { max })).slice(0, max);
+    });
+  } catch {
+    return "";
+  } finally {
+    ctl.abort();
+  }
 }

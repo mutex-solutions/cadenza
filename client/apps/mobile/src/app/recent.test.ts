@@ -34,16 +34,16 @@ describe("pageTitle", () => {
 });
 
 describe("linkTitle", () => {
-  /** The web: where an address is sent on to, and what is asked and read. */
+  /** The web: where an address is sent on to, and what is asked; every other address has the page. */
   function web(page: string, to: Record<string, string> = {}) {
-    const [asked, read]: [string[], string[]] = [[], []];
+    const asked: string[] = [];
     const fetch: typeof globalThis.fetch = async (input, init) => {
       asked.push(String(input));
       expect(init).toMatchObject({ redirect: "manual", credentials: "omit" });
       const location = to[String(input)];
-      return location ? new Response(null, { status: 302, headers: { location } }) : new Response("<", { status: 206 });
+      return location ? new Response(null, { status: 302, headers: { location } }) : new Response(page);
     };
-    return { asked, read, o: { clientFor: () => undefined, fetch, read: async (at: string) => (read.push(at), page) } };
+    return { asked, o: { clientFor: () => undefined, fetch } };
   }
   const PAGE = "<title>Release notes · Cadenza</title>";
 
@@ -55,19 +55,18 @@ describe("linkTitle", () => {
     expect(call).toHaveBeenCalledWith("link-resolve", { query: { url: "https://c.example.com/s/abc" } });
     expect(asked).toEqual([]);
   });
-  it("reads a public page itself, from where its link is sent on to, when no source knows it", async () => {
-    const { read, o } = web(PAGE, { "https://other.example/p/rel": "https://new.example/p/rel" });
+  it("reads a public page itself, in one go from where its link is sent on to, when no source knows it", async () => {
+    const { asked, o } = web(PAGE, { "https://other.example/p/rel": "https://new.example/p/rel" });
     expect(await linkTitle("https://other.example/p/rel", o)).toBe("Release notes");
     expect(await linkTitle("http://192.168.1.5:7380/p/rel", o)).toBe("Release notes");
-    expect(read).toEqual(["https://new.example/p/rel", "http://192.168.1.5:7380/p/rel"]);
+    expect(asked).toEqual(["https://other.example/p/rel", "https://new.example/p/rel", "http://192.168.1.5:7380/p/rel"]);
   });
   it("asks nothing of this phone, nor of the network around it for a page from the internet", async () => {
     const from = "https://other.example/p/x";
     for (const to of ["http://127.0.0.1:8081/reboot", "http://[::ffff:0:0]/x", "http://192.168.1.1/reboot", "http://nas.local/x"]) {
-      const { asked, read, o } = web(PAGE, { [from]: to });
+      const { asked, o } = web(PAGE, { [from]: to });
       expect(await linkTitle(from, o)).toBe("");
       expect(asked).toEqual([from]);
-      expect(read).toEqual([]);
     }
     const { asked, o } = web(PAGE);
     expect(await linkTitle("http://localhost:8081/p/x", o)).toBe("");
@@ -78,6 +77,5 @@ describe("linkTitle", () => {
     expect(await linkTitle("https://other.example/p/x", web("").o)).toBe("");
     const fail = async () => Promise.reject(new Error("offline"));
     expect(await linkTitle("https://other.example/p/x", { ...web(PAGE).o, fetch: fail })).toBe("");
-    expect(await linkTitle("https://other.example/p/x", { ...web(PAGE).o, read: fail })).toBe("");
   });
 });

@@ -12,7 +12,7 @@ interface PagePolicy {
 /**
  * The host page's Content-Security-Policy.
  *
- * Only the page's own scripts run, by their nonce, and the server's viewer files: a viewer newer than this app may load
+ * Only the page's own scripts run, by their nonce, and the server's viewer files, by their address: a viewer newer than this app may load
  * a part the app doesn't know. Nothing an artifact names runs here, wherever it ends up in the page. Its web pages run
  * in frames that don't take this policy over (hostFrames).
  * Files come only from the server and from where it keeps them, as in the web app.

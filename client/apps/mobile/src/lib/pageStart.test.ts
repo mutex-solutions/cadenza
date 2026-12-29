@@ -1,60 +1,54 @@
-import { describe, expect, it } from "vitest";
-import { pageStart, type Reading } from "./pageStart";
+import { describe, expect, it, vi } from "vitest";
+import { arriving } from "../test/arriving";
+import { pageStart } from "./pageStart";
 
-/** A request whose answer comes in these parts; it stops when it is aborted. */
-function arriving(parts: string[] | "error" | "timeout", status = 200) {
-  const x = {
-    status: 0,
-    responseText: "",
-    timeout: 0,
-    withCredentials: true,
-    onprogress: null,
-    onload: null,
-    onerror: null,
-    ontimeout: null,
-    aborted: false,
-    opened: [] as string[],
-    came: 0,
-    open: (method: string, url: string) => void x.opened.push(method, url),
-    abort: () => void (x.aborted = true),
-    send() {
-      if (parts === "error") return x.onerror?.();
-      if (parts === "timeout") return x.ontimeout?.();
-      x.status = status;
-      for (const part of parts) {
-        if (x.aborted) return;
-        x.came++;
-        x.responseText += part;
-        x.onprogress?.();
-      }
-      if (!x.aborted) x.onload?.();
-    },
-  } as Reading & { aborted: boolean; opened: string[]; came: number };
-  return x;
-}
+const PAGE = "https://a.example/p/x";
+const own = (url: string) => url.startsWith("https://a.example/");
 
 describe("the start of a page", () => {
-  it("is the whole of a short one, asked for without cookies", async () => {
-    const x = arriving(["<title>", "A</title>"]);
-    expect(await pageStart("https://a.example/p/x", 100, () => x)).toBe("<title>A</title>");
-    expect(x.opened).toEqual(["GET", "https://a.example/p/x"]);
-    expect(x.withCredentials).toBe(false);
-    expect(x.timeout).toBeGreaterThan(0);
+  it("is the whole of a short one, asked for once and without cookies", async () => {
+    const fetch = vi.fn(async () => new Response("<title>A</title>"));
+    expect(await pageStart(PAGE, own, fetch, 100)).toBe("<title>A</title>");
+    expect(fetch.mock.calls).toEqual([[PAGE, { credentials: "omit", redirect: "manual", signal: expect.anything() as unknown }]]);
   });
 
   it("ends one that goes on and on", async () => {
-    const x = arriving(Array.from({ length: 1000 }, () => "x".repeat(10)));
-    expect(await pageStart("https://a.example/p/x", 25, () => x)).toBe("x".repeat(25));
-    expect(x.aborted).toBe(true);
-    expect(x.came).toBe(3);
+    const { res, piece } = arriving();
+    let signal: AbortSignal | null | undefined;
+    const start = pageStart(PAGE, own, async (_, init) => ((signal = init?.signal), res), 25);
+    await vi.waitFor(() => {
+      piece("x".repeat(10));
+      expect(signal?.aborted).toBe(true);
+    });
+    expect(await start).toBe("x".repeat(25));
   });
 
-  it.each([
-    ["an error page", arriving(["<title>No</title>"], 404)],
-    ["an error page that goes on and on", arriving(["x".repeat(30), "x"], 500)],
-    ["no answer", arriving("error")],
-    ["an answer that takes too long", arriving("timeout")],
-  ])("is empty for %s", async (_, x) => {
-    expect(await pageStart("https://a.example/p/x", 25, () => x)).toBe("");
+  it("is read from where the page is sent on to, and from nowhere ok doesn't take", async () => {
+    const asked: string[] = [];
+    let to = "https://a.example/p/y";
+    const fetch: typeof globalThis.fetch = async (at) => {
+      asked.push(String(at));
+      return at === PAGE ? new Response(null, { status: 302, headers: { location: to } }) : new Response("page");
+    };
+    expect(await pageStart(PAGE, own, fetch)).toBe("page");
+    to = "http://127.0.0.1:8081/x";
+    expect(await pageStart(PAGE, own, fetch)).toBe("");
+    expect(asked).toEqual([PAGE, "https://a.example/p/y", PAGE]);
+  });
+
+  it("is empty for an error page and for no answer", async () => {
+    expect(await pageStart(PAGE, own, async () => new Response("<title>No</title>", { status: 404 }))).toBe("");
+    expect(await pageStart(PAGE, own, async () => Promise.reject(new Error("offline")))).toBe("");
+  });
+
+  it("is empty for an answer that takes too long", async () => {
+    vi.useFakeTimers();
+    try {
+      const start = pageStart(PAGE, own, () => new Promise(() => undefined));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await start).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

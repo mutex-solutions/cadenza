@@ -35,4 +35,9 @@ describe("ScreenBar", () => {
     expect(backStyle).toMatchObject({ flexShrink: 0, minHeight: 44 });
     expect(backStyle.height).toBeUndefined();
   });
+  it("leaves the room under it to the page when the phone's text is at its largest", async () => {
+    await render(<ScreenBar title="Connect your server" onBack={() => undefined} />);
+    expect(screen.getByRole("header").props.maxFontSizeMultiplier).toBe(1.55);
+    expect(screen.getByText("Back").props.maxFontSizeMultiplier).toBe(1.55);
+  });
 });

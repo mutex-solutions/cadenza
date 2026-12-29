@@ -4,6 +4,9 @@ import { MONO, useTheme } from "../../theme";
 import { useTitleFocus } from "../../ui/useTitleFocus";
 import { Icon } from "../../ui/Icon";
 
+/** Larger than this the bar takes the room of what is under it, and its title breaks inside words. As on the settings pages. */
+const MAX_SCALE = 1.55;
+
 /** The bar of a pushed screen: Back and the screen's name. */
 export function ScreenBar(props: { title: string; onBack: () => void; backLabel?: string }) {
   const { colors } = useTheme();
@@ -19,10 +22,12 @@ export function ScreenBar(props: { title: string; onBack: () => void; backLabel?
         style={({ pressed }) => [styles.back, { transform: [{ scale: pressed ? 0.96 : 1 }] }]}
       >
         <Icon name="back" size={26} color={colors.text} />
-        <Text style={[styles.text, { color: colors.text }]}>{back}</Text>
+        <Text maxFontSizeMultiplier={MAX_SCALE} style={[styles.text, { color: colors.text }]}>
+          {back}
+        </Text>
       </Pressable>
       {props.title ? (
-        <Text ref={heading} accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+        <Text ref={heading} accessibilityRole="header" maxFontSizeMultiplier={MAX_SCALE} style={[styles.title, { color: colors.text }]}>
           {props.title}
         </Text>
       ) : null}

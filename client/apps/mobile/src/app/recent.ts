@@ -1,6 +1,7 @@
 // Recently viewed on this phone, kept in the secure store, and the titles of links opened before their page was read.
 import { isPrivateHost, RecentStore } from "@cadenza/app-state";
-import { elsewhere, fileAddress, type Client } from "@cadenza/app-transport";
+import { elsewhere, type Client } from "@cadenza/app-transport";
+import { pageStart } from "../lib/pageStart";
 import type { SecureStoreLike } from "../lib/session";
 import { STORE_KEYS } from "../lib/storeKeys";
 
@@ -29,12 +30,9 @@ const readable = (at: string, link: URL) => elsewhere(at) && (isPrivateHost(link
 
 /**
  * The title of a public or shared link the in-app browser opened: from a signed-in source on the link's host, which
- * says it only to who may read it, else from a public page itself. "" when neither tells. read: the start of a page.
+ * says it only to who may read it, else from a public page itself. "" when neither tells.
  */
-export async function linkTitle(
-  url: string,
-  o: { clientFor: (host: string) => Client | undefined; fetch: typeof fetch; read: (url: string) => Promise<string> },
-): Promise<string> {
+export async function linkTitle(url: string, o: { clientFor: (host: string) => Client | undefined; fetch: typeof fetch }): Promise<string> {
   try {
     const u = new URL(url);
     const client = o.clientFor(u.host);
@@ -44,8 +42,7 @@ export async function linkTitle(
     }
     // A /s/ page needs its reader's browser sign-in, which the app doesn't share.
     if (!u.pathname.startsWith("/p/")) return "";
-    const at = await fileAddress(url, (next) => readable(next, u), o.fetch);
-    return at ? pageTitle(await o.read(at)) : "";
+    return pageTitle(await pageStart(url, (next) => readable(next, u), o.fetch));
   } catch {
     return "";
   }

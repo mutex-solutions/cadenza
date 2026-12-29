@@ -3,8 +3,10 @@ import { HOSTED_URL, RecentStore, artifactOpened, heardFeatures, whenHeard } fro
 import { keysKnown } from "@cadenza/app-state/keys/switch";
 import { enablePushNotifications, ensurePushRegistration } from "../lib/pushRegistration";
 import { fileOrigins } from "../lib/fileOrigins";
+import { arriving } from "../test/arriving";
 import { fakeDisk } from "../test/disk";
 import { phoneAnswer } from "../test/phoneAnswer";
+import { sendsOnTo } from "../test/sendsOnTo";
 import { connect, type ConnectDeps } from "./connections";
 
 const deps = (): ConnectDeps => ({
@@ -178,6 +180,24 @@ it("shows and keeps a file from where its link is sent on to, and none from outs
   expect(disk.downloads).toHaveLength(1);
 });
 
+it("asks how big a file is only at its source's own places, also when the link leads elsewhere the second time", async () => {
+  const [link, away] = ["https://sized.example.com/blob/x", "http://127.0.0.1:9000/x"];
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
+    if (at !== link && at !== away) return Response.json({ url: link, expires: 9e12 });
+    asked.push(at);
+    // The first asking is for where the file is.
+    if (asked.length === 1) return new Response("x");
+    if (init?.redirect !== "manual") asked.push(away);
+    return new Response(null, { status: 302, headers: { location: away } });
+  });
+  // The phone's other way to ask goes where an answer sends it.
+  vi.stubGlobal("XMLHttpRequest", sendsOnTo(asked, away));
+  const conn = connect({ id: "sized", name: "Home", url: "https://sized.example.com", addedAt: 1 }, deps());
+  await conn.files.keep({ ["e".repeat(64)]: { type: "image/png" } });
+  expect(asked).toEqual([link, link]);
+});
+
 it("tells the screens what a source says when a change asks first whether it is back", async () => {
   vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("Failed to fetch")));
   const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
@@ -348,55 +368,34 @@ describe("a source that was away", () => {
 
 describe("the viewer's script", () => {
   it("keeps the checked script from a phone download", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
     const script = "window.CadenzaViewerLazy = {}";
-    vi.stubGlobal(
-      "XMLHttpRequest",
-      class {
-        status = 200;
-        responseText = script;
-        open = vi.fn();
-        onload = () => undefined;
-        getResponseHeader = () => "text/javascript";
-        send() {
-          this.onload();
-        }
-      },
-    );
+    const { res, piece, end } = arriving({ "Content-Type": "text/javascript" });
+    vi.stubGlobal("fetch", async () => res);
     const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
-    expect(await conn.viewer.part("chart")).toBe(script);
+    const part = conn.viewer.part("chart");
+    await new Promise((r) => setTimeout(r, 0));
+    piece(script);
+    end();
+    expect(await part).toBe(script);
   });
 
   it("lets a viewer part keep moving and stops it only when progress stops", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise<Response>(() => undefined)),
-    );
-    const abort = vi.fn();
-    let progress: (event: { loaded: number }) => void = () => undefined;
-    vi.stubGlobal(
-      "XMLHttpRequest",
-      class {
-        abort = abort;
-        onprogress = progress;
-        open = vi.fn();
-        send() {
-          progress = this.onprogress;
-        }
-      },
-    );
+    const { res, piece } = arriving({ "Content-Type": "text/javascript" });
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal("fetch", async (_: string, init?: RequestInit) => ((signal = init?.signal), res));
     try {
       const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
       const done = vi.fn();
       void conn.viewer.part("chart").then(done);
-      for (const loaded of [1, 2, 3]) {
+      for (let i = 0; i < 3; i++) {
         await vi.advanceTimersByTimeAsync(90_000);
-        progress({ loaded });
+        piece("x");
         expect(done).not.toHaveBeenCalled();
       }
+      expect(signal?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(120_000);
-      expect(abort).toHaveBeenCalledTimes(1);
+      expect(signal?.aborted).toBe(true);
       expect(done).toHaveBeenCalledWith(undefined);
     } finally {
       vi.useRealTimers();
@@ -405,7 +404,11 @@ describe("the viewer's script", () => {
 
   it("allows a fresh request after the viewer body stalls past two minutes", async () => {
     vi.useFakeTimers();
-    const fetch = vi.fn(async () => ({ ok: true, text: () => new Promise<string>(() => undefined) }));
+    const fetch = vi.fn(async () => ({
+      ok: true,
+      headers: new Headers({ "Content-Type": "text/javascript" }),
+      text: () => new Promise<string>(() => undefined),
+    }));
     vi.stubGlobal("fetch", fetch);
     try {
       const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
