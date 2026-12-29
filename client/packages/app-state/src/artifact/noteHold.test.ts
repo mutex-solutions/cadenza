@@ -1,25 +1,11 @@
 import { createClient } from "@cadenza/app-transport";
 import { describe, expect, it } from "vitest";
 import { noteServer } from "../test/noteServer.ts";
+import { note, world } from "../test/noteWorld.ts";
 import { NoteHold } from "./noteHold.ts";
 import { NoteWaits } from "./noteHoldState.ts";
 
-const note = (body: string, title = "T") => ({ title, body, files: [] });
 const madeUp: unknown = expect.stringMatching(/^d_[a-z2-7]{26}$/);
-
-function world() {
-  const server = noteServer();
-  const client = createClient({ fetch: server.fetch });
-  const hold = (at: ConstructorParameters<typeof NoteHold>[1] = {}) => new NoteHold(client, at);
-  /** An editor on t_1, which has the given versions. */
-  const open = async (...versions: string[]) => {
-    server.note("t_1", ...versions);
-    const h = hold({ artifactId: "t_1" });
-    await h.open();
-    return h;
-  };
-  return { server, client, hold, open };
-}
 
 describe("saving a note", () => {
   it("sends a new note with an id of its own, revision 0 and live, then goes on by revision", async () => {
