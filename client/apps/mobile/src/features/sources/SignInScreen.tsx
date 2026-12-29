@@ -4,7 +4,7 @@ import { ApiError, PlainError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { NO_ALSO, type Also } from "../../app/useAlso";
 import { errorText } from "../../context";
-import { addressNow } from "../../lib/addressNow";
+import { addressNow, isItsHttps } from "../../lib/addressNow";
 import { SentAway } from "../../lib/homeFetch";
 import { signInClient } from "../../lib/signInClient";
 import type { SourceToken } from "../../lib/sourceStore";
@@ -20,7 +20,14 @@ import { PasswordStep } from "./PasswordStep";
 import { WelcomeScreen } from "./WelcomeScreen";
 
 /** A server that answered: where it is, how it signs in, and a note about the connection. */
-interface Target {
+interface Target extends Server {
+  route?: Route;
+  warning?: string;
+  /** The address the person gave, when the server is at another host by now. */
+  asked?: string;
+}
+
+interface Server {
   url: string;
   local: boolean;
   /** A Public source: it can hold the public links another source publishes. */
@@ -33,9 +40,6 @@ interface Target {
   signup: "open" | "invite";
   /** Open sign-up with terms: the version an email sign-in accepts, and where to read them. */
   terms?: { version: string; url: string };
-  warning?: string;
-  /** The address the person gave, when the server is at another host by now. */
-  asked?: string;
 }
 
 const UNREACHED = "Couldn't reach this server. Check the address and try again.";
@@ -80,7 +84,10 @@ export function SignInScreen(props: {
   const [target, setTarget] = useState<Target | null>(null);
   const [also, setAlso] = useState<Also>(NO_ALSO);
   const onDone = useCallback(
-    (to: Target, token: SourceToken) => finish(to.url, token, also, ...(to.asked ? [to.asked] : [])),
+    (to: Target, token: SourceToken) => {
+      const at = to.route?.current ?? to;
+      return finish(at.url, token, also, ...(at.asked ? [at.asked] : []));
+    },
     [finish, also],
   );
   const [checking, setChecking] = useState(false);
@@ -125,11 +132,8 @@ export function SignInScreen(props: {
       const found = await probe(check.url);
       if (!live(id)) return;
       nextAttempt.current = id;
-      const at = checkServerUrl(found.url);
-      const { host } = new URL(found.url);
-      const moved = host !== new URL(check.url).host;
-      const said = [moved && S.onboarding.nowAt(host), at.ok && at.warning].filter(Boolean).join(" ");
-      setTarget({ ...found, warning: said || undefined, asked: moved ? check.url : undefined });
+      const moved = (next: Target) => setTarget((old) => (old?.route === next.route ? next : old));
+      setTarget(targetAt(check.url, found, moved, () => attempt.current, live));
       setAlso(NO_ALSO);
       setFrom(origin);
       setStep("next");
@@ -163,19 +167,21 @@ export function SignInScreen(props: {
     [target, onDone],
   );
 
-  async function run(how: () => Promise<SourceToken | null>) {
+  async function run(how: (url: string) => Promise<SourceToken | null>) {
     if (!target || working.current) return;
     const id = begin();
     working.current = true;
     setError("");
     setBusy(true);
     try {
-      const token = await how();
+      const url = target.route ? await target.route.check(step) : target.url;
+      if (!live(id)) return;
+      const token = await how(url);
       if (token && live(id)) await onDone(target, token);
     } catch (err) {
       if (!live(id)) return;
       if (err instanceof PasskeyNeeded) {
-        setTarget({ ...target, local: false, password: false, email: false });
+        setTarget({ ...target, ...target.route?.current, local: false, password: false, email: false });
         nextAttempt.current = attempt.current + 1;
         go("next", S.onboarding.passkeyToo);
         return;
@@ -227,6 +233,10 @@ export function SignInScreen(props: {
         go("email");
       }
     : undefined;
+  const toNext = () => {
+    nextAttempt.current = attempt.current + 1;
+    go("next");
+  };
   if (step === "email") {
     return (
       <EmailCodeStep
@@ -236,19 +246,20 @@ export function SignInScreen(props: {
         busy={busy}
         error={error}
         onSend={async (email) => {
-          const sent = await askCode(target.url, email, appKey.current, target.terms?.version);
+          const id = attempt.current;
+          const url = target.route ? await target.route.check("email") : target.url;
+          if (!live(id)) return null;
+          const sent = await askCode(url, email, appKey.current, target.terms?.version);
+          if (!live(id)) return null;
           if (sent) return sent;
           // A server that answered with no attempt can't sign the app in by code: use the browser.
-          setTarget({ ...target, email: false });
+          setTarget({ ...target, ...target.route?.current, email: false });
           nextAttempt.current = attempt.current + 1;
           go("next", S.onboarding.noEmailCode);
           return null;
         }}
-        onSubmit={(attemptId, code) => void run(() => codeLogin(target.url, attemptId, code, appKey.current))}
-        onBack={() => {
-          nextAttempt.current = attempt.current + 1;
-          go("next");
-        }}
+        onSubmit={(attemptId, code) => void run((url) => codeLogin(url, attemptId, code, appKey.current))}
+        onBack={toNext}
       />
     );
   }
@@ -258,24 +269,18 @@ export function SignInScreen(props: {
         host={host}
         busy={busy}
         error={error}
-        onSubmit={(password) => void run(() => passwordLogin(target.url, password))}
-        onBack={() => {
-          nextAttempt.current = attempt.current + 1;
-          go("next");
-        }}
+        onSubmit={(password) => void run((url) => passwordLogin(url, password))}
+        onBack={toNext}
       />
     );
   }
-  const toNext = () => {
-    nextAttempt.current = attempt.current + 1;
-    go("next");
-  };
   const extra = <AlsoUse host={host} value={also} onChange={setAlso} publishers={target.public ? (props.publishers ?? []) : []} />;
   if (target.local || step === "code") {
     return (
       <DeviceWait
         key={nextAttempt.current}
-        url={target.url}
+        url={target.route?.start ?? target.url}
+        route={target.route}
         name={deviceName()}
         account={!target.local}
         warning={target.warning}
@@ -294,7 +299,7 @@ export function SignInScreen(props: {
       error={error}
       warning={target.warning}
       extra={extra}
-      onContinue={() => void run(() => signInInBrowser(target.url))}
+      onContinue={() => void run((url) => (target.route ? signInInBrowser(url, target.route.check) : signInInBrowser(url)))}
       onBack={() => go(from)}
       onPassword={toPassword}
       onEmail={toEmail}
@@ -306,23 +311,70 @@ export function SignInScreen(props: {
   );
 }
 
-/**
- * Asks a server how it signs in: its mode, and whether it takes a password. Only a server too old to have sign-in
- * methods (404) is assumed to take its v0.1 password; any other failure leaves the password out rather than offering
- * it to, say, an SSO-only server that is briefly down.
- */
-async function probe(url: string): Promise<Omit<Target, "warning" | "asked">> {
-  const client = signInClient(url);
-  let v: Awaited<ReturnType<typeof readVersion>>;
+function targetAt(url: string, found: Server, changed: (to: Target) => void, attempt: () => number, live: (id: number) => boolean): Target {
+  const at = checkServerUrl(found.url);
+  const { host } = new URL(found.url);
+  const moved = host !== new URL(url).host;
+  const said = [moved && S.onboarding.nowAt(host), at.ok && at.warning].filter(Boolean).join(" ");
+  const to: Target = { ...found, warning: said || undefined, asked: moved ? url : undefined };
+  return to.url.startsWith("http:") ? { ...to, route: routeFrom(to, changed, attempt, live) } : to;
+}
+
+/** Keep a single destination for the whole sign-in, including an approval already waiting for its answer. */
+interface Route {
+  start: string;
+  current: Target;
+  check: (step?: Step) => Promise<string>;
+}
+
+function routeFrom(start: Target, changed: (to: Target) => void, attempt: () => number, live: (id: number) => boolean): Route {
+  const route: Route = {
+    start: start.url,
+    current: start,
+    async check(step) {
+      const { url } = route.current;
+      if (url !== start.url) return url;
+      const id = attempt();
+      try {
+        await readVersion(signInClient(url));
+        return url;
+      } catch (err) {
+        if (!(err instanceof SentAway) || !isItsHttps(url, err.to.href)) throw err;
+        // Unlike the first look, this check happens after the person has chosen a server.
+        const now = await addressNow(url, (input, init) => {
+          if (new URL(String(input)).hostname !== new URL(url).hostname) throw err;
+          return globalThis.fetch(input, init);
+        });
+        if (!now || !isItsHttps(url, now)) throw err;
+        const found = await probeHere(now);
+        if (!live(id) || found.local !== start.local || (step === "password" && !found.password) || (step === "email" && !found.email))
+          throw err;
+        const asked = start.asked ?? (new URL(now).host !== new URL(url).host ? url : undefined);
+        // At https the note about an unencrypted connection no longer holds, on whichever step the person goes on.
+        route.current = { ...found, asked, warning: undefined };
+        changed({ ...route.current, route });
+        return now;
+      }
+    },
+  };
+  return route;
+}
+
+async function probe(url: string): Promise<Server> {
   try {
-    v = await readVersion(client);
+    return await probeHere(url);
   } catch (err) {
     if (!(err instanceof SentAway)) throw err;
-    // From here on everything goes to where the server is, and nothing the person types to the address before.
     const now = await addressNow(url);
     if (!now || now === url) throw new PlainError(UNREACHED);
-    return probe(now);
+    return probeHere(now);
   }
+}
+
+/** Only a server too old to have sign-in methods (404) is assumed to take its v0.1 password. */
+async function probeHere(url: string): Promise<Server> {
+  const client = signInClient(url);
+  const v = await readVersion(client);
   const methods = await client.call("signin-methods").then(
     (m: unknown) => {
       const ok = typeof m === "object" && m !== null;

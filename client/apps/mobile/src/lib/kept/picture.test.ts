@@ -67,3 +67,19 @@ it("fails when the connection ends halfway", async () => {
   vi.stubGlobal("fetch", async () => half);
   await expect(pictureAt(LINK, own, 10)).rejects.toThrow("connection reset");
 });
+
+it("does not assemble a picture already here that is too large", async () => {
+  web({}, {}, ["12345678901"]);
+  const sizes: number[] = [];
+  vi.stubGlobal(
+    "Uint8Array",
+    new Proxy(Uint8Array, {
+      construct(type, args) {
+        sizes.push(args[0]);
+        return Reflect.construct(type, args);
+      },
+    }),
+  );
+  expect(await pictureAt(LINK, own, 10)).toEqual({ at: LINK });
+  expect(sizes).not.toContain(11);
+});

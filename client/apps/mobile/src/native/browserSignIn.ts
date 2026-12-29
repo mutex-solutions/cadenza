@@ -26,13 +26,13 @@ const crypto = {
  * The page is on the address people know (the hosted service's web host, where
  * its passkeys live); the code is redeemed at its API.
  */
-export async function signInInBrowser(origin: string): Promise<SourceToken | null> {
+export async function signInInBrowser(origin: string, check?: () => Promise<string>): Promise<SourceToken | null> {
   const pkce = await createPkce(crypto);
   const back = redirect();
   const result = await WebBrowser.openAuthSessionAsync(signInUrl(origin, pkce, back), back, { preferEphemeralSession: false });
   if (result.type !== "success") return null;
   const answer = readSignInReturn(result.url, pkce.state);
   if (!answer.ok) throw new PlainError(answer.error);
-  const tokens = await exchangeCode(signInFetch, origin, answer.code, pkce.verifier, deviceName());
+  const tokens = await exchangeCode(signInFetch, check ? await check() : origin, answer.code, pkce.verifier, deviceName());
   return { kind: "app", ...tokens };
 }
