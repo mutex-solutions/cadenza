@@ -27,7 +27,7 @@ func TestOpeningAReportAgainIsNoNews(t *testing.T) {
 			_, err := e.Accounts.OpenReport(ctx, owner, id)
 			must(t, err)
 		}
-		all, err := e.Store.Account().ListActions(ctx)
+		all, err := e.Store.Account().ListActions(ctx, nil, 200)
 		must(t, err)
 		n := 0
 		for _, a := range all {

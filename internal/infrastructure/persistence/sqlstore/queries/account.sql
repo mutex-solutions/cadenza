@@ -181,4 +181,13 @@ SELECT COUNT(*) FROM admin_log
 WHERE at > sqlc.arg(since) AND actor = sqlc.arg(actor) AND action = sqlc.arg(action) AND target = sqlc.arg(target);
 
 -- name: ListAdminActions :many
-SELECT * FROM admin_log ORDER BY at DESC, id DESC LIMIT 200;
+-- One page, newest first, with what the server still knows of the accounts
+-- and the revoked invites it names.
+SELECT l.id, l.at, l.actor, l.action, l.target, l.detail,
+  a.id AS actor_id, CAST(COALESCE(a.name, '') AS TEXT) AS actor_name, CAST(COALESCE(a.email, '') AS TEXT) AS actor_email, CAST(COALESCE(a.role, '') AS TEXT) AS actor_role,
+  t.id AS target_id, CAST(COALESCE(t.name, '') AS TEXT) AS target_name, CAST(COALESCE(t.email, '') AS TEXT) AS target_email, CAST(COALESCE(t.role, '') AS TEXT) AS target_role,
+  CAST(COALESCE(i.email, '') AS TEXT) AS invite_email
+FROM admin_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN accounts t ON t.id = l.target
+  LEFT JOIN invites i ON i.id = l.target AND l.action = 'invite-revoke'
+WHERE l.at <= CAST(sqlc.arg(before_at) AS BIGINT) AND (l.at < CAST(sqlc.arg(before_at) AS BIGINT) OR l.id < CAST(sqlc.arg(before_id) AS TEXT))
+ORDER BY l.at DESC, l.id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

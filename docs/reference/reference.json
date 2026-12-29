@@ -3047,7 +3047,8 @@
       "auth": "owner",
       "guard": "admin",
       "agent": false,
-      "summary": "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes.",
+      "summary": "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. A page at a time, newest first.",
+      "query": "AdminLogQuery",
       "output": "AdminLog"
     },
     {

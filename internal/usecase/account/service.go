@@ -252,28 +252,6 @@ func (s *Service) log(ctx context.Context, r Repo, actor kernel.OwnerID, action,
 		Target: target, Detail: detail})
 }
 
-// AdminLog is what admins did, newest first, with names for ids.
-func (s *Service) AdminLog(ctx context.Context) (AdminLog, error) {
-	acts, err := s.d.Store.ListActions(ctx)
-	if err != nil {
-		return AdminLog{}, err
-	}
-	names, err := s.labels(ctx)
-	if err != nil {
-		return AdminLog{}, err
-	}
-	out := AdminLog{Items: []AdminAction{}}
-	for _, a := range acts {
-		target := a.Target
-		if n, ok := names[kernel.OwnerID(target)]; ok {
-			target = n
-		}
-		out.Items = append(out.Items, AdminAction{At: kernel.Millis(a.At), Actor: names[a.Actor], Action: a.Action,
-			Target: target, Detail: a.Detail})
-	}
-	return out, nil
-}
-
 func (s *Service) labels(ctx context.Context) (map[kernel.OwnerID]string, error) {
 	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {

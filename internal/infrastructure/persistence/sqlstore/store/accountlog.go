@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/store/db"
@@ -139,12 +140,23 @@ func (r *repo) ActedSince(ctx context.Context, actor kernel.OwnerID, action, tar
 	return n > 0, wrap(err, "look in the admin log")
 }
 
-func (r *repo) ListActions(ctx context.Context) ([]account.Action, error) {
-	rows, err := r.q.ListAdminActions(ctx)
+func (r *repo) ListActions(ctx context.Context, before *account.ActionCursor, limit int) ([]account.Action, error) {
+	in := db.ListAdminActionsParams{BeforeAt: math.MaxInt64, RowLimit: int64(limit)}
+	if before != nil {
+		in.BeforeAt, in.BeforeID = before.At, before.ID
+	}
+	rows, err := r.q.ListAdminActions(ctx, in)
 	out := make([]account.Action, 0, len(rows))
 	for _, x := range rows {
-		out = append(out, account.Action{ID: x.ID, At: tm(x.At), Actor: kernel.OwnerID(x.Actor), Action: x.Action, Target: x.Target,
-			Detail: x.Detail})
+		a := account.Action{ID: x.ID, At: tm(x.At), Actor: kernel.OwnerID(x.Actor), Action: x.Action,
+			Target: x.Target, Detail: x.Detail, InviteEmail: x.InviteEmail}
+		if x.ActorID.Valid {
+			a.By = &account.Account{ID: a.Actor, Name: x.ActorName, Email: x.ActorEmail, Role: x.ActorRole}
+		}
+		if x.TargetID.Valid {
+			a.About = &account.Account{ID: kernel.OwnerID(x.Target), Name: x.TargetName, Email: x.TargetEmail, Role: x.TargetRole}
+		}
+		out = append(out, a)
 	}
 	return out, wrap(err, "list admin log")
 }
