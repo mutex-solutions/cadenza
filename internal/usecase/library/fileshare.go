@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/jsonlist"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
@@ -237,10 +238,17 @@ func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, er
 	return atts, refs, checkRefs(refs)
 }
 
+// TooManyLists is what is wrong with a filled template that jsonlist.Check
+// refuses.
+const TooManyLists = "has too many lists, objects or values"
+
 // readBlock is the filled template a .cadenza file holds as data and view, or
 // what is wrong with it. An export checks the same, so it never makes a file
 // that can't be opened.
 func (s *Service) readBlock(data, view json.RawMessage) (a Attachment, problem string) {
+	if jsonlist.Check(data) != nil || jsonlist.Check(view) != nil {
+		return Attachment{}, TooManyLists
+	}
 	view, err := template.Rerender(view, s.render)
 	if err != nil {
 		return Attachment{}, "is unreadable"

@@ -11,6 +11,9 @@ import (
 // a filled block has (media.FileRef.Validate).
 const maxListedPictures = 10
 
+// maxBox is how many numbers the box of a drawing has: its place and its size.
+const maxBox = 4
+
 // checkLists counts the lists of a manifest before it is decoded, so none
 // takes more memory than its text. No list may be longer than the ZIP can have
 // files: listing one again and again makes work for whoever reads it.
@@ -42,11 +45,13 @@ type listedPictures struct {
 	} `json:"block"`
 	Drawing struct {
 		Inside jsonlist.Bounded `json:"inside"`
+		Box    jsonlist.Bounded `json:"box"`
 	} `json:"drawing"`
 }
 
 func newListedPictures() (p listedPictures) {
 	p.Block.Pictures.Max, p.Drawing.Inside.Max = maxListedPictures, maxListedPictures
+	p.Drawing.Box.Max = maxBox
 	return p
 }
 

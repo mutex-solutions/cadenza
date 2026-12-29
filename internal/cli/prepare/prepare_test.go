@@ -273,14 +273,21 @@ func TestWideLogsAreChecked(t *testing.T) {
 	chinese := strings.Repeat("服务器日志记录了所有请求和回答的内容", 40) + "\n"
 	token := "token used: ghp_" + strings.Repeat("Ab1", 12) + "\n"
 	bare, _ := inUTF16(chinese + token)
-	for name, content := range map[string][]byte{"mark.log": utf32("\ufeff" + token), "no-mark.log": utf32(token), "chinese.log": bare[2:]} {
+	long, _ := inUTF16(strings.Repeat(chinese[:len(chinese)-1], 100) + token)
+	bothWays, _ := inUTF16(strings.Repeat("\u4e00", 200) + token)
+	for name, content := range map[string][]byte{"mark.log": utf32("\ufeff" + token), "no-mark.log": utf32(token), "chinese.log": bare[2:],
+		"long.log": long[2:], "both-ways.log": bothWays[2:]} {
 		p, err := File(context.Background(), writeFile(t, name, content), Options{})
 		if err != nil || len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "(github-token)") {
 			t.Errorf("%s: %v, %+v", name, err, p)
 		}
 	}
-	_, err := File(context.Background(), writeFile(t, "deploy.log", utf32("-----BEGIN RSA PRIVATE KEY"+"-----\nMIIE\n")), Options{})
-	requireInvalid(t, err)
+	key := "-----BEGIN RSA PRIVATE KEY" + "-----\nMIIE\n"
+	keyBothWays, _ := inUTF16(strings.Repeat("\u4e00", 200) + key)
+	for _, content := range [][]byte{utf32(key), keyBothWays[2:]} {
+		_, err := File(context.Background(), writeFile(t, "deploy.log", content), Options{})
+		requireInvalid(t, err)
+	}
 }
 
 // UTF-16 without its byte order mark is read as the same text: a log is

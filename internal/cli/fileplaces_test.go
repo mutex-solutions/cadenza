@@ -201,7 +201,7 @@ func TestAServerMayMoveItsFilesWhileACommandWaits(t *testing.T) {
 		f.refuse("GET /api/v1/version", status, kind, "restarting", "")
 		must(t, c.checkFileLink(t.Context(), "https://new.example/x"))
 		must(t, c.checkFileLink(t.Context(), f.srv.URL+"/x"))
-		unasked := &client{a: c.a, server: c.server}
+		unasked := &client{a: &App{HTTP: http.DefaultClient}, server: c.server}
 		for who, c := range map[string]*client{"asked before": c, "never asked": unasked} {
 			if err := c.checkFileLink(t.Context(), "https://old.example/x"); !kernel.Is(err, kernel.KindUnavailable) {
 				t.Errorf("%d, %s: %v", status, who, err)
@@ -213,7 +213,7 @@ func TestAServerMayMoveItsFilesWhileACommandWaits(t *testing.T) {
 		t.Errorf("a place it named no more: %v", err)
 	}
 	f.refuse("GET /api/v1/version", http.StatusNotFound, "not_found", "no such page", "")
-	older := &client{a: c.a, server: c.server}
+	older := &client{a: &App{HTTP: http.DefaultClient}, server: c.server}
 	must(t, older.checkFileLink(t.Context(), "https://old.example/x"))
 }
 
@@ -231,5 +231,52 @@ func TestInboxKeepsAnAnswerWhileTheServerCantNameItsPlaces(t *testing.T) {
 	f.filesAt(storage.URL)
 	if res := f.run("", "inbox"); res.code != 0 || calls.Load() != 1 || f.called("POST /api/v1/responses/ack") != 1 || !strings.Contains(res.out.String(), "Yes, go on") {
 		t.Fatalf("afterwards: exit %d, %d calls there: %s %s", res.code, calls.Load(), &res.out, &res.errOut)
+	}
+}
+
+// A server that names its places no more is not from before it did: the last
+// ones hold, for the next call of a running program too.
+func TestTheLastPlacesHoldWhenAServerNamesNone(t *testing.T) {
+	f := newFakeAPI(t)
+	f.filesAt("https://files.example")
+	a := &App{HTTP: http.DefaultClient}
+	c := &client{a: a, server: f.srv.URL}
+	must(t, c.checkFileLink(t.Context(), "https://files.example/x"))
+	f.answer("GET /api/v1/version", map[string]any{"server": "1"})
+	for who, c := range map[string]*client{"this call": c, "the next call": {a: a, server: f.srv.URL}} {
+		for range 2 { // the answer that names none is remembered, and changes nothing
+			if err := c.checkFileLink(t.Context(), "https://other.example/x"); !kernel.Is(err, kernel.KindUnavailable) {
+				t.Errorf("%s, another place: %v", who, err)
+			}
+			for _, link := range []string{"https://files.example/x", f.srv.URL + "/x"} {
+				if err := c.checkFileLink(t.Context(), link); err != nil {
+					t.Errorf("%s, %s: %v", who, link, err)
+				}
+			}
+		}
+	}
+	other := &client{a: a, server: "http://127.0.0.1:1", capabilities: &spec.Version{Server: "0.3.5"}}
+	if err := other.checkFileLink(t.Context(), "https://other.example/x"); err != nil {
+		t.Errorf("a server from before places were named: %v", err)
+	}
+	f.filesAt("https://other.example")
+	must(t, c.checkFileLink(t.Context(), "https://other.example/x"))
+}
+
+// Files stay where the server named them last while a command runs: an upload
+// to anywhere else isn't sent.
+func TestNoFileIsSentAfterAServerNamesNoPlaces(t *testing.T) {
+	storage, calls := storageAt(t)
+	f := newFakeAPI(t)
+	f.filesAt("https://files.example")
+	path := filepath.Join(t.TempDir(), "a.txt")
+	must(t, os.WriteFile(path, []byte("bytes"), 0o600))
+	c := &client{a: &App{HTTP: http.DefaultClient}, server: f.srv.URL, sessionKey: "k"}
+	must(t, c.checkFileLink(t.Context(), "https://files.example/x"))
+	f.answer("GET /api/v1/version", map[string]any{"server": "1"})
+	f.answer("POST /api/v1/uploads", spec.UploadResponse{Uploads: []spec.Upload{{SHA256: "a", URL: storage.URL + "/a"}}})
+	file := prepared{Prepared: &prepare.Prepared{Path: path, File: media.FileRef{SHA256: "a", Size: 5}}}
+	if _, err := c.upload(t.Context(), []prepared{file}); !kernel.Is(err, kernel.KindUnavailable) || calls.Load() != 0 {
+		t.Errorf("%d files were sent: %v", calls.Load(), err)
 	}
 }
