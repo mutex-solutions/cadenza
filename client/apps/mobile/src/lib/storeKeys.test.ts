@@ -1,7 +1,7 @@
 // Every secure-store write must use a key from storeKeys.ts, so the
 // fresh-install wipe (freshInstall.ts) knows every key there is.
 import { describe, expect, it } from "vitest";
-import { STORE_KEYS } from "./storeKeys";
+import { PER_SOURCE_KEYS, STORE_KEYS, staysHere } from "./storeKeys";
 
 declare global {
   interface ImportMeta {
@@ -23,9 +23,13 @@ const PASS_THROUGH = ["/secureStore.ts", "/prefs.ts", "/session.ts", "/keptMap.t
 function fromList(arg: string, text: string): boolean {
   if (
     /^STORE_KEYS\.\w+$/.test(arg) ||
-    /^(tokenKey|accountKey|signInKey|deviceKey|notifyKey|notifySettingsKey|syncNewCopiesKey|shareDestKey|notesFeatureKey)\(/.test(arg)
+    /^(tokenKey|accountKey|personKey|signInKey|deviceKey|notifyKey|notifySettingsKey|syncNewCopiesKey|shareDestKey|notesFeatureKey)\(/.test(
+      arg,
+    )
   )
     return true;
+  // One of everyKey (freshInstall.ts), which reads this list.
+  if (arg === "listedKey") return /everyKey\(store\)/.test(text);
   if (arg === "unsentKey" || arg === "unsavedCanvasKey") return true;
   // A local name for a listed key: `const KEY = STORE_KEYS.x` or a destructured alias.
   const alias = new RegExp(`(const ${arg} = STORE_KEYS(\\.\\w+|\\[\\w+\\])|\\b${arg}\\b[^;]*\\} = STORE_KEYS)`);
@@ -63,5 +67,19 @@ describe("secure-store keys", () => {
         expect(isStoreKey, `${path}: ${key}`).toBe(false);
       }
     }
+  });
+
+  it("stay on this phone, but for choices, addresses and what says nothing about a person", () => {
+    const inBackups = [
+      ...["sources", "legacyServer", "legacyDevice", "welcome", "appearance", "look", "syncNewCopies", "settingsSync", "groupBy"],
+      ...["folded", "newPlace", "notesStart", "notesOnPhone", "notesNoticeSeen", "notesVim", "hardwareKeyboard", "answeredBefore"],
+      ...["notificationsOff", "notificationTests"],
+    ];
+    const fixed = Object.entries(STORE_KEYS).filter(([, key]) => !staysHere(key));
+    expect(fixed.map(([name]) => name).sort()).toEqual(inBackups.sort());
+    const perSource = PER_SOURCE_KEYS.map((k) => k("home")).filter((key) => !staysHere(key));
+    expect(perSource.map((key) => key.replace(/^cadenza\.|\.home$/g, "")).sort()).toEqual(
+      ["device", "notes.feature", "notify", "person", "share.last", "sign-in", "sync.new-copies"].sort(),
+    );
   });
 });

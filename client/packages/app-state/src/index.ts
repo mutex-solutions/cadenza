@@ -97,7 +97,7 @@ export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
-export { confirmPage, fileFrom, ownFileLink, pageFrom } from "./sources/linkPlaces.ts";
+export { confirmPage, fileFrom, ownFileAddress, ownFileLink, pageFrom } from "./sources/linkPlaces.ts";
 export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas } from "./serverFeatures.ts";
 export { whenServerSays } from "./whenServerSays.ts";
 /** @internal Exported for its tests. */
@@ -257,7 +257,7 @@ export {
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
-export { isLanHost } from "./sources/hosts.ts";
+export { isLanHost, isPrivateHost } from "./sources/hosts.ts";
 export { fileLink } from "./artifact/memberFile.ts";
 export { everyObjectHas } from "./links/kinds.ts";
 export { webAddress } from "./links/webAddress.ts";

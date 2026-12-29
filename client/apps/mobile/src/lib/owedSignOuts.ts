@@ -52,10 +52,11 @@ export async function endOwedSignOuts(
     tried.set(o, d.now() - o.since > owedFor(o.token) ? { ended: true, token: o.token } : await endSignIn(o, d));
   }
   if (tried.size === 0) return;
-  // One owed since the list was read is kept as it is.
+  // Each by all it says: two may be owed since the same moment. One owed since the list was read is kept as it is.
+  const results = new Map([...tried].map(([o, was]) => [JSON.stringify(o), was]));
   await store.changeOwedSignOuts((list) =>
     list.flatMap((o) => {
-      const was = [...tried].find(([t]) => t.url === o.url && t.since === o.since)?.[1];
+      const was = results.get(JSON.stringify(o));
       if (!was) return [o];
       return was.ended ? [] : [{ ...o, token: was.token }];
     }),

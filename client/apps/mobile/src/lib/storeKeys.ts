@@ -10,7 +10,7 @@ export const STORE_KEYS = {
   recoverySeen: "cadenza.recovery-seen",
   /** The sources (servers) this phone knows. */
   sources: "cadenza.sources",
-  /** Existing tokens have been written with device-only protection. */
+  /** "2" once everything that stays on this phone was written so; "1" of a version that did it for the sign-ins only. */
   tokensLocal: "cadenza.tokens-local",
   /** A v0.1 phone's one server, token and push device; read once to move them into the sources. */
   legacyServer: "cadenza.server",
@@ -68,6 +68,9 @@ export const tokenKey = (sourceId: string) => `cadenza.token.${keyPart(sourceId)
 /** The account last signed in to one source, so the next sign-in tells the same person from someone else. */
 export const accountKey = (sourceId: string) => `cadenza.account.${keyPart(sourceId)}`;
 
+/** Tells whether an account is the one last signed in, without naming it: a phone set up from a backup has only this. */
+export const personKey = (sourceId: string) => `cadenza.person.${keyPart(sourceId)}`;
+
 /** A random id of whose sign-in a source has: what is kept for the source carries it, and what carries another goes. */
 export const signInKey = (sourceId: string) => `cadenza.sign-in.${keyPart(sourceId)}`;
 
@@ -108,14 +111,24 @@ export function keyPinNames(raw: string | null): string[] {
   }
 }
 
+/** The fixed keys that hold a sign-in, what somebody read or whose account it was. */
+const HERE: readonly string[] = [
+  STORE_KEYS.legacyToken,
+  STORE_KEYS.signOutsOwed,
+  STORE_KEYS.tokensLocal,
+  STORE_KEYS.keyPins,
+  STORE_KEYS.recent,
+  STORE_KEYS.recoverySeen,
+  STORE_KEYS.settingsSyncStamps,
+  STORE_KEYS.install,
+];
+
 /** Whether a key must not move to another phone with a backup. */
 export const staysHere = (key: string): boolean =>
-  key.startsWith(tokenKey("")) ||
-  key === STORE_KEYS.signOutsOwed ||
-  key === STORE_KEYS.tokensLocal ||
-  key === STORE_KEYS.keyPins ||
+  HERE.includes(key) ||
   key.startsWith(KEY_PIN) ||
-  WORDS_KEYS.some((k) => key.startsWith(k("")));
+  [tokenKey, accountKey, notifySettingsKey, ...WORDS_KEYS].some((k) => key.startsWith(k("")));
+
 /** "1" once one source said that its canvases save themselves (the server feature "notes"). */
 export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${keyPart(sourceId)}`;
 
@@ -123,6 +136,7 @@ export const notesFeatureKey = (sourceId: string) => `cadenza.notes.feature.${ke
 export const PER_SOURCE_KEYS: readonly ((sourceId: string) => string)[] = [
   tokenKey,
   accountKey,
+  personKey,
   signInKey,
   deviceKey,
   notifyKey,

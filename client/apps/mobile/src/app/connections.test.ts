@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HOSTED_URL, RecentStore, artifactOpened, heardFeatures, whenHeard } from "@cadenza/app-state";
 import { keysKnown } from "@cadenza/app-state/keys/switch";
-import { enablePushNotifications } from "../lib/pushRegistration";
+import { enablePushNotifications, ensurePushRegistration } from "../lib/pushRegistration";
 import { fileOrigins } from "../lib/fileOrigins";
 import { fakeDisk } from "../test/disk";
 import { connect, type ConnectDeps } from "./connections";
@@ -50,6 +50,66 @@ describe("connect", () => {
   });
 });
 
+describe("a connection of somebody who left", () => {
+  /** Ana's connection, and what a server that knows both was asked, as whom. */
+  function ana() {
+    const now = { person: 1, token: "ana" };
+    const [asked, out]: [string[], string[]] = [[], []];
+    let answer = (_path: string): unknown => ({});
+    vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
+      const path = new URL(at).pathname.replace("/api/v1/", "");
+      asked.push(`${path} ${new Headers(init?.headers).get("Authorization") ?? ""}`.trim());
+      const body = answer(path);
+      return body instanceof Response ? body : Response.json(body);
+    });
+    const conn = connect(
+      { id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 },
+      {
+        ...deps(),
+        token: () => ({ kind: "password", token: now.token }),
+        person: () => now.person,
+        onSignedOut: () => out.push("signed out"),
+      },
+    );
+    return { conn, now, asked, out, answers: (f: typeof answer) => (answer = f) };
+  }
+
+  it("sends nothing as the next person, and signs them out of nothing", async () => {
+    const { conn, now, asked, out, answers } = ana();
+    answers(() => Response.json({ error: { kind: "unauthorized", message: "sign in" } }, { status: 401 }));
+    Object.assign(now, { person: 2, token: "ben" });
+    await expect(conn.client.call("me")).rejects.toThrow();
+    await expect(conn.client.call("star", { params: { id: "a1" } })).rejects.toThrow();
+    expect(conn.client.authHeaders()).toEqual({});
+    expect(asked).toEqual([]);
+    expect(out).toEqual([]);
+  });
+
+  it("registers this phone for nobody when the next person signs in halfway", async () => {
+    const { conn, now, asked, answers } = ana();
+    const saved = { deviceId: "d1", route: "fcm" as const };
+    answers((path) => {
+      if (path === "devices") Object.assign(now, { person: 2, token: "ben" });
+      return path === "devices" ? { devices: [] } : { items: [], providers: ["fcm"], device_id: "d2" };
+    });
+    const devices = {
+      ...{ get: async () => saved, set: async () => undefined, clear: async () => undefined, forget: async () => undefined },
+      ...{ wanted: async () => false, paused: async () => false, pause: async () => undefined, queue: {} },
+    };
+    const phone = { now: () => 1, os: "android" as const, hasExpoProject: false, deviceName: "Phone", fetch: globalThis.fetch };
+    const allowed = { askPermission: async () => undefined, hasPermission: async () => true, nativeToken: async () => "native" };
+    await expect(ensurePushRegistration({ client: conn.client, devices, ...phone, ...allowed })).rejects.toThrow();
+    expect(asked).toEqual(["devices Bearer ana"]);
+  });
+
+  it("goes on when the same person signed in again, as an open note does", async () => {
+    const { conn, now, asked } = ana();
+    now.token = "ana again";
+    await conn.client.call("me");
+    expect(asked).toEqual(["me Bearer ana again"]);
+  });
+});
+
 it("takes no file link to the phone itself from another server", async () => {
   const conn = connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, deps());
   let url = "http://localhost:9000/x";
@@ -74,13 +134,44 @@ it("takes files and pictures only from where a source says they are", async () =
   await conn.files.keep(hints("c".repeat(64)));
   await expect(conn.files.get("ab")).rejects.toThrow("Couldn't get the file");
   await conn.thumbs.keep(url);
-  expect(await conn.thumbs.loads(url)).toBe(false);
+  expect(await conn.thumbs.loads(url)).toBeUndefined();
   expect([...disk.files.keys()]).toEqual([]);
   given = its;
   await conn.files.keep(hints("c".repeat(64)));
   await conn.thumbs.keep(its);
   expect([...disk.files.keys()].sort()).toEqual([`f-${"c".repeat(64)}`, `t-${"b".repeat(64)}`]);
   expect(fileOrigins(source.url)).toEqual(["https://files.example"]);
+});
+
+it("shows and keeps a file from where its link is sent on to, and none from outside its source", async () => {
+  const disk = fakeDisk({});
+  const sha = "d".repeat(64);
+  const link = `https://sent-on.example.com/blob/${sha}`;
+  let to = `https://files.sent-on.example/${sha}`;
+  disk.remote[to] = disk.remote["http://127.0.0.1:9000/x"] = "abc";
+  const links_at = { files: ["https://files.sent-on.example"], pages: [] };
+  vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
+    if (at === link)
+      return init?.redirect === "manual" ? new Response(null, { status: 302, headers: { location: to } }) : new Response("x");
+    return Response.json(at.endsWith("/version") ? { links_at } : { url: link, expires: 9e12 });
+  });
+  const source = { id: "sent", name: "Home", url: "https://sent-on.example.com", addedAt: 1 };
+  const open = () => connect(source, { ...deps(), disk: () => disk });
+  const conn = open();
+  expect(await conn.files.get(sha)).toBe(to);
+  expect(await conn.thumbs.loads(link)).toBe(to);
+  await conn.files.keep({ [sha]: { type: "image/png", size: 3 } });
+  await conn.thumbs.keep(link);
+  expect(disk.downloads).toEqual([to, to]);
+  expect(fileOrigins(source.url)).toEqual(["https://files.sent-on.example"]);
+  to = "http://127.0.0.1:9000/x";
+  await disk.clear();
+  const again = open();
+  await expect(again.files.get(sha)).rejects.toThrow("Couldn't get the file");
+  expect(await again.thumbs.loads(link)).toBeUndefined();
+  await again.files.keep({ [sha]: { type: "image/png", size: 3 } });
+  await again.thumbs.keep(link);
+  expect(disk.downloads).toHaveLength(2);
 });
 
 it("tells the screens what a source says when a change asks first whether it is back", async () => {

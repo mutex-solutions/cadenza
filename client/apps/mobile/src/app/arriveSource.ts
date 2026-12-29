@@ -17,7 +17,7 @@ export function arrivals(o: {
   /** The sources a sign-in is on its way to. */
   arriving: Set<string>;
   /** Somebody else signs in than before. */
-  newPerson: () => void;
+  newPerson: (id: string) => void;
 }) {
   const { store, diskOf, arriving, newPerson } = o;
   const { listNow, tokens, change } = o.savedSources;
@@ -36,7 +36,7 @@ export function arrivals(o: {
           .clear()
           .catch(() => undefined);
         // What the last person searched for goes too.
-        if (await store.signedInAs(source.id, account, !!existing)) newPerson();
+        if (await store.signedInAs(source.id, account, !!existing)) newPerson(source.id);
         const was = tokens.current[source.id];
         tokens.current[source.id] = token;
         await store.setToken(source.id, token);

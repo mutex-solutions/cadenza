@@ -6,11 +6,15 @@ export interface SourceAuthDeps {
   origin: string;
   /** The token now; changes when it is refreshed. */
   get(): SourceToken | null;
+  /** Whether the person is still the one this is for, whatever sign-in they have by now; always when not given. */
+  mine?(): boolean;
   /** Saves a refreshed token (the refresh token changes on every use). */
   save(t: SourceToken): Promise<void>;
   fetch: typeof fetch;
   now(): number;
 }
+
+const OVER = "You signed out, so nothing else will be sent.";
 
 /** What each refreshed token came from: a sign-in is its first token and all that followed it. */
 const cameFrom = new WeakMap<SourceToken, SourceToken>();
@@ -18,7 +22,7 @@ const cameFrom = new WeakMap<SourceToken, SourceToken>();
 export const bearerOf = (t: SourceToken) => (t.kind === "app" ? t.access : t.token);
 
 /** Whether a bearer token is of the sign-in `now` is of. */
-function isOf(bearer: string, now: SourceToken | null): boolean {
+export function isOf(bearer: string, now: SourceToken | null): boolean {
   for (let t = now ?? undefined; t; t = cameFrom.get(t)) if (bearerOf(t) === bearer) return true;
   return false;
 }
@@ -28,13 +32,15 @@ function isOf(bearer: string, now: SourceToken | null): boolean {
  * sign-in's access token is short-lived: it is refreshed just before it
  * expires, once even when several calls need it at the same moment.
  * A request belongs to the sign-in whose token it was made with: once that one
- * is over it is not sent, and what the server says of it signs nobody out.
+ * is over it is not sent, and what the server says of it signs nobody out. Once somebody else is signed in, nothing is
+ * sent at all: what still runs for the last person never goes on as the next one.
  */
 export function sourceAuth(d: SourceAuthDeps): {
   token: () => string | null;
   fetch: RequestSession["fetch"];
   session: () => RequestSession;
 } {
+  const mine = d.mine ?? (() => true);
   let pending: { of: SourceToken; done: Promise<void> } | null = null;
 
   async function refresh(t: SourceToken & { kind: "app" }): Promise<void> {
@@ -61,16 +67,17 @@ export function sourceAuth(d: SourceAuthDeps): {
   }
 
   function token(): string | null {
-    const t = d.get();
+    const t = mine() ? d.get() : null;
     return t && bearerOf(t);
   }
 
   const send: RequestSession["fetch"] = async (input, init, last) => {
     const headers = init?.headers as Record<string, string> | undefined;
     const bearer = headers?.Authorization?.replace("Bearer ", "");
+    if (!mine()) throw new PlainError(OVER);
     if (!bearer) return d.fetch(input, last ? { ...init, ...last() } : init);
     const still = () => {
-      if (!isOf(bearer, d.get())) throw new PlainError("You signed out, so nothing else will be sent.");
+      if (!mine() || !isOf(bearer, d.get())) throw new PlainError(OVER);
     };
     still();
     try {
@@ -95,7 +102,7 @@ export function sourceAuth(d: SourceAuthDeps): {
     /** For one request, asked as it is made: its answer counts only while the sign-in it was made under is there. */
     session: () => {
       const bearer = token();
-      return { fetch: send, still: () => (bearer ? isOf(bearer, d.get()) : !d.get()) };
+      return { fetch: send, still: () => mine() && (bearer ? isOf(bearer, d.get()) : !d.get()) };
     },
   };
 }

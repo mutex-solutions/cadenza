@@ -1,4 +1,6 @@
 import { addSource, parseSources, serializeSources, type Source, type Tokens } from "@cadenza/app-state";
+import { sha256Hex } from "@cadenza/app-transport";
+import { everyKey } from "./freshInstall";
 import { placeOfSource } from "./newPlace";
 import { parseNotifyAnswer, type NotifyAnswer, type NotifyKept } from "./notifyAsk";
 import { parseTests, TESTS_KEPT, type TestDone } from "./recentNotifications";
@@ -12,8 +14,10 @@ import {
   deviceKey,
   notifyKey,
   notifySettingsKey,
+  personKey,
   shareDestKey,
   signInKey,
+  staysHere,
   syncNewCopiesKey,
   tokenKey,
   WORDS_KEYS,
@@ -158,6 +162,41 @@ async function hasSignIn(store: SecureStoreLike, id: string): Promise<void> {
   if (!(await store.getItemAsync(signInKey(id)))) await newSignIn(store, id);
 }
 
+/** What stands for an account in a backup: another value each time, and the account can't be read from it. */
+async function markOf(account: string, salt = Math.random().toString(36).slice(2)): Promise<string> {
+  return `${salt}.${await sha256Hex(new TextEncoder().encode(`${salt}\n${account}`))}`;
+}
+
+/** Whether account is the one last signed in to the source. A phone set up from a backup knows it by its mark. */
+async function samePerson(store: SecureStoreLike, id: string, account: string): Promise<boolean> {
+  const [last, mark] = await Promise.all([store.getItemAsync(accountKey(id)), store.getItemAsync(personKey(id))]);
+  return last ? last === account : !!mark && mark === (await markOf(account, mark.split(".")[0]));
+}
+
+async function nameAccount(store: SecureStoreLike, id: string, account: string): Promise<void> {
+  await store.setItemAsync(personKey(id), await markOf(account));
+  await store.setItemAsync(accountKey(id), account);
+}
+
+/** Writes what stays on this phone once more: an earlier version let a backup take some of it. */
+async function keepHere(store: SecureStoreLike, saved: SavedSources, setToken: (id: string, t: SourceToken) => Promise<void>) {
+  // In the order of any other change of a sign-in.
+  await Promise.all(Object.entries(saved.tokens).map(([id, token]) => setToken(id, token)));
+  const done = new Set(Object.keys(saved.tokens).map(tokenKey));
+  const rest = (await everyKey(store)).filter((k) => staysHere(k) && !done.has(k));
+  await Promise.all(
+    rest.map(async (listedKey) => {
+      const value = await store.getItemAsync(listedKey);
+      if (value !== null) await store.setItemAsync(listedKey, value);
+    }),
+  );
+  for (const { id } of saved.sources) {
+    const account = await store.getItemAsync(accountKey(id));
+    if (account && !(await store.getItemAsync(personKey(id)))) await nameAccount(store, id, account);
+  }
+  await store.setItemAsync(STORE_KEYS.tokensLocal, "2");
+}
+
 /** A v0.1 phone had one server and one token: it becomes the first source. */
 async function migrate(store: SecureStoreLike, now: () => number): Promise<SavedSources | null> {
   const [url, token] = await Promise.all([store.getItemAsync(SERVER_KEY), store.getItemAsync(TOKEN_KEY)]);
@@ -188,7 +227,16 @@ async function readSources(
     // Unknown: keep the sign-ins as they are and ask on the next load.
     store.getItemAsync(STORE_KEYS.tokensLocal).catch(() => "unknown"),
   ]);
-  if (text === null) return (await migrate(store, now)) ?? { sources: [], tokens: {} };
+  const saved = text === null ? ((await migrate(store, now)) ?? { sources: [], tokens: {} }) : await readTokens(store, text);
+  // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
+  if (protectedHere !== "2" && protectedHere !== "unknown") {
+    // Failed: the sign-ins are kept as they are, and the next load tries again.
+    await keepHere(store, saved, setToken).catch(() => undefined);
+  }
+  return saved;
+}
+
+async function readTokens(store: SecureStoreLike, text: string): Promise<SavedSources> {
   const sources = parseSources(text);
   const tokens: Record<string, SourceToken> = {};
   const kept = await Promise.all(sources.map((s) => store.getItemAsync(tokenKey(s.id))));
@@ -196,17 +244,6 @@ async function readSources(
     const t = parseToken(kept[i] ?? null);
     if (t) tokens[s.id] = t;
   });
-  // Expo applies the new Keychain access class on update. Never delete a live sign-in first.
-  try {
-    if (!protectedHere) {
-      for (const [id, token] of Object.entries(tokens)) await setToken(id, token);
-      const owed = await store.getItemAsync(OWED_KEY);
-      if (owed) await store.setItemAsync(OWED_KEY, owed);
-      await store.setItemAsync(STORE_KEYS.tokensLocal, "1");
-    }
-  } catch {
-    // Keep this sign-in and retry the upgrade on the next load.
-  }
   return { sources, tokens };
 }
 
@@ -342,8 +379,9 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
     async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
       nextTurn(id);
       const last = await store.getItemAsync(accountKey(id));
-      if (account ? last === account : !last && !listed) {
+      if (account ? await samePerson(store, id, account) : !last && !listed) {
         await Promise.all([hasSignIn(store, id), ofEarlierSignIn(store, id)]);
+        if (account && !last) await nameAccount(store, id, account);
         return false;
       }
       const someoneElse = !!last || listed;
@@ -352,9 +390,9 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       // Also of a source that was removed while the phone couldn't delete them.
       await Promise.all(WORDS_KEYS.map((k) => store.deleteItemAsync(k(id))));
       await newSignIn(store, id);
-      if (account) await store.setItemAsync(accountKey(id), account);
+      if (account) await nameAccount(store, id, account);
       // Otherwise the last person's name would stay on what this one writes.
-      else await store.deleteItemAsync(accountKey(id));
+      else await Promise.all([accountKey(id), personKey(id)].map((k) => store.deleteItemAsync(k)));
       if (!someoneElse) return false;
       const theirs = [shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
       await Promise.all([...theirs.map((k) => store.deleteItemAsync(k)), settings.forget(id)]);
