@@ -3,7 +3,7 @@ import type { NoteStrip, OldDraft } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 
 export interface NoteView {
-  /** kept: this browser has it, and it goes to the server after a longer pause. */
+  /** kept: this browser has it, and it goes to the server after a longer pause or is on its way for some seconds. */
   status: "saved" | "saving" | "kept" | "failed";
   strip?: NoteStrip;
   old?: OldDraft;

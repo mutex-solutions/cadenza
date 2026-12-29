@@ -10,6 +10,7 @@ import {
   NoteWaits,
   sameText,
   SaveRetries,
+  SlowSend,
   type DraftText,
   type NoteStrip,
 } from "@cadenza/app-state";
@@ -42,6 +43,9 @@ export class NoteSession {
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAfter = RETRY_FIRST_MS;
   private readonly retries = new SaveRetries();
+  private readonly slow = new SlowSend(() => this.rest());
+  /** This browser had every word when the send became slow, and nobody typed since. */
+  private resting = false;
   private closed = false;
   /** A text is on its way, and the server hasn't said that it has it. */
   private sending = false;
@@ -92,6 +96,7 @@ export class NoteSession {
   changed(): void {
     if (this.closed) return;
     this.dirty = true;
+    this.resting = false;
     this.render();
     this.storeTimer ??= setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
@@ -143,12 +148,23 @@ export class NoteSession {
   /** Saves now what is not saved. */
   flush(automatic = false): Promise<void> {
     clearTimeout(this.saveTimer);
-    return this.inTurn(async () => {
-      // A save ahead of this one may have been refused while this one waited.
-      if (automatic && this.retries.pause(0, Date.now())) return;
-      if (this.dirty) clearTimeout(this.retryTimer);
-      await this.once(true);
-    });
+    this.slow.begin();
+    if (this.slow.on) this.rest();
+    return this.inTurn(() =>
+      this.slow.during(async () => {
+        // A save ahead of this one may have been refused while this one waited.
+        if (automatic && this.retries.pause(0, Date.now())) return;
+        if (this.dirty) clearTimeout(this.retryTimer);
+        await this.once(true);
+      }),
+    );
+  }
+
+  /** A send takes long: the page says that the words are in this browser, once they are. */
+  private rest(): void {
+    this.store();
+    this.resting = this.kept && !this.over;
+    this.render();
   }
 
   /** The server says the note changed: looks, and brings in what is new. sharing: who may write in it may have changed. */
@@ -462,7 +478,8 @@ export class NoteSession {
   private get status(): NoteView["status"] {
     if (this.failed && this.dirty) return "failed";
     if (this.hold.owner && this.dirty && !this.busy && this.kept) return "kept";
-    return this.dirty || this.busy ? "saving" : "saved";
+    if (this.dirty || this.busy) return this.slow.on && this.resting && this.kept ? "kept" : "saving";
+    return "saved";
   }
 
   private render(): void {
