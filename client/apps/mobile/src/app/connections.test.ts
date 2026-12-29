@@ -575,6 +575,21 @@ describe("a change made while the source is known to be away", () => {
     }
   });
 
+  it("ends the line that the source can't be reached once it gives its library", async () => {
+    const net = network();
+    net.down = true;
+    const conn = connect(source, deps());
+    try {
+      await noticed(conn);
+      net.down = false;
+      await conn.client.call("library", {});
+      expect(conn.sync.getState().connection).not.toBe("offline");
+      await vi.waitFor(() => expect(conn.sync.getState().connection).toBe("polling"));
+    } finally {
+      conn.sync.stop();
+    }
+  });
+
   it("ends the line that the source can't be reached once a send is confirmed", async () => {
     const net = network();
     net.down = true;

@@ -16,6 +16,7 @@ import { RadioGroup, SettingRadio } from "../../../ui/SettingChoice";
 import { SettingRow } from "../../../ui/SettingRow";
 import { SettingSheet } from "../../../ui/SettingSheet";
 import { Text, TextInput } from "../../../ui/Text";
+import { Title } from "../../../ui/Title";
 import { useLargeText } from "../../../ui/useLargeText";
 
 const words = S.notifications;
@@ -176,7 +177,7 @@ function Example({ shows }: { shows: Shows }) {
     <View style={[styles.example, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
       <Icon name="bell" size={20} color={colors.text2} />
       <View style={styles.grow}>
-        <Text style={[styles.title, styles.strong, { color: colors.text }]}>{title}</Text>
+        <Title style={[styles.title, styles.strong, { color: colors.text }]}>{title}</Title>
         <Text style={[styles.small, { color: colors.text2 }]}>{body}</Text>
       </View>
     </View>
@@ -271,7 +272,7 @@ export function RecentSheet(props: { lines: readonly RecentLine[]; many: boolean
           const said = [named ? l.name : "", age(l.at), l.failed ? FAILED[l.failed] : ""].filter(Boolean).join(" · ");
           return (
             <View key={l.key} accessible accessibilityLabel={`${titleOf(l)}, ${said}`} style={styles.line}>
-              <Text style={[styles.title, { color: colors.text }]}>{titleOf(l)}</Text>
+              <Title style={[styles.title, { color: colors.text }]}>{titleOf(l)}</Title>
               <Text style={[styles.small, { color: l.failed ? colors.danger : colors.muted }]}>{said}</Text>
             </View>
           );

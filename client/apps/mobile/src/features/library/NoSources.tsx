@@ -1,5 +1,6 @@
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -11,9 +12,9 @@ export function NoSources() {
   const { nav } = useShell();
   return (
     <View style={styles.wrap}>
-      <Text accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
+      <Title accessibilityRole="header" style={[styles.h, { color: colors.text }]}>
         {S.onboarding.emptyTitle}
-      </Text>
+      </Title>
       <Text style={[styles.p, { color: colors.text2 }]}>{S.onboarding.emptyBody}</Text>
       <Button
         testID="connect-server"

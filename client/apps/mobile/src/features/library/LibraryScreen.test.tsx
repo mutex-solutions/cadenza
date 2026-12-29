@@ -547,6 +547,22 @@ describe("LibraryScreen share requests", () => {
     expect(nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
   });
 
+  it.each([
+    ["a server that moved", { home: "https://notes.example.com" }, undefined],
+    ["one that didn't", {}, "Can't reach home."],
+  ])("leaves the line that a server doesn't answer to the notice for %s", async (_name, movedTo, line) => {
+    const libs = [sourceLib("home", []), sourceLib("work", items)];
+    const list = [HOME, { ...HOME, id: "work", name: "Work", url: "https://work.example" }];
+    // The old address gives no answer, to the questions for changes either.
+    const conns = { home: { signedIn: true, client: fakeClient({}).client, sync: { getState: () => ({ connection: "offline" }) } } };
+    const { Wrapper } = shellWith(fakeLibrary({ libs }), list, conns, undefined, { movedTo });
+    const menu = { copyLink: jest.fn(), access: jest.fn() };
+    await render(<LibraryScreen onOpen={jest.fn()} onOpenLink={jest.fn()} onSignIn={jest.fn()} menu={menu} />, { wrapper: Wrapper });
+    await act(async () => undefined);
+    expect(screen.queryByTestId("moved-home") !== null).toBe(!line);
+    expect(screen.queryByTestId("offline-line")?.props.children).toBe(line);
+  });
+
   it("says a source is unreachable once, not again for its requests", async () => {
     await withRequests({ shared: new PlainError("can't reach home") }, false);
     expect(await screen.findByTestId("offline-line")).toBeTruthy();

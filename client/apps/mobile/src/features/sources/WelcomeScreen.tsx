@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { S } from "@cadenza/strings";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { openPrivacyPolicy } from "../../lib/privacy";
@@ -29,9 +30,9 @@ export function WelcomeScreen(props: {
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       <View style={styles.head}>
         <Fermata />
-        <Text accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
+        <Title accessibilityRole="header" style={[styles.h1, { color: colors.text }]}>
           {S.onboarding.welcome}
-        </Text>
+        </Title>
         <Text style={[styles.pitch, { color: colors.text2 }]}>{S.onboarding.pitch}</Text>
       </View>
       <View style={styles.options}>
@@ -66,7 +67,7 @@ export function WelcomeScreen(props: {
 const styles = StyleSheet.create({
   wrap: { flexGrow: 1, justifyContent: "center", padding: 20, gap: 24, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
   head: { alignItems: "center", gap: 12 },
-  h1: { fontFamily: MONO, fontSize: 22, fontWeight: "700", textAlign: "center" },
+  h1: { fontFamily: MONO, fontSize: 22, fontWeight: "700", textAlign: "center", alignSelf: "stretch" },
   pitch: { fontFamily: MONO, fontSize: 14, lineHeight: 20, textAlign: "center" },
   options: { gap: 10 },
 });

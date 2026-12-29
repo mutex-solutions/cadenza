@@ -11,6 +11,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { Message } from "../../ui/Message";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
+import { useWholeWords } from "../../ui/wholeWords";
 import type { RequestSlot } from "./slots";
 
 export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }: RequestSlot) {
@@ -25,9 +26,10 @@ export function KeyReceipt({ row, reload, onOpenComputer, crypto, pins, store }:
   useEffect(() => receipt.show(row, () => latest.current()), [receipt, row]);
   const { title, address, lines, warning, next } = receiptFace(row, known, strongest, agentKeys);
   const wrong = error ?? unchecked;
+  const whole = useWholeWords(title, styles.title.fontSize);
   return (
     <View testID="key-receipt" style={styles.receipt}>
-      <LiveText accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <LiveText accessibilityRole="header" {...whole} style={[styles.title, { color: colors.text }, whole.style]}>
         {title}
       </LiveText>
       {address ? (

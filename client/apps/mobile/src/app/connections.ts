@@ -60,11 +60,17 @@ export interface ConnectDeps {
 /**
  * A client that sends no change to a source known to be away before the source answers a question: without an answer
  * nothing was sent, and the error says so, not that the change may have gone through. Signing out is always tried.
- * question: asks through the client the screens have. confirmed: the source took a change, so it can be reached.
+ * question: asks through the client the screens have. confirmed: the source took a change or gave its library, so it can
+ * be reached.
  */
 function askingFirst(client: Client, offline: () => boolean, question: () => Promise<unknown>, confirmed: () => void): Client {
   const call: Client["call"] = async (name, ...args) => {
     const { method, auth } = endpointOf(name);
+    if (name === "library") {
+      const page = await client.call(name, ...args);
+      confirmed();
+      return page;
+    }
     if (method === "GET" || auth === "none" || name === "logout") return client.call(name, ...args);
     if (offline()) {
       await question().catch((e: unknown) => {

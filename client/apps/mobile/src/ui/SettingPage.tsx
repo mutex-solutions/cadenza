@@ -5,6 +5,7 @@ import { FORM_MAX_WIDTH } from "../lib/layout";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
+import { Title } from "./Title";
 import { useTextScale } from "./useLargeText";
 import { useTitleFocus } from "./useTitleFocus";
 
@@ -56,9 +57,9 @@ export function SettingPage(props: {
 export function SettingLabel(props: { children: string; first?: boolean }) {
   const { colors } = useTheme();
   return (
-    <Text accessibilityRole="header" style={[styles.label, props.first && styles.first, { color: colors.muted }]}>
+    <Title accessibilityRole="header" style={[styles.label, props.first && styles.first, { color: colors.muted }]}>
       {props.children}
-    </Text>
+    </Title>
   );
 }
 

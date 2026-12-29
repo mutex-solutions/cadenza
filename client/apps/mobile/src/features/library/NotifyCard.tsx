@@ -10,6 +10,7 @@ import { CellGroup } from "../../ui/CellGroup";
 import { FaultRow } from "../../ui/FaultRow";
 import { Note } from "../../ui/Note";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { TROUBLE } from "../settings/notifications/trouble";
 
 const words = S.notifications;
@@ -46,9 +47,9 @@ export function NotifyCard() {
   const sub = notify.name ? words.askFrom(notify.name) : "";
   return (
     <View testID="notify-card" style={[styles.box, { backgroundColor: colors.sheet, borderColor: colors.line }]}>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Title accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         {words.ask}
-      </Text>
+      </Title>
       {sub ? <Text style={[styles.sub, { color: colors.muted }]}>{sub}</Text> : null}
       {problem ? <Note tone="error">{problem.text}</Note> : null}
       <View style={styles.actions}>

@@ -2,15 +2,16 @@ import { StyleSheet, View } from "react-native";
 import { MONO, useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Text } from "../ui/Text";
+import { Title } from "../ui/Title";
 
 /** What the app shows when a screen failed to draw: what happened and a way back. */
 export function ScreenProblem(props: { onRetry: () => void; trying?: boolean; onBack?: () => void }) {
   const { colors } = useTheme();
   return (
     <View style={styles.box} accessibilityRole="alert">
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+      <Title accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         Something went wrong
-      </Text>
+      </Title>
       <Text style={[styles.body, { color: colors.muted }]}>Cadenza couldn't show this screen.</Text>
       <Button title="Try again" kind="primary" busy={props.trying} onPress={props.onRetry} />
       {props.onBack ? <Button title="Back" onPress={props.onBack} /> : null}

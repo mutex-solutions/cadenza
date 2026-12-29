@@ -1,5 +1,6 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
+import { useWholeWords } from "./wholeWords";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
@@ -18,6 +19,7 @@ export function OptionCard(props: {
   testID?: string;
 }) {
   const { colors } = useTheme();
+  const whole = useWholeWords(props.title, styles.title.fontSize);
   const off = props.disabled || props.busy;
   const label = [props.title, props.badge, props.hint].filter(Boolean).join(", ");
   return (
@@ -44,8 +46,10 @@ export function OptionCard(props: {
         </View>
       ) : null}
       <View style={styles.text}>
-        <View style={styles.top}>
-          <Text style={[styles.title, { color: colors.text }]}>{props.title}</Text>
+        <View style={styles.top} onLayout={whole.onLayout}>
+          <Text maxFontSizeMultiplier={whole.maxFontSizeMultiplier} style={[styles.title, { color: colors.text }, whole.style]}>
+            {props.title}
+          </Text>
           {props.badge ? <Text style={[styles.badge, { color: colors.muted, borderColor: colors.line }]}>{props.badge}</Text> : null}
         </View>
         {props.hint ? <Text style={[styles.hint, { color: colors.text2 }]}>{props.hint}</Text> : null}

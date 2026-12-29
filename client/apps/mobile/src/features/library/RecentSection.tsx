@@ -20,6 +20,7 @@ import { LinkButton } from "../../ui/LinkButton";
 import { MenuSheet } from "../../ui/MenuSheet";
 import { useShape } from "../../ui/shape";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 import { useLargeText } from "../../ui/useLargeText";
 import { EmptyState } from "./EmptyState";
 import { NewDot } from "./RowFactLines";
@@ -94,9 +95,12 @@ export function RecentSection(props: {
                 <View style={styles.text}>
                   <View style={styles.titleRow}>
                     {newLabel ? <NewDot /> : null}
-                    <Text numberOfLines={large ? undefined : 2} style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}>
+                    <Title
+                      numberOfLines={large ? undefined : 2}
+                      style={[styles.title, { color: colors.text, fontWeight: shape.rowWeight }]}
+                    >
                       {recentTitle(e)}
-                    </Text>
+                    </Title>
                   </View>
                   <Text style={[styles.line, { color: colors.muted }]}>{recentLine(e)}</Text>
                   <Text style={[styles.when, { color: colors.muted }]}>{recentWhen(e, props.now)}</Text>
@@ -147,7 +151,7 @@ const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 14, paddingLeft: 14 },
   text: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, flexShrink: 1 },
+  title: { fontFamily: MONO, fontSize: 14.5, lineHeight: 21, flex: 1 },
   line: { fontFamily: MONO, fontSize: 13, lineHeight: 20 },
   when: { fontFamily: MONO, fontSize: 12, lineHeight: 16, marginTop: 3 },
   remove: { width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: 4 },

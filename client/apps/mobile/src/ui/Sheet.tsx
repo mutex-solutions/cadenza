@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Text } from "./Text";
+import { Title } from "./Title";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
@@ -116,19 +116,19 @@ export function Sheet(props: {
             <View style={styles.titleBox}>
               <KeepRoom
                 ghosts={(props.titleRoom ?? []).map((t) => (
-                  <Text key={t} style={titleStyle}>
+                  <Title key={t} style={titleStyle}>
                     {t}
-                  </Text>
+                  </Title>
                 ))}
               >
-                <Text
+                <Title
                   nativeID={props.titleId}
                   accessibilityRole="header"
                   numberOfLines={lines}
                   style={[titleStyle, { color: colors.text }]}
                 >
                   {props.title}
-                </Text>
+                </Title>
               </KeepRoom>
             </View>
             {cross ? (

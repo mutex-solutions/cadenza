@@ -5,6 +5,7 @@ import { MONO, useTheme } from "../../theme";
 import { Icon } from "../../ui/Icon";
 import type { IconName } from "../../ui/icons";
 import { Text } from "../../ui/Text";
+import { Title } from "../../ui/Title";
 
 export function ShareDest(props: {
   icon: IconName;
@@ -29,7 +30,7 @@ export function ShareDest(props: {
       </View>
       <View style={styles.tx}>
         {props.lead ? <Text style={[styles.lead, { color: colors.text2 }]}>{props.lead}</Text> : null}
-        <Text style={[styles.title, { color: props.onPress ? colors.accentInk : colors.text }]}>{props.title}</Text>
+        <Title style={[styles.title, { color: props.onPress ? colors.accentInk : colors.text }]}>{props.title}</Title>
         {props.address ? <Text style={[styles.address, { color: colors.text2 }]}>{props.address}</Text> : null}
         {props.last ? <Text style={[styles.last, { color: colors.accentInk }]}>Last used</Text> : null}
         {props.line ? <Text style={[styles.line, { color: colors.muted }]}>{props.line}</Text> : null}
