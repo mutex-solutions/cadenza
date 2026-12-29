@@ -105,3 +105,22 @@ func TestAccepts(t *testing.T) {
 		}
 	}
 }
+
+// Lists longer than any client sends are not read: the plain file is sent.
+func TestLongHeaderListsAreNotRead(t *testing.T) {
+	long := strings.Repeat("a,", 1<<19)
+	encodings, tags := long+"br", long+`"x"`
+	if n := testing.AllocsPerRun(5, func() { httpencoding.Accepts(encodings, "br") }); n > 0 {
+		t.Errorf("%.0f allocations for the encodings", n)
+	}
+	if rec := getEncoded("GET", "/assets/app-1.js", encodings); rec.Body.String() != "raw js" || rec.Header().Get("Content-Encoding") != "" {
+		t.Errorf("encoding %q, body %q", rec.Header().Get("Content-Encoding"), rec.Body)
+	}
+	if n := testing.AllocsPerRun(5, func() {
+		if matchesETag(tags, `"x"`) {
+			t.Error("a tag behind a megabyte of others matched")
+		}
+	}); n > 0 {
+		t.Errorf("%.0f allocations for the tags", n)
+	}
+}

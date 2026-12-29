@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/pkg/privatesource"
@@ -27,14 +28,20 @@ func clientIP(r *http.Request, trusted []netip.Prefix) string {
 	if err != nil || !inAny(addr, trusted) {
 		return remote
 	}
-	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
-	for i := len(hops) - 1; i >= 0; i-- {
-		hop, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
-		if err != nil {
-			return remote
-		}
-		if !inAny(hop, trusted) {
-			return hop.Unmap().String()
+	for _, rest := range slices.Backward(r.Header.Values("X-Forwarded-For")) {
+		// Only as far as needed: the client may have written a long list.
+		for more := true; more; {
+			last := strings.LastIndexByte(rest, ',')
+			hop, err := netip.ParseAddr(strings.TrimSpace(rest[last+1:]))
+			if err != nil {
+				return remote
+			}
+			if !inAny(hop, trusted) {
+				return hop.Unmap().String()
+			}
+			if more = last >= 0; more {
+				rest = rest[:last]
+			}
 		}
 	}
 	return remote

@@ -6,11 +6,18 @@ import (
 	"strings"
 )
 
+// maxHeader is far more than any client lists. A longer header counts as none:
+// the plain file is always a right answer.
+const maxHeader = 1 << 10
+
 // Accepts reports whether an Accept-Encoding header allows coding: listed by
 // name with a quality above zero ("br", "br;q=0.5", not "br;q=0"). A bare
 // "*" is not taken as consent: such a client gets the plain file.
 func Accepts(header, coding string) bool {
-	for _, part := range strings.Split(header, ",") {
+	if len(header) > maxHeader {
+		return false
+	}
+	for part := range strings.SplitSeq(header, ",") {
 		name, params, _ := strings.Cut(part, ";")
 		if !strings.EqualFold(strings.TrimSpace(name), coding) {
 			continue

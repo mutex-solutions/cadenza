@@ -3,6 +3,8 @@ package privatesource
 import (
 	"net/http"
 	"net/netip"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +63,25 @@ func TestRequest(t *testing.T) {
 				t.Fatalf("Request(%+v) = %v, want %v", c, got, c.want)
 			}
 		})
+	}
+}
+
+// A forwarding list longer than any row of proxies is not read to its end,
+// in one header or in many.
+func TestRequestReadsNoEndlessForwardingList(t *testing.T) {
+	ask := func(want bool, name string, values ...string) float64 {
+		r := &http.Request{RemoteAddr: "127.0.0.1:5000", Header: http.Header{name: values}}
+		return testing.AllocsPerRun(5, func() {
+			if got := Request(r); got != want {
+				t.Errorf("%s of %d values: %v, want %v", name, len(values), got, want)
+			}
+		})
+	}
+	ask(true, "X-Forwarded-For", strings.TrimSuffix(strings.Repeat("fd00:1111:2222:3333:4444:5555:6666:7777, ", 100), ", "))
+	if n := ask(false, "X-Forwarded-For", strings.Repeat("::1,", 250_000)+"::1"); n > 10 {
+		t.Errorf("%.0f allocations for a list of 1 MB", n)
+	}
+	if n := ask(false, "Forwarded", slices.Repeat([]string{"for=10.0.0.1"}, 50_000)...); n > 10_000 {
+		t.Errorf("%.0f allocations for 50,000 headers", n)
 	}
 }

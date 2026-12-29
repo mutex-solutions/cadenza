@@ -47,6 +47,10 @@ func Addr(ip netip.Addr) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || tailscale.Contains(ip)
 }
 
+// maxForwarded is the most bytes of forwarding headers read for one request:
+// a hundred proxies. With more it does not count as private.
+const maxForwarded = 8 << 10
+
 // Request reports whether a request came from a private address and was not
 // forwarded from a public one. Every forwarding header must name only private
 // addresses, so an attacker cannot hide a public origin behind a local proxy.
@@ -59,12 +63,13 @@ func Request(r *http.Request) bool {
 	if err != nil || !Addr(ip) {
 		return false
 	}
+	read := 0
 	for name, values := range r.Header {
 		if !namesClient(name) {
 			continue
 		}
 		for _, v := range values {
-			if !forwardedPrivate(v) {
+			if read += len(v); read > maxForwarded || !forwardedPrivate(v) {
 				return false
 			}
 		}

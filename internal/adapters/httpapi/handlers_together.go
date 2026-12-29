@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
@@ -136,9 +135,12 @@ func (a *API) viewWithAuthors(r *http.Request, x library.Reach, v library.Thread
 
 func showsAuthors(r *http.Request) bool { return shows(r, spec.ShowsAuthors) }
 func shows(r *http.Request, word string) bool {
-	return slices.ContainsFunc(strings.Split(r.Header.Get(spec.HeaderAppShows), ","), func(s string) bool {
-		return strings.TrimSpace(s) == word
-	})
+	for s := range strings.SplitSeq(r.Header.Get(spec.HeaderAppShows), ",") {
+		if strings.TrimSpace(s) == word {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *API) sharedComment(w http.ResponseWriter, r *http.Request, x library.Reach) error {
