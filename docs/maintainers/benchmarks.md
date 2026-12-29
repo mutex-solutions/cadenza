@@ -193,9 +193,10 @@ request and updated on each push.
 ## Proving the suite works
 
 `-inject-slow thread-view=5ms` delays one endpoint and `-inject-leak 65536`
-keeps 64 KB per request. Both are caught: the tests in
-`internal/bench/harness` run them on a small library (the comparison flags
-only the slowed action; the soak flags the leak and not the clean server).
+keeps 64 KB per request. Both are caught, on a small library: the test in
+`internal/bench/selftest` shows that the comparison flags only the slowed
+action, the one in `internal/bench/harness` that the soak flags the leak and
+not the clean server.
 
 ## When the binary grows
 

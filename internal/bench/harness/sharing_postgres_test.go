@@ -3,17 +3,20 @@ package harness
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/bench/sqlcount"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/postgres"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/sqlite"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore/storetest"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/testkit/migrated"
 )
 
 func TestSharedReadsBatchTheirQueriesPostgres(t *testing.T) {
@@ -52,6 +55,12 @@ func sharingPostgres(t *testing.T) string {
 	return u.String()
 }
 
+// countPrepared counts statements that SQLite compiles once: these tests send
+// the same ones thousands of times to fill their databases.
+func countPrepared(c *sqlcount.Counter) sqlstore.DriverWrapper {
+	return func(d driver.Driver) driver.Driver { return c.Wrap(migrated.Prepared(d)) }
+}
+
 type sharingStore interface {
 	storetest.Store
 	Close() error
@@ -59,7 +68,10 @@ type sharingStore interface {
 
 func openSharingStore(ctx context.Context, path string, wrap sqlstore.DriverWrapper) (sharingStore, error) {
 	if file, ok := strings.CutPrefix(path, "sqlite:"); ok {
-		return sqlite.OpenWrapped(ctx, file, wrap, nil)
+		if wrap == nil {
+			wrap = func(d driver.Driver) driver.Driver { return d }
+		}
+		return sqlite.OpenWrapped(ctx, file, func(d driver.Driver) driver.Driver { return wrap(migrated.Prepared(d)) }, nil)
 	}
 	return postgres.OpenWrapped(ctx, path, wrap)
 }

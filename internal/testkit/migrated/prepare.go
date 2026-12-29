@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"strings"
 )
 
 // Let database/sql use PrepareContext for both queries and writes rather than
@@ -23,8 +24,24 @@ type sqliteStmt interface {
 	driver.StmtQueryContext
 }
 
-// One in-memory database lives for one test. Keep its compiled SQL, never its
-// results. database/sql serializes access to the driver connection.
+// Prepared wraps a driver (a sqlstore.DriverWrapper) for a test that runs the
+// same few statements thousands of times on a database file: SQLite compiles
+// each once for a connection. Every statement still runs, and a counter
+// around it counts each. Other databases' connections are left alone.
+func Prepared(d driver.Driver) driver.Driver { return preparing{d} }
+
+type preparing struct{ driver.Driver }
+
+func (p preparing) Open(dsn string) (driver.Conn, error) {
+	conn, err := p.Driver.Open(dsn)
+	if c, ok := conn.(sqliteConn); ok && err == nil && strings.HasPrefix(dsn, "file:") {
+		return &preparedConn{c, make(map[string]*statement)}, nil
+	}
+	return conn, err
+}
+
+// One database lives for one test. Keep its compiled SQL, never its results.
+// database/sql serializes access to the driver connection.
 type preparedConn struct {
 	sqliteConn
 	idle map[string]*statement
