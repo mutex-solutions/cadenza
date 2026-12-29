@@ -334,13 +334,15 @@ type ImportOutput struct {
 	// them was added without them.
 	Missing int `json:"missing_files,omitempty"`
 	// LeftOut are the templates and blocks the import left out, or a version
-	// of them, because this server couldn't use their definition; at most 100.
+	// of them, because this server couldn't use their definition, and the
+	// attachments an artifact has more than one can have; at most 100 of each.
 	LeftOut []LeftOut `json:"left_out,omitempty"`
 }
 
-// LeftOut names a template or block an import left out.
+// LeftOut names a template or block an import left out, or says which
+// attachments of an artifact it did.
 type LeftOut struct {
-	Kind string `json:"kind"` // "template" or "block"
+	Kind string `json:"kind"` // "template", "block" or "attachments"
 	Name string `json:"name"`
 }
 

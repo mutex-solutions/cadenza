@@ -95,6 +95,7 @@ func (s *Service) checkExport(ctx context.Context, owner kernel.OwnerID, ra io.R
 	if out.LeftOut, err = keepUsableCatalog(ctx, tables); err != nil {
 		return nil, nil, out, err
 	}
+	out.LeftOut = append(out.LeftOut, keepAttachmentLimit(tables)...)
 	renameDrafts(tables)
 	if err := s.renderImported(ctx, tables); err != nil {
 		return nil, nil, out, err
