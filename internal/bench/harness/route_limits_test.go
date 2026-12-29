@@ -229,12 +229,12 @@ var routeLimits = map[string]routeLimit{
 	"share-wait":                   {404, 3, 3},
 	"shared":                       {200, 7, 7},
 	"shared-artifact-report":       {404, 4, 4},
-	"shared-comment":               {404, 3, 3},
+	"shared-comment":               {404, 5, 5}, // also asks about a note of the agent's own human, as archive does
 	"shared-copy":                  {200, 8, 8},
 	"shared-decide":                {404, 4, 4},
 	"shared-file":                  {404, 3, 3},
 	"shared-leave":                 {404, 4, 4},
-	"shared-note-save":             {404, 3, 3},
+	"shared-note-save":             {404, 5, 5}, // the same
 	"shared-remove":                {404, 3, 3},
 	"shared-report":                {404, 3, 3},
 	"shared-title":                 {200, 4, 4},

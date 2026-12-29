@@ -19,6 +19,8 @@ import (
 type Caller struct {
 	Account   kernel.OwnerID
 	SessionID string
+	// The session's computer and agent, for what it does to its own person's notes.
+	MachineID, MachineName, Agent string
 }
 
 // Reach is an artifact a caller may open, whose it is and with what role.
@@ -32,9 +34,12 @@ type Reach struct {
 	role       string
 	// least is the role the call needs: asked again before a change is stored.
 	least string
+	// agent is the session on a note of its own account (ownNote), else empty.
+	agent Actor
 }
 
-// Agent reports whether a session is acting through the invited person.
+// Agent reports whether a session makes the call: an invited person's, or with
+// Owned one of the owner's own.
 func (x Reach) Agent() bool { return x.session != "" }
 
 // Owner is the account the artifact belongs to.
@@ -89,8 +94,9 @@ type Marks struct {
 // answer, so nobody learns that an artifact exists. Only a session that may
 // open it and not change it is told so.
 //
-// A session can resolve only a shared original. The owner's own agents
-// continue to go through the ordinary permission checks.
+// A session can resolve a shared original, and to change it a note of its own
+// person that it may edit (ownNote). Any other call of the owner's own agents
+// goes through the ordinary permission checks.
 func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reach, error) {
 	ctx, end := tracework.Start(ctx, "permission.resolve")
 	defer end()
@@ -98,6 +104,9 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 		o, d, err := s.agentOriginalTo(ctx, c, id, least)
 		if err != nil {
 			return Reach{}, err
+		}
+		if d == permissiondomain.Unseen && least == librarydomain.RoleEdit {
+			return s.ownNote(ctx, c, id)
 		}
 		if d != permissiondomain.Read {
 			return Reach{}, permission.NotFound(id)
@@ -110,11 +119,11 @@ func (s *Service) Resolve(ctx context.Context, c Caller, id, least string) (Reac
 	return resolve(ctx, s.store, c, id, least)
 }
 
-// ownWork refuses a comment or a save, which are for other people's work, on
-// what the session made itself. No other session is told: to it the artifact
-// reads like one that is missing.
+// ownWork refuses a comment or a save, which are for notes and other people's
+// work, on what the session made itself. No other session is told: to it the
+// artifact reads like one that is missing.
 func ownWork(id string) error {
-	return kernel.Forbidden("artifact %s is your own; comment and note-save are for work other people shared", id).
+	return kernel.Forbidden("artifact %s is your own; comment and note-save are for your human's notes and work other people shared", id).
 		WithFix("add a version with `cadenza post --artifact %s`; answer a comment on it with `cadenza reply <id> <text>`", id)
 }
 

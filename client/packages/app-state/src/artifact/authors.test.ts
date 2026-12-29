@@ -212,3 +212,20 @@ describe("names that look like another", () => {
     );
   });
 });
+
+describe("a comment by the owner's own agent", () => {
+  // The server names the agent alone: it has no account, so no id and no handle.
+  const agent = (name: string): Author => ({ id: "", handle: "", name, server: "" });
+  const by = reply("a", agent("Claude Code"));
+
+  it("stands under the agent's name, for the owner and for whom the note is shared with", () => {
+    expect(writersOf(view([by, reply("b")]))(by)).toBe("Claude Code");
+    expect(writersOf(view([by, reply("b")]), long)(by)).toBe("Claude Code");
+    expect([mayChange(by), mayChange(by, long)]).toEqual([true, false]);
+  });
+
+  it("never reads as yours", () => {
+    const posing = reply("a", agent("You"));
+    expect(writersOf(view([posing]))(posing)).toBe("Someone");
+  });
+});

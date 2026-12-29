@@ -282,6 +282,9 @@ const (
 	FeatureGive = "give"
 	// FeatureMemberAgents: invited people can let their agents open an artifact.
 	FeatureMemberAgents = "member-agents"
+	// FeatureAgentNotes: shared-comment and shared-note-save also work on a note
+	// of the agent's own person that it may edit.
+	FeatureAgentNotes = "agent-notes"
 	// FeatureShare: Share opens the same artifact for other people (share-give,
 	// share links, shared with what=original).
 	FeatureShare = "share"
@@ -301,7 +304,7 @@ func ServerFeatures() []string {
 	return []string{FeatureDeleteWithCopies, FeatureUndoDeny, FeatureAllowVersion, FeatureQuestions, FeatureEditing, FeaturePutBack, FeaturePictures, FeatureAgentPublishing,
 		FeaturePages, FeatureArtifactLang, FeatureAgentArchive, FeatureOneSetting, FeatureRemoveReceived, FeaturePictureSizes, FeatureNotes, FeatureSearchText, FeatureDrawings,
 		FeatureQueuedFiles, FeatureReplyFiles, FeatureSendOnce, FeaturePictureAlt,
-		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
+		FeatureSeveralLinks, FeatureGive, FeatureMemberAgents, FeatureAgentNotes, FeatureShare, FeatureTemplates, FeatureTemplateTitles}
 }
 
 // Discovery is whether the server announces itself on the local network.

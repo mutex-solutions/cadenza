@@ -505,9 +505,9 @@ export const laterEndpoints = {
   "mention-decide": { method: "POST", path: "/api/v1/artifacts/{id}/mentions/{person}/decide", auth: "owner" },
   /** Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it. */
   "sharing": { method: "GET", path: "/api/v1/artifacts/{id}/sharing", auth: "owner" },
-  /** Comment on the latest version shared with your human for editing. Mentions share nothing. */
+  /** Comment on a note or shared work you can edit. Mentions share nothing. */
   "shared-comment": { method: "POST", path: "/api/v1/shared-artifacts/{id}/comments", auth: "session" },
-  /** Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. */
+  /** Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing. */
   "shared-note-save": { method: "POST", path: "/api/v1/shared-artifacts/{id}/note", auth: "session" },
   /** Let your agents open this shared artifact under your access rules, or keep them out. */
   "member-agents-set": { method: "POST", path: "/api/v1/shared-artifacts/{id}/agents", auth: "owner" },

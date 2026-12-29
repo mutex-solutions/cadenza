@@ -95,6 +95,9 @@ func (s *Service) sayersTo(reader kernel.OwnerID) *sayers {
 
 func (y *sayers) of(ctx context.Context, author kernel.OwnerID, agent string) (string, error) {
 	if author == "" {
+		if agent != "" {
+			return "Another agent of your human", nil
+		}
 		return "", nil
 	}
 	name, ok := y.seen[author]

@@ -177,7 +177,7 @@ type SharedCommentInput struct {
 
 // SharedCommentOutput identifies the comment, not the receiving session.
 type SharedCommentOutput struct {
-	// Comments by a guest's agent share nothing. Older servers omit mentions.
+	// Comments by an agent share nothing. Older servers omit mentions.
 	Mentions *[]MentionResult `json:"mentions,omitempty"`
 	ReplyID  string           `json:"reply"`
 }
@@ -199,9 +199,9 @@ var OriginalEndpoints = []Endpoint{
 	{Name: "sharing", Method: "GET", Path: "/api/v1/artifacts/{id}/sharing", Auth: AuthOwner, Guard: GuardShared, Role: RoleView,
 		Summary: "Who can see an artifact and with what role; its owner also gets who was invited, and the pages and copies made of it.", Output: ArtifactSharing{}},
 	{Name: "shared-comment", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/comments", Auth: AuthSession, Guard: GuardShared, Role: RoleEdit, Agent: true,
-		Summary: "Comment on the latest version shared with your human for editing. Mentions share nothing.", Input: SharedCommentInput{}, Output: SharedCommentOutput{}},
+		Summary: "Comment on a note or shared work you can edit. Mentions share nothing.", Input: SharedCommentInput{}, Output: SharedCommentOutput{}},
 	{Name: "shared-note-save", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/note", Auth: AuthSession, Guard: GuardShared, Role: RoleEdit, Agent: true,
-		Summary: "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.", Input: SharedNoteInput{}, Output: NoteSaved{}},
+		Summary: "Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.", Input: SharedNoteInput{}, Output: NoteSaved{}},
 	{Name: "member-agents-set", Method: "POST", Path: "/api/v1/shared-artifacts/{id}/agents", Auth: AuthOwner, Guard: GuardShared, Role: RoleView,
 		Summary: "Let your agents open this shared artifact under your access rules, or keep them out.", Input: MemberAgentsInput{}},
 	{Name: "member-file", Method: "GET", Path: "/api/v1/artifacts/{id}/files/{sha256}", Auth: AuthAny, Guard: GuardShared, Role: RoleView,

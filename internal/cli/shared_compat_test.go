@@ -27,3 +27,27 @@ func TestSharedWritesExplainAnOlderServer(t *testing.T) {
 		})
 	}
 }
+
+// A server from before agents could write to their human's own notes finds only
+// shared work: the answer says so, and what works there.
+func TestOwnNoteWritesExplainAnOlderServer(t *testing.T) {
+	for _, tc := range []struct {
+		features []string
+		old      bool
+	}{
+		{[]string{spec.FeatureMemberAgents}, true},
+		{[]string{spec.FeatureMemberAgents, spec.FeatureAgentNotes}, false},
+	} {
+		for path, args := range map[string][]string{"comments": {"comment", openID, "hello"}, "note": {"note-save", openID, "2", "new"}} {
+			f := newFakeAPI(t)
+			f.answer("GET /api/v1/version", spec.Version{Server: "0.3.22", API: 1, Features: tc.features})
+			f.refuse("POST /api/v1/shared-artifacts/"+openID+"/"+path, 404, "not_found", "artifact "+openID+" not found", "run `cadenza list`")
+			r := f.runText(args...)
+			msg := r.errOut.String()
+			said := strings.Contains(msg, "0.3.22") && strings.Contains(msg, "too old") && strings.Contains(msg, "cadenza post --artifact "+openID)
+			if r.code != spec.ExitNotFound || said != tc.old {
+				t.Errorf("%s, features %v: exit %d: %s", args[0], tc.features, r.code, msg)
+			}
+		}
+	}
+}

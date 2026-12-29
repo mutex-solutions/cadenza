@@ -273,7 +273,7 @@
     {
       "name": "comment",
       "usage": "comment ID \"text\"",
-      "summary": "Comment on work shared with Can edit. @names share nothing.",
+      "summary": "Comment on notes and shared work you can edit. @names share nothing.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -289,7 +289,7 @@
     {
       "name": "note-save",
       "usage": "note-save ID VERSION \"text\"",
-      "summary": "Shared note: replace the text, keep pictures. Use the version from open.",
+      "summary": "Note: replace the text, keep pictures. Use the version from open.",
       "agent": true,
       "flags": [],
       "exits": []
@@ -954,7 +954,7 @@
     },
     {
       "name": "comment",
-      "description": "Comment on the latest version shared with your human for editing. Mentions share nothing.",
+      "description": "Comment on a note or shared work you can edit. Mentions share nothing.",
       "remote_only": false,
       "arguments": [
         {
@@ -1010,7 +1010,7 @@
     },
     {
       "name": "note-save",
-      "description": "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.",
+      "description": "Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.",
       "remote_only": false,
       "arguments": [
         {
@@ -3911,7 +3911,7 @@
       "guard": "shared",
       "role": "edit",
       "agent": true,
-      "summary": "Comment on the latest version shared with your human for editing. Mentions share nothing.",
+      "summary": "Comment on a note or shared work you can edit. Mentions share nothing.",
       "input": "SharedCommentInput",
       "output": "SharedCommentOutput"
     },
@@ -3923,7 +3923,7 @@
       "guard": "shared",
       "role": "edit",
       "agent": true,
-      "summary": "Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing.",
+      "summary": "Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing.",
       "input": "SharedNoteInput",
       "output": "NoteSaved"
     },

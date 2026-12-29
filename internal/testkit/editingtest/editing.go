@@ -42,6 +42,10 @@ func Run(t *testing.T, open func(*testing.T) storetest.Store) {
 		"DifferentAsker":      differentAsker,
 		"SameBase":            sameBase,
 		"OldCLI":              oldCLI,
+		"OwnNoteSaved":        ownNoteSaved,
+		"OwnNoteRace":         ownNoteRace,
+		"OwnNoteCommented":    ownNoteCommented,
+		"OwnNoteOutOfReach":   ownNoteOutOfReach,
 	} {
 		t.Run(name, func(t *testing.T) { test(t, newDesk(t, open(t))) })
 	}

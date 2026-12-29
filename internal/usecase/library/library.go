@@ -33,7 +33,7 @@ type Actor struct {
 
 // Post is something an agent showed. It never changes after it is made.
 type Post struct {
-	draftSeq    int64 // only while keeping a draft, for mentions
+	draftSeq    int64 // only while keeping a draft, for mentions; or noMentions
 	lines       bool  // the text is a note's; set by renewNotes
 	Lang        string
 	ID          string
@@ -112,8 +112,10 @@ type Reply struct {
 	AgentReply   string
 	AgentReplyAt *time.Time
 	// Author is the invited person who wrote it, "" for the owner.
-	Author      kernel.OwnerID
-	AuthorAgent string // label of the invited person’s agent; never its session key
+	Author kernel.OwnerID
+	// AuthorAgent is the label of the agent that wrote it, the invited person's
+	// or without Author the owner's; never its session key.
+	AuthorAgent string
 	inbox       *InboxQuestion
 }
 
