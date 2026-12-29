@@ -61,13 +61,13 @@ func (s *Service) postAnswers(ctx context.Context, a Actor, postID string) (Post
 	if len(out.Items) == 0 {
 		return PostAnswers{}, nil, noQuestions(postID)
 	}
-	files := 0
+	var files []string
 	for _, it := range out.Items {
 		if it.Answer != nil {
-			files += len(it.Answer.Files)
+			files = append(files, media.SentBy(it.Answer.From, len(it.Answer.Files))...)
 		}
 	}
-	out.NextStep = media.FilesStep(files)
+	out.NextStep = media.FilesStepFrom(files)
 	if waiting != nil {
 		// Deleted: what is open stays open, and nobody can answer it.
 		if _, err := s.store.GetThread(ctx, a.Owner, out.ThreadID); err != nil {

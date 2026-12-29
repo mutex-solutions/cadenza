@@ -28,7 +28,11 @@ func (s *Service) ReplyFiles(ctx context.Context, a Actor, replyID string) (Repl
 	if files == nil {
 		files = []ResponseFile{} // a reply without files: an empty list, never null
 	}
-	return ReplyFiles{ReplyID: rep.ID, NextStep: media.FilesStep(len(files)), Files: files}, err
+	if err != nil {
+		return ReplyFiles{}, err
+	}
+	from, err := s.sayersTo(a.Owner).of(ctx, rep.Author, rep.AuthorAgent)
+	return ReplyFiles{ReplyID: rep.ID, NextStep: media.FilesStepFrom(media.SentBy(from, len(files))), Files: files}, err
 }
 
 // signedFiles are a reply's files as the agent receives them, with signed links.

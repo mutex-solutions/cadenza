@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"net"
 	"net/url"
@@ -175,7 +174,7 @@ func (a *App) cleanLegacySessionKeys(dir string) {
 		}
 		p := filepath.Join(dir, "sessions", e.Name())
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintf(a.errText(), "cadenza: could not remove old session key %s: %v\n", p, err)
+			a.tell("cadenza: could not remove old session key %s: %v\n", p, err)
 		}
 	}
 }

@@ -19,7 +19,7 @@ func (a *App) refreshGuides() {
 	}
 	rec, err := a.loadRecord()
 	if err != nil {
-		fmt.Fprintf(a.errText(), "cadenza: could not read which agent guides are installed: %v\n", err)
+		a.tell("cadenza: could not read which agent guides are installed: %v\n", err)
 		return
 	}
 	res := a.refreshRecorded(&rec, nil)
@@ -33,11 +33,11 @@ func (a *App) refreshGuides() {
 		res.failures = append(res.failures, failureLine(p, err))
 	}
 	if res.changed > 0 {
-		fmt.Fprintf(a.errText(), "cadenza: updated the installed agent guide to %s (%d files); see `cadenza setup --check`\n",
+		a.tell("cadenza: updated the installed agent guide to %s (%d files); see `cadenza setup --check`\n",
 			a.Version, res.changed)
 	}
 	for _, f := range res.failures {
-		fmt.Fprintln(a.errText(), "cadenza: "+f)
+		a.tell("cadenza: %s\n", f)
 	}
 }
 

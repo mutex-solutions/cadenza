@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -130,7 +131,8 @@ func withUpdates(step string, ups []ArtifactUpdate) string {
 	}
 	texts := make([]string, len(ups))
 	for i, u := range ups {
-		texts[i] = u.Text
+		// A title is what somebody called it, not a sentence of this step.
+		texts[i] = strconv.Quote(u.Title) + strings.TrimPrefix(u.Text, u.Title)
 	}
 	return step + " New versions of what you read: " + strings.Join(texts, "; ") + " (`cadenza open <id>` reads one)."
 }

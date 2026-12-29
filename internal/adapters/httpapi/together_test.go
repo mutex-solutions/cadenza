@@ -621,6 +621,19 @@ func TestAnInvitedPersonSendsAFile(t *testing.T) {
 	if got.Answer == nil || len(got.Answer.Files) != 1 || got.Answer.Files[0].URL == "" {
 		t.Errorf("the agent got %+v", got.Answer)
 	}
+	// The agent hears whose file it is, however it gets it.
+	const whose = "Look at the file invited person @mai (can edit) sent."
+	var post spec.PostAnswers
+	w.mustCall(t, "GET", "/api/v1/posts/"+x.post+"/answers?timeout=0", w.agentKey, nil, &post)
+	var inbox spec.ResponsesOutput
+	w.mustCall(t, "GET", "/api/v1/responses", w.agentKey, nil, &inbox)
+	var again spec.ReplyFiles
+	w.mustCall(t, "GET", "/api/v1/replies/"+got.Answer.ID+"/files", w.agentKey, nil, &again)
+	for name, step := range map[string]string{"wait": got.NextStep, "wait for the post": post.NextStep, "inbox": inbox.NextStep, "files": again.NextStep} {
+		if !strings.Contains(step, whose) || strings.Contains(step, "your human sent") {
+			t.Errorf("%s says %q", name, step)
+		}
+	}
 }
 
 func decodeJSON(r io.Reader, out any) error { return json.NewDecoder(r).Decode(out) }

@@ -11,20 +11,21 @@ import (
 // ends with every question closed shows them all.
 func ShownAnswers(out spec.PostAnswers, brief bool) spec.PostAnswers {
 	brief = brief && out.Status == spec.AnswersOpen
-	items, files := make([]spec.PostAnswer, 0, len(out.Items)), 0
+	items := make([]spec.PostAnswer, 0, len(out.Items))
+	var files []string
 	for _, it := range out.Items {
 		if brief && (it.PickedUp || it.Status == spec.QuestionOpen || it.Status == spec.QuestionWithdrawn) {
 			continue
 		}
 		it.PickedUp = false
 		if it.Answer != nil {
-			files += len(it.Answer.Files)
+			files = append(files, media.SentBy(it.Answer.From, len(it.Answer.Files))...)
 		}
 		items = append(items, it)
 	}
 	out.Items = items
 	if brief {
-		out.NextStep = media.FilesStep(files)
+		out.NextStep = media.FilesStepFrom(files)
 	}
 	return out
 }

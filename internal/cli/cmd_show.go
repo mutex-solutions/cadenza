@@ -47,7 +47,7 @@ func cmdShow(ctx context.Context, a *App, args []string) error {
 	warnings = append(warnings, out.Warnings...)
 	if !a.JSON {
 		for _, w := range warnings {
-			fmt.Fprintf(a.errText(), "cadenza: warning: %s\n", w)
+			a.tell("cadenza: warning: %s\n", w)
 		}
 		warnings, out.Warnings = nil, nil
 	}
@@ -196,7 +196,7 @@ func (c *client) canSetLanguage(ctx context.Context, lang string) error {
 		return err
 	}
 	if !slices.Contains(v.Features, spec.FeatureArtifactLang) {
-		return kernel.Invalid("this server (%s) is too old to save the artifact language; nothing was sent", v.Server).
+		return kernel.Invalid("this server (%s) is too old to save the artifact language; nothing was sent", serverRelease(v.Server)).
 			WithFix("omit lang (--lang on the command line) or update the server")
 	}
 	return nil
@@ -276,11 +276,7 @@ func (c *client) checkLayout(ctx context.Context, raw json.RawMessage) (template
 		return template.Result{}, err
 	}
 	if spec.VersionOlder(v.Server, pagesSince) && !spec.FromCommit(v.Server) {
-		server := v.Server
-		if !spec.ValidVersion(server) {
-			server = "an unknown version"
-		}
-		return template.Result{}, kernel.Invalid("this server (%s) can't show pages", server).
+		return template.Result{}, kernel.Invalid("this server (%s) can't show pages", serverRelease(v.Server)).
 			WithFix("ask whoever runs the server to upgrade it to %s or newer, or post a template or files", pagesSince)
 	}
 	return res, nil
