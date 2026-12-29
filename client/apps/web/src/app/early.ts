@@ -37,7 +37,10 @@ export function withEarly(plain: typeof fetch, onMe: (after: number) => void): t
 
   return async (input, init) => {
     const url = String(input);
-    const answer = (init?.method ?? "GET") === "GET" ? early?.answers[url] : undefined;
+    const reads = (init?.method ?? "GET") === "GET";
+    // It may have signed somebody in, which a page that can't read its cookies would not see.
+    if (early && !reads) early.answers = {};
+    const answer = reads ? early?.answers[url] : undefined;
     if (early && answer) delete early.answers[url];
     const first = await answer;
     const res = early && first && usable(early, first.ok) ? first : await plain(input, init);

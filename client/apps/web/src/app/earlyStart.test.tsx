@@ -98,6 +98,27 @@ describe("what the page asks for before the app has loaded", () => {
     expect(window.cadenzaEarly?.answers).toEqual({});
   });
 
+  it("is asked again after a sign-in the page can't see in its cookies", async () => {
+    localStorage.clear();
+    let signedIn = false;
+    const no = { status: 401, body: { error: { kind: "unauthorized", message: "no credentials" } } };
+    const fresh: Routes = {
+      ...routes,
+      "GET /api/v1/version": () => ({ body: { server: "1.0.0", api: 1, mode: "local", setup_needed: !signedIn } }),
+      "GET /api/v1/me": () => (signedIn ? me : no),
+      "POST /api/v1/auth/setup": () => {
+        signedIn = true;
+        return { body: { token: "t", expires: 1 } };
+      },
+    };
+    const { services } = open(fakeFetch(fresh), fresh);
+    renderWith(<App />, services);
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "a long password" } });
+    fireEvent.change(screen.getByLabelText("Type it again"), { target: { value: "a long password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByRole("link", { name: /^Early plan/ })).toBeTruthy();
+  });
+
   it("the first Admin key uses the role from sign-in without waiting for another read", async () => {
     const { services } = open(fakeFetch({ ...routes, "GET /api/v1/me": () => ({ body: { owner_id: "o", role: "owner" } }) }), {
       ...routes,
