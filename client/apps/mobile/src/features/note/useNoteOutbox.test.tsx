@@ -16,9 +16,13 @@ jest.mock("../../native/secureStore", () => jest.requireActual<Mocks>("../../tes
 const T = (title: string, body: string) => ({ title, body, files: [] });
 
 /** A source with one note written without a connection, as its page left it on the phone. */
-async function setup(o: { knownNotes: boolean; features?: string[] }) {
+async function setup(o: { knownNotes: boolean; limited?: boolean; features?: string[] }) {
   const server = noteServer((call) =>
-    o.features && call.path === "/api/v1/version" ? { body: { version: "0.3.4", features: o.features } } : undefined,
+    o.limited && call.method === "POST"
+      ? { status: 429, body: { error: { kind: "rate_limited", message: "wait", retry_after: 60 } } }
+      : o.features && call.path === "/api/v1/version"
+        ? { body: { version: "0.3.4", features: o.features } }
+        : undefined,
   );
   const client = createClient({ fetch: server.fetch });
   const listeners = new Set<() => void>();
@@ -99,4 +103,39 @@ it("asks nothing more for a note once its person signed out in the middle of the
   await act(async () => undefined);
   expect(s.server.calls).toHaveLength(asked);
   expect(await noteMocks.notes.of("home").list()).toEqual([]);
+});
+
+it("wakes at the source deadline without another event", async () => {
+  const options = { knownNotes: true, limited: true };
+  const s = await setup(options);
+  jest.useFakeTimers();
+  try {
+    await renderHook(() => useNoteOutbox(s.conns));
+    await s.back();
+    await act(async () => jest.advanceTimersByTimeAsync(59_999));
+    expect(s.server.saves()).toHaveLength(1);
+    options.limited = false;
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(s.server.saves()).toHaveLength(2);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("keeps a source's wait when the list of connections changes", async () => {
+  const options = { knownNotes: true, limited: true };
+  const s = await setup(options);
+  jest.useFakeTimers();
+  try {
+    const { rerender } = await renderHook(() => useNoteOutbox({ ...s.conns }));
+    await s.back();
+    options.limited = false;
+    await rerender(undefined);
+    await act(async () => jest.advanceTimersByTimeAsync(59_999));
+    expect(s.server.saves()).toHaveLength(1);
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(s.server.saves()).toHaveLength(2);
+  } finally {
+    jest.useRealTimers();
+  }
 });

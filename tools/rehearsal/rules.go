@@ -176,7 +176,7 @@ func undecidedFirst(d difference) bool {
 	}
 	reports := obj(d.now).list("reports")
 	return d.was == oneOrder && len(reports) > 0 && slices.IsSortedFunc(reports, func(a, b obj) int {
-		return cmp.Or(cmp.Compare(placeOf(a), placeOf(b)), cmp.Compare(b.num("created_at"), a.num("created_at")))
+		return cmp.Or(cmp.Compare(placeOf(a), placeOf(b)), cmp.Compare(b.num("created_at"), a.num("created_at")), cmp.Compare(b.str("id"), a.str("id")))
 	})
 }
 

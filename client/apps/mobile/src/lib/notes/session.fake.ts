@@ -148,6 +148,7 @@ export function open(o: { link?: ReturnType<typeof fakeLink>; record?: NoteRecor
   };
   /** The pause in typing is over. */
   const pause = async (ms = NOTE_PAUSE_MS) => {
+    now += ms;
     for (const t of timers.filter((x) => x.ms === ms)) {
       timers.splice(timers.indexOf(t), 1);
       t.f();

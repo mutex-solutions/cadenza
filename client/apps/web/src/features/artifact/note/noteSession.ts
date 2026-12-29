@@ -105,7 +105,7 @@ export class NoteSession {
       });
     } else if (start.hold.old) o.paper.setReadOnly(true);
     this.render();
-    if (this.dirty && !this.needsSave) void this.flush().catch(() => undefined);
+    if (this.dirty && !this.needsSave) void this.flush(true).catch(() => undefined);
   }
 
   get hold(): NoteHold {
@@ -120,7 +120,7 @@ export class NoteSession {
     this.storeTimer ??= setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
     const pause = this.retries.pause(this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS, Date.now());
-    this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), pause);
+    this.saveTimer = setTimeout(() => void this.flush(true).catch(() => undefined), pause);
   }
 
   /** The files this editor holds now. */
@@ -165,11 +165,14 @@ export class NoteSession {
   }
 
   /** Saves now what is not saved. */
-  flush(): Promise<void> {
+  flush(automatic = false): Promise<void> {
     clearTimeout(this.saveTimer);
-    // With nothing to save, it is waiting to read again.
-    if (this.dirty) clearTimeout(this.retryTimer);
-    return this.run(true);
+    return this.inTurn(async () => {
+      // A save ahead of this one may have been refused while this one waited.
+      if (automatic && this.retries.pause(0, Date.now())) return;
+      if (this.dirty) clearTimeout(this.retryTimer);
+      await this.once(true);
+    });
   }
 
   /** The server says the note changed: looks, and brings in what is new. sharing: who may write in it may have changed. */
@@ -177,11 +180,11 @@ export class NoteSession {
     if (this.closed) return;
     if (sharing && this.hold.owner) void this.inTurn(() => this.lookAccess());
     // The words wait for the owner, and this may be the version they waited for.
-    if (this.dirty && isWriting(this.failed)) void this.flush().catch(() => undefined);
+    if (this.dirty && isWriting(this.failed)) void this.flush(true).catch(() => undefined);
     // Something of mine waits: its save meets the change. What is under way may have been answered before it.
     if (this.dirty || this.news) return;
     this.news = true;
-    void this.run(false).catch(() => undefined);
+    void this.inTurn(() => this.once(false)).catch(() => undefined);
   }
 
   /** Whether somebody else's note still takes words from here: said at once, not when the next save is refused. */
@@ -351,10 +354,6 @@ export class NoteSession {
     return { ...text, files: this.going.of(this.files, text.body) };
   }
 
-  private run(save: boolean): Promise<void> {
-    return this.inTurn(() => this.once(save));
-  }
-
   /** One thing at a time asks the server. */
   private inTurn(f: () => Promise<void>): Promise<void> {
     const next = this.chain.then(f);
@@ -464,13 +463,12 @@ export class NoteSession {
     clearTimeout(this.retryTimer);
     // A closed page's text waits in this browser. When it can't, this page's memory is all there is: it tries on.
     if (this.closed && this.kept) return;
-    this.retryTimer = setTimeout(
-      () => {
-        if (this.dirty) void this.flush().catch(() => undefined);
-        else this.heard();
-      },
-      this.retries.failed(e, Date.now(), this.retryAfter),
-    );
+    const delay = this.retries.failed(e, Date.now(), this.retryAfter);
+    if (this.dirty && this.retries.pause(0, Date.now())) clearTimeout(this.saveTimer);
+    this.retryTimer = setTimeout(() => {
+      if (this.dirty) void this.flush(true).catch(() => undefined);
+      else this.heard();
+    }, delay);
     this.retryAfter = Math.min(this.retryAfter * 2, RETRY_MOST_MS);
   }
 

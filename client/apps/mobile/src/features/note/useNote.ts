@@ -93,7 +93,7 @@ function useAppAway(session: SessionRef): void {
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active") void session.current?.keep();
       else if (session.current?.state.owner) session.current.changed();
-      else session.current?.retry();
+      else session.current?.retry(true);
     });
     return () => sub.remove();
   }, [session]);
@@ -106,13 +106,13 @@ function useSourceChanges(sync: SyncEngine | undefined, session: SessionRef): vo
     let wasOffline = sync.getState().connection === "offline";
     const stopState = sync.subscribe(() => {
       const offline = sync.getState().connection === "offline";
-      if (wasOffline && !offline) session.current?.retry();
+      if (wasOffline && !offline) session.current?.retry(true);
       wasOffline = offline;
     });
     const stopEvents = sync.onChange((e) => {
       // Without an event the app was away and caught up.
       if (!e) {
-        session.current?.retry();
+        session.current?.retry(true);
         session.current?.changed();
       } else if (session.current?.isAbout(e)) session.current.changed();
     });

@@ -86,7 +86,7 @@ func (s *Service) readRecord(ctx context.Context, rec *Record, limit int64) ([]b
 }
 
 // RowURLs signs, for each library row of owner's files, a link to the first of
-// its references that is on the owner's record, and leaves the others empty. A
+// its owned references it can sign, and leaves the others empty. A
 // stored reference can name a file that never came with it. All rows cost one read.
 func (s *Service) RowURLs(ctx context.Context, owner kernel.OwnerID, rows [][]media.FileRef) ([]string, error) {
 	records, err := s.copyRecords(ctx, owner, slices.Concat(rows...))
@@ -102,8 +102,8 @@ func (s *Service) RowURLs(ctx context.Context, owner kernel.OwnerID, rows [][]me
 			// A row without its small picture is still a row.
 			if u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL); err == nil {
 				urls[i] = u.URL
+				break
 			}
-			break
 		}
 	}
 	return urls, nil

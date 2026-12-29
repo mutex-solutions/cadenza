@@ -194,6 +194,7 @@ type fakeBlobs struct {
 	proofs     map[string]string
 	lastUpload map[string]string
 	fail       bool
+	failGet    string
 	puts       int
 	getTTL     time.Duration     // the lifetime of the last signed download
 	anyHash    bool              // takes any bytes under a hash, like S3 without checksums
@@ -270,7 +271,7 @@ func (f *fakeBlobs) putBytes(sha string, b []byte) {
 
 func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (FileURL, error) {
 	f.getTTL = ttl
-	if f.fail {
+	if f.fail || sha == f.failGet {
 		return FileURL{}, errors.New("down")
 	}
 	return FileURL{URL: "https://s3/" + sha + "?type=" + typ + "&name=" + name}, nil

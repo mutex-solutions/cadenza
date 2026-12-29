@@ -128,6 +128,8 @@ func TestReportsMayOnlyMoveToWhatIsLeftToDo(t *testing.T) {
 	list := func(reports ...string) map[string][]byte {
 		return map[string][]byte{"owner /reports": []byte(`{"reports":[` + strings.Join(reports, ",") + `]}`)}
 	}
+	same := strings.Replace(newer, `"created_at":5`, `"created_at":0`, 1)
+	other := strings.Replace(same, "r_5", "r_6", 1)
 	before, withNotice := list(rejected, disabled, received), list(newer, received, notice)
 	for _, c := range []struct {
 		before   map[string][]byte
@@ -135,6 +137,9 @@ func TestReportsMayOnlyMoveToWhatIsLeftToDo(t *testing.T) {
 		release  string
 		problems int
 	}{
+		{list(notice, same), list(same, notice), "v0.3.18", 1},
+		{list(other, same), list(same, other), "v0.3.18", 1},
+		{list(same, other), list(other, same), "v0.3.18", 0},
 		{before, list(received, disabled, rejected), "v0.3.18", 0}, {before, list(received, disabled, rejected), "v0.3.19", 1},
 		{before, list(received, rejected, disabled), "v0.3.18", 1}, {before, list(received, disabled), "v0.3.18", 1},
 		{withNotice, list(notice, newer, received), "v0.3.18", 0}, {withNotice, list(received, newer, notice), "v0.3.18", 1},

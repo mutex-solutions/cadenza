@@ -176,3 +176,20 @@ it.each([undefined, { handle: "long", name: "Long" }])("typing on doesn't end th
   expect(saves()).toBe(2);
   expect(link.saved).toEqual([T("Plan", "one two three")]);
 });
+
+it("typing during a save respects the wait in its reply", async () => {
+  const link = fakeLink({ text: T("Plan", "one") });
+  const n = open({ link });
+  await n.session.start();
+  link.answer = async () => {
+    n.type(T("Plan", "latest"));
+    throw new ApiError("rate_limited", "wait", 429, undefined, undefined, { retryAfter: 42 });
+  };
+  n.type(T("Plan", "mine"));
+  await n.pause();
+  link.answer = undefined;
+  await n.pause();
+  expect(link.calls.filter((c) => c === "save")).toHaveLength(1);
+  await n.pause(42_000);
+  expect(link.saved).toEqual([T("Plan", "latest")]);
+});
