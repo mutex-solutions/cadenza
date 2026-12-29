@@ -1085,6 +1085,7 @@ export interface Invite {
   invited_by: string;
   created_at: number;
   expires_at: number;
+  ended?: boolean;
 }
 
 export interface InviteInfo {

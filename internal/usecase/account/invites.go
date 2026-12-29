@@ -188,7 +188,8 @@ func inviteOut(i *Invite, by string) InviteView {
 
 // Invites lists member links and pending email invites. An invite to an
 // address that has joined another way (open sign-up, SSO) is not waiting
-// for anyone, so it is left out.
+// for anyone, so it is left out. One whose sender is suspended or no admin
+// reads as ended until they are one again.
 func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 	list, err := s.d.Store.OpenInvites(ctx, s.d.Clock.Now())
 	if err != nil {
@@ -199,14 +200,15 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 		return InviteList{}, err
 	}
 	names := make(map[kernel.OwnerID]string, len(all))
+	works := make(map[kernel.OwnerID]bool, len(all))
 	joined := make(map[string]bool, len(all))
 	for i := range all {
-		names[all[i].ID] = all[i].Label()
+		names[all[i].ID], works[all[i].ID] = all[i].Label(), all[i].invites()
 		if all[i].Email != "" {
 			joined[NormalizeEmail(all[i].Email)] = true
 		}
 	}
-	links, err := s.inviteLinks(ctx, names)
+	links, err := s.inviteLinks(ctx, names, works)
 	if err != nil {
 		return InviteList{}, err
 	}
@@ -215,7 +217,9 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 		if joined[NormalizeEmail(list[i].Email)] {
 			continue
 		}
-		out.Invites = append(out.Invites, inviteOut(&list[i], names[list[i].InvitedBy]))
+		v := inviteOut(&list[i], names[list[i].InvitedBy])
+		v.Ended = !works[list[i].InvitedBy]
+		out.Invites = append(out.Invites, v)
 	}
 	return out, nil
 }
@@ -239,7 +243,7 @@ func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id str
 				}
 			}
 		}
-		ok, err := r.CloseInvite(ctx, id, "", s.d.Clock.Now())
+		ok, err := r.CloseInvite(ctx, id, s.d.Clock.Now())
 		if err != nil {
 			return err
 		}
@@ -253,9 +257,13 @@ func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id str
 func (s *Service) usableInvite(ctx context.Context, r Repo, token string) (*Invite, error) {
 	inv, err := r.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) || (err == nil && !inv.Usable(s.d.Clock.Now())) {
-		return nil, kernel.NotFound("this invite link is not valid any more").WithFix("ask whoever invited you for a new one")
+		return nil, errInviteOver()
 	}
 	return inv, err
+}
+
+func errInviteOver() error {
+	return kernel.NotFound("this invite link is not valid any more").WithFix("ask whoever invited you for a new one")
 }
 
 // CheckInvite is what an invite link is for, for the sign-up page.
@@ -428,9 +436,9 @@ func (s *Service) AcceptInvite(ctx context.Context, token, email, name string) (
 		if out, err = s.create(ctx, r, NewAccount{Email: inv.Email, Name: name, Role: inv.Role}, false); err != nil {
 			return err
 		}
-		ok, err := r.CloseInvite(ctx, inv.ID, out.ID, s.d.Clock.Now())
+		ok, err := r.AcceptInvite(ctx, inv.ID, out.ID, s.d.Clock.Now())
 		if err == nil && !ok {
-			err = kernel.Conflict("this invite was just used")
+			err = errInviteOver() // used or cancelled, or its sender out, since it was read
 		}
 		return err
 	})

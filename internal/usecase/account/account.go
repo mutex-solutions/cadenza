@@ -38,6 +38,9 @@ func (a *Account) Suspended() bool { return a.SuspendedAt != nil }
 // Admin reports whether the account may run the server: the owner or an admin.
 func (a *Account) Admin() bool { return a.Role == RoleOwner || a.Role == RoleAdmin }
 
+// invites reports whether the invitations the account made work.
+func (a *Account) invites() bool { return a.Admin() && !a.Suspended() }
+
 // Label uses the name or email and never shows the unnamed owner's internal ID.
 func (a *Account) Label() string {
 	name := kernel.CleanName(a.Name)
@@ -69,10 +72,15 @@ type Invite struct {
 	ExpiresAt  time.Time
 	AcceptedBy kernel.OwnerID
 	ClosedAt   *time.Time
+	// SenderOut is whether its sender is suspended or no admin now. Lists leave
+	// it out.
+	SenderOut bool
 }
 
 // Usable reports whether the invite can still be accepted at now.
-func (i *Invite) Usable(now time.Time) bool { return i.ClosedAt == nil && now.Before(i.ExpiresAt) }
+func (i *Invite) Usable(now time.Time) bool {
+	return i.ClosedAt == nil && now.Before(i.ExpiresAt) && !i.SenderOut
+}
 
 // Report is something a person or a visitor reported to the admins.
 type Report struct {

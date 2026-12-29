@@ -154,6 +154,19 @@ describe("Admin → Invites", () => {
     expect(screen.queryByRole("button", { name: "Revoke the invite to bo@acme.dev" })).toBeNull();
   });
 
+  it("says that an invite whose sender is no admin any more ended, and still offers to resend or revoke it", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/invites": () => ({ body: { invites: [{ ...pending, ended: true }] } }),
+      "GET /api/v1/auth/settings": () => ({ body: settings }),
+    });
+    renderWith(<InvitesSection owner />, services);
+    const row = (await screen.findByText("bo@acme.dev")).closest("li")!;
+    expect(row.textContent).toContain("Ended");
+    expect(row.textContent).not.toContain("expires");
+    expect(await screen.findByRole("button", { name: "Resend the invite to bo@acme.dev" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke the invite to bo@acme.dev" })).toBeTruthy();
+  });
+
   it("revokes a pending invite", async () => {
     const { services, f } = setup(true);
     renderWith(<InvitesSection owner />, services);

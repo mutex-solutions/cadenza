@@ -105,7 +105,10 @@ VALUES (sqlc.arg(id), sqlc.arg(token_hash), sqlc.arg(email), sqlc.arg(role), sql
   sqlc.arg(expires_at), '', NULL);
 
 -- name: GetInviteByToken :one
-SELECT * FROM invites WHERE token_hash = sqlc.arg(token_hash);
+-- by_admin is 1 while whoever sent it is an admin who isn't suspended.
+SELECT sqlc.embed(invites), (SELECT COUNT(*) FROM accounts a WHERE a.id = invites.invited_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) AS by_admin
+FROM invites WHERE token_hash = sqlc.arg(token_hash);
 
 -- name: ListOpenInvites :many
 SELECT * FROM invites WHERE closed_at IS NULL AND expires_at > sqlc.arg(now) ORDER BY created_at DESC, id;
@@ -114,8 +117,14 @@ SELECT * FROM invites WHERE closed_at IS NULL AND expires_at > sqlc.arg(now) ORD
 SELECT COUNT(*) FROM invites WHERE invited_by = sqlc.arg(invited_by) AND created_at >= sqlc.arg(since);
 
 -- name: CloseInvite :execrows
+UPDATE invites SET closed_at = sqlc.arg(closed_at) WHERE id = sqlc.arg(id) AND closed_at IS NULL;
+
+-- name: AcceptInvite :execrows
+-- Only while whoever sent it is an admin who isn't suspended. PostgreSQL locks
+-- the sender's account too (pgstatements).
 UPDATE invites SET closed_at = sqlc.arg(closed_at), accepted_by = sqlc.arg(accepted_by)
-WHERE id = sqlc.arg(id) AND closed_at IS NULL;
+WHERE invites.id = sqlc.arg(id) AND closed_at IS NULL
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invites.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL);
 
 -- name: CloseInvitesTo :exec
 UPDATE invites SET closed_at = sqlc.arg(closed_at) WHERE email = sqlc.arg(email) AND closed_at IS NULL;

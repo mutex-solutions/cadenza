@@ -239,6 +239,7 @@ func testQuotas(t *testing.T, r account.Store) {
 
 func testInvites(t *testing.T, s Store) {
 	r := s.Account()
+	must(t, r.CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleOwner, CreatedAt: t0}))
 	open := &account.Invite{ID: "iv_1", TokenHash: "h1", Email: "a@x.dev", Role: account.RoleMember, InvitedBy: owner, CreatedAt: t0,
 		ExpiresAt: t0.Add(account.InviteTTL)}
 	old := &account.Invite{ID: "iv_2", TokenHash: "h2", Email: "b@x.dev", Role: account.RoleAdmin, InvitedBy: owner,
@@ -258,10 +259,10 @@ func testInvites(t *testing.T, s Store) {
 	if n, _ := r.CountInvitesSince(ctx, owner, t0.Add(-24*time.Hour)); n != 1 {
 		t.Fatalf("invites today = %d", n)
 	}
-	if ok, _ := r.CloseInvite(ctx, "iv_1", "o_9", t0); !ok {
-		t.Fatal("close")
+	if ok, _ := r.AcceptInvite(ctx, "iv_1", "o_9", t0); !ok {
+		t.Fatal("accept")
 	}
-	if ok, _ := r.CloseInvite(ctx, "iv_1", "o_9", t0); ok {
+	if ok, _ := r.CloseInvite(ctx, "iv_1", t0); ok {
 		t.Fatal("an invite closes once")
 	}
 	if got, _ := r.GetInviteByToken(ctx, "h1"); got.AcceptedBy != "o_9" || got.Usable(t0) {

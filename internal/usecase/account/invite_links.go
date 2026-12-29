@@ -71,7 +71,8 @@ func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web s
 }
 
 // Resolve current labels rather than keeping a copy of a deleted member’s name.
-func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]string) ([]InviteLink, error) {
+// works says whose links work now.
+func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]string, works map[kernel.OwnerID]bool) ([]InviteLink, error) {
 	if !s.Public() {
 		return []InviteLink{}, nil
 	}
@@ -82,8 +83,9 @@ func (s *Service) inviteLinks(ctx context.Context, names map[kernel.OwnerID]stri
 	now := kernel.Millis(s.d.Clock.Now())
 	for i := range links {
 		l := &links[i]
-		l.InvitedBy = names[kernel.OwnerID(l.InvitedBy)]
-		l.Ended = l.Ended || l.Used >= l.People || l.ExpiresAt <= now
+		by := kernel.OwnerID(l.InvitedBy)
+		l.InvitedBy = names[by]
+		l.Ended = l.Ended || l.Used >= l.People || l.ExpiresAt <= now || !works[by]
 		for j, id := range l.Joined {
 			l.Joined[j] = names[kernel.OwnerID(id)]
 		}
