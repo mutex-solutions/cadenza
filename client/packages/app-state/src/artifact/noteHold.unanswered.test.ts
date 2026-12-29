@@ -1,25 +1,9 @@
 // What a note holds after a save whose answer never came.
 import { createClient } from "@cadenza/app-transport";
 import { expect, it } from "vitest";
-import { noteServer } from "../test/noteServer.ts";
+import { note, world } from "../test/noteWorld.ts";
 import { NoteHold } from "./noteHold.ts";
 import { NoteWaits } from "./noteHoldState.ts";
-
-const note = (body: string, title = "T") => ({ title, body, files: [] });
-
-function world() {
-  const server = noteServer();
-  const client = createClient({ fetch: server.fetch });
-  const hold = (at: ConstructorParameters<typeof NoteHold>[1] = {}) => new NoteHold(client, at);
-  /** An editor on t_1, which has the given versions. */
-  const open = async (...versions: string[]) => {
-    server.note("t_1", ...versions);
-    const h = hold({ artifactId: "t_1" });
-    await h.open();
-    return h;
-  };
-  return { server, client, hold, open };
-}
 
 it("a line whose save got no answer is there once, after an agent wrote under it and more was typed", async () => {
   const { server, hold } = world();
