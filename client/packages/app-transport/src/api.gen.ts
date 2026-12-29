@@ -874,6 +874,7 @@ export interface ErrorBody {
   artifact_id?: string;
   reason?: string;
   free?: string[];
+  notifications?: NotificationSettings;
   retry_after?: number;
 }
 
@@ -1466,6 +1467,7 @@ export interface NotificationSettings {
   request: boolean;
   publish: boolean;
   shows?: string;
+  shows_rev?: number;
   private_titles: boolean;
   quiet: QuietHours;
 }
@@ -1476,6 +1478,7 @@ export interface NotificationSettingsChange {
   request?: boolean;
   publish?: boolean;
   shows?: string;
+  shows_rev?: number;
   private_titles?: boolean;
   quiet?: QuietHoursChange;
 }

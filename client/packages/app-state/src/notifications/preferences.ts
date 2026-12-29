@@ -2,7 +2,7 @@
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings, NotificationSettingsChange } from "@cadenza/app-transport/api";
 import { askServerHas } from "../serverFeatures.ts";
-import { SHOWS_TOAST, showsNow } from "./shows.ts";
+import { SHOWS_TOAST, showsNow, type Shows } from "./shows.ts";
 
 /** The switches for kinds of notification, in the order Settings shows them. what: under the words "When an agent". */
 export const KIND_SWITCHES = [
@@ -50,14 +50,19 @@ function changed<T extends object>(from: T, to: T): Partial<T> | undefined {
 /**
  * Saves only what differs between before and after, so nothing another device changes at the same moment is undone.
  * An older server takes only all the settings at once. When the server can't say which it is, nothing is saved.
+ * A choice of what shows goes with its number, so the server refuses to show more when somebody chose since. pressed: the
+ * person chose that just now; it goes also when the server has it, and an older request to show more is then too late.
  */
 export async function saveNotificationChanges(
   client: Client,
   before: NotificationSettings,
   after: NotificationSettings,
+  pressed?: Shows,
 ): Promise<NotificationSettings> {
   const quiet = changed(before.quiet, after.quiet);
   const body: NotificationSettingsChange = { ...changed(before, { ...after, quiet: before.quiet }), ...(quiet && { quiet }) };
+  if (pressed && before.shows_rev) body.shows = pressed;
+  if (body.shows && before.shows_rev) body.shows_rev = before.shows_rev;
   if (!Object.keys(body).length) return before;
   if (await askServerHas(client, "one-setting")) return client.call("notification-settings-change", { body });
   return client.call("notification-settings-set", { body: after });

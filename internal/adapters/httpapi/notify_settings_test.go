@@ -63,6 +63,43 @@ func TestAnOlderAppSavesNotificationSettings(t *testing.T) {
 	}
 }
 
+// "Everything" that arrives after "No names", from this device or another, is
+// refused with the settings as they are. Showing less always goes, and an app
+// from before the number still gets what it asks for.
+func TestALateChoiceToShowMoreIsRefused(t *testing.T) {
+	const path = "/api/v1/notifications/settings"
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	var phone, web, got spec.NotificationSettings
+	h.mustCall(t, "GET", path, owner, nil, &phone)
+	h.mustCall(t, "POST", path+"/change", owner, map[string]any{"shows": "nothing", "shows_rev": phone.ShowsRev}, &web)
+	if web.ShowsRev != phone.ShowsRev+1 {
+		t.Fatalf("the number went from %d to %d", phone.ShowsRev, web.ShowsRev)
+	}
+	late := map[string]any{"shows": "everything", "publish": false, "shows_rev": phone.ShowsRev}
+	code, body := h.call(t, "POST", path+"/change", owner, late, nil)
+	if code != 409 || body.Reason != "stale" || body.Notifications == nil || *body.Notifications != web {
+		t.Fatalf("a late choice: %d %+v", code, body)
+	}
+	if h.mustCall(t, "GET", path, owner, nil, &got); got != web {
+		t.Fatalf("a refused choice changed %+v to %+v", web, got)
+	}
+	// "No names" again, on settings that have it already: what was asked for before it is too late as well.
+	h.mustCall(t, "POST", path+"/change", owner, map[string]any{"shows": "nothing", "shows_rev": web.ShowsRev}, nil)
+	late["shows_rev"] = web.ShowsRev
+	if code, _ := h.call(t, "POST", path+"/change", owner, late, nil); code != 409 {
+		t.Fatalf("a choice from before the same one again: %d", code)
+	}
+	h.mustCall(t, "POST", path+"/change", owner, map[string]any{"shows": "everything"}, &got)
+	if got.Shows != "everything" {
+		t.Fatalf("an app from before the number got %+v", got)
+	}
+	h.mustCall(t, "POST", path+"/change", owner, map[string]any{"shows": "who", "shows_rev": 1}, &got)
+	if got.Shows != "who" {
+		t.Fatalf("showing less on an old number: %+v", got)
+	}
+}
+
 // A phone tells a source what needs the owner on its other sources; a count
 // out of range is refused and another device's id is not found.
 func TestDeviceBadgeOverHTTP(t *testing.T) {

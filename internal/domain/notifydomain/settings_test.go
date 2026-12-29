@@ -149,27 +149,46 @@ func TestWhatShowsAndPrivateTitlesAgree(t *testing.T) {
 	}
 }
 
-// Settings that say what they show are stored without a look at the old ones,
-// so what was stored may make no difference to them.
-func TestSettingsThatSayWhatTheyShowNeedNoOldOnes(t *testing.T) {
-	stored := []notifydomain.Preferences{}
-	for _, shows := range []string{notifydomain.ShowsNothing, notifydomain.ShowsWho, notifydomain.ShowsEverything} {
-		stored = append(stored, notifydomain.Preferences{Shows: shows, PrivateTitles: shows != notifydomain.ShowsEverything})
+// The number of the choice of what shows grows with each choice, also of what
+// shows already, and with nothing else. A choice to show more made on an older
+// one is too late; one to show less or the same never is.
+func TestOnlyShowingMoreCanBeTooLate(t *testing.T) {
+	const nothing, who, everything = notifydomain.ShowsNothing, notifydomain.ShowsWho, notifydomain.ShowsEverything
+	choice := func(shows string, rev int64) notifydomain.PreferencesChange {
+		return notifydomain.PreferencesChange{Shows: &shows, ShowsRev: &rev}
 	}
-	for _, shows := range []string{"", notifydomain.ShowsNothing, notifydomain.ShowsWho, notifydomain.ShowsEverything} {
-		for _, private := range []bool{true, false} {
-			in := notifydomain.Preferences{Shows: shows, PrivateTitles: private}
-			if shows != "" && private == (shows != notifydomain.ShowsEverything) != in.SaysWhatItShows() {
-				t.Errorf("%+v says what it shows: %v", in, in.SaysWhatItShows())
-			}
-			for _, now := range stored {
-				if in.SaysWhatItShows() && in.Replacing(now) != in {
-					t.Errorf("%+v in place of %+v became %+v", in, now, in.Replacing(now))
-				}
-			}
+	now, off := notifydomain.DefaultPreferences(), false
+	if got := now.With(choice(who, 1)); got.ShowsRev != 2 {
+		t.Errorf("choosing the same again: number %d, want 2", got.ShowsRev)
+	}
+	if got := now.With(notifydomain.PreferencesChange{Publish: &off}); got.ShowsRev != 1 {
+		t.Errorf("another switch: number %d, want 1", got.ShowsRev)
+	}
+	for _, c := range []struct {
+		change notifydomain.PreferencesChange
+		late   bool
+	}{
+		{choice(everything, 1), false},
+		{choice(everything, 0), true},
+		{choice(everything, 2), true},
+		{choice(who, 0), false},
+		{choice(nothing, 0), false},
+		{notifydomain.PreferencesChange{PrivateTitles: &off, ShowsRev: new(int64)}, true},
+		{notifydomain.PreferencesChange{PrivateTitles: &off}, false}, // an app from before the number
+		{notifydomain.PreferencesChange{Publish: &off, ShowsRev: new(int64)}, false},
+	} {
+		if got := now.TooLate(c.change); got != c.late {
+			t.Errorf("%+v is too late: %v, want %v", c.change, got, c.late)
 		}
 	}
-	if (notifydomain.Preferences{PrivateTitles: true}).SaysWhatItShows() {
-		t.Error("an older app doesn't say what notifications show")
+	// All settings at once: only another choice moves the number, whatever number is sent.
+	all := now
+	all.ShowsRev, all.Publish = 40, false
+	if got := all.Replacing(now); got.ShowsRev != 1 {
+		t.Errorf("all at once with the same choice: number %d, want 1", got.ShowsRev)
+	}
+	all.Shows = nothing
+	if got := all.Replacing(now); got.ShowsRev != 2 {
+		t.Errorf("all at once with another choice: number %d, want 2", got.ShowsRev)
 	}
 }
