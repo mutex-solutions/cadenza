@@ -18,17 +18,18 @@ export function inviteExpiry(ms: number) {
 export function InviteReceipt({ invite, resent }: { invite: InviteOutput | InviteLinkOutput; resent?: boolean }) {
   const line = useRef<HTMLElement>(null);
   const { copied, presses, copy } = useCopy(invite.link, line);
+  const who = "emailed" in invite && `${invite.email} as ${invite.role === "admin" ? "Admin" : "Member"}`;
   if ("emailed" in invite && invite.emailed)
     return (
       <p className="set-note" role="status">
-        {resent ? "Sent a new invite to" : "Invite sent to"} {invite.email}
+        {resent ? "Sent a new invite to" : "Invite sent to"} {who}
       </p>
     );
   return (
     <div className="set-box set-after-note">
       <p role="status">
-        {"emailed" in invite
-          ? "The invite email failed. You can copy the link. Joining still requires a sign-in email."
+        {who
+          ? `The invite email to ${who} failed. You can copy the link. Joining still requires a sign-in email.`
           : `Link ${linkReference(invite.id)}, shown only now. Anyone with it can join as a member.`}
       </p>
       <div className="fld-row">

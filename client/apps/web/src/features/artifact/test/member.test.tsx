@@ -519,3 +519,55 @@ it("marks only my handle in the shared People list", async () => {
   expect(await dialog.findByText("You")).toBeTruthy();
   expect(dialog.getByRole("list", { name: "People" }).classList.contains("cell-g")).toBe(true);
 });
+
+describe("a comment on a page its owner made without an agent", () => {
+  const page = (made_by: object | undefined): ThreadView => {
+    const view = threadView("t1", {
+      replies: [{ id: "r_1", kind: "note", thread: "t1", post: "p_1", text: "Check the dates", delivered: false, created_at: Date.now() }],
+    });
+    view.thread = { ...view.thread, kind: "page", agent: "", machine: "" };
+    view.posts = view.posts.map((p) => ({ ...p, made_by })) as ThreadView["posts"];
+    return view;
+  };
+
+  it("names the owner as its reader, and no agent, in the dialog and beside the comment", async () => {
+    openArtifact(page({ kind: "owner" }), received("edit"));
+    await topLine();
+    expect((await screen.findByText("Check the dates")).closest(".reply")!.textContent).not.toMatch(/picked up|Agent/);
+    fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^Comment/ }));
+    const dialog = await screen.findByRole("dialog", { name: /Comment/ });
+    expect(dialog.textContent).toContain("Long can read your comment here.");
+    expect(dialog.textContent).not.toMatch(/agent|next time it checks/i);
+  });
+
+  it("still says whether the agent has it when an older server doesn't say who made the version", async () => {
+    openArtifact(page(undefined), received("edit"));
+    await topLine();
+    expect((await screen.findByText("Check the dates")).closest(".reply")!.textContent).toContain("Not picked up yet");
+  });
+
+  it("still names the agent where one holds the page and its owner wrote the version", async () => {
+    const view = page({ kind: "owner" });
+    view.thread = { ...view.thread, agent: "codex", machine: "vm0" };
+    openArtifact(view, received("edit"));
+    await topLine();
+    expect((await screen.findByText("Check the dates")).closest(".reply")!.textContent).toContain("Not picked up yet");
+    fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^Comment/ }));
+    expect((await screen.findByRole("dialog", { name: /Comment/ })).textContent).toContain("Codex reads it the next time it checks.");
+  });
+
+  it("tells the owner that no agent made it, and names nobody as its reader", async () => {
+    openArtifact(page({ kind: "owner" }));
+    expect((await screen.findByText("Check the dates")).closest(".reply")!.textContent).not.toMatch(/picked up/);
+    fireEvent.click(within(await menu()).getByRole("menuitem", { name: /^Comment/ }));
+    const dialog = await screen.findByRole("dialog", { name: /Comment/ });
+    expect(dialog.textContent).toContain("No agent made this version.");
+    expect(dialog.textContent).not.toMatch(/can read your comment/);
+  });
+
+  it("still names the agent of a version that an agent made", async () => {
+    openArtifact(page({ kind: "agent", agent: "codex", session_id: "s_1" }), received("edit"));
+    await topLine();
+    expect((await screen.findByText("Check the dates")).closest(".reply")!.textContent).toContain("Not picked up yet");
+  });
+});

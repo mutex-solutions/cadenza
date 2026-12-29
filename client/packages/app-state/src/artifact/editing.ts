@@ -161,10 +161,15 @@ export function madeByAgent(post: { made_by?: { kind: string } } | undefined): b
   return post?.made_by?.kind === "agent";
 }
 
+/** Whether a person is known to have made a version. An older server doesn't say who did: then nobody is taken for it. */
+export function madeByPerson(post: { made_by?: { kind: string } } | undefined): boolean {
+  return !!post?.made_by && !madeByAgent(post);
+}
+
 /** Who gets an answer or a comment. */
 export interface Recipient {
-  /** The readers of a shared drawing, without an agent session. */
-  sharedDrawing?: boolean;
+  /** People read it on the artifact, and no agent gets it. */
+  toPeople?: boolean;
   /** "Goes to Codex on vm-03", or why it can't. */
   line: string;
   /** The session that line names: sent along, so that nobody else gets it. None when it can't. */
@@ -253,18 +258,22 @@ export function correctionRecipient(to: AgentRef | undefined, access: Pick<EditA
 
 /**
  * Who gets a comment on a version: the session that made it. For a version you made, or one whose session was not kept,
- * that is the artifact's agent.
+ * that is the artifact's agent. reader is who shared it with you, when a person made it without an agent: then they
+ * read it.
  */
 export function commentRecipient(
   post: { made_by?: AgentRef & { kind: string }; attachments?: PostView["attachments"] },
   access: Pick<EditAccess, "editors" | "maker"> | undefined,
+  reader?: string,
 ): Recipient | undefined {
   if (!post.made_by) return undefined;
   if (post.made_by.session_id) return recipient(post.made_by, access);
   if (!access) return { line: "Checking who gets this…", blocked: true, choices: [] };
   if (access.maker?.session_id) return recipient(access.maker, access);
   if (!madeByAgent(post) && post.attachments?.some((a) => a.file?.drawing)) {
-    return { sharedDrawing: true, line: "People who can open this drawing can read your comment.", blocked: false, choices: [] };
+    return { toPeople: true, line: "People who can open this drawing can read your comment.", blocked: false, choices: [] };
   }
-  return access.editors && pickInstead("Can't tell which agent made this version.", access.editors);
+  if (reader && !madeByAgent(post)) return { toPeople: true, line: `${reader} can read your comment here.`, blocked: false, choices: [] };
+  const why = madeByAgent(post) ? "Can't tell which agent made this version." : "No agent made this version.";
+  return access.editors && pickInstead(why, access.editors);
 }

@@ -9,6 +9,7 @@ import {
   invitedTo,
   leaveWords,
   isOwnArtifact,
+  namedByItsText,
   commenting,
   hasReader,
   ruleLabel,
@@ -191,7 +192,8 @@ export default function ArtifactPage({ id }: { id: string }) {
       />
       <div className="cz-col" data-width={width === "normal" ? undefined : width} ref={column}>
         <p className="cz-where">{whereLine(crumbs)}</p>
-        <h1 tabIndex={-1} ref={heading}>
+        {/* A name that is the text's first line stands there already. */}
+        <h1 tabIndex={-1} ref={heading} className={namedByItsText(view, view.posts[round]) ? "sr-only" : undefined}>
           {t.title}
         </h1>
         <div className="cz-tempo">

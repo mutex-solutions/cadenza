@@ -80,6 +80,7 @@ function goesIn(
   agent: string,
   access: ReturnType<typeof useEditors>["access"],
   store: WordsStore,
+  reader: string | undefined,
 ) {
   const post = view?.posts.find((p) => p.id === postId);
   return {
@@ -87,7 +88,7 @@ function goesIn(
       again
         ? goesWith(correctionRecipient(a.reply?.to, access), undefined)
         : goesWith(recipient(a.q.asked_by, access), store.read(wordsKey.answer(a.q.id)).to),
-    commentGoes: (c: QueuedComment): Goes => goesWith(post && commentRecipient(post, access), c.to),
+    commentGoes: (c: QueuedComment): Goes => goesWith(post && commentRecipient(post, access, reader), c.to),
     /** Who asked, or who has the answer. */
     agentOf: ({ q, reply }: Asked): string => {
       const name = reply?.to?.agent ?? q.asked_by?.agent;
@@ -159,7 +160,7 @@ export function useQuestions(o: QuestionOptions) {
     setCurrent(id);
     inView.goTo(id);
   };
-  const { goesOf, commentGoes, agentOf } = goesIn(view, postId, agent, editors.access, store);
+  const { goesOf, commentGoes, agentOf } = goesIn(view, postId, agent, editors.access, store, o.writers.reader);
   const answering = useAnswering({ ...at, setCurrent: pick }, { ...o, goesOf, commentGoes, agentOf, reload: editors.reload });
   const bar = barOf(asked, named, comments.length, o.page);
   const hint = useQueueHint(asked);
