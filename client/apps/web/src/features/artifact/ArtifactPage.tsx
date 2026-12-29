@@ -19,7 +19,7 @@ import type { RowItem } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { Dialog, ErrorText } from "@cadenza/ui-web";
 import { navigate, PathBase } from "../../app/router.tsx";
-import { lazy } from "../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import { useServices } from "../../app/services.tsx";
 import { useSourceHere } from "../sources/useSourceHere.ts";
 import { OpenInCadenza } from "../links/OpenInCadenza.tsx";
@@ -306,9 +306,9 @@ export default function ArtifactPage({ id }: { id: string }) {
       </div>
       {member && dialog === "members" && (
         <Dialog title={S.member.people} className="share-dlg share-sheet share-came" onClose={() => setDialog(null)}>
-          <Suspense fallback={<p className="cz-hint">{S.app.loading}</p>}>
+          <LoadingBoundary fallback={<p className="cz-hint">{S.app.loading}</p>}>
             <PeopleList id={id} member={member} failed={failed} onAsk={askWhose} />
-          </Suspense>
+          </LoadingBoundary>
           <div className="cz-send">
             <button type="button" className="btn" onClick={() => setDialog("leave")}>
               {leaveWords.action}

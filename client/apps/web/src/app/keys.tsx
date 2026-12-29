@@ -107,7 +107,8 @@ export function KeyProvider({ children }: { children: ReactNode }) {
     // A key pressed before the key list has loaded runs as soon as it has.
     let early: KeyboardEvent[] = [];
     let loading = false;
-    const part = byItself();
+    const part = byItself(true);
+    const request = new AbortController();
     const load = () => {
       loading = true;
       const loaded = () => {
@@ -120,9 +121,10 @@ export function KeyProvider({ children }: { children: ReactNode }) {
         early = [];
         loading = false;
       };
-      void untilLoaded(loadKeys, part)
-        .then(loaded, () => undefined)
-        .then(done);
+      void untilLoaded(loadKeys, part, request.signal).then(() => {
+        loaded();
+        done();
+      }, done);
     };
     const onKey = (e: KeyboardEvent) => {
       if (!matcher) {
@@ -140,7 +142,10 @@ export function KeyProvider({ children }: { children: ReactNode }) {
     };
     if (!matcher) load();
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      request.abort();
+      document.removeEventListener("keydown", onKey);
+    };
   }, [registry]);
 
   return <Ctx.Provider value={registry}>{children}</Ctx.Provider>;

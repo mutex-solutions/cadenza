@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { lazy } from "./lazy.ts";
+import { lazy, LoadingBoundary } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { readVersion } from "@cadenza/app-state";
@@ -77,9 +77,9 @@ export function App() {
     const Screen = match.route.component;
     return (
       <ShellErrorBoundary resetKey={path}>
-        <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+        <LoadingBoundary fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
           <Screen params={match.params} />
-        </Suspense>
+        </LoadingBoundary>
       </ShellErrorBoundary>
     );
   }

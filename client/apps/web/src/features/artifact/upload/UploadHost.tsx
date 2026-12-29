@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { S } from "@cadenza/strings";
-import { lazy } from "../../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
 import { keepPage } from "../../../app/staleChunks.ts";
 import { onKeptDrawing, type KeptRequest } from "../drawing/keptRequests.ts";
 import { takeEarlyDrops } from "./earlyFiles.ts";
@@ -54,9 +54,9 @@ export function UploadHost() {
         </Suspense>
       )}
       {files && (
-        <Suspense fallback={<Waiting files={files} />}>
+        <LoadingBoundary fallback={<Waiting files={files} />}>
           <UploadDialog key={nth} files={files} onClose={close} />
-        </Suspense>
+        </LoadingBoundary>
       )}
     </>
   );
