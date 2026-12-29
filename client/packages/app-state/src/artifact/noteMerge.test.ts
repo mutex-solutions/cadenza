@@ -174,6 +174,45 @@ describe("lines both sides added at one place", () => {
     expect(mergeLines("a\nb", "a\nsame\nb", "a changed\nsame\nb").text).toBe("a changed\nsame\nsame\nb");
   });
 
+  it("has a line of a save that arrived once, also where one side changed the line next to it", () => {
+    const merged = (mine: string, theirs: string) => mergeLines("a\nb", mine, theirs, false, "a\nnew\nb").text;
+    expect(merged("a\nnew\nb", "a\nnew\nb!")).toBe("a\nnew\nb!");
+    expect(merged("a\nnew\nb!", "a\nnew\nb")).toBe("a\nnew\nb!");
+    expect(merged("a\nnew\nb", "a!\nnew\nb")).toBe("a!\nnew\nb");
+    expect(merged("a!\nnew\nb", "a\nnew\nb")).toBe("a!\nnew\nb");
+  });
+
+  it("keeps a line that is not just the one that arrived", () => {
+    // Typed after that save; at another place; taken out by them.
+    expect(mergeLines("a\nb", "a\nnew\nmore\nb", "a\nnew\nb!", false, "a\nnew\nb").text).toBe("a\nnew\nmore\nnew\nb!");
+    expect(mergeLines("a\nb\nc", "a\nnew\nb\nc", "a\nb\nnew\nc!", false, "a\nnew\nb\nc").text).toBe("a\nnew\nb\nnew\nc!");
+    expect(mergeLines("a\nb", "a\nnew\nb", "a\nb!", false, "a\nnew\nb").text).toBe("a\nnew\nb!");
+  });
+
+  it("keeps a line that arrived when its twin is in a clash", () => {
+    for (const keepTheirs of [false, true]) {
+      const { text } = mergeLines("a\nb\nc", "a\nnew\nb\nmine", "a\nnew\nB\nC", keepTheirs, "a\nnew\nb\nc");
+      expect(text.split("\n")).toEqual(expect.arrayContaining(["new", "mine"]));
+    }
+  });
+
+  it("keeps mine as they are when their lines after the one that arrived clash with one more change of mine", () => {
+    // I took out b since; they took out c and b.
+    expect(mergeLines("c\nb", "new\nc", "new", false, "new\nc\nb").text).toBe("new\nc");
+  });
+
+  it("keeps a line twice that both typed after the save that arrived: that save did not have it", () => {
+    expect(mergeLines("a\nb\nc", "a\nsame\nb\nc\nnew", "a\nsame\nb!\nc\nnew", false, "a\nb\nc\nnew").text).toBe(
+      "a\nsame\nsame\nb!\nc\nnew",
+    );
+  });
+
+  it("keeps a line the other side wrote once more, when the save that arrived had moved that line", () => {
+    // I moved milk up. They made milk and sugar of the line under it.
+    expect(mergeLines("tea\nmilk", "milk\ntea", "milk\nmilk\nsugar", false, "milk\ntea").text).toBe("milk\nmilk\nsugar");
+    expect(mergeLines("a\nb\nc\na", "a\na\nb\nc", "a\na\na\n\nc!", false, "a\na\nb\nc").text).toBe("a\na\na\n\nc!");
+  });
+
   it("keeps the empty lines that part each side's paragraphs", () => {
     expect(mergeLines("a", "a\n\nmine", "a\n\ntheirs").text).toBe("a\n\nmine\n\ntheirs");
     expect(mergeLines("a", "a\n\nsame\n\nmine", "a\n\nsame\n\ntheirs").text).toBe("a\n\nsame\n\nmine\n\ntheirs");

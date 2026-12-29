@@ -301,8 +301,8 @@ class Storm {
 
 /**
  * Runs one seed. bad: what is wrong; nothing, when every word is there and all show one text. twice: lines that are there
- * twice. A save whose answer was lost goes out again, and where somebody else changed the line next to its own by then,
- * nothing says that the lines are the same ones.
+ * twice. A save whose answer was lost goes out again, and where somebody else changed the line next to its own by then and
+ * no version shows that it arrived, nothing says that the lines are the same ones.
  */
 export async function storm(seed: number): Promise<{ bad: string[]; twice: string[] }> {
   vi.setSystemTime(1_000_000);

@@ -108,6 +108,16 @@ describe("writing in somebody else's note", () => {
     expect(server.versions("t_1")).toEqual(["draft", "publish", "draft", "publish"]);
   });
 
+  it("keeps a line twice when the owner wrote the same text: an invited person's save is known only by its receipt", async () => {
+    const { server, hold } = await open("one\ntwo");
+    server.state.down = true;
+    await expect(hold.save(note("one\nsame\ntwo"))).rejects.toThrow();
+    server.state.down = false;
+    server.personPost("t_1", "one\nsame\ntwo");
+    server.personPost("t_1", "one\nsame\ntwo changed");
+    expect((await hold.save(note("one\nsame\ntwo"))).text.body).toBe("one\nsame\nsame\ntwo changed");
+  });
+
   it("does not blame the last writer for a clash on a line they never touched", async () => {
     const { server, hold } = await open("a\nb\nc");
     server.personPost("t_1", "Lea\nb\nc", LEA);
