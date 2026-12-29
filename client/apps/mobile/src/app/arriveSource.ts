@@ -28,7 +28,9 @@ export function arrivals(o: {
       const existing = listNow.current.find((s) => s.id === sourceId(url));
       const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
       if (!added.ok) throw new PlainError(added.error);
-      const { source } = added;
+      // A server that has moved to https is asked there from now on: its key doesn't go out unencrypted first.
+      const https = added.source.url.startsWith("http:") && url.startsWith("https:");
+      const source = https ? { ...added.source, url } : added.source;
       arriving.add(source.id);
       try {
         const account = await accountOf(source.url, token, !!existing);
@@ -47,7 +49,13 @@ export function arrivals(o: {
             () => undefined,
           );
         // Signing in to one that another device removed takes it back.
-        await change((now) => markRemovedElsewhere(now.some((s) => s.id === source.id) ? now : [...now, source], source.id, false));
+        await change((now) =>
+          markRemovedElsewhere(
+            now.some((s) => s.id === source.id) ? now.map((s) => (s.id === source.id ? { ...s, url: source.url } : s)) : [...now, source],
+            source.id,
+            false,
+          ),
+        );
       } finally {
         arriving.delete(source.id);
       }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HOSTED_URL, capabilitiesOf, checkServerUrl, readVersion, signInTitle, type DeviceSignIn } from "@cadenza/app-state";
-import { ApiError, createClient, PlainError } from "@cadenza/app-transport";
+import { ApiError, PlainError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { NO_ALSO, type Also } from "../../app/useAlso";
 import { errorText } from "../../context";
+import { SentAway } from "../../lib/homeFetch";
+import { onHttps, signInClient } from "../../lib/signInClient";
 import type { SourceToken } from "../../lib/sourceStore";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { newAppKey } from "../../native/appKey";
@@ -114,7 +116,8 @@ export function SignInScreen(props: {
       const found = await probe(check.url);
       if (!live(id)) return;
       nextAttempt.current = id;
-      setTarget({ ...found, warning: check.warning });
+      const at = checkServerUrl(found.url);
+      setTarget({ ...found, warning: at.ok ? at.warning : undefined });
       setAlso(NO_ALSO);
       setFrom(origin);
       setStep("next");
@@ -301,8 +304,16 @@ export function SignInScreen(props: {
  * it to, say, an SSO-only server that is briefly down.
  */
 async function probe(url: string): Promise<Omit<Target, "warning">> {
-  const client = createClient({ baseUrl: url, token: () => null });
-  const v = await readVersion(client);
+  const client = signInClient(url);
+  let v: Awaited<ReturnType<typeof readVersion>>;
+  try {
+    v = await readVersion(client);
+  } catch (err) {
+    // From here on everything goes to its https address, so nothing the person types leaves unencrypted first.
+    const https = onHttps(url, err);
+    if (https) return probe(https);
+    throw err;
+  }
   const methods = await client.call("signin-methods").then(
     (m: unknown) => {
       const ok = typeof m === "object" && m !== null;
@@ -311,7 +322,10 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
         email: ok && (m as { email_code?: unknown }).email_code === true,
       };
     },
-    (err: unknown) => ({ password: err instanceof ApiError && err.status === 404, email: false }),
+    (err: unknown) => {
+      if (err instanceof SentAway) throw err;
+      return { password: err instanceof ApiError && err.status === 404, email: false };
+    },
   );
   const caps = capabilitiesOf(v);
   return {
@@ -326,7 +340,7 @@ async function probe(url: string): Promise<Omit<Target, "warning">> {
 
 /** Asks a server to email a sign-in code bound to the app's key; null when the server answered with no attempt. */
 async function askCode(url: string, email: string, key: string, terms?: string): Promise<CodeSent | null> {
-  const client = createClient({ baseUrl: url, token: () => null });
+  const client = signInClient(url);
   // Open sign-up with terms: every caller accepts them, so the answer never says whether the address has an account.
   const body = terms ? { email, app_key: key, accept_terms: terms } : { email, app_key: key };
   const out = (await client.call("email-link", { body })) as Partial<{ attempt: string; resend_in: number }> | undefined;
@@ -336,7 +350,7 @@ async function askCode(url: string, email: string, key: string, terms?: string):
 
 /** Signs this app in with an emailed code, the attempt it was sent for and the app's key. */
 async function codeLogin(url: string, attempt: string, code: string, key: string): Promise<SourceToken> {
-  const client = createClient({ baseUrl: url, token: () => null });
+  const client = signInClient(url);
   const out = await client.call("app-token", { body: { grant: "email_code", attempt, code, device_name: deviceName(), app_key: key } });
   return { kind: "app", access: out.access_token, refresh: out.refresh_token, expiresAt: out.expires };
 }
@@ -349,7 +363,7 @@ function hostOf(address: string): string {
 
 /** A server's owner password: the session token it returns. */
 async function passwordLogin(url: string, password: string): Promise<SourceToken> {
-  const client = createClient({ baseUrl: url, token: () => null });
+  const client = signInClient(url);
   const v = await readVersion(client);
   if (v.setup_needed) throw new PlainError(`This server has no password yet. Open ${url} in a browser to set one, then sign in here.`);
   const out = await client.call("login", { body: { password, device_name: deviceName() } });

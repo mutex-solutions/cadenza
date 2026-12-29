@@ -4,10 +4,8 @@ import { keysKnown } from "@cadenza/app-state/keys/switch";
 import { enablePushNotifications, ensurePushRegistration } from "../lib/pushRegistration";
 import { fileOrigins } from "../lib/fileOrigins";
 import { fakeDisk } from "../test/disk";
-import { FakeFileReader } from "../test/fileReader";
+import { phoneAnswer } from "../test/phoneAnswer";
 import { connect, type ConnectDeps } from "./connections";
-
-Object.assign(globalThis, { FileReader: FakeFileReader });
 
 const deps = (): ConnectDeps => ({
   token: () => ({ kind: "password", token: "t" }),
@@ -129,7 +127,9 @@ it("takes files and pictures only from where a source says they are", async () =
   disk.remote[url] = disk.remote[its] = "abc";
   let given = url;
   const links_at = { files: ["https://files.example"], pages: [] };
-  vi.stubGlobal("fetch", async (at: string) => Response.json(at.endsWith("/version") ? { links_at } : { url: given, expires: 9e12 }));
+  vi.stubGlobal("fetch", async (at: string) =>
+    at === its ? phoneAnswer(["abc"]) : Response.json(at.endsWith("/version") ? { links_at } : { url: given, expires: 9e12 }),
+  );
   const source = { id: "home", name: "Home", url: "https://named.example.com", addedAt: 1 };
   const conn = connect(source, { ...deps(), disk: () => disk });
   const hints = (sha: string) => ({ [sha]: { type: "image/png", size: 3 } });
@@ -156,7 +156,7 @@ it("shows and keeps a file from where its link is sent on to, and none from outs
   vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
     if (at === link)
       return init?.redirect === "manual" ? new Response(null, { status: 302, headers: { location: to } }) : new Response("x");
-    if (at === to) return new Response("abc");
+    if (at === to) return phoneAnswer(["abc"]);
     return Response.json(at.endsWith("/version") ? { links_at } : { url: link, expires: 9e12 });
   });
   const source = { id: "sent", name: "Home", url: "https://sent-on.example.com", addedAt: 1 };
