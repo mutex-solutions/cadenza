@@ -54,13 +54,12 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 		return OpenFileOutput{}, err
 	}
 	defer release()
-	tmp, err := s.fetch(ctx, in.File)
+	stored, done, err := s.fetch(ctx, in.File)
 	if err != nil {
 		return OpenFileOutput{}, err
 	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-	f, err := cadenzafile.Open(tmp, in.File.Size, s.d.Limits)
+	defer done()
+	f, err := cadenzafile.Open(stored, in.File.Size, s.d.Limits)
 	if err != nil {
 		return OpenFileOutput{}, err
 	}
@@ -124,27 +123,37 @@ func checkManifest(m cadenzafile.Manifest) (string, error) {
 	return name, library.CheckPortableFiles(m.Artifact.Kind, m.Artifact.Files, len(m.Artifact.Blocks))
 }
 
-// fetch copies the stored file to a temporary file, which ZIP reading needs.
-func (s *Service) fetch(ctx context.Context, ref media.FileRef) (*os.File, error) {
+// fetch opens the stored file for reading at any place, which ZIP reading
+// needs: where storage has it as a file of its own that one, else a temporary
+// copy. Call done once it is read.
+func (s *Service) fetch(ctx context.Context, ref media.FileRef) (stored io.ReaderAt, done func(), err error) {
 	rc, err := s.d.Blobs.ReadBlob(ctx, ref.SHA256)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if f, ok := rc.(*os.File); ok {
+		if info, err := f.Stat(); err == nil && info.Size() == ref.Size {
+			return f, func() { f.Close() }, nil
+		}
 	}
 	defer rc.Close()
 	tmp, err := s.tempFile("open-*" + cadenzafile.Ext)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	done = func() {
+		tmp.Close()
+		os.Remove(tmp.Name())
 	}
 	n, err := io.Copy(tmp, io.LimitReader(rc, ref.Size+1))
 	if err == nil && n != ref.Size {
 		err = kernel.Invalid("the stored file is not %d bytes", ref.Size)
 	}
 	if err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return nil, err
+		done()
+		return nil, nil, err
 	}
-	return tmp, nil
+	return tmp, done, nil
 }
 
 // known reports whether the owner exported files with this key or accepted
@@ -187,7 +196,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	}
 	in := library.Imported{Kind: m.Artifact.Kind, Lang: m.Artifact.Lang, Title: m.Artifact.Title,
 		Body: f.Body, Files: m.Artifact.Files, Blocks: blocks}
-	shown, err := s.d.Library.CheckImport(ctx, in, reader(f))
+	shown, text, err := s.d.Library.CheckImport(ctx, &in, reader(f))
 	if err != nil {
 		return "", err
 	}
@@ -199,7 +208,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 		return "", err
 	}
 	var out library.PublishOutput
-	err = s.store(ctx, owner, f, owned, func(record files.RecordFiles) error {
+	err = s.store(ctx, owner, f, owned, text, func(record files.RecordFiles) error {
 		in.Record = record
 		out, err = s.d.Library.Import(ctx, owner, in)
 		return err

@@ -140,6 +140,50 @@ type Imported struct {
 	// Remember, when set, stores what the server remembers about the artifact,
 	// in the same transaction.
 	Remember func(ctx context.Context, st ImportSettings, artifactID string) error
+	// checked is what CheckImport found, so that Import draws nothing again.
+	checked *checkedImport
+}
+
+const (
+	// maxImportSource is the most text one opened artifact has that is drawn, its
+	// Markdown and its filled templates together: more than an artifact of
+	// MaxAttachments templates holds, each with the most data one takes and as
+	// much again for its labels.
+	maxImportSource = MaxAttachments * 2 * template.MaxDocumentBytes
+	// maxImportDrawn is the most it takes in the database once drawn. A file
+	// has each filled template drawn already, in at most 4 MB, with every < and >
+	// written longer than it is stored; that leaves room for the Markdown's own.
+	maxImportDrawn = MaxAttachments * 4 * media.MB
+)
+
+// unfoldLimits are how many bytes an opened artifact has to draw and once drawn.
+type unfoldLimits struct{ source, drawn int }
+
+func (s *Service) unfoldLimits() unfoldLimits {
+	if s.unfolds != (unfoldLimits{}) {
+		return s.unfolds
+	}
+	return unfoldLimits{source: maxImportSource, drawn: maxImportDrawn}
+}
+
+func errUnfoldsTooLarge() error {
+	return kernel.Invalid("the text in this Cadenza file is too large to open here").WithFix("ask the sender to split it into several artifacts")
+}
+
+// checkSource refuses more text than an artifact has, before any of it is
+// drawn. One that stands in several places counts in each.
+func checkSource(in Imported, limit int) error {
+	total := len(in.Body)
+	for _, b := range in.Blocks {
+		source, err := template.WithoutHTML(b.View)
+		if err != nil {
+			return kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
+		}
+		if total += len(source); total > limit {
+			return errUnfoldsTooLarge()
+		}
+	}
+	return nil
 }
 
 // ImportedBlock is one filled template from the file: its place among the
@@ -154,8 +198,12 @@ type ImportedBlock struct {
 // each.
 func blockRefs(data, view json.RawMessage) []media.FileRef {
 	out := template.ViewFiles(view)
-	for _, r := range template.DataFiles(view, data) {
-		if !slices.ContainsFunc(out, func(o media.FileRef) bool { return o.SHA256 == r.SHA256 }) {
+	seen := make(map[string]bool, len(out))
+	for _, r := range out {
+		seen[r.SHA256] = true
+	}
+	for _, r := range template.DataFiles(view, data) { // names each once
+		if !seen[r.SHA256] {
 			out = append(out, r)
 		}
 	}
@@ -166,7 +214,7 @@ func blockRefs(data, view json.RawMessage) []media.FileRef {
 // lists the files they point to. Each view's HTML is made again here from
 // its Markdown: HTML from the sender's server is never kept.
 func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, error) {
-	total := len(in.Files) + len(in.Blocks)
+	total, drawn := len(in.Files)+len(in.Blocks), 0
 	var atts []Attachment
 	var refs []media.FileRef
 	taken := map[int]bool{}
@@ -178,6 +226,9 @@ func (s *Service) importedBlocks(in Imported) ([]Attachment, []media.FileRef, er
 		att, problem := s.readBlock(b.Data, b.View)
 		if problem != "" {
 			return nil, nil, kernel.Invalid("not a valid Cadenza file: a filled template %s", problem)
+		}
+		if drawn += len(att.Data) + len(att.View); drawn > s.unfoldLimits().drawn {
+			return nil, nil, errUnfoldsTooLarge()
 		}
 		att.Index = b.Index
 		atts = append(atts, att)
@@ -246,23 +297,39 @@ type ReadImported func(ctx context.Context, ref media.FileRef, limit int64) ([]b
 // CheckImport refuses what Import would refuse for what is in it, before any of
 // its files is stored: read reads them from where they still are. It returns
 // the files the artifact will show, previews and those of its templates
-// included; Import confirms exactly these.
-func (s *Service) CheckImport(ctx context.Context, in Imported, read ReadImported) ([]media.FileRef, error) {
-	c, err := s.checkImported(in)
+// included, which are exactly those Import confirms, and how many bytes its
+// text takes in the database. in is then ready for Import.
+func (s *Service) CheckImport(ctx context.Context, in *Imported, read ReadImported) (shown []media.FileRef, text int64, err error) {
+	c, err := s.checkImported(*in)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	return c.confirm, checkImportedDrawing(ctx, in, read)
+	in.checked = &c
+	return c.confirm, c.text(in.Body), checkImportedDrawing(ctx, *in, read)
 }
 
 // checkedImport is an Imported whose words and templates are right.
 type checkedImport struct {
+	html       string // of its Markdown
 	blocks     []Attachment
 	blockFiles []media.FileRef
 	confirm    []media.FileRef // every file it shows, with previews
 }
 
+// text is how many bytes the version takes in the database, with body as its
+// Markdown: what the account's usage counts for an opened artifact.
+func (c checkedImport) text(body string) int64 {
+	n := len(body) + len(c.html)
+	for _, b := range c.blocks {
+		n += len(b.Data) + len(b.View)
+	}
+	return int64(n)
+}
+
 func (s *Service) checkImported(in Imported) (c checkedImport, err error) {
+	if in.checked != nil {
+		return *in.checked, nil
+	}
 	if err := CheckPortableFiles(in.Kind, in.Files, len(in.Blocks)); err != nil {
 		return c, err
 	}
@@ -275,8 +342,18 @@ func (s *Service) checkImported(in Imported) (c checkedImport, err error) {
 	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {
 		return c, err
 	}
+	if err := checkSource(in, s.unfoldLimits().source); err != nil {
+		return c, err
+	}
 	if c.blocks, c.blockFiles, err = s.importedBlocks(in); err != nil {
 		return c, err
+	}
+	render := RenderWithFiles
+	if in.Kind == librarydomain.KindCanvas {
+		render = NoteHTML
+	}
+	if c.html = render(s.render, in.Body, in.Files); c.text(in.Body) > int64(s.unfoldLimits().drawn) {
+		return c, errUnfoldsTooLarge()
 	}
 	c.confirm = withPreviews(append(slices.Clone(in.Files), c.blockFiles...))
 	return c, nil
@@ -306,11 +383,7 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	render := RenderWithFiles
-	if in.Kind == librarydomain.KindCanvas {
-		render = NoteHTML
-	}
-	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: render(s.render, in.Body, in.Files), files: in.Files, blocks: c.blocks,
+	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: c.html, files: in.Files, blocks: c.blocks,
 		blockFiles: c.blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {

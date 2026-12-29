@@ -162,6 +162,7 @@ type blockFile struct {
 func blockFiles(bs []library.ExportedBlock) (blocks, error) {
 	out := blocks{bytes: map[string][]byte{}}
 	var text []string
+	listed := map[string]bool{}
 	for _, b := range bs {
 		if b.Problem != "" {
 			return out, kernel.Invalid("the filled template %q %s, so a file with it could not be opened", b.Template, b.Problem).
@@ -177,7 +178,8 @@ func blockFiles(bs []library.ExportedBlock) (blocks, error) {
 		out.refs = append(out.refs, cadenzafile.Block{Index: b.Index, View: ref})
 		out.bytes[ref.SHA256] = data
 		for _, f := range b.Files {
-			if !slices.ContainsFunc(out.files, func(o media.FileRef) bool { return o.SHA256 == f.SHA256 }) {
+			if !listed[f.SHA256] {
+				listed[f.SHA256] = true
 				out.files = append(out.files, f)
 			}
 		}

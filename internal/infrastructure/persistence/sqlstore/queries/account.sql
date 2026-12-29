@@ -38,11 +38,15 @@ SELECT owner_id, COUNT(*) AS n FROM (
 ) AS places GROUP BY owner_id;
 
 -- name: SumStoredBytesByAccount :many
--- Files, and every version of the account's templates and blocks.
+-- Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
+-- a small file can unfold to much of it.
 SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
   SELECT owner_id, size FROM files
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
   UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
+  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
 ) AS stored GROUP BY owner_id;
 
 -- name: CountMachinesByAccount :many
@@ -61,7 +65,11 @@ SELECT COUNT(*) FROM threads WHERE owner_id = sqlc.arg(owner_id);
 -- name: SumStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS files,
   CAST(COALESCE((SELECT SUM(octet_length(t.definition)) FROM templates t WHERE t.owner_id = sqlc.arg(owner_id)), 0)
-    + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS definitions;
+    + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS definitions,
+  CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
 
 -- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)

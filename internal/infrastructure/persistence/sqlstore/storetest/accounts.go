@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -102,6 +103,7 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if all[owner].Bytes != 1024 || len(all) != 1 {
 		t.Fatalf("all usage = %+v", all)
 	}
+	testOpenedTextTakesRoom(t, s)
 	other := fileRecord(sha('a'), 1000)
 	other.Owner = "o_2"
 	must(t, s.Files().SaveFile(ctx, other))
@@ -112,8 +114,45 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	testQuotas(t, r)
 }
 
+// The text of an artifact opened from a file counts as stored, byte for byte;
+// that of any other, and what belongs to another account, doesn't.
+func testOpenedTextTakesRoom(t *testing.T, s Store) {
+	t.Helper()
+	lib := s.Library()
+	usage := func() int64 {
+		t.Helper()
+		u, err := s.Account().Usage(ctx, owner)
+		must(t, err)
+		all, err := s.Account().AllUsage(ctx)
+		must(t, err)
+		if all[owner].Bytes != u.Bytes {
+			t.Errorf("the account stores %d bytes, admins see %d", u.Bytes, all[owner].Bytes)
+		}
+		return u.Bytes
+	}
+	before := usage()
+	var ids []string
+	for _, title := range []string{"opened", "made"} {
+		th, err := library.NewOwnerArtifact(owner, librarydomain.KindUpload, title, t0)
+		must(t, err)
+		ids = append(ids, th.ID)
+		must(t, lib.CreateThread(ctx, th))
+		must(t, lib.CreatePost(ctx, &library.Post{ID: "p_" + title, Owner: owner, ThreadID: th.ID, Seq: 1, RetryID: title, Summary: "cà", SummaryHTML: "<p>cà</p>", CreatedAt: t0,
+			Attachments: []library.Attachment{{Template: "note", Version: 1, Data: json.RawMessage(`{"a":1}`), View: json.RawMessage(`{"b":22}`)},
+				{Index: 1, Template: "note", Version: 1, Data: json.RawMessage(`{}`), View: json.RawMessage(`{}`)}}}))
+	}
+	must(t, s.Settings().SetSetting(ctx, "file_origin:o_2:"+ids[1], "{}"))
+	if got := usage(); got != before {
+		t.Errorf("what the account made takes %d bytes", got-before)
+	}
+	must(t, s.Settings().SetSetting(ctx, "file_origin:"+string(owner)+":"+ids[0], "{}"))
+	if got := usage() - before; got != 3+10+7+8+2+2 {
+		t.Errorf("the opened artifact takes %d bytes, want 32", got)
+	}
+}
+
 // Every version of a template or block counts, by its bytes, beside the 1024
-// of the owner's files.
+// of the owner's files and the 32 of the opened artifact.
 func testDefinitionsCount(t *testing.T, s Store) {
 	t.Helper()
 	r := s.Account()
@@ -124,7 +163,7 @@ func testDefinitionsCount(t *testing.T, s Store) {
 		if err := errors.Join(w.CreateTemplate(ctx, &one), w.CreateTemplate(ctx, &two), w.CreateBlock(ctx, &one)); err != nil {
 			return err
 		}
-		if n, err := w.AccountBytes(ctx, owner); err != nil || n != 1024+10+8+10 {
+		if n, err := w.AccountBytes(ctx, owner); err != nil || n != 1024+32+10+8+10 {
 			t.Errorf("account bytes while saving = %d %v", n, err)
 		}
 		return nil
@@ -135,7 +174,7 @@ func testDefinitionsCount(t *testing.T, s Store) {
 	must(t, err)
 	n, err := r.StoredBytes(ctx)
 	must(t, err)
-	if u.Definitions != 28 || u.Bytes != 1052 || all[owner].Bytes != 1052 || all["o_2"].Bytes != 1000 || n != 2052 {
+	if u.Definitions != 28 || u.Bytes != 1084 || all[owner].Bytes != 1084 || all["o_2"].Bytes != 1000 || n != 2052 {
 		t.Errorf("usage %+v, admin %+v, all accounts %d", u, all, n)
 	}
 }

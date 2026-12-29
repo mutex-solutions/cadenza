@@ -109,7 +109,7 @@ func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (account.Usage, err
 	if err != nil {
 		return u, wrap(err, "sum what is stored")
 	}
-	u.Bytes, u.Definitions = stored.Files+stored.Definitions, stored.Definitions
+	u.Bytes, u.Definitions = stored.Files+stored.Definitions+stored.Opened, stored.Definitions
 	u.Machines, err = r.q.CountMachines(ctx, string(id))
 	return u, wrap(err, "count machines")
 }
@@ -144,7 +144,7 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 
 func (r *repo) AccountBytes(ctx context.Context, id kernel.OwnerID) (int64, error) {
 	stored, err := r.q.SumStoredBytes(ctx, string(id))
-	return stored.Files + stored.Definitions, wrap(err, "sum what is stored")
+	return stored.Files + stored.Definitions + stored.Opened, wrap(err, "sum what is stored")
 }
 
 func (r *repo) StoredBytes(ctx context.Context) (int64, error) {

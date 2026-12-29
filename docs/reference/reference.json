@@ -4308,7 +4308,7 @@
         "shown_default": "`0`: no limit",
         "mode": "Public",
         "group": "Accounts and email",
-        "description": "The default stored megabytes per account, counting each file once. Admins can change it for one account."
+        "description": "The default stored megabytes per account, counting each file once and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."
       },
       {
         "name": "CADENZA_IMPORT_MAX_MB",
