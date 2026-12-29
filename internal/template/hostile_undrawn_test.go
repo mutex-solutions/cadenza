@@ -95,7 +95,7 @@ func quick(t *testing.T, name string, view func(part int) string) {
 		}
 		short = min(short, time.Since(start))
 	}
-	if long > 2*short {
+	if long > 3*short { // what grows with the square takes four times as long
 		t.Errorf("%s: %d bytes took %s, as much in %d parts %s", name, len(whole), long, parts, short)
 	}
 }
