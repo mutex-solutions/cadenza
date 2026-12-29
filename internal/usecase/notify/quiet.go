@@ -14,7 +14,7 @@ import (
 
 func (s *Service) hold(ctx context.Context, owner kernel.OwnerID, msg Message) error {
 	return s.repo.CreateNotification(ctx, &notifydomain.Entry{ID: kernel.NewID("n"), Owner: owner, Kind: msg.Kind, Title: msg.Title,
-		Body: msg.logBody(), QuestionID: msg.question, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now()})
+		Body: msg.logBody(), QuestionID: msg.question, ThreadID: msg.ThreadID, Status: notifydomain.StatusHeld, CreatedAt: s.clock.Now(), About: msg.about})
 }
 
 // Tick retries failed questions and sends one summary to each owner whose quiet hours ended with
@@ -112,7 +112,7 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 	}
 	// Only the claimed rows can enter this summary. Check them together
 	// after the claim, including any that arrived since CountHeld.
-	dropped, err := s.repo.DropClosedClaimed(ctx, owner)
+	dropped, err := s.dropSettled(ctx, owner)
 	if err != nil {
 		return errors.Join(err, s.repo.UnclaimHeld(ctx, owner))
 	}
@@ -134,6 +134,38 @@ func (s *Service) summarize(ctx context.Context, owner kernel.OwnerID) error {
 		return errors.Join(err, ferr)
 	}
 	return err
+}
+
+// dropSettled leaves out of the claimed notifications what needs nobody any
+// more, and returns how many that were.
+func (s *Service) dropSettled(ctx context.Context, owner kernel.OwnerID) (int, error) {
+	dropped, err := s.repo.DropClosedClaimed(ctx, owner)
+	if err != nil {
+		return dropped, err
+	}
+	left, err := s.repo.ClaimedAbout(ctx, owner)
+	if err != nil {
+		return dropped, err
+	}
+	for i := range left {
+		// Asked as when it came: what notifies nothing now is not counted.
+		_, err := s.describe.Describe(ctx, eventlogdomain.Event{Owner: owner, Kind: left[i].About.Kind, ThreadID: left[i].ThreadID,
+			RefID: left[i].About.RefID, SessionID: left[i].About.SessionID})
+		if err == nil {
+			continue
+		}
+		if !kernel.Is(err, kernel.KindNotFound) {
+			return dropped, err
+		}
+		gone, err := s.repo.DropClaimed(ctx, owner, left[i].ID)
+		if err != nil {
+			return dropped, err
+		}
+		if gone {
+			dropped++
+		}
+	}
+	return dropped, nil
 }
 
 // stillHeld settles what an earlier summary left behind and counts the rows

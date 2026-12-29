@@ -122,7 +122,7 @@ func (s *Service) askByMail(ctx context.Context, r Repo, rec *recorder, had Shar
 // mailedWith is the line of an address in the owner's list.
 func (s *Service) mailedWith(ctx context.Context, l *MailedLink) SharedWith {
 	return SharedWith{To: s.addressOf(ctx, l.SentToSealed, l.ID), Role: l.Role, State: librarydomain.ShareInvited, CameBy: CameByEmail, LinkID: l.ID,
-		At: kernel.Millis(l.CreatedAt)}
+		At: kernel.Millis(l.CreatedAt), TakenDown: s.linkIsDown(l.ID)}
 }
 
 // addressOf is an address sealed for a link, "" when it can't be read: the

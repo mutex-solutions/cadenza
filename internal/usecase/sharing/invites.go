@@ -269,8 +269,5 @@ func (s *Service) StopInvites(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	if err := s.d.Accounts.StopInvitesTo(ctx, inv.Email); err != nil {
-		return err
-	}
-	return s.d.Store.CancelShareInvites(ctx, inv.Email, s.d.Clock.Now())
+	return s.d.Accounts.StopInvitesTo(ctx, inv.Email)
 }

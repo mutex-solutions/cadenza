@@ -103,7 +103,7 @@ var memberNever = map[string]string{
 	"thread-view replies.files":             "url path",
 	"artifact posts.attachments.file.block": "data pictures",
 	"sharing":                               "copies links taken_down",
-	"sharing people":                        "at came_by closed to link_id",
+	"sharing people":                        "at came_by closed to link_id taken_down",
 	"sharing people.person":                 "id",
 }
 

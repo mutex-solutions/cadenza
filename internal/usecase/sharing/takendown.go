@@ -103,9 +103,16 @@ func (s *Service) TellReaders(ctx context.Context, path string) error {
 }
 
 // tellInvited has the apps of who was mailed l and has not answered read their
-// list again. Who came by a link keeps the artifact, whatever becomes of it.
+// list again, also when they came in by it once and left. Who came by a link
+// keeps the artifact, whatever becomes of it, and once l is restored has the
+// role they missed.
 func (s *Service) tellInvited(ctx context.Context, l *sharingdomain.ShareLink) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {
+		if l.SentToSealed != "" && l.UsedBy != "" {
+			if err := s.raiseRestored(ctx, r, rec, l); err != nil {
+				return err
+			}
+		}
 		people, err := r.ListSharePeople(ctx, l.Owner, l.ArtifactID)
 		if err != nil {
 			return err

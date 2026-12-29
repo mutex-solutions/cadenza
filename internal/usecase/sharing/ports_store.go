@@ -307,8 +307,6 @@ type PeopleRepo interface {
 	// CountShareInvitesSince counts the email addresses sender gave something
 	// to since a time, whether or not they have an account.
 	CountShareInvitesSince(ctx context.Context, sender kernel.OwnerID, since time.Time) (int, error)
-	// CancelShareInvites closes the open invites to an address that stopped them.
-	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 	// OpenShareInviteTo reports whether an address has an unclaimed, unexpired invite.
 	OpenShareInviteTo(ctx context.Context, email string, now time.Time) (bool, error)
 	// ListOpenShareInvitesTo lists them, the oldest first, without those from

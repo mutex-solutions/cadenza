@@ -277,7 +277,7 @@ func testShareInvites(t *testing.T, s Store) {
 	if open, _ := st.OpenShareInviteTo(ctx, "new@example.com", inv.ExpiresAt); open {
 		t.Fatal("an invite that ran out")
 	}
-	must(t, st.CancelShareInvites(ctx, "new@example.com", at.Add(time.Minute)))
+	must(t, s.Account().CancelShareInvites(ctx, "new@example.com", at.Add(time.Minute)))
 	if open, _ := st.OpenShareInviteTo(ctx, "new@example.com", at.Add(time.Minute)); open {
 		t.Fatal("stopping closes the invites to an address")
 	}

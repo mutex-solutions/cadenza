@@ -92,6 +92,8 @@ type Accounts interface {
 	// CheckRoom refuses a report whose reason FileReport would have no room for.
 	CheckRoom(ctx context.Context, in account.NewReport) error
 	InvitesStopped(ctx context.Context, email string) (bool, error)
+	// StopInvitesTo ends every open invite to an address, those of this context
+	// too.
 	StopInvitesTo(ctx context.Context, email string) error
 }
 

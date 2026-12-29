@@ -2209,6 +2209,7 @@ func (q *Queries) PurgeOldHandles(ctx context.Context, arg PurgeOldHandlesParams
 const releasePublishRequest = `-- name: ReleasePublishRequest :execrows
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
     SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = ?1 AND publish_requests.id = ?2 AND publish_requests.status = 'publishing'
@@ -2220,8 +2221,8 @@ type ReleasePublishRequestParams struct {
 }
 
 // Puts a claimed allow whose copy failed back to open for another try, or
-// closes it when the machine that asked was removed or the artifact deleted
-// meanwhile. The caller holds the locks of both.
+// closes it when the machine that asked was removed, its session revoked or the
+// artifact deleted meanwhile. The caller holds the locks of both.
 func (q *Queries) ReleasePublishRequest(ctx context.Context, arg ReleasePublishRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, releasePublishRequest, arg.OwnerID, arg.ID)
 	if err != nil {
@@ -2365,6 +2366,7 @@ const reopenPublishRequest = `-- name: ReopenPublishRequest :execrows
 UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = ?1 AND publish_requests.id = ?2 AND publish_requests.status = 'denied'
   AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
 `
 
 type ReopenPublishRequestParams struct {
@@ -2372,7 +2374,8 @@ type ReopenPublishRequestParams struct {
 	ID      string
 }
 
-// Takes back a no, unless the machine that asked was removed meanwhile.
+// Takes back a no, unless the machine that asked was removed or its session
+// revoked meanwhile.
 func (q *Queries) ReopenPublishRequest(ctx context.Context, arg ReopenPublishRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, reopenPublishRequest, arg.OwnerID, arg.ID)
 	if err != nil {

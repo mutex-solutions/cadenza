@@ -52,7 +52,12 @@ type Entry struct {
 	Status     string // sent, failed, held, summarizing, summarized
 	Error      string
 	CreatedAt  time.Time
+	About      About // set while the notification is held or claimed
 }
+
+// About is what a held notification is about, for what can be settled before
+// its summary: the event's kind, what it refers to and the session it names.
+type About struct{ Kind, RefID, SessionID string }
 
 // Entry statuses.
 const (
@@ -130,6 +135,11 @@ type Repo interface {
 	// settled questions, questions of archived artifacts, or other people's
 	// artifacts that owner can no longer open.
 	DropClosedClaimed(ctx context.Context, owner kernel.OwnerID) (int, error)
+	// ClaimedAbout lists the claimed notifications that have an About, with
+	// the ids DropClaimed takes.
+	ClaimedAbout(ctx context.Context, owner kernel.OwnerID) ([]Entry, error)
+	// DropClaimed deletes one of them; false if it isn't claimed any more.
+	DropClaimed(ctx context.Context, owner kernel.OwnerID, id string) (bool, error)
 	// ClaimHeld moves the owner's held notifications to summarizing and
 	// returns how many it claimed, so only one summary can go out.
 	ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error)

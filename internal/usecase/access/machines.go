@@ -121,8 +121,8 @@ func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id st
 			return err // revoked already, and its access ended then
 		}
 		// Revoking is final (its agent session id gets no new key on this
-		// machine), and what the session was given ends with it.
-		ended, err := r.EndSessionAccess(ctx, owner, id)
+		// machine), and what the session was given and still asks ends with it.
+		ended, err := r.EndSessionAccess(ctx, owner, id, now)
 		if err != nil {
 			return err
 		}

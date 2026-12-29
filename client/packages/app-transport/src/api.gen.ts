@@ -2443,6 +2443,7 @@ export interface SharedWith {
   link_id?: string;
   at?: number;
   closed?: boolean;
+  taken_down?: boolean;
 }
 
 export interface ShowInput {

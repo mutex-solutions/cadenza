@@ -44,17 +44,8 @@ func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label st
 		return HostKeyOutput{}, err
 	}
 	err = s.d.Store.InTx(ctx, func(r Repo) error {
-		// Deleting an account takes its lock too: it is gone here, or finds
-		// this key and removes it.
-		if err := r.LockOwner(ctx, owner); err != nil {
+		if err := lockThere(ctx, r, owner); err != nil {
 			return err
-		}
-		there, err := r.HasAccount(ctx, owner)
-		if err != nil {
-			return err
-		}
-		if !there {
-			return kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
 		}
 		return r.CreateHostKey(ctx, k)
 	})
@@ -62,6 +53,23 @@ func (s *Service) AddHostKey(ctx context.Context, owner kernel.OwnerID, label st
 		return HostKeyOutput{}, err
 	}
 	return HostKeyOutput{ID: k.ID, Key: secret}, nil
+}
+
+// lockThere locks owner's account to store something of theirs, and refuses one
+// that was deleted. Deleting an account takes its lock too: it is gone here, or
+// finds what is stored and removes it.
+func lockThere(ctx context.Context, r Repo, owner kernel.OwnerID) error {
+	if err := r.LockOwner(ctx, owner); err != nil {
+		return err
+	}
+	there, err := r.HasAccount(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if !there {
+		return kernel.Unauthorized("this account no longer exists").WithFix("sign in again")
+	}
+	return nil
 }
 
 // RenameHostKey changes the name a connected server is listed under. Its key
