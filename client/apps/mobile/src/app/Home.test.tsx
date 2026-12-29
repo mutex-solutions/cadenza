@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import { countWaiting, RecentStore } from "@cadenza/app-state";
 import { PlainError, type Client } from "@cadenza/app-transport";
 import { pickFiles } from "../native/files";
+import { modalTurns } from "../lib/modalTurns";
 import { unsent } from "../lib/unsent";
 import { ASK_AGAIN, placeOfSource } from "../lib/newPlace";
 import { placeAnswered, savedPlace } from "../native/newPlace";
@@ -306,9 +307,13 @@ describe("Home", () => {
     await recent.load();
     const call = jest.fn(async (_name: string, _opts?: unknown) => ({ title: "Release notes" }));
     const s = shellOf([HOME], { signedIn: [HOME.id], client: { call } as unknown as Client, over: { recent } });
+    const turn = jest.spyOn(modalTurns, "system");
     await render(<Home open={null} upload={null} setUpload={jest.fn()} />, { wrapper: s.Wrapper });
     await act(() => last("Library").onOpenLink("http://cz.local/p/release"));
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("http://cz.local/p/release");
+    // On iOS the browser takes its turn after a sheet.
+    expect(turn).toHaveBeenCalledTimes(1);
+    turn.mockRestore();
     expect(call).toHaveBeenCalledWith("link-resolve", { query: { url: "http://cz.local/p/release" } });
     expect(recent.getState().entries).toEqual([
       expect.objectContaining({ url: "http://cz.local/p/release", kind: "public", title: "Release notes", where: "cz.local" }),

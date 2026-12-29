@@ -4,11 +4,12 @@ import { readPending } from "../lib/media";
 import { isPhotoFile, type KeepSharp } from "../lib/photo";
 import { storedType, type PendingFile } from "../features/upload/uploads";
 import { photoDeps } from "./photos";
+import { systemScreen } from "./systemScreen";
 
 /** Lets the owner pick one or more files. Empty when cancelled. */
 export async function pickFiles(): Promise<PendingFile[]> {
   const res = await orSay("Couldn't open your files. Try again.", () =>
-    DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true }),
+    systemScreen(() => DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true })),
   );
   if (res.canceled) return [];
   return res.assets.map((a) => ({

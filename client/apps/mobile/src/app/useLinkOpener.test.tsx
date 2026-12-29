@@ -1,5 +1,6 @@
 import { expect, it, jest } from "@jest/globals";
 import { act, render } from "@testing-library/react-native";
+import { modalTurns } from "../lib/modalTurns";
 import { aSource, shellOf } from "../test/shellSources";
 import * as WebBrowser from "expo-web-browser";
 import { fakeClient } from "../test/artifact";
@@ -30,6 +31,7 @@ it("says that a sign-in for a link is on the way to something, so that it asks n
 it("opens a link to somebody's artifact in the app where the server shares artifacts, else its web page, and remembers neither", async () => {
   const link = "https://home.test/l/tok_12345";
   for (const features of [["share"], []]) {
+    const turn = jest.spyOn(modalTurns, "system");
     const opened = jest.fn();
     const client = fakeClient({ version: () => ({ features }) });
     const { Wrapper, shell } = shellOf([aSource("https://home.test")], {
@@ -55,6 +57,9 @@ it("opens a link to somebody's artifact in the app where the server shares artif
       });
     else expect(shell.nav).not.toHaveBeenCalled();
     expect(jest.mocked(WebBrowser.openBrowserAsync).mock.calls).toEqual(features.length ? [] : [[link]]);
+    // On iOS the browser takes its turn after a sheet.
+    expect(turn).toHaveBeenCalledTimes(features.length ? 0 : 1);
+    turn.mockRestore();
     expect(opened).not.toHaveBeenCalled();
   }
 });

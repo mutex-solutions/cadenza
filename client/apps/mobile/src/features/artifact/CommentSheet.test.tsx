@@ -38,7 +38,7 @@ describe("CommentSheet", () => {
       trace.wrap(<CommentSheet target={{ postId: "p1", label: "Body" }} agent="Agent" onClose={jest.fn()} onSent={jest.fn()} />),
       { client },
     );
-    trace.step("comment open", 1);
+    trace.step("comment open", 2);
     await fireEvent.changeText(screen.getByTestId("comment-text"), "A");
     expect(screen.getByTestId("comment-send")).toBeEnabled();
     trace.step("comment key", 2);

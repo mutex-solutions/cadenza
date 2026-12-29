@@ -1,0 +1,33 @@
+# Share from a row's menu, five times. Share opens with a sheet that waits for the server, and another takes its place
+# while it still slides up: iOS drops that one, and an invisible layer over the library stays, unless each takes its turn.
+# Starts and ends in the library, signed in, with the row of TITLE yours.
+appId: solutions.mutex.cadenza
+---
+- scrollUntilVisible:
+    element: ".*${TITLE}.*"
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- waitForAnimationToEnd
+- repeat:
+    times: 5
+    commands:
+      - longPressOn: ".*${TITLE}.*"
+      - extendedWaitUntil:
+          visible:
+            id: "row-share"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "row-share"
+      - extendedWaitUntil:
+          visible:
+            id: "give-tabs"
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn:
+          id: "sheet-close"
+      - extendedWaitUntil:
+          visible: ".*${TITLE}.*"
+          timeout: 10000
+      - waitForAnimationToEnd

@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import * as WebBrowser from "expo-web-browser";
 import { arrivals } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
+import { modalTurns } from "../../lib/modalTurns";
 import { screenReaderProblems } from "../../test/a11y";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { DoorScreen } from "./DoorScreen";
@@ -128,9 +129,12 @@ describe("DoorScreen", () => {
   });
 
   it("reports it on the page of the link, which knows how", async () => {
+    const turn = jest.spyOn(modalTurns, "system");
     await renderInApp(door(), { client: fakeClient({ people, "share-link-look": () => offer }) });
     await fireEvent.press(await screen.findByRole("button", { name: "Report in browser" }));
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith("https://cadenza.test/l/tok_1");
+    // On iOS the browser takes its turn after a sheet.
+    expect(turn).toHaveBeenCalledTimes(1);
   });
 });
 

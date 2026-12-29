@@ -64,7 +64,7 @@ describe("LibraryScreen drawing", () => {
       await act(async () => jest.advanceTimersByTimeAsync(250));
       trace.step("search pause", 1, ["Artifact a"]);
       await fireEvent.press(screen.getByRole("button", { name: /^Filter/ }));
-      trace.step("filters", 1);
+      trace.step("filters", 2);
       await fireEvent.press(screen.getByRole("radio", { name: "work" }));
       trace.step("switch source", 2, ["work"]);
       await view.unmount();

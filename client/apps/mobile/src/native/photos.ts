@@ -5,6 +5,7 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { sharpPng } from "@cadenza/app-state";
 import type { UploadItem } from "@cadenza/app-transport";
 import type { PendingFile } from "../features/upload/uploads";
+import { systemScreen } from "./systemScreen";
 import { asPending, mediaTitle, splitMedia, type MediaUpload } from "../lib/media";
 import { preparePhoto, type KeepSharp, type PhotoDeps } from "../lib/photo";
 
@@ -48,7 +49,7 @@ async function pick(source: "library" | "camera", what: ImagePicker.ImagePickerO
   return orSay(camera ? "Couldn't open the camera. Try again." : "Couldn't open your photos. Try again.", async () => {
     if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new PlainError(CAMERA_OFF);
     const opts = { quality: 1, allowsMultipleSelection: !camera, ...what };
-    const res = await (camera ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts));
+    const res = await systemScreen(() => (camera ? ImagePicker.launchCameraAsync(opts) : ImagePicker.launchImageLibraryAsync(opts)));
     return res.canceled ? [] : res.assets;
   });
 }
