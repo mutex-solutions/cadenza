@@ -69,8 +69,8 @@ type Repo interface {
 	ListAccountReports(ctx context.Context) ([]Report, error)
 	CountOpenAccountReports(ctx context.Context) (int64, error)
 	// OpenAccountReportOn is the id of the first open report of that kind
-	// about targetRef with that snapshot.
-	OpenAccountReportOn(ctx context.Context, kind, targetRef, snapshot string) (string, error)
+	// about targetRef with that snapshot which by sent.
+	OpenAccountReportOn(ctx context.Context, by kernel.OwnerID, kind, targetRef, snapshot string) (string, error)
 	// AddToAccountReport replaces an open report's reason and the older
 	// version its reporter had open; false if it is closed.
 	AddToAccountReport(ctx context.Context, id, reason string, seen int) (bool, error)

@@ -139,3 +139,6 @@ export async function sendAllUnsentNotes(client: Client, sources: Sources, say?:
       await sendUnsentNotes(scope.client, source.id, undefined, say);
   }
 }
+
+/** Which note a kept text belongs to. */
+export const noteKey = (state: NoteHoldState) => (state.artifactId ? `a:${state.artifactId}` : `d:${state.draftId ?? state.newId}`);

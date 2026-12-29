@@ -88,6 +88,8 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		// Invites it sent stop working; reports it was handling go back to the other admins.
 		"DELETE FROM invites WHERE invited_by = " + p,
 		"UPDATE account_reports SET handled_by = '' WHERE handled_by = " + p + " AND closed_at IS NULL",
+		// A report it sent keeps the name it gave, not the account.
+		"UPDATE account_reports SET reporter_id = '' WHERE reporter_id = " + p,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return nil, kernel.Internal(err, "delete account rows")

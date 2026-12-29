@@ -310,8 +310,9 @@ type Files interface {
 	WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, b []byte, store func(files.RecordFiles) error) error
 	// Open opens the bytes of a file the owner has; the caller closes it.
 	Open(ctx context.Context, owner kernel.OwnerID, sha256 string) (io.ReadCloser, error)
-	// RowURL signs a link to a file named by one of the owner's own posts.
-	RowURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
+	// RowURLs signs a link per row to the first of its files the owner has, ""
+	// when they have none of them.
+	RowURLs(ctx context.Context, owner kernel.OwnerID, rows [][]media.FileRef) ([]string, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only
 	// the stored files this session uploaded.
 	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (files.UploadResponse, error)

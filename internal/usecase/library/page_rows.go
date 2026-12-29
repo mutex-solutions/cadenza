@@ -150,42 +150,64 @@ func granteeName(g Grantee) string {
 	return accessdomain.AgentLabel(g.Agent)
 }
 
-// thumbable is the first file of an upload or of a post of plain files when
-// it is an image, which the row shows small: its preview when it has one, so
-// the row loads, and the phone keeps, a small file.
-func thumbable(r PageRow, f RowFacts) (media.FileRef, bool) {
+// thumbable are the pictures an upload or a post of plain files can show small,
+// best first, when its first file is an image: the preview, so the row loads,
+// and the phone keeps, a small file, then the image itself.
+func thumbable(r PageRow, f RowFacts) []media.FileRef {
 	if r.Kind == librarydomain.KindCanvas || (r.Kind != librarydomain.KindUpload && f.Template != "") {
-		return media.FileRef{}, false
+		return nil
 	}
 	if r.SharedPicture != nil {
 		f.Files = []media.FileRef{*r.SharedPicture}
 	}
 	if len(f.Files) == 0 || media.KindOf(f.Files[0].Type) != media.KindImage {
-		return media.FileRef{}, false
+		return nil
 	}
 	if f.Files[0].PreviewSHA256 != "" {
-		return media.FileRef{SHA256: f.Files[0].PreviewSHA256, Type: media.TypeWebP, Name: "preview-" + f.Files[0].Name}, true
+		return []media.FileRef{{SHA256: f.Files[0].PreviewSHA256, Type: media.TypeWebP, Name: "preview-" + f.Files[0].Name}, f.Files[0]}
 	}
-	return f.Files[0], true
+	return f.Files[:1]
 }
 
-func (s *Service) thumbnail(ctx context.Context, r PageRow, f RowFacts) string {
-	ref, ok := thumbable(r, f)
-	if !ok || s.files == nil {
-		return ""
+// filesOwner is whose record a row's files are on: a copy's are its sender's.
+func filesOwner(r PageRow) kernel.OwnerID {
+	if r.SharedSlug != "" && r.From != nil {
+		return kernel.OwnerID(r.From.ID)
 	}
-	// A copy can arrive without its preview. Only the main picture is required.
-	if picture := r.SharedPicture; picture != nil && picture.PreviewSHA256 != "" {
-		if r.From != nil {
-			if u, err := s.files.DownloadURL(ctx, kernel.OwnerID(r.From.ID), picture.PreviewSHA256, ref.Name); err == nil {
-				return u.URL
-			}
+	return r.Owner
+}
+
+// thumbnails fills the items' small pictures, with one read of the files of
+// each owner on the page.
+func (s *Service) thumbnails(ctx context.Context, rows []PageRow, facts map[string]RowFacts, items []Item) error {
+	if s.files == nil {
+		return nil
+	}
+	type pictures struct {
+		refs [][]media.FileRef
+		at   []int
+	}
+	owners := map[kernel.OwnerID]*pictures{}
+	for i, r := range rows {
+		refs := thumbable(r, facts[r.ID])
+		if len(refs) == 0 {
+			continue
 		}
-		ref = *picture
+		p := owners[filesOwner(r)]
+		if p == nil {
+			p = &pictures{}
+			owners[filesOwner(r)] = p
+		}
+		p.refs, p.at = append(p.refs, refs), append(p.at, i)
 	}
-	u, err := s.files.RowURL(ctx, ref)
-	if err != nil {
-		return ""
+	for owner, p := range owners {
+		urls, err := s.files.RowURLs(ctx, owner, p.refs)
+		if err != nil {
+			return err
+		}
+		for i, u := range urls {
+			items[p.at[i]].ThumbURL = u
+		}
 	}
-	return u.URL
+	return nil
 }

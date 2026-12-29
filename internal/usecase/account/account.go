@@ -82,7 +82,7 @@ type Report struct {
 	TargetRef string // the copy's id, what the sharing context names an artifact by, or the reported account's
 	Title     string
 	Reason    string
-	Reporter  string
+	Reporter  string // a name, for the admins
 	Snapshot  string // empty in lists
 	Status    string
 	HandledBy kernel.OwnerID
@@ -94,6 +94,9 @@ type Report struct {
 	ShownAt time.Time
 	// SeenVersion is the older version the reporter had open, or 0.
 	SeenVersion int
+	// ReporterID is the reporter's account; empty for a visitor, in lists and
+	// on reports from before this was kept.
+	ReporterID kernel.OwnerID
 }
 
 // Action is one entry of the admins' log.

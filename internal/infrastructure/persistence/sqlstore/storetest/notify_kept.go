@@ -102,4 +102,22 @@ func retryTurns(t *testing.T, n notifydomain.Repo) {
 	if want := []string{"n_many0:1:q_1", "n_one:1:q_1", "n_many1:1:q_1", "n_many2:1:q_1"}; !slices.Equal(got, want) {
 		t.Errorf("sent again in the order %v, want %v", got, want)
 	}
+	// Those from before minute 2 are given up; the one of that minute is not.
+	must(t, n.EndQuestionRetries(ctx, t0.Add(2*time.Minute)))
+	rows, err = n.PendingQuestionRetries(ctx, t0.Add(time.Hour), 9)
+	must(t, err)
+	got = got[:0]
+	for _, r := range rows {
+		got = append(got, r.ID)
+	}
+	if want := []string{"n_many2:1:q_1", "n_one:1:q_1", "n_many3:1:q_1", "n_late:1:q_1", "n_many4:1:q_1"}; !slices.Equal(got, want) {
+		t.Errorf("after giving up the old ones: %v, want %v", got, want)
+	}
+	log, err := n.ListNotifications(ctx, "o_many", 9)
+	must(t, err)
+	for _, e := range log {
+		if e.Status != notifydomain.StatusFailed {
+			t.Errorf("the log says %s for %s", e.Status, e.ID)
+		}
+	}
 }

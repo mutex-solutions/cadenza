@@ -194,7 +194,7 @@ SELECT * FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.a
 -- The reply that stands for one author's send: its verdict, else its first
 -- answer, else its first reply.
 SELECT id FROM replies WHERE owner_id = sqlc.arg(owner_id) AND thread_id = sqlc.arg(thread_id)
-  AND send_id = sqlc.arg(send_id) AND author_id = sqlc.arg(author_id)
+  AND send_id = sqlc.arg(send_id) AND send_id <> '' AND author_id = sqlc.arg(author_id)
 ORDER BY CASE WHEN verdict <> '' THEN 0 WHEN kind = 'answer' THEN 1 ELSE 2 END, seq, created_at, id LIMIT 1;
 
 -- name: PickedUpReplies :many

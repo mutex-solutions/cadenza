@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -84,15 +85,26 @@ func (s *Service) readRecord(ctx context.Context, rec *Record, limit int64) ([]b
 	return raw, nil
 }
 
-// RowURL signs a link to a file from its stored reference, with no read of
-// the owner's record: a library page signs one per row.
-func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
-	if !media.ValidSHA256(ref.SHA256) {
-		return FileURL{}, kernel.Invalid("bad sha256")
-	}
-	u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL)
+// RowURLs signs, for each library row of owner's files, a link to the first of
+// its references that is on the owner's record, and leaves the others empty. A
+// stored reference can name a file that never came with it. All rows cost one read.
+func (s *Service) RowURLs(ctx context.Context, owner kernel.OwnerID, rows [][]media.FileRef) ([]string, error) {
+	records, err := s.copyRecords(ctx, owner, slices.Concat(rows...))
 	if err != nil {
-		return FileURL{}, kernel.Unavailable("file storage is not reachable")
+		return nil, err
 	}
-	return u, nil
+	urls := make([]string, len(rows))
+	for i, refs := range rows {
+		for _, ref := range refs {
+			if _, ok := records[ref.SHA256]; !ok {
+				continue
+			}
+			// A row without its small picture is still a row.
+			if u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL); err == nil {
+				urls[i] = u.URL
+			}
+			break
+		}
+	}
+	return urls, nil
 }

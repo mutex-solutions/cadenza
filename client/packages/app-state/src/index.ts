@@ -470,7 +470,7 @@ export { recentItem, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore, type RecentState } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
-export { retryDelay } from "./retry.ts";
+export { nextTryIn, retryDelay, SaveRetries } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
 export { mentionPattern, wordGoesOn, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
 export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

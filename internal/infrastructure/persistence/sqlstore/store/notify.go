@@ -126,6 +126,10 @@ func (r *repo) AnsweredSincePost(ctx context.Context, owner kernel.OwnerID, thre
 	return n != 0, wrap(err, "check answers before a post")
 }
 
+func (r *repo) EndQuestionRetries(ctx context.Context, before time.Time) error {
+	return wrap(r.q.EndQuestionRetries(ctx, ms(before)), "end old question retries")
+}
+
 func (r *repo) PendingQuestionRetries(ctx context.Context, before time.Time, perOwner int) ([]notifydomain.Entry, error) {
 	rows, err := r.q.PendingQuestionRetries(ctx, db.PendingQuestionRetriesParams{Before: ms(before), PerOwner: int64(perOwner)})
 	if err != nil {

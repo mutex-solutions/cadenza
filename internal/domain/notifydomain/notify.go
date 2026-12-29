@@ -102,6 +102,9 @@ type Repo interface {
 	// one kind, or the zero time if none.
 	LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, deviceID, kind string) (time.Time, error)
 
+	// EndQuestionRetries gives up the failed sends from before the cutoff:
+	// they stay failed and are not pending any more.
+	EndQuestionRetries(ctx context.Context, before time.Time) error
 	// PendingQuestionRetries returns a bounded batch of failed sends before
 	// the cutoff: at most perOwner of each account, the accounts taking turns.
 	// TakeQuestionRetry claims one before sending again.

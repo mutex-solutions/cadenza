@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -216,4 +217,30 @@ func TestLibraryRowSaysWhetherItsAccessIsTheUsual(t *testing.T) {
 	usual("an agent's work at Own work", other, true)
 	set(other, permission.ArtifactAccessInput{Rule: permissiondomain.RuleAllAgents})
 	usual("one that every agent reads, at Own work", other, false)
+}
+
+// A row links only to files its owner has: a stored post can name one that
+// never came with it, as its preview or as the image itself.
+func TestLibraryRowLinksOnlyToFilesOfItsOwner(t *testing.T) {
+	f := newRowsFixture(t)
+	other := strings.Repeat("ab", 32)
+	stored := func(id string, file media.FileRef) {
+		t.Helper()
+		th := &library.Thread{ID: id, Owner: f.owner, Author: permissiondomain.AuthorOwner, Kind: librarydomain.KindUpload, Title: id,
+			Status: librarydomain.ThreadActive, NextSeq: 2, CreatedAt: f.Clock.Now(), UpdatedAt: f.Clock.Now()}
+		must(t, f.Store.Library().CreateThread(ctx, th))
+		must(t, f.Store.Library().CreatePost(ctx, &library.Post{ID: "p_" + id, Owner: f.owner, ThreadID: id, Seq: 1, Title: id, RetryID: id,
+			CreatedAt: f.Clock.Now(), Attachments: []library.Attachment{{File: &file}}}))
+	}
+	preview := f.img
+	preview.PreviewSHA256 = other
+	stored("t_preview", preview)
+	stored("t_image", media.FileRef{SHA256: other, Size: 1, Type: media.TypePNG, Name: "x.png"})
+	items := f.items(t)
+	if got := items["t_preview"].ThumbURL; !strings.Contains(got, f.img.SHA256) {
+		t.Errorf("with a preview they don't have: %q, want the image %s", got, f.img.SHA256)
+	}
+	if got, ok := items["t_image"]; !ok || got.ThumbURL != "" {
+		t.Errorf("with an image they don't have: %q, want the row without a picture", got.ThumbURL)
+	}
 }

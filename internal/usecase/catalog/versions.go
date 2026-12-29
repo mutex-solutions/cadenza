@@ -264,6 +264,7 @@ func (s *Service) Change(ctx context.Context, owner kernel.OwnerID, kind, name, 
 				return kernel.NotFound("item removed")
 			}
 		}
+		before := h
 		switch action {
 		case "use":
 			if h, err = choose(ctx, w, owner, h, version); err != nil {
@@ -279,6 +280,9 @@ func (s *Service) Change(ctx context.Context, owner kernel.OwnerID, kind, name, 
 			h.Deleted = 0
 		default:
 			return kernel.Invalid("unknown action")
+		}
+		if err := roomToReturn(ctx, w, owner, before, h); err != nil {
+			return err
 		}
 		return w.PutHead(ctx, owner, h)
 	})

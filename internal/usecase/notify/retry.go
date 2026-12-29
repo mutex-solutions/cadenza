@@ -23,9 +23,15 @@ const (
 	// retryRound is how long a round starts sends; the last ones may then
 	// take HandleTimeout.
 	retryRound = 25 * time.Second
+	// retryFor is how long after it was asked a question is still sent again.
+	retryFor = 10 * time.Minute
 )
 
 func (s *Service) retryQuestions(ctx context.Context) error {
+	// Old ones first, so that a round never sorts more than ten minutes of them.
+	if err := s.repo.EndQuestionRetries(ctx, s.clock.Now().Add(-retryFor)); err != nil {
+		return err
+	}
 	rows, err := s.repo.PendingQuestionRetries(ctx, s.clock.Now().Add(-15*time.Second), retriesPerOwner)
 	if err != nil {
 		return err
@@ -60,7 +66,7 @@ func (s *Service) retryQuestion(ctx context.Context, r notifydomain.Entry) error
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), HandleTimeout)
 	defer cancel()
 	ok, err := s.repo.TakeQuestionRetry(ctx, r.ID)
-	if err != nil || !ok || s.clock.Now().Sub(r.CreatedAt) > 10*time.Minute {
+	if err != nil || !ok || s.clock.Now().Sub(r.CreatedAt) > retryFor {
 		return err
 	}
 	return s.retryClaimed(ctx, r)

@@ -254,7 +254,7 @@ func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 			err = a.agentLimit(r, p)
 		}
 		if err == nil {
-			err = a.accountLimit(e, p)
+			err = a.accountLimit(e, r, p)
 		}
 		if err != nil {
 			writeErr(w, tracework.Log(r.Context(), a.d.Log), err)

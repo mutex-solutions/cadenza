@@ -67,3 +67,34 @@ func TestOneAccountsRetriesLeaveRoomForAnothers(t *testing.T) {
 		}
 	})
 }
+
+// However many of an account's failed sends are too old to go out, one round
+// is rid of all of them and still sends the newer one.
+func TestARoundGivesUpAllOldRetries(t *testing.T) {
+	e, owner, a := setup(t)
+	repo := e.Store.Notify()
+	list, err := e.Notify.Devices(ctx, owner)
+	noErr(t, err)
+	q, err := e.Library.Ask(ctx, a, library.AskInput{Title: "Plan", Text: "Ship?", Waiting: true, RetryID: "ask"})
+	noErr(t, err)
+	ticket := func(id string) {
+		t.Helper()
+		noErr(t, repo.CreateNotification(ctx, &notifydomain.Entry{ID: id, Owner: owner, DeviceID: list.Devices[0].ID, Provider: notify.ProviderWebPush,
+			Kind: notifydomain.KindQuestion, ThreadID: q.ThreadID, QuestionID: q.QuestionID, Attempt: 1, Status: notifydomain.StatusFailed, CreatedAt: e.Clock.Now()}))
+	}
+	for i := range 3 * notify.MaxDevices {
+		ticket(fmt.Sprintf("n_old%d", i))
+	}
+	e.Clock.Advance(10 * time.Minute)
+	ticket("n_new")
+	e.Clock.Advance(time.Minute)
+	noErr(t, e.Notify.Tick(ctx))
+	left, err := repo.PendingQuestionRetries(ctx, e.Clock.Now(), 1000)
+	noErr(t, err)
+	if len(left) != 0 {
+		t.Errorf("%d retries wait for the next round, want none", len(left))
+	}
+	if n := len(e.Push.Messages()); n != 1 {
+		t.Errorf("the question went out %d times, want once", n)
+	}
+}
