@@ -123,7 +123,7 @@ const (
 	ReasonSSOAccountExists = "sso_account_exists" // an account with that email is there, not connected
 	ReasonSSOSignInAgain   = "sso_sign_in_again"  // connecting needs a recent sign-in: signing in again helps
 	ReasonSSOElsewhere     = "sso_elsewhere"      // the company account is another account's here
-	ReasonSSOOnly          = "sso_only"           // the same, but whoever signs out now can't come back
+	ReasonSSOOnly          = "sso_only"           // connecting needs another way in, and only an admin can turn one on
 	ReasonSigninUsed       = "signin_used"
 	ReasonSigninExpired    = "signin_expired"
 	ReasonSigninElsewhere  = "signin_elsewhere" // started in another browser
