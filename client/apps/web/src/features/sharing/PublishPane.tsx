@@ -15,7 +15,6 @@ import {
   pageState,
   Publisher,
   publicPages,
-  publishPlaces,
   tellPeople,
   type NameLine,
   type PageChoices,
@@ -27,7 +26,7 @@ import {
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { copyText } from "../../app/clipboard.ts";
-import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
+import { shareDestPref } from "../../app/prefs.ts";
 import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { ByHand } from "./ByHand.tsx";
@@ -37,8 +36,8 @@ import { ConnectRow } from "./ConnectRow.tsx";
 import { PeopleForm } from "./PeopleForm.tsx";
 import { HostSelect } from "./HostSelect.tsx";
 import type { Shared } from "./shared.ts";
-import { useChosenPlace } from "./useChosenPlace.ts";
 import { useHostCan } from "./useHostCan.ts";
+import type { NewPage } from "./useNewPage.ts";
 import { useSending } from "./useSending.ts";
 
 const open = (c: SentCopy): boolean => pageState(c) === "active";
@@ -47,6 +46,7 @@ export function PublishPane({
   what,
   here,
   data,
+  next,
   error: unread,
   fresh = false,
   onPages,
@@ -54,6 +54,8 @@ export function PublishPane({
   what: Shared;
   here: ShareSource;
   data: ShareCopies;
+  /** What is chosen for the page to come. */
+  next: NewPage;
   /** Why the list can't be read. */
   error: unknown;
   /** Another page, whatever there is. */
@@ -63,25 +65,13 @@ export function PublishPane({
   const { client } = useServices();
   const { id, version, latest, note, reload } = what;
   const pages = publicPages(data.copies);
-  const { places, connect } = publishPlaces(here, data.hosts);
+  const { places, connect, place, choices, change } = next;
   // The page in force. One just made here counts before the list has it: a second press must not make another.
   const [made, setMade] = useState<{ copy: SentCopy; before: ShareCopies; place?: PublishPlace }>();
   const reached = pages.active.filter((c) => !pagePlace(c, here, data.hosts).disconnected);
   const justMade = made?.before === data && open(made.copy) ? made : undefined;
   const page = justMade?.copy ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
   const [, draw] = useReducer((n: number) => n + 1, 0);
-  const start = places.find((p) => p.address === shareDestPref.get()) ?? places[0];
-  const { place, choose } = useChosenPlace(places, start);
-  const [choices, setChoices] = useState<PageChoices>(() => ({
-    hostId: start?.hostId ?? "",
-    name: "",
-    days: 0,
-    sync: syncNewCopiesPref.get(),
-  }));
-  const change = (c: PageChoices) => {
-    setChoices(c);
-    choose(c.hostId);
-  };
   // The people in the field are of the place there was, until another is chosen.
   const before = useRef(place);
   if (place) before.current = place;
@@ -108,6 +98,7 @@ export function PublishPane({
       await picturesStored();
       const out = await publisher.publish(id, wanted, version, latest);
       setMade({ copy: out, before: data, place });
+      next.made();
       if (place) shareDestPref.set(place.address);
       return out;
     } finally {
@@ -124,12 +115,16 @@ export function PublishPane({
     reload();
   });
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
-  const hostId = at?.here ? "" : ((page ? page.host_id : place?.hostId) ?? "");
+  const destination = (page ? page.host_id : (place ?? before.current)?.hostId) ?? "";
+  const hostId = at?.here ? "" : destination;
   const tell = useAction(async (people: PeopleList, line: NameLine) =>
-    over() ? undefined : tellPeople(client, people, { page: async () => (await ready()).id, hostId, line }),
+    over()
+      ? undefined
+      : tellPeople(client, people, { page: async () => (await ready()).id, hostId, line, current: next.connections.current(destination) }),
   );
   const sending = useSending((people, line) => tell.run(people, line), reload, {
-    at: at?.here ? "" : (at?.address ?? ""),
+    // Not the address: another server can come back under the same one.
+    at: hostId,
     name: at?.name ?? here.name,
     host: hostId,
     chosen: choices.hostId,

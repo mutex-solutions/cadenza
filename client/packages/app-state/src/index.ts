@@ -305,13 +305,12 @@ export {
   personCopies,
   personCopy,
   nobodyToSend,
-  sendVia,
   shareRows,
   shareVersions,
   viaChoice,
   HOST_GONE,
 } from "./sharing/destinations.ts";
-export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
+export type { CopyWords, ShareRow, ShareSource, Via } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
 export { holdsOnlyQuestions, rowHoldsOnlyAQuestion } from "./sharing/questions.ts";
 export {
@@ -427,6 +426,7 @@ export {
   latelyGivenTo,
   accountFirstLine,
   limitLine,
+  PageConnections,
   sendCopies,
   openInviteLine,
   sendLabel,

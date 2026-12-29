@@ -251,6 +251,7 @@ export function newCopySync(wanted: boolean, version?: number, latest?: number):
 /**
  * Where Send a copy can go: this source, then each one still connected. A Local source has no handles to send
  * by, so with a connected source it is left out.
+ * @internal
  */
 export function sendVia(here: ShareSource, hosts: readonly ShareHost[]): { value: string; label: string }[] {
   const others = hosts.filter((h) => !h.disconnected && !sameServer(h, here.url)).map((h) => ({ value: h.id, label: hostName(h, here) }));
@@ -266,14 +267,38 @@ export function nobodyToSend(here: ShareSource, hosts: readonly ShareHost[]): bo
 /** Said instead of taking another server for the one that was chosen. */
 export const HOST_GONE = "The server you chose is not connected any more. Choose another one.";
 
+/** What Via was set to so far. */
+export interface Via {
+  /** The server picked by hand; "" is this one. */
+  chosen?: string;
+  /** The server Via began on. It stands as a choice does, for as long as nobody chose. */
+  first?: string;
+  /** Only a new choice clears a disappearance. */
+  gone?: boolean;
+}
+
 /**
- * The Via choice in effect, starting on the first one, and whether to show the picker: not for this source alone. A
- * server that was chosen and is gone stays chosen, so nothing goes another way unasked.
+ * What Via shows now, starting on the first one, and whether to show the picker: not for this source alone. The server
+ * it began on or that was chosen stays the one when it is gone, so nothing goes another way unasked. Keep `next` by identity:
+ * a batch belongs to this choice, not a later choice of the same server.
  */
-export function viaChoice(via: readonly { value: string }[], chosen: string): { hostId: string; pick: boolean; gone: boolean } {
-  const gone = !!chosen && !via.some((v) => v.value === chosen);
-  const hostId = chosen || (via[0]?.value ?? "");
-  return { hostId, pick: via.length > 1 || hostId !== "", gone };
+export function viaChoice(here: ShareSource, hosts: readonly ShareHost[], was: Via) {
+  const options = sendVia(here, hosts);
+  // A Local server is only what stands there while no other is connected: nothing can be sent by it.
+  const first = was.first ?? (here.mode && !nobodyToSend(here, hosts) ? options[0]?.value : undefined);
+  const hostId = was.chosen ?? first ?? options[0]?.value ?? "";
+  const now = options.find((v) => v.value === hostId);
+  const gone = was.gone || !now;
+  const next = first !== was.first || (gone && !was.gone) ? { ...was, first, gone } : was;
+  return {
+    options,
+    hostId,
+    name: now?.label ?? here.name,
+    pick: options.length > 1 || hostId !== "" || !!was.gone,
+    gone,
+    next,
+    first,
+  };
 }
 
 /** A copy sent to a person: who, then its state, version and the source it went through. */

@@ -33,10 +33,10 @@ import { Lately } from "./Lately";
 import { PeopleToReach } from "./PeopleToReach";
 import { useHostCan } from "./useHostCan";
 import { usePeopleSend } from "./usePeopleSend";
-import type { Via } from "./useVia";
+import type { ViaNow } from "./useVia";
 
 export function SendCopyTab(
-  props: GiveProps & { people: PeopleList; via: Via; onCopies: () => void } & Pick<AloneProps, "onConnected" | "pollMs">,
+  props: GiveProps & { people: PeopleList; via: ViaNow; onCopies: () => void } & Pick<AloneProps, "onConnected" | "pollMs">,
 ) {
   const { colors } = useTheme();
   const { client } = useApp();
@@ -49,7 +49,8 @@ export function SendCopyTab(
   const line = useNameLine(client, hostId, via.gone);
   const { busy, empty, failed, send } = usePeopleSend(
     people,
-    async () => (waits() || !line ? undefined : sendCopies(client, people, { id, hostId, chosen: via.chosen, version, line })),
+    async () =>
+      waits() || !line ? undefined : sendCopies(client, people, { id, hostId, chosen: via.chosen, current: via.current, version, line }),
     props.onChanged,
   );
   const limits = [limitLine(people, hostId, data.left), invites && host.can && !host.can.matchEmail && openInviteLine(via.name)];
@@ -62,7 +63,7 @@ export function SendCopyTab(
     </CellGroup>
   ) : null;
   // A server that was chosen and is gone says so in the form.
-  if (nobodyToSend(here, data.hosts) && !via.gone) {
+  if (nobodyToSend(here, data.hosts) && !(via.gone && via.chosen)) {
     return (
       <>
         <Alone here={here} hosts={data.hosts} onConnected={props.onConnected} pollMs={props.pollMs} />
@@ -95,7 +96,7 @@ export function SendCopyTab(
         {S.shareOriginal.accept}
       </Text>
       {via.options.length > 1 || via.gone ? (
-        <Segmented label="Via" options={via.options} value={hostId} onChange={via.setHostId} testID="share-via" />
+        <Segmented label="Via" options={via.options} value={via.gone ? "gone" : hostId} onChange={via.setHostId} testID="share-via" />
       ) : null}
       {via.gone ? <Note tone="error">{HOST_GONE}</Note> : null}
       {invites ? <HostCanError of={host} /> : null}

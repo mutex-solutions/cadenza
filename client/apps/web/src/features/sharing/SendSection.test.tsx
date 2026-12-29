@@ -202,17 +202,18 @@ describe("SendSection", () => {
   });
 });
 
-it("asks which server a copy goes through when the one you chose is gone", () => {
+it.each(["h1", "h2"])("asks which server a copy goes through when %s, begun on or chosen, is gone", (at) => {
   const { services, f } = makeServices(route);
   const club = host({ id: "h2", name: "Club", url: "https://club.test" });
   const ui = (hosts: ReturnType<typeof host>[]) => (
     <SendSection id="t_1" here={{ ...here, mode: "local" }} data={{ hosts, copies: [] }} onDone={vi.fn()} />
   );
   const { rerender } = renderWith(ui([host(), club]), services);
-  fireEvent.change(screen.getByLabelText("Via"), { target: { value: "h2" } });
+  if (at === "h2") fireEvent.change(screen.getByLabelText("Via"), { target: { value: at } });
   type("mai@example.com");
-  rerender(<ServicesProvider value={services}>{ui([host()])}</ServicesProvider>);
+  rerender(<ServicesProvider value={services}>{ui([host(), club].filter((h) => h.id !== at))}</ServicesProvider>);
   expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.submit(screen.getByLabelText("Email or @name"));
   expect(f.of("POST", SEND)).toHaveLength(0);
 });

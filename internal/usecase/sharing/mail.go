@@ -6,18 +6,20 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
+	"github.com/mutex-solutions/cadenza/internal/pkg/onesite"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // The emails that say something was shared. None carries the title or
 // content, and each opens with the server's own words: the sender is named by
 // handle, which holds no spaces, and their name follows on a line of its own.
+// Neither is there when a mail program could make a link of it.
 
 // sharedMail is an email to to about c, nil for an artifact itself, with rest
 // after the opening.
 func (s *Service) sharedMail(from sharingdomain.Profile, c *Copy, to, rest string) *account.Mail {
 	who := "Someone on " + s.server()
-	if from.Handle != "" {
+	if from.Handle != "" && !onesite.ReadsAsAddress(from.Handle) {
 		who = "@" + from.Handle + " on " + s.server()
 	}
 	subject := who + " shared something with you"

@@ -12,8 +12,6 @@ import {
   accountFirstLine,
   limitLine,
   nobodyToSend,
-  sendVia,
-  viaChoice,
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
@@ -32,6 +30,7 @@ import { CopyActions } from "./CopyActions";
 import { PeopleToReach } from "./PeopleToReach";
 import { ShareDest } from "./ShareDest";
 import { usePeopleSend } from "./usePeopleSend";
+import { useVia } from "./useVia";
 
 export function SendToPerson(props: {
   id: string;
@@ -45,24 +44,23 @@ export function SendToPerson(props: {
   const { client } = useApp();
   const { hosts, copies } = props.data;
   const [people] = useState(() => new PeopleList(readRecipient));
-  const [chosen, setHostId] = useState("");
-  const via = sendVia(props.here, hosts);
-  const { hostId, pick, gone } = viaChoice(via, chosen);
+  const { options, hostId, chosen, name: server, pick, gone, current, setHostId } = useVia(props.here, hosts);
   const limit = limitLine(people, hostId, props.data.left);
   const hint = accountFirstLine(people, hostId, props.data);
   const line = useNameLine(client, hostId, gone);
-  const name = useNameLineState(line);
+  const me = useNameLineState(line);
   // A server with @names, or one this goes through that keeps one for you: the others say handle, as they always did.
-  const names = !!(name?.field || name?.name);
+  const names = !!(me?.field || me?.name);
   const { busy, empty, failed, send } = usePeopleSend(
     people,
-    async () => (gone ? undefined : line && sendCopies(client, people, { id: props.id, hostId, chosen, version: props.version, line })),
+    async () =>
+      gone ? undefined : line && sendCopies(client, people, { id: props.id, hostId, chosen, current, version: props.version, line }),
     props.onDone,
   );
   return (
     <>
       <SectionLabel inSheet>Send a copy</SectionLabel>
-      {nobodyToSend(props.here, hosts) && !gone ? (
+      {nobodyToSend(props.here, hosts) && !(gone && chosen) ? (
         <Note testID="share-alone">{S.shareOriginal.alone(props.here.name, S.shareOriginal.inWebApp)}</Note>
       ) : (
         <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
@@ -72,8 +70,8 @@ export function SendToPerson(props: {
             empty={names ? undefined : "@name or email"}
             hosts={hosts}
             hostId={hostId}
-            on={hostId ? via.find((v) => v.value === hostId)?.label : undefined}
-            server={pick ? via.find((v) => v.value === hostId)?.label : undefined}
+            on={hostId ? server : undefined}
+            server={pick ? server : undefined}
             line={line}
             onSubmit={() => void send()}
           />
@@ -90,7 +88,16 @@ export function SendToPerson(props: {
           {limit ? <LiveText style={[styles.small, { color: colors.text }]}>{limit}</LiveText> : null}
           {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
           <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
-          {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} disabled={busy} testID="share-via" /> : null}
+          {pick ? (
+            <Segmented
+              label="Via"
+              options={options}
+              value={gone ? "gone" : hostId}
+              onChange={setHostId}
+              disabled={busy}
+              testID="share-via"
+            />
+          ) : null}
           {gone ? <Note tone="error">{HOST_GONE}</Note> : null}
           {failed ? (
             <Note tone="error" testID="share-error">

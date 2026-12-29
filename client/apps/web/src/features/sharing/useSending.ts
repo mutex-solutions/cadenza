@@ -1,5 +1,5 @@
 /** Sending to everybody in a people field: what came of the last press, also when Share was closed meanwhile. */
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { copiesNotSentLine, copiesSentLine, NameLine, PeopleList, readRecipient, type SendResult } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
@@ -26,13 +26,14 @@ export function useSending(
   }, []);
   const { at, name, chosen } = server;
   const before = useRef({ at, chosen });
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (busy) return;
     const was = before.current;
     before.current = { at, chosen };
     if (was.at === at) return;
     // What is still typed goes to the source picked by hand, but not to one that only took the place of another.
     people.doubtHandles(`On ${name} this could be someone else. Press to check.`, was.chosen === chosen);
-  }, [people, at, name, chosen]);
+  }, [people, busy, at, name, chosen]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const done = await send(people, line);
