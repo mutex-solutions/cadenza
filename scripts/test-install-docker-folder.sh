@@ -95,6 +95,14 @@ EOF
 [ "${CADENZA_TEST_AS:-}" != darwin ] || printf '#!/bin/sh\necho Darwin\n' >"$t/bin/uname"
 like_mac=$mac
 [ "${CADENZA_TEST_AS:-}" != darwin ] || like_mac=1
+# Only a Mac's own ls prints access lists. Where a Mac is played, the installer
+# asks for them without that option: each system's ls refuses it in other words.
+played=$root/install-docker.sh
+if [ -n "$like_mac" ] && [ -z "$mac" ]; then
+  played=$t/played.sh
+  sed 's|/bin/ls -lden |/bin/ls -ldn |' "$root/install-docker.sh" >"$played"
+  if cmp -s "$root/install-docker.sh" "$played"; then echo "the installer asks for access lists in another way now" >&2; exit 1; fi
+fi
 chmod +x "$t/bin"/*
 
 run() {
@@ -103,7 +111,7 @@ run() {
     CADENZA_VERSION="${RELEASE:-v9.9.9}" CADENZA_RELEASE_URL="file://$t/${RELEASE:+$RELEASE/}release" CADENZA_SKIP_CHECKSUM=1 \
     ${DIR:+CADENZA_COMPOSE_DIR="$DIR"} ${AS:+AS=$AS} ${BY_SUDO:+SUDO_UID=$BY_SUDO} ${BY_DOAS:+DOAS_USER=$BY_DOAS} \
     ${PRIMARY:+PRIMARY=$PRIMARY} ${MEMBERS:+MEMBERS=$MEMBERS} ${GROUPNAME:+GROUPNAME=$GROUPNAME} ${UNPACKER:+UNPACKER=1} \
-    ${TRUST:+CADENZA_TRUST_FOLDER=$TRUST} ${SHARED:+SHARED=$SHARED} "${CADENZA_TEST_SH:-/bin/sh}" "${INSTALLER:-$root/install-docker.sh}" </dev/null >"$t/out" 2>&1
+    ${TRUST:+CADENZA_TRUST_FOLDER=$TRUST} ${SHARED:+SHARED=$SHARED} "${CADENZA_TEST_SH:-/bin/sh}" "${INSTALLER:-$played}" </dev/null >"$t/out" 2>&1
 }
 # goes_on: the installer takes the folder and starts the stack.
 goes_on() {
@@ -115,7 +123,7 @@ quietly() {
   goes_on "$1"
   if grep -v -e '^  Checksum and signature checks skipped' -e '^  Downloading the Compose stacks' -e '^  Put the stacks in ' \
     -e '^  Updating Cadenza ' -e '^  Cadenza v9.9.9 was already installed' -e '^  You edited ' -e '^the stack starts$' "$t/out" \
-    | grep -v "^/bin/ls: .* 'e'\$\|^Try '/bin/ls --help'" | sed '/^$/,$d' | grep .; then fail "$1: it says more than before"; fi
+    | sed '/^$/,$d' | grep .; then fail "$1: it says more than before"; fi
 }
 # closed: nobody else can write to the folder or a file in it.
 closed() { [ -z "$(find "$DIR/" -maxdepth 1 ! -type l \( -perm -020 -o -perm -002 \))" ] || fail "$1: others may write to it"; }
