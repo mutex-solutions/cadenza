@@ -31,6 +31,7 @@ function laidOut(tops: Record<string, number>) {
   });
   const tall = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(9000);
   return {
+    moved: (next: typeof tops) => void (now = next),
     scrolled: (next: typeof tops) => {
       now = next;
       fireEvent.scroll(window);
@@ -180,6 +181,46 @@ describe("the bar", () => {
       await waitFor(() => expect(top.textContent).toContain("2 of 2"));
     } finally {
       page.restore();
+    }
+  });
+
+  it("names no question that isn't in the version any more", () => {
+    const asked = (id: string): Asked[] => [{ q: ask(1, { id }), state: "open", n: 1 }] as unknown as Asked[];
+    const { result, rerender } = renderHook(({ list }) => useInView(list, undefined), { initialProps: { list: asked("q_1") } });
+    act(() => result.current.goTo("q_1"));
+    expect(result.current.named).toBe("q_1");
+    rerender({ list: asked("q_2") });
+    expect(result.current.named).toBeUndefined();
+  });
+
+  it("names the question on screen also when a part opened and nobody scrolled", async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(tell: () => void) {
+          resized = tell;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const page = laidOut({ q_1: 200, q_2: 1500 });
+    const cards = ["q_1", "q_2"].map((id) => Object.assign(document.createElement("div"), { id }));
+    for (const card of cards) card.dataset.question = card.id;
+    document.body.append(...cards);
+    try {
+      const list = [1, 2].map((n) => ({ q: ask(n), state: "open", n })) as unknown as Asked[];
+      const { result } = renderHook(() => useInView(list, undefined));
+      await waitFor(() => expect(result.current.named).toBe("q_1"));
+      page.moved({ q_1: -1100, q_2: 200 });
+      resized();
+      await waitFor(() => expect(result.current.named).toBe("q_2"));
+    } finally {
+      for (const card of cards) card.remove();
+      page.restore();
+      vi.unstubAllGlobals();
     }
   });
 

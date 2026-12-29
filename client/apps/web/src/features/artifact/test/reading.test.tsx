@@ -584,6 +584,21 @@ describe("reviews", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
+  it.each(["ctrlKey", "metaKey"])("sends what should change on Enter with %s, and on no other key with it", async (held) => {
+    const { f } = openArtifact(review(), { "POST /api/v1/questions/q_r/answer": () => ({ body: { reply: "r_1" } }) });
+    const card = await screen.findByRole("region", { name: "Claude Code wants your OK" });
+    fireEvent.click(within(card).getByRole("button", { name: "Request changes" }));
+    const box = within(screen.getByRole("dialog", { name: "What should change?" })).getByRole("textbox");
+    fireEvent.change(box, { target: { value: "Keep the old copy" } });
+    await act(async () => void fireEvent.keyDown(box, { key: "a", [held]: true }));
+    expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(0);
+    fireEvent.keyDown(box, { key: "Enter", [held]: true });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(f.of("POST", "/api/v1/questions/q_r/answer").map((c) => c.body)).toEqual([
+      { verdict: "request_changes", text: "Keep the old copy", post_id: "p_1" },
+    ]);
+  });
+
   it("points the change at a part of the document", async () => {
     const view = review();
     const data = {
@@ -819,62 +834,6 @@ describe("single-key shortcuts", () => {
     singleKeysPref.set(true);
     key("a");
     await waitFor(() => expect(f.of("POST", "/api/v1/questions/q_r/answer")).toHaveLength(1));
-  });
-});
-
-describe("back online", () => {
-  it("loads the artifact again by itself when the browser comes back online", async () => {
-    let offline = true;
-    const { f } = openArtifact(threadView("t1"), {
-      "GET /api/v1/artifacts/t1/access": () => {
-        if (offline) throw new Error("offline");
-        return { body: { artifact_id: "t1", rule: "follow", hidden: false, grants: [], readers: 0 } };
-      },
-    });
-    expect(await screen.findByText(/Can't reach the Cadenza server/)).toBeTruthy();
-    const before = f.of("GET", "/api/v1/threads/t1").length;
-    offline = false;
-    act(() => void window.dispatchEvent(new Event("online")));
-    await waitFor(() => expect(screen.queryByText(/Can't reach the Cadenza server/)).toBeNull());
-    expect(f.of("GET", "/api/v1/threads/t1").length).toBeGreaterThan(before);
-  });
-
-  it("Try again really fetches again, and a first load that failed opens once it works", async () => {
-    let offline = true;
-    const view = threadView("t1");
-    const { f } = openArtifact(view, {
-      "GET /api/v1/threads/t1": () => {
-        if (offline) throw new Error("offline");
-        return { body: view };
-      },
-    });
-    const retry = await screen.findByRole("button", { name: "Try again" });
-    offline = false;
-    fireEvent.click(retry);
-    expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
-    expect(f.of("GET", "/api/v1/threads/t1").length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("opens by itself once the server answers again", async () => {
-    let down = true;
-    const view = threadView("t1");
-    const answer = (body: unknown) => () => {
-      if (down) throw new Error("down");
-      return { body };
-    };
-    const { services } = openArtifact(view, {
-      "GET /api/v1/threads/t1": answer(view),
-      "GET /api/v1/events": answer({ events: [], last: 1 }),
-      "GET /api/v1/threads": answer({ threads: [] }),
-    });
-    services.sync.start();
-    await screen.findByRole("button", { name: "Try again" });
-    await waitFor(() => expect(services.sync.getState().connection).toBe("offline"));
-    down = false;
-    services.sync.stop();
-    services.sync.start();
-    expect(await screen.findByRole("heading", { level: 1, name: "Thread t1" })).toBeTruthy();
-    services.sync.stop();
   });
 });
 

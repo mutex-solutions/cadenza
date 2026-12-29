@@ -64,6 +64,21 @@ it("keeps a member's answer on retry if the owner took it back before the agent 
   expect({ sent: result?.sent, words: store.read("q_one").note }).toMatchObject({ words: "Wait for parts" });
 });
 
+it("doesn't send an answer again once the agent took its question back", async () => {
+  const { send, view, postId, store, calls, question } = device();
+  const asked = question("q_one");
+  view.questions.push(asked);
+  store.keep(wordsKey.answer("q_one"), { note: "Wait for parts", queued: "1" });
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  expect(calls[0]!.answers).toHaveLength(1);
+  asked.status = "withdrawn";
+  keepComments(store, postId, [{ id: "c_one", text: "And this" }]);
+  await expect(sendQueue(send)).rejects.toThrow("Lost response");
+  expect(calls).toHaveLength(2);
+  expect(calls[1]!.answers ?? []).toEqual([]);
+  expect(calls[1]!.send_id).not.toBe(calls[0]!.send_id);
+});
+
 it("clears only replies still present on replay and retires the old send id", async () => {
   const { send, view, store, calls, question, postId } = device();
   for (const id of ["one", "two"]) {

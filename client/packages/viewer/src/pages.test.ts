@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPost, setLazyLoaders } from "./core.ts";
 import { openPages } from "./lazy/pages.ts";
 import { findInPages, indexPages } from "./lazy/pages-find.ts";
+import { pageMoves } from "./paged.ts";
 import { pagedView, templateAttachment } from "./test/fixtures.ts";
 import { flush, installIO, options } from "./test/setup.ts";
 import type { PageMove, PagesHost, PostViewer } from "./types.ts";
@@ -223,6 +224,17 @@ describe("pages", () => {
     expect(shown(el)).toEqual(["plan"]);
     expect(slot(el, "checks").classList.contains("cz-folded")).toBe(false);
     expect(button(el, "‹ Back").hidden).toBe(false);
+  });
+
+  it("shows the attachment of a spot that no page has, the first one too, and none for an attachment that isn't there", () => {
+    const sections = [0, 1].map((i) => Object.assign(document.createElement("section"), { id: `a${i}` }));
+    sections.forEach((section, i) => (section.dataset.index = String(i)));
+    const went: number[] = [];
+    const { showSpot } = pageMoves([], sections, (i) => went.push(i));
+    showSpot({ attachment: 0, block: "intro" });
+    showSpot({ attachment: 1 });
+    showSpot({ attachment: 7 });
+    expect(went).toEqual([0, 1]);
   });
 
   it("opens the page of a question without a step for Back", async () => {
