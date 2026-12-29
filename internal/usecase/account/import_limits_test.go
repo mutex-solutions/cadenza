@@ -226,20 +226,20 @@ func TestImportBoundsTheHTMLItRenders(t *testing.T) {
 // finished import frees its place.
 func TestImportsAreLimitedAtOnce(t *testing.T) {
 	s := account.NewService(account.Deps{})
-	release, err := s.StartImport("a")
+	release, err := s.StartImport("a", nil)
 	must(t, err)
-	_, err = s.StartImport("a")
+	_, err = s.StartImport("a", nil)
 	wantKind(t, err, kernel.KindConflict, "a second import into one account")
-	releaseB, err := s.StartImport("b")
+	releaseB, err := s.StartImport("b", nil)
 	must(t, err)
-	_, err = s.StartImport("c")
+	_, err = s.StartImport("c", nil)
 	wantKind(t, err, kernel.KindUnavailable, "a third import on the server")
 	release()
-	releaseC, err := s.StartImport("c")
+	releaseC, err := s.StartImport("c", nil)
 	must(t, err)
 	releaseB()
 	releaseC()
-	again, err := s.StartImport("a")
+	again, err := s.StartImport("a", nil)
 	must(t, err)
 	again()
 }
@@ -283,5 +283,29 @@ func TestImportLimitLeavesTemplatesOut(t *testing.T) {
 	}
 	if after, err := e.Accounts.ImportLimit(ctx, bob); err != nil || after != before {
 		t.Errorf("limit %d with a block, %d without: %v", after, before, err)
+	}
+}
+
+// gives is an upload that gives way, or doesn't.
+type gives bool
+
+func (g gives) GiveWay() bool { return bool(g) }
+
+// A slow upload that lost its place frees nobody's when it ends, not even the
+// one its own account has taken since.
+func TestAnImportThatGaveWayFreesNoPlace(t *testing.T) {
+	s := account.NewService(account.Deps{})
+	old, err := s.StartImport("a", gives(true))
+	must(t, err)
+	releaseB, err := s.StartImport("b", gives(false))
+	must(t, err)
+	_, err = s.StartImport("c", nil)
+	must(t, err)
+	releaseB()
+	_, err = s.StartImport("a", nil)
+	must(t, err)
+	old()
+	if _, err := s.StartImport("a", nil); !kernel.Is(err, kernel.KindConflict) {
+		t.Fatalf("a second import into the account at once: %v", err)
 	}
 }

@@ -5,6 +5,7 @@ package files
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -62,9 +63,9 @@ func (s *Service) firstUseGrants(ctx context.Context, owner kernel.OwnerID, sess
 
 // grantUpload signs an upload of ref and notes it for owner, so confirming
 // the file later records it as the owner's.
-func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (Upload, error) {
+func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef, ttl time.Duration) (Upload, error) {
 	uploadID := kernel.NewID(UploadIDPrefix)
-	up, err := s.presignPut(ctx, uploadID, ref)
+	up, err := s.presignPut(ctx, uploadID, ref, ttl)
 	if err != nil {
 		return Upload{}, kernel.Unavailable("file storage is not reachable").WithFix("check the server's storage settings")
 	}

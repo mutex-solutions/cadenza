@@ -20,14 +20,16 @@ import (
 )
 
 // Timeouts: JSON calls get a per-call context deadline, while file transfers
-// have no total cap; their connections still fail on a dead dial, TLS
-// handshake or response header.
+// have no total cap: they end when no byte moves (transfer.Client). Connections
+// still fail on a dead dial or TLS handshake. responseHeaderTimeout covers the
+// longest wait after an upload (uploadAnswer): it begins when the whole file is
+// handed to the network, which may still hold megabytes of it.
 const (
 	maxAnswerBytes        = 16 << 20
 	apiCallTimeout        = 60 * time.Second
 	dialTimeout           = 10 * time.Second
 	tlsHandshakeTimeout   = 10 * time.Second
-	responseHeaderTimeout = 45 * time.Second
+	responseHeaderTimeout = 10 * time.Minute
 )
 
 // newHTTPClient returns the CLI's HTTP client: no total timeout, because a

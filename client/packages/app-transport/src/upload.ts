@@ -6,9 +6,23 @@ import { withTimeLimit } from "./timeLimit.ts";
 import { asUtf8 } from "./utf16.ts";
 import { xhrPut, type PutAnswer } from "./xhrPut.ts";
 
-/** How long one file may take to upload: a minute, and longer for its size on a very slow connection. */
-const UPLOAD_BASE_MS = 60_000;
-const UPLOAD_BYTES_PER_MS = 16;
+/** How long an upload may move no byte: as long as the server waits for one. */
+const STILL_MS = 2 * 60_000;
+/** How much of a file the network may still hold when all of it was handed over, and how fast that then goes at least. */
+const IN_FLIGHT = 4 * 1024 * 1024;
+const IN_FLIGHT_BYTES_PER_MS = 16;
+/** The least the server takes, where nobody tells how much is up. */
+const LEAST_BYTES_PER_MS = 2;
+
+const sum = (of: Map<string, number>) => [...of.values()].reduce((a, b) => a + b, 0);
+
+const cutOff = () => new ApiError("offline", "The connection was too slow or was lost. Try again.", 0);
+
+/** Whether the store ended the upload because it stopped arriving: in a server's words, now and before 0.3.23, or in S3's. */
+async function wasCut(answer: PutAnswer): Promise<boolean> {
+  if (answer.status !== 400) return answer.status === 408;
+  return /too slow or was lost|reading upload failed|<Code>RequestTimeout</.test(await answer.text().catch(() => ""));
+}
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -72,11 +86,13 @@ export interface UploadItem {
 }
 
 export interface UploadOptions {
-  /** fetch for the signed PUTs; defaults to the global fetch. */
+  /** fetch for the signed PUTs. Without it they follow every byte, and end only when none moves. */
   fetch?: typeof fetch;
+  /** Called before each file goes up; when it throws, the file stays here. */
+  before?: () => void;
   /** Called after each file is stored, with how many are done out of the total. */
   onProgress?: (done: number, total: number) => void;
-  /** Called with how much of all the files is up, from 0 to 1. Without a fetch of its own it follows every byte. */
+  /** Called with how much of all the files is up, from 0 to 1. */
   onPart?: (part: number) => void;
   /** Stops the uploads. */
   signal?: AbortSignal;
@@ -93,7 +109,6 @@ export async function fileRef(data: Blob, name: string, type: string): Promise<F
 /** Uploads the files the server doesn't have yet and returns their FileRefs; PUTs carry exactly the signed headers. */
 export async function uploadFiles(client: Client, items: UploadItem[], opts: UploadOptions = {}): Promise<FileRef[]> {
   if (items.length === 0) return [];
-  const doFetch = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
   const refs: FileRef[] = [];
   const all: { ref: FileRef; data: Blob }[] = [];
   for (const it of items) {
@@ -120,35 +135,50 @@ export async function uploadFiles(client: Client, items: UploadItem[], opts: Upl
   const bytes = res.uploads.reduce((n, u) => n + (bySha.get(u.sha256)?.size ?? 0), 0);
   const follow = (sha: string, sent: number) => {
     up.set(sha, sent);
-    opts.onPart?.(bytes ? [...up.values()].reduce((a, b) => a + b, 0) / bytes : 1);
+    opts.onPart?.(bytes ? sum(up) / bytes : 1);
   };
-  const byBytes = !!opts.onPart && !opts.fetch && typeof XMLHttpRequest === "function";
-  const put = (u: Upload, data: Blob, signal: AbortSignal): Promise<PutAnswer> =>
-    byBytes
-      ? xhrPut(u, data, { signal, onBytes: (sent) => follow(u.sha256, Math.min(sent, data.size)) })
-      : doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data, signal });
-  await Promise.all(
-    res.uploads.map(async (u: Upload) => {
+  // Only an XMLHttpRequest tells how much is up; Node has none.
+  const doFetch = opts.fetch ?? (typeof XMLHttpRequest === "function" ? undefined : globalThis.fetch);
+  /** Handed over whole, without an answer yet. */
+  const waiting = new Map<string, number>();
+  const putAll = (signal: AbortSignal, again: (ms: number) => void) => {
+    // Browsers send only a few files at once: one that waits for its turn is not still while another moves.
+    const moves = () => again(STILL_MS + Math.min(sum(waiting), IN_FLIGHT) / IN_FLIGHT_BYTES_PER_MS);
+    const putOne = async (u: Upload): Promise<void> => {
       const data = bySha.get(u.sha256);
       if (!data) throw new ApiError("invalid", `The server asked for a file that was not sent (${u.sha256.slice(0, 12)})`, 0);
+      opts.before?.();
+      const onBytes = (sent: number) => {
+        if (sent >= data.size) waiting.set(u.sha256, data.size);
+        moves();
+        follow(u.sha256, Math.min(sent, data.size));
+      };
       let answer: PutAnswer;
       try {
-        answer = await withTimeLimit(UPLOAD_BASE_MS + data.size / UPLOAD_BYTES_PER_MS, (signal) => put(u, data, signal), opts.signal);
+        answer = doFetch
+          ? await doFetch(u.url, { method: u.method || "PUT", headers: u.headers, body: data, signal })
+          : await xhrPut(u, data, { signal, onBytes });
       } catch {
+        if (up.get(u.sha256)) throw cutOff();
         throw new ApiError("offline", "Upload failed: can't reach the server's storage. Try again.", 0);
       }
       if (!answer.ok) {
+        if (await wasCut(answer)) throw cutOff();
         throw new ApiError(
           "unavailable",
           `Upload failed (storage error ${answer.status}).`,
           answer.status,
-          "Try again. If it keeps failing, ask the server's admin to check its storage settings (CORS has to allow uploads from this app).",
+          "Try again. If it keeps failing, ask the server's admin to check its storage settings.",
         );
       }
+      waiting.delete(u.sha256);
+      if (!doFetch) moves();
       follow(u.sha256, data.size);
       done++;
       opts.onProgress?.(done, total);
-    }),
-  );
+    };
+    return Promise.all(res.uploads.map(putOne));
+  };
+  await withTimeLimit(doFetch ? STILL_MS + bytes / LEAST_BYTES_PER_MS : STILL_MS, putAll, opts.signal, cutOff);
   return refs;
 }

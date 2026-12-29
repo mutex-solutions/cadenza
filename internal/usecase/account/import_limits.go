@@ -51,25 +51,50 @@ const (
 	maxImportsAtOnce = 2
 )
 
+// ImportUpload is an export on its way here, which holds a place meanwhile.
+type ImportUpload interface {
+	// GiveWay ends the upload if it is still arriving and is a slow one, and
+	// reports whether it did.
+	GiveWay() bool
+}
+
+// importPlace is a running import.
+type importPlace struct{ up ImportUpload }
+
 // StartImport reserves an import for the account: one at a time per
 // account, and a few on the whole server. Call release once the import
-// ends, its upload included.
-func (s *Service) StartImport(owner kernel.OwnerID) (release func(), err error) {
+// ends, its upload included. When all places are taken, a slow upload (up)
+// loses its place: it may take hours, and nobody else could import meanwhile.
+func (s *Service) StartImport(owner kernel.OwnerID, up ImportUpload) (release func(), err error) {
 	s.importMu.Lock()
 	defer s.importMu.Unlock()
-	if s.importing[owner] {
+	if s.importing[owner] != nil {
 		return nil, kernel.Conflict("an import into this account is already running").
 			WithFix("wait for it to finish, then check what it added")
 	}
-	if len(s.importing) >= maxImportsAtOnce {
+	if len(s.importing) >= maxImportsAtOnce && !s.takeSlowPlace() {
 		return nil, kernel.Unavailable("the server is busy with other imports").WithFix("try again in a few minutes")
 	}
-	s.importing[owner] = true
+	place := &importPlace{up: up}
+	s.importing[owner] = place
 	return func() {
 		s.importMu.Lock()
 		defer s.importMu.Unlock()
-		delete(s.importing, owner)
+		if s.importing[owner] == place {
+			delete(s.importing, owner)
+		}
 	}, nil
+}
+
+// takeSlowPlace frees the place of one slow upload. The caller holds importMu.
+func (s *Service) takeSlowPlace() bool {
+	for owner, p := range s.importing {
+		if p.up != nil && p.up.GiveWay() {
+			delete(s.importing, owner)
+			return true
+		}
+	}
+	return false
 }
 
 // ImportLimit is the largest upload the account's import takes: its free

@@ -11,14 +11,15 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/adapters/specmap"
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 	"github.com/mutex-solutions/cadenza/internal/pkg/tracework"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
-// Import bodies get a bounded read time scaled to their declared size
-// instead of the server's one-minute ReadTimeout; the cap covers the largest
-// import at the minimum rate plus the grace period.
+// How long an import's upload keeps its place whoever else waits for one,
+// scaled to its declared size (importUpload); the cap covers the largest
+// import at this rate plus the grace period.
 const (
 	maxImport        = account.MaxImportBytes
 	importGrace      = 30 * time.Second
@@ -265,7 +266,8 @@ func (a *API) export(w http.ResponseWriter, r *http.Request, p *accessdomain.Pri
 // slot is held from the first byte, so the spool counts against it too, and
 // the upload may be no larger than the account can store.
 func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-	release, err := a.d.Accounts.StartImport(p.Owner)
+	up := newImportUpload(w, r.Body, r.ContentLength)
+	release, err := a.d.Accounts.StartImport(p.Owner, up)
 	if err != nil {
 		return err
 	}
@@ -285,11 +287,17 @@ func (a *API) importAccount(w http.ResponseWriter, r *http.Request, p *accessdom
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	n, err := io.Copy(tmp, newPacedReader(w, http.MaxBytesReader(w, r.Body, limit), r.ContentLength))
+	n, err := io.Copy(tmp, http.MaxBytesReader(w, io.NopCloser(up), limit))
+	if errors.Is(err, errGaveWay) {
+		return kernel.Unavailable("the upload was slow, and the server needed its place for another import").WithFix("try again later")
+	}
 	if err != nil {
 		if _, over := errors.AsType[*http.MaxBytesError](err); over {
 			http.Error(w, tooLarge, http.StatusRequestEntityTooLarge)
 			return nil
+		}
+		if errors.Is(err, connlimit.ErrSlow) {
+			return kernel.Invalid("the connection was too slow or was lost").WithFix("try again")
 		}
 		return kernel.Invalid("reading the upload failed")
 	}
