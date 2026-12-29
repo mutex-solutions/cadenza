@@ -8,14 +8,14 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Run timings and sizes. Each owner's events are handled in that owner's
 // own queue, so one account's slow or hostile push endpoint delays only
 // that account's notifications.
 const (
-	// TickEvery is how often Run checks whether quiet hours ended.
+	// TickEvery is how often Run checks whether quiet hours ended, and saves
+	// how far it is.
 	TickEvery = time.Minute
 	// HandleTimeout bounds handling one event, all its sends included.
 	HandleTimeout = 30 * time.Second
@@ -55,7 +55,9 @@ type dispatcher struct {
 	queues   map[kernel.OwnerID]chan eventlogdomain.Event
 	// missed is what each owner's full queue had no room for (behind.go).
 	missed map[kernel.OwnerID]missed
-	rewind int64 // first delayed post not handled before shutdown
+	// waiting are the events in a queue or in a worker's hands (restart.go).
+	waiting map[int64]struct{}
+	saved   int64 // the position last stored
 }
 
 // follow routes live events from sub, and when sub lags resubscribes and
@@ -69,6 +71,8 @@ func (d *dispatcher) follow(ctx context.Context, bus *eventlog.Bus, sub *eventlo
 			d.savePosition(ctx, after)
 		}
 	}()
+	save := time.NewTicker(TickEvery)
+	defer save.Stop()
 	for loaded && ctx.Err() == nil {
 		if after < sub.From {
 			if !d.retry(ctx, func() error { return d.catchUp(ctx, after, sub.From) }) {
@@ -84,6 +88,8 @@ func (d *dispatcher) follow(ctx context.Context, bus *eventlog.Bus, sub *eventlo
 			next := bus.Subscribe(busQueue)
 			sub.Close()
 			sub = next
+		case <-save.C:
+			d.savePosition(ctx, after)
 		case e := <-sub.C:
 			d.route(ctx, e)
 			after = max(after, e.Seq)
@@ -136,6 +142,10 @@ func (d *dispatcher) route(ctx context.Context, e eventlogdomain.Event) {
 	}
 	select {
 	case q <- e:
+		if d.waiting == nil {
+			d.waiting = map[int64]struct{}{}
+		}
+		d.waiting[e.Seq] = struct{}{}
 	default:
 		if d.missed == nil {
 			d.missed = map[kernel.OwnerID]missed{}
@@ -164,42 +174,26 @@ func (d *dispatcher) work(ctx context.Context, owner kernel.OwnerID, q chan even
 	defer d.wg.Done()
 	idle := time.NewTimer(idleAfter)
 	defer idle.Stop()
-	// Do not sleep in front of a question. Leave recent posts unclaimed
-	// until their grace ends, then describe them against current state.
-	var pending []eventlogdomain.Event
-	var due <-chan time.Time
-	defer func() {
-		if len(pending) != 0 {
-			d.rememberPost(pending[0].Seq)
-		}
-	}()
+	posts := turns{d: d}
 	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
 			return
-		case <-due:
-			d.handle(ctx, pending[0])
-			pending = pending[1:]
-			due = nil
+		case <-posts.due:
+			posts.handlePending(ctx, 0)
 		case e := <-q:
-			if e.Kind == eventlogdomain.EventPostAdded && len(pending) < ownerQueue && d.s.clock.Now().Sub(e.At) < library.PostGrace {
-				pending = append(pending, e)
-			} else {
-				d.handle(ctx, e)
-			}
+			posts.take(ctx, e)
 			if len(q) == 0 {
-				d.catchUpOwner(ctx, owner)
+				d.catchUpOwner(ctx, owner, posts.handle)
 			}
 			idle.Reset(idleAfter)
 		case <-idle.C:
-			if len(pending) == 0 && d.stopIdle(owner, q) {
+			if len(posts.pending) == 0 && d.stopIdle(owner, q) {
 				return
 			}
 			idle.Reset(idleAfter)
 		}
-		if due == nil && len(pending) > 0 {
-			due = time.After(library.PostGrace - d.s.clock.Now().Sub(pending[0].At))
-		}
+		posts.wait()
 	}
 }
 

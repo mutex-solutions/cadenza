@@ -421,8 +421,8 @@ func (r *repo) ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]n
 	return openRows(ds, r.openDevice)
 }
 
-func (r *repo) LastSentForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error) {
-	v, err := r.q.LastNotificationForThread(ctx, db.LastNotificationForThreadParams{OwnerID: string(owner), ThreadID: threadID, Kind: kind})
+func (r *repo) LastDueForThread(ctx context.Context, owner kernel.OwnerID, threadID, kind string) (time.Time, error) {
+	v, err := r.q.LastDueForThread(ctx, db.LastDueForThreadParams{OwnerID: string(owner), ThreadID: threadID, Kind: kind})
 	if err != nil {
 		return time.Time{}, wrap(err, "last notification")
 	}

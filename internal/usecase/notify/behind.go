@@ -15,8 +15,9 @@ type missed struct{ after, upTo int64 }
 
 // catchUpOwner handles what owner's queue had no room for, read back from the
 // event log, so many events at once cost memory for none of them and are all
-// handled. It returns once the queue is what holds the next event.
-func (d *dispatcher) catchUpOwner(ctx context.Context, owner kernel.OwnerID) {
+// handled. handle does that and says false when the server stops. It returns
+// once the queue is what holds the next event.
+func (d *dispatcher) catchUpOwner(ctx context.Context, owner kernel.OwnerID, handle func(context.Context, eventlogdomain.Event) bool) {
 	for {
 		m, ok := d.stillMissed(owner)
 		if !ok {
@@ -44,7 +45,9 @@ func (d *dispatcher) catchUpOwner(ctx context.Context, owner kernel.OwnerID) {
 			if ctx.Err() != nil {
 				return
 			}
-			d.handle(ctx, e)
+			if !handle(ctx, e) {
+				return
+			}
 		}
 		if n := len(evs); n == catchUpPage {
 			next = min(next, evs[n-1].Seq)

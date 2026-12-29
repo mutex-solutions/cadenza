@@ -521,6 +521,7 @@ type Notification struct {
 	Error     string
 	CreatedAt int64
 	Kind      string
+	DueAt     int64
 }
 
 type NotifiedEvent struct {
