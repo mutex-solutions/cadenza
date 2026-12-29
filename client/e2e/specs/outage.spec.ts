@@ -204,6 +204,33 @@ test.describe("when the late files can't be had from the start", () => {
   });
 });
 
+test.describe("when files that a screen's own file needs can't be had", () => {
+  // Requests must reach page.route.
+  test.use({ serviceWorkers: "block" });
+
+  test("it opens without a reload when they are back, and what is typed stays", async ({ page }) => {
+    let gone = false;
+    let refused = 0;
+    await page.route(/\/assets\/(?!ArtifactPage-)[^/]*\.js(\?.*)?$/, (r) => (gone ? (refused++, r.abort()) : r.continue()));
+    await page.route(`${server.url}/`, (r) => (gone && !r.request().isNavigationRequest() ? r.abort() : r.continue()));
+    await page.context().addCookies([{ name: sessionCookie, value: token, url: server.url }]);
+    await lateFiles(page, async () => {
+      await page.goto(server.url);
+      await expect(link(page, "First plan")).toBeVisible();
+    });
+    const loads = pageLoads(page);
+    await searchBox(page).fill("plan");
+    gone = true;
+    await openRow(page, "First plan");
+    await expect(away(page)).toBeVisible();
+    expect(refused).toBeGreaterThan(0);
+    gone = false;
+    await expect(words(page, "First plan")).toBeVisible({ timeout: 20_000 });
+    await expect(searchBox(page)).toHaveValue("plan");
+    expect(loads()).toBe(0);
+  });
+});
+
 test.describe("when something else answers", () => {
   // Requests must reach page.route, not the service worker.
   test.use({ serviceWorkers: "block" });

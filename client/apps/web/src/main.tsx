@@ -1,4 +1,5 @@
 /** Web entry: loads the stylesheets, applies the saved look, and mounts the app with its services. */
+import "./app/loadAgain.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";

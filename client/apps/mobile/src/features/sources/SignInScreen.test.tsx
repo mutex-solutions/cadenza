@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { AppState, BackHandler } from "react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { AppState, BackHandler, ScrollView, TextInput } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
@@ -196,6 +196,31 @@ describe("SignInScreen: Connect your server", () => {
     await fireEvent.press(screen.getByTestId("discovered-home"));
     expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
     expect(mockFake.baseUrls[0]).toBe("http://192.168.1.5:7380");
+  });
+
+  it("keeps the address and Continue above the keyboard with four servers found, the address alone where both don't fit", async () => {
+    const servers = ["a", "b", "c", "d"].map((serverId) => ({ ...HOME, serverId, url: `http://192.168.1.5:738${serverId}` }));
+    discovery.mockReturnValue({ servers, failed: false });
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    const form = screen.getByTestId("step-form");
+    expect(within(form).getByTestId("server-url")).toBeTruthy();
+    expect(within(form).getByTestId("connect-continue")).toBeTruthy();
+    const step = screen.getByTestId("step");
+    const scrollTo = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollTo: (o: object) => void }, "scrollTo")
+      .mockImplementation(() => undefined);
+    const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+    await fireEvent(form, "layout", layout(140));
+    await fireEvent(step, "contentSizeChange", 390, 600);
+    await fireEvent(step, "layout", layout(700));
+    expect(scrollTo).not.toHaveBeenCalled();
+    const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({} as never);
+    await fireEvent(step, "layout", layout(380));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 220, animated: true });
+    await fireEvent(step, "layout", layout(100));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 600 - 32 - 140, animated: true });
+    focused.mockRestore();
+    scrollTo.mockRestore();
   });
 
   it("adds the scheme to a bare address: https for a name, http for a LAN address", async () => {

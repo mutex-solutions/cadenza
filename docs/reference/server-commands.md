@@ -173,6 +173,7 @@ Restarted the cadenza-server service: v0.3.0 is running.
 ```
 
 The first line says "makes no database changes" when that is so, and "may update" for a version that does not tell.
+For an older version it says that this one won't start on a database the newer one updated.
 When `install-server.sh` set the server up, the backup command it names is longer: it backs up that server's data, whatever
 settings your shell has for another server.
 
@@ -249,12 +250,16 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
 
 1. **Stop the server** and keep the later version's program under another name:
    `cp "$(command -v cadenza-server)" ./cadenza-server-new`. With Docker, note the later version's image tag instead.
+   What stops a service that `install-server.sh` set up:
+   - Linux: `systemctl --user stop cadenza-server`
+   - Mac: `launchctl bootout gui/$(id -u)/solutions.mutex.cadenza-server`
 2. **Save which links are open now**, with the later version: `./cadenza-server-new open-links save open-links.json`.
    Keep the file private like a backup. It identifies people with access, people who left and those the owner removed.
    It stores a mark of each share link, not the full link or token. If people here publish or send through
    other servers, also follow [Other servers and a restore](#other-servers-and-a-restore) now.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
-   also starts the service, which can't run yet and says so. Stop the service again.
+   also starts the service, which can't run yet and says so. Stop the service again. On a Mac, v0.3.19 and older can't
+   start a service that was stopped: they install the version and exit 1, and there is nothing to stop.
 4. **Restore the backup** with the earlier version: `cadenza-server restore before-update.tar.gz --force`. The later
    version's database is kept aside: SQLite as `cadenza.db.before-restore` beside the database, Postgres in the schema
    `cadenza_before_restore`. A number follows the name when an earlier restore left one there. With files in S3, also bring back the files that were deleted since the backup, from the bucket's
@@ -279,7 +284,9 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
    to remove them too, for example when somebody took something private out of a page. Run `check` again:
    `links`, `accounts`, `shares` and `access` must be empty, with no warning about an earlier list.
    Do not reuse the list after people change sharing again.
-7. **Start the earlier version** only after the access checks above. Open a link you know.
+7. **Start the earlier version** only after the access checks above. Open a link you know. What starts the service:
+   - Linux: `systemctl --user start cadenza-server`
+   - Mac: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/solutions.mutex.cadenza-server.plist`
 
 Run every command with the server's settings, as the account that runs it. With Docker, stop the container and use
 `docker run --rm` with the server's own options and volume, the image of the version named in each step, and the files
@@ -293,8 +300,8 @@ docker run --rm --env-file /etc/cadenza/env -v cadenza:/data -v "$PWD/going-back
 
 **You restored before saving?** Save from the database that was kept aside, then go on with step 5. `restore` prints its
 name as `replaced_database_kept_as`; releases before v0.3.8 don't. Without it, take the newest one: the first restore's has no number, the
-next ones end in 1, 2 and so on (`ls -lt <data folder>/cadenza.db.before-restore*`; for Postgres `\dn` in `psql` lists
-the schemas). For SQLite set `CADENZA_DATABASE=sqlite:<data folder>/cadenza.db.before-restore` for this one command, for
+next ones end in 1, 2 and so on (`ls -lt "<data folder>"/cadenza.db.before-restore*`; for Postgres `\dn` in `psql` lists
+the schemas). For SQLite set `CADENZA_DATABASE="sqlite:<data folder>/cadenza.db.before-restore"` for this one command, for
 Postgres add `search_path=cadenza_before_restore` to the address in `CADENZA_DATABASE`, each with the number. If people
 already used the restored server, what they made there before you saved is in the list too: read it before you close.
 

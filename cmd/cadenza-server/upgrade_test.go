@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -225,20 +226,55 @@ func TestServerUpgradeWithoutAServiceSaysToRestart(t *testing.T) {
 	}
 }
 
+// launchd forgets an agent stopped with "launchctl bootout", and a restart
+// fails: then it is started from its file. One that launchd still knows isn't.
 func TestServerUpgradeLaunchdRestart(t *testing.T) {
 	rel := newFakeRelease(t, "0.3.0")
-	r := installedServer(t, rel, "0.2.11")
-	r.u.goos = "darwin"
-	plist := filepath.Join(r.u.home, "Library", "LaunchAgents", launchdLabel+".plist")
-	if err := os.MkdirAll(filepath.Dir(plist), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(plist, []byte("<string>"+r.u.exe+"</string>"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	name, args := r.u.serviceRestart()
-	if name != "launchctl" || strings.Join(args[:2], " ") != "kickstart -k" || !strings.HasSuffix(args[2], "/"+launchdLabel) {
-		t.Fatalf("%s %v", name, args)
+	unknown := errors.New("exit status 113")
+	for name, c := range map[string]struct {
+		fails map[string]error
+		ran   []string
+		says  string
+	}{
+		"running":                {nil, []string{"kickstart"}, ""},
+		"stopped before":         {map[string]error{"kickstart": unknown, "print": unknown}, []string{"kickstart", "print", "bootstrap"}, ""},
+		"known, but won't start": {map[string]error{"kickstart": unknown}, []string{"kickstart", "print"}, "run: launchctl kickstart -k gui/"},
+		"no way to start it": {map[string]error{"kickstart": unknown, "print": unknown, "bootstrap": unknown},
+			[]string{"kickstart", "print", "bootstrap"}, "run: launchctl bootstrap gui/"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := installedServer(t, rel, "0.2.11")
+			r.u.goos = "darwin"
+			plist := filepath.Join(r.u.home, "Library", "LaunchAgents", launchdLabel+".plist")
+			if err := os.MkdirAll(filepath.Dir(plist), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(plist, []byte("<string>"+r.u.exe+"</string>"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			domain := launchdDomain()
+			full := map[string]string{
+				"kickstart": "launchctl kickstart -k " + domain + "/" + launchdLabel,
+				"print":     "launchctl print " + domain + "/" + launchdLabel,
+				"bootstrap": "launchctl bootstrap " + domain + " " + plist,
+			}
+			var ran, want []string
+			r.u.run = func(_ context.Context, name string, args ...string) error {
+				ran = append(ran, name+" "+strings.Join(args, " "))
+				return c.fails[args[0]]
+			}
+			for _, verb := range c.ran {
+				want = append(want, full[verb])
+			}
+			r.u.answering = func(context.Context) (string, error) { return "0.3.0", nil }
+			err := r.u.restart(t.Context(), "0.2.11", "0.3.0")
+			if !slices.Equal(ran, want) {
+				t.Errorf("ran %q, want %q", ran, want)
+			}
+			if c.says == "" && err != nil || c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says)) {
+				t.Errorf("says %v, want %q", err, c.says)
+			}
+		})
 	}
 }
 

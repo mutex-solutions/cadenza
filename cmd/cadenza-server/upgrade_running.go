@@ -80,17 +80,20 @@ func (u upgrader) awaitVersion(ctx context.Context, want string) error {
 func (u upgrader) notRunning(old, want string, why error) error {
 	log, stop, start := "journalctl --user -u cadenza-server", "systemctl --user stop cadenza-server", "systemctl --user start cadenza-server"
 	if u.goos == "darwin" {
-		domain := fmt.Sprintf("gui/%d", os.Getuid())
 		log = filepath.Join(u.home, "Library", "Logs", "cadenza-server.log")
-		stop = "launchctl bootout " + domain + "/" + launchdLabel
-		start = fmt.Sprintf("launchctl bootstrap %s %q", domain, serviceFile(u.goos, u.home))
+		stop = "launchctl bootout " + launchdDomain() + "/" + launchdLabel
+		start = u.launchdStart()
 	}
 	if name, _ := u.serviceRestart(); name == "" && u.background() != "" {
 		script := u.background()
 		log, stop, start = filepath.Join(filepath.Dir(script), "log"), "sh "+shellWord(script)+" stop", restartLine(script)
 	}
+	maybe := "It may still be updating the database."
+	if olderThan(want, old) {
+		maybe = refuses(old, want) + "."
+	}
 	msg := fmt.Sprintf("cadenza-server v%s is installed and was restarted, but it did not answer within %d seconds (%v)\n"+
-		"It may still be updating the database. Its log says more: %s", want, int(startWait.Seconds()), why, log)
+		"%s Its log says more: %s", want, int(startWait.Seconds()), why, maybe, log)
 	if !spec.ValidVersion(old) {
 		return errors.New(msg)
 	}

@@ -56,7 +56,36 @@ export function ConnectScreen(props: {
   };
   const visible = props.checking ? found : servers;
   return (
-    <StepScreen title={S.onboarding.connect} onBack={props.onBack} note={props.note}>
+    <StepScreen
+      title={S.onboarding.connect}
+      onBack={props.onBack}
+      note={props.note}
+      form={
+        <>
+          <Field
+            testID="server-url"
+            label={visible.length > 0 ? S.onboarding.orAddress : S.onboarding.address}
+            value={address}
+            onChangeText={setAddress}
+            placeholder={S.onboarding.addressPlaceholder}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            returnKeyType="go"
+            onSubmitEditing={() => submit(address, "typed")}
+            error={props.error}
+          />
+          <CardButton
+            testID="connect-continue"
+            label={S.onboarding.continue}
+            primary
+            busy={props.checking && via === "typed"}
+            disabled={props.checking}
+            onPress={() => submit(address, "typed")}
+          />
+        </>
+      }
+    >
       <FoundOnNetwork
         servers={visible}
         scanning={props.discover && appActive && !props.checking && !failed}
@@ -64,27 +93,6 @@ export function ConnectScreen(props: {
         onChoose={(server: DiscoveredServer) => submit(server.url, server.url)}
         failed={props.discover && failed}
         onRetry={props.discover && !props.checking ? () => setPaused(true) : undefined}
-      />
-      <Field
-        testID="server-url"
-        label={visible.length > 0 ? S.onboarding.orAddress : S.onboarding.address}
-        value={address}
-        onChangeText={setAddress}
-        placeholder={S.onboarding.addressPlaceholder}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-        returnKeyType="go"
-        onSubmitEditing={() => submit(address, "typed")}
-        error={props.error}
-      />
-      <CardButton
-        testID="connect-continue"
-        label={S.onboarding.continue}
-        primary
-        busy={props.checking && via === "typed"}
-        disabled={props.checking}
-        onPress={() => submit(address, "typed")}
       />
     </StepScreen>
   );

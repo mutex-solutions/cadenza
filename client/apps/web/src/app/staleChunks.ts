@@ -1,6 +1,7 @@
 // A file the app loads later can fail for two reasons, and the app's own page tells them apart. When that page can't be
 // had, the server is away: wait for it, then ask for the file again. When it names another build, a deploy removed the
 // file: only a reload helps. The sync engine can't tell, as it asks the API, which may be on another host.
+import { notLoaded } from "./notLoaded.ts";
 
 const KEY = "cadenza.reloadedForChunk";
 const SETTLED_MS = 10_000;
@@ -12,10 +13,6 @@ const ANSWER_WITHIN_MS = 10_000;
  * before it counts as away.
  */
 const SLOW_MS = 2_000;
-
-/** What each engine, and Vite for a stylesheet, says of a file it couldn't get. Anything else is the file's own error. */
-const NOT_LOADED =
-  /dynamically imported module|Importing a module script failed|JavaScript MIME type|Cross-origin script load denied|Unable to preload CSS/;
 
 /** Why something the person opened isn't there: the server is away, another page answers for it, or only a reload by hand gets it. */
 type Trouble = "away" | "elsewhere" | "reload" | null;
@@ -258,8 +255,6 @@ async function readScript(file: string): Promise<void> {
     // The import that follows says what is wrong.
   }
 }
-
-const notLoaded = (e: unknown): e is Error => e instanceof Error && NOT_LOADED.test(e.message);
 
 /**
  * A later file, and beside it the addresses of the calls that only later files make: they are there before its code runs.

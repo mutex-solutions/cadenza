@@ -13,7 +13,8 @@ server embeds `dist/` and serves it at `/`.
   Code two features share goes into a package (`@cadenza/ui-web` for UI,
   `@cadenza/app-state` for rules), not a shared folder in the app.
 - `src/theme/`: fonts, the look, and the generated `tokens.gen.css`.
-- `scripts/`: token CSS, icons, copying the viewer build into `dist/`, keeping only WOFF2 fonts.
+- `scripts/`: token CSS, icons, copying the viewer build into `dist/`, keeping only WOFF2 fonts, and sending every
+  `import()` of the build through `src/app/loadAgain.ts`, as WebKit remembers a file that failed.
 
 ## Commands (from `client/`)
 
