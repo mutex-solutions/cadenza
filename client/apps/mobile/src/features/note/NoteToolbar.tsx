@@ -21,6 +21,9 @@ const TOOLS: { label: string; mark: string; action: PageAction }[] = [
  */
 export function NoteToolbar(props: {
   task: NoteSelection["task"];
+  /** The words at the caret are bold, or italic: only a screen reader is told, the words show it. */
+  bold?: boolean;
+  italic?: boolean;
   disabled: boolean;
   keyboardUp: boolean;
   onAction: (action: PageAction) => void;
@@ -31,6 +34,7 @@ export function NoteToolbar(props: {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const off = props.disabled;
+  const on = (a: PageAction) => (a === "bold" || a === "italic" ? !!props[a] : undefined);
   // Tick comes into Checklist's place, and becomes Untick: the second tap of a double tap presses neither.
   const opening = useOpeningTap(props.task);
   return (
@@ -61,7 +65,7 @@ export function NoteToolbar(props: {
           key={t.label}
           accessibilityRole="button"
           accessibilityLabel={t.label}
-          accessibilityState={{ disabled: off }}
+          accessibilityState={{ disabled: off, selected: on(t.action) }}
           disabled={off}
           onPress={() => props.onAction(t.action)}
           style={({ pressed }) => [styles.tb, pressed && { backgroundColor: colors.surface }]}
