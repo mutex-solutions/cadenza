@@ -42,6 +42,41 @@ emptyTest.describe("without the service worker, whose requests a test can't hold
   });
 });
 
+emptyTest.describe("a file dropped as the library opens", () => {
+  // Requests must reach page.route.
+  emptyTest.use({ serviceWorkers: "block" });
+
+  emptyTest("waits for the app and for the upload window, and is uploaded", async ({ page }) => {
+    let signIn = () => {};
+    let sendSheet = () => {};
+    const signedIn = new Promise<void>((done) => (signIn = done));
+    const sheet = new Promise<void>((done) => (sendSheet = done));
+    await page.route("**/api/v1/me", (r) => signedIn.then(() => r.continue()));
+    await page.route("**/assets/UploadDialog-*.js", (r) => sheet.then(() => r.continue()));
+    await page.goto("/");
+    await expect(page.getByText("Loading…")).toBeVisible();
+    const taken = await page.evaluate(() => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["hello"], "notes.txt", { type: "text/plain" }));
+      // Not taken, the browser would leave the page for the file.
+      return ["dragover", "drop"].map(
+        (kind) => !document.body.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true })),
+      );
+    });
+    expect(taken).toEqual([true, true]);
+    signIn();
+    await expect(page.getByText("Getting ready to upload 1 file…")).toBeVisible();
+    sendSheet();
+    const dialog = page.getByRole("dialog", { name: "Upload 1 file" });
+    await expect(dialog).toContainText("notes.txt");
+    await expect(page.getByText("Getting ready to upload 1 file…")).toBeHidden();
+    // A new account's welcome comes over it.
+    await page.getByRole("button", { name: "Not now", exact: true }).click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("heading", { name: "notes.txt" }).first()).toBeVisible();
+  });
+});
+
 emptyTest("the first key in a new drawing picks its tool", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Not now", exact: true }).click();

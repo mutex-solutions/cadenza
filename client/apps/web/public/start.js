@@ -1,3 +1,16 @@
+// Keeps files dropped before the app listens, which the browser would open in the page's place: see
+// src/features/artifact/upload/earlyFiles.ts.
+(() => {
+  const files = [];
+  const take = (e) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    if (e.type === "drop" && e.dataTransfer.files.length) files.push([...e.dataTransfer.files]);
+  };
+  const kinds = ["dragover", "drop"];
+  for (const k of kinds) addEventListener(k, take);
+  window.cadenzaDropped = { files, stop: () => kinds.forEach((k) => removeEventListener(k, take)) };
+})();
 // Asks for what shows first, before the app has loaded: see src/app/early.ts.
 (() => {
   try {

@@ -147,6 +147,17 @@ describe("uploads", () => {
     expect(f.of("POST", "/api/v1/uploads")).toHaveLength(1);
   });
 
+  it("says that it uploads until the upload is there, also once the file itself has arrived", async () => {
+    const { resolve, promise } = Promise.withResolvers<void>();
+    host({ "POST /api/v1/artifacts/uploads": () => promise.then(() => ({ body: { artifact_id: "t_12", post_id: "p", version: 1 } })) });
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    await screen.findByText(/· uploaded$/);
+    expect(screen.getByRole("dialog", { name: "Uploading 1 file" })).toBeTruthy();
+    resolve();
+    await waitFor(() => expect(location.pathname).toBe("/a/t_12"));
+  });
+
   it("takes pasted files", async () => {
     host();
     const paste = new Event("paste") as ClipboardEvent;

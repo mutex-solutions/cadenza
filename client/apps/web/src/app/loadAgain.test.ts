@@ -51,6 +51,14 @@ it("asks for a file that must run only once by the file that passes it on", asyn
   expect(await loadLater("Page.js", load, "again-Page.js")).toBe("again-Page.js?again=1 loaded");
 });
 
+it("asks for the files that Vite doesn't name too", async () => {
+  document.head.innerHTML = "";
+  away.add("part.js");
+  await expect(loadLater("Page.js", load, undefined, ["part.js"])).rejects.toThrow("Importing");
+  away.clear();
+  expect(await loadLater("Page.js", load, undefined, ["part.js"])).toBe("Page.js?again=1 loaded");
+});
+
 it("leaves a file's own error alone", async () => {
   const own = vi.fn(async () => Promise.reject(new Error("x is not a function")));
   await expect(loadLater("Page.js", own)).rejects.toThrow("x is not a function");
