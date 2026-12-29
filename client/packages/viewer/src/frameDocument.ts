@@ -1,4 +1,4 @@
-// Connection hints are not resource loads, so the frame policy alone cannot turn them off.
+// Connection hints and a refresh are not resource loads, so the frame policy alone cannot turn them off.
 
 /** How often a page is cleaned before it counts as one that can't be shown. */
 const ROUNDS = 6;
@@ -37,8 +37,9 @@ function clean(doc: Document, still: boolean, depth: number): boolean {
     // A template has its own tree, even when it will become part of a shadow root.
     for (const t of root.querySelectorAll<HTMLTemplateElement>("template")) if (t.content) roots.push(t.content);
     // A frameset takes the place of all that was read before it, which the frame has acted on by then. It shows nothing here.
-    for (const el of root.querySelectorAll(still ? "meta,base,link,noscript,frameset" : "noscript,link,frameset")) {
-      if (el.localName === "link" && !still && !/preconnect|dns-prefetch/i.test(el.getAttribute("rel") ?? "")) continue;
+    for (const el of root.querySelectorAll(still ? "meta,base,link,noscript,frameset" : "noscript,link,meta,frameset")) {
+      if (!still && el.localName === "link" && !/preconnect|dns-prefetch/i.test(el.getAttribute("rel") ?? "")) continue;
+      if (!still && el.localName === "meta" && !/refresh/i.test(el.getAttribute("http-equiv") ?? "")) continue;
       el.remove();
       found = true;
     }

@@ -38,8 +38,8 @@ type Deps struct {
 
 // Service exports and opens .cadenza files.
 type Service struct {
-	d       Deps
-	packing *packing
+	d                Deps
+	packing, opening *packing
 }
 
 // NewService returns the service; zero Limits mean cadenzafile.DefaultLimits.
@@ -47,7 +47,7 @@ func NewService(d Deps) *Service {
 	if d.Limits == (cadenzafile.Limits{}) {
 		d.Limits = cadenzafile.DefaultLimits
 	}
-	return &Service{d: d, packing: newPacking()}
+	return &Service{d: d, packing: newPacking("with other exports"), opening: newPacking("opening other files")}
 }
 
 func (s *Service) tempFile(pattern string) (*os.File, error) {

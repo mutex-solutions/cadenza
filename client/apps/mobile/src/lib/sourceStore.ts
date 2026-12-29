@@ -333,18 +333,8 @@ function signInTurns() {
   return { signInOf, nextTurn: (id: string) => void turns.set(id, signInOf(id) + 1) };
 }
 
-/** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
-export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
-  const leftListeners = new Set<OnLeft>();
-  const left = (id: string, ended = false, replaced = false) => Promise.all([...leftListeners].map((f) => f(id, ended, replaced)));
-
-  const { setToken, dropToken } = tokenWrites(store);
-  const { signInOf, nextTurn } = signInTurns();
-  const settings = notifySettingsKept(store, signInOf);
-
-  const read = () => readSources(store, now, setToken);
+function readsAhead(read: () => Promise<SavedSources>) {
   let ahead: Promise<SavedSources> | undefined;
-
   return {
     /** Starts reading now what the next load gives. */
     readAhead(): void {
@@ -357,6 +347,20 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
       ahead = undefined;
       return early ? early.catch(read) : read();
     },
+  };
+}
+
+/** Keeps sources and their tokens in the Keychain (iOS) or Keystore-backed storage (Android). */
+export function createSourceStore(store: SecureStoreLike, now: () => number = Date.now) {
+  const leftListeners = new Set<OnLeft>();
+  const left = (id: string, ended = false, replaced = false) => Promise.all([...leftListeners].map((f) => f(id, ended, replaced)));
+
+  const { setToken, dropToken } = tokenWrites(store);
+  const { signInOf, nextTurn } = signInTurns();
+  const settings = notifySettingsKept(store, signInOf);
+
+  return {
+    ...readsAhead(() => readSources(store, now, setToken)),
     /** Deletes a sign-in and words still here for a source that isn't in the list: an earlier install or removal left them. */
     forgetLeftovers: (id: string) => allDone([dropToken(id), ...WORDS_KEYS.map((k) => store.deleteItemAsync(k(id)))]),
     saveSources: (list: Source[]) => store.setItemAsync(SOURCES_KEY, serializeSources(list)),

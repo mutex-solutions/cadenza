@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -75,9 +74,7 @@ func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.Pr
 	if size := packedAlready(m.Artifact); size-size/10 > limit {
 		return media.FileRef{}, tooLarge("the file would be %s; the limit is %s", media.HumanSize(size), media.HumanSize(limit))
 	}
-	busy := time.NewTimer(packingWait)
-	defer busy.Stop()
-	release, err := s.packing.take(ctx, owner, busy.C)
+	release, err := s.packing.takeInTime(ctx, owner)
 	if err != nil {
 		return media.FileRef{}, err
 	}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/binary"
 	"io"
 	"math"
 	"time"
@@ -277,16 +276,16 @@ func (l *secretLook) inFile(ctx context.Context, sha256 string) (string, error) 
 	}
 	defer rc.Close()
 	buf := make([]byte, scanWindow)
-	var order binary.ByteOrder // of a file saved as UTF-16
+	var toUTF8 func([]byte) []byte // of a file saved with two or four bytes a character
 	for kept, first := 0, true; ; first = false {
 		n, err := io.ReadFull(rc, buf[kept:])
 		part := buf[:kept+n]
 		if first {
-			order = media.UTF16Order(part)
+			toUTF8 = media.WideText(part)
 		}
 		text := part
-		if order != nil {
-			text = media.FromUTF16(part, order) // the windows and what is kept are whole characters
+		if toUTF8 != nil {
+			text = toUTF8(part) // the windows and what is kept are whole characters
 		} else if first && bytes.IndexByte(text, 0) >= 0 {
 			return "", nil
 		}
