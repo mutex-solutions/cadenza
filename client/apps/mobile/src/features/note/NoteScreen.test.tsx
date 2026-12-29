@@ -166,6 +166,32 @@ describe("NoteScreen", () => {
       expect(screen.getByRole("header", { name: "Delete my text?" })).toBeTruthy();
     });
 
+    it("brings the local words of a closed note back with Undo after they were deleted", async () => {
+      const s = await theirs();
+      await type("mine");
+      s.says.closed = true;
+      await later(MEMBER_SAVE_AFTER_MS);
+      const [kept] = await notes.of(HOME.id).list();
+      expect(kept).toMatchObject({ closed: true, text: { title: "T", body: "mine" } });
+      await tap(screen.getByTestId("note-more"));
+      await later(1000);
+      await tap(screen.getByTestId("note-delete"));
+      await later(1000);
+      await tap(screen.getByTestId("confirm-action"));
+      await later(1000);
+      expect(s.view.shell.toast).toHaveBeenCalledWith("Deleted “T”", expect.any(Function));
+      expect(s.view.shell.nav).toHaveBeenCalledWith({ type: "pop" });
+      await s.view.unmount();
+      expect(await notes.of(HOME.id).list()).toEqual([]);
+      const undo = jest.mocked(s.view.shell.toast).mock.calls.at(-1)?.[1] as (() => void) | undefined;
+      await act(async () => undo?.());
+      expect(s.view.shell.toast).toHaveBeenLastCalledWith("“T” is back");
+      expect(await notes.of(HOME.id).list()).toEqual([kept]);
+      // Still closed: nothing of it goes to the note by itself.
+      await later(60_000);
+      expect(s.server.versions("t_1")).toEqual(["one\ntwo"]);
+    });
+
     it("requires Save after leaving and reopening a refused note", async () => {
       const s = await theirs();
       await type("mine");

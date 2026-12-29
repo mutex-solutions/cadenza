@@ -1,16 +1,18 @@
 import { useContext, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type { NoteEditor } from "@cadenza/note-editor";
-import { isDrawingFile, notAdded, NoteClosed, noteWaiting, noteStatusWords, noteWords, oldDraftLine, topLine } from "@cadenza/app-state";
+import { isDrawingFile, notAdded, NoteClosed, noteWaiting, noteStatusWords, showDeleted, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
+import { draftsChanged } from "../../../app/drafts.ts";
 import { navigate, PathBase, renameHere } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
+import { HOME } from "../../../app/unsentWords.ts";
 import { useAskLeaving } from "../../../app/useAskLeaving.tsx";
-import { MarkdownPreview } from "../editor/MarkdownPreview.tsx";
 import { artifactPath, editPath, NEW_CANVAS_PATH } from "../paths.ts";
 import "../artifact.css";
 import "./note.css";
+import { EarlierDraft } from "./EarlierDraft.tsx";
 import { RefusedActions } from "./RefusedActions.tsx";
 import { NoteAccess } from "./NoteAccess.tsx";
 import { notesVimPref } from "../../../app/notePrefs.ts";
@@ -20,6 +22,7 @@ import { pastedText } from "./pastedText.ts";
 import { NoteInsert } from "./NoteInsert.tsx";
 import { useNoteDrawing } from "./useNoteDrawing.tsx";
 import { isWriting } from "./noteSending.ts";
+import { undoable } from "./undoDelete.ts";
 import { useNote } from "./useNote.ts";
 
 const STATUS = {
@@ -51,7 +54,7 @@ function useAddress(address: string | false | undefined) {
  */
 export default function NotePage({ id, draftId }: { id?: string; draftId?: string }) {
   const base = useContext(PathBase);
-  const { toaster, resolveFile } = useServices();
+  const { client, source, toaster } = useServices();
   const leaveTo = useRef<string>("/");
   const saving = useRef<{ leave(): Promise<void> }>(undefined);
   // What was typed is sent and kept before the page goes, whatever shows next.
@@ -105,9 +108,12 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
     setOldShown(false);
   });
   const remove = useAction(async () => {
-    if (!(await session?.deleteNew())) return;
-    toaster.show("Deleted");
+    const gone = await session?.deleteNew();
+    if (!gone) return;
     navigate("/");
+    const { title, body, files } = gone.text;
+    if (!title.trim() && !body.trim() && !files.length) return toaster.show("Deleted");
+    showDeleted(undoable(client, source?.id ?? HOME, gone), (text, undo) => toaster.show(text, undo), draftsChanged);
   });
   const throwAway = () => {
     const undo = session?.throwAway();
@@ -194,7 +200,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             artifactId={artifactId}
             version={view.version}
             session={session}
-            onDelete={!artifactId ? () => void remove.run() : undefined}
+            onDelete={!artifactId ? () => void (remove.busy || remove.run()) : undefined}
           />
         )}
         {ready && !blocked && !versions && view?.strip && (
@@ -210,34 +216,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             </button>
           </p>
         )}
-        {ready && view?.old && (
-          <div className="cz-note-strip" role="group" aria-label="Earlier draft">
-            <p>
-              {oldDraftLine(view.old.updatedAt)}{" "}
-              {!oldShown && (
-                <button type="button" className="cz-link" onClick={() => setOldShown(true)}>
-                  {noteWords.show}
-                </button>
-              )}
-            </p>
-            {oldShown && (
-              <>
-                <div className="cz-note-old">
-                  <MarkdownPreview body={view.old.text.body} files={view.old.text.files} resolveFile={resolveFile} />
-                </div>
-                <div className="cz-ed-choices">
-                  <button type="button" className="cz-btn" disabled={old.busy} onClick={() => void old.run(true)}>
-                    {noteWords.useOld}
-                  </button>
-                  <button type="button" className="cz-btn" disabled={old.busy} onClick={() => void old.run(false)}>
-                    {noteWords.discardOld}
-                  </button>
-                </div>
-              </>
-            )}
-            <ErrorText error={old.error} />
-          </div>
-        )}
+        {ready && view?.old && <EarlierDraft old={view.old} shown={oldShown} show={() => setOldShown(true)} choice={old} />}
         {versions && artifactId && (
           <NoteVersions
             artifactId={artifactId}

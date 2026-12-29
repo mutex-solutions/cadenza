@@ -3,7 +3,8 @@ import { noteServer } from "@cadenza/app-state/test/notes";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsentNote, onNoteLeft, unsentNotes } from "../../../app/keptNotes.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import { NoteSession, SAVE_AFTER_MS, type NoteView } from "./noteSession.ts";
+import { NoteSession, SAVE_AFTER_MS } from "./noteSession.ts";
+import type { NoteView } from "./noteView.ts";
 import { startNote } from "./noteStart.ts";
 import { sendAllUnsentNotes, sendUnsentNotes, type KeptNote } from "./noteSending.ts";
 import { paper } from "./test/paper.ts";
@@ -620,6 +621,22 @@ describe("one note in two tabs", () => {
       }
     });
   }
+
+  it("gives a deleted note with the other tab's words that the editor doesn't show yet", async () => {
+    const { server, one, two } = await twoTabs(false);
+    two.type("T\na\nb\nfrom two");
+    await settle();
+    // Somebody types in tab one, and its editor takes no other text meanwhile.
+    one.paper.value = "T\na from one\nb";
+    one.paper.apply = () => Promise.resolve(false);
+    one.session.heard();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(one.paper.value).toBe("T\na from one\nb");
+    const gone = await one.session.deleteNew();
+    expect(server.drafts.size).toBe(0);
+    expect(gone?.text).toMatchObject({ title: "T", body: "a from one\nb\nfrom two" });
+    two.session.close();
+  });
 
   it("looks again by itself when what the other tab saved could not be read", async () => {
     let away = false;

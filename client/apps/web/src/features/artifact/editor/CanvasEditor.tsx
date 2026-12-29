@@ -10,8 +10,10 @@ import {
   type DraftChoice,
   type Edit,
   readersLine,
+  showDeleted,
 } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { draftsChanged } from "../../../app/drafts.ts";
 import { draftPath, navigate, PathBase } from "../../../app/router.tsx";
 import { useServices } from "../../../app/services.tsx";
 import { artifactPath } from "../paths.ts";
@@ -105,8 +107,8 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   };
   const discard = useAction(async () => {
     try {
-      await draft.discard();
-      toaster.show("Draft discarded");
+      const gone = await draft.discard();
+      if (gone) showDeleted(gone, (text, undo) => toaster.show(text, undo), draftsChanged);
     } catch (e) {
       // Changed elsewhere: the editor stays open to choose.
       if (e instanceof DraftConflict) return;

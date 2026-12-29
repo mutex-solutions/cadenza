@@ -7,9 +7,11 @@ import {
   draftKey,
   SaveAgain,
   unsavedWords,
+  type Deleted,
   type DraftChoice,
   type DraftText,
 } from "@cadenza/app-state";
+import { S } from "@cadenza/strings";
 import type { Toaster } from "@cadenza/ui-web";
 import { draftsChanged } from "../../../app/drafts.ts";
 import { useServices, type Services } from "../../../app/services.tsx";
@@ -171,12 +173,13 @@ async function publishDraft({ editing, pending, setContent, persist }: PublishAr
 
 /** Throws the draft away; what was typed is not saved again on the way out, even if the server fails. */
 async function discard(
-  { hold, revision, savedRevision, owner, slot }: Editing,
+  { hold, latest, revision, savedRevision, owner, slot }: Editing,
   pending: Pending,
   chain: MutableRefObject<Promise<void>>,
-): Promise<void> {
+): Promise<Deleted> {
   cancelPending(pending);
   await chain.current;
+  const content = latest.current;
   try {
     await hold.current.discard();
     savedRevision.current = revision.current;
@@ -190,6 +193,15 @@ async function discard(
     throw e;
   }
   draftsChanged();
+  const message = "Draft discarded";
+  if (!content.title.trim() && !content.body.trim() && !content.files.length) return { message };
+  const undo = async () => {
+    // Kept as the text of a closed editor is: it is saved as a new draft, or shown when the editor opens first.
+    if (!keepUnsaved(owner, draftKey(undefined, hold.current.canvas), { content, error: undefined, hold: hold.current }))
+      throw new PlainError("You signed out of this source, so the text can't come back.");
+    return `“${content.title.trim() || S.libraryLater.untitledCanvas}” is back`;
+  };
+  return { message, undo };
 }
 
 interface WaysOutArgs extends Pick<SaverArgs, "editing" | "pending" | "settle" | "asked"> {
@@ -205,10 +217,10 @@ interface WaysOutArgs extends Pick<SaverArgs, "editing" | "pending" | "settle" |
 function useWaysOut({ editing, pending, chain, publishingRef, dropping, metAnother, settle, persist, asked }: WaysOutArgs) {
   const { hold, latest, revision, savedRevision, owner, slot } = editing;
   const discardDraft = useCallback(async () => {
-    if (publishingRef.current) return;
+    if (publishingRef.current) return undefined;
     dropping.current = true;
     try {
-      await discard(editing, pending, chain);
+      return await discard(editing, pending, chain);
     } catch (e) {
       metAnother(e);
       throw e;

@@ -12,44 +12,20 @@ import {
   SaveRetries,
   type DraftText,
   type NoteStrip,
-  type OldDraft,
 } from "@cadenza/app-state";
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
 import { DeletedElsewhere, isWriting, noteKey, tabLocks, type KeptNote } from "./noteSending.ts";
 import { editorId, type NoteStart } from "./noteStart.ts";
+import type { NotePaper, NoteView } from "./noteView.ts";
+import type { GoneNote } from "./undoDelete.ts";
 
 /** @internal Exported for its tests. */
 export const SAVE_AFTER_MS = 800;
 const STORE_AFTER_MS = 250;
 const RETRY_FIRST_MS = 5_000;
 const RETRY_MOST_MS = 60_000;
-
-export interface NoteView {
-  /** kept: this browser has it, and it goes to the server after a longer pause. */
-  status: "saved" | "saving" | "kept" | "failed";
-  strip?: NoteStrip;
-  old?: OldDraft;
-  artifactId?: string;
-  /** What is being written, once the server has it. */
-  draftId?: string;
-  version: number;
-  files: FileRef[];
-  /** Why the last save failed. */
-  error?: unknown;
-  /** It was deleted somewhere else, and nothing was written since. */
-  deleted: boolean;
-  needsSave?: boolean;
-}
-
-/** The editor as saving needs it: the title is its first line. */
-export interface NotePaper {
-  text(): { title: string; body: string };
-  /** Brings in another text made from `from`; false when the person typed on meanwhile. */
-  apply(next: { title: string; body: string }, from: { title: string; body: string }): Promise<boolean>;
-  setReadOnly(on: boolean): void;
-}
 
 export class NoteSession {
   private chain: Promise<void> = Promise.resolve();
@@ -264,15 +240,26 @@ export class NoteSession {
     if (this.dirty) await this.flush().catch(() => undefined);
   }
 
-  /** Deletes a note that has no version yet, with what was typed. False once it has one. */
-  async deleteNew(): Promise<boolean> {
-    clearTimeout(this.saveTimer);
-    clearTimeout(this.retryTimer);
-    await this.chain;
-    if (!(await this.hold.deleteNew())) return false;
-    this.dirty = false;
-    this.settle();
-    return true;
+  /**
+   * Deletes a note that has no version yet, and gives what it said, up to the last letter typed. Nothing once it has one.
+   * When it can't be deleted, what was typed is saved as before.
+   */
+  async deleteNew(): Promise<GoneNote | undefined> {
+    let gone: GoneNote | undefined;
+    await this.inTurn(async () => {
+      const { mark, owner } = this.start;
+      const { draftId, newId } = this.hold.snapshot();
+      if (!(await this.hold.deleteNew())) return this.render();
+      // With what the editor doesn't show yet.
+      const text = this.hold.sending(this.current()).unanswered ?? this.current();
+      gone = { text, ids: [...new Set([draftId ?? newId, newId])], mark, owner };
+      clearTimeout(this.saveTimer);
+      clearTimeout(this.retryTimer);
+      this.dirty = false;
+      this.failed = undefined;
+      this.settle();
+    });
+    return gone;
   }
 
   /** Throws away what this browser keeps of the text, when the note is closed to you. Gives how to keep it again. */
