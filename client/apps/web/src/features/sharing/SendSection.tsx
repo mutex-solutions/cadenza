@@ -15,6 +15,7 @@ import {
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { ErrorText, Select } from "@cadenza/ui-web";
+import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { SeenAs } from "../names/SeenAs.tsx";
 import { PeopleField } from "./PeopleField.tsx";
@@ -41,12 +42,16 @@ export function SendSection({
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
-  const sending = useSending((list, line) => sendCopies(client, list, { id, hostId, chosen, version, line }), onDone, {
-    at: hostId,
-    name: via.find((v) => v.value === hostId)?.label ?? here.name,
-    host: hostId,
-    chosen,
-  });
+  const sending = useSending(
+    (list, line) => sendCopies(client, list, { id, hostId, chosen, version, line, first: picturesStored }),
+    onDone,
+    {
+      at: hostId,
+      name: via.find((v) => v.value === hostId)?.label ?? here.name,
+      host: hostId,
+      chosen,
+    },
+  );
   const { people, line, busy, nobody, press, sent, failed } = sending;
   const { offers, field, submit } = useSendOffers(sending, pick ? addressOf(here.url) : undefined);
   const input = useRef<HTMLInputElement>(null);

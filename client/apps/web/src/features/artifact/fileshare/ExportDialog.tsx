@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { cadenzaFileName, fileFrom } from "@cadenza/app-state";
 import { PlainError } from "@cadenza/app-transport";
 import { ErrorText, useAction } from "@cadenza/ui-web";
+import { picturesStored } from "../../../app/drawnPictures.ts";
 import { useServices } from "../../../app/services.tsx";
 import { Dialog } from "../ui/Dialog.tsx";
 
@@ -30,6 +31,7 @@ export function ExportDialog({
   const { client, source, home } = useServices();
   const [name, setName] = useState("");
   const save = useAction(async () => {
+    await picturesStored();
     const out = await client.call("artifact-export", {
       params: { id },
       body: { sender_name: name.trim().normalize() || undefined, version },

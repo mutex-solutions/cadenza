@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { storesPicture } from "../../../app/drawnPictures.ts";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import { SaveCopyDialog } from "./SaveCopyDialog.tsx";
 
@@ -67,5 +68,17 @@ describe("Save a copy", () => {
       vi.useRealTimers();
     }
     expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("waits for a drawing's picture that is on its way", async () => {
+    const { services, f } = makeServices({ "POST /api/v1/artifacts/t_1/export": () => ({ status: 503 }) });
+    const picture = Promise.withResolvers<void>();
+    storesPicture(picture.promise);
+    renderWith(<SaveCopyDialog id="t_1" title="Plan" onClose={vi.fn()} />, services);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => void (await new Promise((done) => setTimeout(done))));
+    expect(f.of("POST", "/api/v1/artifacts/t_1/export")).toHaveLength(0);
+    picture.resolve();
+    await waitFor(() => expect(f.of("POST", "/api/v1/artifacts/t_1/export")).toHaveLength(1));
   });
 });

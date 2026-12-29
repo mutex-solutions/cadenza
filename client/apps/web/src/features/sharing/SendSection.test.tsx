@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { storesPicture } from "../../app/drawnPictures.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { host, sent } from "./fixtures.ts";
 import { SendSection } from "./SendSection.tsx";
@@ -57,6 +58,19 @@ describe("SendSection", () => {
     } finally {
       scroll.mockRestore();
     }
+  });
+
+  it("waits for a drawing's picture that is on its way", async () => {
+    const { services, f } = makeServices(route);
+    const picture = Promise.withResolvers<void>();
+    storesPicture(picture.promise);
+    show(services);
+    type("@bao");
+    press("Send");
+    await act(async () => void (await new Promise((done) => setTimeout(done))));
+    expect(f.of("POST", SEND)).toHaveLength(0);
+    picture.resolve();
+    await waitFor(() => expect(f.of("POST", SEND)).toHaveLength(1));
   });
 
   it("sends to several with one press, says how many, and keeps only who was refused", async () => {
