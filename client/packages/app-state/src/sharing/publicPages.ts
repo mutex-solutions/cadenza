@@ -1,7 +1,7 @@
 /** The public pages of one artifact, for the list and for one page: which are open, and what each says about itself. */
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { CopySetInput, SentCopy } from "@cadenza/app-transport/api";
-import { dayText } from "../exactFormat.ts";
+import { dayText, madeDay } from "../exactFormat.ts";
 import { sourceId } from "../sources/address.ts";
 import type { ShareSource } from "./destinations.ts";
 
@@ -53,7 +53,7 @@ export const pageTitle = (c: SentCopy, place: { name: string }): string => c.nam
 /** The line under a page in the list: "version 3 of 4 · expires in 6 days". One without a name also says its day. */
 export function pageLine(c: SentCopy, now: number = Date.now()): string {
   const end = c.ends_at ? endLine(c.ends_at, now) : "";
-  const day = c.name ? "" : `created ${dayText(c.created_at, now)}`;
+  const day = c.name ? "" : `created ${madeDay(c.created_at, now)}`;
   const version = `version ${c.version}${c.behind > 0 ? ` of ${c.version + c.behind}` : ""}`;
   return [version, day, end.toLowerCase().replace(/^expired .*/, ""), c.sent_by && `by ${c.sent_by}`].filter(Boolean).join(" · ");
 }

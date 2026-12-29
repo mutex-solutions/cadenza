@@ -56,7 +56,7 @@ export function agentLabel(agent: string): string {
 export const agentMark = (agent?: string): { mark: "agent"; agent: string } | { mark: "unknown"; agent?: undefined } =>
   agent && agent !== "other" ? { mark: "agent", agent } : { mark: "unknown" };
 
-/** Short relative time, e.g. "now", "5 min", "3 h", "2 d", or a date. */
+/** Short relative time, e.g. "now", "5 min", "3 h", "2 d", or after a week the day on this device's clock, "2026-12-09". */
 export function timeAgo(ms: number, now: number = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 45) return "now";
@@ -66,7 +66,8 @@ export function timeAgo(ms: number, now: number = Date.now()): string {
   if (h < 24) return `${h} h`;
   const d = Math.round(h / 24);
   if (d < 7) return `${d} d`;
-  return new Date(ms).toISOString().slice(0, 10);
+  const day = new Date(ms);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 }
 
 /** A time as a phrase: "just now", "4 min ago", or a date when it's over a week. */

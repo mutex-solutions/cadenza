@@ -233,7 +233,7 @@ describe("heading", () => {
       "DOCX · 2.0 KB · uploaded just now",
     );
     expect(artifactMeta(t, 3 * 3600_000)).toBe("3 h ago");
-    expect(artifactMeta({ ...t, posts: 1 }, 30 * 86400_000)).toBe("1970-01-01");
+    expect(artifactMeta({ ...t, posts: 1, updated_at: new Date(1970, 0, 5).getTime() }, 30 * 86400_000)).toBe("1970-01-05");
     expect(artifactMeta({ ...t, template: "ui-change" }, 3 * 3600_000)).toBe("Before & after · 3 h ago");
   });
   it("follows the version shown in the meta line", () => {

@@ -1,6 +1,6 @@
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { ArtifactSharing, FirstShare, SentCopy, ShareLink, SharedWith } from "@cadenza/app-transport/api";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NameLine } from "../names/nameLine.ts";
 import { PeopleList } from "../people/peopleList.ts";
 import { firstShareWords, neverShared } from "./firstShare.ts";
@@ -113,6 +113,14 @@ describe("before the first share", () => {
 });
 
 describe("links", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("was made on the reader's day and expires on the server's (UTC)", () => {
+    vi.stubEnv("TZ", "Asia/Ho_Chi_Minh");
+    const night = Date.parse("2026-12-29T17:30:00Z");
+    const one = link({ name: "", created_at: night - 20 * DAY, ends_at: night });
+    expect(shareLinkLine(one, [], NOW)).toContain("created 10\u00a0Dec");
+    expect(shareLinkStateLine(one, NOW)).toBe("Anyone with the link can join. Expires 29\u00a0Dec.");
+  });
   it("says the choices in force", () => {
     expect(shareChoicesLine(SHARE_START, NOW)).toEqual({
       line: "Can view",
