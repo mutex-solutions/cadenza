@@ -162,6 +162,7 @@ type Invite struct {
 	InvitedBy string `json:"invited_by"` // the inviter's name or email
 	CreatedAt int64  `json:"created_at"`
 	ExpiresAt int64  `json:"expires_at"`
+	Ended     bool   `json:"ended,omitempty"` // whoever sent it is suspended or no admin: it doesn't work until they are one again
 }
 
 // InviteOutput is a new invite. Link is shown once, in case delivery fails.

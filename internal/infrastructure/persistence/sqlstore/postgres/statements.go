@@ -12,6 +12,12 @@ VALUES ($1, $2, 'accepted', '', 0, 0, $3, $3, $3)
 ON CONFLICT (copy_id, person_id) DO UPDATE SET state = excluded.state, prev_state = excluded.prev_state, updated_at = excluded.updated_at
 WHERE copy_recipients.state <> 'taken_out'
 `
+	case "AcceptInvite":
+		return `-- name: AcceptInvite :execrows
+UPDATE invites SET closed_at = $1, accepted_by = $2
+WHERE invites.id = $3 AND closed_at IS NULL
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invites.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL FOR SHARE)
+`
 	case "AcceptShareInvite":
 		return `-- name: AcceptShareInvite :execrows
 UPDATE share_people SET state = 'in', accepted_at = $1
@@ -370,8 +376,7 @@ RETURNING copies.id
 `
 	case "CloseInvite":
 		return `-- name: CloseInvite :execrows
-UPDATE invites SET closed_at = $1, accepted_by = $2
-WHERE id = $3 AND closed_at IS NULL
+UPDATE invites SET closed_at = $1 WHERE id = $2 AND closed_at IS NULL
 `
 	case "CloseInvitesTo":
 		return `-- name: CloseInvitesTo :exec
@@ -581,6 +586,7 @@ SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 		return `-- name: CountOpenInviteLinks :one
 SELECT COUNT(*) FROM invite_links
 WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
 `
 	case "CountOpenNotices":
 		return `-- name: CountOpenNotices :one
@@ -1381,7 +1387,9 @@ SELECT id, owner_id, artifact_id, scope, subject_id, origin, request_id, created
 `
 	case "GetInviteByToken":
 		return `-- name: GetInviteByToken :one
-SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at FROM invites WHERE token_hash = $1
+SELECT invites.id, invites.token_hash, invites.email, invites.role, invites.invited_by, invites.created_at, invites.expires_at, invites.accepted_by, invites.closed_at, (SELECT COUNT(*) FROM accounts a WHERE a.id = invites.invited_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) AS by_admin
+FROM invites WHERE token_hash = $1
 `
 	case "GetKeepSharp":
 		return `-- name: GetKeepSharp :one
@@ -3278,6 +3286,7 @@ RETURNING attempt_hash, link_hash, purpose, email, owner_id, code_hash, binding_
 		return `-- name: TakeInvitePlace :execrows
 UPDATE invite_links SET used = used + 1
 WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL FOR SHARE)
 `
 	case "TakeQuestionRetry":
 		return `-- name: TakeQuestionRetry :execrows

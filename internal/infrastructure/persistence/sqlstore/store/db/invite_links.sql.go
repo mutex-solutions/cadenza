@@ -29,6 +29,7 @@ func (q *Queries) CountInvitePlaces(ctx context.Context, arg CountInvitePlacesPa
 const countOpenInviteLinks = `-- name: CountOpenInviteLinks :one
 SELECT COUNT(*) FROM invite_links
 WHERE token_hash = ?1 AND used < people AND ended = 0 AND expires_at > ?2
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
 `
 
 type CountOpenInviteLinksParams struct {
@@ -36,6 +37,7 @@ type CountOpenInviteLinksParams struct {
 	Now       int64
 }
 
+// A link works while whoever made it is an admin who isn't suspended.
 func (q *Queries) CountOpenInviteLinks(ctx context.Context, arg CountOpenInviteLinksParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countOpenInviteLinks, arg.TokenHash, arg.Now)
 	var count int64
@@ -146,6 +148,7 @@ func (q *Queries) RecordInviteJoin(ctx context.Context, arg RecordInviteJoinPara
 const takeInvitePlace = `-- name: TakeInvitePlace :execrows
 UPDATE invite_links SET used = used + 1
 WHERE token_hash = ?1 AND used < people AND ended = 0 AND expires_at > ?2
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invite_links.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
 `
 
 type TakeInvitePlaceParams struct {
@@ -153,6 +156,8 @@ type TakeInvitePlaceParams struct {
 	Now       int64
 }
 
+// Refuses what CountOpenInviteLinks doesn't count. PostgreSQL locks the maker's
+// account too (pgstatements).
 func (q *Queries) TakeInvitePlace(ctx context.Context, arg TakeInvitePlaceParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, takeInvitePlace, arg.TokenHash, arg.Now)
 	if err != nil {

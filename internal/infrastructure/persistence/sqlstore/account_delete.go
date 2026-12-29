@@ -85,8 +85,7 @@ func DeleteAccountRows(ctx context.Context, tx *sql.Tx, d Dialect, del account.D
 		"DELETE FROM grants WHERE id IN (SELECT g.grant_id FROM reply_grants g JOIN replies r ON r.owner_id = g.owner_id AND r.id = g.reply_id" +
 			" GROUP BY g.grant_id HAVING COUNT(*) = SUM(CASE WHEN r.author_id = " + p + " THEN 1 ELSE 0 END))",
 		"DELETE FROM reply_grants WHERE reply_id IN (SELECT id FROM replies WHERE author_id = " + p + ")",
-		// Invites it sent stop working; reports it was handling go back to the other admins.
-		"DELETE FROM invites WHERE invited_by = " + p,
+		// Reports it was handling go back to the other admins.
 		"UPDATE account_reports SET handled_by = '' WHERE handled_by = " + p + " AND closed_at IS NULL",
 		// A report it sent keeps the name it gave, not the account.
 		"UPDATE account_reports SET reporter_id = '' WHERE reporter_id = " + p,
@@ -230,6 +229,11 @@ func finishDeletion(ctx context.Context, tx *sql.Tx, d Dialect, del account.Dele
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return kernel.NotFound("account %s was deleted already", id)
+	}
+	// Invites it sent stop working. After the account, as accepting one locks
+	// them, so the two can't deadlock.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM invites WHERE invited_by = "+p, id); err != nil { //nolint:gosec // p is a placeholder
+		return kernel.Internal(err, "delete the account's invites")
 	}
 	l := del.Log
 	//nolint:gosec // only placeholders are concatenated

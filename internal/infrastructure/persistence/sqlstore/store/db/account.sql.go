@@ -10,6 +10,28 @@ import (
 	"database/sql"
 )
 
+const acceptInvite = `-- name: AcceptInvite :execrows
+UPDATE invites SET closed_at = ?1, accepted_by = ?2
+WHERE invites.id = ?3 AND closed_at IS NULL
+  AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = invites.invited_by AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL)
+`
+
+type AcceptInviteParams struct {
+	ClosedAt   sql.NullInt64
+	AcceptedBy string
+	ID         string
+}
+
+// Only while whoever sent it is an admin who isn't suspended. PostgreSQL locks
+// the sender's account too (pgstatements).
+func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, acceptInvite, arg.ClosedAt, arg.AcceptedBy, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const addAdminAction = `-- name: AddAdminAction :exec
 INSERT INTO admin_log (id, at, actor, action, target, detail)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
@@ -113,18 +135,16 @@ func (q *Queries) CloseAccountReport(ctx context.Context, arg CloseAccountReport
 }
 
 const closeInvite = `-- name: CloseInvite :execrows
-UPDATE invites SET closed_at = ?1, accepted_by = ?2
-WHERE id = ?3 AND closed_at IS NULL
+UPDATE invites SET closed_at = ?1 WHERE id = ?2 AND closed_at IS NULL
 `
 
 type CloseInviteParams struct {
-	ClosedAt   sql.NullInt64
-	AcceptedBy string
-	ID         string
+	ClosedAt sql.NullInt64
+	ID       string
 }
 
 func (q *Queries) CloseInvite(ctx context.Context, arg CloseInviteParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, closeInvite, arg.ClosedAt, arg.AcceptedBy, arg.ID)
+	result, err := q.db.ExecContext(ctx, closeInvite, arg.ClosedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -477,22 +497,31 @@ func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountRepor
 }
 
 const getInviteByToken = `-- name: GetInviteByToken :one
-SELECT id, token_hash, email, role, invited_by, created_at, expires_at, accepted_by, closed_at FROM invites WHERE token_hash = ?1
+SELECT invites.id, invites.token_hash, invites.email, invites.role, invites.invited_by, invites.created_at, invites.expires_at, invites.accepted_by, invites.closed_at, (SELECT COUNT(*) FROM accounts a WHERE a.id = invites.invited_by
+  AND a.role IN ('owner', 'admin') AND a.suspended_at IS NULL) AS by_admin
+FROM invites WHERE token_hash = ?1
 `
 
-func (q *Queries) GetInviteByToken(ctx context.Context, tokenHash string) (Invite, error) {
+type GetInviteByTokenRow struct {
+	Invite  Invite
+	ByAdmin int64
+}
+
+// by_admin is 1 while whoever sent it is an admin who isn't suspended.
+func (q *Queries) GetInviteByToken(ctx context.Context, tokenHash string) (GetInviteByTokenRow, error) {
 	row := q.db.QueryRowContext(ctx, getInviteByToken, tokenHash)
-	var i Invite
+	var i GetInviteByTokenRow
 	err := row.Scan(
-		&i.ID,
-		&i.TokenHash,
-		&i.Email,
-		&i.Role,
-		&i.InvitedBy,
-		&i.CreatedAt,
-		&i.ExpiresAt,
-		&i.AcceptedBy,
-		&i.ClosedAt,
+		&i.Invite.ID,
+		&i.Invite.TokenHash,
+		&i.Invite.Email,
+		&i.Invite.Role,
+		&i.Invite.InvitedBy,
+		&i.Invite.CreatedAt,
+		&i.Invite.ExpiresAt,
+		&i.Invite.AcceptedBy,
+		&i.Invite.ClosedAt,
+		&i.ByAdmin,
 	)
 	return i, err
 }
