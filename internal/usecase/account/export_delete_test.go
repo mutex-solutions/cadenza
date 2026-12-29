@@ -60,3 +60,19 @@ func TestAdminDeletesAMemberWhoExports(t *testing.T) {
 	defer release()
 	must(t, e.Accounts.DeleteMember(ctx, owner, id, "mai@example.com"))
 }
+
+// A report outlives the account that sent it: the admins keep what it says and
+// the name it gave, and nothing leads to the account any more.
+func TestAReportOutlivesItsReportersAccount(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	mai, _ := e.Member(t, "mai@example.com", account.RoleMember)
+	id, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: owner, TargetRef: "c_1", Reason: "spam", Reporter: "Mai", By: mai})
+	must(t, err)
+	must(t, e.Accounts.DeleteMember(ctx, owner, mai, "mai@example.com"))
+	rep, err := e.Store.Account().GetAccountReport(ctx, id)
+	must(t, err)
+	if rep.ReporterID != "" || rep.Reporter != "Mai" || rep.Reason != "spam" || rep.Status != account.ReportOpen {
+		t.Errorf("the report is now %+v", rep)
+	}
+}

@@ -30,6 +30,38 @@ func TestRemovingANameMakesRoomForAnother(t *testing.T) {
 	}
 }
 
+// A removed name that comes back takes a place as a new one does, whether its
+// removal is undone or a version added since is chosen.
+func TestARemovedNameNeedsRoomToComeBack(t *testing.T) {
+	s := newService(t)
+	add := func(name string, n int) error { _, err := s.Make(ctx, "o_1", "agent", block(name, n)); return err }
+	change := func(name, action string, version int) error {
+		return s.Change(ctx, "o_1", "block", name, action, version)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 200 {
+		must(add(fmt.Sprintf("card-%d", i), 1))
+	}
+	full := add("one-more", 1)
+	must(change("card-7", "restore", 0)) // not removed: nothing to make room for
+	must(change("card-7", "delete", 0))
+	must(add("one-more", 1))
+	must(add("card-7", 2)) // waits until the owner chooses it
+	for action, version := range map[string]int{"restore": 0, "use": 2} {
+		err := change("card-7", action, version)
+		if !kernel.Is(err, kernel.KindInvalid) || err.Error() != full.Error() {
+			t.Errorf("%s with 200 names in use: %v, want %v", action, err, full)
+		}
+	}
+	must(change("one-more", "delete", 0))
+	must(change("card-7", "restore", 0))
+}
+
 // An agent's proposals fill up what agents may add, not what the owner may.
 func TestProposalsLeaveTheOwnerRoomForVersions(t *testing.T) {
 	s := newService(t)

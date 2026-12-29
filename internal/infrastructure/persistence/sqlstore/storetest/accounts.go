@@ -175,7 +175,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 	r := s.Account()
 	rep := &account.Report{ID: "rp_1", Kind: account.ReportCopy, AccountID: "o_2", TargetRef: "c_1", Title: "Airdrop", Reason: "scam",
 		Reporter: "a visitor", Snapshot: "Connect your wallet", Status: account.ReportOpen, CreatedAt: t0,
-		ShownAt: t0.Add(-time.Hour), SeenVersion: 2}
+		ShownAt: t0.Add(-time.Hour), SeenVersion: 2, ReporterID: "o_chi"}
 	must(t, r.CreateAccountReport(ctx, rep))
 	list, err := r.ListAccountReports(ctx)
 	must(t, err)
@@ -185,15 +185,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 1 {
 		t.Fatalf("open reports = %d, %v", n, err)
 	}
-	id, err := r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Connect your wallet")
-	must(t, err)
-	if id != "rp_1" {
-		t.Fatalf("open report about c_1 = %q", id)
-	}
-	_, err = r.OpenAccountReportOn(ctx, account.ReportAccount, "c_1", "Connect your wallet")
-	wantNotFound(t, err) // another kind
-	_, err = r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Something else")
-	wantNotFound(t, err)                              // other content
+	testOpenReportOfOnePerson(t, r)
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_2")) // whom it is about: any other admin takes it over
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_admin"))
 	must(t, r.ClaimAccountReport(ctx, "rp_1", "o_other"))
@@ -210,7 +202,7 @@ func testReportsAndLog(t *testing.T, s Store) {
 		t.Fatal("a report closes once")
 	}
 	testClosedReportKeepsItsHandler(t, r)
-	_, err = r.OpenAccountReportOn(ctx, account.ReportCopy, "c_1", "Connect your wallet")
+	_, err = r.OpenAccountReportOn(ctx, "o_chi", account.ReportCopy, "c_1", "Connect your wallet")
 	wantNotFound(t, err) // closed
 	if n, err := r.CountOpenAccountReports(ctx); err != nil || n != 0 {
 		t.Fatalf("open reports after closing = %d, %v", n, err)
@@ -222,6 +214,25 @@ func testReportsAndLog(t *testing.T, s Store) {
 	if len(acts) != 2 || acts[0].ID != "al_2" {
 		t.Fatalf("log = %+v (newest first)", acts)
 	}
+}
+
+// The open report of o_chi about c_1 is found only by the same person, kind,
+// target and content.
+func testOpenReportOfOnePerson(t *testing.T, r account.Repo) {
+	t.Helper()
+	id, err := r.OpenAccountReportOn(ctx, "o_chi", account.ReportCopy, "c_1", "Connect your wallet")
+	must(t, err)
+	if id != "rp_1" {
+		t.Fatalf("open report about c_1 = %q", id)
+	}
+	_, err = r.OpenAccountReportOn(ctx, "o_chi", account.ReportAccount, "c_1", "Connect your wallet")
+	wantNotFound(t, err) // another kind
+	for _, by := range []kernel.OwnerID{"o_bao", ""} {
+		_, err = r.OpenAccountReportOn(ctx, by, account.ReportCopy, "c_1", "Connect your wallet")
+		wantNotFound(t, err) // another person, or a visitor
+	}
+	_, err = r.OpenAccountReportOn(ctx, "o_chi", account.ReportCopy, "c_1", "Something else")
+	wantNotFound(t, err) // other content
 }
 
 // A closed report keeps who handled it, also when that is whom it is about.
@@ -241,6 +252,9 @@ func testClosedReportKeepsItsHandler(t *testing.T, r account.Repo) {
 
 func wantSeen(t *testing.T, got, want *account.Report) {
 	t.Helper()
+	if got.ReporterID != want.ReporterID {
+		t.Fatalf("reported by %q, want %q", got.ReporterID, want.ReporterID)
+	}
 	if !got.ShownAt.Equal(want.ShownAt) || got.SeenVersion != want.SeenVersion {
 		t.Fatalf("shown at %v, seen version %d; want %v, %d", got.ShownAt, got.SeenVersion, want.ShownAt, want.SeenVersion)
 	}

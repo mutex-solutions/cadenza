@@ -61,6 +61,7 @@ func TestQuestionReadsUseTheirNarrowIndex(t *testing.T) {
 		{"the session a waited answer is for", waited, "SEARCH s USING INDEX sqlite_autoindex_agent_sessions_1 (id=?)"},
 		{"the computer of that session", waited, "SEARCH m USING INDEX sqlite_autoindex_machines_1 (id=?)"},
 		{"the questions of a post", planOf(t, s, storetest.NamedQuery(t, "questions.sql", "ListPostQuestions", "'x'")), "questions_post (post_id=?)"},
+		{"the reply that stands for a send", planOf(t, s, storetest.NamedQuery(t, "library.sql", "SendSpeaker", "'x'")), "USING INDEX replies_send (thread_id=? AND send_id=?)"},
 	} {
 		if !strings.Contains(c.plan, c.want) {
 			t.Errorf("%s: want %q in the plan:\n%s", c.name, c.want, c.plan)

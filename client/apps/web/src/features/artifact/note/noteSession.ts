@@ -9,15 +9,15 @@ import {
   NoteHold,
   NoteWaits,
   sameText,
+  SaveRetries,
   type DraftText,
-  type NoteHoldState,
   type NoteStrip,
   type OldDraft,
 } from "@cadenza/app-state";
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
-import { DeletedElsewhere, isWriting, tabLocks, type KeptNote } from "./noteSending.ts";
+import { DeletedElsewhere, isWriting, noteKey, tabLocks, type KeptNote } from "./noteSending.ts";
 import { editorId, type NoteStart } from "./noteStart.ts";
 
 /** @internal Exported for its tests. */
@@ -51,8 +51,6 @@ export interface NotePaper {
   setReadOnly(on: boolean): void;
 }
 
-const noteKey = (state: NoteHoldState) => (state.artifactId ? `a:${state.artifactId}` : `d:${state.draftId ?? state.newId}`);
-
 export class NoteSession {
   private chain: Promise<void> = Promise.resolve();
   private dirty: boolean;
@@ -67,6 +65,7 @@ export class NoteSession {
   private storeTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAfter = RETRY_FIRST_MS;
+  private readonly retries = new SaveRetries();
   private closed = false;
   /** A text is on its way, and the server hasn't said that it has it. */
   private sending = false;
@@ -120,7 +119,8 @@ export class NoteSession {
     this.render();
     this.storeTimer ??= setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS);
+    const pause = this.retries.pause(this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS, Date.now());
+    this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), pause);
   }
 
   /** The files this editor holds now. */
@@ -392,6 +392,7 @@ export class NoteSession {
       if (out.strip) this.strip = out.strip;
       this.failed = undefined;
       this.retryAfter = RETRY_FIRST_MS;
+      this.retries.over();
       await this.takeIn(out.text);
     } catch (e) {
       this.busy = Math.max(0, this.busy - 1);
@@ -406,9 +407,9 @@ export class NoteSession {
         else this.failed = e;
       } else if (wasDirty) {
         this.failed = e;
-        this.retrySoon();
+        this.retrySoon(e);
       } else if (isGone(e)) this.failed = this.hold.owner ? new NoteClosed(this.hold.owner) : new DeletedElsewhere();
-      else this.retrySoon();
+      else this.retrySoon(e);
       // After a refusal the words are for copying, not for a later retry if access returns.
       if (!wasDirty && !this.closed && this.failed instanceof NoteClosed) this.o.paper.setReadOnly(true);
       this.store();
@@ -459,14 +460,17 @@ export class NoteSession {
     this.files = [...next, ...this.files.filter((f) => !has(next, f) && !has(shown, f))];
   }
 
-  private retrySoon(): void {
+  private retrySoon(e?: unknown): void {
     clearTimeout(this.retryTimer);
     // A closed page's text waits in this browser. When it can't, this page's memory is all there is: it tries on.
     if (this.closed && this.kept) return;
-    this.retryTimer = setTimeout(() => {
-      if (this.dirty) void this.flush().catch(() => undefined);
-      else this.heard();
-    }, this.retryAfter);
+    this.retryTimer = setTimeout(
+      () => {
+        if (this.dirty) void this.flush().catch(() => undefined);
+        else this.heard();
+      },
+      this.retries.failed(e, Date.now(), this.retryAfter),
+    );
     this.retryAfter = Math.min(this.retryAfter * 2, RETRY_MOST_MS);
   }
 

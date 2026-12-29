@@ -50,7 +50,8 @@ type madeBlocks struct {
 }
 
 // maxTries is how many earlier versions of its blocks a template that names
-// none tries: all that one block may have.
+// none tries, all its blocks together. One block can have more versions: those
+// the owner chose and an agent's proposals each have a limit (full).
 const maxTries = 50
 
 func madeWith(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, row *catalogdomain.Stored) *madeBlocks {

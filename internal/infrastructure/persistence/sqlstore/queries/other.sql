@@ -283,6 +283,9 @@ SELECT CAST(CASE WHEN EXISTS (
       AND e.thread_id = sqlc.arg(thread_id) AND e.kind = 'post.added' AND e.seq < sqlc.arg(post_seq)), 0)
 ) THEN 1 ELSE 0 END AS BIGINT) AS answered;
 
+-- name: EndQuestionRetries :exec
+UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < sqlc.arg(before);
+
 -- name: PendingQuestionRetries :many
 -- Each account's oldest first, then each one's second, so the accounts take
 -- turns however many one of them has.

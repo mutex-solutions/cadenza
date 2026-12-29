@@ -608,10 +608,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, NULL)
 	case "CreateAccountReport":
 		return `-- name: CreateAccountReport :exec
 INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at,
-  shown_at, seen_version)
+  shown_at, seen_version, reporter_id)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, 'open', '', '', $9, NULL,
-  $10, $11)
+  $10, $11, $12)
 `
 	case "CreateAgentSession":
 		return `-- name: CreateAgentSession :exec
@@ -1092,6 +1092,10 @@ DELETE FROM agent_archives WHERE owner_id = $1 AND artifact_id = $2
 		return `-- name: EndInviteLink :execrows
 UPDATE invite_links SET ended = 1 WHERE id = $1 AND ended = 0
 `
+	case "EndQuestionRetries":
+		return `-- name: EndQuestionRetries :exec
+UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < $1
+`
 	case "EnsureEmailCodeGuard":
 		return `-- name: EnsureEmailCodeGuard :exec
 INSERT INTO email_code_guards (email, purpose, sent, sent_since, failures, failed_since, lockouts, locked_until)
@@ -1207,7 +1211,7 @@ SELECT id, email, name, role, created_at, suspended_at, role_from_sso, pending_e
 `
 	case "GetAccountReport":
 		return `-- name: GetAccountReport :one
-SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version FROM account_reports WHERE id = $1
+SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version, reporter_id FROM account_reports WHERE id = $1
 `
 	case "GetAgentArchive":
 		return `-- name: GetAgentArchive :one
@@ -2280,7 +2284,7 @@ WHERE owner_id = $1 AND session_id = $2 AND artifact_id = $3 AND status = 'open'
 	case "OpenAccountReportOn":
 		return `-- name: OpenAccountReportOn :one
 SELECT id FROM account_reports WHERE status = 'open' AND kind = $1 AND target_ref = $2
-AND snapshot = $3
+AND snapshot = $3 AND reporter_id = $4
 ORDER BY created_at, id LIMIT 1
 `
 	case "OpenCopyInviteTo":
@@ -2794,7 +2798,7 @@ WHERE owner_id = $2 AND artifact_id = $3 AND archived_at = $4
 	case "SendSpeaker":
 		return `-- name: SendSpeaker :one
 SELECT id FROM replies WHERE owner_id = $1 AND thread_id = $2
-  AND send_id = $3 AND author_id = $4
+  AND send_id = $3 AND send_id <> '' AND author_id = $4
 ORDER BY CASE WHEN verdict <> '' THEN 0 WHEN kind = 'answer' THEN 1 ELSE 2 END, seq, created_at, id LIMIT 1
 `
 	case "SendTookUp":

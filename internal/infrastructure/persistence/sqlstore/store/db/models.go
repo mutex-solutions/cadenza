@@ -56,6 +56,7 @@ type AccountReport struct {
 	ClosedAt    sql.NullInt64
 	ShownAt     int64
 	SeenVersion int64
+	ReporterID  string
 }
 
 type AdminLog struct {

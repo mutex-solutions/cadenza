@@ -163,10 +163,9 @@ func (s *Service) items(ctx context.Context, rows []PageRow, out []Item) ([]Item
 		}
 		f := facts[r.ID]
 		item.RowExtras = rowExtras(r, f)
-		item.ThumbURL = s.thumbnail(ctx, r, f)
 		out = append(out, item)
 	}
-	return out, nil
+	return out, s.thumbnails(ctx, rows, facts, out[len(out)-len(rows):])
 }
 
 // foundItems is items, with where inside each artifact the words of a search

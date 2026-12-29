@@ -32,8 +32,8 @@ func (storedFiles) DownloadURL(context.Context, kernel.OwnerID, string, string) 
 func (storedFiles) Open(context.Context, kernel.OwnerID, string) (io.ReadCloser, error) {
 	return nil, kernel.NotFound("no bytes")
 }
-func (storedFiles) RowURL(context.Context, media.FileRef) (files.FileURL, error) {
-	return files.FileURL{}, nil
+func (storedFiles) RowURLs(_ context.Context, _ kernel.OwnerID, rows [][]media.FileRef) ([]string, error) {
+	return make([]string, len(rows)), nil
 }
 func (storedFiles) PrepareAgentUpload(context.Context, kernel.OwnerID, string, []media.FileRef) (files.UploadResponse, error) {
 	return files.UploadResponse{}, nil

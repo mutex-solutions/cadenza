@@ -279,14 +279,22 @@ func SentToOthers(ctx context.Context, q Querier, d Dialect, owner kernel.OwnerI
 		}
 		return err
 	})
-	if err == nil && !mine {
-		err = eachRow(ctx, q, `SELECT a.file, a.view FROM attachments a WHERE a.post_id IN (SELECT id FROM posts WHERE `+where+`)`, args,
-			func(rows *sql.Rows) error {
-				var file, view string
-				err := rows.Scan(&file, &view)
-				posted = posted || slices.Contains(attachmentFiles(file, view), f.SHA256)
-				return err
-			})
+	// The files first: a filled template is long, and an artifact can have many.
+	for _, col := range []string{"file", "view"} {
+		if err != nil || mine || posted {
+			break
+		}
+		query := `SELECT a.` + col + ` FROM attachments a WHERE a.post_id IN (SELECT id FROM posts WHERE ` + where + `) AND a.` + col + ` <> ''`
+		err = eachRow(ctx, q, query, args, func(rows *sql.Rows) error {
+			var text string
+			err := rows.Scan(&text)
+			file, view := text, ""
+			if col == "view" {
+				file, view = "", text
+			}
+			posted = posted || slices.Contains(attachmentFiles(file, view), f.SHA256)
+			return err
+		})
 	}
 	if err != nil {
 		return false, kernel.Internal(err, "look for whom a file was sent to")

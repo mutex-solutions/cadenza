@@ -56,10 +56,36 @@ func headForSave(ctx context.Context, w catalogdomain.CatalogReader, owner kerne
 		}
 	}
 	if h.Use == 0 && n >= maxNames {
-		return catalogdomain.Head{}, kernel.Invalid("keep at most %d names of each kind", maxNames).WithFix("remove one in Templates first")
+		return catalogdomain.Head{}, noRoom()
 	}
 	if h.Use == 0 && ever >= maxNamesEver {
 		return catalogdomain.Head{}, kernel.Invalid("an account can have %d names of each kind, with the ones removed", maxNamesEver).WithFix("add a version to a name you have")
 	}
 	return h, nil
+}
+
+func noRoom() error {
+	return kernel.Invalid("keep at most %d names of each kind", maxNames).WithFix("remove one in Templates first")
+}
+
+// roomToReturn refuses to put a removed name in use again when that would be
+// one name too many, as adding it would be. Any other change needs no room.
+func roomToReturn(ctx context.Context, w catalogdomain.CatalogReader, owner kernel.OwnerID, before, after catalogdomain.Head) error {
+	if before.Deleted == 0 || after.Deleted != 0 {
+		return nil
+	}
+	heads, err := w.Heads(ctx, owner)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, v := range heads {
+		if v.Kind == after.Kind && v.Deleted == 0 && !builtin(v.Kind, v.Name) {
+			n++
+		}
+	}
+	if n >= maxNames {
+		return noRoom()
+	}
+	return nil
 }

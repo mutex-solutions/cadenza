@@ -1,8 +1,7 @@
 // One open note on the phone. What is typed goes into a file on the phone first, then to the note's source when the
 // source can be reached. Another text that arrives meanwhile is brought into the editor around what is being typed.
-// A note that lives on this phone only has no source: it ends at the file. The file never waits for the source: what is
-// typed while a request is on its way is on the phone all the same.
-import { MEMBER_SAVE_AFTER_MS, retryDelay, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
+// A note that lives on this phone only has no source: it ends at the file. The file never waits for the source.
+import { MEMBER_SAVE_AFTER_MS, SaveRetries, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
 import { fileFrom } from "./noteFile";
 import { sameNote } from "./sameNote";
@@ -33,7 +32,7 @@ export class NoteSession {
   private waiting = false;
   /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
   private again: unknown;
-  private tries = 0;
+  private readonly retries = new SaveRetries();
   /** The text in the note's file. */
   private filed: DraftText | undefined;
   /** Why the phone refused the file: what is on the screen is only there. */
@@ -119,21 +118,21 @@ export class NoteSession {
       // Without the source and without a file there is nothing to show, and nothing is typed into an empty page.
       if (this.state.loaded && this.d.away(e)) this.set(this.here());
       else this.set({ status: "failed", error: this.d.errorText(e) });
-      if (!this.state.loaded && this.d.away(e)) this.tryAgain();
+      if (!this.state.loaded && this.d.away(e)) this.tryAgain(e);
     }
   }
 
-  /** Asks once more after a pause, which grows with each try. */
-  private tryAgain(): void {
+  /** Asks once more after a pause, which grows with each try and is never shorter than the source asked for. */
+  private tryAgain(e: unknown): void {
     this.d.clearTimer(this.again);
-    if (!this.closed) this.again = this.d.setTimer(() => this.retry(), retryDelay(this.tries++));
+    if (!this.closed) this.again = this.d.setTimer(() => this.retry(), this.retries.failed(e, this.d.now()));
   }
 
   /** The source answered, or nobody waits for it here any more. */
   private reached(): void {
     this.d.clearTimer(this.again);
     this.again = undefined;
-    this.tries = 0;
+    this.retries.over();
   }
 
   /** The editor's text changed. */
@@ -146,7 +145,8 @@ export class NoteSession {
     this.d.clearTimer(this.pause);
     // Each save of somebody else's note is a version others see, so it waits longer; the phone has the text all the same.
     const theirs = !!this.d.link?.owner;
-    this.pause = this.d.setTimer(() => void this.flush().catch(() => undefined), theirs ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS);
+    const pause = this.retries.pause(theirs ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS, this.d.now());
+    this.pause = this.d.setTimer(() => void this.flush().catch(() => undefined), pause);
     if (this.filing === undefined) {
       this.filing = this.d.setTimer(
         () => {
@@ -429,7 +429,7 @@ export class NoteSession {
     if (how === "save") {
       const error = writing ? this.d.errorText(e) : undefined;
       this.set(this.waiting ? this.here(error) : { status: "failed", error: this.d.errorText(e) });
-      if (this.waiting) this.tryAgain();
+      if (this.waiting) this.tryAgain(e);
     } else if (this.d.deleted?.(e)) {
       this.deleted = true;
       this.hasFile = false;

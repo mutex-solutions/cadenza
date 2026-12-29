@@ -490,6 +490,34 @@ describe("full-page library", () => {
     expect(screen.queryAllByRole("link", { name: "Zebra1, Only you" })).toHaveLength(searched ? 1 : 0);
   });
 
+  it("searches the drafts again by itself when the server asked to wait", async () => {
+    const draft = { id: "d1", title: "Zebra", updated_at: Date.now() };
+    let searches = 0;
+    const { services } = makeServices({
+      ...routes,
+      "GET /api/v1/library": () => libPage([]),
+      "GET /api/v1/drafts": ({ url }) => {
+        if (url.includes("q=milk") && ++searches === 1)
+          return { status: 429, body: { error: { kind: "rate_limited", message: "too many attempts", retry_after: 1 } } };
+        return { body: { drafts: [draft], searched: true } };
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: "Zebra, Only you" });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fireEvent.change(screen.getByRole("searchbox", { name: "Find an artifact" }), { target: { value: "milk" } });
+      await act(() => vi.advanceTimersByTimeAsync(700));
+      expect(searches).toBe(1);
+      expect(screen.queryByRole("link", { name: "Zebra, Only you" })).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      expect(searches).toBe(2);
+      expect(screen.getByRole("link", { name: "Zebra, Only you" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["before", "after"])("has the same size with and without a search, opened %s it", async (when) => {
     const draft = { id: "d1", title: "Zebra", updated_at: Date.now() };
     const { services } = makeServices({

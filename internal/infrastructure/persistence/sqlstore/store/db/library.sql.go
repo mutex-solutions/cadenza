@@ -1588,7 +1588,7 @@ func (q *Queries) PickedUpReplies(ctx context.Context, arg PickedUpRepliesParams
 
 const sendSpeaker = `-- name: SendSpeaker :one
 SELECT id FROM replies WHERE owner_id = ?1 AND thread_id = ?2
-  AND send_id = ?3 AND author_id = ?4
+  AND send_id = ?3 AND send_id <> '' AND author_id = ?4
 ORDER BY CASE WHEN verdict <> '' THEN 0 WHEN kind = 'answer' THEN 1 ELSE 2 END, seq, created_at, id LIMIT 1
 `
 

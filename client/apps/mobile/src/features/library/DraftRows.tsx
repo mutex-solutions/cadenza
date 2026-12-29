@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { shortAgo, sourceHint, type RowFacts } from "@cadenza/app-state";
+import { nextTryIn, shortAgo, sourceHint, type RowFacts } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { draftRowWords, shownDrafts } from "../../lib/notes/rows";
@@ -59,17 +60,27 @@ function useFoundDrafts(q: string): ReadonlySet<string> {
   useEffect(() => {
     if (!q) return;
     let live = true;
-    const timer = setTimeout(() => {
+    const search = () => {
+      let wait = 0;
       const signedIn = Object.entries(sources.conns ?? {}).filter(([, c]) => c.signedIn);
       void Promise.all(
         signedIn.map(([id, { client }]) =>
           client.call("drafts", { query: { q } }).then(
             (d) => (d.searched ? d.drafts.map((x) => `${id}/${x.id}`) : []),
-            () => [],
+            (e: unknown) => {
+              // Asked too often: what the other sources have shows meanwhile.
+              if (e instanceof ApiError && e.rateLimited) wait = Math.max(wait, nextTryIn(e, 1000));
+              return [];
+            },
           ),
         ),
-      ).then((ids) => live && setFound({ q, ids: new Set(ids.flat()) }));
-    }, 150);
+      ).then((ids) => {
+        if (!live) return;
+        setFound({ q, ids: new Set(ids.flat()) });
+        if (wait) timer = setTimeout(search, wait);
+      });
+    };
+    let timer = setTimeout(search, 150);
     return () => {
       live = false;
       clearTimeout(timer);

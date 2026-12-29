@@ -439,6 +439,15 @@ func (q *Queries) EnableDevice(ctx context.Context, arg EnableDeviceParams) erro
 	return err
 }
 
+const endQuestionRetries = `-- name: EndQuestionRetries :exec
+UPDATE notifications SET status = 'failed' WHERE status = 'retry' AND created_at < ?1
+`
+
+func (q *Queries) EndQuestionRetries(ctx context.Context, before int64) error {
+	_, err := q.db.ExecContext(ctx, endQuestionRetries, before)
+	return err
+}
+
 const fileUse = `-- name: FileUse :one
 SELECT f.size, CAST((SELECT COUNT(*) FROM file_uploads u
     WHERE u.owner_id = f.owner_id AND u.sha256 = f.sha256 AND u.session_id = ?1) AS BIGINT) AS mine

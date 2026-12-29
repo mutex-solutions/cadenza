@@ -1,5 +1,6 @@
 // The source side of an open note, with a reply chosen by the test.
 import { mergeNote, showAhead, type DraftText, type NoteSaved } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { memoryDisk } from "../../test/noteDisk";
 import { NoteSession } from "./session";
 import type { NoteLink, SessionDeps, SessionState } from "./sessionState";
@@ -122,7 +123,7 @@ export function open(o: { link?: ReturnType<typeof fakeLink>; record?: NoteRecor
       return true;
     },
     merge: mergeNote,
-    away: (e) => e instanceof Away,
+    away: (e) => e instanceof Away || (e instanceof ApiError && e.rateLimited),
     waits: (e) => (e instanceof Waits ? e : undefined),
     deleted: (e) => e instanceof Gone,
     closed: (e) => e instanceof Closed,

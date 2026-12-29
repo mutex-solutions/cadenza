@@ -306,10 +306,10 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) er
 
 const createAccountReport = `-- name: CreateAccountReport :exec
 INSERT INTO account_reports (id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at,
-  shown_at, seen_version)
+  shown_at, seen_version, reporter_id)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, 'open', '', '', ?9, NULL,
-  ?10, ?11)
+  ?10, ?11, ?12)
 `
 
 type CreateAccountReportParams struct {
@@ -324,6 +324,7 @@ type CreateAccountReportParams struct {
 	CreatedAt   int64
 	ShownAt     int64
 	SeenVersion int64
+	ReporterID  string
 }
 
 func (q *Queries) CreateAccountReport(ctx context.Context, arg CreateAccountReportParams) error {
@@ -339,6 +340,7 @@ func (q *Queries) CreateAccountReport(ctx context.Context, arg CreateAccountRepo
 		arg.CreatedAt,
 		arg.ShownAt,
 		arg.SeenVersion,
+		arg.ReporterID,
 	)
 	return err
 }
@@ -423,7 +425,7 @@ func (q *Queries) GetAccountByEmail(ctx context.Context, email string) (Account,
 }
 
 const getAccountReport = `-- name: GetAccountReport :one
-SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version FROM account_reports WHERE id = ?1
+SELECT id, kind, account_id, target_ref, title, reason, reporter, snapshot, status, handled_by, note, created_at, closed_at, shown_at, seen_version, reporter_id FROM account_reports WHERE id = ?1
 `
 
 func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountReport, error) {
@@ -445,6 +447,7 @@ func (q *Queries) GetAccountReport(ctx context.Context, id string) (AccountRepor
 		&i.ClosedAt,
 		&i.ShownAt,
 		&i.SeenVersion,
+		&i.ReporterID,
 	)
 	return i, err
 }
@@ -741,18 +744,24 @@ func (q *Queries) ListSuspendedAccounts(ctx context.Context) ([]string, error) {
 
 const openAccountReportOn = `-- name: OpenAccountReportOn :one
 SELECT id FROM account_reports WHERE status = 'open' AND kind = ?1 AND target_ref = ?2
-AND snapshot = ?3
+AND snapshot = ?3 AND reporter_id = ?4
 ORDER BY created_at, id LIMIT 1
 `
 
 type OpenAccountReportOnParams struct {
-	Kind      string
-	TargetRef string
-	Snapshot  string
+	Kind       string
+	TargetRef  string
+	Snapshot   string
+	ReporterID string
 }
 
 func (q *Queries) OpenAccountReportOn(ctx context.Context, arg OpenAccountReportOnParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, openAccountReportOn, arg.Kind, arg.TargetRef, arg.Snapshot)
+	row := q.db.QueryRowContext(ctx, openAccountReportOn,
+		arg.Kind,
+		arg.TargetRef,
+		arg.Snapshot,
+		arg.ReporterID,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err

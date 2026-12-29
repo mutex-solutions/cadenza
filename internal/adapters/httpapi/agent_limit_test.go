@@ -6,6 +6,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/spec"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
 // One agent session's writes are limited per minute, counted before
@@ -110,5 +111,58 @@ func TestStartingConnectionsIsRateLimited(t *testing.T) {
 	}
 	if code, _ := h.call(t, "GET", "/api/v1/share-hosts", owner, nil, nil); code == http.StatusTooManyRequests {
 		t.Fatal("other calls were limited")
+	}
+}
+
+// Saving a note reads its texts and files, also when the save is refused. Two
+// people who each write in two windows, each saving once a second, never meet
+// the limit; a loop does, and is told how long to wait.
+func TestNoteSavesAreRateLimited(t *testing.T) {
+	h := newHarness(t)
+	h.Public(t)
+	_, ana := h.Member(t, "ana@example.com", account.RoleMember)
+	_, bao := h.Member(t, "bao@example.com", account.RoleMember)
+	save := func(who string) (int, spec.ErrorBody) {
+		return h.call(t, "POST", "/api/v1/artifacts/t_none/note", who, spec.NoteSaveInput{BaseVersion: 1, Body: "x"}, nil)
+	}
+	for range 60 {
+		for _, who := range []string{ana, ana, bao, bao} {
+			if code, e := save(who); code != http.StatusNotFound {
+				t.Fatalf("a save of a note that isn't theirs: %d %+v", code, e)
+			}
+		}
+	}
+	for range 120 {
+		save(ana)
+	}
+	if code, e := save(ana); code != http.StatusTooManyRequests || e.Kind != "rate_limited" || e.RetryAfter == 0 {
+		t.Errorf("save 241 of one account: %d %+v", code, e)
+	}
+	if code, _ := save(bao); code != http.StatusNotFound {
+		t.Errorf("another account's save: %d", code)
+	}
+	if code, _ := h.call(t, "GET", "/api/v1/drafts", ana, nil, nil); code != http.StatusOK {
+		t.Errorf("another call of the account: %d", code)
+	}
+}
+
+// Only a search in the drafts counts: the list of them, which the apps load
+// again after every change, does not.
+func TestDraftSearchesAreRateLimited(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Owner(t)
+	drafts := func(q string) (int, spec.ErrorBody) { return h.call(t, "GET", "/api/v1/drafts"+q, owner, nil, nil) }
+	for i := range 240 {
+		if code, _ := drafts("?q=plan"); code != http.StatusOK {
+			t.Fatalf("search %d: %d", i+1, code)
+		}
+	}
+	if code, e := drafts("?q=plan"); code != http.StatusTooManyRequests || e.Kind != "rate_limited" || e.RetryAfter == 0 {
+		t.Errorf("search 241: %d %+v", code, e)
+	}
+	for _, q := range []string{"", "?q=", "?q=+"} {
+		if code, _ := drafts(q); code != http.StatusOK {
+			t.Errorf("the list with %q: %d", q, code)
+		}
 	}
 }
