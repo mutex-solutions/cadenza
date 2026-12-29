@@ -42,7 +42,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL)
-      .then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"]))
+      .then((c) => c.addAll(["/", "/start.js", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"]))
       .catch(() => undefined),
   );
 });
@@ -97,6 +97,27 @@ self.addEventListener("fetch", (event) => {
           return res;
         })
         .catch(() => caches.match("/").then((hit) => hit || Response.error())),
+    );
+    return;
+  }
+  if (url.pathname === "/start.js") {
+    // The saved shell needs it to say that the rest of the app can't be had. Its name has no hash, so the server's first.
+    const kept = () => caches.match("/start.js").catch(() => undefined);
+    event.respondWith(
+      fetch(req)
+        .then(async (res) => {
+          if (!res.ok || isWebPage(res)) return (await kept()) || res;
+          // The page reads nothing else until it has this file, so it doesn't wait for the copy as well.
+          const copy = res.clone();
+          event.waitUntil(
+            caches
+              .open(SHELL)
+              .then((c) => c.put("/start.js", copy))
+              .catch(() => undefined),
+          );
+          return res;
+        })
+        .catch(async () => (await kept()) || Response.error()),
     );
     return;
   }

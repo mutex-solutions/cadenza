@@ -47,6 +47,7 @@ export default defineConfig({
               "public-forms.spec.ts",
               "wide-table.spec.ts",
               "outage.spec.ts",
+              "first-script.spec.ts",
               "offline-start.spec.ts",
               "steady-rows.spec.ts",
               "narrow-reading.spec.ts",
@@ -63,7 +64,7 @@ export default defineConfig({
           },
           {
             name: "firefox",
-            testMatch: ["engines.spec.ts", "ipv6.spec.ts"],
+            testMatch: ["engines.spec.ts", "first-script.spec.ts", "ipv6.spec.ts"],
             use: {
               ...devices["Desktop Firefox"],
               // A page may read the clipboard without Firefox's own Paste button: no test can press that one.
