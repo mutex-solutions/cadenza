@@ -25,7 +25,7 @@ async function openFiles(app: App, page: Page, files: Record<string, string | Ui
 async function picture(page: Page, width: number, height: number): Promise<Buffer> {
   await page.setViewportSize({ width, height });
   await page.setContent(`<body style="margin:0;height:100vh;background:linear-gradient(90deg,teal,gold)">`);
-  const png = await page.screenshot();
+  const png = await page.screenshot({ scale: "css" }); // as many pixels as asked for, on every screen
   await page.setViewportSize({ width: 1600, height: 900 });
   return png;
 }

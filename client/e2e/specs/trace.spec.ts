@@ -3,6 +3,9 @@ import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, peopleTest as test } from "../src/fixtures.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 test("the owner reads what was done, page by page; nobody else and no older server has the row", async ({ app, page, cadenza }) => {
   const { client } = cadenza.owner;
   const id = await makeCanvas(client, "Offer", "# Offer");

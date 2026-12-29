@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, peopleTest, test } from "../src/fixtures.ts";
 import { expectRing, focused, path, press } from "../src/keyboard.ts";
-import { allowClipboard } from "../src/clipboard.ts";
+import { allowClipboard, copiedText } from "../src/clipboard.ts";
 
 // The library, its lists and the jumps between screens, by keyboard only: once a page has loaded, nothing here
 // touches the mouse.
@@ -106,7 +106,7 @@ test("y copies the row's link, . opens its menu and S its Share", async ({ app, 
   await find(page, "Refunds by country", id);
   await press(page, "y");
   await expect(app.toast("Link copied")).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/a/${id}`);
+  expect(await copiedText(page)).toBe(`${new URL(page.url()).origin}/a/${id}`);
   await press(page, ".");
   await expect(app.menu).toBeVisible();
   await expect(inMenu(page)).toHaveCount(1);

@@ -3,6 +3,9 @@ import { uploadFiles } from "@cadenza/app-transport";
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, guideCase, guideGap, sourcesTest } from "../src/fixtures.ts";
 
+// Requests must reach page.route, not the service worker, which has a page's files from the first visit.
+sourcesTest.use({ serviceWorkers: "block" });
+
 // Test guide group "Sources and copies". Cases with two sources sign in to
 // Mutex, a second server; the one-source and filter cases run on Home alone.
 
@@ -351,9 +354,6 @@ sourcesTest("pictures load from an added server and where its files are, and fro
 const REGISTRY = "**/assets/registry-*.js";
 
 sourcesTest.describe("what other servers need", () => {
-  // The files a page asks for reach page.route only without the service worker, which has them from the first visit.
-  sourcesTest.use({ serviceWorkers: "block" });
-
   sourcesTest("the library waits for what talks to the other servers in this browser", async ({ app, page }) => {
     await app.signInToMutex();
     let arrive = () => {};
@@ -366,7 +366,8 @@ sourcesTest.describe("what other servers need", () => {
     const known = page.waitForResponse("**/api/v1/version");
     await page.reload({ waitUntil: "commit" });
     await Promise.all([asked, known]);
-    await expect(page.getByText("Loading…")).toBeVisible();
+    // The page says it, and the other server's part too once this server has answered.
+    await expect(page.getByText("Loading…").first()).toBeVisible();
     await expect(page.locator(".lrow")).toHaveCount(0);
     arrive();
     await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();

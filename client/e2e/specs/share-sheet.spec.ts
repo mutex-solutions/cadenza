@@ -4,7 +4,7 @@ import { makeCanvas } from "../src/canvas.ts";
 import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
 import type { App } from "../src/app.ts";
 import { axeProblems } from "../src/ui/axe.ts";
-import { allowClipboard } from "../src/clipboard.ts";
+import { allowClipboard, copiedText } from "../src/clipboard.ts";
 
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   await allowClipboard(page.context());
@@ -15,7 +15,6 @@ async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   return id;
 }
 
-const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 /** What somebody without an account gets at an address. */
 const visit = async (page: Page, link: string) => (await page.request.get(link, { headers: { cookie: "" } })).status();
 
@@ -31,7 +30,7 @@ test("a page is published with an end, switched off and on, given a new link and
   await expect(sheet).toContainText("Expires in 7 days");
   await sheet.getByRole("button", { name: "Publish and copy link" }).click();
   await expect(sheet).toContainText("Version 1 is public“Customer”");
-  const first = await copied(page);
+  const first = await copiedText(page);
   expect(await visit(page, first)).toBe(200);
 
   await sheet.getByRole("button", { name: /^Public pages/ }).click();

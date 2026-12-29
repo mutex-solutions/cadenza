@@ -4,6 +4,9 @@ import type { App } from "../src/app.ts";
 import { expect, test } from "../src/fixtures.ts";
 import { artifacts } from "../src/scenario.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 function record(page: Page, app: App) {
   const calls: string[] = [];
   const pending = new Set<Request>();

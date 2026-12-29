@@ -4,7 +4,10 @@ import type { App } from "../src/app.ts";
 import { makeCanvas, newVersion } from "../src/canvas.ts";
 import { expect, peopleTest as test, type Cadenza } from "../src/fixtures.ts";
 import { axeProblems } from "../src/ui/axe.ts";
-import { allowClipboard } from "../src/clipboard.ts";
+import { allowClipboard, copiedText } from "../src/clipboard.ts";
+
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
 
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   await allowClipboard(page.context());
@@ -15,8 +18,6 @@ async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   await expect(app.dialog(title).getByRole("radio", { name: "Share" })).toBeChecked();
   return id;
 }
-
-const copied = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
 
 test("a link for one person is copied, accepted at its door, and listed with who came by it", async ({ app, page, cadenza }) => {
   const id = await share(app, page, cadenza, "Offer for Lan");
@@ -31,7 +32,7 @@ test("a link for one person is copied, accepted at its door, and listed with who
   await change.getByRole("button", { name: "Done" }).click();
   await sheet.getByRole("button", { name: "Copy link" }).click();
   await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
-  const address = await copied(page);
+  const address = await copiedText(page);
   expect(address).toContain("/l/");
 
   const khoa = await cadenza.people!.join("khoa", "Khoa");
@@ -135,15 +136,17 @@ async function fits(page: Page, title: string) {
   expect(await axeProblems(page)).toEqual([]);
   for (const size of ["", "32px"]) {
     await page.evaluate((s) => document.documentElement.style.setProperty("font-size", s, "important"), size);
-    const wide = await page.evaluate(() =>
-      [...document.querySelectorAll("[role=dialog], main")].flatMap((el) => {
-        const edge = el.getBoundingClientRect().right;
-        return Array.from(el.querySelectorAll("*"))
-          .filter((x) => !x.closest(".sr-only, svg") && x.getBoundingClientRect().right > edge + 1)
-          .map((x) => x.outerHTML.slice(0, 80));
-      }),
-    );
-    expect(wide).toEqual([]);
+    const wide = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll("[role=dialog], main")].flatMap((el) => {
+          const edge = el.getBoundingClientRect().right;
+          return Array.from(el.querySelectorAll("*"))
+            .filter((x) => !x.closest(".sr-only, svg") && x.getBoundingClientRect().right > edge + 1)
+            .map((x) => x.outerHTML.slice(0, 80));
+        }),
+      );
+    // The selected version's tab scrolls into view a frame after the text has grown.
+    await expect.poll(wide).toEqual([]);
     const cut = await page
       .locator("[role=dialog] h2")
       .evaluateAll((all) => all.filter((h) => h.scrollHeight > h.clientHeight + 2).map((h) => h.textContent));
@@ -244,11 +247,11 @@ test("for one person only one is let in, and a link moved in another tab is copi
   await change(false);
   await sheet.getByRole("button", { name: "Copy link" }).click();
   await expect(sheet.getByRole("button", { name: "Copied" })).toBeVisible();
-  const old = await copied(page);
+  const old = await copiedText(page);
   const [link] = (await client.call("sharing", { params: { id } })).links;
   const { address } = await client.call("share-link-renew", { params: { id: link!.id }, body: { address: old } });
   await sheet.getByRole("button", { name: "Copied" }).click();
-  await expect.poll(() => copied(page)).toBe(address);
+  await expect.poll(() => copiedText(page)).toBe(address);
   await sheet.getByRole("button", { name: /^Who can see it/ }).click();
   await app
     .dialog("Who can see it")
@@ -296,7 +299,7 @@ test("Send a copy makes a private link to the chosen version", async ({ app, pag
   await app.setSwitch(page.getByRole("switch", { name: "Only for one person" }), true);
   await page.getByRole("button", { name: "Copy link" }).click();
   await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
-  const link = await copied(page);
+  const link = await copiedText(page);
   expect(new URL(link).pathname).toMatch(/^\/s\//);
   const mai = await cadenza.people!.join("mai", "Mai");
   await app.become(mai.token);

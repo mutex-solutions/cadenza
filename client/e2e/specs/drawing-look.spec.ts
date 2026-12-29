@@ -4,6 +4,9 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "../src/fixtures.ts";
 import { sessions } from "../src/scenario.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 const label = { type: "text", id: "t1", x: 50, y: 30, width: 110, height: 25, text: "Harbour", fontSize: 20, fontFamily: 6 };
 const scene = { type: "excalidraw", elements: [{ type: "rectangle", id: "r1", x: 0, y: 0, width: 220, height: 90 }, label] };
 

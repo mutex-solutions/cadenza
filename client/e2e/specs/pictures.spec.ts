@@ -18,7 +18,12 @@ function turnedPng(): Buffer {
 }
 
 for (const keep_sharp of [false, true]) {
-  test(`a turned PNG is shown upright when pictures are ${keep_sharp ? "kept sharp" : "made smaller"}`, async ({ app, page, cadenza }) => {
+  test(`a turned PNG is shown upright when pictures are ${keep_sharp ? "kept sharp" : "made smaller"}`, async ({
+    app,
+    page,
+    cadenza,
+    browserName,
+  }) => {
     const { client } = cadenza.owner;
     await client.call("pictures-set", { body: { keep_sharp } });
     try {
@@ -28,7 +33,9 @@ for (const keep_sharp of [false, true]) {
           .locator("img")
           .last()
           .evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight]);
-      await expect.poll(shown).toEqual([20, 60]); // what the browser shows before the upload
+      // What the browser shows before the upload. WebKit on Linux doesn't turn a PNG by its EXIF: it lies, before and after.
+      const upright = browserName === "webkit" ? [60, 20] : [20, 60];
+      await expect.poll(shown).toEqual(upright);
       await app.gotoLibrary();
       await app.add("New note");
       await writeCanvas(page, "Turned picture\n");
@@ -36,7 +43,7 @@ for (const keep_sharp of [false, true]) {
       // The editor puts empty images of its own beside a picture, for the caret.
       const picture = canvasText(page).locator("img:not(.cm-widgetBuffer)");
       await expect(picture).toHaveCount(1);
-      await expect.poll(() => picture.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight])).toEqual([20, 60]);
+      await expect.poll(() => picture.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight])).toEqual(upright);
     } finally {
       await client.call("pictures-set", { body: { keep_sharp: false } });
     }

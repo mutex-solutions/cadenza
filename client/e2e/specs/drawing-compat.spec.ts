@@ -43,7 +43,11 @@ peopleTest("both editors can point to a change on a shared drawing", async ({ br
   for (const page of [mai.page, long.page]) {
     await page.goto(`/a/${id}`);
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
-    await page.locator(".cz-pick-area img").first().click();
+    // At its corner: the pin of the comment before covers the middle of so small a picture.
+    await page
+      .locator(".cz-pick-area img")
+      .first()
+      .click({ position: { x: 55, y: 35 } });
     const over = page.locator(".cz-over");
     const comment = over.getByRole("button", { name: "Comment", exact: true });
     await expect(comment).toBeVisible();
