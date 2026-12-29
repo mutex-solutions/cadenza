@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Platform } from "react-native";
 import { uploadFiles, PlainError } from "@cadenza/app-transport";
 import { pickFiles, readFiles } from "../../native/files";
-import { downloadToShare, shareFile } from "../../native/shareFile";
+import { downloadToShare, shareFile, writeToShare } from "../../native/shareFile";
 import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
 import { ExportSheet } from "./ExportSheet";
 import { OpenFileSheet } from "./OpenFileSheet";
@@ -12,6 +12,7 @@ import { SaveCopySheet } from "./SaveCopySheet";
 jest.mock("../../native/files", () => ({ pickFiles: jest.fn(), readFiles: jest.fn() }));
 jest.mock("../../native/shareFile", () => ({
   downloadToShare: jest.fn(async () => "file:///cache/plan.cadenza"),
+  writeToShare: jest.fn(async () => "file:///cache/plan.cadenza"),
   shareFile: jest.fn(async () => undefined),
 }));
 jest.mock("@cadenza/app-transport", () => ({
@@ -41,7 +42,12 @@ describe("ExportSheet", () => {
     expect(screen.getByText("plan.cadenza").props.numberOfLines).toBeUndefined();
     await fireEvent.press(screen.getByTestId("export-save"));
     await waitFor(() => expect(shareFile).toHaveBeenCalledWith("file:///cache/plan.cadenza", "plan.cadenza"));
-    expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
+    expect(writeToShare).toHaveBeenCalledWith(expect.objectContaining({ size: 1 }), "plan.cadenza");
+    // Read by the app itself, which looks at each address on the way.
+    expect(jest.mocked(globalThis.fetch).mock.calls.map(([url, init]) => [url, init?.redirect])).toEqual([
+      ["https://cz.test/dl/x", "manual"],
+    ]);
+    expect(downloadToShare).not.toHaveBeenCalled();
     expect(client.call).toHaveBeenCalledWith("artifact-export", { params: { id: "t1" }, body: {} });
   });
 
@@ -57,7 +63,7 @@ describe("ExportSheet", () => {
   it("keeps the letters of the title's language in the file's name", async () => {
     await renderInApp(<ExportSheet id="t1" title="Kế hoạch" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
-    await waitFor(() => expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "kế-hoạch.cadenza"));
+    await waitFor(() => expect(writeToShare).toHaveBeenCalledWith(expect.anything(), "kế-hoạch.cadenza"));
   });
 
   it("names the version shown and exports that one", async () => {
@@ -84,6 +90,7 @@ describe("ExportSheet", () => {
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText("Couldn't download the file. Try again.")).toBeTruthy();
     expect(downloadToShare).not.toHaveBeenCalled();
+    expect(writeToShare).not.toHaveBeenCalled();
   });
 
   it("fetches nothing from an address the source's link is sent on to when that isn't the source's", async () => {
@@ -94,6 +101,7 @@ describe("ExportSheet", () => {
     expect(await screen.findByText("Couldn't download the file. Try again.")).toBeTruthy();
     expect(asked.mock.calls.map(([url, init]) => [url, init?.redirect])).toEqual([["https://cz.test/dl/x", "manual"]]);
     expect(downloadToShare).not.toHaveBeenCalled();
+    expect(writeToShare).not.toHaveBeenCalled();
   });
 
   it("fetches nothing from a place the source says it has no files at", async () => {
@@ -105,14 +113,25 @@ describe("ExportSheet", () => {
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText(/Couldn't download the file/)).toBeTruthy();
     expect(downloadToShare).not.toHaveBeenCalled();
+    expect(writeToShare).not.toHaveBeenCalled();
   });
 
   it("says why when the file can't be downloaded", async () => {
-    jest.mocked(downloadToShare).mockRejectedValueOnce(new PlainError("Download failed"));
+    jest.mocked(writeToShare).mockRejectedValueOnce(new PlainError("Download failed"));
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
     await fireEvent.press(screen.getByTestId("export-save"));
     expect(await screen.findByText("Download failed.")).toBeTruthy();
     expect(shareFile).not.toHaveBeenCalled();
+  });
+
+  it("leaves a big file to the phone's own download, from where it is", async () => {
+    const big = { ...REF, size: 17 * 1024 * 1024 };
+    const client = fakeClient({ "artifact-export": () => ({ file: big, url: "https://cz.test/dl/x", version: 1 }) });
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    await waitFor(() => expect(shareFile).toHaveBeenCalled());
+    expect(downloadToShare).toHaveBeenCalledWith("https://cz.test/dl/x", "plan.cadenza");
+    expect(writeToShare).not.toHaveBeenCalled();
   });
 
   it("says why when the file can't be shared", async () => {

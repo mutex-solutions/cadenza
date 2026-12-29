@@ -1,5 +1,7 @@
 import { needsRefresh, refreshTokens } from "@cadenza/app-state";
 import { ApiError, type RequestSession, PlainError } from "@cadenza/app-transport";
+import { homeFetch } from "./homeFetch";
+import { OVER } from "./signInOver";
 import type { SourceToken } from "./sourceStore";
 
 export interface SourceAuthDeps {
@@ -13,8 +15,6 @@ export interface SourceAuthDeps {
   fetch: typeof fetch;
   now(): number;
 }
-
-const OVER = "You signed out, so nothing else will be sent.";
 
 /** What each refreshed token came from: a sign-in is its first token and all that followed it. */
 const cameFrom = new WeakMap<SourceToken, SourceToken>();
@@ -41,10 +41,11 @@ export function sourceAuth(d: SourceAuthDeps): {
   session: () => RequestSession;
 } {
   const mine = d.mine ?? (() => true);
+  const home = homeFetch(d.fetch);
   let pending: { of: SourceToken; done: Promise<void> } | null = null;
 
   async function refresh(t: SourceToken & { kind: "app" }): Promise<void> {
-    const next: SourceToken = { kind: "app", ...(await refreshTokens(d.fetch, d.origin, t.refresh)) };
+    const next: SourceToken = { kind: "app", ...(await refreshTokens(home, d.origin, t.refresh)) };
     // Signed out meanwhile, or somebody else is signed in: theirs is not written over.
     if (d.get() !== t) return;
     cameFrom.set(next, t);
@@ -91,7 +92,7 @@ export function sourceAuth(d: SourceAuthDeps): {
       throw err;
     }
     still();
-    const res = await d.fetch(input, { ...init, ...last?.(), headers: { ...headers, Authorization: `Bearer ${token()}` } });
+    const res = await home(input, { ...init, ...last?.(), headers: { ...headers, Authorization: `Bearer ${token()}` } });
     if (res.status === 401) still();
     return res;
   };

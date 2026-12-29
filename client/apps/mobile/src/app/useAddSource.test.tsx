@@ -4,6 +4,7 @@ import { ApiError } from "@cadenza/app-transport";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import type { NavAction, Screen } from "../lib/nav";
 import type { SourceToken } from "../lib/sourceStore";
+import { networkThatSendsOn } from "../test/sendsOn";
 import { NAME_WAIT_MS } from "./nameToAsk";
 import { ShellContext, type Shell } from "./shell";
 import { NO_ALSO } from "./useAlso";
@@ -15,9 +16,11 @@ const mockCall = jest.fn(async (name: string, _opts?: unknown) => {
   if (a instanceof Error) throw a;
   return a;
 });
+/** What each client was made with. */
+const mockMade: { fetch?: typeof fetch }[] = [];
 jest.mock("@cadenza/app-transport", () => ({
   ...jest.requireActual<object>("@cadenza/app-transport"),
-  createClient: () => ({ call: mockCall }),
+  createClient: (o: { fetch?: typeof fetch }) => (mockMade.push(o), { call: mockCall }),
 }));
 
 jest.mock("../native/secureStore", () => {
@@ -98,6 +101,16 @@ describe("useAddSource", () => {
     const again = await signIn({ name: "library" });
     expect(again.toast).toHaveBeenCalledTimes(1);
     expect(again.toast).toHaveBeenCalledWith("Signed in to Work");
+  });
+
+  it("asks beside the sign-in at the source only", async () => {
+    await signIn({ name: "library" });
+    jest.useRealTimers();
+    const went = networkThatSendsOn();
+    const send = mockMade.at(-1)?.fetch ?? globalThis.fetch;
+    await expect(send(`${URL_}/api/v1/people`, { headers: { Authorization: "Bearer t" } })).rejects.toThrow();
+    expect(went).toEqual([]);
+    jest.restoreAllMocks();
   });
 
   it("shows a new account its name, over the library, after the first sign-in", async () => {

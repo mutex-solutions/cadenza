@@ -4,7 +4,10 @@ import { keysKnown } from "@cadenza/app-state/keys/switch";
 import { enablePushNotifications, ensurePushRegistration } from "../lib/pushRegistration";
 import { fileOrigins } from "../lib/fileOrigins";
 import { fakeDisk } from "../test/disk";
+import { FakeFileReader } from "../test/fileReader";
 import { connect, type ConnectDeps } from "./connections";
+
+Object.assign(globalThis, { FileReader: FakeFileReader });
 
 const deps = (): ConnectDeps => ({
   token: () => ({ kind: "password", token: "t" }),
@@ -94,7 +97,7 @@ describe("a connection of somebody who left", () => {
     });
     const devices = {
       ...{ get: async () => saved, set: async () => undefined, clear: async () => undefined, forget: async () => undefined },
-      ...{ wanted: async () => false, paused: async () => false, pause: async () => undefined, queue: {} },
+      ...{ wanted: async () => false, paused: async () => false, pause: async () => undefined, still: () => true, queue: {} },
     };
     const phone = { now: () => 1, os: "android" as const, hasExpoProject: false, deviceName: "Phone", fetch: globalThis.fetch };
     const allowed = { askPermission: async () => undefined, hasPermission: async () => true, nativeToken: async () => "native" };
@@ -133,12 +136,12 @@ it("takes files and pictures only from where a source says they are", async () =
   // Kept for reading offline, shown, and a row's picture.
   await conn.files.keep(hints("c".repeat(64)));
   await expect(conn.files.get("ab")).rejects.toThrow("Couldn't get the file");
-  await conn.thumbs.keep(url);
-  expect(await conn.thumbs.loads(url)).toBeUndefined();
+  await expect(conn.thumbs.loads(url)).rejects.toThrow();
   expect([...disk.files.keys()]).toEqual([]);
   given = its;
   await conn.files.keep(hints("c".repeat(64)));
-  await conn.thumbs.keep(its);
+  await conn.thumbs.loads(its);
+  await vi.waitFor(() => expect([...disk.files.keys()]).toContain(`t-${"b".repeat(64)}`));
   expect([...disk.files.keys()].sort()).toEqual([`f-${"c".repeat(64)}`, `t-${"b".repeat(64)}`]);
   expect(fileOrigins(source.url)).toEqual(["https://files.example"]);
 });
@@ -153,25 +156,26 @@ it("shows and keeps a file from where its link is sent on to, and none from outs
   vi.stubGlobal("fetch", async (at: string, init?: RequestInit) => {
     if (at === link)
       return init?.redirect === "manual" ? new Response(null, { status: 302, headers: { location: to } }) : new Response("x");
+    if (at === to) return new Response("abc");
     return Response.json(at.endsWith("/version") ? { links_at } : { url: link, expires: 9e12 });
   });
   const source = { id: "sent", name: "Home", url: "https://sent-on.example.com", addedAt: 1 };
   const open = () => connect(source, { ...deps(), disk: () => disk });
   const conn = open();
   expect(await conn.files.get(sha)).toBe(to);
-  expect(await conn.thumbs.loads(link)).toBe(to);
+  // Read by the app itself: nothing follows the link again by itself.
+  expect(await conn.thumbs.loads(link)).toBe(`data:image/webp;base64,${btoa("abc")}`);
   await conn.files.keep({ [sha]: { type: "image/png", size: 3 } });
-  await conn.thumbs.keep(link);
-  expect(disk.downloads).toEqual([to, to]);
+  await vi.waitFor(() => expect(disk.files.get(`t-${sha}`)).toBe("abc"));
+  expect(disk.downloads).toEqual([to]);
   expect(fileOrigins(source.url)).toEqual(["https://files.sent-on.example"]);
   to = "http://127.0.0.1:9000/x";
   await disk.clear();
   const again = open();
   await expect(again.files.get(sha)).rejects.toThrow("Couldn't get the file");
-  expect(await again.thumbs.loads(link)).toBeUndefined();
+  await expect(again.thumbs.loads(link)).rejects.toThrow();
   await again.files.keep({ [sha]: { type: "image/png", size: 3 } });
-  await again.thumbs.keep(link);
-  expect(disk.downloads).toHaveLength(2);
+  expect(disk.downloads).toHaveLength(1);
 });
 
 it("tells the screens what a source says when a change asks first whether it is back", async () => {
@@ -503,6 +507,7 @@ describe("a change made while the source is known to be away", () => {
           wanted: async () => false,
           paused: async () => false,
           pause: async () => undefined,
+          still: () => true,
           queue: {},
         },
         now: () => 1,

@@ -7,12 +7,12 @@ import { pictureOf, type KeptThumbs } from "../../lib/kept/thumbs";
 import { MONO, useTheme } from "../../theme";
 import { failedPictures } from "./sameRow";
 
-export type ThumbKeeper = Pick<KeptThumbs, "keep" | "get" | "loads">;
+export type ThumbKeeper = Pick<KeptThumbs, "get" | "loads">;
 
 /**
  * A row's thumbnail (56×44): its first image, a file's type, or a few lines of "text". Decoration only. A picture
  * shows from the copy kept on the phone, so it is there at once and without the source; one not kept yet comes from
- * the source and is kept.
+ * the source, which keeps it (KeptThumbs).
  */
 export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { colors } = useTheme();
@@ -23,6 +23,8 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
   const { thumbs } = props;
   // The picture to draw; undefined while the phone looks for its kept copy.
   const [shown, setShown] = useState<string | undefined>(thumbs && url ? undefined : url);
+  /** Whether what is drawn is the phone's kept copy. */
+  const isKept = useRef(false);
   // Each reload signs the link anew: only another picture starts over, or every reload would blank it for a moment.
   const picture = pictureOf(url);
   const link = useRef(url);
@@ -34,15 +36,19 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
       return;
     }
     let live = true;
+    isKept.current = false;
     setShown(undefined);
     const fromSource = async () => {
       const at = await thumbs.loads(url).catch(() => undefined);
       if (!live) return;
       if (!at) return setFailed(url);
       setShown(at);
-      void thumbs.keep(url, at);
     };
-    thumbs.get(url).then((kept) => (kept && live ? setShown(kept) : fromSource()), fromSource);
+    thumbs.get(url).then((kept) => {
+      if (!kept || !live) return fromSource();
+      isKept.current = true;
+      setShown(kept);
+    }, fromSource);
     return () => {
       live = false;
     };
@@ -66,8 +72,10 @@ export function Thumb(props: { item: LibraryItem; thumbs?: ThumbKeeper }) {
                 failedPictures.add(picture);
                 setFailed(url);
               };
-              if (!thumbs || !shown.startsWith("data:")) return none();
-              void thumbs.loads(url).then((at) => (at ? setShown(at) : none()), none);
+              if (!thumbs || !isKept.current) return none();
+              isKept.current = false;
+              // The same bytes again fail the same way: the image says nothing twice of one picture.
+              void thumbs.loads(url).then((at) => (at === shown ? none() : setShown(at)), none);
             }}
             onLoad={() => failedPictures.delete(picture)}
             style={props.item.kind === "drawing" ? styles.drawing : StyleSheet.absoluteFill}

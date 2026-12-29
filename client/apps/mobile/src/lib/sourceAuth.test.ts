@@ -23,6 +23,29 @@ function setup(initial: SourceToken | null, now = 1_000_000) {
   return { auth, calls, save, get: () => current };
 }
 
+describe("a source whose answer names another address", () => {
+  it("gets neither the refresh token nor the request there", async () => {
+    const asked: string[] = [];
+    const auth = sourceAuth({
+      origin: "https://a.example.com",
+      get: () => ({ kind: "app", access: "acc1", refresh: "ref1", expiresAt: 0 }),
+      save: async () => undefined,
+      now: () => 1_000_000,
+      // As the phone's network code does it: followed at once, unless the request says otherwise.
+      fetch: async (input, init) => {
+        asked.push(String(input));
+        const sentOn = String(input).replace("a.example.com", "b.example.com");
+        if (init?.redirect === "manual") return new Response(null, { status: 307, headers: { location: sentOn } });
+        asked.push(`${sentOn} ${String(init?.body)}`);
+        return json({ access_token: "acc2", refresh_token: "ref2", expires: 9e12 });
+      },
+    });
+    const client = createClient({ baseUrl: "https://a.example.com", token: auth.token, session: auth.session });
+    await expect(client.call("me")).rejects.toMatchObject({ status: 0 });
+    expect(asked).toEqual(["https://a.example.com/api/v1/auth/app/token"]);
+  });
+});
+
 describe("sourceAuth", () => {
   it("passes a password login's token through unchanged", async () => {
     const s = setup({ kind: "password", token: "p" });

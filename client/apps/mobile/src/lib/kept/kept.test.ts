@@ -522,47 +522,59 @@ describe("kept thumbnails", () => {
   function setup(over: { offline?: boolean; limits?: { file: number; total: number } } = {}) {
     const disk = fakeDisk();
     const state = { offline: over.offline ?? false };
-    const thumbs = new KeptThumbs({ disk, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
-    return { disk, state, thumbs };
+    const asked: string[] = [];
+    const read = async (url: string, max: number) => {
+      asked.push(url);
+      const text = disk.remote[url] ?? "";
+      return text.length > max ? { at: url } : { at: url, base64: btoa(text) };
+    };
+    const thumbs = new KeptThumbs({ disk, read, offline: () => state.offline, ...(over.limits ? { limits: over.limits } : {}) });
+    /** What the library draws, once the phone kept it. */
+    const loads = async (url: string) => {
+      const drawn = await thumbs.loads(url);
+      await new Promise<void>((done) => setImmediate(() => done()));
+      return drawn;
+    };
+    return { disk, state, thumbs, asked, loads };
   }
 
   it("keeps a thumbnail once, under its file, and gives it back after the link expired", async () => {
-    const { disk, thumbs } = setup();
+    const { disk, thumbs, loads } = setup();
     disk.remote = { [signed(A, 1)]: "webp" };
-    await thumbs.keep(signed(A, 1));
-    await thumbs.keep(signed(A, 1));
-    expect(disk.downloads).toEqual([signed(A, 1)]);
+    expect(await loads(signed(A, 1))).toBe(`data:image/webp;base64,${btoa("webp")}`);
+    const write = vi.spyOn(disk, "write");
+    await loads(signed(A, 1));
+    expect(write).not.toHaveBeenCalled();
     expect(await thumbs.get(signed(A, 2))).toBe(`data:image/webp;base64,${btoa("webp")}`);
     expect(await thumbs.get(signed(B, 1))).toBeUndefined();
   });
 
   it("finds the file in an S3 link's path too, and keeps nothing for a link that names none", async () => {
-    const { disk, thumbs } = setup();
+    const { disk, loads } = setup();
     disk.remote = { [`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`]: "webp" };
-    await thumbs.keep(`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`);
-    await thumbs.keep("https://files.test/thumb.png");
-    await thumbs.keep("not a link");
+    await loads(`https://bucket.s3.test/blobs/aa/${A}?X-Amz-Signature=x`);
+    await loads("https://files.test/thumb.png");
+    await loads("not a link");
     expect([...disk.files.keys()]).toEqual([`t-${A}`]);
   });
 
-  it("keeps nothing while the source is out of reach, or when the thumbnail is too big", async () => {
-    const { disk, state, thumbs } = setup({ offline: true, limits: { file: 3, total: 100 } });
-    disk.remote = { [signed(A, 1)]: "too big" };
-    await thumbs.keep(signed(A, 1));
-    expect(disk.downloads).toEqual([]);
-    state.offline = false;
-    await thumbs.keep(signed(A, 1));
+  it("keeps nothing while the source is out of reach, and draws a big picture from where it is", async () => {
+    const { disk, state, loads } = setup({ offline: true, limits: { file: 3, total: 100 } });
+    disk.remote = { [signed(A, 1)]: "webp", [signed(B, 1)]: "abc" };
+    await loads(signed(B, 1));
     expect(disk.files.size).toBe(0);
-    // Found too big once, it isn't downloaded again when its row shows next.
-    await thumbs.keep(signed(A, 2));
-    expect(disk.downloads).toEqual([signed(A, 1)]);
+    state.offline = false;
+    expect(await loads(signed(A, 1))).toBe(signed(A, 1));
+    expect(disk.files.size).toBe(0);
+    await loads(signed(B, 1));
+    expect([...disk.files.keys()]).toEqual([`t-${B}`]);
   });
 
   it("makes room by dropping the thumbnails kept longest ago, never the artifacts' files", async () => {
-    const { disk, thumbs } = setup({ limits: { file: 10, total: 8 } });
+    const { disk, loads } = setup({ limits: { file: 10, total: 8 } });
     await disk.write(`f-${C}`, "x".repeat(50));
     disk.remote = { [signed(A, 1)]: "aaaa", [signed(B, 1)]: "bbbb", [signed(C, 1)]: "cccc" };
-    for (const sha of [A, B, C]) await thumbs.keep(signed(sha, 1));
+    for (const sha of [A, B, C]) await loads(signed(sha, 1));
     expect([...disk.files.keys()]).toEqual([`f-${C}`, `t-${B}`, `t-${C}`]);
   });
 });

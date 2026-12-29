@@ -13,6 +13,7 @@ import { ApiError, goneIsDone, withTimeLimit, type Client, PlainError } from "@c
 import type { PushConfig } from "@cadenza/app-transport/api";
 import { choosePushRoute, type PushRoute } from "./push";
 import { shortHash } from "./shortHash";
+import { OVER } from "./signInOver";
 
 /** How this phone registered for notifications with one source; no push token or handle is kept. */
 export interface DeviceRegistration {
@@ -47,6 +48,8 @@ export interface DeviceRegistrations {
   paused(): Promise<boolean>;
   /** The server no longer has this phone; it is registered again once notifications are allowed. */
   pause(): Promise<void>;
+  /** Whether the sign-in these are for is still the one the source has. Whatever is done after it ended would be the next one's. */
+  still(): boolean;
   /** What stands for the stored record: whoever works with it waits in one line, also when the source's client was replaced. */
   readonly queue: object;
 }
@@ -64,6 +67,24 @@ export interface PushRegistrationDeps {
   hasPermission: () => Promise<boolean>;
   nativeToken: (route: PushRoute) => Promise<string>;
 }
+
+type Going = Pick<PushRegistrationDeps, "devices">;
+
+/** Goes on only for the sign-in the work began under. */
+function goOn({ devices }: Going): undefined {
+  if (!devices.still()) throw new PlainError(OVER);
+}
+
+/** Waits for one step of the work. Another sign-in may be there by then: nothing more is done for this one. */
+async function step<T>(d: Going, work: Promise<T>): Promise<T> {
+  const got = await work;
+  goOn(d);
+  return got;
+}
+
+/** Takes a device off the server, asked as the request leaves whether the sign-in is still there. */
+const remove = (d: Going & Pick<PushRegistrationDeps, "client">, id: string) =>
+  d.client.call("device-remove", { params: { id }, last: () => goOn(d) });
 
 /** How long the push relay has to answer. */
 const RELAY_LIMIT_MS = 30_000;
@@ -104,11 +125,11 @@ export function enablePushNotifications(d: PushRegistrationDeps): Promise<Device
 }
 
 async function enablePushNotificationsNow(d: PushRegistrationDeps): Promise<DeviceRegistration> {
-  const cfg = await d.client.call("push-config");
+  const cfg = await step(d, d.client.call("push-config"));
   const pick = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
   if (pick.route === null) throw new PlainError(pick.reason);
-  await d.askPermission();
-  return registerRoute(d, cfg, pick.route, await d.devices.get());
+  await step(d, d.askPermission());
+  return registerRoute(d, cfg, pick.route, await step(d, d.devices.get()));
 }
 
 /**
@@ -122,18 +143,18 @@ export function ensurePushRegistration(d: PushRegistrationDeps): Promise<DeviceR
 }
 
 async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<DeviceRegistration | null> {
-  const saved = await d.devices.get();
-  if (await d.devices.paused()) {
+  const saved = await step(d, d.devices.get());
+  if (await step(d, d.devices.paused())) {
     if (saved) {
-      await goneIsDone(d.client.call("device-remove", { params: { id: saved.deviceId } }));
+      await goneIsDone(remove(d, saved.deviceId));
       await d.devices.pause();
     }
     return null;
   }
-  if (!(saved || (await d.devices.wanted())) || !(await d.hasPermission())) return null;
+  if (!(saved || (await step(d, d.devices.wanted()))) || !(await step(d, d.hasPermission()))) return null;
   if (!saved) return registerAgain(d, null);
   if (saved.earlier) return registerAgain(d, saved);
-  const status = await serverStatus(d, saved);
+  const status = await step(d, serverStatus(d, saved));
   if (status.missing === "lost") return registerAgain(d, saved);
   if (status.missing === "removed" || status.missing === "unknown") {
     await (status.missing === "removed" ? d.devices.clear() : d.devices.forget());
@@ -142,16 +163,16 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
   const route = saved.route ?? routeFromProvider(status.provider);
   if (!route) return null;
   const current = route === saved.route ? saved : { ...saved, route };
-  const renewal = needsRenewal(current, d.now(), status.missing === "gone") || (await tokenChanged(d, current, route));
+  const renewal = needsRenewal(current, d.now(), status.missing === "gone") || (await step(d, tokenChanged(d, current, route)));
   const backfill = route === "relay" && !current.relayServer;
-  await askKeysAgain(d.client);
+  await step(d, askKeysAgain(d.client));
   /** Whether the source knows from this phone what holds now. */
   const told = () => (keysKnown(d.client, d.client.baseUrl) ?? !!saved.keys) === !!saved.keys;
   if (!renewal && !backfill && told()) {
     if (route !== saved.route) await d.devices.set(current);
     return current;
   }
-  const cfg = await d.client.call("push-config");
+  const cfg = await step(d, d.client.call("push-config"));
   if (!cfg.providers.includes(route)) {
     if (route !== saved.route) await d.devices.set(current);
     return current;
@@ -166,7 +187,7 @@ async function ensurePushRegistrationNow(d: PushRegistrationDeps): Promise<Devic
 
 /** Registers a phone whose person is back. While the server offers no way to reach it, it stays wanted. */
 async function registerAgain(d: PushRegistrationDeps, old: DeviceRegistration | null): Promise<DeviceRegistration | null> {
-  const cfg = await d.client.call("push-config");
+  const cfg = await step(d, d.client.call("push-config"));
   const { route } = choosePushRoute(cfg.providers, d.os, d.hasExpoProject);
   return route === null ? null : registerRoute(d, cfg, route, old);
 }
@@ -213,14 +234,14 @@ const LOG_LINES = 100;
 
 async function serverStatus(d: PushRegistrationDeps, saved: DeviceRegistration): Promise<ServerStatus> {
   const { deviceId } = saved;
-  const list = await d.client.call("devices");
+  const list = await step(d, d.client.call("devices"));
   const active = list.devices.find((x) => x.id === deviceId);
   if (active) return { provider: active.provider };
-  const log = (await d.client.call("notifications")).items;
+  const log = (await step(d, d.client.call("notifications"))).items;
   const failed = log.find((n) => n.device === deviceId && n.status === "failed" && isGoneError(n.error));
   if (failed) return { missing: "gone", provider: failed.provider };
   // The server keeps what it knows of a phone it no longer sends to: removing that one again changes nothing.
-  const known = await d.client.call("device-remove", { params: { id: deviceId } }).then(
+  const known = await remove(d, deviceId).then(
     () => true,
     (err: unknown) => {
       if (err instanceof ApiError && err.status === 404) return false;
@@ -258,9 +279,9 @@ export function disablePushRegistration(d: Pick<PushRegistrationDeps, "client" |
 }
 
 async function disablePushRegistrationNow(d: Pick<PushRegistrationDeps, "client" | "devices">): Promise<void> {
-  const registration = await d.devices.get();
+  const registration = await step(d, d.devices.get());
   if (!registration) return;
-  await goneIsDone(d.client.call("device-remove", { params: { id: registration.deviceId } }));
+  await goneIsDone(remove(d, registration.deviceId));
   await d.devices.clear();
 }
 
@@ -270,28 +291,43 @@ async function registerRoute(
   route: PushRoute,
   old: DeviceRegistration | null,
 ): Promise<DeviceRegistration> {
-  const native = await d.nativeToken(route);
-  const minted = route === "relay" ? await mintRelayHandle(d, cfg, native) : { token: native, mintedAt: d.now() };
+  const native = await step(d, d.nativeToken(route));
+  const minted = route === "relay" ? await step(d, mintRelayHandle(d, cfg, native)) : { token: native, mintedAt: d.now() };
   // Asked last: getting the token may take a while. At the start of the app the source may have said nothing yet; then
   // it is asked where this phone said before that it shows keys.
-  await askKeysAgain(d.client);
+  await step(d, askKeysAgain(d.client));
   const known = () => keysKnown(d.client, d.client.baseUrl);
-  if (known() === undefined && old?.keys) await askKeys(d.client);
+  if (known() === undefined && old?.keys) await step(d, askKeys(d.client));
   // Chosen as the request leaves: it may wait for a check of the connection or a fresh token. What was sent is saved.
   let told: { keys?: true } = {};
+  let key: string | undefined;
   const out = await d.client.call("device-register", {
     body: { provider: route, token: minted.token, name: d.deviceName },
-    last: () => (told = known() ? { keys: true } : {}),
+    last: () => {
+      goOn(d);
+      key = keyOf(d.client);
+      return (told = known() ? { keys: true } : {});
+    },
   });
+  if (!d.devices.still()) {
+    // Nobody here knows of this device: it is taken back while the key it was registered with is still in use. After
+    // that the server ends it with its sign-in.
+    if (key && key === keyOf(d.client)) await d.client.call("device-remove", { params: { id: out.device_id } }).catch(() => undefined);
+    goOn(d);
+  }
   const registered = {
     ...registrationOf(out.device_id, route, minted.mintedAt, cfg.relay_server),
     tokenHash: shortHash(native),
     ...told,
   };
   await d.devices.set(registered);
-  if (old && old.deviceId !== registered.deviceId) await removeDevice(d.client, old.deviceId);
+  // Best effort: an expired handle's device is already disabled.
+  if (old && old.deviceId !== registered.deviceId) await remove(d, old.deviceId).catch(() => undefined);
   return registered;
 }
+
+/** The key the source's requests carry now. */
+const keyOf = (client: Client): string | undefined => client.authHeaders().Authorization;
 
 function registrationOf(deviceId: string, route: PushRoute, registeredAt: number, relayServer?: string): DeviceRegistration {
   if (route !== "relay") return { deviceId, route, registeredAt };
@@ -329,11 +365,6 @@ async function mintRelayHandle(
   }
   if (!res.ok) throw new PlainError(`The push relay refused this phone (${res.status}). Try again later.`);
   return { token: relayDeviceToken(answer), mintedAt: d.now() };
-}
-
-/** Drops the device whose handle was replaced; best effort because an expired handle's device is already disabled. */
-async function removeDevice(client: Client, deviceId: string): Promise<void> {
-  await client.call("device-remove", { params: { id: deviceId } }).catch(() => undefined);
 }
 
 /** nopush: the server has no way to reach this kind of phone. relay: the official relay can't be reached from here. */

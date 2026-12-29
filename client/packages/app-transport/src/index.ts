@@ -10,6 +10,7 @@ export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 export { downloadCopy, elsewhere, fetchFile, fileAddress, fileLinkOk } from "./download.ts";
+export type { FileAt } from "./download.ts";
 export { base64Bytes, sha256Hex, uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";

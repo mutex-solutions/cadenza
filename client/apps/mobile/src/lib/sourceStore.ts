@@ -382,27 +382,32 @@ export function createSourceStore(store: SecureStoreLike, now: () => number = Da
      */
     async signedInAs(id: string, account: string, listed: boolean): Promise<boolean> {
       nextTurn(id);
-      const last = await store.getItemAsync(accountKey(id));
-      if (account ? await samePerson(store, id, account) : !last && !listed) {
-        await Promise.all([hasSignIn(store, id), ofEarlierSignIn(store, id)]);
-        if (account && !last) await nameAccount(store, id, account);
-        return false;
+      try {
+        const last = await store.getItemAsync(accountKey(id));
+        if (account ? await samePerson(store, id, account) : !last && !listed) {
+          await Promise.all([hasSignIn(store, id), ofEarlierSignIn(store, id)]);
+          if (account && !last) await nameAccount(store, id, account);
+          return false;
+        }
+        const someoneElse = !!last || listed;
+        // Before the new account is named: closed halfway, the app must not find these words under it.
+        if (someoneElse) await left(id, false, true);
+        // Also of a source that was removed while the phone couldn't delete them.
+        await Promise.all(WORDS_KEYS.map((k) => store.deleteItemAsync(k(id))));
+        await newSignIn(store, id);
+        if (account) await nameAccount(store, id, account);
+        // Otherwise the last person's name would stay on what this one writes.
+        else await Promise.all([accountKey(id), personKey(id)].map((k) => store.deleteItemAsync(k)));
+        if (!someoneElse) return false;
+        const theirs = [shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
+        await Promise.all([...theirs.map((k) => store.deleteItemAsync(k)), settings.forget(id)]);
+        // The last person sent new things here: the next one is asked.
+        if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);
+        return true;
+      } finally {
+        // What began meanwhile, with the token of the one before, is not the new one's.
+        nextTurn(id);
       }
-      const someoneElse = !!last || listed;
-      // Before the new account is named: closed halfway, the app must not find these words under it.
-      if (someoneElse) await left(id, false, true);
-      // Also of a source that was removed while the phone couldn't delete them.
-      await Promise.all(WORDS_KEYS.map((k) => store.deleteItemAsync(k(id))));
-      await newSignIn(store, id);
-      if (account) await nameAccount(store, id, account);
-      // Otherwise the last person's name would stay on what this one writes.
-      else await Promise.all([accountKey(id), personKey(id)].map((k) => store.deleteItemAsync(k)));
-      if (!someoneElse) return false;
-      const theirs = [shareDestKey(id), syncNewCopiesKey(id), deviceKey(id), notifyKey(id)];
-      await Promise.all([...theirs.map((k) => store.deleteItemAsync(k)), settings.forget(id)]);
-      // The last person sent new things here: the next one is asked.
-      if ((await store.getItemAsync(STORE_KEYS.newPlace)) === placeOfSource(id)) await store.deleteItemAsync(STORE_KEYS.newPlace);
-      return true;
     },
     /**
      * Calls f with each source a person left: signed out, or replaced by someone else. ended: the server ended their
@@ -439,8 +444,9 @@ export function devicesOf(store: DeviceStore, id: string): DeviceRegistrations {
   const queue = all.get(id) ?? {};
   all.set(id, queue);
   const signIn = store.signInOf(id);
+  const still = () => store.signInOf(id) === signIn;
   const ifStill = async (write: () => Promise<void>) => {
-    if (store.signInOf(id) === signIn) await write();
+    if (still()) await write();
   };
   return {
     get: () => store.getDevice(id),
@@ -450,6 +456,7 @@ export function devicesOf(store: DeviceStore, id: string): DeviceRegistrations {
     wanted: () => store.wantsDevice(id),
     paused: () => store.notificationsOff(),
     pause: () => ifStill(() => store.pauseDevice(id)),
+    still,
     queue,
   };
 }

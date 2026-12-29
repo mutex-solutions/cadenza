@@ -22,13 +22,14 @@ export function fakeClient(answers: Answers) {
   const call = async (name: string, given?: { body?: object; last?: () => object | undefined }) => {
     // As the real client: what is chosen last goes into the body as the request leaves.
     const { last, ...rest } = given ?? {};
-    const opts = given && (last ? { ...rest, body: { ...rest.body, ...last() } } : rest);
+    const more = last?.();
+    const opts = given && (more ? { ...rest, body: { ...rest.body, ...more } } : rest);
     calls.push({ name, opts });
     const answer = answers[name];
     if (answer instanceof Error) throw answer;
     return typeof answer === "function" ? (answer as (o: unknown) => unknown)(opts) : answer;
   };
-  return { client: { call } as unknown as Client, calls };
+  return { client: { call, authHeaders: () => ({ Authorization: "Bearer t" }) } as unknown as Client, calls };
 }
 
 function memDevices(initial: DeviceRegistration | null, wanted = false, paused = false) {
@@ -47,7 +48,7 @@ function memDevices(initial: DeviceRegistration | null, wanted = false, paused =
     saved = null;
   });
   return {
-    devices: { get, set, clear, forget, wanted: async () => wanted, paused: async () => paused, pause, queue: {} },
+    devices: { get, set, clear, forget, wanted: async () => wanted, paused: async () => paused, pause, still: () => true, queue: {} },
     get,
     set,
     clear,

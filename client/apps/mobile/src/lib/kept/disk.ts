@@ -14,7 +14,8 @@ interface DiskEntry {
 /** One source's kept files. Any call may reject; callers treat that as "not kept". */
 export interface Disk {
   read(name: string): Promise<string | undefined>;
-  write(name: string, text: string): Promise<void>;
+  /** as: the text is a file's bytes in base64. */
+  write(name: string, text: string, as?: "base64"): Promise<void>;
   /** A file's bytes as base64; undefined when there is none. */
   base64(name: string): Promise<string | undefined>;
   /**

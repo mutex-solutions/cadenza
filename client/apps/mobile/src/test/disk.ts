@@ -18,8 +18,8 @@ export function fakeDisk(files: Record<string, string> = {}): FakeDisk {
     downloads: [],
     remote: {},
     read: async (name) => d.files.get(name),
-    async write(name, text) {
-      d.files.set(name, text);
+    async write(name, text, as) {
+      d.files.set(name, as ? atob(text) : text);
       at.set(name, ++clock);
     },
     async base64(name) {

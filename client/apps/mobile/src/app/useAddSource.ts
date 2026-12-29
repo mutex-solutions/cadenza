@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { createClient, type Client } from "@cadenza/app-transport";
 import { STORE_KEYS } from "../lib/storeKeys";
 import { secureStore } from "../native/secureStore";
+import { homeFetch } from "../lib/homeFetch";
 import type { SourceToken } from "../lib/sourceStore";
 import type { Screen } from "../lib/nav";
 import { inTime, nameToAsk } from "./nameToAsk";
@@ -36,7 +37,7 @@ export function useAddSource(top: Screen): (url: string, token: SourceToken, als
   }, [there, next, open]);
   return async (url, token, also) => {
     // Asked beside the sign-in, so that the library doesn't show for a moment first. The sign-in doesn't wait for it.
-    const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token) });
+    const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token), fetch: homeFetch() });
     const asked = nameToAsk(client, top.name === "add-source" && !!top.toOpen);
     const s = await sources.add(url, token);
     toast(`Signed in to ${s.name}`);

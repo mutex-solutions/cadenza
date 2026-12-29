@@ -85,11 +85,11 @@ export function sourceDisk(sourceId: string): Disk {
       const f = kept(name);
       return f.exists ? f.text() : undefined;
     },
-    write: (name, text) =>
+    write: (name, text, as) =>
       put(name, async () => {
         stillOpen();
         const part = fresh(name);
-        await part.write(text);
+        await part.write(text, as && { encoding: as });
         stillOpen(part);
         settle(part, name);
       }),

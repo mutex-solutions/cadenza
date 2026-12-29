@@ -1,6 +1,7 @@
 // How a source comes to this phone: signed in to, brought by settings sync, or given another name.
 import { addSource, markRemovedElsewhere, renameSource, sourceId, type Source } from "@cadenza/app-state";
 import { createClient, PlainError } from "@cadenza/app-transport";
+import { homeFetch } from "../lib/homeFetch";
 import type { Disk } from "../lib/kept/disk";
 import { endReplaced, unreached } from "../lib/owedSignOuts";
 import { bearerOf } from "../lib/sourceAuth";
@@ -72,7 +73,7 @@ export function arrivals(o: {
  * be the same person: a server that can't be reached then fails the sign-in, as what they wrote would go otherwise.
  */
 async function accountOf(url: string, token: SourceToken, listed: boolean): Promise<string> {
-  const client = createClient({ baseUrl: url, token: () => (token.kind === "app" ? token.access : token.token) });
+  const client = createClient({ baseUrl: url, token: () => bearerOf(token), fetch: homeFetch() });
   return client.call("me").then(
     (me) => me.owner_id,
     (e: unknown) => {
