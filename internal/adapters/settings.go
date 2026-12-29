@@ -41,8 +41,9 @@ type Settings struct {
 	WebOrigins []string
 	// TrustedProxies are the proxies whose X-Forwarded-For names the client.
 	TrustedProxies []netip.Prefix
-	// WebSources lets this server's own web app add other servers.
-	WebSources bool
+	// WebSources reports whether this server's own web app may add other
+	// servers, in Public mode or not.
+	WebSources func(public bool) bool
 	// HostedOff hides Cadenza Hosted.
 	HostedOff  bool
 	ShareHosts []string

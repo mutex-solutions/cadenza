@@ -62,7 +62,11 @@ func (s *Signin) RemoveOwnerPasskeys(ctx context.Context) (OwnerPasskeysRemoved,
 			}
 		}
 		out.Removed = len(pks)
-		n, err := r.EndOtherSigninDevices(ctx, o.ID, "", s.d.Clock.Now())
+		now := s.d.Clock.Now()
+		if err := endStartedSignins(ctx, r, o.ID, now); err != nil {
+			return err
+		}
+		n, err := r.EndOtherSigninDevices(ctx, o.ID, "", now)
 		if err != nil || n == 0 {
 			return err
 		}

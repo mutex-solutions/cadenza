@@ -204,6 +204,15 @@ func (q *Queries) DeleteRecoveryCodes(ctx context.Context, ownerID string) error
 	return err
 }
 
+const deleteSigninSteps = `-- name: DeleteSigninSteps :exec
+DELETE FROM signin_steps WHERE kind = ?1
+`
+
+func (q *Queries) DeleteSigninSteps(ctx context.Context, kind string) error {
+	_, err := q.db.ExecContext(ctx, deleteSigninSteps, kind)
+	return err
+}
+
 const getPasskey = `-- name: GetPasskey :one
 SELECT id, owner_id, name, public_key, sign_count, aaguid, transports, backup_eligible, backup_state, created_at, last_used_at FROM passkeys WHERE id = ?1
 `

@@ -125,7 +125,7 @@ func agentMentions(ctx context.Context, r MentionWriter, rep *Reply, a Actor, in
 
 // maxNames is how many new names one save looks up, the first ones in the
 // text. Each is a row written while the save holds the account.
-const maxNames = 200
+const maxNames = mention.MaxNames
 
 func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before []string) error {
 	if m.By.Kind == librarydomain.ActorAgent && m.By.ForPerson != m.Owner {
@@ -168,4 +168,42 @@ func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before [
 		}
 	}
 	return nil
+}
+
+// namesLeft says which names of p no one looked up because one text has more
+// new ones than maxNames; "" when there are none. queueWords counts the same.
+func namesLeft(ctx context.Context, r MentionWriter, p *Post) (string, error) {
+	texts, at := mentionTexts(p), 0
+	for _, text := range texts {
+		at += strings.Count(text, "@")
+	}
+	if p.version() == 0 || at <= maxNames {
+		return "", nil
+	}
+	seen := map[string]bool{}
+	if p.Seq > 1 {
+		old, err := r.MentionPreviousPost(ctx, p)
+		if err != nil {
+			return "", err
+		}
+		if old != nil {
+			for _, text := range mentionTexts(old) {
+				mention.Remember(text, seen)
+			}
+		}
+	}
+	names := 0
+	for _, text := range texts {
+		for _, word := range mention.Find(text) {
+			if seen[word.Handle] {
+				continue
+			}
+			if names == maxNames {
+				return "@" + word.Handle + " and the names after it were not looked up: " + mention.OnlyFirst, nil
+			}
+			names++
+			seen[word.Handle] = true
+		}
+	}
+	return "", nil
 }

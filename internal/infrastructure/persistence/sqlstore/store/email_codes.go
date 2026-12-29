@@ -55,6 +55,10 @@ func (r *repo) TakeEmailLink(ctx context.Context, linkHash, purpose, bindingHash
 	return toEmailCode(c), nil
 }
 
+func (r *repo) EndAccountEmailCodes(ctx context.Context, account kernel.OwnerID, at time.Time) error {
+	return wrap(r.q.EndAccountEmailCodes(ctx, db.EndAccountEmailCodesParams{UsedAt: nullMS(&at), OwnerID: string(account)}), "end an account's email codes")
+}
+
 func (r *repo) DeleteOldEmailCodes(ctx context.Context, now time.Time) (int, error) {
 	n, err := r.q.DeleteOldEmailCodes(ctx, ms(now))
 	return int(n), wrap(err, "delete old email codes")

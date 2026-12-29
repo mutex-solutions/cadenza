@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
@@ -15,6 +16,9 @@ func (s *Service) endOwnerAccess(ctx context.Context, r Repo, b *eventlog.Batch,
 		return err
 	}
 	if _, err := r.EndOtherSigninDevices(ctx, owner, "", now); err != nil {
+		return err
+	}
+	if err := endStartedSignins(ctx, r, owner, now); err != nil {
 		return err
 	}
 	// A device approved but not connected yet would sign in after the reset.
@@ -47,4 +51,15 @@ func (s *Service) endOwnerAccess(ctx context.Context, r Repo, b *eventlog.Batch,
 		}
 	}
 	return r.AppendSecurity(ctx, &SecurityEntry{ID: kernel.NewID("sl"), Account: owner, At: now, Kind: LogPasswordReset, Detail: onCommandLine})
+}
+
+// endStartedSignins ends the sign-ins of owner that were started and not
+// finished: emailed codes and links, and company sign-ins. Whose a company
+// sign-in is shows only once the provider answers, so everybody's end; the
+// others start theirs again.
+func endStartedSignins(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) error {
+	if err := r.EndAccountEmailCodes(ctx, owner, now); err != nil {
+		return err
+	}
+	return r.DeleteSteps(ctx, StepSSO)
 }

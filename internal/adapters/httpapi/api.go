@@ -68,8 +68,10 @@ type Deps struct {
 	MinAppVersion string
 	// TrustedProxies are the proxies whose X-Forwarded-For is believed; none by default.
 	TrustedProxies []netip.Prefix
-	WebSources     bool
-	HostedOff      bool
+	// WebSources reports whether the web app may add other servers, in
+	// Public mode or not; nil is no.
+	WebSources func(public bool) bool
+	HostedOff  bool
 	// Human checks the web app's public forms; nil or a check with no site key is off.
 	Human         HumanCheck
 	SecureCookies bool
@@ -99,6 +101,11 @@ type Checks interface {
 // SetAddresses updates the address list after loading the startup mode, before serving.
 func (a *API) SetAddresses(addresses func(string) ([]spec.ServerAddress, *spec.Discovery)) {
 	a.d.Addresses = addresses
+}
+
+// webSources is Deps.WebSources in the mode the server runs in now.
+func (a *API) webSources(mode string) bool {
+	return a.d.WebSources != nil && a.d.WebSources(mode == spec.ModePublic)
 }
 
 // SetChecks gives admin-status the server's health checks. Call it before serving.

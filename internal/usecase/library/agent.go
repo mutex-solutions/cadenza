@@ -50,6 +50,7 @@ func (s *Service) Show(ctx context.Context, a Actor, in ShowInput) (ShowOutput, 
 		return ShowOutput{}, err
 	}
 	nobodyAsked(plan.post, &out)
+	s.sayNamesLeft(ctx, plan.post, &out)
 	return out, nil
 }
 
@@ -360,7 +361,18 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string)
 		return out, err
 	}
 	nobodyAsked(p, &out)
+	s.sayNamesLeft(ctx, p, &out)
 	return out, nil
+}
+
+// sayNamesLeft sets out.NamesLeft. The post is stored: that it can't be told
+// now is no failure.
+func (s *Service) sayNamesLeft(ctx context.Context, p *Post, out *ShowOutput) {
+	left, err := namesLeft(ctx, s.store, p)
+	if err != nil {
+		s.log.WarnContext(ctx, "telling which names of a post were not looked up", "post", p.ID, "err", err)
+	}
+	out.NamesLeft = left
 }
 
 // previewRef is the stored preview of an image. Its size is not in the post,

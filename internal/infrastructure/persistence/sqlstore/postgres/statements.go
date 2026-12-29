@@ -982,6 +982,10 @@ DELETE FROM share_hosts WHERE owner_id = $1 AND id = $2
 UPDATE share_links SET deleted_at = $1
 WHERE owner_id = $2 AND artifact_id = $3 AND deleted_at = 0
 `
+	case "DeleteSigninSteps":
+		return `-- name: DeleteSigninSteps :exec
+DELETE FROM signin_steps WHERE kind = $1
+`
 	case "DeleteThread":
 		return `-- name: DeleteThread :execrows
 DELETE FROM threads WHERE owner_id = $1 AND id = $2
@@ -1098,6 +1102,10 @@ UPDATE copies SET content = '{}' WHERE id = $1 AND removed_at IS NOT NULL
 
 UPDATE devices SET name = $1, signin_ref = $2, keys = $3, disabled_at = NULL
 WHERE owner_id = $4 AND id = $5
+`
+	case "EndAccountEmailCodes":
+		return `-- name: EndAccountEmailCodes :exec
+UPDATE email_codes SET used_at = $1 WHERE owner_id = $2 AND used_at IS NULL
 `
 	case "EndAgentArchive":
 		return `-- name: EndAgentArchive :exec

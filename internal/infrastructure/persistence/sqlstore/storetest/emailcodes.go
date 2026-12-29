@@ -65,6 +65,8 @@ func testEmailCodeEnds(t *testing.T, a access.Store) {
 	_, err = a.TakeEmailLink(ctx, "l2", access.CodeSignin, "b1", t0, 5)
 	wantNotFound(t, err) // the code ended the link
 
+	testAccountCodesEnd(t, a)
+
 	must(t, a.CreateEmailCode(ctx, emailCode("a3", "l3", "me@example.com", "b1")))
 	_, err = a.TakeEmailLink(ctx, "l3", access.CodeSignin, "b2", t0, 5)
 	wantNotFound(t, err) // another browser
@@ -87,11 +89,29 @@ func testEmailCodeEnds(t *testing.T, a access.Store) {
 		t.Fatalf("another client's attempt was retired: %v", err)
 	}
 	n, err := a.DeleteOldEmailCodes(ctx, t0)
-	if err != nil || n != 4 {
-		t.Fatalf("deleted %d ended attempts, %v; want 4", n, err)
+	if err != nil || n != 6 {
+		t.Fatalf("deleted %d ended attempts, %v; want 6", n, err)
 	}
 	if n, err := a.DeleteOldEmailCodes(ctx, t0.Add(10*time.Minute)); err != nil || n != 1 {
 		t.Fatalf("deleted %d expired attempts, %v; want 1", n, err)
+	}
+}
+
+// testAccountCodesEnd: every open attempt of one account ends, with its link,
+// and no other account's.
+func testAccountCodesEnd(t *testing.T, a access.Store) {
+	t.Helper()
+	other := emailCode("a_other", "l_other", "other@example.com", "b1")
+	other.Account = "o_other"
+	must(t, a.CreateEmailCode(ctx, other))
+	must(t, a.CreateEmailCode(ctx, emailCode("a_own", "l_own", "me@example.com", "b1")))
+	must(t, a.EndAccountEmailCodes(ctx, owner, t0))
+	_, err := a.TryEmailCode(ctx, "a_own", access.CodeSignin, t0, 5)
+	wantNotFound(t, err)
+	_, err = a.TakeEmailLink(ctx, "l_own", access.CodeSignin, "b1", t0, 5)
+	wantNotFound(t, err)
+	if ok, err := a.UseEmailCode(ctx, "a_other", t0); err != nil || !ok {
+		t.Fatalf("another account's code ended too: %v %v", ok, err)
 	}
 }
 

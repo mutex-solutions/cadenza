@@ -72,9 +72,8 @@ type CounterInput struct {
 	// policy and service of process from the reporter.
 	ConsentJurisdiction bool   `json:"consent_jurisdiction"`
 	Signature           string `json:"signature"`
-	// Turnstile is the human check's token. The web app always sends it, empty
-	// when it found no check; a form from before the check has no such field, and passes.
-	Turnstile *string `json:"turnstile,omitempty"`
+	// Turnstile is the human check's token, when the server has a check.
+	Turnstile string `json:"turnstile,omitempty"`
 }
 
 // CounterOutput says when the content may come back at the earliest.

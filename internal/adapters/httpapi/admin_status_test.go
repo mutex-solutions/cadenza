@@ -70,7 +70,9 @@ func TestDisablingAnAccountEndsItsSignInsAndKeys(t *testing.T) {
 func TestAdminStatus(t *testing.T) {
 	e := testkit.New(t)
 	_, ownerTok := e.Public(t)
-	h := harnessFor(t, e, func(d *httpapi.Deps) { d.StorageKind, d.PushApps, d.WebSources = "S3", true, true })
+	h := harnessFor(t, e, func(d *httpapi.Deps) {
+		d.StorageKind, d.PushApps, d.WebSources = "S3", true, func(bool) bool { return true }
+	})
 	_, memberTok := e.Member(t, "mai@acme.dev", account.RoleMember)
 	if code, _ := h.call(t, "GET", "/api/v1/admin/status", memberTok, nil, nil); code != http.StatusForbidden {
 		t.Fatalf("a member read the status: %d", code)

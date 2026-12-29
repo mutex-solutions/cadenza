@@ -2,6 +2,7 @@ package mention
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -155,6 +156,12 @@ func endsWord(rest string) bool {
 
 func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 func isAlnum(c byte) bool  { return isLetter(c) || c >= '0' && c <= '9' }
+
+// MaxNames is how many new names of one text are looked up, the first ones in it.
+const MaxNames = 200
+
+// OnlyFirst says so to who wrote more.
+var OnlyFirst = "only the first " + strconv.Itoa(MaxNames) + " new names in one text are. Name the others in another post or comment"
 
 // Handles lists the distinct names in a message in reading order. A receipt
 // can always repeat these, without storing names or looking up accounts.

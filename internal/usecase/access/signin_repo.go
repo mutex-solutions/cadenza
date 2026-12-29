@@ -67,6 +67,8 @@ type SigninRepo interface {
 	CreateStep(ctx context.Context, s *Step) error
 	// TakeStep removes and returns a step, so each is used at most once.
 	TakeStep(ctx context.Context, kind, idHash string) (*Step, error)
+	// DeleteSteps removes every step of a kind.
+	DeleteSteps(ctx context.Context, kind string) error
 	DeleteExpiredSteps(ctx context.Context, now time.Time) (int, error)
 
 	// SSOAccount is the account linked to a provider's user; NotFound if none.
