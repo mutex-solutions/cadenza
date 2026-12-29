@@ -335,6 +335,64 @@ for wrong in --remove --purge; do
   [ ! -e "$t/gone/cadenza" ] || fail "$wrong installed cadenza"
 done
 
+# 20. A download that breaks off gives its own reason, on a Mac too: another
+# name for the archive is tried only for a release that lacks the first.
+# A curl whose download of the file named $2 breaks off, in the folder $1.
+breaks_off() {
+  mkdir -p "$1"
+  cat >"$1/curl" <<EOF
+#!/bin/sh
+case "\$*" in */"$2 "*) ;; *) exec /usr/bin/curl "\$@" ;; esac
+case "\$*" in *'%{http_code}'*) printf 200 ;; esac
+echo 'curl: (18) transfer closed with 42 bytes remaining to read' >&2
+exit 18
+EOF
+  chmod +x "$1/curl"
+}
+VER=0.2.11 DIR="$t/bin" run || fail "back to 0.2.11"
+breaks_off "$t/broken" "cadenza_$plat.tar.gz"
+XPATH="$t/broken:" refused "error: download failed: file://$t/release-9.9.9/cadenza_$plat.tar.gz"
+has "$t/out" "curl: (18) transfer closed"
+[ "$(grep -c '^curl: ' "$t/out")" = 1 ] || fail "the reason is not the only one: $(cat "$t/out")"
+if [ "$plat" = darwin_universal ]; then
+  mv "$rel/cadenza_$plat.tar.gz" "$rel/cadenza_darwin_arm64.tar.gz"
+  (cd "$rel" && sha256sum cadenza_darwin_arm64.tar.gz >checksums.txt)
+  sign_release "$t/ca" "$rel" 9.9.9
+  DIR="$t/bin" run || { cat "$t/out"; fail "a release with one archive for each chip"; }
+  has "$t/bin/cadenza" '{"cadenza":"9.9.9"}'
+fi
+
+# 21. An install and --uninstall take what stopped upgrades left hidden beside
+# the program, and nothing else: no name an upgrade can't give, no link or
+# folder, and not the file of a process that runs, however old the file is and
+# whoever runs the process (1).
+# shellcheck disable=SC2086 # the names are words
+left_behind() {
+  rm -rf "${t:?}/gone"
+  mkdir -p "$t/gone/.cadenza-new-56"
+  sleep 0 & over=$!
+  wait "$over"
+  stay="$$-7 1-7 0012 202612300101 4294967296 $over-07 $over-4294967296 0$over-7 4294967295-7 12.bak 1-2-3 notes"
+  for name in 12 "$over-7" 34 $stay; do echo x >"$t/gone/.cadenza-new-$name"; done
+  for name in 12 $stay; do touch -t 202601010000 "$t/gone/.cadenza-new-$name"; done
+  echo x >"$t/gone/.cadenza-server-new-12"
+  ln -s .cadenza-new-notes "$t/gone/.cadenza-new-78"
+  touch -t 202601010000 "$t/gone/.cadenza-server-new-12"
+  kept=$({ printf '.cadenza-new-%s\n' 34 56 78 $stay; echo .cadenza-server-new-12; } | LC_ALL=C sort)
+}
+# shellcheck disable=SC2010 # the names are known
+beside() { (cd "$t/gone" && LC_ALL=C ls -A | grep -vx cadenza); }
+make_release 9.9.9 '{"cadenza":"9.9.9"}'
+left_behind
+DIR="$t/gone" run || { cat "$t/out"; fail "install beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "an install left: $(beside)"
+left_behind
+remove --uninstall || { cat "$t/out"; fail "--uninstall beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "--uninstall left: $(beside)"
+has "$t/out" "Removed what stopped upgrades left in $t/gone."
+remove --uninstall || fail "--uninstall with nothing left"
+lacks "$t/out" "Removed what stopped upgrades"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails install.sh test(s) failed" >&2
   exit 1

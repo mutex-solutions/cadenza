@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/selfupdate"
 	"github.com/mutex-solutions/cadenza/internal/testkit/sigtest"
@@ -179,6 +180,34 @@ func TestServerUpgradeReplacesTheBinaryAndRestartsTheService(t *testing.T) {
 	}
 	if len(*r.ran) != 1 || (*r.ran)[0] != "systemctl --user restart cadenza-server.service" {
 		t.Fatalf("restart: %v", *r.ran)
+	}
+}
+
+// What an upgrade that was killed left beside the program goes with the next
+// one, also when there is nothing newer to install; --check changes nothing.
+func TestServerUpgradeRemovesWhatAKilledOneLeft(t *testing.T) {
+	for _, version := range []string{"0.2.0", "0.3.0"} {
+		r := installedServer(t, newFakeRelease(t, "0.3.0"), version)
+		left := filepath.Join(filepath.Dir(r.u.exe), ".cadenza-server-new-123456")
+		if err := os.WriteFile(left, []byte("half a server"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(left, old, old); err != nil {
+			t.Fatal(err)
+		}
+		if err := runUpgrade(t.Context(), r.u, []string{"--check"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(left); err != nil {
+			t.Errorf("--check from %s: %v", version, err)
+		}
+		if err := runUpgrade(t.Context(), r.u, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(left); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the upgrade from %s kept %s: %v", version, left, err)
+		}
 	}
 }
 

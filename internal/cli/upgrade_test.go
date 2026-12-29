@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -121,6 +122,31 @@ func TestUpgradeReplacesTheBinary(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "cadenza 0.2.0" {
 		t.Fatalf("binary: %q", b)
+	}
+}
+
+// What an upgrade that was killed left beside the program goes with the next
+// one, also when there is nothing newer to install; --check changes nothing.
+func TestUpgradeRemovesWhatAKilledOneLeft(t *testing.T) {
+	for _, version := range []string{"0.1.8", "0.2.0"} {
+		rel := newRelease(t, "cadenza 0.2.0")
+		exe := fakeInstall(t)
+		left := filepath.Join(filepath.Dir(exe), ".cadenza-new-123456")
+		must(t, os.WriteFile(left, []byte("half a cadenza"), 0o600))
+		old := time.Now().Add(-time.Hour)
+		must(t, os.Chtimes(left, old, old))
+		if _, e, code := runUpgrade(t, rel, exe, "--check", "--version", version); code != 0 {
+			t.Fatalf("--check of %s: %d %v", version, code, e)
+		}
+		if _, err := os.Stat(left); err != nil {
+			t.Errorf("--check of %s: %v", version, err)
+		}
+		if _, e, code := runUpgrade(t, rel, exe, "--version", version); code != 0 {
+			t.Fatalf("upgrade to %s: %d %v", version, code, e)
+		}
+		if _, err := os.Stat(left); !os.IsNotExist(err) {
+			t.Errorf("the upgrade to %s kept %s: %v", version, left, err)
+		}
 	}
 }
 
