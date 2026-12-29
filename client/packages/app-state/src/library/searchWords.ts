@@ -97,3 +97,11 @@ export function searchName(name: string): string {
   const others = split(text).flatMap((w) => spellings(w).slice(1));
   return [text, bare, ...others].join("\n");
 }
+
+/** Whether each word of a query starts a word of a person's @name or name, whatever the accents: whom the server offers. */
+export function fitsPerson(who: { handle: string; name: string }, query: string): boolean {
+  const bare = (text: string) => split(plain(lower(text))).map(cut);
+  const words = bare(query);
+  const theirs = bare(`${who.handle} ${who.name}`);
+  return words.length ? words.every((w) => theirs.some((t) => t.startsWith(w))) : !query.trim();
+}

@@ -16,7 +16,7 @@ async function show(find: (q: string) => unknown, over: Partial<Parameters<typeo
   const view = await render(ui(undefined));
   const type = async (typed: string | undefined) => {
     await view.rerender(ui(typed));
-    await act(async () => void (await jest.advanceTimersByTimeAsync(200)));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(300)));
   };
   return { client, onPick, type };
 }
@@ -70,7 +70,7 @@ describe("OfferedPeople", () => {
   it("closes once somebody is chosen or what was typed became a person, also for an answer on its way", async () => {
     const client = fakeClient({ "people-find": () => ({ people: [MAI, PHAM] }) });
     const ui = (typed: string, chosen: string[]) => <OfferedPeople client={client} typed={typed} chosen={chosen} onPick={jest.fn()} />;
-    const rest = () => act(async () => void (await jest.advanceTimersByTimeAsync(200)));
+    const rest = () => act(async () => void (await jest.advanceTimersByTimeAsync(300)));
     const view = await render(ui("mai", []));
     await rest();
     expect(screen.getAllByRole("button")).toHaveLength(2);
@@ -90,7 +90,7 @@ describe("OfferedPeople", () => {
     const ui = (typed: string, chosen: string[]) => <OfferedPeople client={client} typed={typed} chosen={chosen} onPick={jest.fn()} />;
     const view = await render(ui("", ["@mai"]));
     await view.rerender(ui("@mai", []));
-    await act(async () => void (await jest.advanceTimersByTimeAsync(200)));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(300)));
     expect(finds).toEqual(["mai"]);
   });
 
@@ -105,6 +105,26 @@ describe("OfferedPeople", () => {
     const s = await show(() => ({ people: Array.from({ length: 20 }, (_, i) => ({ id: `o${i}`, handle: `mai.${i}`, name: `Mai ${i}` })) }));
     await s.type("mai");
     expect(screen.getAllByRole("button")).toHaveLength(5);
+  });
+
+  it("keeps offering who fits while the server takes no more questions, and asks again after its wait", async () => {
+    let full = false;
+    const s = await show(() => {
+      if (full) throw new ApiError("rate_limited", "too many attempts", 429, undefined, undefined, { retryAfter: 40 });
+      return { people: [MAI, PHAM] };
+    });
+    await s.type("");
+    full = true;
+    await s.type("mai p");
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^Mai Pham/ })).toBeTruthy();
+    await s.type("mai");
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(s.client.call).toHaveBeenCalledTimes(2);
+    full = false;
+    await act(async () => void (await jest.advanceTimersByTimeAsync(40_000)));
+    expect(s.client.call).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByRole("button")).toHaveLength(2);
   });
 
   it("offers nobody on a server without the list, and doesn't ask it again", async () => {
