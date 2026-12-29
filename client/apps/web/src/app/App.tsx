@@ -20,6 +20,8 @@ const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })))
 const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
 const SigninFailed = lazy(() => signin().then((m) => ({ default: m.SigninFailed })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
+// Files dropped before it is here are kept by start.js.
+const NoFiles = lazy(() => import("../features/artifact/upload/NoFiles.tsx").then((m) => ({ default: m.NoFiles })), byItself());
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
 /** Waits quietly for a lazy screen: the page background, no flash of text. */
@@ -27,7 +29,6 @@ function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
 import { countLostDrops } from "../features/artifact/upload/earlyFiles.ts";
-import { NoFiles } from "../features/artifact/upload/NoFiles.tsx";
 import { enterAccount } from "./account.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";

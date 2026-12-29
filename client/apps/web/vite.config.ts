@@ -5,6 +5,7 @@ import { visualizer } from "rollup-plugin-visualizer";
 import { editorChunkGroups } from "@cadenza/note-editor/chunks";
 import { defineConfig } from "vite";
 import { preloadFont } from "./scripts/preload-font.mjs";
+import { smallStart } from "./scripts/small-start.mjs";
 import { woff2Only } from "./scripts/woff2-only.mjs";
 
 // BUNDLE_MAP=1 also writes bundle-map.html (outside dist/, so it is never
@@ -36,6 +37,7 @@ export default defineConfig({
     drawingParts(),
     loadAgain(),
     preloadFont(),
+    smallStart(),
     ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : []),
   ],
   css: { postcss: { plugins: [woff2Only()] } },
