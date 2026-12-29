@@ -20,8 +20,17 @@ const (
 )
 
 // maxOpen is how many undecided reports about one page are kept with their
-// text; further ones are only counted, on the newest of them.
-const maxOpen = 20
+// text; further ones are only counted, on the newest of them. A legal notice
+// (IsNotice) is never only counted: up to maxNotices undecided ones about one
+// page are kept, and its sender hears when one is not.
+const (
+	maxOpen    = 20
+	maxNotices = 200
+)
+
+// IsNotice reports whether a report for this reason claims that the content
+// breaks the law. The store's queries name the same reasons.
+func IsNotice(reason string) bool { return reason == ReasonCopyright || reason == ReasonIllegal }
 
 // WaitBusinessDays is how long a counter-noticed takedown stays down before
 // it may be restored: the reporter has this long to go to court (the DMCA

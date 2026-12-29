@@ -158,6 +158,8 @@ var answerRules = []rule{
 	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page items\[\]$`), kind: gained, when: foundInside, why: looksInside},
 	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page counts (matching|(clients|authors)\[\] (matching|needs_you))$`), kind: changed,
 		when: func(d difference) bool { return number(d.is) > number(d.was) }, why: looksInside},
+	{by: "v0.3.19", where: regexp.MustCompile(`^\S+ /reports reports$`), kind: changed, when: func(d difference) bool { return d.was == oneOrder },
+		why: "undecided reports come first, legal notices before the others"},
 }
 
 // onlyWebPage says that a list of templates is as before but for web-page.

@@ -4426,7 +4426,7 @@
         "default": "",
         "mode": "Both",
         "group": "Web address, links and legal",
-        "description": "Where people get help: an `https://` or `mailto:` address."
+        "description": "Where people get help: an `https://` or `mailto:` address. Someone whose copyright notice the report form can't store any more is told to write there."
       },
       {
         "name": "CADENZA_SECURITY_CONTACT",

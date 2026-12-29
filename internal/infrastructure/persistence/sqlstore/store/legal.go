@@ -62,6 +62,11 @@ func (r *repo) OpenReportsOf(ctx context.Context, page string, limit int) ([]str
 	return ids, wrap(err, "list a page's open reports")
 }
 
+func (r *repo) CountOpenNotices(ctx context.Context, page string) (int, error) {
+	n, err := r.q.CountOpenNotices(ctx, page)
+	return int(n), wrap(err, "count a page's open notices")
+}
+
 func (r *repo) CountOnReport(ctx context.Context, id string) (bool, error) {
 	n, err := r.q.CountOnReport(ctx, id)
 	return n > 0, wrap(err, "count a further report")

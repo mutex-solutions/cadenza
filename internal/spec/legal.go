@@ -20,6 +20,11 @@ const (
 	ReportUpheld    = "upheld"    // stays down for good (the reporter went to court, or the content is plainly unlawful)
 )
 
+// ReportCounted answers a report whose words were not kept: its page has many
+// undecided ones already, so it only adds to their number. Copyright and
+// illegal reports are never only counted: they are stored or refused.
+const ReportCounted = "counted"
+
 // The operator's decisions on a report.
 const (
 	ActionDisable = "disable" // received → disabled
@@ -49,8 +54,8 @@ type ReportInput struct {
 
 // ReportOutput is what the reporter gets back.
 type ReportOutput struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
+	ID     string `json:"id"`     // of a counted one, the report it was counted on
+	Status string `json:"status"` // ReportReceived or ReportCounted
 }
 
 // CounterInput is a counter-notice from the person whose content was taken
@@ -142,9 +147,9 @@ type ReportsQuery struct {
 	Limit int `json:"limit,omitempty"`
 }
 
-// ReportList is one page of reports: undecided ones first, then
-// counter-notices, then what else is down, then the decided ones, each newest
-// first.
+// ReportList is one page of reports: undecided copyright and illegal ones
+// first, then the other undecided ones, then counter-notices, then what else is
+// down, then the decided ones, each newest first.
 type ReportList struct {
 	Reports []Report `json:"reports"`
 	// Next is the cursor of the following page; empty on the last one.

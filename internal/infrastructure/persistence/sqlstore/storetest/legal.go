@@ -63,34 +63,37 @@ func checkCounter(t *testing.T, repo legal.Repo, r *legal.Report, at time.Time) 
 	}
 }
 
-// testReportList pages through the reports: undecided ones first, however old,
-// then counter-notices, then what else is down, then the decided, each newest
-// first; the totals cover every page.
+// testReportList pages through the reports: undecided legal notices first,
+// however old, then the other undecided ones, then counter-notices, then what
+// else is down, then the decided, each newest first; the totals cover every page.
 func testReportList(t *testing.T, s Store) {
 	repo := s.Legal()
 	if page, err := repo.ListReports(ctx, legal.ReportCursor{}, 2); err != nil || len(page.Reports)+page.Pending+page.Decided != 0 || page.Next != nil {
 		t.Fatalf("no reports: %+v, %v", page, err)
 	}
 	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
-	add := func(minute int, status string) string {
-		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/p/x", Name: "A", Email: "a@example.com",
+	add := func(minute int, status, reason string) string {
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: reason, Path: "/p/x", Name: "A", Email: "a@example.com",
 			Details: "d", Status: status, CreatedAt: at.Add(time.Duration(minute) * time.Minute)}
 		must(t, repo.CreateReport(ctx, r))
 		return r.ID
 	}
-	oldest := add(0, legal.ReportReceived)
-	twins := []string{add(1, legal.ReportReceived), add(1, legal.ReportReceived)} // in the same millisecond
+	const other, notice = legal.ReasonOther, legal.ReasonCopyright
+	copied, illegal := add(-2, legal.ReportReceived, notice), add(-1, legal.ReportReceived, legal.ReasonIllegal)
+	oldest := add(0, legal.ReportReceived, legal.ReasonMalware)
+	twins := []string{add(1, legal.ReportReceived, other), add(1, legal.ReportReceived, legal.ReasonPhishing)} // in the same millisecond
 	slices.Sort(twins)
-	down, countered := add(2, legal.ReportDisabled), add(3, legal.ReportCountered)
-	rejected, upheld, restored := add(4, legal.ReportRejected), add(5, legal.ReportUpheld), add(6, legal.ReportRestored)
-	want := []string{twins[1], twins[0], oldest, countered, down, restored, upheld, rejected}
+	// Once it is decided, a notice has no place of its own.
+	down, countered := add(2, legal.ReportDisabled, notice), add(3, legal.ReportCountered, other)
+	rejected, upheld, restored := add(4, legal.ReportRejected, notice), add(5, legal.ReportUpheld, other), add(6, legal.ReportRestored, other)
+	want := []string{illegal, copied, twins[1], twins[0], oldest, countered, down, restored, upheld, rejected}
 	for _, size := range []int{1, 2, 3, len(want), 500} {
 		var got []string
 		var after legal.ReportCursor
 		for {
 			page, err := repo.ListReports(ctx, after, size)
 			must(t, err)
-			if len(page.Reports) > size || page.Pending != 5 || page.Decided != 3 {
+			if len(page.Reports) > size || page.Pending != 7 || page.Decided != 3 {
 				t.Fatalf("a page of %d has %d reports, %d pending, %d decided", size, len(page.Reports), page.Pending, page.Decided)
 			}
 			for _, r := range page.Reports {
@@ -143,6 +146,30 @@ func testOpenReports(t *testing.T, s Store) {
 	}
 	if got, err = repo.GetReport(ctx, file.ID); err != nil || got.More != 0 || got.Note != "7" {
 		t.Fatalf("decided: %d more, note %q, %v", got.More, got.Note, err)
+	}
+}
+
+// testOpenNotices counts the undecided legal notices about a page and its
+// files, for just the reasons legal.IsNotice names.
+func testOpenNotices(t *testing.T, s Store) {
+	repo := s.Legal()
+	add := func(reason, path, status string) {
+		must(t, repo.CreateReport(ctx, &legal.Report{ID: kernel.NewID("rp"), Reason: reason, Path: path, Name: "A", Email: "a@example.com",
+			Details: "d", Status: status, CreatedAt: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}))
+	}
+	want := 0
+	for _, reason := range []string{legal.ReasonCopyright, legal.ReasonMalware, legal.ReasonPhishing, legal.ReasonIllegal, legal.ReasonHarassment, legal.ReasonOther} {
+		add(reason, "/p/a_b", legal.ReportReceived)
+		add(reason, "/p/a_b/files/x", legal.ReportReceived)
+		add(reason, "/p/a_b", legal.ReportRejected)
+		add(reason, "/p/a_bc", legal.ReportReceived)
+		add(reason, "/p/axb", legal.ReportReceived)
+		if legal.IsNotice(reason) {
+			want += 2
+		}
+		if got, err := repo.CountOpenNotices(ctx, "/p/a_b"); err != nil || got != want {
+			t.Fatalf("with %s: %d open notices, %v; want %d", reason, got, err, want)
+		}
 	}
 }
 

@@ -59,6 +59,20 @@ func (q *Queries) CountOnReport(ctx context.Context, id string) (int64, error) {
 	return result.RowsAffected()
 }
 
+const countOpenNotices = `-- name: CountOpenNotices :one
+SELECT COUNT(*) FROM reports
+WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST(?1 AS TEXT)
+  OR substr(path, 1, length(CAST(?1 AS TEXT)) + 1) = CAST(?1 AS TEXT) || '/')
+`
+
+// The undecided legal notices about a page and its files (legal.IsNotice).
+func (q *Queries) CountOpenNotices(ctx context.Context, page string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenNotices, page)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countReports = `-- name: CountReports :one
 SELECT
   CAST(COALESCE(SUM(CASE WHEN status = 'received' THEN 1 ELSE 0 END), 0) AS BIGINT) AS open,
@@ -201,7 +215,8 @@ SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status
 FROM (
   SELECT q.id, q.place FROM (
     SELECT id, created_at,
-      CASE status WHEN 'received' THEN 1 WHEN 'countered' THEN 2 WHEN 'disabled' THEN 3 ELSE 4 END AS place
+      CASE WHEN status = 'received' AND reason IN ('copyright', 'illegal') THEN 1 WHEN status = 'received' THEN 2
+        WHEN status = 'countered' THEN 3 WHEN status = 'disabled' THEN 4 ELSE 5 END AS place
     FROM reports
   ) q
   WHERE q.place > CAST(?1 AS BIGINT)
@@ -248,9 +263,10 @@ type ListReportsRow struct {
 	Decided          int64
 }
 
-// One page: undecided reports first, then counter-notices, then what else is
-// down, then the decided ones, each newest first. The page is picked before
-// its texts are read. The totals cover every page.
+// One page: undecided legal notices first, then the other undecided reports,
+// then counter-notices, then what else is down, then the decided ones, each
+// newest first. The page is picked before its texts are read. The totals cover
+// every page.
 func (q *Queries) ListReports(ctx context.Context, arg ListReportsParams) ([]ListReportsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listReports,
 		arg.AfterPlace,

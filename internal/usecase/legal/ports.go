@@ -20,13 +20,16 @@ type Repo interface {
 	// OpenReportsOf returns the ids of the undecided reports about a page
 	// and what is under it, newest first, at most limit.
 	OpenReportsOf(ctx context.Context, page string, limit int) ([]string, error)
+	// CountOpenNotices counts the undecided legal notices (IsNotice) about a
+	// page and what is under it.
+	CountOpenNotices(ctx context.Context, page string) (int, error)
 	// CountOnReport adds one to an undecided report's More; false when it is
 	// decided by now.
 	CountOnReport(ctx context.Context, id string) (bool, error)
 	// ListReports returns at most limit reports after the cursor (zero for
-	// the first page): undecided ones first, then counter-notices, then what
-	// else is down, then the decided, each newest first. Of a longer page
-	// text it reads only the first ListedText+1 characters.
+	// the first page): undecided legal notices first, then the other
+	// undecided ones, then counter-notices, then what else is down, then the
+	// decided, each newest first. Of a longer page text it reads only the first ListedText+1 characters.
 	ListReports(ctx context.Context, after ReportCursor, limit int) (ReportPage, error)
 	// DisablingReports returns every report whose content is down (disabled,
 	// countered or upheld).

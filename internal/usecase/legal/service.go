@@ -25,6 +25,9 @@ type Deps struct {
 	// TermsVersion is the version of the terms people must accept; empty
 	// when the server has none.
 	TermsVersion string
+	// Contact is the https or mailto address where people reach the operator;
+	// empty when the server names none.
+	Contact string
 	// Notify, when set, emails the people a report, takedown or
 	// counter-notice concerns.
 	Notify Notifier
@@ -95,33 +98,14 @@ func (s *Service) Report(ctx context.Context, in ReportInput) (ReportOutput, err
 	if err != nil {
 		return ReportOutput{}, err
 	}
-	if on != "" {
+	if on != "" { // only counted
 		s.d.Log.WarnContext(ctx, "content reported again; its page has many open reports, so this one is only counted", "report", on, "reason", r.Reason, "path", r.Path)
 		s.reports.add()
-		return ReportOutput{ID: on, Status: ReportReceived}, nil
+		return ReportOutput{ID: on, Status: ReportCounted}, nil
 	}
 	s.d.Log.WarnContext(ctx, "content reported; the operator must decide it", "report", r.ID, "reason", r.Reason, "path", r.Path, "exists", !missing)
 	s.notify(ctx, *r)
 	return ReportOutput{ID: r.ID, Status: r.Status}, nil
-}
-
-// keep stores r, or counts it on the newest of its page's open reports when
-// there are maxOpen of them, and returns that one's id.
-func (s *Service) keep(ctx context.Context, r *Report) (on string, err error) {
-	s.keeping.Lock()
-	defer s.keeping.Unlock()
-	open, err := s.d.Store.OpenReportsOf(ctx, r.page(), maxOpen)
-	if err != nil {
-		return "", err
-	}
-	if len(open) == maxOpen {
-		counted, err := s.d.Store.CountOnReport(ctx, open[0])
-		if counted || err != nil {
-			return open[0], err
-		}
-		// Decided a moment ago, so there is room for this one.
-	}
-	return "", s.d.Store.CreateReport(ctx, r)
 }
 
 // notify tells the admins about a stored report, at once or together with

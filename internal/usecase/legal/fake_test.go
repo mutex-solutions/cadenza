@@ -70,6 +70,18 @@ func (m *memRepo) OpenReportsOf(_ context.Context, page string, limit int) ([]st
 	return ids, nil
 }
 
+func (m *memRepo) CountOpenNotices(_ context.Context, page string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for _, r := range m.reports {
+		if r.Status == ReportReceived && IsNotice(r.Reason) && (r.Path == page || strings.HasPrefix(r.Path, page+"/")) {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (m *memRepo) CountOnReport(_ context.Context, id string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

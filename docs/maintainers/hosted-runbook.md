@@ -145,7 +145,8 @@ accounts. Set it back to `open` when it is over. `/api/v1/version` shows the mod
 ### EmailJump
 
 The server gave the mail server more than 300 emails in an hour, sent or failed. All kinds count together: sign-in
-codes, invites, address checks, and the emails about reports and takedowns. Each new report is one email to every admin.
+codes, invites, address checks, and the emails about reports and takedowns. The first new
+report is an email to every admin; further ones are gathered, at most one email in 15 minutes.
 
 1. With [SignupJump](#signupjump): somebody makes accounts in bulk. Follow that section.
 2. Without it: somebody may be asking for codes for addresses that are not theirs. The server's log has no client
@@ -235,6 +236,11 @@ Each report holds what the page showed when the report arrived (`shown`: title, 
 it with the page as it is now: its publisher may have changed it since. `shown.seen_version` is there when the reporter
 had an older version open than the one kept. In the list a long summary is cut (`shown.cut`);
 `$API/api/v1/reports/<id>` has all of it. Reports from before v0.3.6 have only the address.
+
+A page keeps 20 undecided reports; further ones are only counted, and their senders are told so. Copyright and illegal
+content reports are always kept, up to 200 undecided ones for a page. The sender of the next one reads that it was not
+stored and to write to `CADENZA_SUPPORT_URL`, and the log says `a legal notice was not stored`: decide what waits for
+that page.
 
 Actions: `disable` (the reported page answers `451` from now on and the uploader can send a counter-notice at
 `/report/counter`), `reject` (incomplete or not credible; reply to the sender why), `restore` (bring it back after
