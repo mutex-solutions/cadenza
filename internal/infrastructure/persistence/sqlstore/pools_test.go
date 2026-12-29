@@ -12,6 +12,12 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func TestAccountBytesUseReadPool(t *testing.T) {
+	if !isRead(StoredBytesByAccountSQL(SQLite)) {
+		t.Fatal("listing account usage must leave the SQLite writer free")
+	}
+}
+
 func TestIsRead(t *testing.T) {
 	tests := []struct {
 		query string

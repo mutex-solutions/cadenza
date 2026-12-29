@@ -31,26 +31,10 @@ SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHER
 
 -- name: CountArtifactsByAccount :many
 -- Match CountArtifactsAndDrafts: only an unpublished draft reserves a place.
-SELECT owner_id, COUNT(*) AS n FROM (
-  SELECT owner_id FROM threads
-  UNION ALL
-  SELECT owner_id FROM drafts WHERE artifact_id = ''
-) AS places GROUP BY owner_id;
-
--- name: SumStoredBytesByAccount :many
--- Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
--- a small file can unfold to much of it. Deleted artifacts keep their posts until the purge.
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
-  SELECT owner_id, size FROM files
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
-  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
-    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM (
-      SELECT owner_id, id FROM threads
-      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-) AS stored GROUP BY owner_id;
+-- Count in each owner index's order. An account can have a row from each.
+SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id
+UNION ALL
+SELECT owner_id, COUNT(*) AS n FROM drafts WHERE artifact_id = '' GROUP BY owner_id;
 
 -- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id;
