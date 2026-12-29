@@ -34,7 +34,8 @@ const DefaultAndroidAppURL = "https://github.com/mutex-solutions/cadenza/release
 type Config struct {
 	secretKey []byte
 	autoKey   string
-	keyPlace  string // where the key comes from: its file in full, or CADENZA_SECRET_KEY
+	keyPlace  string   // where the key comes from: its file in full, or CADENZA_SECRET_KEY
+	passedBy  []string // settings only 1 switches on that hold another word
 	traces    traceConfig
 	Addr      string // listen address, e.g. ":24411"; empty until ResolveListen when CADENZA_ADDR is unset
 	autoAddr  bool   // CADENZA_ADDR unset: the port comes from the data folder
@@ -159,6 +160,7 @@ func LoadConfig(getenv func(string) string) (Config, error) {
 		DataDir:   get("CADENZA_DATA_DIR"),
 		Mode:      strings.ToLower(get("CADENZA_MODE")),
 		S3:        s3Config(get),
+		passedBy:  passedBy(getenv),
 
 		VAPIDSubject:       get("CADENZA_VAPID_SUBJECT"),
 		ExpoEnabled:        get("CADENZA_EXPO") == "1" || get("CADENZA_EXPO_ACCESS_TOKEN") != "",
