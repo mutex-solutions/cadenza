@@ -110,6 +110,15 @@ func TestTitledSendCarriesTitleAndBody(t *testing.T) {
 	if len(got) > relaypush.MaxTextBytes || !strings.HasSuffix(got, "…") || !strings.HasPrefix(long, strings.TrimSuffix(got, "…")) {
 		t.Fatalf("a long title is cut at a whole character: %d bytes %q", len(got), got[len(got)-8:])
 	}
+	for _, start := range []string{"", "abc"} { // the limit falls inside a flag of eight bytes
+		if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindQuestion, Title: start + strings.Repeat("🇻🇳", relaypush.MaxTextBytes), Body: "b", Titled: true}); err != nil {
+			t.Fatal(err)
+		}
+		d := relay.Delivered()
+		if got := d[len(d)-1].Title; (len(got)-len(start)-len("…"))%len("🇻🇳") != 0 {
+			t.Errorf("a flag is cut in two: %+q", got[len(got)-12:])
+		}
+	}
 }
 
 // A handle past its expiry answers 410 Gone, even for its own server, so the

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import type { NoteEditor } from "@cadenza/note-editor";
-import { isDrawingFile, notAdded, NoteClosed, noteWaiting, noteStatusWords, showDeleted, topLine } from "@cadenza/app-state";
+import { isDrawingFile, notAdded, NoteClosed, noteWaiting, noteStatusWords, showDeleted, tooLong, topLine } from "@cadenza/app-state";
 import { ApiError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { ErrorText, Icon, useAction } from "@cadenza/ui-web";
@@ -127,6 +127,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
   // A server that is away is tried again by itself. What it refused, say a title that is too long, needs the person.
   const waiting = owner && isWriting(view?.error);
   const refused = !waiting && !!view?.error && !(view.error instanceof ApiError && view.error.offline);
+  const long = refused && tooLong(view.error);
   const tools = ready && !waits && !versions && !blocked;
 
   const drawing = useNoteDrawing(note, artifactId, tools);
@@ -153,14 +154,14 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
         {ready &&
           view &&
           !blank &&
-          (view.status === "failed" && !blocked && !waiting ? (
+          (view.status === "failed" && !blocked && !waiting && !long ? (
             <button type="button" className="cz-link cz-note-status" onClick={() => void session?.flush().catch(() => undefined)}>
               {STATUS.failed}
             </button>
           ) : (
             <span className="cz-note-status" role="status" data-space={owner && !blocked ? STATUS.kept : undefined}>
               <span>
-                {view.needsSave
+                {view.needsSave || long
                   ? S.member.notSaved
                   : waiting
                     ? STATUS.kept
@@ -247,7 +248,7 @@ export default function NotePage({ id, draftId }: { id?: string; draftId?: strin
             {noteWaiting(owner)}
           </p>
         )}
-        <ErrorText error={refused ? view.error : null} />
+        <ErrorText error={long || (refused ? view.error : null)} />
         {closed?.viewOnly && view?.needsSave && <p className="cz-hint">{S.member.wordsToCopy}</p>}
         {view?.needsSave && (
           <RefusedActions

@@ -22,10 +22,14 @@ export function source(level = 2, features = ["editing", "notes"]) {
     sharing: { role: "owner", owner: {} } as object,
     closed: false,
     readOnly: false,
+    /** Why a save of a note is refused. */
+    refuses: "",
   };
   const server = noteServer((call) => {
     if (says.closed && /\/(threads|artifacts)\/t_1\b/.test(call.path))
       return { status: 404, body: { error: { kind: "not_found", message: "gone" } } };
+    if (says.refuses && call.method === "POST" && call.path.endsWith("/drafts"))
+      return { status: 400, body: { error: { kind: "invalid", message: says.refuses } } };
     if (says.readOnly && call.method === "POST" && call.path.endsWith("/note"))
       return { status: 404, body: { error: { kind: "not_found", message: "Not found." } } };
     if (/\/artifacts\/[^/]+\/access$/.test(call.path)) return { body: says.access };

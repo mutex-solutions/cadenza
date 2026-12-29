@@ -1,4 +1,4 @@
-import { serverNow } from "@cadenza/app-transport";
+import { clipChars, serverNow } from "@cadenza/app-transport";
 import type { Machine, Mute, Session } from "@cadenza/app-transport/api";
 import { agoText, timeAgo } from "../format.ts";
 
@@ -16,7 +16,7 @@ export function codeComplete(s: string): boolean {
 /** The code and name from the link `cadenza login` prints (/machines?pair=KQ7-4XM&name=vm-03), if any. */
 export function pairFromLink(search: string): { code: string; name: string } {
   const q = new URLSearchParams(search);
-  return { code: normalizeCode(q.get("pair") ?? ""), name: (q.get("name") ?? "").trim().slice(0, 64) };
+  return { code: normalizeCode(q.get("pair") ?? ""), name: clipChars((q.get("name") ?? "").trim(), 64) };
 }
 
 /** The sessions running on one machine, most recently used first. */

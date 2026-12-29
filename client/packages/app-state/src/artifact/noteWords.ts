@@ -13,6 +13,8 @@ export const noteStatusWords = {
   onPhone: "Saved on this phone",
   inBrowser: "Saved in this browser",
   failed: "Not saved. Try again",
+  /** The text itself has to change first: trying again can't help. */
+  tooLong: "Not saved",
 } as const;
 
 export const noteWords = {

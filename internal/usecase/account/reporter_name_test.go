@@ -24,6 +24,21 @@ func TestAReportersNameIsCutByCharacters(t *testing.T) {
 	}
 }
 
+// A report names a copy by its whole title: up to 200 characters as people see them.
+func TestAReportedTitleIsCountedAsPeopleSeeIt(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	alex, _ := e.Member(t, "alex@acme.dev", account.RoleMember)
+	title := strings.Repeat("🇻🇳", 200)
+	_, err := e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: alex, TargetRef: "c_1", Title: title + "🇻🇳", Reporter: "r"})
+	must(t, err)
+	list, err := e.Accounts.Reports(ctx, owner)
+	must(t, err)
+	if len(list.Reports) != 1 || list.Reports[0].Title != title {
+		t.Fatalf("reports = %+v", list.Reports)
+	}
+}
+
 func TestAReportWithVeryLongNamesCostsLittle(t *testing.T) {
 	e := testkit.New(t)
 	e.Public(t)

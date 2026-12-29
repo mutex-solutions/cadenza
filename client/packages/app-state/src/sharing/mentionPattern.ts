@@ -18,7 +18,7 @@ ts-check ts-expect-error ts-ignore ts-nocheck autowired bean component entity in
     .join("|");
 // As on the server, punctuation ends a name unless it continues an address, code or the handle itself.
 const boundary = /(?=\.*(?:$|\s(?![ \t]*\{)|:(?=\s|[*_]|$)|(?![.\-_:/\\@([{=+#$%&`^])[\p{P}\p{S}]))/u.source;
-const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))(?=[a-z0-9_.-]*[a-z])([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9_-])/.source;
+const handle = /(?![a-z0-9_.-]*(?:[.-]_|_[.-]))([a-z0-9][a-z0-9_.-]{0,30}[a-z0-9_-])/.source;
 // A mark or tag that isn't drawn can stand between two parts of one word: @ma**i** is no @ma. A picture counts as a part.
 // mentionProse has # for a link's or picture's words.
 const goesOn = /(?![_.]*(?:![[#]|(?=[*~<])(?:[*~_.]|<[^<>]*>)+(?:[\p{L}\p{N}[\\&`#-]|![[#])))/u.source;

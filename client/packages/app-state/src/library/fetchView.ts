@@ -1,5 +1,5 @@
 // The requests behind a library view: its pages again as far as they went, what lies below them, and the rest of a box.
-import { ApiError, type Client } from "@cadenza/app-transport";
+import { ApiError, clipChars, type Client } from "@cadenza/app-transport";
 import type { LibraryItem, LibraryPage, LibraryQuery } from "@cadenza/app-transport/api";
 import { askLibrary } from "./askLibrary.ts";
 import { boxKey, boxQuery } from "./boxKeys.ts";
@@ -150,7 +150,7 @@ export async function leftLibrary(client: Lists, ids: readonly string[], archive
   return out;
 }
 
-/** The longest title the search is given; words match by their start, so a cut one still finds it. */
+/** How much of a title the search is given, which takes 1,024 bytes; words match by their start, so a cut one still finds it. */
 const TITLE_MAX = 200;
 
 /** One artifact's row, wherever it is in the library: found by its title, as no request gives a single row. */
@@ -158,7 +158,7 @@ export async function fetchRow(client: Lists, id: string): Promise<LibraryItem |
   const { thread } = await client.call("thread-view", { params: { id }, query: { view: "summary" } });
   if (!thread.title) return undefined;
   // A search for signs only ("???") finds nothing: such a title is looked for in the whole library.
-  const q = hasWords(thread.title) ? [...thread.title].slice(0, TITLE_MAX).join("") : undefined;
+  const q = hasWords(thread.title) ? clipChars(thread.title, TITLE_MAX) : undefined;
   // Many can share a title: every page is looked through.
   for (let cursor: string | undefined, more = true; more;) {
     const page: LibraryPage = await askLibrary(client, { ...(q && { q }), limit: MAX_LIMIT, ...(cursor && { cursor }) });

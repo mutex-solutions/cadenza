@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/searchtext"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
@@ -166,7 +167,7 @@ func hintID(id string) string {
 }
 
 // resolve finds the artifact ref names: an id as it is, or a title among
-// the listed artifacts (exactly, ignoring case, else as part of a title).
+// the listed artifacts (MatchTitle).
 // Several matches return the list to choose from.
 func resolve(ctx context.Context, o Opener, ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
@@ -270,22 +271,28 @@ func OpenedVersion(c *spec.ArtifactContent) spec.AckInput {
 	return spec.AckInput{Versions: []spec.ArtifactVersion{{ArtifactID: c.Artifact.ID, Version: last}}}
 }
 
-// MatchTitle returns the artifacts titled title, ignoring case; with none,
-// those whose title contains it.
+// MatchTitle returns the artifacts titled title, ignoring case and how its
+// accents were typed; with none, those whose title contains it. With none of
+// these either, it looks the same way without accents, as library search does.
 func MatchTitle(list []spec.ArtifactEntry, title string) []spec.ArtifactEntry {
-	want := strings.ToLower(strings.TrimSpace(title))
-	var exact, partial []spec.ArtifactEntry
-	for _, e := range list {
-		got := strings.ToLower(e.Title)
-		switch {
-		case got == want:
-			exact = append(exact, e)
-		case strings.Contains(got, want):
-			partial = append(partial, e)
+	want := searchtext.Lower(strings.TrimSpace(title))
+	for _, fold := range []func(string) string{searchtext.Lower, searchtext.Plain} {
+		var exact, partial []spec.ArtifactEntry
+		for _, e := range list {
+			got := fold(e.Title)
+			switch {
+			case got == want:
+				exact = append(exact, e)
+			case strings.Contains(got, want):
+				partial = append(partial, e)
+			}
+		}
+		if len(exact) > 0 {
+			return exact
+		}
+		if len(partial) > 0 {
+			return partial
 		}
 	}
-	if len(exact) > 0 {
-		return exact
-	}
-	return partial
+	return nil
 }

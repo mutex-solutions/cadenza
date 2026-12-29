@@ -185,11 +185,15 @@ func TestLongTextsAreCutAtAWord(t *testing.T) {
 		{"keep this, or drop it", 11, "keep this…"},
 		{"北京会议室的预订系统需要重新设计", 8, "北京会议室的预…"},
 		{strings.Repeat("x", 20), 10, strings.Repeat("x", 9) + "…"},
+		{strings.Repeat("🇻🇳", 10), 6, "🇻🇳🇻🇳…"},
 		{"ne\u0301e\u0301e\u0301", 4, "ne\u0301…"}, // a mark stays with its letter
 	} {
 		if got := cut(c.text, c.limit); got != c.want {
 			t.Errorf("%q to %d: %q, want %q", c.text, c.limit, got, c.want)
 		}
+	}
+	if got, want := cut(strings.Repeat("🇻🇳", 80), 200), strings.Repeat("🇻🇳", 63)+"…"; got != want {
+		t.Errorf("flags over the bytes: %q", got)
 	}
 	for _, text := range []string{strings.Repeat("👩‍💻 ", 200), strings.Repeat("👩‍💻", 200), strings.Repeat("ế", 400), strings.Repeat("Đề xuất ", 100)} {
 		got := cut(text, bodyLetters)

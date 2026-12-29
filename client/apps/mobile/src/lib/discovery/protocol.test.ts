@@ -67,6 +67,7 @@ describe("parseAnnounce", () => {
     expect(parseAnnounce(wire({ name: String.fromCodePoint(0x0000, 0x202e, 0x2066, 0x20) }))?.name).toBe("192.168.1.5:7380");
     expect(parseAnnounce(wire({ name: "A".repeat(200) }))?.name).toBe("A".repeat(MAX_NAME_LENGTH));
     expect(parseAnnounce(wire({ name: "😀".repeat(130) }))?.name).toBe("😀".repeat(MAX_NAME_LENGTH));
+    expect(parseAnnounce(wire({ name: `A${"🇻🇳".repeat(70)}` }))?.name).toBe(`A${"🇻🇳".repeat(63)}`);
   });
 
   it("refuses server ids over 128 characters and addresses over 512", () => {

@@ -13,13 +13,15 @@ import (
 
 // A copy takes every title an artifact may have, whatever its letters.
 func TestACopyTakesEveryTitleAnArtifactMayHave(t *testing.T) {
-	try := func(letters int) error {
-		_, err := sharing.NewCopy("o", sharingdomain.AudiencePublic, sharing.CopyContent{Title: strings.Repeat("ệ", letters), Version: 1},
+	try := func(letter string, letters int) error {
+		_, err := sharing.NewCopy("o", sharingdomain.AudiencePublic, sharing.CopyContent{Title: strings.Repeat(letter, letters), Version: 1},
 			sharing.CopyOrigin{}, testkit.Start)
 		return err
 	}
-	must(t, try(library.MaxTitle))
-	wantKind(t, try(library.MaxTitle+1), kernel.KindInvalid, "a title no artifact may have")
+	for _, letter := range []string{"ệ", "🇻🇳"} {
+		must(t, try(letter, library.MaxTitle))
+		wantKind(t, try(letter, library.MaxTitle+1), kernel.KindInvalid, "a title no artifact may have")
+	}
 }
 
 func TestCopyTitlesAreOneLine(t *testing.T) {

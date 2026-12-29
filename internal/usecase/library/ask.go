@@ -421,7 +421,7 @@ func decisionPost(in AskInput) (ShowInput, error) {
 			WithFix(`add --if-yes "<what you do on yes>" and --if-no "<what you do on no>", ` +
 				`or --choice "<answer>" for each answer you expect (your human can add their own words)`)
 	}
-	data := map[string]string{"what": firstLine(in.Text, 500), "why": in.Why}
+	data := map[string]string{"what": kernel.ClipChars(firstLine(in.Text), 500), "why": in.Why}
 	if in.IfYes != "" {
 		data["if_yes"] = in.IfYes
 	}
@@ -434,7 +434,7 @@ func decisionPost(in AskInput) (ShowInput, error) {
 	}
 	title := in.Title
 	if title == "" {
-		title = firstLine(in.Text, MaxTitle)
+		title = kernel.ClipTitle(firstLine(in.Text), MaxTitle)
 	}
 	threadID := in.ThreadID
 	if threadID == LatestThread {
@@ -466,7 +466,7 @@ func missingContext(in AskInput) string {
 func askThread(in AskInput, threadID string, g *gate) target {
 	title := in.Title
 	if title == "" {
-		title = firstLine(in.Text, MaxTitle)
+		title = kernel.ClipTitle(firstLine(in.Text), MaxTitle)
 	}
 	return target{id: threadID, forceNew: in.NewThread, title: title, gate: g, anyLatest: !in.RequireContext && in.Why == ""}
 }

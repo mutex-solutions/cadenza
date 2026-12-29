@@ -1,4 +1,5 @@
 // Recently viewed: what this device opened (artifacts from any source, public and shared links), newest first.
+import { clipTitle } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 
 /** What was opened: an artifact in a source, a public page (/p/) or a copy shared with you (/s/). */
@@ -37,8 +38,7 @@ const TITLE_LIMIT = 200;
 
 /** A title as the list keeps it. */
 export function keptTitle(title: string): string {
-  // By characters, not halves of one; two units each at most.
-  return title.length <= TITLE_LIMIT ? title : [...title.slice(0, 2 * TITLE_LIMIT)].slice(0, TITLE_LIMIT).join("");
+  return clipTitle(title, TITLE_LIMIT);
 }
 
 const KINDS: readonly RecentKind[] = ["artifact", "public", "shared"];

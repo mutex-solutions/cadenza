@@ -3,7 +3,7 @@
 import type { ThreadView } from "@cadenza/app-transport/api";
 import type { DraftText } from "./draftTexts.ts";
 
-/** The longest title the server keeps, in characters. */
+/** The longest title those servers kept. They counted every part of a joined emoji, so this does too. */
 const MAX_TITLE = 200;
 /** What servers call one with no word to take a title from. They keep the older word, which older apps look for. */
 const UNTITLED = "Untitled canvas";

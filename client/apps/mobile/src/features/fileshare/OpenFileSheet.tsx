@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { cadenzaFile, haveLine, sharpChoice } from "@cadenza/app-state";
-import { uploadFiles, type Client } from "@cadenza/app-transport";
+import { clipTitle, uploadFiles, type Client } from "@cadenza/app-transport";
 import type { FileRef, OpenFileOutput } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -23,7 +23,7 @@ interface Place {
 }
 
 /** The title a file brings, on one line and without marks that turn text around: older sources pass it on as it is. */
-const titleLine = (title: string) => title.slice(0, 400).replace(/[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ");
+const titleLine = (title: string) => clipTitle(title, 400).replace(/[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, " ");
 
 /**
  * Add → Open a .cadenza file, read-only, in the source it starts with or another one picked here. From someone new it first

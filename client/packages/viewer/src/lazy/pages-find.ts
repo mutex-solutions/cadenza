@@ -1,5 +1,6 @@
 /** Find in a paged post: every page's title and every part's heading and text as it reads on screen, folded or not. */
 import { searchName, type PageEntry } from "@cadenza/app-state";
+import { seenLetters } from "@cadenza/app-transport";
 
 interface IndexedPart {
   name: string;
@@ -64,10 +65,15 @@ const AFTER = 90;
 
 function excerpt(text: string, words: string[]): string {
   const forms = searchName(text).split("\n");
-  const at = Math.min(...forms.flatMap((low) => words.map((w) => low.indexOf(w))).filter((i) => i >= 0), Infinity);
-  if (!Number.isFinite(at)) return text.slice(0, BEFORE + AFTER) + (text.length > BEFORE + AFTER ? "…" : "");
-  const from = Math.max(0, at - BEFORE);
-  const to = Math.min(text.length, at + AFTER);
+  const found = Math.min(...forms.flatMap((low) => words.map((w) => low.indexOf(w))).filter((i) => i >= 0), Infinity);
+  const at = Number.isFinite(found) ? found : BEFORE;
+  // It starts and ends with whole characters.
+  let [from, to, end] = [0, 0, 0];
+  for (const { length } of seenLetters(text)) {
+    if (end < at - BEFORE) from = end + length;
+    end += length;
+    if (end <= at + AFTER) to = end;
+  }
   return (from > 0 ? "…" : "") + text.slice(from, to) + (to < text.length ? "…" : "");
 }
 

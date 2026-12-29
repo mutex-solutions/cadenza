@@ -49,10 +49,10 @@ func CheckStoredBlock(name string, raw json.RawMessage) error {
 func withinLimits(fields []Field) []Field {
 	out := make([]Field, len(fields))
 	for i, f := range fields {
-		f.Label, f.Hint = cut(f.Label, maxUseForChars), cut(f.Hint, maxUseForChars)
+		f.Label, f.Hint = kernel.ClipChars(f.Label, maxUseForChars), kernel.ClipChars(f.Hint, maxUseForChars)
 		choices := make([]string, min(len(f.Choices), 100))
 		for j := range choices {
-			choices[j] = cut(f.Choices[j], maxUseForChars)
+			choices[j] = kernel.ClipChars(f.Choices[j], maxUseForChars)
 		}
 		f.Choices, f.Fields = choices, withinLimits(f.Fields)
 		out[i] = f
@@ -70,11 +70,4 @@ func plainChoices(fields []Field) bool {
 		}
 	}
 	return true
-}
-
-func cut(s string, limit int) string {
-	if utf8.RuneCountInString(s) <= limit {
-		return s
-	}
-	return string([]rune(s)[:limit])
 }

@@ -428,7 +428,7 @@ export class NoteSession {
     this.waiting = writing || this.d.away(e);
     if (how === "save") {
       const error = writing ? this.d.errorText(e) : undefined;
-      this.set(this.waiting ? this.here(error) : { status: "failed", error: this.d.errorText(e) });
+      this.set(this.waiting ? this.here(error) : { status: this.d.tooLong?.(e) ? "tooLong" : "failed", error: this.d.errorText(e) });
       if (this.waiting) this.tryAgain(e);
     } else if (this.d.deleted?.(e)) {
       this.deleted = true;

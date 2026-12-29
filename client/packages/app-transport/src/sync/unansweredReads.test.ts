@@ -7,7 +7,7 @@ import { fakeFetch } from "../test/fakes.ts";
 import { SyncEngine } from "./SyncEngine.ts";
 import { FakeES, ev, flush, installSyncTestClock } from "./test/fakeEventSource.ts";
 import type { SyncOptions } from "./types.ts";
-import { noting, type AskedReads } from "./unansweredReads.ts";
+import { noting, type AskedReads } from "./noting.ts";
 
 installSyncTestClock();
 

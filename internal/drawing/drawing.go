@@ -157,8 +157,7 @@ func (s Scene) Words() string {
 			words = append(words, s)
 		}
 	}
-	r := []rune(strings.Join(words, "\n"))
-	return string(r[:min(len(r), 20000)])
+	return kernel.ClipChars(strings.Join(words, "\n"), 20000)
 }
 
 func checkElement(e object, i int, ids map[string]bool) error {

@@ -178,6 +178,29 @@ func TestOpenFindsByTitle(t *testing.T) {
 	}
 }
 
+// A title copied on a Mac can have its accents as characters of their own.
+func TestOpenFindsATitleHoweverItsAccentsAreTyped(t *testing.T) {
+	list := []spec.ArtifactEntry{{ID: "plan", Title: "Đợt hai kế hoạch"}, {ID: "print", Title: "Ấn phẩm mới"}, {ID: "old", Title: "Ke\u0302\u0301 toa\u0301n"},
+		{ID: "ke", Title: "Ke hoach B"}}
+	for ref, want := range map[string]string{
+		"A\u0302\u0301n pha\u0302\u0309m mo\u031b\u0301i":     "print",
+		"\u0110o\u031b\u0323t hai ke\u0302\u0301 hoa\u0323ch": "plan",
+		"HAI KE\u0302\u0301 HOA\u0323CH":                      "plan",
+		"Kế toán":                                             "old",
+		"an pham moi":                                         "print",
+		"ke hoach":                                            "ke", // as written comes first, so what was one title stays one
+		"kê hoach":                                            "",
+	} {
+		got := ""
+		for _, e := range MatchTitle(list, ref) {
+			got += e.ID
+		}
+		if got != want {
+			t.Errorf("%+q finds %q, want %q", ref, got, want)
+		}
+	}
+}
+
 func TestAcknowledgementCoversRepliesAndVersions(t *testing.T) {
 	out := spec.ResponsesOutput{Cursor: 7, Updates: []spec.ArtifactUpdate{{ArtifactVersion: spec.ArtifactVersion{ArtifactID: mine, Version: 4}}}}
 	in := Acknowledgement(out)

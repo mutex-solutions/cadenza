@@ -123,6 +123,11 @@ it("only rechecks another artifact for the person an agent asked about", () => {
   expect(mentionsChanged(event("mention-shared:lan"), "t2", [q])).toBe(false);
 });
 
+it("shortens a title of flags after a whole one", async () => {
+  const { said } = await hear([someone("khoa")], [event("mention-shared:khoa")], "Home", [], "🇻🇳".repeat(41));
+  expect(said[0]?.text).toBe(`Your agent shared “${"🇻🇳".repeat(40)}…” with Khoa on Home`);
+});
+
 it("shortens a long title at a word, never the person or the source", async () => {
   const title = "Kế hoạch ra mắt trang thanh toán mùa xuân 2027: bản nháp thứ ba cho cả nhóm";
   const { said } = await hear([someone("khoa")], [event("mention-shared:khoa")], "Home", [], title);

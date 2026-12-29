@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
@@ -297,7 +298,7 @@ func checkShow(in ShowInput) error {
 	if err := artifactlang.Check(in.Lang); err != nil {
 		return err
 	}
-	if err := checkText("title", textform.Compose(in.Title), true, MaxTitle); err != nil {
+	if err := checkTitle(textform.Compose(in.Title), true); err != nil {
 		return err
 	}
 	if err := checkText("summary", in.Summary, false, MaxSummary); err != nil {
@@ -421,12 +422,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 	return out, err
 }
 
-func firstLine(s string, limit int) string {
-	for i, c := range s {
-		if c == '\n' {
-			s = s[:i]
-			break
-		}
-	}
-	return kernel.ClipChars(textform.Compose(s), limit)
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(s, "\n")
+	return textform.Compose(s)
 }

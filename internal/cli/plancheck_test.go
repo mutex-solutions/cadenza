@@ -85,7 +85,8 @@ func TestPlanSteps(t *testing.T) {
 	if goal, steps := planParts("just prose"); len(steps) != 1 || goal != "just prose" {
 		t.Fatalf("a plan without a list has one step: %q %+v", goal, steps)
 	}
-	if firstLine("\n## Title here\nmore", 80) != "Title here" || firstLine("", 5) != "untitled" || firstLine("abcdefgh", 5) != "abcd…" {
+	if firstLine("\n## Title here\nmore", 80) != "Title here" || firstLine("", 5) != "untitled" || firstLine("abcdefgh", 5) != "abcd…" ||
+		firstLine("abc🇻🇳🇻🇳", 5) != "abc…" {
 		t.Fatal("firstLine")
 	}
 }

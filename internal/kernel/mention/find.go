@@ -122,7 +122,7 @@ func isNameByte(c byte) bool {
 
 func isHandle(h string) bool {
 	return len(h) >= handleMin && len(h) <= handleMax && isAlnum(h[0]) &&
-		strings.ToLower(h) == h && strings.ContainsFunc(h, unicode.IsLetter) // only digits: a time or a price
+		strings.ToLower(h) == h
 }
 
 // startsWord reports whether nothing but brackets and the marks of bold,

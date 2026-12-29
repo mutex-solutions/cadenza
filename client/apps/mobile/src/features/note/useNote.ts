@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { AppState } from "react-native";
-import { isGone, mergeNote, noteWaiting, NoteWaits, type DraftText } from "@cadenza/app-state";
+import { isGone, mergeNote, noteWaiting, NoteWaits, tooLong, type DraftText } from "@cadenza/app-state";
 import { errorLine, type Client, type SyncEngine } from "@cadenza/app-transport";
 import { joinNote, splitNote } from "@cadenza/note-editor/phone";
 import { NoteSession } from "../../lib/notes/session";
@@ -76,7 +76,8 @@ async function makeSession(
     closed: noteClosed,
     writing: ownerWrites,
     away: sourceAway,
-    errorText: (e) => (ownerWrites(e) && link?.owner ? noteWaiting(link.owner) : errorLine(e)),
+    errorText: (e) => (ownerWrites(e) && link?.owner ? noteWaiting(link.owner) : tooLong(e) || errorLine(e)),
+    tooLong: (e) => !!tooLong(e),
     now: Date.now,
     setTimer: (f, ms) => setTimeout(f, ms),
     clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),

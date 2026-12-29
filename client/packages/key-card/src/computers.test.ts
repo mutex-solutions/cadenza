@@ -102,6 +102,7 @@ it("a computer's name shows no letter that hides or turns others", () => {
   expect(computerName("  Stu\u202edio\u200b \n desk\u{e0041}\ud800 ")).toBe("Studio desk");
   expect(computerName("\u0000\u2066")).toBe("");
   expect(computerName("é".repeat(70))).toBe("é".repeat(60));
+  expect(computerName(`a${"🇻🇳".repeat(40)}`)).toBe(`a${"🇻🇳".repeat(29)}`);
   expect(computerName("Máy của Lan 💻")).toBe("Máy của Lan 💻");
 });
 

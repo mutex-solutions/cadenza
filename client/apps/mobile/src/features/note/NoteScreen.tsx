@@ -226,6 +226,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
   useSpokenOnIOS(status);
   const owner = state?.owner;
   const failed = state?.status === "failed";
+  const notSaved = failed || state?.status === "tooLong";
   const readOnly = busy || moving || !!state?.old || !!state?.closed;
   return (
     <AboveKeyboard>
@@ -240,7 +241,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
           onPress={() => n.session.current?.retry()}
           style={styles.status}
         >
-          <Text style={[styles.statusText, { color: failed ? colors.danger : colors.muted }]}>{status}</Text>
+          <Text style={[styles.statusText, { color: notSaved ? colors.danger : colors.muted }]}>{status}</Text>
         </Pressable>
         <IconButton icon="dots" label="More" onPress={() => setSheet("menu")} testID="note-more" />
       </View>
@@ -268,7 +269,7 @@ export function NoteScreen(props: { at: NoteAt; place?: NotePlace }) {
             onAgents={setAgentAccess}
             people={mentions}
             opening={!!props.at.artifactId && !state?.artifactId}
-            failed={mentions.failed || failed}
+            failed={mentions.failed || notSaved}
             place={place}
             artifactId={state?.artifactId}
             onOpen={() => setSheet("access")}
