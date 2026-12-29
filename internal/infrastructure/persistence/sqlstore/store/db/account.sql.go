@@ -953,6 +953,42 @@ func (q *Queries) SetAccountSuspended(ctx context.Context, arg SetAccountSuspend
 	return result.RowsAffected()
 }
 
+const storedKeys = `-- name: StoredKeys :many
+SELECT CAST('file' AS TEXT) AS kind, f.sha256 AS name, CAST(0 AS BIGINT) AS version FROM files f WHERE f.owner_id = ?1
+UNION ALL SELECT 'template', t.name, t.version FROM templates t WHERE t.owner_id = ?1
+UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = ?1
+`
+
+type StoredKeysRow struct {
+	Kind    string
+	Name    string
+	Version int64
+}
+
+// The files, templates and blocks an import finds in the account.
+func (q *Queries) StoredKeys(ctx context.Context, ownerID string) ([]StoredKeysRow, error) {
+	rows, err := q.db.QueryContext(ctx, storedKeys, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StoredKeysRow{}
+	for rows.Next() {
+		var i StoredKeysRow
+		if err := rows.Scan(&i.Kind, &i.Name, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sumAllStoredBytes = `-- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
   + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT)

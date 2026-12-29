@@ -3228,6 +3228,12 @@ VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11)
 ON CONFLICT (artifact_id, person_id) DO UPDATE SET state = excluded.state, invited_at = excluded.invited_at, excerpt = excluded.excerpt
 `
+	case "StoredKeys":
+		return `-- name: StoredKeys :many
+SELECT CAST('file' AS TEXT) AS kind, f.sha256 AS name, CAST(0 AS BIGINT) AS version FROM files f WHERE f.owner_id = $1
+UNION ALL SELECT 'template', t.name, t.version FROM templates t WHERE t.owner_id = $1
+UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = $1
+`
 	case "SumAllStoredBytes":
 		return `-- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)

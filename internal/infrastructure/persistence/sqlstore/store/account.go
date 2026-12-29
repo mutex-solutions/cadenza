@@ -114,6 +114,15 @@ func (r *repo) Usage(ctx context.Context, id kernel.OwnerID) (account.Usage, err
 	return u, wrap(err, "count machines")
 }
 
+func (r *repo) Stored(ctx context.Context, id kernel.OwnerID) (map[account.StoredKey]bool, error) {
+	rows, err := r.q.StoredKeys(ctx, string(id))
+	out := make(map[account.StoredKey]bool, len(rows))
+	for _, k := range rows {
+		out[account.StoredKey{Kind: k.Kind, Name: k.Name, Version: int(k.Version)}] = true
+	}
+	return out, wrap(err, "list what is stored")
+}
+
 func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, error) {
 	out := map[kernel.OwnerID]account.Usage{}
 	add := func(owner string, f func(*account.Usage)) {
