@@ -118,13 +118,21 @@ type JoinRepo interface {
 	UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error
 }
 
-// CheckJoin refuses what JoinByLink would refuse now. It only reads, so a
-// link that is no use never waits for the database's writer.
-func (s *Service) CheckJoin(ctx context.Context, token, name string) error {
+// CheckInviteLink reads the same availability that claiming a place checks again.
+func (s *Service) CheckInviteLink(ctx context.Context, token string) error {
 	if !s.Public() {
 		return kernel.Conflict("Local mode has no other accounts")
 	}
-	err := s.d.Store.CheckInviteLink(ctx, kernel.HashSecret(token), s.d.Clock.Now())
+	return s.d.Store.CheckInviteLink(ctx, kernel.HashSecret(token), s.d.Clock.Now())
+}
+
+// CheckJoin refuses what JoinByLink would refuse now. It only reads, so a
+// link that is no use never waits for the database's writer.
+func (s *Service) CheckJoin(ctx context.Context, token, name string) error {
+	err := s.CheckInviteLink(ctx, token)
+	if kernel.Is(err, kernel.KindConflict) {
+		return err
+	}
 	// Keep the same answer for a blank name even when the link has ended.
 	if !kernel.HasName(kernel.ShortName(name)) {
 		return errNoName()

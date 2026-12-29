@@ -29,30 +29,7 @@ func (a *API) signinHandlers() map[string]handler {
 			}
 			return a.signedIn(w)(sg().PasskeyLoginFinish(r.Context(), a.client(w, r, false), specmap.CeremonyInputFromSpec(in)))
 		},
-		"email-link": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			var in spec.EmailLinkInput
-			if err := decode(r, &in); err != nil {
-				return err
-			}
-			c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}
-			// The phone app has no human check: its requests get stricter limits.
-			if in.AppKey != "" {
-				if err := a.appOnly(r); err != nil {
-					return err
-				}
-				if err := a.limitAppEmails(r); err != nil {
-					return err
-				}
-			} else if err := a.checkHuman(r, "email-link", in.Turnstile); err != nil {
-				return err
-			} else {
-				c = a.client(w, r, true)
-			}
-			if err := a.ownerTermsAccepted(r.Context(), in); err != nil {
-				return err
-			}
-			return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(sg().EmailLink(r.Context(), c, in.Email, in.AppKey)))
-		},
+		"email-link": a.emailLink,
 		"email-code": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
 			var in spec.EmailCodeInput
 			if err := decode(r, &in); err != nil {
@@ -61,6 +38,13 @@ func (a *API) signinHandlers() map[string]handler {
 			return a.withCodeLimit(r, codesPerMinute, func(ctx context.Context) error {
 				return a.signedIn(w)(a.newOwnerTerms(ctx)(sg().EmailCodeSignin(ctx, a.client(w, r, false), in.Attempt, in.Code)))
 			})
+		},
+		"invite-link-check": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			var in spec.InviteTokenInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, sg().CheckInviteLink(r.Context(), in.Token))
 		},
 		"invite-link-join": a.joinByLink,
 		"email-link-finish": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
@@ -87,6 +71,32 @@ func (a *API) signinHandlers() map[string]handler {
 		"sso-start": a.ssoStart,
 		"app-token": a.appToken,
 	}
+}
+
+// emailLink emails a sign-in code and link to an address.
+func (a *API) emailLink(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+	var in spec.EmailLinkInput
+	if err := decode(r, &in); err != nil {
+		return err
+	}
+	c := access.Client{IP: clientIP(r, a.d.TrustedProxies), UserAgent: r.UserAgent()}
+	// The phone app has no human check: its requests get stricter limits.
+	if in.AppKey != "" {
+		if err := a.appOnly(r); err != nil {
+			return err
+		}
+		if err := a.limitAppEmails(r); err != nil {
+			return err
+		}
+	} else if err := a.checkHuman(r, "email-link", in.Turnstile); err != nil {
+		return err
+	} else {
+		c = a.client(w, r, true)
+	}
+	if err := a.ownerTermsAccepted(r.Context(), in); err != nil {
+		return err
+	}
+	return respond(w)(specmap.Result(specmap.EmailCodeSentToSpec)(a.d.Signin.EmailLink(r.Context(), c, in.Email, in.AppKey)))
 }
 
 // signinAccountHandlers serve the signed-in person's passkeys, devices and log,

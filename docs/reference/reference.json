@@ -2919,6 +2919,16 @@
       "summary": "End a member invite link immediately."
     },
     {
+      "name": "invite-link-check",
+      "method": "POST",
+      "path": "/api/v1/invite-links/check",
+      "auth": "none",
+      "guard": "public",
+      "agent": false,
+      "summary": "Check that a member invite link still has a place, without taking it.",
+      "input": "InviteTokenInput"
+    },
+    {
       "name": "invite-link-join",
       "method": "POST",
       "path": "/api/v1/invite-links/join",

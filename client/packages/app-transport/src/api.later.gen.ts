@@ -315,6 +315,8 @@ export const laterEndpoints = {
   "invite-link-create": { method: "POST", path: "/api/v1/invite-links", auth: "owner" },
   /** End a member invite link immediately. */
   "invite-link-end": { method: "DELETE", path: "/api/v1/invite-links/{id}", auth: "owner" },
+  /** Check that a member invite link still has a place, without taking it. */
+  "invite-link-check": { method: "POST", path: "/api/v1/invite-links/check", auth: "none" },
   /** Make a new member account and sign in with an invite link. */
   "invite-link-join": { method: "POST", path: "/api/v1/invite-links/join", auth: "none" },
   /** Pending email invites and member links with who joined. */

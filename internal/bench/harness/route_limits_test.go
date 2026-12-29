@@ -129,6 +129,7 @@ var routeLimits = map[string]routeLimit{
 	"invite-create":                {400, 2, 2},
 	"invite-link-create":           {200, 8, 10},
 	"invite-link-end":              {404, 4, 4},
+	"invite-link-check":            {404, 2, 2},
 	"invite-link-join":             {400, 2, 2}, // the link is looked at before the name
 	"invite-revoke":                {404, 4, 4},
 	"invite-stop":                  {404, 1, 1},

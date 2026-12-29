@@ -328,6 +328,7 @@ No credentials.
 | `recovery-signin` | `POST /api/v1/auth/recovery` | public | Sign in with a recovery code; each works once. | `RecoveryInput` | `SigninOutput` |
 | `sso-start` | `POST /api/v1/auth/sso/start` | public | Start a company SSO sign-in; the browser goes to the returned address. | `SSOStartInput` | `SSOStartOutput` |
 | `app-token` | `POST /api/v1/auth/app/token` | public | An app exchanges its one-time code, or renews; a refresh token works once, and reuse signs the device out. | `AppTokenInput` | `AppTokenOutput` |
+| `invite-link-check` | `POST /api/v1/invite-links/check` | public | Check that a member invite link still has a place, without taking it. | `InviteTokenInput` |  |
 | `invite-link-join` | `POST /api/v1/invite-links/join` | public | Make a new member account and sign in with an invite link. | `InviteJoinInput` | `InviteJoinOutput` |
 | `invite-check` | `POST /api/v1/invites/check` | public | What an invite link is for, for the sign-up page. | `InviteTokenInput` | `InviteInfo` |
 | `invite-stop` | `POST /api/v1/invites/stop` | public | Stop all invites to the address an invite link was sent to. | `InviteTokenInput` |  |
