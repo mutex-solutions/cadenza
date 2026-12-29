@@ -57,23 +57,28 @@ func TestCostlyTextsRenderInProportion(t *testing.T) {
 	}
 }
 
-// Four times the text takes about four times as long to render, not sixteen.
+// The longest text takes about as long to render as four of a quarter of it, not
+// four times as long.
 func TestRenderTimeGrowsWithTheText(t *testing.T) {
+	const parts = 4
 	r := New()
-	took := func(text string) time.Duration {
-		best := time.Hour
-		for range 3 {
-			start := time.Now()
+	took := func(text string, times int) time.Duration {
+		start := time.Now()
+		for range times {
 			r.Render(text)
-			best = min(best, time.Since(start))
 		}
-		return best
+		return time.Since(start)
 	}
 	for name, piece := range map[string]string{"quotes": ">", "quotes with spaces": "> ", "opened links": "[a](", "lists": "- ", "numbered lists": "1. "} {
 		// The last letter makes the marks before it a list, not a line.
-		short, long := took(strings.Repeat(piece, MaxInput/4/len(piece)-1)+"a"), took(strings.Repeat(piece, MaxInput/len(piece)-1)+"a")
-		if long > 8*short {
-			t.Errorf("%s: %v for a quarter of the longest text, %v for all of it", name, short.Round(time.Millisecond), long.Round(time.Millisecond))
+		text := func(n int) string { return strings.Repeat(piece, n/len(piece)-1) + "a" }
+		short, long := time.Hour, time.Hour
+		for range 5 { // in turns: a slow moment meets both
+			short, long = min(short, took(text(MaxInput/parts), parts)), min(long, took(text(MaxInput), 1))
+		}
+		t.Logf("%s: %.2f", name, float64(long)/float64(short))
+		if long > 2*short {
+			t.Errorf("%s: %v for %d quarters of the longest text, %v for it whole", name, short, parts, long)
 		}
 	}
 }
