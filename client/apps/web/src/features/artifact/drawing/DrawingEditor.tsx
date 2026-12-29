@@ -131,7 +131,7 @@ export default function DrawingEditor({
     else await orAsk();
   };
   // The board has Escape for itself. Only while the note can't take the drawing does it leave, like Done.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!s.draft.waits || url) return;
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || composing(e) || (e.target as Element).closest?.("input, textarea, [role=menu]")) return;
