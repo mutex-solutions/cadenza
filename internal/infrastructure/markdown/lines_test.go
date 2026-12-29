@@ -197,7 +197,7 @@ func TestCostlyNotesRenderInProportion(t *testing.T) {
 		for range 5 { // in turns: a slow moment meets both
 			short, long = min(short, took(MaxInput/parts, parts)), min(long, took(MaxInput, 1))
 		}
-		if long > 2*short {
+		if long > 3*short { // what grows with the square takes four times as long
 			t.Errorf("%s: %v for %d quarters of the longest note, %v for it whole", name, short, parts, long)
 		}
 	}

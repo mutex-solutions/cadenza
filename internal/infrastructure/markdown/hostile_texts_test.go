@@ -73,11 +73,11 @@ func TestRenderTimeGrowsWithTheText(t *testing.T) {
 		// The last letter makes the marks before it a list, not a line.
 		text := func(n int) string { return strings.Repeat(piece, n/len(piece)-1) + "a" }
 		short, long := time.Hour, time.Hour
-		for range 5 { // in turns: a slow moment meets both
+		for range 15 { // in turns: a slow moment meets both
 			short, long = min(short, took(text(MaxInput/parts), parts)), min(long, took(text(MaxInput), 1))
 		}
 		t.Logf("%s: %.2f", name, float64(long)/float64(short))
-		if long > 2*short {
+		if long > 3*short { // what grows with the square takes four times as long
 			t.Errorf("%s: %v for %d quarters of the longest text, %v for it whole", name, short, parts, long)
 		}
 	}

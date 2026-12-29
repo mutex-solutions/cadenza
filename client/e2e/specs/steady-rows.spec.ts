@@ -14,9 +14,15 @@ const sizes = [
   { width: 390, height: 844 },
 ];
 
-/** Where each row stands in the window. */
+/** Where each row stands in the window, and which it is. Its age is left out: it changes with the minute. */
 const places = (page: Page) =>
-  page.locator(".lrow").evaluateAll((rows) => rows.map((r) => `${Math.round(r.getBoundingClientRect().top)} ${r.textContent}`));
+  page.locator(".lrow").evaluateAll((rows) =>
+    rows.map((r) => {
+      const text = r.cloneNode(true) as Element;
+      for (const age of text.querySelectorAll(".when")) age.remove();
+      return `${Math.round(r.getBoundingClientRect().top)} ${text.textContent}`;
+    }),
+  );
 
 /** Rows ease in when they first appear: where they stand counts once they are there. */
 const settled = (page: Page) =>
