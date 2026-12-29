@@ -8,7 +8,7 @@ describe("fileResolver", () => {
   it("reuses signed links until shortly before they expire, and shares in-flight requests", async () => {
     let now = 1_000_000;
     let n = 0;
-    const f = fakeFetch({ "GET /api/v1/files/abc": () => ({ body: { url: `https://s3/abc?sig=${++n}`, expires: now + 60_000 } }) });
+    const f = fakeFetch({ "GET /api/v1/files/abc": () => ({ body: { url: `https://s3/abc?sig=${++n}`, expires: 1, expires_in: 60 } }) });
     const resolve = fileResolver(createClient({ fetch: f.fetch }), () => now);
     const [a, b] = await Promise.all([resolve("abc"), resolve("abc")]);
     expect(a).toBe("https://s3/abc?sig=1");
@@ -17,6 +17,20 @@ describe("fileResolver", () => {
     now += 45_000; // within 30 s of expiry
     expect(await resolve("abc")).toBe("https://s3/abc?sig=2");
     expect(f.calls).toHaveLength(2);
+  });
+  it.each([-1, 1])("reuses a link of an older server on a device whose clock is a day off (%d)", async (days) => {
+    let n = 0;
+    const server = Date.now() + days * 86_400_000;
+    const fetch = async () =>
+      new Response(JSON.stringify({ url: `https://s3/abc?sig=${++n}`, expires: server + 300_000 }), {
+        headers: { Date: new Date(server).toUTCString() },
+      });
+    let now = 0;
+    const resolve = fileResolver(createClient({ fetch: fetch as typeof globalThis.fetch }), () => now);
+    await resolve("abc");
+    expect(await resolve("abc")).toBe("https://s3/abc?sig=1");
+    now = 280_000;
+    expect(await resolve("abc")).toBe("https://s3/abc?sig=2");
   });
   it("asks for a link that downloads under the name the post gives the file", async () => {
     const f = fakeFetch({ "GET /api/v1/files/abc": () => ({ body: { url: "https://s3/abc", expires: Date.now() + 300_000 } }) });

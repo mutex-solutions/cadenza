@@ -317,5 +317,6 @@ type EmailCodeSent struct {
 type AppTokenOutput struct {
 	AccessToken  string `json:"access_token"`
 	Expires      int64  `json:"expires"`
+	ExpiresIn    int    `json:"expires_in,omitempty"` // seconds, for a device whose clock is wrong
 	RefreshToken string `json:"refresh_token"`
 }

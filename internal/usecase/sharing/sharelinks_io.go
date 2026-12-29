@@ -8,6 +8,8 @@ type ShareLinkInput struct {
 	OnePerson bool
 	// EndsAt is in Unix milliseconds, 0 for never; nil is ShareLinkTTL from now.
 	EndsAt *int64
+	// EndsInDays goes before EndsAt: days from now, 0 for never.
+	EndsInDays *int
 	// SendID is the caller's own for one press: again it answers the same link.
 	SendID string
 	// As is SendInput.As: whoever opens the link sees it.
@@ -19,6 +21,8 @@ type ShareLinkSet struct {
 	Name   *string
 	On     *bool
 	EndsAt *int64
+	// EndsInDays is ShareLinkInput's.
+	EndsInDays *int
 }
 
 // ShareLinkView is a link as its owner sees it.

@@ -48,7 +48,8 @@ describe("Publisher", () => {
     const call = vi.fn().mockResolvedValue({ id: "sc1" });
     const { p, bodies } = publisher(call);
     await p.publish("t_1", { ...choices, sync: true }, 1, 2);
-    expect(bodies()[0]).toMatchObject({ host_id: "h1", sync: false, version: 1, name: undefined, ends_at: undefined });
+    expect(bodies()[0]).toMatchObject({ host_id: "h1", sync: false, version: 1, name: undefined });
+    expect(bodies()[0].ends_at ?? bodies()[0].ends_in_days).toBeUndefined();
     const before = Date.now();
     await p.publish("t_1", { hostId: "h1", name: " Customer ", days: 7, sync: true }, 2, 2);
     expect(bodies()[1]).toMatchObject({ sync: true, name: "Customer" });

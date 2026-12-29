@@ -399,3 +399,32 @@ func TestSendDoesNotRepeatOtherFailures(t *testing.T) {
 		t.Fatalf("error %v after %d calls", err, calls)
 	}
 }
+
+// The relay takes no push whose time stamp is minutes off, so a server with a
+// wrong clock learns the relay's time from its answer.
+func TestAServerWithAWrongClockStillSends(t *testing.T) {
+	for _, off := range []time.Duration{-24 * time.Hour, -15 * time.Minute, 15 * time.Minute, 24 * time.Hour} {
+		relay := relaytest.New(handleKey, time.Now)
+		asked := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			asked++
+			relay.ServeHTTP(w, r)
+		}))
+		s, err := relaypush.New(relaypush.Config{URL: srv.URL, Key: ed25519.NewKeyFromSeed(bytes.Repeat([]byte{1}, 32)),
+			Now: func() time.Time { return time.Now().Add(off) }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tok := register(t, srv, s.ServerID(), "native-1")
+		asked = 0
+		for range 2 {
+			if _, err := s.Send(ctx, tok, notify.Message{Kind: notifydomain.KindTest}); err != nil {
+				t.Errorf("a clock %v off: %v", off, err)
+			}
+		}
+		if n := len(relay.Delivered()); n != 2 || asked != 3 {
+			t.Errorf("a clock %v off: %d arrived in %d requests, want 2 in 3", off, n, asked)
+		}
+		srv.Close()
+	}
+}

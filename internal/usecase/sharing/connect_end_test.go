@@ -197,3 +197,23 @@ func TestConnectionKeepsOnlyASmallAnswer(t *testing.T) {
 		t.Fatal("accepted a large connection answer")
 	}
 }
+
+// The two servers' clocks differ: the source says when its code is over, and
+// this server doesn't call it expired by itself.
+func TestConnectingWorksWhenTheTwoClocksDiffer(t *testing.T) {
+	for _, off := range []time.Duration{-24 * time.Hour, -15 * time.Minute, 15 * time.Minute, 24 * time.Hour} {
+		t.Run(off.String(), func(t *testing.T) {
+			f := setup(t)
+			clock := kernel.NewFakeClock(f.Clock.Now().Add(off))
+			home := sharing.NewService(sharing.Deps{Clock: clock, Connector: &codeLink{to: f.Sharing}, AllowLoopback: true, Store: f.Store.Sharing()})
+			st, err := home.StartConnection(ctx, f.ana, teamURL, "Home")
+			must(t, err)
+			if st, err = home.ConnectionStatus(ctx, f.ana, st.ID); err != nil || st.Status != sharing.ConnPending {
+				t.Errorf("%+v, %v", st, err)
+			}
+			if got := st.Expires.Sub(clock.Now()); got != sharing.ConnectionTTL {
+				t.Errorf("it lasts %v", got)
+			}
+		})
+	}
+}

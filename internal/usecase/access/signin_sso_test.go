@@ -388,6 +388,9 @@ func TestRefreshTokenReplayWithinGraceReturnsSameTokens(t *testing.T) {
 	if err != nil || second.RefreshToken == first.RefreshToken {
 		t.Fatalf("first refresh = %+v %v", second, err)
 	}
+	if want := int(accessdomain.AppAccessTTL / time.Second); first.ExpiresIn != want || second.ExpiresIn != want {
+		t.Fatalf("the tokens last %d and %d s, want %d", first.ExpiresIn, second.ExpiresIn, want)
+	}
 	replay, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
 	if err != nil {
 		t.Fatalf("replay within grace: %v", err)
@@ -403,6 +406,10 @@ func TestRefreshTokenReplayWithinGraceReturnsSameTokens(t *testing.T) {
 	}
 	e.Clock.Advance(access.RefreshGrace - time.Second)
 	again, err := e.sg.AppToken(ctx, browser(), access.AppTokenInput{Grant: access.GrantRefresh, RefreshToken: first.RefreshToken})
+	if left := second.ExpiresIn - int((access.RefreshGrace-time.Second)/time.Second); again.ExpiresIn != left {
+		t.Fatalf("the replayed token lasts %d s more, want %d", again.ExpiresIn, left)
+	}
+	again.ExpiresIn = second.ExpiresIn
 	if err != nil || again != second {
 		t.Fatalf("replay before the window ends = %+v %v", again, err)
 	}

@@ -58,7 +58,7 @@ var memberGets = map[string]string{
 	"sharing owner":                                     "id handle name server looks_like was was_until used_before used_before_until",
 	"sharing people":                                    "person role state",
 	"sharing people.person":                             "handle name server looks_like was was_until used_before used_before_until",
-	"member-file":                                       "url expires",
+	"member-file":                                       "url expires expires_in",
 	"answer":                                            "reply to taken_back",
 	"answer to":                                         "agent ended",
 	"add-reply":                                         "reply to taken_back",

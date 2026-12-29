@@ -3,6 +3,7 @@ package access_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -71,6 +72,9 @@ func TestBrowserApprovesAPhoneByCode(t *testing.T) {
 	}
 	if want := kernel.Millis(e.Clock.Now().Add(accessdomain.AppAccessTTL)); out.Expires != want {
 		t.Fatalf("access token expires %d, want %d", out.Expires, want)
+	}
+	if req.ExpiresIn != 600 || out.ExpiresIn != int(accessdomain.AppAccessTTL/time.Second) {
+		t.Fatalf("the code lasts %d s and the token %d s", req.ExpiresIn, out.ExpiresIn)
 	}
 	if _, err := e.Access.PollDevice(ctx, req.RequestID, req.Secret); !kernel.Is(err, kernel.KindConflict) {
 		t.Fatalf("second collect: %v", err)

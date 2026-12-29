@@ -1,3 +1,4 @@
+import { steadyNow } from "@cadenza/app-transport";
 import { useEffect, useState } from "react";
 import { CODE_LENGTH, codeDigits, codeSentTo, looksLikeEmail, resendLabel } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
@@ -17,11 +18,11 @@ export interface CodeSent {
 
 /** Whole seconds left until the clock reaches until (ms), ticking once a second. */
 function useSecondsUntil(until: number): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => steadyNow());
   useEffect(() => {
-    setNow(Date.now());
+    setNow(steadyNow());
     const t = setInterval(() => {
-      const at = Date.now();
+      const at = steadyNow();
       setNow(at);
       if (at >= until) clearInterval(t);
     }, 1000);
@@ -58,7 +59,7 @@ export function EmailCodeStep(props: {
     try {
       const out = await props.onSend(email.trim());
       if (!out) return;
-      setSent({ ...out, resendAt: Date.now() + out.resendIn * 1000 });
+      setSent({ ...out, resendAt: steadyNow() + out.resendIn * 1000 });
       setCode("");
     } catch (err) {
       setSendError(errorText(err));

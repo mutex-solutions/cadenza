@@ -1,4 +1,5 @@
 /** Share: one place to give an artifact away, as a copy sent to people or as a public page, and to see what is out. */
+import { serverNow } from "@cadenza/app-transport";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   copiesTitle,
@@ -74,11 +75,11 @@ export function ShareSheet({
   }, [view]);
   // A page or a link can end while this is open: drawn again then, so nothing calls it public or active any more.
   const [drawn, draw] = useState(0);
-  const nextEnd = Math.min(...[...data.copies, ...(own?.links ?? [])].map((c) => c.ends_at || Infinity).filter((at) => at > Date.now()));
+  const nextEnd = Math.min(...[...data.copies, ...(own?.links ?? [])].map((c) => c.ends_at || Infinity).filter((at) => at > serverNow()));
   useEffect(() => {
     if (nextEnd === Infinity) return;
     // A day at most: a timer can't wait for months.
-    const timer = setTimeout(() => draw((n) => n + 1), Math.min(nextEnd - Date.now() + 1, 86_400_000));
+    const timer = setTimeout(() => draw((n) => n + 1), Math.min(nextEnd - serverNow() + 1, 86_400_000));
     return () => clearTimeout(timer);
   }, [nextEnd, drawn]);
   const give = () => {

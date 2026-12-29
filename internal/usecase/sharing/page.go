@@ -28,11 +28,19 @@ func (s *Service) SetPage(ctx context.Context, owner kernel.OwnerID, id string, 
 				return nil, err
 			}
 			sent.Name = name
-			if in.On == nil && in.EndsAt == nil {
+			if in.On == nil && in.EndsAt == nil && in.EndsInDays == nil {
 				return nil, nil // the name stays here
 			}
 		}
-		return &IncomingCopySet{On: in.On, EndsAt: in.EndsAt}, sent.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now())
+		if err := sent.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt, EndsInDays: in.EndsInDays}, s.d.Clock.Now()); err != nil {
+			return nil, err
+		}
+		out := &IncomingCopySet{On: in.On, EndsAt: in.EndsAt, EndsInDays: in.EndsInDays}
+		if in.EndsInDays != nil {
+			// For a host that doesn't know days yet.
+			out.EndsAt = ptr(endMillis(sent.Page))
+		}
+		return out, nil
 	})
 }
 
@@ -204,7 +212,7 @@ func (s *Service) ReceiveSet(ctx context.Context, k *sharingdomain.HostKey, id s
 			return kernel.Invalid("only a public copy or a copy by link can be set")
 		}
 		slug, page := c.Slug, c.Page
-		if err := c.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
+		if err := c.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt, EndsInDays: in.EndsInDays}, s.d.Clock.Now()); err != nil {
 			return err
 		}
 		if err := s.renewAddress(ctx, r, c, in.Renew); err != nil {

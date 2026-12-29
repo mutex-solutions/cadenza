@@ -53,7 +53,7 @@ func (s *Service) CopyLink(ctx context.Context, owner kernel.OwnerID, artifactID
 		return s.sentWire(ctx, made, h.Name)
 	}
 	sent.ID = id
-	if err := sent.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, s.d.Clock.Now()); err != nil {
+	if err := sent.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt, EndsInDays: in.EndsInDays}, s.d.Clock.Now()); err != nil {
 		return SentCopy{}, err
 	}
 	if err := s.roomForLink(ctx, sent); err != nil {
@@ -68,6 +68,7 @@ func (s *Service) CopyLink(ctx context.Context, owner kernel.OwnerID, artifactID
 	}
 	out := s.incoming(sharingdomain.AudienceLink, "", artifactID, snap)
 	out.EndsAt, out.OnePerson, out.As = endMillis(sent.Page), in.OnePerson, in.As
+	out.EndsInDays = in.EndsInDays
 	if _, err := s.createOn(ctx, h, sent, out, keepsIDs, false); err != nil {
 		return SentCopy{}, err
 	}

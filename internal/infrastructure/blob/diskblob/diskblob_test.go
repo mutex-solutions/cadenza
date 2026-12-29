@@ -243,6 +243,9 @@ func TestGetDispositionAndSandbox(t *testing.T) {
 	e.upload(t, page, media.TypeHTML)
 	link, _ := e.store.PresignGet(ctx, shaHex(page), media.TypeHTML, "page.html", time.Minute)
 	resp, _ := do(t, http.MethodGet, link.URL, nil, nil)
+	if link.ExpiresIn != 60 {
+		t.Errorf("the link lasts %d s, want 60", link.ExpiresIn)
+	}
 	if resp.Header.Get("Content-Security-Policy") != "sandbox; default-src 'none'" {
 		t.Errorf("html CSP = %q", resp.Header.Get("Content-Security-Policy"))
 	}

@@ -129,7 +129,7 @@ func (s *Store) PresignGet(ctx context.Context, sha256, ct, name string, ttl tim
 	if err != nil {
 		return files.FileURL{}, kernel.Internal(err, "s3: signed download link is malformed")
 	}
-	return files.FileURL{URL: req.URL, Expires: exp}, nil
+	return files.FileURL{URL: req.URL, Expires: exp, ExpiresIn: int(ttl / time.Second)}, nil
 }
 
 func checkTTL(ttl time.Duration) error {

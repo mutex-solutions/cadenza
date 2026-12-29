@@ -191,6 +191,7 @@ export interface AppTokenInput {
 export interface AppTokenOutput {
   access_token: string;
   expires: number;
+  expires_in?: number;
   refresh_token: string;
 }
 
@@ -528,6 +529,7 @@ export interface CopyLinkInput {
   version?: number;
   name?: string;
   ends_at?: number;
+  ends_in_days?: number;
   one_person?: boolean;
   as?: string;
   send_id: string;
@@ -566,6 +568,7 @@ export interface CopyRenewInput {
 export interface CopySetInput {
   on?: boolean;
   ends_at?: number;
+  ends_in_days?: number;
   name?: string;
 }
 
@@ -676,6 +679,7 @@ export interface DevicePollOutput {
   token?: string;
   refresh_token?: string;
   expires?: number;
+  expires_in?: number;
   account?: string;
 }
 
@@ -690,6 +694,7 @@ export interface DeviceRequestOutput {
   code: string;
   secret: string;
   expires: number;
+  expires_in?: number;
 }
 
 export interface DiscardDraftOutput {
@@ -964,6 +969,7 @@ export interface FileSender {
 export interface FileURL {
   url: string;
   expires: number;
+  expires_in?: number;
 }
 
 export interface FirstShare {
@@ -1059,6 +1065,7 @@ export interface IncomingCopy {
   origin: CopyOrigin;
   as?: string;
   ends_at?: number;
+  ends_in_days?: number;
   one_person?: boolean;
 }
 
@@ -1075,6 +1082,7 @@ export interface IncomingCopyOutput {
 export interface IncomingCopySet {
   on?: boolean;
   ends_at?: number;
+  ends_in_days?: number;
   renew?: string;
 }
 
@@ -1801,6 +1809,7 @@ export interface PublishInput {
   version?: number;
   name?: string;
   ends_at?: number;
+  ends_in_days?: number;
   send_id?: string;
 }
 
@@ -2299,6 +2308,7 @@ export interface ShareGiveInput {
   to: string;
   role: string;
   ends_at?: number;
+  ends_in_days?: number;
   as?: string;
 }
 
@@ -2364,6 +2374,7 @@ export interface ShareLinkInput {
   role: string;
   one_person?: boolean;
   ends_at?: number;
+  ends_in_days?: number;
   send_id: string;
   as?: string;
 }
@@ -2376,6 +2387,7 @@ export interface ShareLinkSetInput {
   name?: string;
   on?: boolean;
   ends_at?: number;
+  ends_in_days?: number;
 }
 
 export interface ShareLinkTokenInput {

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
-import { ApiError } from "@cadenza/app-transport";
+import { ApiError, steadyNow } from "@cadenza/app-transport";
 import { retryDelay } from "@cadenza/app-state";
 import type { SourceConn } from "../../app/connections";
 import { sendWaiting } from "../../lib/notes/outbox";
@@ -44,12 +44,12 @@ export function useNoteOutbox(conns: Record<string, SourceConn>): void {
           if (!live || (timer && !e)) return;
           clearTimeout(timer);
           const delay = retryDelay(attempt++, e);
-          if (e) deadlines.current.set(conn, Date.now() + delay);
+          if (e) deadlines.current.set(conn, steadyNow() + delay);
           timer = setTimeout(run, delay);
         };
         function run() {
           clearTimeout(timer);
-          const left = (deadlines.current.get(conn) ?? 0) - Date.now();
+          const left = (deadlines.current.get(conn) ?? 0) - steadyNow();
           if (left > 0) {
             timer = setTimeout(run, left);
             return;

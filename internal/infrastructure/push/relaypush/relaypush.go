@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -45,6 +46,10 @@ type Config struct {
 	Wait func(ctx context.Context, d time.Duration) error
 }
 
+// clockOff is how far two clocks differ at least when a refused push is sent
+// again with the relay's time. The relay allows five minutes.
+const clockOff = 4 * time.Minute
+
 // retryAfter is how long Send waits before it asks a relay that answered
 // "too many" once more. The relay's limits are approximate, so a push just
 // over one often passes a moment later.
@@ -54,6 +59,10 @@ const retryAfter = 2 * time.Second
 type Sender struct {
 	cfg  Config
 	push string // the push URL
+	// ahead is how far the relay's clock is ahead of this server's, once the
+	// relay refused a push while they differed; the relay takes no push whose
+	// time stamp is minutes off.
+	ahead atomic.Int64
 }
 
 // New checks cfg and returns a Sender.
@@ -107,7 +116,7 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 		return notify.Result{}, err
 	}
 	p := Push{V: ProtocolVersion, Handle: tok.Handle, Kind: msg.Kind, ID: msg.ThreadID, Badge: min(msg.Badge, notify.MaxBadge),
-		TS: s.cfg.Now().Unix()}
+		TS: s.now().Unix()}
 	if msg.Titled {
 		p.Title, p.Body = clip(msg.Title), clip(msg.Body)
 	}
@@ -120,18 +129,45 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 	if err != nil {
 		return notify.Result{}, kernel.Internal(err, "encode push")
 	}
-	res, status, err := s.post(ctx, body)
-	if status == http.StatusTooManyRequests && s.cfg.Wait(ctx, retryAfter) == nil {
+	res, a, err := s.post(ctx, body)
+	if a.status == http.StatusBadRequest && s.learnClock(a.date) {
+		p.TS = s.now().Unix()
+		if body, err = encode(p); err != nil {
+			return notify.Result{}, kernel.Internal(err, "encode push")
+		}
+		res, a, err = s.post(ctx, body)
+	}
+	if a.status == http.StatusTooManyRequests && s.cfg.Wait(ctx, retryAfter) == nil {
 		res, _, err = s.post(ctx, body)
 	}
 	return res, err
 }
 
+// now is the relay's time, as far as this server knows it.
+func (s *Sender) now() time.Time { return s.cfg.Now().Add(time.Duration(s.ahead.Load())) }
+
+// learnClock keeps the relay's time, date, and reports whether the push just
+// refused had a time stamp far from it.
+func (s *Sender) learnClock(date time.Time) bool {
+	if date.IsZero() || date.Sub(s.now()).Abs() < clockOff {
+		return false
+	}
+	s.ahead.Store(int64(date.Sub(s.cfg.Now())))
+	return true
+}
+
+// answer is what the relay answered besides the result: its status, 0 for no
+// answer, and its time, zero when it said none.
+type answer struct {
+	status int
+	date   time.Time
+}
+
 // post signs body and sends it once.
-func (s *Sender) post(ctx context.Context, body []byte) (notify.Result, int, error) {
+func (s *Sender) post(ctx context.Context, body []byte) (notify.Result, answer, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.push, bytes.NewReader(body))
 	if err != nil {
-		return notify.Result{}, 0, kernel.Internal(err, "build push request")
+		return notify.Result{}, answer{}, kernel.Internal(err, "build push request")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(HeaderKey, base64.RawURLEncoding.EncodeToString(s.cfg.Key.Public().(ed25519.PublicKey)))
@@ -174,23 +210,25 @@ func clip(t string) string {
 	return t + "…"
 }
 
-// do sends the request and reads the relay's answer and its status.
-func (s *Sender) do(req *http.Request) (notify.Result, int, error) {
+// do sends the request and reads the relay's answer.
+func (s *Sender) do(req *http.Request) (notify.Result, answer, error) {
 	resp, err := s.cfg.HTTPClient.Do(req)
 	if err != nil {
 		e := kernel.Unavailable("push relay unreachable")
 		e.Err = err
-		return notify.Result{}, 0, e
+		return notify.Result{}, answer{}, e
 	}
 	defer resp.Body.Close()
-	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+	date, _ := http.ParseTime(resp.Header.Get("Date"))
+	a := answer{resp.StatusCode, date}
+	said, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	switch {
 	case resp.StatusCode == http.StatusGone:
-		return notify.Result{Gone: true}, resp.StatusCode, nil
+		return notify.Result{Gone: true}, a, nil
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		return notify.Result{}, resp.StatusCode, nil
+		return notify.Result{}, a, nil
 	}
 	e := kernel.Unavailable("push relay answered %d", resp.StatusCode)
-	e.Err = fmt.Errorf("%s", strings.TrimSpace(string(answer)))
-	return notify.Result{}, resp.StatusCode, e
+	e.Err = fmt.Errorf("%s", strings.TrimSpace(string(said)))
+	return notify.Result{}, a, e
 }

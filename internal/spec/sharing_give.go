@@ -14,6 +14,10 @@ type ShareGiveInput struct {
 	// EndsAt is until when the invitation waits, in Unix milliseconds, at most
 	// 30 days ahead; 14 days when unset. Who accepted stays.
 	EndsAt int64 `json:"ends_at,omitempty"`
+	// EndsInDays says the same in days from now, 1 to 30, counted by the
+	// server's clock. It goes before EndsAt, which a device with a wrong clock
+	// gets wrong.
+	EndsInDays *int `json:"ends_in_days,omitempty"`
 	// As is SendInput.As: the person and everybody in the artifact see it.
 	As string `json:"as,omitempty"`
 }

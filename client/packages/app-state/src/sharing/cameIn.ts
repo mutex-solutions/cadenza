@@ -1,5 +1,5 @@
 /** The owner's message when somebody can open an artifact they shared, as the server's notification says it. */
-import type { Client } from "@cadenza/app-transport";
+import { type Client, serverNow } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, MentionQuestion, SharedWith, TraceLine } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { personKey, removePersonWords, setSharePerson, sharedName } from "./sharePeople.ts";
@@ -104,7 +104,7 @@ export function comingIn(client: Pick<Client, "call">, show: (a: Arrival) => voi
   };
   return ({ kind, thread, ref, at }) => {
     const key = `${thread} ${ref} ${at}`;
-    if (kind !== "sharing.changed" || !thread || !ref || heard.has(key) || Date.now() - at > LATE_MS) return;
+    if (kind !== "sharing.changed" || !thread || !ref || heard.has(key) || serverNow() - at > LATE_MS) return;
     heard.add(key);
     if (ref === thread) given.set(thread, (given.get(thread) ?? new Set()).add(at));
     const others = waiting.get(thread);

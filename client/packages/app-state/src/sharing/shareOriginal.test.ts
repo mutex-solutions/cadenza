@@ -384,7 +384,9 @@ describe("giveOriginal", () => {
   it("asks once for each person, with the role", async () => {
     const { done, bodies } = await give(7);
     expect(done).toMatchObject({ sent: ["@mai", "thu@example.com"], failed: [], noMail: true });
-    expect(bodies).toEqual(["@mai", "thu@example.com"].map((to) => ({ to, role: "edit", ends_at: expect.any(Number), as: "long" })));
+    expect(bodies).toEqual(
+      ["@mai", "thu@example.com"].map((to) => ({ to, role: "edit", ends_at: expect.any(Number), ends_in_days: 7, as: "long" })),
+    );
   });
 
   it("keeps an invitation within the 30 days the server takes, also with a clock a little ahead", async () => {
@@ -392,6 +394,7 @@ describe("giveOriginal", () => {
       const { bodies } = await give(days);
       expect(bodies[0].ends_at).toBeLessThan(Date.now() + 30 * DAY - 60_000);
       expect(bodies[0].ends_at).toBeGreaterThan(Date.now() + 29 * DAY);
+      expect(bodies[0].ends_in_days).toBe(30);
     }
   });
 

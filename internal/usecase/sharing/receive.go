@@ -185,7 +185,7 @@ func (s *Service) copyFrom(k *sharingdomain.HostKey, in IncomingCopy) (*Copy, er
 	}
 	c.KeyID = k.ID
 	if c.Audience != sharingdomain.AudiencePerson {
-		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt}, now); err != nil {
+		if err := c.Page.Set(sharingdomain.PageChange{EndsAt: &in.EndsAt, EndsInDays: in.EndsInDays}, now); err != nil {
 			return nil, err
 		}
 	}

@@ -1,5 +1,6 @@
 // What a library row says about the artifact itself (its kind line, thumbnail and access line),
 // from the artifact's kind and template rather than its thread state.
+import { serverNow } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "../artifact/accessSign.ts";
@@ -91,7 +92,7 @@ export function rowThumb(it: RowItem, failedUrl?: string): RowThumb {
  */
 export function publicSign(
   it: Pick<LibraryItem, "public" | "public_until" | "published_by">,
-  now: number = Date.now(),
+  now: number = serverNow(),
 ): { open: boolean; by?: LibraryItem["published_by"] } {
   if (it.public_until && it.public_until <= now) return { open: false };
   return { open: !!it.public || !!it.published_by, by: it.published_by };
