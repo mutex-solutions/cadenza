@@ -2,10 +2,18 @@ package kernel
 
 // Nearest is the word in words that name was most likely meant to be, "" when
 // none is close: at most two letters wrong, missing, added or swapped, and
-// fewer than half of the word.
+// fewer than half of the word. Nobody mistypes a name longer than maxNear, and
+// comparing two long ones takes the product of their lengths.
 func Nearest(name string, words []string) string {
+	const maxNear = 64
 	best, at := "", 3
+	if len(name) > maxNear {
+		return best
+	}
 	for _, w := range words {
+		if len(w) > maxNear {
+			continue
+		}
 		if d := typos(name, w); d < at && 2*d < len(w) {
 			best, at = w, d
 		}
