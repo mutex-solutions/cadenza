@@ -213,7 +213,7 @@ export interface PostViewer {
 }
 
 export interface ChartModule {
-  renderChart(el: HTMLElement, spec: unknown, look?: () => Record<string, unknown>): Promise<void>;
+  renderChart(el: HTMLElement, spec: unknown, look?: () => Record<string, unknown>, signal?: AbortSignal): Promise<void>;
 }
 export interface DiagramModule {
   renderDiagram(el: HTMLElement, source: string, id: string, rules: MermaidConfig, clean: (drawn: ParentNode) => void): Promise<void>;
