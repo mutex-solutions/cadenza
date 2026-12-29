@@ -15,6 +15,7 @@ export const library = {
   retry: "Try again",
   more: "More",
   showMore: (n: number) => `Show ${n} more`,
+  showAll: (n: number) => `Show all ${n}`,
   showFewer: "Show fewer",
   showIn: (what: string, where: string) => `${what} in ${where}`,
   olderSessions: "Older sessions",

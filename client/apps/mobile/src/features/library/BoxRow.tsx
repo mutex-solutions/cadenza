@@ -17,6 +17,8 @@ export interface BoxActions {
   toggle: (sourceId: string, box: string) => void;
   more: (sourceId: string, box: string) => void;
   fewer: (sourceId: string, box: string) => void;
+  /** Turns the filter Needs you on. */
+  all: () => void;
 }
 
 /** Every line of the library that isn't an artifact. */
@@ -36,6 +38,7 @@ export function BoxRow(props: {
         where={boxName(props.rows, props.index)}
         onMore={() => actions.more(r.sourceId, r.box)}
         onFewer={() => actions.fewer(r.sourceId, r.box)}
+        onAll={actions.all}
       />
     );
   }

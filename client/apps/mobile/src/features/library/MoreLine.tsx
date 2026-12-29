@@ -11,6 +11,8 @@ export function MoreLine(props: {
   where: string;
   onMore: () => void;
   onFewer: () => void;
+  /** Turns the filter Needs you on, which lists every one. */
+  onAll: () => void;
 }) {
   const { row, where } = props;
   return (
@@ -18,6 +20,7 @@ export function MoreLine(props: {
       {row.more ? (
         <Action testID={`more-${row.key}`} label={S.library.showMore(row.more)} where={where} onPress={props.onMore} strong />
       ) : null}
+      {row.all ? <Action testID={`all-${row.key}`} label={S.library.showAll(row.all)} where={where} onPress={props.onAll} strong /> : null}
       {row.fewer ? <Action testID={`fewer-${row.key}`} label={S.library.showFewer} where={where} onPress={props.onFewer} /> : null}
     </View>
   );

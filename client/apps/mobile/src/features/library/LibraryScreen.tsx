@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
 import { LiveText } from "../../ui/spoken";
 import { Text } from "../../ui/Text";
@@ -95,8 +95,12 @@ function countOf(hasSources: boolean, libs: ReturnType<typeof useLibrary>["allLi
   return hasSources && !libs.some((l) => l.signedIn) ? undefined : total + pages;
 }
 
-/** What a group's head and foot do: fold, show more or fewer, sign in. */
-function useBoxActions(fold: BoxActions["fold"], { onSignIn, selected }: Pick<LibraryScreenProps, "onSignIn" | "selected">): BoxActions {
+/** What a group's head and foot do: fold, show more, fewer or all, sign in. */
+function useBoxActions(
+  list: RefObject<FlatList<LibraryRow> | null>,
+  fold: BoxActions["fold"],
+  { onSignIn, selected }: Pick<LibraryScreenProps, "onSignIn" | "selected">,
+): BoxActions {
   const { library } = useShell().sources;
   return useMemo<BoxActions>(
     () => ({
@@ -105,8 +109,13 @@ function useBoxActions(fold: BoxActions["fold"], { onSignIn, selected }: Pick<Li
       toggle: (source, box) => library.toggleBox(source, box),
       more: (source, box) => void library.showMore(source, box),
       fewer: (source, box) => library.showFewer(source, box, selected?.source === source ? selected.id : undefined),
+      all: () => {
+        void library.setFilter({ ...library.getState().filter, need: true });
+        // The rows start anew under the filter.
+        list.current?.scrollToOffset({ offset: 0, animated: false });
+      },
     }),
-    [library, fold, onSignIn, selected],
+    [library, list, fold, onSignIn, selected],
   );
 }
 
@@ -149,7 +158,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
     shown: !opened.showing,
     loadMore: loadNext,
   });
-  const boxes = useBoxActions(fold, props);
+  const boxes = useBoxActions(list, fold, props);
   const [managed, setManaged] = useOpenOn<Managed>((m) => m.source);
   const [shareOpen, setShareOpen] = useOpenOn<ReceivedShare>((r) => r.sourceId);
 

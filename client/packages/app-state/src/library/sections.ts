@@ -20,6 +20,8 @@ export interface SessionBlock {
   /** Rows "Show 5 more" adds, and whether it can close again. */
   more: number;
   fewer: boolean;
+  /** How many there are in all, at the end of rows that aren't all of them: the filter lists the rest. */
+  all?: number;
   /** An old session: folded until you open it. */
   old?: boolean;
   open?: boolean;

@@ -46,6 +46,26 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe("files attached to an answer", () => {
+  it("stops a file still uploading when its question is dismissed", async () => {
+    const up = held();
+    const q = question("q_1", { asked_by: { session_id: "s_1", agent: "claude-code", ended: true } });
+    const { services, update } = openArtifact(threadView("t1", { questions: [q] }), {
+      ...up.routes,
+      "POST /api/v1/questions/q_1/dismiss": () => {
+        update(threadView("t1"));
+        return { body: {} };
+      },
+    });
+    const upload = vi.spyOn(services, "upload");
+    await attachIn(await form(), pdf("plan.pdf"));
+    const signal = upload.mock.calls[0]?.[1]?.signal;
+    expect(signal?.aborted).toBe(false);
+    fireEvent.click(button("Dismiss"));
+    await waitFor(() => expect(screen.queryByText("Retry or quarantine?")).toBeNull());
+    await up.end();
+    expect(signal?.aborted).toBe(true);
+  });
+
   it("counts picked files on the clip and resets the photo filter", async () => {
     openArtifact(asked(), stored);
     const el = await form();
