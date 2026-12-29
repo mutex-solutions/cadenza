@@ -293,9 +293,20 @@ it("makes a drawing available as a portable file", async () => {
   expect(screen.queryByRole("menuitem", { name: "Download" })).toBeTruthy();
 });
 
+/** The editor's next ask for the tools gets this. The artifact's own picture asks too, without a signal, before or after it. */
+function nextForTheEditor(answer: typeof loadDrawing) {
+  const tools = vi.mocked(loadDrawing);
+  const usual = tools.getMockImplementation()!;
+  tools.mockImplementation((signal) => {
+    if (!signal) return usual();
+    tools.mockImplementation(usual);
+    return answer(signal);
+  });
+}
+
 it("stops waiting for the tools when the drawing is closed", async () => {
   const waiting = vi.fn(() => new Promise<never>(() => {}));
-  vi.mocked(loadDrawing).mockImplementationOnce(waiting);
+  nextForTheEditor(waiting);
   open();
   await screen.findByRole("heading", { level: 1 });
   fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
@@ -310,7 +321,7 @@ it("says the tools are loading and offers a retry on failure", async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
   try {
     let refuse: ((error: Error) => void) | undefined;
-    vi.mocked(loadDrawing).mockImplementationOnce(
+    nextForTheEditor(
       () =>
         new Promise((_, reject) => {
           refuse = reject;
