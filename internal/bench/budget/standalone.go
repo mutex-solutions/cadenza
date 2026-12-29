@@ -86,6 +86,7 @@ var standalone = map[string]Latency{
 	"settings-mentions-set":     write(2, 5, 25),
 	"invite-link-create":        write(2, 5, 25),
 	"invite-link-end":           write(2, 5, 25),
+	"invite-link-check":         ms(1, 3, 8),
 	"invite-link-join":          ms(300, 400, 500),
 	"invite-check":              ms(1, 3, 8),
 	"invite-claim":              write(2, 5, 25),

@@ -48,6 +48,8 @@ describe("accounts", () => {
     expect(accountName({ id: "o", name: "Mai Tran", email: "mai@acme.dev" })).toBe("Mai Tran");
     expect(firstName("Alex Le")).toBe("Alex");
     expect(megabytes(0)).toBe("0 MB");
+    expect(megabytes(37)).toBe("37 B");
+    expect(megabytes(48 * 1024)).toBe("48 KB");
     expect(megabytes(512 * 1024)).toBe("0.5 MB");
     expect(megabytes(25 * 1024 * 1024)).toBe("25 MB");
     expect(importSummary({ artifacts: 1, files: 3 })).toBe("Added 1 artifact and 3 files");

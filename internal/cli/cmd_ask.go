@@ -226,6 +226,27 @@ func (a *App) waitClient(ctx context.Context, f *flags, limit time.Duration, for
 	}
 }
 
+// Reserve part of the last hold for one unheld read. A local timeout
+// can hide a deletion or discard the answers already in on a post.
+func (c *client) pollAnswers(ctx context.Context, name, id string, window pollWindow, out any, status *string) (last bool, err error) {
+	left := time.Until(window.deadline)
+	if !window.limited || window.immediate || left <= 0 || left > serverWait {
+		return false, c.poll(ctx, name, id, window, out, status)
+	}
+	hold := window
+	hold.deadline = window.deadline.Add(-min(left/4, 500*time.Millisecond))
+	err = c.poll(ctx, name, id, hold, out, status)
+	if err != nil || *status != spec.QuestionOpen || time.Now().Before(hold.deadline) {
+		return false, err
+	}
+	if post, ok := out.(*spec.PostAnswers); ok && post.Items != nil || !time.Now().Before(window.deadline) {
+		return true, nil
+	}
+	window.immediate = true
+	*status = "" // discard the synthetic status before decoding
+	return true, c.poll(ctx, name, id, window, out, status)
+}
+
 // waitAnswer waits until question id is no longer open, or limit passes
 // unless forever, one held call at a time; an answer's files are saved. A
 // poll that fails because the server is briefly unreachable is retried with
@@ -237,7 +258,8 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 	refused, reread := "", false
 	for {
 		var out spec.WaitOutput
-		if err := c.poll(ctx, "wait", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status); err != nil {
+		last, err := c.pollAnswers(ctx, "wait", id, pollWindow{deadline, !forever, retry.deleted}, &out, &out.Status)
+		if err != nil {
 			if rerr := retry.fail(ctx, c.a, "wait poll", err, deadline, !forever); rerr != nil {
 				return out, rerr
 			}
@@ -277,7 +299,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 		}
 		retry.ok()
 		picking.ok()
-		if !forever && !time.Now().Before(deadline) {
+		if last || !forever && !time.Now().Before(deadline) {
 			return out, nil
 		}
 	}

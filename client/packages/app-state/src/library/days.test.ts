@@ -101,9 +101,11 @@ describe("a row stays under its heading", () => {
     t.server.put("a4", { updated_at: ROWS_NOW + MIN, needs_you: false, open_questions: 0 });
     await t.store.reload();
     expect(t.shown()["Needs you"]).toContain("a4");
+    expect(t.store.getState().view.done).toContain("a4");
     expect(t.waiting()).toEqual([]);
     t.store.sort();
     expect(t.shown()["Needs you"]).not.toContain("a4");
+    expect(t.store.getState().view.done).not.toContain("a4");
   });
 
   it("and a new artifact waits behind Show with those that changed", async () => {

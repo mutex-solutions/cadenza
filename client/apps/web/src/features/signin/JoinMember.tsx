@@ -18,8 +18,13 @@ export function JoinMember({ token, onDone }: { token: string; onDone: () => voi
   const human = useHumanCheck("invite");
   const load = useCallback(() => {
     setError(null);
-    void readVersion(client).then(setVersion, setError);
-  }, [client]);
+    void readVersion(client)
+      .then(async (v) => {
+        if (v.features?.includes("invite-link-check")) await client.call("invite-link-check", { body: { token } });
+        return v;
+      })
+      .then(setVersion, setError);
+  }, [client, token]);
   useEffect(load, [load]);
   const terms = version?.legal?.terms_version;
   const ready = !!version && !!name.trim() && (!terms || accepted);

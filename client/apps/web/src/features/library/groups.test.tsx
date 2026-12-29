@@ -136,6 +136,21 @@ describe("what waits inside", () => {
 });
 
 describe("under Needs you", () => {
+  it("marks a sidebar answer Done under its date heading without moving either row", async () => {
+    groupByPref.set("date");
+    const t = setup(session(2, "a", { needs_you: true, open_questions: 1 }));
+    renderWith(<Sidebar currentId="a1" />, t.services);
+    await screen.findByRole("link", { name: /^Artifact a1,/ });
+    t.server.items[0] = { ...t.server.items[0]!, needs_you: false, open_questions: 0 };
+    await t.reload();
+    expect(rows()).toEqual(["a1", "a2"]);
+    expect(screen.getByRole("link", { name: /^Artifact a1,/ }).textContent).toContain("Done");
+    t.server.items[1] = { ...t.server.items[1]!, needs_you: false, open_questions: 0 };
+    await t.reload();
+    expect(screen.getByRole("link", { name: /^Artifact a2,/ }).textContent).toContain("Done");
+    expect(screen.queryByText("Nothing needs you.")).toBeNull();
+  });
+
   it("keeps answered rows as Done, says when nothing needs you, and drops what you archive", async () => {
     const t = setup(session(2, "a", { needs_you: true, open_questions: 1 }));
     renderWith(<LibraryPage />, t.services);

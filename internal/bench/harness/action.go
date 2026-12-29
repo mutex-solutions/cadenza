@@ -193,6 +193,7 @@ var Unmeasured = map[string]string{
 	"account-quota":          "rare admin setting; one upsert and a log row",
 	"invite-link-create":     "limited per inviter, one new link",
 	"invite-link-end":        "needs an active link, one conditional update",
+	"invite-link-check":      "needs a member invite token; reads sign-in settings and the link",
 	"invite-link-join":       "uses a link and creates a permanent account",
 	"invite-create":          "limited per inviter per day, and sends email",
 	"invite-revoke":          "needs an open invite; one conditional update and a log row",

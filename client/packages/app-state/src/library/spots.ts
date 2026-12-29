@@ -9,7 +9,7 @@ import { starredRows } from "./starred.ts";
 const NEED = "d:need";
 
 /** Under Needs you, in place of a time. */
-const NEEDS_YOU = Infinity;
+export const NEEDS_YOU = Infinity;
 
 /** Where each row was placed: when it had last changed then. A quiet answer changes no place; only a new order does. */
 export type Spots = Readonly<Record<string, number>>;

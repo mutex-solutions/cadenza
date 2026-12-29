@@ -10,7 +10,12 @@ import (
 // as written; rendered HTML and file references are left out. Table rows, key
 // numbers, checklist items and a chart's rows of data take one line each. In a view
 // with pages each page starts with its title on a line of its own.
-func ViewText(view json.RawMessage) string {
+func ViewText(view json.RawMessage) string { return viewText(view, false) }
+
+// ViewTextWithHTML adds each slot's rendered Markdown, if present, after its words.
+func ViewTextWithHTML(view json.RawMessage) string { return viewText(view, true) }
+
+func viewText(view json.RawMessage, html bool) string {
 	var v View
 	if v.read(view, true) != nil { // figures stay as they were posted
 		return ""
@@ -36,6 +41,15 @@ func ViewText(view json.RawMessage) string {
 			s.Label = s.title()
 		}
 		lines := slotLines(s, &cells)
+		if html {
+			mapMarkdown(s.Block, s.Value, func(field any) any {
+				m, _ := field.(map[string]any)
+				if rendered, _ := m["html"].(string); rendered != "" {
+					lines = append(lines, rendered)
+				}
+				return field
+			})
+		}
 		if len(lines) == 0 {
 			continue
 		}
