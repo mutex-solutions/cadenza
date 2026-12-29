@@ -57,6 +57,34 @@ it.each<[string, unknown[], number, number]>([
   expect(await draws(through(rows(many), transform))).toBe(false);
 });
 
+const x = { field: "k", type: "nominal" };
+const y = { field: "i", type: "quantitative" };
+
+it.each<[string, object]>([
+  ["a line with points", { mark: { type: "line", point: true }, encoding: { x, y } }],
+  ["bars with their numbers", { encoding: { x, y }, layer: [{ mark: "bar" }, { mark: "text", encoding: { text: y } }] }],
+  ["a box plot", { mark: "boxplot", encoding: { x, y } }],
+])("draws %s, whose scale reads the rows of several parts", async (_, spec) => {
+  const el = document.createElement("div");
+  await renderChart(el, { width: 300, data: { values: rows(5) }, ...spec });
+  expect(console.error).not.toHaveBeenCalled();
+  expect(el.querySelectorAll(".role-mark").length).toBeGreaterThan(0);
+});
+
+it("counts the rows of several sources together", async () => {
+  const from = (n: number) => ({
+    $schema: VEGA,
+    marks: [],
+    data: [
+      { name: "a", values: rows(n) },
+      { name: "b", values: rows(2 * n).slice(n) },
+      { name: "both", source: ["a", "b"], transform: [{ type: "aggregate", groupby: ["i", "k"], cross: true }] },
+    ],
+  });
+  expect(await draws(from(50))).toBe(true);
+  expect(await draws(from(159))).toBe(false);
+});
+
 it("counts what expressions, distributions and axes make", async () => {
   const signal = (update: string) => ({ $schema: VEGA, marks: [], signals: [{ name: "s", update }] });
   expect(await draws(signal("sequence(1000)"))).toBe(true);
