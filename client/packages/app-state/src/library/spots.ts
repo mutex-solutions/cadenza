@@ -6,7 +6,8 @@ import type { GroupBy } from "./filters.ts";
 import { versionOf } from "./rowkind.ts";
 import { starredRows } from "./starred.ts";
 
-const NEED = "d:need";
+/** The key of the heading Needs you. */
+export const NEED = "d:need";
 
 /** Under Needs you, in place of a time. */
 export const NEEDS_YOU = Infinity;

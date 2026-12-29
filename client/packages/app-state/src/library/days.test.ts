@@ -82,6 +82,59 @@ describe("the headings", () => {
   });
 });
 
+describe("more needs you than the list without a filter holds", () => {
+  const asking = (n: number) =>
+    Array.from({ length: n }, (_, i) => libItem(`n${i + 1}`, { needs_you: true, session_id: undefined, updated_at: ROWS_NOW - i }));
+  /** The heading Needs you once `rows` of its rows were asked for, and what the phone puts under them. */
+  async function opened(rows: readonly LibraryItem[], n: number) {
+    const t = await setup(rows);
+    await t.store.openBox("d:need", n);
+    const { items, view, counts } = t.store.getState();
+    const [block] = buildSections(items, "date", { view, boxes: true, now: ROWS_NOW })[0]?.blocks ?? [];
+    const lib: SourceLibrary = {
+      source: { id: "h", name: "H", host: "h" },
+      signedIn: true,
+      reachable: true,
+      items,
+      view,
+      counts,
+      machines: [],
+    };
+    const line = libraryRows([lib], "date", { now: ROWS_NOW, limited: true }).find((r) => r.kind === "more");
+    return { ...t, block, line };
+  }
+
+  it("says at the end of its rows how many there are, and not while Show more has some", async () => {
+    const { block, line } = await opened(asking(210), 200);
+    expect(block?.items).toHaveLength(200);
+    expect(block).toMatchObject({ more: 0, all: 210 });
+    expect(line).toMatchObject({ box: "d:need", more: 0, all: 210 });
+    const before = await opened(asking(210), 195);
+    expect(before.block?.more).toBe(5);
+    expect(before.block?.all).toBeUndefined();
+    expect(before.line).not.toHaveProperty("all");
+  });
+
+  it("says nothing when every one of them is there", async () => {
+    // Below them lie others, so the pages end before the library does.
+    const others = Array.from({ length: 60 }, (_, i) => libItem(`o${i}`, { updated_at: ROWS_NOW + 1 + i }));
+    const { block, store } = await opened([...asking(200), ...others], 200);
+    expect(store.getState().next).toBeTruthy();
+    expect(block?.items).toHaveLength(200);
+    expect(block?.all).toBeUndefined();
+  });
+
+  it("goes once the pages reach the last of them", async () => {
+    const t = await opened(asking(210), 200);
+    while (t.store.getState().next) await t.store.loadMore();
+    await t.store.openBox("d:need", 210);
+    const { items, view } = t.store.getState();
+    const [block] = buildSections(items, "date", { view, boxes: true, now: ROWS_NOW })[0]?.blocks ?? [];
+    expect(block?.items).toHaveLength(210);
+    expect(block?.all).toBeUndefined();
+  });
+});
+
 describe("a row stays under its heading", () => {
   it("when it changes, until Show makes the order new", async () => {
     const t = await setup();

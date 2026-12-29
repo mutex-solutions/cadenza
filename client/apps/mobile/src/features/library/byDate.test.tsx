@@ -1,9 +1,11 @@
 // The library by date, as everybody who never chose sees it: the screen on the real store.
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { FlatList } from "react-native";
 import { LIBRARY_ROWS, ROWS_NOW } from "@cadenza/app-state/test/libraryRows";
 import { screenReaderProblems } from "../../test/a11y";
 import { calmLibrary, quiet } from "../../test/calmLibrary";
+import { libItem } from "../../test/library";
 
 jest.mock("../../native/secureStore", () => ({
   secureStore: { getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => undefined) },
@@ -34,6 +36,25 @@ describe("the library by date", () => {
     await fireEvent.press(screen.getByRole("button", { name: /^Show 1 more in Needs you/ }));
     await act(async () => undefined);
     expect(under("d:need")).toHaveLength(6);
+  });
+
+  it("ends Needs you with a line to the filter when more needs you than is there", async () => {
+    const asking = Array.from({ length: 8 }, (_, i) => libItem(`a${i}`, { needs_you: true, updated_at: ROWS_NOW - i }));
+    const { server, store } = await calmLibrary(asking, { by: "kept", pageSize: 5 });
+    // One more needs you, further down than the rows that came.
+    server.put("a8", { needs_you: true, updated_at: ROWS_NOW - 9 });
+    server.meanwhile = () => (server.fail = server.asked.at(-1)?.need ? new Error("cut") : undefined);
+    await quiet(store);
+    server.meanwhile = server.fail = undefined;
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Show 3 more in Needs you" }));
+    await act(async () => undefined);
+    const toTop = jest.spyOn(FlatList.prototype, "scrollToOffset");
+    await fireEvent.press(screen.getByRole("button", { name: "Show all 9 in Needs you" }));
+    await act(async () => undefined);
+    expect(store.getState().filter.need).toBe(true);
+    expect(toTop).toHaveBeenCalledWith({ offset: 0, animated: false });
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
   });
 
   it("leaves a row that changed where it is, until you tap Show", async () => {
