@@ -5,7 +5,7 @@ import type { NotifyChange } from "../../../lib/keptNotify";
 import { dropOwed, oweNotifySettings, sendNotifySettings } from "../../../lib/notifySettings";
 import { missingPushSetup } from "../../../lib/push";
 import { devicesOf } from "../../../lib/sourceStore";
-import { disableNotifications, enableNotifications, ensureNotifications, pushProblem } from "../../../native/notifications";
+import { askPermission, disableNotifications, enableNotifications, ensureNotifications, pushProblem } from "../../../native/notifications";
 import type { NotifySourceState, Store } from "./readSources";
 
 /** The sources, by id, that couldn't be turned on or off. */
@@ -63,8 +63,9 @@ export async function allowAll(at: Desk, signedIn: readonly SourceConn[], on: bo
     return;
   }
   const [first, ...rest] = chosen;
-  if (!first) return;
   try {
+    // No server is chosen yet: the system is asked all the same, or each server's own switch would rest for good.
+    if (!first) return await askPermission();
     // One asks the system, the others find it allowed.
     const ok = await connect(at, first);
     if (!ok && single && !wanting[0] && !was) await store.setNotificationsOff(true);

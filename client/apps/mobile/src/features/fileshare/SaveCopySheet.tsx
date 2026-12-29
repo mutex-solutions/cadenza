@@ -23,10 +23,12 @@ export function SaveCopySheet(props: { from: { source: string; id: string; title
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const first = targets[0]?.id;
+  // Each time it opens, not each time what is around it is drawn: the place somebody picked stays.
+  const opened = props.from !== null;
   useEffect(() => {
     setTo(first);
     setError("");
-  }, [props.from, first]);
+  }, [opened, props.from?.source, props.from?.id, first]);
 
   async function save() {
     const f = props.from;

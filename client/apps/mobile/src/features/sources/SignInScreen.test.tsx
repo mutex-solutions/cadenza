@@ -1,14 +1,18 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import type { ReactElement } from "react";
+import { act, fireEvent, render as renderBare, screen, waitFor, within } from "@testing-library/react-native";
 import { AppState, BackHandler, ScrollView, TextInput } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { connectionLine } from "@cadenza/app-state";
+import { SafeArea } from "../../test/safeArea";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
 import { screenReaderProblems } from "../../test/a11y";
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: SafeArea });
 
 const mockFake = { current: fakeClient({}), baseUrls: [] as string[] };
 jest.mock("@cadenza/app-transport", () => ({

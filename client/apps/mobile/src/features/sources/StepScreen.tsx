@@ -1,14 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import {
-  BackHandler,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type ScrollViewInstance,
-} from "react-native";
+import { BackHandler, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
+import { AboveKeyboard } from "../../ui/AboveKeyboard";
 import { Text } from "../../ui/Text";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
 import { MONO, useTheme } from "../../theme";
@@ -43,7 +35,7 @@ export function StepScreen(props: {
     scroll.current?.scrollTo({ y: Math.max(0, Math.min(content - view, content - BELOW - form)), animated: true });
   };
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={[styles.fill, { backgroundColor: colors.bg }]}>
+    <AboveKeyboard>
       <ScreenBar title={props.title} onBack={props.onBack} />
       <ScrollView
         ref={scroll}
@@ -69,7 +61,7 @@ export function StepScreen(props: {
           ) : null}
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </AboveKeyboard>
   );
 }
 
@@ -77,7 +69,6 @@ export function StepScreen(props: {
 const BELOW = 32;
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   wrap: { padding: 14, paddingBottom: BELOW, gap: 16, width: "100%", maxWidth: FORM_MAX_WIDTH, alignSelf: "center" },
   note: { fontFamily: MONO, fontSize: 14, lineHeight: 20 },
   body: { gap: 10 },

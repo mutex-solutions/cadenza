@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
+import type { ReactElement } from "react";
 import { PlainError } from "@cadenza/app-transport";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render as renderBare, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceSignIn } from "@cadenza/app-state";
+import { SafeArea } from "../../test/safeArea";
 import { fakeClient } from "../../test/source";
 import { networkThatSendsOn } from "../../test/sendsOn";
 import { DeviceWait } from "./DeviceWait";
 import { screenReaderProblems } from "../../test/a11y";
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: SafeArea });
 
 const mockFake = { current: fakeClient({}) };
 /** What each client was made with. */

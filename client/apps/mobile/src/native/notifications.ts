@@ -86,7 +86,8 @@ export async function systemLimit(): Promise<SystemLimit | null> {
   return silent ? { blocked: false, why: S.notifications.phoneSilences } : null;
 }
 
-async function askPermission(): Promise<void> {
+/** Asks the system for permission where it hasn't been given; fails as NotAllowed when notifications stay blocked. */
+export async function askPermission(): Promise<void> {
   if (OS === "android") {
     await setNotificationChannelAsync(CHANNEL, { name: "Cadenza", importance: AndroidImportance.HIGH });
   }

@@ -9,7 +9,7 @@ import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { NotAllowed } from "../../../lib/notifyAsk";
 import { dropOwed, sendNotifySettings } from "../../../lib/notifySettings";
 import type { SourceStore } from "../../../lib/sourceStore";
-import { enableNotifications, ensureNotifications, openPhoneSettings, pushProblem } from "../../../native/notifications";
+import { askPermission, enableNotifications, ensureNotifications, openPhoneSettings, pushProblem } from "../../../native/notifications";
 import { screenReaderProblems } from "../../../test/a11y";
 import { changesSent } from "../../../test/changesSent";
 import { aNotifyPhone, DEFAULTS, type NotifyPhone, type NotifyServer } from "../../../test/notifyPhone";
@@ -19,6 +19,7 @@ import { NotificationsRow } from "../NotificationsRow";
 import { NotificationsScreen } from "./NotificationsScreen";
 
 jest.mock("../../../native/notifications", () => ({
+  askPermission: jest.fn(),
   enableNotifications: jest.fn(),
   disableNotifications: jest.fn(),
   ensureNotifications: jest.fn(),
@@ -219,6 +220,21 @@ describe("what is wrong, with its one remedy", () => {
     await press(toggle("Allow notifications"));
     expect(enableNotifications).toHaveBeenCalledTimes(1);
     expect(faults()).toEqual(["Blocked by iOS | Settings"]);
+  });
+
+  it("several servers, none chosen and nobody asked yet: the switch asks, then each server's own can be turned on", async () => {
+    limit.now = { blocked: true, why: "", canAsk: true, untouched: true };
+    await show([HOME, WORK], { on: [] });
+    expect(toggle("Notifications, homelab")).toBeDisabled();
+    jest.mocked(askPermission).mockImplementationOnce(async () => {
+      limit.now = null;
+    });
+    await press(toggle("Allow notifications"));
+    expect(toggle("Allow notifications")).toBeChecked();
+    expect(enableNotifications).not.toHaveBeenCalled();
+    await press(toggle("Notifications, homelab"));
+    expect(toggle("Notifications, homelab")).toBeChecked();
+    expect(toggle("Notifications, Work")).not.toBeChecked();
   });
 
   it("silent by the phone's own settings, and a build without push", async () => {
