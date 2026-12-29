@@ -139,7 +139,7 @@ func TestASecretInAQuestionsPost(t *testing.T) {
 	_, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: id, Title: "Ship it?", RetryID: "q1", Attachments: []library.AttachmentInput{
 		{Template: library.DecisionTemplate, Data: []byte(`{"what":"Ship it?","why":"password=` + madeUpPassword + `"}`)}}})
 	mustOK(t, err)
-	wantCheck(t, f.firstShare(t, id).Check, library.SecretCheck{State: library.CheckFound, Version: 2, Kind: "assignment", Where: library.SecretInText})
+	wantCheck(t, f.firstShare(t, id).Check, library.SecretCheck{State: library.CheckFound, Version: 2, Kind: "assignment", Where: library.SecretInQuestion})
 }
 
 // What waits in a note becomes its next version by itself, so it is looked at

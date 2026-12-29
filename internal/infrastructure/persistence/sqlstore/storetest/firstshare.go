@@ -6,15 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
-	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
-// What a first share reads: posts in bounded pages from the newest, the number of
-// a version without posts that only ask, and replies without their text; of
-// this artifact and this owner only.
+// What a first share reads: posts in bounded pages from the newest, and the
+// number of a version without posts that only ask; of this artifact and this
+// owner only.
 func testFirstShareReads(t *testing.T, s Store) {
 	withAccounts(t, s)
 	w := newAgentWork(t, s, "Plan", false)
@@ -54,26 +52,13 @@ func testFirstShareReads(t *testing.T, s Store) {
 			t.Errorf("versions up to %d: %d, want %d", seq, n, want)
 		}
 	}
-	file := media.FileRef{SHA256: fmt.Sprintf("%064d", 7), Size: 1, Type: media.TypePNG, Name: "a.png"}
-	for i, kind := range []string{librarydomain.ReplyComment, librarydomain.ReplyAnswer} {
-		must(t, r.CreateReply(ctx, &library.Reply{ID: kernel.NewID("r"), Owner: owner, ThreadID: w.thread, PostID: w.post, Kind: kind,
-			Text: "x", Files: []media.FileRef{file}[:1-i], Seq: int64(90 + i), CreatedAt: t0}))
-	}
-	replies, err := r.ReplyBriefs(ctx, owner, w.thread)
-	must(t, err)
-	if want := fmt.Sprint([]library.ReplyBrief{{Kind: librarydomain.ReplyComment, Files: []media.FileRef{file}}, {Kind: librarydomain.ReplyAnswer}}); fmt.Sprint(replies) != want {
-		t.Errorf("replies: %v, want %s", replies, want)
-	}
-
 	if posts, err := r.PostsBefore(ctx, guest, w.thread, math.MaxInt32); err != nil || len(posts) != 0 {
 		t.Errorf("another account reads a post: %v", err)
 	}
 	n, err := r.CountVersions(ctx, guest, w.thread, math.MaxInt32)
 	must(t, err)
-	none, err := r.ReplyBriefs(ctx, guest, w.thread)
-	must(t, err)
-	if n != 0 || len(none) != 0 {
-		t.Errorf("another account counts %d versions and %d replies", n, len(none))
+	if n != 0 {
+		t.Errorf("another account counts %d versions", n)
 	}
 	checkLargeVersionPage(t, r, w)
 }

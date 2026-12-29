@@ -14,8 +14,8 @@ import (
 )
 
 // What the owner is told before the first share of an artifact: how much the
-// person will see, and whether a version, also an old one, holds what looks
-// like a password or a key.
+// person will see, and whether what they will see, old versions too, holds what
+// looks like a password or a key.
 
 // FirstShare is how much of an artifact somebody sees who is let in.
 type FirstShare struct {
@@ -39,20 +39,25 @@ const (
 	CheckUnfinished = "unfinished"
 )
 
-// Where in a version a secret is.
+// Where a secret is: in a version's text or a file of it, or outside the versions.
 const (
-	SecretInText  = "text"
-	SecretInFile  = "file"
-	SecretInDraft = "draft" // what the owner wrote in a note since its newest version
+	SecretInText     = "text"
+	SecretInFile     = "file"
+	SecretInDraft    = "draft"    // what the owner wrote in a note since its newest version
+	SecretInTitle    = "title"    // the artifact's title now, when no version it saw holds it too
+	SecretInReply    = "reply"    // a comment, a verdict or the agent's reply to it, or a file with one
+	SecretInQuestion = "question" // a question or an answer to it
 )
 
-// SecretCheck is what looking for secrets came to, from the newest version to
-// the oldest. It stops at the first one it finds, and never holds what it found.
+// SecretCheck is what looking for secrets came to: the draft, the title, the
+// versions from the newest to the oldest, then replies and questions. It names
+// the first one it finds, and never holds what it found.
 type SecretCheck struct {
 	State string
-	// Version is the one it stopped at, found or unfinished; 0 for the draft.
+	// Version is the one it stopped at, found or unfinished; 0 for what is in
+	// no version.
 	Version int
-	// Number is Version as the apps' tabs count it; 0 for the draft, and for a
+	// Number is Version as the apps' tabs count it; 0 without one, and for a
 	// post that is only a question.
 	Number int
 	// Kind is the rule that matched (media.ScanText), or secretFileKind.
@@ -64,7 +69,7 @@ type SecretCheck struct {
 const secretFileKind = "secret-file"
 
 const (
-	// firstShareTime is how long the look at the versions takes at most: the
+	// firstShareTime is how long the look takes at most: the
 	// owner waits for it with the sheet open.
 	firstShareTime = 3 * time.Second
 	// scanWindow is how much of a file is in memory at once. A secret across
@@ -81,14 +86,6 @@ type Versions interface {
 	// CountVersions counts the posts numbered up to seq that are not only a
 	// question: the number the apps' tabs give seq when it is a version.
 	CountVersions(ctx context.Context, owner kernel.OwnerID, threadID string, seq int) (int, error)
-	// ReplyBriefs is the kind and files of every reply, without its text.
-	ReplyBriefs(ctx context.Context, owner kernel.OwnerID, threadID string) ([]ReplyBrief, error)
-}
-
-// ReplyBrief is a reply's kind and files.
-type ReplyBrief struct {
-	Kind  string
-	Files []media.FileRef
 }
 
 // FirstShare is what the owner is told before the first share of artifact id.
@@ -102,30 +99,43 @@ func (s *Service) FirstShare(ctx context.Context, c Caller, id string) (FirstSha
 	if out.Versions, err = s.store.CountVersions(ctx, x.owner, id, math.MaxInt32); err != nil {
 		return FirstShare{}, err
 	}
-	replies, err := s.store.ReplyBriefs(ctx, x.owner, id)
+	replies, err := s.store.ListReplies(ctx, x.owner, id)
+	if err != nil {
+		return FirstShare{}, err
+	}
+	questions, err := s.store.ListQuestions(ctx, x.owner, id)
 	if err != nil {
 		return FirstShare{}, err
 	}
 	inTime, cancel := context.WithTimeout(ctx, firstShareTime)
 	defer cancel()
-	look := newSecretLook(func(ctx context.Context, sha256 string) (io.ReadCloser, error) {
+	title := ""
+	if x.readThread.OwnerMade() {
+		title = x.readThread.Title // an agent's is its first version's, and stays
+	}
+	look := newSecretLook(title, func(ctx context.Context, sha256 string) (io.ReadCloser, error) {
 		return s.files.Open(ctx, x.owner, sha256)
 	})
-	err = s.lookThrough(inTime, x, look, &out)
+	err = look.inSaid(inTime, replies, questions)
+	if err == nil {
+		err = s.lookThrough(inTime, x, look, &out)
+	}
+	if err == nil {
+		err = look.inReplyFiles(inTime, replies)
+	}
 	if err != nil && inTime.Err() == nil {
 		return FirstShare{}, err // a failure, not the end of the time
 	}
 	if err != nil {
 		look.unfinished()
+		err = nil
 	}
-	for _, r := range replies {
-		switch r.Kind {
+	for i := range replies {
+		switch replies[i].Kind {
 		case librarydomain.ReplyNote, librarydomain.ReplyComment, librarydomain.ReplySketch:
 			out.Comments++
 		}
-		for _, f := range r.Files {
-			look.files[f.SHA256] = true
-		}
+		look.saw(replies[i].Files)
 	}
 	out.Files, out.Check = len(look.files), look.result()
 	if out.Check.Version > 0 && !look.question {
@@ -168,23 +178,49 @@ func (s *Service) lookThrough(ctx context.Context, x Reach, look *secretLook, ou
 // secretLook looks for the first secret, version after version.
 type secretLook struct {
 	open func(ctx context.Context, sha256 string) (io.ReadCloser, error)
-	// files are those the versions show; each is read once.
+	// files are those the versions and replies show; each is read once.
 	files map[string]bool
 	at    SecretCheck
 	// question: the post it is at, or stopped at, is only a question.
 	question bool
+	// title is the artifact's when the owner can change it, and titleKind the
+	// rule it breaks.
+	title, titleKind string
+	// said is what it found in the words of replies and questions.
+	said SecretCheck
+	// latest: the newest version is looked through and clean.
+	latest bool
 }
 
-func newSecretLook(open func(context.Context, string) (io.ReadCloser, error)) *secretLook {
-	return &secretLook{open: open, files: map[string]bool{}}
+func newSecretLook(title string, open func(context.Context, string) (io.ReadCloser, error)) *secretLook {
+	return &secretLook{open: open, files: map[string]bool{}, title: title, titleKind: media.FirstSecret(title)}
 }
 
-// result is what it came to once nothing is left.
+// result is what it came to once nothing is left. The title comes before the
+// versions: the owner can change it. A reply or a question comes after them,
+// and is named only when a copy of the latest version, which is without it, is
+// known to be clean.
 func (l *secretLook) result() SecretCheck {
-	if l.at.State == "" {
+	switch {
+	case l.at.State == CheckFound && l.at.Where == SecretInDraft:
+		return l.at
+	case l.titleKind != "":
+		return SecretCheck{State: CheckFound, Kind: l.titleKind, Where: SecretInTitle}
+	case l.at.State == CheckFound:
+		return l.at
+	case l.said.State != "" && (l.latest || l.at.State == ""):
+		return l.said
+	case l.at.State == "":
 		return SecretCheck{State: CheckClean}
 	}
 	return l.at
+}
+
+// saw keeps the files that were looked at, or only counted.
+func (l *secretLook) saw(refs []media.FileRef) {
+	for _, f := range refs {
+		l.files[f.SHA256] = true
+	}
 }
 
 // unfinished stops the look where it is, unless it had stopped before.
@@ -216,22 +252,30 @@ func (l *secretLook) post(ctx context.Context, p *Post) error {
 		if err := l.inPost(ctx, p, refs); err != nil {
 			return err
 		}
+		l.latest = l.latest || l.at.State == "" && !p.Question
 	}
-	for _, f := range refs {
-		l.files[f.SHA256] = true
+	if l.at.State == CheckFound && !l.latest && p.Title == l.title {
+		// Another title would not take it out of what they see. With the
+		// newest version clean the title is named: a copy of it takes the title.
+		l.titleKind = ""
 	}
+	l.saw(refs)
 	return ctx.Err()
 }
 
 func (l *secretLook) inPost(ctx context.Context, p *Post, refs []media.FileRef) error {
-	if l.found(cmp.Or(media.FirstSecret(p.Title), media.FirstSecret(p.Summary)), SecretInText) {
+	inText := SecretInText
+	if p.Question {
+		inText = SecretInQuestion
+	}
+	if l.found(cmp.Or(media.FirstSecret(p.Title), media.FirstSecret(p.Summary)), inText) {
 		return nil
 	}
 	for _, a := range p.Attachments {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if a.File == nil && l.found(media.FirstSecretInJSON(a.Data), SecretInText) {
+		if a.File == nil && l.found(media.FirstSecretInJSON(a.Data), inText) {
 			return nil
 		}
 	}

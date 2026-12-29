@@ -39,7 +39,7 @@ func TestAFileIsLookedThroughInWindows(t *testing.T) {
 	for _, at := range []int{0, scanWindow - 10, scanWindow, scanWindow - scanOverlap, 3*scanWindow - 7} {
 		text := strings.Repeat(" ", at) + key + strings.Repeat(" ", scanWindow)
 		for name, r := range map[string]io.Reader{"whole": strings.NewReader(text), "in halves": iotest.HalfReader(strings.NewReader(text))} {
-			l := newSecretLook(func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(r), nil })
+			l := newSecretLook("Plan", func(context.Context, string) (io.ReadCloser, error) { return io.NopCloser(r), nil })
 			if err := l.post(t.Context(), versionOf(3, textFile(1))); err != nil {
 				t.Fatal(err)
 			}
@@ -49,7 +49,7 @@ func TestAFileIsLookedThroughInWindows(t *testing.T) {
 		}
 	}
 	largest := 0
-	l := newSecretLook(func(context.Context, string) (io.ReadCloser, error) {
+	l := newSecretLook("Plan", func(context.Context, string) (io.ReadCloser, error) {
 		return io.NopCloser(readerFunc(func(p []byte) (int, error) {
 			largest = max(largest, len(p))
 			if l := copy(p, bytes.Repeat([]byte(" "), len(p))); largest > 0 && l > 0 {
@@ -74,7 +74,7 @@ func TestTheLookStopsWhenTheTimeIsOver(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	opened := 0
-	l := newSecretLook(func(context.Context, string) (io.ReadCloser, error) {
+	l := newSecretLook("Plan", func(context.Context, string) (io.ReadCloser, error) {
 		if opened++; opened == 3 {
 			cancel()
 		}
@@ -102,7 +102,7 @@ func TestStorageThatDoesNotAnswer(t *testing.T) {
 		{kernel.Unavailable("down"), SecretCheck{State: CheckUnfinished, Version: 2}},
 		{kernel.NotFound("gone"), SecretCheck{State: CheckClean}},
 	} {
-		l := newSecretLook(func(context.Context, string) (io.ReadCloser, error) { return nil, c.err })
+		l := newSecretLook("Plan", func(context.Context, string) (io.ReadCloser, error) { return nil, c.err })
 		for seq := 2; seq > 0; seq-- {
 			if err := l.post(t.Context(), versionOf(seq, textFile(seq))); err != nil {
 				t.Fatal(err)
@@ -117,7 +117,7 @@ func TestStorageThatDoesNotAnswer(t *testing.T) {
 // A file several versions show is read once, and one that is no text isn't.
 func TestAFileIsReadOnce(t *testing.T) {
 	reads := 0
-	l := newSecretLook(func(ctx context.Context, sha string) (io.ReadCloser, error) {
+	l := newSecretLook("Plan", func(ctx context.Context, sha string) (io.ReadCloser, error) {
 		reads++
 		return opens("zip\x00password="+"hunter2hunter2")(ctx, sha)
 	})
@@ -133,12 +133,57 @@ func TestAFileIsReadOnce(t *testing.T) {
 	}
 }
 
+// A question is looked at as it is shown: marks inside a word don't hide it, a
+// link counts, and Markdown that rendering dropped is not there.
+func TestAQuestionIsReadAsItIsShown(t *testing.T) {
+	val := "hunter2" + "hunter2"
+	for name, c := range map[string]struct {
+		q    Question
+		want string
+	}{
+		"marked up": {Question{TextHTML: "<p>password=<code>" + val + "</code></p>"}, "assignment"},
+		"quoted":    {Question{TextHTML: "<p>{&quot;password&quot;: &quot;" + val + "&quot;}</p>"}, "assignment"},
+		"a link":    {Question{TextHTML: `<p><a href="https://a.example/?token=` + val + `">here</a></p>`}, "assignment"},
+		"dropped":   {Question{Text: "OK? <!-- password=" + val + " -->", TextHTML: "<p>OK? <!-- raw HTML omitted --></p>"}, ""},
+	} {
+		if got := secretInQuestion(&c.q); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// Every field of a reply and a question that an invited person gets is read,
+// each for itself.
+func TestEachShownFieldIsRead(t *testing.T) {
+	val := "password=" + "hunter2" + "hunter2"
+	for name, r := range map[string]Reply{
+		"choice": {Choice: val}, "note": {Note: val}, "the name of a file": {Files: []media.FileRef{{Name: val + ".txt"}}},
+	} {
+		if got := secretInReply(&r); got != "assignment" {
+			t.Errorf("a reply's %s: %q", name, got)
+		}
+	}
+	for name, set := range map[string]func(*Question){
+		"what is asked":    func(q *Question) { q.Detail.AskHTML = "<p>" + val + "</p>" },
+		"what it proposes": func(q *Question) { q.Detail.ProposalHTML = "<p>" + val + "</p>" },
+		"why":              func(q *Question) { q.Detail.Reason = val },
+		"its group":        func(q *Question) { q.Detail.Group = val },
+		"what is advised":  func(q *Question) { q.Detail.Recommend = val },
+	} {
+		q := Question{TextHTML: "<p>OK?</p>"}
+		set(&q)
+		if got := secretInQuestion(&q); got != "assignment" {
+			t.Errorf("a question's %s: %q", name, got)
+		}
+	}
+}
+
 // A long history costs one version's memory at a time and little time.
 func BenchmarkLookThrough300Versions(b *testing.B) {
 	words := strings.Repeat("The quick brown fox jumps over the lazy dog, token by token. ", 330) // 20 KB
 	b.ReportAllocs()
 	for b.Loop() {
-		l := newSecretLook(opens("clean"))
+		l := newSecretLook("Plan", opens("clean"))
 		for seq := 300; seq > 0; seq-- {
 			p := versionOf(seq)
 			p.Summary = words

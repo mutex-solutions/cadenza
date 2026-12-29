@@ -27,43 +27,6 @@ func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (i
 	return count, err
 }
 
-const listReplyFiles = `-- name: ListReplyFiles :many
-SELECT kind, files FROM replies WHERE owner_id = ?1 AND thread_id = ?2 ORDER BY seq
-`
-
-type ListReplyFilesParams struct {
-	OwnerID  string
-	ThreadID string
-}
-
-type ListReplyFilesRow struct {
-	Kind  string
-	Files string
-}
-
-func (q *Queries) ListReplyFiles(ctx context.Context, arg ListReplyFilesParams) ([]ListReplyFilesRow, error) {
-	rows, err := q.db.QueryContext(ctx, listReplyFiles, arg.OwnerID, arg.ThreadID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListReplyFilesRow{}
-	for rows.Next() {
-		var i ListReplyFilesRow
-		if err := rows.Scan(&i.Kind, &i.Files); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const postsBefore = `-- name: PostsBefore :many
 
 SELECT p.id, p.seq, p.title, p.summary, p.question,
