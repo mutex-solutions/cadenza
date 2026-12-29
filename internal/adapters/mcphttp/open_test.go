@@ -77,7 +77,10 @@ func TestOpenMarkdownOverMCP(t *testing.T) {
 		}
 	}
 	out, isErr = call(t, cs, "open", map[string]any{"artifact": show.ThreadID, "html": true})
-	if isErr || strings.Count(out, `"summary_html":`) != 2 || strings.Count(out, `"html":`) != 2 {
+	var view struct{ Content, Post json.RawMessage }
+	if isErr || json.Unmarshal([]byte(out), &view) != nil ||
+		strings.Count(string(view.Content), `"summary_html":`) != 2 || strings.Count(string(view.Content), `"html":`) != 2 ||
+		!strings.Contains(string(view.Post), `"summary_html":`) || !strings.Contains(string(view.Post), `"html":`) {
 		t.Fatalf("open with HTML: %s", out)
 	}
 }
@@ -105,6 +108,7 @@ func TestOpenGivesEveryPostOverMCP(t *testing.T) {
 	if isErr || json.Unmarshal([]byte(out), &got) != nil || got.Content.Version != 2 {
 		t.Fatalf("open: %s", out)
 	}
+	checkCurrentPost(t, out, show.ThreadID)
 	if got.Content.Posts[0].Lang != "vi" {
 		t.Error("MCP post lost language")
 	}
@@ -114,6 +118,20 @@ func TestOpenGivesEveryPostOverMCP(t *testing.T) {
 	}
 	if !slices.Equal(seqs, []int{1, 2, 3, 4}) {
 		t.Fatalf("posts %v, want both versions and both questions", seqs)
+	}
+}
+
+func checkCurrentPost(t *testing.T, out, id string) {
+	t.Helper()
+	var got struct {
+		Artifact spec.ArtifactEntry
+		Version  int
+		Post     spec.PostView
+		Question spec.PostView `json:"question_post"`
+		CanEdit  bool          `json:"can_edit"`
+	}
+	if json.Unmarshal([]byte(out), &got) != nil || got.Artifact.ID != id || got.Version != 2 || got.Post.Seq != 2 || got.Question.Seq != 4 || !got.CanEdit {
+		t.Errorf("open: version %d, post %d, question %d, can_edit %v", got.Version, got.Post.Seq, got.Question.Seq, got.CanEdit)
 	}
 }
 

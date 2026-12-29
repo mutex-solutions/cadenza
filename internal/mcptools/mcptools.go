@@ -286,6 +286,22 @@ func Register(s *mcp.Server, b Backend, remote bool) {
 	RegisterFor(s, func(context.Context) Backend { return b }, remote)
 }
 
+func registerPost(s tools, summary string, remote bool) {
+	post := strings.Replace(summary, "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
+	add(s, "post", post+" For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. "+pagesHelp, func(ctx context.Context, b Backend, in ShowArgs) (any, error) {
+		if err := in.check(); err != nil {
+			return nil, err
+		}
+		in.Title, in.Summary, in.NotifyTitle = media.Redact(in.Title), media.Redact(in.Summary), media.Redact(in.NotifyTitle)
+		if err := in.takeQuestions(); err != nil {
+			return nil, err
+		}
+		in.Questions = RedactQuestions(in.Questions)
+		out, err := b.Show(ctx, in)
+		return out, postError(err, remote)
+	})
+}
+
 // RegisterFor adds the same tools with a backend selected at call time.
 func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remote bool) {
 	s := tools{server, caller, inputSchemas{}}
@@ -297,18 +313,7 @@ func RegisterFor(server *mcp.Server, caller func(context.Context) Backend, remot
 		return e.Summary + extra
 	}
 	server.AddReceivingMiddleware(s.inputs.readableArgumentErrors, encodeToolsOnce)
-	post := strings.Replace(desc("post", ""), "Safe to retry with the same retry_id.", "Safe to repeat: the same call twice posts once.", 1)
-	add(s, "post", post+" For Markdown (up to 100,000 characters) use template note with data {\"body\":\"…\"}. "+pagesHelp, func(ctx context.Context, b Backend, in ShowArgs) (any, error) {
-		if err := in.check(); err != nil {
-			return nil, err
-		}
-		in.Title, in.Summary, in.NotifyTitle = media.Redact(in.Title), media.Redact(in.Summary), media.Redact(in.NotifyTitle)
-		if err := in.takeQuestions(); err != nil {
-			return nil, err
-		}
-		in.Questions = RedactQuestions(in.Questions)
-		return b.Show(ctx, in)
-	})
+	registerPost(s, desc("post", ""), remote)
 	add(s, "ask", desc("ask", ""), func(ctx context.Context, b Backend, in AskArgs) (any, error) {
 		return b.Ask(ctx, in.Input())
 	})
@@ -436,7 +441,7 @@ func Result(v any, err error) *mcp.CallToolResult {
 // rather than the CLI's flags.
 func (a ShowArgs) check() error {
 	switch {
-	case strings.TrimSpace(a.Title) == "" && a.ThreadID == "":
+	case strings.TrimSpace(a.Title) == "":
 		return kernel.Invalid("title is required").WithFix(`pass "title": "what this is"`)
 	case a.Data != nil && a.Template == "" && !a.Pages():
 		return kernel.Invalid("data needs a template, or pages").

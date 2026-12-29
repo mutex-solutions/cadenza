@@ -40,6 +40,10 @@ func addTool[In any](s tools, tool *mcp.Tool, fn func(context.Context, Backend, 
 	case uploadTool:
 		delete(schema.Properties["files"].Items.Properties, "drawing")
 		delete(schema.Properties["files"].Items.Properties, "block")
+	case "trace":
+		// Omission means newest; an explicit null is not an integer.
+		before := schema.Properties["before"]
+		before.Type, before.Types = "integer", nil
 	case "withdraw":
 		ids := schema.Properties["ids"]
 		ids.Type, ids.Types = "array", nil

@@ -183,27 +183,7 @@ func (o *cliOpener) RequestState(ctx context.Context, id string, d time.Duration
 	}
 }
 
-// opened is what `cadenza open` prints for a readable artifact: its latest
-// version, and where its files were saved.
-type opened struct {
-	Drawing  string             `json:"drawing,omitempty"`
-	Status   string             `json:"status"`
-	Artifact spec.ArtifactEntry `json:"artifact"`
-	Version  int                `json:"version"`
-	Post     *spec.PostView     `json:"post,omitempty"`
-	// QuestionPost is a post after that version that is only a question.
-	QuestionPost *spec.PostView `json:"question_post,omitempty"`
-	Files        []string       `json:"files,omitempty"`
-	// CanEdit: `post --artifact <id>` adds a version. Decisions are what
-	// your human already answered here: history, not a task.
-	CanEdit *bool `json:"can_edit,omitempty"`
-	// CanSaveNote is set on a shared note: whether note-save takes its text.
-	CanSaveNote *bool           `json:"can_save_note,omitempty"`
-	Decisions   []spec.Decision `json:"decisions,omitempty"`
-	// DecisionsBefore gives the earlier ones: open --before.
-	DecisionsBefore string `json:"decisions_before,omitempty"`
-	Next            string `json:"next,omitempty"`
-}
+type opened = mcptools.ShownOpen
 
 // mayEdit is whether the session may add versions, nil when the server doesn't
 // say. One before 0.3.5 never does, not even for the session's own artifact;
@@ -221,7 +201,8 @@ func mayEdit(said *bool, posts []spec.PostView) *bool {
 // the version: one it could not be given in full was not seen.
 func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened, html bool) (opened, error) {
 	c, ct := o.c, res.Content
-	out := opened{Status: res.Status, Artifact: ct.Artifact, Version: ct.Version, CanEdit: mayEdit(o.canEdit, ct.Posts), CanSaveNote: ct.CanSaveNote, Decisions: ct.Decisions, DecisionsBefore: ct.DecisionsBefore, Next: res.Next}
+	out := res.Shown()
+	out.CanEdit = mayEdit(o.canEdit, ct.Posts)
 	if len(ct.Posts) == 0 {
 		return out, nil
 	}
@@ -230,10 +211,6 @@ func (a *App) showOpened(ctx context.Context, o *cliOpener, res mcptools.Opened,
 		if err := mcptools.OmitHTML(latest); err != nil {
 			return out, err
 		}
-	}
-	out.Post = &latest[0]
-	if len(latest) > 1 {
-		out.QuestionPost = &latest[1]
 	}
 	dir, err := a.artifactDir(ct.Artifact.ID)
 	if err != nil {
