@@ -65,7 +65,10 @@ func ExportStatusToSpec(v account.ExportStatus) spec.ExportStatus {
 
 // ImportOutputToSpec converts the use case's ImportOutput to the contract's.
 func ImportOutputToSpec(v account.ImportOutput) spec.ImportOutput {
-	return spec.ImportOutput(v)
+	return spec.ImportOutput{
+		Artifacts: v.Artifacts, Files: v.Files, Missing: v.Missing,
+		LeftOut: mapSlice(v.LeftOut, func(l account.LeftOut) spec.LeftOut { return spec.LeftOut(l) }),
+	}
 }
 
 // InviteToSpec converts the use case's Invite to the contract's.

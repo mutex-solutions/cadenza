@@ -125,7 +125,7 @@ func TestMentionsByAMemberWaitAlone(t *testing.T) {
 	f := setup(t)
 	f.gives(t, "@bao", "edit")
 	f.decides(t, f.bao, sharingdomain.ShareAcceptOnce)
-	f.writes(t, f.bao, unknownNames(200)+"@chi")
+	f.writes(t, f.bao, unknownNames(199)+"@chi")
 	must(t, f.Sharing.ProcessMentions(ctx))
 	if qs := f.mentionQuestions(t); len(qs) != 0 {
 		t.Fatalf("the member's words beyond the limit: %+v", qs)

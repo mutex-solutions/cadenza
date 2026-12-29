@@ -1034,6 +1034,7 @@ export interface ImportOutput {
   artifacts: number;
   files: number;
   missing_files?: number;
+  left_out?: LeftOut[];
 }
 
 export interface ImportQuery {
@@ -1132,6 +1133,11 @@ export interface InviteOutput extends Invite {
 
 export interface InviteTokenInput {
   token: string;
+}
+
+export interface LeftOut {
+  kind: string;
+  name: string;
 }
 
 export interface Legal {

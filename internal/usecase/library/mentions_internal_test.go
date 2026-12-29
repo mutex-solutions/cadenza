@@ -3,6 +3,8 @@ package library
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
@@ -56,5 +58,32 @@ func TestMentionsInTextAndTableOnly(t *testing.T) {
 	}
 	if len(log.saved) != 2 || log.saved[0].Handle != "mai" || log.saved[1].Handle != "bao" {
 		t.Fatalf("queued %+v", log.saved)
+	}
+}
+
+func TestOneSaveLooksUpABoundedNumberOfNames(t *testing.T) {
+	names := func(n int) string {
+		var text strings.Builder
+		for i := range n {
+			fmt.Fprintf(&text, "@person%d ", i)
+		}
+		return text.String()
+	}
+	for _, tc := range []struct{ inText, want int }{{200, 200}, {17000, 200}} {
+		log := &mentionLog{}
+		if err := postMentions(t.Context(), log, &Post{Owner: "owner", ThreadID: "artifact", ID: "post", Seq: 1, Summary: names(tc.inText)}, ByPerson("owner")); err != nil {
+			t.Fatal(err)
+		}
+		if len(log.saved) != tc.want || log.saved[0].Handle != "person0" || log.saved[tc.want-1].Handle != "person199" {
+			t.Errorf("a post with %d names queued %d", tc.inText, len(log.saved))
+		}
+		log = &mentionLog{}
+		reply := &Reply{Owner: "owner", ThreadID: "artifact", ID: "reply", Text: names(tc.inText)}
+		if err := replyMentions(t.Context(), log, ByPerson("owner"), reply, nil); err != nil {
+			t.Fatal(err)
+		}
+		if len(log.saved) != tc.want || len(reply.mentions) != tc.want {
+			t.Errorf("a reply with %d names queued %d", tc.inText, len(log.saved))
+		}
 	}
 }

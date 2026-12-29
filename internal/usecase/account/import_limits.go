@@ -146,3 +146,7 @@ func stopped(ctx context.Context) error {
 	}
 	return err
 }
+
+func errTooLarge() error {
+	return kernel.Invalid("the export is too large to import here").WithFix("import it into a server with more room, or export less")
+}

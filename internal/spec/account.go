@@ -320,6 +320,15 @@ type ImportOutput struct {
 	// Missing is how many files the export lacks or has damaged; what used
 	// them was added without them.
 	Missing int `json:"missing_files,omitempty"`
+	// LeftOut are the templates and blocks the import left out, or a version
+	// of them, because this server couldn't use their definition; at most 100.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
+}
+
+// LeftOut names a template or block an import left out.
+type LeftOut struct {
+	Kind string `json:"kind"` // "template" or "block"
+	Name string `json:"name"`
 }
 
 // ExportQuery is the query string of GET /api/v1/account/export and of its
