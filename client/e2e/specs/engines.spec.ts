@@ -2,7 +2,8 @@
 // runs in Chromium, Firefox and WebKit (Safari's engine).
 import type { Page } from "@playwright/test";
 import { canvasText, canvasTexts, expectSaved, makeCanvas, newVersion, writeCanvas } from "../src/canvas.ts";
-import { emptyTest, expect, test } from "../src/fixtures.ts";
+import { emptyTest, expect, peopleTest, test } from "../src/fixtures.ts";
+import { signUp } from "../src/signup.ts";
 
 for (const [name, typed, want] of [
   ["Checklist", "bread", "Milk.\n- [ ] bread\n- [ ] eggs\n"],
@@ -229,5 +230,33 @@ test.describe("on a phone", () => {
     await page.getByRole("menuitem", { name: "New drawing" }).click();
     await expect(page.getByRole("textbox", { name: "Title" })).toBeVisible();
     expect.soft(await small()).toEqual([]);
+  });
+});
+
+peopleTest.describe("on a phone with text at 200 %", () => {
+  peopleTest.use({ viewport: { width: 390, height: 844 } });
+
+  peopleTest("a long @name stays inside the button that removes it", async ({ page, cadenza }) => {
+    const long = "nguyen.thi.hoang.minh.phuong";
+    await cadenza.people!.join(long, "Minh Phuong");
+    await page.goto("/admin/users");
+    await page
+      .getByRole("list", { name: "Users" })
+      .getByRole("button", { name: new RegExp(`^${long}`) })
+      .click();
+    const remove = page.getByRole("button", { name: `Remove the name @${long}` });
+    await expect(remove).toBeVisible();
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+    await expect.poll(() => remove.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
+  peopleTest("a long @name the server offers stays on the screen", async ({ page, cadenza }) => {
+    await signUp(page, cadenza.people!.sink, "phuong@acme.dev");
+    await page.getByRole("textbox", { name: "@name" }).fill("Nguyễn Thị Hoàng Minh Phương");
+    await page.getByRole("button", { name: "Continue" }).click();
+    const offered = page.getByRole("button", { name: "@nguyen.thi.hoang.minh.phuong" });
+    await expect(offered).toBeVisible();
+    await page.evaluate(() => document.documentElement.style.setProperty("font-size", "32px", "important"));
+    await expect.poll(() => offered.evaluate((el) => el.getBoundingClientRect().right - window.innerWidth)).toBeLessThanOrEqual(0);
   });
 });
