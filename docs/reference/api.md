@@ -39,8 +39,8 @@ An agent session key (`Authorization: Bearer cz_sk_…`).
 | `hosts` | `GET /api/v1/hosts` | sources | List the share hosts: name, address, and whether agents may publish there. |  | `AgentHostList` |
 | `share` | `POST /api/v1/artifacts/{id}/share` | artifact | Publish a public page on a share host, or send a copy to a person. You can publish whatever you can open. A host that doesn't let agents publish, and every send to a person, waits for the owner's OK. | `AgentShareInput` | `AgentShareOutput` |
 | `share-wait` | `GET /api/v1/publish-requests/{id}/wait` | own-session | Wait for the owner to answer your publish or send request. The server holds the call up to 30 s. |  | `AgentShareOutput` |
-| `shared-comment` | `POST /api/v1/shared-artifacts/{id}/comments` | shared, edit | Comment on the latest version shared with your human for editing. Mentions share nothing. | `SharedCommentInput` | `SharedCommentOutput` |
-| `shared-note-save` | `POST /api/v1/shared-artifacts/{id}/note` | shared, edit | Save the whole text of a note shared for editing, using the version from open. Keeps pictures. Mentions share nothing. | `SharedNoteInput` | `NoteSaved` |
+| `shared-comment` | `POST /api/v1/shared-artifacts/{id}/comments` | shared, edit | Comment on a note or shared work you can edit. Mentions share nothing. | `SharedCommentInput` | `SharedCommentOutput` |
+| `shared-note-save` | `POST /api/v1/shared-artifacts/{id}/note` | shared, edit | Save the whole text of a note you can edit, using the version from open. Keeps pictures. Mentions share nothing. | `SharedNoteInput` | `NoteSaved` |
 | `draw` | `POST /api/v1/artifacts/{id}/draw` | artifact | Add, set or remove shapes using the ids and version from open. | `DrawInput` | `NoteSaved` |
 | `artifact-people` | `GET /api/v1/artifacts/{id}/people` | artifact | Handles and roles on one artifact you can open. Not a directory. |  | `ArtifactPeople` |
 

@@ -179,6 +179,8 @@ func checkImportedApproval(t *testing.T, s Store) {
 	_, err := libraryOver(s.Library()).AnswerAs(ctx, x, w.review, library.AnswerInput{Verdict: librarydomain.VerdictApprove, PostID: w.post})
 	must(t, err)
 	must(t, s.Library().CreatePost(ctx, &library.Post{ID: "p_two", Owner: owner, ThreadID: w.thread, Seq: 2, Title: "Two", Author: guest, AuthorAgent: "private-label", CreatedAt: t0}))
+	must(t, s.Library().CreateReply(ctx, &library.Reply{ID: "r_agent", Owner: owner, ThreadID: w.thread, PostID: "p_two", Kind: librarydomain.ReplyNote,
+		Text: "by the owner's agent", AuthorAgent: "private-label", Seq: 1 << 40, CreatedAt: t0}))
 	moved := export(t, s, owner)
 	for _, table := range []string{"posts", "replies"} {
 		for _, row := range moved[table] {
@@ -195,7 +197,7 @@ func checkImportedApproval(t *testing.T, s Store) {
 	must(t, s.Archive().ImportRows(ctx, mover, nil, tables))
 	replies, err := s.Library().ListReplies(ctx, mover, w.thread)
 	must(t, err)
-	if len(replies) != 1 || replies[0].Verdict != librarydomain.VerdictApprove {
+	if len(replies) != 2 || replies[0].Verdict != librarydomain.VerdictApprove {
 		t.Fatal("missing imported approval")
 	}
 	post, err := s.Library().GetPost(ctx, mover, "p_two")
@@ -205,6 +207,9 @@ func checkImportedApproval(t *testing.T, s Store) {
 	}
 	if replies[0].Author == "" {
 		t.Error("import credited the editor's approval to the owner")
+	}
+	if replies[1].Author == "" {
+		t.Error("import credited the comment of the owner's agent to the owner")
 	}
 }
 

@@ -113,12 +113,12 @@ func holdFor(ctx context.Context, r Repo, x Reach, in holding) (held, error) {
 	return w, err
 }
 
-// wrote ends an invited person's change: the artifact is news to its owner,
-// whose read mark stays where it was, and not to who made the change. now is
-// taken under the locks: one from before them could be older than the owner's
-// last look, and the change would not be news.
+// wrote ends a change by an invited person or an agent: the artifact is news to
+// its owner, whose read mark stays where it was, and not to who made the change.
+// now is taken under the locks: one from before them could be older than the
+// owner's last look, and the change would not be news.
 func (w held) wrote(ctx context.Context, r Repo, now time.Time) error {
-	if w.by.Owned() {
+	if w.by.Owned() && !w.by.Agent() {
 		return nil
 	}
 	at := now

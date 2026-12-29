@@ -29,7 +29,7 @@ func (a *API) sharedRoute(e spec.Endpoint, h sharedHandler) handler {
 }
 
 func caller(p *accessdomain.Principal) library.Caller {
-	return library.Caller{Account: p.Owner, SessionID: p.SessionID}
+	return library.Caller{Account: p.Owner, SessionID: p.SessionID, MachineID: p.MachineID, MachineName: p.MachineName, Agent: p.Agent}
 }
 
 // addShared adds the GuardShared handlers to hs. A call that has that guard and
