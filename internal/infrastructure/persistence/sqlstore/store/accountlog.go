@@ -124,6 +124,11 @@ func (r *repo) AddAction(ctx context.Context, a *account.Action) error {
 		Target: a.Target, Detail: a.Detail}), "log admin action")
 }
 
+func (r *repo) ActedSince(ctx context.Context, actor kernel.OwnerID, action, target string, since time.Time) (bool, error) {
+	n, err := r.q.CountAdminActions(ctx, db.CountAdminActionsParams{Since: ms(since), Actor: string(actor), Action: action, Target: target})
+	return n > 0, wrap(err, "look in the admin log")
+}
+
 func (r *repo) ListActions(ctx context.Context) ([]account.Action, error) {
 	rows, err := r.q.ListAdminActions(ctx)
 	out := make([]account.Action, 0, len(rows))

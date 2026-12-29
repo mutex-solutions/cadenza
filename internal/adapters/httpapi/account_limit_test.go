@@ -27,6 +27,28 @@ func TestStartingSignInStepsIsRateLimited(t *testing.T) {
 	}
 }
 
+// Each of these waits for a server the account chose.
+func TestAskingASourceIsRateLimited(t *testing.T) {
+	for _, what := range []string{"can", "handle"} {
+		t.Run(what, func(t *testing.T) {
+			h := newHarness(t)
+			_, owner := h.Owner(t)
+			ask := func() int {
+				code, _ := h.call(t, "GET", "/api/v1/share-hosts/sh_none/"+what, owner, nil, nil)
+				return code
+			}
+			for i := range 60 {
+				if code := ask(); code != http.StatusNotFound {
+					t.Fatalf("call %d: %d", i+1, code)
+				}
+			}
+			if code := ask(); code != http.StatusTooManyRequests {
+				t.Fatalf("call 61: %d", code)
+			}
+		})
+	}
+}
+
 // Checking, previewing, saving and reading templates have a limit for each account,
 // far above what the apps and agents ask for. Another account keeps its own.
 func TestTemplatesAreReadAndCheckedOnlySoOften(t *testing.T) {

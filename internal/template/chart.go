@@ -41,51 +41,82 @@ const (
 // chart-rows.ts).
 const maxMadeRows = 100_000
 
+// The views of a chart that are looked at: how deep they stand in each other,
+// and how many. No chart that shows something comes near these. What is beyond
+// them is kept and drawn as ever, only without a warning.
+const (
+	maxChartDepth = 50
+	maxChartViews = 1000
+)
+
 // chartView is a view of a chart with what it has from the views around it.
 type chartView struct {
 	spec    map[string]any
-	data    bool     // there is data, here or around it
-	fields  []string // the names in the rows; nil when they can't be known
+	data    bool       // there is data, here or around it
+	fields  *rowFields // the names in the rows; nil when they can't be known
 	encoded bool
-	sets    map[string]any // datasets by name
+	depth   int
 }
 
-// chartMistakes finds what keeps a Vega-Lite chart from showing its data.
+// chartScan reads a chart until it has as many mistakes as are told.
+type chartScan struct {
+	sets  map[string]any        // datasets by name
+	rows  map[string]*rowFields // the names in the rows of the datasets read so far
+	views int
+	said  map[string]bool // names already told about
+	found []mistake
+}
+
+// chartMistakes finds what keeps a Vega-Lite chart from showing its data, at
+// most maxUndrawn mistakes.
 func chartMistakes(spec map[string]any) []mistake {
 	if schema := text(spec["$schema"]); spec["marks"] != nil || strings.Contains(schema, "/vega/") {
 		return nil // a Vega chart, which has other fields
 	}
 	sets, _ := spec["datasets"].(map[string]any)
-	var out []mistake
-	for _, m := range (chartView{spec: spec, sets: sets}).mistakes() {
-		if !slices.Contains(out, m) { // the views of one chart often share theirs
-			out = append(out, m)
-		}
-	}
-	return out
+	s := &chartScan{sets: sets, rows: map[string]*rowFields{}, said: map[string]bool{}}
+	s.view(chartView{spec: spec})
+	return s.found
 }
 
-func (v chartView) mistakes() []mistake {
-	out := unknownNames(v.spec, chartFields, "a chart has no field")
-	out = append(out, v.readData()...)
-	out = append(out, madeRows(v.spec)...)
+func (s *chartScan) full() bool { return len(s.found) >= maxUndrawn }
+
+// tell notes mistakes; the views of one chart often share theirs.
+func (s *chartScan) tell(ms ...mistake) {
+	for _, m := range ms {
+		if !s.full() && !slices.Contains(s.found, m) {
+			s.found = append(s.found, m)
+		}
+	}
+}
+
+func (s *chartScan) view(v chartView) {
+	if s.views++; s.views > maxChartViews || v.depth > maxChartDepth {
+		return
+	}
+	s.unknownNames(v.spec, chartFields, "a chart has no field")
+	s.tell(s.readData(&v)...)
+	s.tell(madeRows(v.spec)...)
 	if v.spec["transform"] != nil {
 		v.fields = nil // a transform can make new ones
 	}
 	encoding, _ := v.spec["encoding"].(map[string]any)
-	out = append(out, unknownNames(encoding, chartChannels, `"encoding" has no`)...)
-	out = append(out, v.missingFields(encoding)...)
+	s.unknownNames(encoding, chartChannels, `"encoding" has no`)
+	s.missingFields(v.fields, encoding)
 	v.encoded = v.encoded || len(encoding) > 0
 	inner, composed := innerViews(v.spec)
 	if !composed {
-		return append(out, v.markMistakes()...)
+		s.tell(v.markMistakes()...)
+		return
 	}
 	for _, spec := range inner {
+		if s.full() || s.views >= maxChartViews {
+			return
+		}
 		next := v
-		next.spec = spec
-		out = append(out, next.mistakes()...)
+		next.spec, next.depth = spec, v.depth+1
+		s.view(next)
 	}
-	return out
 }
 
 // innerViews are the views a chart is composed of, if it is.
@@ -109,7 +140,7 @@ func innerViews(spec map[string]any) (views []map[string]any, composed bool) {
 }
 
 // readData looks at the view's own data and keeps what is known of it.
-func (v *chartView) readData() []mistake {
+func (s *chartScan) readData(v *chartView) []mistake {
 	_, composed := innerViews(v.spec)
 	raw, given := v.spec["data"]
 	if !given {
@@ -123,20 +154,21 @@ func (v *chartView) readData() []mistake {
 	if !ok {
 		return []mistake{{what: `"data" is not an object`, fix: chartDataFix}}
 	}
-	return v.readRows(data)
+	return s.readRows(v, data)
 }
 
 // readRows looks at the rows that data has or names.
-func (v *chartView) readRows(data map[string]any) []mistake {
+func (s *chartScan) readRows(v *chartView, data map[string]any) []mistake {
 	switch {
 	case data["url"] != nil:
 		return []mistake{{what: `"data" has a "url", and a chart loads nothing from the network`, fix: chartDataFix}}
 	case data["values"] == nil && (data["sequence"] != nil || data["sphere"] != nil || data["graticule"] != nil):
 		return nil
 	}
-	rows := data["values"]
+	rows, set := data["values"], ""
 	if name := text(data["name"]); rows == nil && name != "" {
-		if rows = v.sets[name]; rows == nil {
+		set = name
+		if rows = s.sets[name]; rows == nil {
 			return []mistake{{what: fmt.Sprintf(`"datasets" has no %q, which "data" names`, shown(name)), fix: chartDataFix}}
 		}
 	}
@@ -145,9 +177,22 @@ func (v *chartView) readRows(data map[string]any) []mistake {
 		return []mistake{{what: "the chart has no data", fix: chartDataFix}}
 	}
 	if data["format"] == nil {
-		v.fields = rowFields(list)
+		v.fields = s.fieldsOf(set, list)
 	}
 	return nil
+}
+
+// fieldsOf reads the rows of a dataset once, however many views show it.
+func (s *chartScan) fieldsOf(set string, list []any) *rowFields {
+	if set == "" {
+		return fieldsIn(list)
+	}
+	read, ok := s.rows[set]
+	if !ok {
+		read = fieldsIn(list)
+		s.rows[set] = read
+	}
+	return read
 }
 
 // madeRows finds a sequence or a density that makes more rows than are drawn.
@@ -178,8 +223,14 @@ func madeRows(spec map[string]any) []mistake {
 	return out
 }
 
-// rowFields are the names the rows have, or nil when a row is no object.
-func rowFields(rows []any) []string {
+// rowFields are the names the rows have.
+type rowFields struct {
+	names map[string]any
+	fix   string // the first of them, for whoever named another
+}
+
+// fieldsIn is nil when a row is no object, or no row has a name.
+func fieldsIn(rows []any) *rowFields {
 	seen := map[string]any{}
 	for _, r := range rows {
 		m, ok := r.(map[string]any)
@@ -190,26 +241,29 @@ func rowFields(rows []any) []string {
 			seen[k] = true
 		}
 	}
-	return sortedKeys(seen)
+	if len(seen) == 0 {
+		return nil
+	}
+	names := sortedKeys(seen)
+	return &rowFields{names: seen, fix: "use one of: " + shown(strings.Join(names[:min(len(names), maxProblems)], ", "))}
 }
 
 // missingFields finds the channels that show a field no row has.
-func (v chartView) missingFields(encoding map[string]any) []mistake {
-	if len(v.fields) == 0 {
-		return nil
+func (s *chartScan) missingFields(fields *rowFields, encoding map[string]any) {
+	if fields == nil {
+		return
 	}
-	var out []mistake
 	for _, channel := range sortedKeys(encoding) {
+		if s.full() {
+			return
+		}
 		def, _ := encoding[channel].(map[string]any)
 		field := text(def["field"])
-		if field == "" || strings.ContainsAny(field, `.[]\`) || slices.Contains(v.fields, field) {
+		if field == "" || strings.ContainsAny(field, `.[]\`) || fields.names[field] != nil {
 			continue
 		}
-		names := v.fields[:min(len(v.fields), maxProblems)]
-		out = append(out, mistake{what: fmt.Sprintf("%q shows the field %q, which no row of the data has", channel, shown(field)),
-			fix: "use one of: " + shown(strings.Join(names, ", "))})
+		s.tell(mistake{what: fmt.Sprintf("%q shows the field %q, which no row of the data has", channel, shown(field)), fix: fields.fix})
 	}
-	return out
 }
 
 func (v chartView) markMistakes() []mistake {
@@ -228,14 +282,18 @@ func (v chartView) markMistakes() []mistake {
 	return nil
 }
 
-func unknownNames(m map[string]any, known []string, what string) []mistake {
-	var out []mistake
+// unknownNames looks for the word that was meant once for each name.
+func (s *chartScan) unknownNames(m map[string]any, known []string, what string) {
 	for _, key := range sortedKeys(m) {
-		if !slices.Contains(known, key) {
-			out = append(out, mistake{what: fmt.Sprintf("%s %q", what, shown(key)), fix: nearOr(key, known, "leave it out, or use a name Vega-Lite has")})
+		if s.full() {
+			return
 		}
+		if slices.Contains(known, key) || s.said[what+key] {
+			continue
+		}
+		s.said[what+key] = true
+		s.tell(mistake{what: fmt.Sprintf("%s %q", what, shown(key)), fix: nearOr(key, known, "leave it out, or use a name Vega-Lite has")})
 	}
-	return out
 }
 
 // nearOr asks about the word name was most likely meant to be.

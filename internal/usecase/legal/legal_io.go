@@ -107,7 +107,7 @@ type OperatorReport struct {
 	// many undecided ones: their text isn't kept.
 	More int `json:"more,omitempty"`
 	// Own is a report about a page of the admin who asks, for another admin to decide:
-	// who sent it and their words are left out.
+	// who sent it, their words and the counter-notice are left out.
 	Own bool `json:"own,omitempty"`
 }
 

@@ -444,6 +444,11 @@ SELECT COUNT(*) FROM accounts WHERE id = $1
 		return `-- name: CountAccounts :one
 SELECT COUNT(*) FROM accounts
 `
+	case "CountAdminActions":
+		return `-- name: CountAdminActions :one
+SELECT COUNT(*) FROM admin_log
+WHERE at > $1 AND actor = $2 AND action = $3 AND target = $4
+`
 	case "CountAgentLinksSince":
 		return `-- name: CountAgentLinksSince :one
 SELECT COUNT(*) FROM sent_copies
@@ -1422,7 +1427,7 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 `
 	case "GetProfile":
 		return `-- name: GetProfile :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE owner_id = $1
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE owner_id = $1
 `
 	case "GetPublishRequest":
 		return `-- name: GetPublishRequest :one
@@ -1565,7 +1570,7 @@ WHERE seq = $2 AND NOT pending AND by_kind = 'person' AND by_id = owner_id
 	case "KnownOldHandles":
 		return `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
-WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
+WHERE o.why = 'changed' AND o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = $1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = $1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -1576,11 +1581,11 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = $1 AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = $1 AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ELSE FALSE END ORDER BY o.ended_at DESC, o.id
+) ORDER BY o.ended_at DESC, o.id
 `
 	case "KnownPeople":
 		return `-- name: KnownPeople :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = $1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = $1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -2119,7 +2124,7 @@ ORDER BY created_at DESC, upload_id
 `
 	case "LiveHandles":
 		return `-- name: LiveHandles :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle <> '' ORDER BY handle
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle <> '' ORDER BY handle
 `
 	case "LiveSessionMachine":
 		return `-- name: LiveSessionMachine :one
@@ -2466,7 +2471,7 @@ ORDER BY p.seq DESC LIMIT CAST($4 AS BIGINT)
 `
 	case "ProfileByHandle":
 		return `-- name: ProfileByHandle :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = $1 AND handle <> ''
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle = $1 AND handle <> ''
 `
 	case "PruneDevices":
 		return `-- name: PruneDevices :exec
@@ -2833,12 +2838,12 @@ ON CONFLICT (copy_id, person_id) DO UPDATE SET from_id = excluded.from_id, state
 `
 	case "SaveProfile":
 		return `-- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11)
+  $7, $8, $9, $10, $11, $12)
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
   who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
-  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken, search_words = excluded.search_words
 `
 	case "SaveSharePerson":
 		return `-- name: SaveSharePerson :exec

@@ -100,7 +100,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if in.ThreadID != "" && !singleScene(post) {
 		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
 	}
-	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
+	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr, undrawn: undrawn(post),
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
 }
 
@@ -132,6 +132,7 @@ type postPlan struct {
 	files          []media.FileRef
 	question       *TemplateQuestion
 	target         target
+	undrawn        string // what undrawn says of the post
 }
 
 // onlyAsks says whether the post is only a question (questionPost).
@@ -219,7 +220,7 @@ func (s *Service) postTo(ctx context.Context, r Repo, rec *recorder, a Actor, to
 	if err := s.recordPost(ctx, r, rec, a, t, post); err != nil {
 		return ShowOutput{}, err
 	}
-	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawn(post)...)}
+	out := ShowOutput{ThreadID: t.ID, PostID: post.ID, URL: s.threadURL(t.ID), Version: post.version(), Warnings: append(keptName(post, pl.in.Title), undrawnWarning(pl.undrawn, t.ID)...)}
 	asked, sent, err := s.postQuestions(ctx, r, rec, a, t, pl)
 	if err != nil {
 		return ShowOutput{}, err
@@ -350,7 +351,7 @@ func (s *Service) showOutput(ctx context.Context, a Actor, p *Post, sent string)
 	if reads, err := s.stillReads(ctx, a, p.ThreadID); err != nil || !reads {
 		return out, err
 	}
-	out.Warnings = append(keptName(p, sent), undrawn(p)...)
+	out.Warnings = append(keptName(p, sent), undrawnWarning(undrawn(p), p.ThreadID)...)
 	q, err := s.store.GetQuestionByRetry(ctx, a.Owner, a.SessionID, "post:"+p.RetryID)
 	if err == nil {
 		out.QuestionID, out.QuestionStatus = q.ID, q.closedStatus()

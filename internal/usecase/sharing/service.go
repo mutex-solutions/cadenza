@@ -36,6 +36,8 @@ type Service struct {
 	down func(link string) bool
 	// refused are the sources that disconnected this server.
 	refused *refusals
+	// asking bounds the questions to sources an account has open at once.
+	asking asking
 	// looks orders what sources say of the copies they hold.
 	looks *looks
 	// turns shares the automatic updates out between accounts and hosts.

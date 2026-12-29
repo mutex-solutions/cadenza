@@ -44,16 +44,29 @@ func (s *Service) RenewPage(ctx context.Context, owner kernel.OwnerID, id, old s
 	})
 }
 
-// HostCan asks a share host what it is able to do.
+// HostCan asks a share host what it is able to do, for an app that waits.
 func (s *Service) HostCan(ctx context.Context, owner kernel.OwnerID, id string) (ShareHostCan, error) {
-	h, err := s.host(ctx, s.d.Store, owner, id)
+	h, err := s.askable(ctx, owner, id)
 	if err != nil {
 		return ShareHostCan{}, err
 	}
-	if err := s.checkHosted(h.URL); err != nil {
-		return ShareHostCan{}, err
+	if !s.isHere(h.URL) {
+		leave, err := s.asking.enter(ctx, owner)
+		if err != nil {
+			return ShareHostCan{}, err
+		}
+		defer leave()
 	}
 	return s.hostCan(ctx, h)
+}
+
+// askable returns the owner's share host if this server may ask it.
+func (s *Service) askable(ctx context.Context, owner kernel.OwnerID, id string) (*sharingdomain.Host, error) {
+	h, err := s.host(ctx, s.d.Store, owner, id)
+	if err != nil {
+		return nil, err
+	}
+	return h, s.checkHosted(h.URL)
 }
 
 // changePage applies change to a page, tells its host what change returns (nil

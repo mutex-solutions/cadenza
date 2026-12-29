@@ -286,8 +286,9 @@ type PeopleRepo interface {
 	KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sharingdomain.OldHandle, error)
 	// Blockers are the people who blocked viewer, each as viewer knew them.
 	Blockers(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Blocker, error)
-	// LiveHandles are everyone with a live handle.
-	LiveHandles(ctx context.Context) ([]sharingdomain.Profile, error)
+	// FindPeople lists at most limit people with a live handle after a handle,
+	// by handle: all who have the words as viewer knows them, and maybe others.
+	FindPeople(ctx context.Context, viewer kernel.OwnerID, words []string, after string, limit int) ([]sharingdomain.Profile, error)
 
 	AddContact(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already one: nothing changes
 	RemoveContact(ctx context.Context, owner, person kernel.OwnerID) error

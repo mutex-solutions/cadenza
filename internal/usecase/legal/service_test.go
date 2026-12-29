@@ -123,6 +123,38 @@ func TestACounterNoticeIsOpenedAgain(t *testing.T) {
 	}
 }
 
+// A counter-notice that was set aside still stands on the report: the content
+// comes back once the reporter had the waiting period, not before.
+func TestACounterNoticeSetAsideKeepsItsWaitingPeriod(t *testing.T) {
+	ctx := context.Background()
+	s, _, clock := newService(t, "")
+	out, err := s.Report(ctx, abuse())
+	if err != nil {
+		t.Fatal(err)
+	}
+	decide := func(action string) (OperatorReport, error) {
+		return s.Decide(ctx, out.ID, DecideReportInput{Action: action})
+	}
+	if _, err := decide(ActionDisable); err != nil {
+		t.Fatal(err)
+	}
+	answered, err := s.Counter(ctx, out.ID, counter())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decide(ActionReopen); err != nil {
+		t.Fatal(err)
+	}
+	_, err = decide(ActionRestore)
+	if _, down := s.Disabled("/p/abc"); !down || !kernel.Is(err, kernel.KindConflict) || !strings.Contains(err.Error(), "waiting period") {
+		t.Fatalf("restored at once: down=%v, %v", down, err)
+	}
+	clock.Advance(time.UnixMilli(answered.RestoreAfter).Sub(clock.Now()))
+	if r, err := decide(ActionRestore); err != nil || r.Status != ReportRestored {
+		t.Fatalf("after the waiting period: %+v, %v", r, err)
+	}
+}
+
 // What is down says whether its report still takes a counter-notice: not
 // once one was sent, nor once the operator keeps it down for good. Of two
 // reports about one path, the one that still takes one counts.

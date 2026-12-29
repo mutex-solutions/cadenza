@@ -77,36 +77,81 @@ func (s *Service) Synced(ctx context.Context, owner kernel.OwnerID, category str
 // MergeSynced keeps, for each key, the newer of the stored and the sent
 // value, stores the result and returns it for the client to apply.
 func (s *Service) MergeSynced(ctx context.Context, owner kernel.OwnerID, category string, in SyncedDoc) (SyncedDoc, error) {
+	if err := checkCategory(category); err != nil {
+		return nil, err
+	}
+	tooLarge := kernel.Invalid("synced %s settings are larger than %d KB", category, maxSyncedBytes>>10)
+	sent, fits, err := s.measured(in)
+	if err != nil {
+		return nil, err
+	}
+	if !fits {
+		return nil, tooLarge
+	}
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
 	doc, err := s.Synced(ctx, owner, category)
 	if err != nil {
 		return nil, err
 	}
-	now := s.d.Clock.Now()
-	latest := now.Add(maxSkew).UnixMilli()
-	for k, v := range in {
-		if k == "" || len(k) > 80 {
-			return nil, kernel.Invalid("a synced setting's name must be 1-80 characters")
-		}
-		if v.T > latest {
-			v.T = now.UnixMilli()
-		}
+	newer := 0
+	for k, v := range sent {
 		if old, ok := doc[k]; !ok || v.T > old.T {
-			doc[k] = v
+			doc[k] = v.SyncedValue
+			newer += v.size
 		}
+	}
+	if newer > maxSyncedBytes {
+		return nil, tooLarge
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
 		return nil, kernel.Internal(err, "encode synced settings")
 	}
 	if len(raw) > maxSyncedBytes {
-		return nil, kernel.Invalid("synced %s settings are larger than %d KB", category, maxSyncedBytes>>10)
+		return nil, tooLarge
 	}
 	if err := s.d.Settings.SetSetting(ctx, syncKey(owner, category), string(raw)); err != nil {
 		return nil, err
 	}
 	return doc, nil
+}
+
+// sizedValue is a sent value with the bytes it takes in a document at least.
+type sizedValue struct {
+	SyncedValue
+	size int
+}
+
+// measured checks what a client sent and measures it, before anybody waits for
+// it. fits is false when the names alone are too much for a document: each is
+// in it afterwards, with the sent value or a newer one. A value counts only
+// once it turns out to be the newer one.
+func (s *Service) measured(in SyncedDoc) (out map[string]sizedValue, fits bool, err error) {
+	now := s.d.Clock.Now()
+	latest := now.Add(maxSkew).UnixMilli()
+	names := 0
+	for k := range in {
+		if k == "" || len(k) > 80 {
+			return nil, false, kernel.Invalid("a synced setting's name must be 1-80 characters")
+		}
+		names += len(k) + len(`"":{"v":0,"t":0}`)
+	}
+	if names > maxSyncedBytes {
+		return nil, false, nil
+	}
+	out = make(map[string]sizedValue, len(in))
+	for k, v := range in {
+		if v.T > latest {
+			v.T = now.UnixMilli()
+		}
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, false, kernel.Internal(err, "encode synced settings")
+		}
+		out[k] = sizedValue{SyncedValue: v, size: len(raw) + len(k)}
+	}
+	return out, true, nil
 }
 
 // NewNotesFollowLevel reports whether the owner chose in a synced app that new

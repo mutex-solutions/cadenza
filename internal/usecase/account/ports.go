@@ -108,6 +108,9 @@ type Repo interface {
 
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
+	// ActedSince reports whether the log says that actor did action to target
+	// after since.
+	ActedSince(ctx context.Context, actor kernel.OwnerID, action, target string, since time.Time) (bool, error)
 
 	// Settings of the server, inside a transaction with the rest.
 	Settings

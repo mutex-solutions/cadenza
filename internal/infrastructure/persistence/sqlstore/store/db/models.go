@@ -893,17 +893,18 @@ type SharePerson struct {
 }
 
 type ShareProfile struct {
-	OwnerID    string
-	Handle     string
-	Name       string
-	Email      string
-	WhoCanSend string
-	Kept       string
-	KeptFrom   string
-	HandleKey  string
-	Asked      bool
-	ChangedAt  int64
-	Taken      string
+	OwnerID     string
+	Handle      string
+	Name        string
+	Email       string
+	WhoCanSend  string
+	Kept        string
+	KeptFrom    string
+	HandleKey   string
+	Asked       bool
+	ChangedAt   int64
+	Taken       string
+	SearchWords string
 }
 
 type SharedPage struct {
