@@ -3,6 +3,14 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.21
+
+**This version includes security fixes.** Update your server. If you run the web app from its own image, update that too.
+
+### Repairs
+
+- **The server stays quick when a request is unusually long.** Addresses, cookies and other parts of a request are read only as far as the apps, browsers and proxies need.
+
 ## v0.3.20
 
 ### Repairs

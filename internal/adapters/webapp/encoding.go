@@ -38,10 +38,17 @@ func contentType(p string) string {
 	return "application/octet-stream"
 }
 
+// maxETags is room for more tags than a cache keeps of one file. A longer
+// list matches none, and the file is sent whole.
+const maxETags = 4 << 10
+
 // matchesETag reports whether an If-None-Match header names etag, comparing
 // weakly as RFC 9110 asks for this header ("*" matches any).
 func matchesETag(header, etag string) bool {
-	for _, tag := range strings.Split(header, ",") {
+	if len(header) > maxETags {
+		return false
+	}
+	for tag := range strings.SplitSeq(header, ",") {
 		tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
 		if tag == "" {
 			continue

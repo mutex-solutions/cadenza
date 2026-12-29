@@ -50,12 +50,18 @@ type Deps struct {
 	TellReaders func(ctx context.Context, path string) error
 }
 
+// takedowns is what is down by path, and the length of the longest path.
+type takedowns struct {
+	byPath  map[string]Takedown
+	longest int
+}
+
 // Service runs reports, takedowns and terms acceptance.
 type Service struct {
 	d Deps
 	// down holds what is down, by path. The server is the database's only
 	// writer, so the copy here stays current.
-	down atomic.Pointer[map[string]Takedown]
+	down atomic.Pointer[takedowns]
 	// loading holds one token while down is loaded, so an older read never
 	// replaces a newer one.
 	loading chan struct{}
@@ -294,7 +300,7 @@ func (s *Service) tellTakenDown(ctx context.Context, r Report) {
 // Down reports whether the content at link, an address on this server, is
 // taken down.
 func (s *Service) Down(link string) bool {
-	if len(*s.down.Load()) == 0 {
+	if len(s.down.Load().byPath) == 0 {
 		return false
 	}
 	p, err := TargetPath(link, s.d.Hosts)
@@ -402,12 +408,18 @@ func (s *Service) Counts(ctx context.Context) (open, restoreDue int, err error) 
 // Disabled reports whether p, or a path it is under, was taken down, and by
 // which report.
 func (s *Service) Disabled(p string) (t Takedown, down bool) {
-	m := *s.down.Load()
-	if len(m) == 0 {
+	m := s.down.Load()
+	if len(m.byPath) == 0 {
 		return Takedown{}, false
 	}
-	for p = path.Clean("/" + p); p != "/"; p = path.Dir(p) {
-		if t, ok := m[p]; ok {
+	p = path.Clean("/" + p)
+	// What is deeper than every path that is down is skipped at once: a
+	// request's path may have hundreds of thousands of parts.
+	if len(p) > m.longest {
+		p = p[:strings.LastIndexByte(p[:m.longest+1], '/')]
+	}
+	for ; len(p) > 1; p = p[:strings.LastIndexByte(p, '/')] {
+		if t, ok := m.byPath[p]; ok {
 			return t, true
 		}
 	}
@@ -434,14 +446,15 @@ func (s *Service) reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	byPath := make(map[string]Takedown, len(downs))
+	m := takedowns{byPath: make(map[string]Takedown, len(downs))}
 	for _, t := range downs {
 		// Of several reports about one path, one that can still be countered counts.
-		if old, ok := byPath[t.Path]; !ok || !old.TakesCounter() {
-			byPath[t.Path] = t
+		if old, ok := m.byPath[t.Path]; !ok || !old.TakesCounter() {
+			m.byPath[t.Path] = t
+			m.longest = max(m.longest, len(t.Path))
 		}
 	}
-	s.down.Store(&byPath)
+	s.down.Store(&m)
 	return nil
 }
 
