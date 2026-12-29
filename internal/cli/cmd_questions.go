@@ -284,7 +284,7 @@ func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers, saved map[st
 		if saved[id] == nil {
 			saved[id] = &pickedUp{}
 		}
-		if err := saved[id].save(ctx, c.a, it.Answer); err != nil {
+		if err := saved[id].save(ctx, c, it.Answer); err != nil {
 			return err
 		}
 	}

@@ -39,7 +39,7 @@ func TestResponseFilesRejectUnsafeIDs(t *testing.T) {
 	a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 	for _, id := range []string{"../../..", "..", "a/b", `a\b`, "", "r.with.dot"} {
 		r := &spec.Response{ID: id, Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: ".bashrc"}, URL: srv.URL + "/file"}}}
-		if err := a.saveResponseFiles(context.Background(), r); err == nil {
+		if err := (&client{a: a, server: srv.URL}).saveResponseFiles(context.Background(), r); err == nil {
 			t.Errorf("id %q was accepted", id)
 		}
 	}
@@ -47,7 +47,7 @@ func TestResponseFilesRejectUnsafeIDs(t *testing.T) {
 		t.Fatalf("the traversal wrote outside .cadenza: %v", err)
 	}
 	r := &spec.Response{ID: "r_ok", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: "a.txt"}, URL: srv.URL + "/file"}}}
-	if err := a.saveResponseFiles(context.Background(), r); err != nil {
+	if err := (&client{a: a, server: srv.URL}).saveResponseFiles(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(filepath.Join(cwd, ".cadenza", "responses", "r_ok", "a.txt"))
@@ -86,7 +86,7 @@ func TestResponseFilesRefuseSymlinkedFolders(t *testing.T) {
 			srv := fileServer(t, map[string]string{"/file": "content"})
 			a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 			r := &spec.Response{ID: "r_x", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: ".bashrc"}, URL: srv.URL + "/file"}}}
-			if err := a.saveResponseFiles(context.Background(), r); err == nil {
+			if err := (&client{a: a, server: srv.URL}).saveResponseFiles(context.Background(), r); err == nil {
 				t.Fatalf("symlink %s was followed", name)
 			}
 			if _, err := os.Stat(filepath.Join(target, ".bashrc")); !os.IsNotExist(err) {
@@ -114,7 +114,7 @@ func TestResponseFilesRefuseSymlinkedDestination(t *testing.T) {
 	srv := fileServer(t, map[string]string{"/file": "replaced"})
 	a := &App{JSON: true, Cwd: cwd, HTTP: http.DefaultClient}
 	r := &spec.Response{ID: "r_x", Files: []spec.ResponseFile{{FileRef: media.FileRef{Name: "a.txt"}, URL: srv.URL + "/file"}}}
-	if err := a.saveResponseFiles(context.Background(), r); err == nil {
+	if err := (&client{a: a, server: srv.URL}).saveResponseFiles(context.Background(), r); err == nil {
 		t.Fatal("a symlink destination was accepted")
 	}
 	got, err := os.ReadFile(secret)
@@ -133,7 +133,7 @@ func TestResponseFilesKeepSameNamesApart(t *testing.T) {
 		{FileRef: media.FileRef{Name: "shot.png"}, URL: srv.URL + "/one"},
 		{FileRef: media.FileRef{Name: "shot.png"}, URL: srv.URL + "/two"},
 	}}
-	if err := a.saveResponseFiles(context.Background(), r); err != nil {
+	if err := (&client{a: a, server: srv.URL}).saveResponseFiles(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	p1, p2 := r.Files[0].Path, r.Files[1].Path
@@ -163,7 +163,7 @@ func TestAFileNamedLikeInstructionsGetsAnotherName(t *testing.T) {
 	for _, name := range names {
 		r.Files = append(r.Files, spec.ResponseFile{FileRef: media.FileRef{Name: name}, URL: srv.URL + "/file"})
 	}
-	if err := a.saveResponseFiles(context.Background(), r); err != nil {
+	if err := (&client{a: a, server: srv.URL}).saveResponseFiles(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
 	for i, f := range r.Files {

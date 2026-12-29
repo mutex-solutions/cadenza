@@ -390,19 +390,19 @@ func (p *pickedUp) restore(ans *spec.Response) {
 
 // save reuses only files this wait saved. A transient error leaves the
 // reply unacknowledged; a local write error is reported to the agent.
-func (p *pickedUp) save(ctx context.Context, a *App, ans *spec.Response) error {
+func (p *pickedUp) save(ctx context.Context, c *client, ans *spec.Response) error {
 	forgetPaths(ans)
 	p.restore(ans)
 	if p.done {
 		return nil
 	}
-	err := a.saveMissingFiles(ctx, ans)
+	err := c.saveMissingFiles(ctx, ans)
 	p.files = ans.Files
 	if kernel.Is(err, kernel.KindUnavailable) {
 		return err
 	}
 	if err != nil {
-		a.warnResponseSave(ans.ID, err)
+		c.a.warnResponseSave(ans.ID, err)
 	}
 	p.done = true
 	return nil
@@ -410,7 +410,7 @@ func (p *pickedUp) save(ctx context.Context, a *App, ans *spec.Response) error {
 
 func (c *client) deliverAnswer(ctx context.Context, out *spec.WaitOutput, got *pickedUp) error {
 	ans := out.Answer
-	if err := got.save(ctx, c.a, ans); err != nil {
+	if err := got.save(ctx, c, ans); err != nil {
 		return err
 	}
 	c.isReady(ctx, *out)
