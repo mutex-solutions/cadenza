@@ -127,6 +127,7 @@ it.each([
 it.each([
   ["parts of React Native nobody uses", () => load.resolve("react-native"), /get TouchableOpacity/],
   ["large letter patterns", () => path.join(app, "../../packages/app-state/src/artifact/cadenzaFileName.ts"), /\/\[\\p\{L\}/],
+  ["loops over React's pairs", () => path.join(app, "src/features/artifact/CommentSheet.tsx"), /\[\w*, \w+\] = \(0, _react\.useState/],
   ["comments of the viewer page's scripts", () => path.join(app, "src/lib/hostLook.ts"), /\/\/ The app's light or/],
 ])("leaves %s out of a release, and keeps them while developing", async (_, find, what) => {
   const file = find();
