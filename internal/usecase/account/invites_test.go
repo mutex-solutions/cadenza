@@ -42,7 +42,7 @@ func TestInviteAndAccept(t *testing.T) {
 	if info.Email != "mai@acme.dev" || info.Role != account.RoleAdmin {
 		t.Fatalf("info = %+v", info)
 	}
-	list, err := e.Accounts.Invites(ctx, owner)
+	list, err := e.Accounts.Invites(ctx)
 	must(t, err)
 	if len(list.Invites) != 1 {
 		t.Fatalf("invites = %+v", list)
@@ -114,7 +114,7 @@ func TestInviteNeedsEmailSignIn(t *testing.T) {
 			if !strings.Contains(err.Error(), "Email code") {
 				t.Errorf("missing fix: %v", err)
 			}
-			list, err := e.Accounts.Invites(ctx, owner)
+			list, err := e.Accounts.Invites(ctx)
 			must(t, err)
 			if len(list.Invites) != 0 || len(e.Mail.Sent) != 0 {
 				t.Fatal("stored or emailed an unusable invite")
@@ -153,7 +153,7 @@ func TestInviteOncePerAddress(t *testing.T) {
 	must(t, err)
 	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: " X@Example.com"})
 	wantKind(t, err, kernel.KindConflict, "a second invite to a pending address")
-	list, err := e.Accounts.Invites(ctx, owner)
+	list, err := e.Accounts.Invites(ctx)
 	must(t, err)
 	if len(list.Invites) != 1 {
 		t.Fatalf("invites = %+v", list.Invites)
@@ -306,7 +306,7 @@ func TestInviteLeavesPendingOnceThePersonJoined(t *testing.T) {
 	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "bao@acme.dev"})
 	must(t, err)
 	e.Member(t, "Mai@Acme.dev", account.RoleMember)
-	list, err := e.Accounts.Invites(ctx, owner)
+	list, err := e.Accounts.Invites(ctx)
 	must(t, err)
 	if len(list.Invites) != 1 || list.Invites[0].Email != "bao@acme.dev" {
 		t.Fatalf("pending invites after mai joined: %+v", list.Invites)

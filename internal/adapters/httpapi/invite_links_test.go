@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/webauthn"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -186,7 +185,7 @@ func checkLinkHistory(t *testing.T, h *harness, owner, id string) {
 
 func checkLinkMembers(t *testing.T, h *harness) {
 	t.Helper()
-	accounts, err := h.Accounts.Accounts(t.Context(), accessdomain.SingletonOwnerID)
+	accounts, err := h.Accounts.Accounts(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

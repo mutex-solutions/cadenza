@@ -235,6 +235,9 @@ func wantsJSON(r *http.Request, e spec.Endpoint) bool {
 func (a *API) wrap(e spec.Endpoint, h handler) http.Handler {
 	name := "usecase." + e.Name
 	params := pathParams(e.Path)
+	if e.Guard == spec.GuardAdmin && e.Method == http.MethodGet {
+		h = a.adminRead(h)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if err := a.checkClient(r, e); err != nil {

@@ -355,9 +355,6 @@ func (s *Service) List(ctx context.Context, q ReportsQuery) (ReportList, error) 
 // while another admin can decide it, it leaves out who sent it and their
 // words, which can say it too.
 func (s *Service) ListAs(ctx context.Context, admin kernel.OwnerID, q ReportsQuery) (ReportList, error) {
-	if err := s.checkAdmin(ctx, admin); err != nil {
-		return ReportList{}, err
-	}
 	out, err := s.List(ctx, q)
 	if err != nil {
 		return ReportList{}, err
@@ -394,9 +391,6 @@ func hideReporter(r *OperatorReport) {
 // ViewAs is one report for one admin, with all of the page's text. It hides
 // what ListAs hides.
 func (s *Service) ViewAs(ctx context.Context, admin kernel.OwnerID, id string) (OperatorReport, error) {
-	if err := s.checkAdmin(ctx, admin); err != nil {
-		return OperatorReport{}, err
-	}
 	r, err := s.get(ctx, id)
 	if err != nil {
 		return OperatorReport{}, err

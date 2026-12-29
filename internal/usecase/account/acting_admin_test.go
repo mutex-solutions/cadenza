@@ -3,7 +3,6 @@ package account_test
 import (
 	"testing"
 
-	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -30,30 +29,6 @@ func formerAdmins(t *testing.T, ready func(e *testkit.Env, admin kernel.OwnerID)
 			fn(t, e, admin, id)
 		})
 	}
-}
-
-// An admin reads the admins' lists, and one who no longer is reads none of
-// them, also when the request came in while they still were.
-func TestAFormerAdminReadsNoList(t *testing.T) {
-	lists := func(e *testkit.Env, admin kernel.OwnerID) map[string]error {
-		_, accounts := e.Accounts.Accounts(ctx, admin)
-		_, log := e.Accounts.AdminLog(ctx, admin)
-		_, invites := e.Accounts.Invites(ctx, admin)
-		_, reports := e.Accounts.Reports(ctx, admin)
-		return map[string]error{"the accounts": accounts, "the log": log, "the invites": invites, "the reports": reports}
-	}
-	formerAdmins(t, func(e *testkit.Env, admin kernel.OwnerID) string {
-		for what, err := range lists(e, admin) {
-			if err != nil {
-				t.Errorf("an admin reading %s: %v", what, err)
-			}
-		}
-		return ""
-	}, func(t *testing.T, e *testkit.Env, admin kernel.OwnerID, _ string) {
-		for what, err := range lists(e, admin) {
-			wantKind(t, err, kernel.KindForbidden, "reading "+what)
-		}
-	})
 }
 
 // A request can arrive while its sender is still an admin and be read after
@@ -84,7 +59,7 @@ func TestAFormerAdminInvitesNobody(t *testing.T) {
 		_, err := e.Accounts.Invite(ctx, admin, account.InviteInput{Email: "second@acme.dev"})
 		wantKind(t, err, kernel.KindForbidden, "inviting")
 		wantKind(t, e.Accounts.RevokeInvite(ctx, admin, id), kernel.KindForbidden, "cancelling an invite")
-		list, err := e.Accounts.Invites(ctx, accessdomain.SingletonOwnerID)
+		list, err := e.Accounts.Invites(ctx)
 		must(t, err)
 		if len(list.Invites) != 1 || list.Invites[0].ID != id || e.Mail.Count() != sent {
 			t.Fatalf("invites = %+v, %d emails after %d", list.Invites, e.Mail.Count(), sent)

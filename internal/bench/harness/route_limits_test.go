@@ -8,6 +8,15 @@ type routeLimit struct {
 	sqlite, postgres int64
 }
 
+// lookedAtLast are the admins' reads with one statement more than their limit
+// below: the reader's account, read again right before the answer goes out, so
+// that who stopped being an admin meanwhile gets nothing. The limits of
+// "reports" and "report-view", the other two, count it already.
+var lookedAtLast = map[string]bool{
+	"account-report": true, "account-reports": true, "accounts": true, "admin-log": true, "admin-status": true, "discover-pending": true,
+	"invites": true, "signin-settings": true, "trusted-device-requests": true, "update-check": true,
+}
+
 var routeLimits = map[string]routeLimit{
 	"access":                       {200, 4, 4},
 	"access-agents-edit":           {400, 2, 2},
