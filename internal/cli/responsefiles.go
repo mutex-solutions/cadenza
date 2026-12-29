@@ -5,8 +5,13 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -62,6 +67,41 @@ func (c *client) saveResponseFiles(ctx context.Context, r *spec.Response) error 
 	return c.saveMissingFiles(ctx, r)
 }
 
+// downloadFile is download for the file ref names. A proxy may answer with its
+// own page and 200: that is not the file, so it isn't kept.
+func (c *client) downloadFile(ctx context.Context, ref media.FileRef, link, dir, name string) (string, error) {
+	p, err := c.download(ctx, link, dir, name)
+	if err != nil || !isPageInstead(c.a.abs(p), ref) {
+		return p, err
+	}
+	if err := os.Remove(c.a.abs(p)); err != nil {
+		return "", err
+	}
+	return "", badAnswer(c.server)
+}
+
+// isPageInstead reports whether the file saved at path is a web page and not
+// the bytes ref names. A file that is a web page itself has ref's hash.
+func isPageInstead(path string, ref media.FileRef) bool {
+	if ref.SHA256 == "" {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	start := make([]byte, 512)
+	n, _ := io.ReadFull(f, start)
+	if !strings.HasPrefix(http.DetectContentType(start[:n]), "text/html") {
+		return false
+	}
+	sum := sha256.New()
+	sum.Write(start[:n])
+	_, err = io.Copy(sum, f)
+	return err == nil && hex.EncodeToString(sum.Sum(nil)) != ref.SHA256
+}
+
 // forgetPaths empties the paths of a response as the server gave it: only this
 // program knows where it saved a file, and it opens what a path names.
 func forgetPaths(r *spec.Response) {
@@ -95,7 +135,7 @@ func (c *client) saveMissingFiles(ctx context.Context, r *spec.Response) error {
 		if f.URL == "" {
 			continue
 		}
-		p, err := c.download(ctx, f.URL, dir, name)
+		p, err := c.downloadFile(ctx, f.FileRef, f.URL, dir, name)
 		if err != nil {
 			if kernel.Is(err, kernel.KindUnavailable) {
 				transient = append(transient, err)

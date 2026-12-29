@@ -369,7 +369,7 @@ func cmdStatus(ctx context.Context, a *App, args []string) error {
 // invalid and creates nothing.
 func (a *App) checkPaired(ctx context.Context, server, machineKey string) error {
 	err := a.do(ctx, server, "session-key", nil, nil, machineKey, spec.SessionKeyInput{}, nil)
-	var foreign *foreignRefusal
+	var foreign *foreignAnswer
 	if kernel.Is(err, kernel.KindUnauthorized) || kernel.Is(err, kernel.KindUnavailable) || kernel.Is(err, kernel.KindRateLimited) || errors.As(err, &foreign) {
 		return err
 	}
