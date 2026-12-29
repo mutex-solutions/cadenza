@@ -75,7 +75,8 @@ export function NameInput({
                 input.current?.focus();
               }}
             >
-              @{n}
+              {/* One text: Safari doesn't break a long name inside a line made of two. */}
+              {`@${n}`}
             </button>
           ))}
         </p>

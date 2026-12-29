@@ -112,6 +112,22 @@ describe("a post with several files that gets another width", () => {
     expect(p.top(1)).toBe(-200);
   });
 
+  it("keeps the file you were on when the browser moves the strip itself in a narrower window, and follows the next swipe", () => {
+    const p = post();
+    p.resize(900);
+    p.scrollPage(1100);
+    expect(p.counter()).toBe("2 / 3");
+    // Safari snaps to the last file, and says so before anything else tells of the new width.
+    p.layOut(664);
+    p.track.scrollLeft = 2 * 680;
+    p.track.dispatchEvent(new Event("scroll"));
+    expect(p.counter()).toBe("2 / 3");
+    expect(p.track.scrollLeft).toBe(680);
+    p.track.scrollLeft = 2 * 680;
+    p.track.dispatchEvent(new Event("scroll"));
+    expect(p.counter()).toBe("3 / 3");
+  });
+
   it.each([0, 229])("keeps a file starting at %i when the window widens before the scroll event", (start) => {
     vi.spyOn(window, "innerHeight", "get").mockReturnValue(600);
     const p = post(start);

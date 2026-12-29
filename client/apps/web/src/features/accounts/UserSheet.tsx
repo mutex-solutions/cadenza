@@ -148,7 +148,8 @@ export function UserSheet({
             </Button>
             {u.handle && (
               <Button block disabled={busy} onClick={() => setAction("name")}>
-                Remove the name @{u.handle}
+                {/* One text: Safari doesn't break a long name inside a line made of two. */}
+                {`Remove the name @${u.handle}`}
               </Button>
             )}
             <Button block disabled={busy} variant="danger" onClick={() => setAction("delete")}>
