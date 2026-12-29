@@ -33,6 +33,9 @@ function shown(d: Delivery): { title?: string; body?: string } {
   return d.title && d.body ? { title: d.title, body: d.body } : {};
 }
 
+/** The app's own Android channel (CHANNEL in the app). Unnamed, the open app shows a notification in another one. */
+const ANDROID_CHANNEL = "default";
+
 /** FCM HTTP v1, high priority so Android shows it in the background. A malformed message does not invalidate the token. */
 export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base = "https://fcm.googleapis.com"): Send {
   const account = JSON.parse(accountJSON) as ServiceAccount;
@@ -71,7 +74,12 @@ export function fcm(accountJSON: string, doFetch: Fetch, now: () => number, base
       method: "POST",
       headers: { authorization: `Bearer ${await accessToken()}`, "content-type": "application/json" },
       body: JSON.stringify({
-        message: { token: d.token, notification: alert, data, android: { priority: "HIGH" } },
+        message: {
+          token: d.token,
+          notification: alert,
+          data,
+          android: { priority: "HIGH", notification: { channel_id: ANDROID_CHANNEL } },
+        },
       }),
     });
     if (res.ok) return "sent";
