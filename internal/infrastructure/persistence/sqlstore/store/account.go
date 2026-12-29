@@ -126,14 +126,13 @@ func (r *repo) AllUsage(ctx context.Context) (map[kernel.OwnerID]account.Usage, 
 		return nil, wrap(err, "count artifacts")
 	}
 	for _, x := range arts {
-		add(x.OwnerID, func(u *account.Usage) { u.Artifacts = x.N })
+		add(x.OwnerID, func(u *account.Usage) { u.Artifacts += x.N })
 	}
-	bytes, err := r.q.SumStoredBytesByAccount(ctx)
+	err = sqlstore.StoredBytesByAccount(ctx, r.read, r.dialect, func(owner string, n int64) {
+		add(owner, func(u *account.Usage) { u.Bytes = n })
+	})
 	if err != nil {
 		return nil, wrap(err, "sum what is stored")
-	}
-	for _, x := range bytes {
-		add(x.OwnerID, func(u *account.Usage) { u.Bytes = x.N })
 	}
 	machines, err := r.q.CountMachinesByAccount(ctx)
 	for _, x := range machines {

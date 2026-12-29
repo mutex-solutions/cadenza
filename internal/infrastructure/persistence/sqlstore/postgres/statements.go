@@ -471,11 +471,9 @@ SELECT CAST((SELECT COUNT(*) FROM threads t WHERE t.owner_id = $1)
 `
 	case "CountArtifactsByAccount":
 		return `-- name: CountArtifactsByAccount :many
-SELECT owner_id, COUNT(*) AS n FROM (
-  SELECT owner_id FROM threads
-  UNION ALL
-  SELECT owner_id FROM drafts WHERE artifact_id = ''
-) AS places GROUP BY owner_id
+SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id
+UNION ALL
+SELECT owner_id, COUNT(*) AS n FROM drafts WHERE artifact_id = '' GROUP BY owner_id
 `
 	case "CountDeletedArtifact":
 		return `-- name: CountDeletedArtifact :one
@@ -3247,20 +3245,6 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0)
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = $1), 0) AS BIGINT) AS opened
-`
-	case "SumStoredBytesByAccount":
-		return `-- name: SumStoredBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
-  SELECT owner_id, size FROM files
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
-  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
-    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM (
-      SELECT owner_id, id FROM threads
-      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-) AS stored GROUP BY owner_id
 `
 	case "SyncAgentLink":
 		return `-- name: SyncAgentLink :execrows
