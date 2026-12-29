@@ -95,10 +95,10 @@ func (q *Queries) CountReports(ctx context.Context, now sql.NullInt64) (CountRep
 
 const createReport = `-- name: CreateReport :exec
 INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
-  shown_title, shown_summary, shown_version, shown_at, seen_version)
+  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
   ?7, ?8, ?9,
-  ?10, ?11, ?12, ?13, ?14)
+  ?10, ?11, ?12, ?13, ?14, ?15)
 `
 
 type CreateReportParams struct {
@@ -116,6 +116,7 @@ type CreateReportParams struct {
 	ShownVersion int64
 	ShownAt      int64
 	SeenVersion  int64
+	TextFrom     string
 }
 
 func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) error {
@@ -134,6 +135,7 @@ func (q *Queries) CreateReport(ctx context.Context, arg CreateReportParams) erro
 		arg.ShownVersion,
 		arg.ShownAt,
 		arg.SeenVersion,
+		arg.TextFrom,
 	)
 	return err
 }
@@ -185,37 +187,46 @@ func (q *Queries) DropMissingReport(ctx context.Context, id string) (int64, erro
 }
 
 const getReport = `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version, page_start FROM reports WHERE id = ?1
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+FROM reports r WHERE r.id = ?1
 `
 
-func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
+type GetReportRow struct {
+	Report    Report
+	FirstText string
+}
+
+// first_text is the page's text when an earlier report keeps it (text_from).
+func (q *Queries) GetReport(ctx context.Context, id string) (GetReportRow, error) {
 	row := q.db.QueryRowContext(ctx, getReport, id)
-	var i Report
+	var i GetReportRow
 	err := row.Scan(
-		&i.ID,
-		&i.Reason,
-		&i.Path,
-		&i.Name,
-		&i.Email,
-		&i.Details,
-		&i.Signature,
-		&i.Status,
-		&i.Note,
-		&i.CreatedAt,
-		&i.DecidedAt,
-		&i.CounterName,
-		&i.CounterEmail,
-		&i.CounterAddress,
-		&i.CounterDetails,
-		&i.CounterSignature,
-		&i.CounterAt,
-		&i.RestoreAfter,
-		&i.ShownTitle,
-		&i.ShownSummary,
-		&i.ShownVersion,
-		&i.ShownAt,
-		&i.SeenVersion,
-		&i.PageStart,
+		&i.Report.ID,
+		&i.Report.Reason,
+		&i.Report.Path,
+		&i.Report.Name,
+		&i.Report.Email,
+		&i.Report.Details,
+		&i.Report.Signature,
+		&i.Report.Status,
+		&i.Report.Note,
+		&i.Report.CreatedAt,
+		&i.Report.DecidedAt,
+		&i.Report.CounterName,
+		&i.Report.CounterEmail,
+		&i.Report.CounterAddress,
+		&i.Report.CounterDetails,
+		&i.Report.CounterSignature,
+		&i.Report.CounterAt,
+		&i.Report.RestoreAfter,
+		&i.Report.ShownTitle,
+		&i.Report.ShownSummary,
+		&i.Report.ShownVersion,
+		&i.Report.ShownAt,
+		&i.Report.SeenVersion,
+		&i.Report.PageStart,
+		&i.Report.TextFrom,
+		&i.FirstText,
 	)
 	return i, err
 }
@@ -223,7 +234,7 @@ func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
 const listReports = `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
-  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -413,6 +424,52 @@ type OpenReportsOfParams struct {
 // very long addresses can start the same, so the path is compared too.
 func (q *Queries) OpenReportsOf(ctx context.Context, arg OpenReportsOfParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, openReportsOf, arg.Page, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportWithText = `-- name: ReportWithText :many
+SELECT f.id FROM (
+  SELECT id, shown_summary FROM reports
+  WHERE text_from = '' AND shown_version > 0 AND page_start = substr(CAST(?1 AS TEXT), 1, 100)
+    AND shown_version = CAST(?2 AS BIGINT) AND shown_at = CAST(?3 AS BIGINT)
+  ORDER BY created_at, id LIMIT 1
+) f WHERE f.shown_summary = CAST(?4 AS TEXT)
+`
+
+type ReportWithTextParams struct {
+	Page         string
+	ShownVersion int64
+	ShownAt      int64
+	ShownSummary string
+}
+
+// The first report that keeps the text of this version of the page, if it is
+// the same text. Only that one report's text is compared.
+func (q *Queries) ReportWithText(ctx context.Context, arg ReportWithTextParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, reportWithText,
+		arg.Page,
+		arg.ShownVersion,
+		arg.ShownAt,
+		arg.ShownSummary,
+	)
 	if err != nil {
 		return nil, err
 	}

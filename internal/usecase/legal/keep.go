@@ -18,7 +18,7 @@ func (s *Service) keep(ctx context.Context, r *Report, missing bool) (on string,
 	if IsNotice(r.Reason) {
 		return "", s.keepNotice(ctx, r, missing)
 	}
-	open, err := s.d.Store.OpenReportsOf(ctx, r.page(), maxOpen)
+	open, err := s.d.Store.OpenReportsOf(ctx, r.Page(), maxOpen)
 	if err != nil {
 		return "", err
 	}
@@ -73,7 +73,7 @@ func (s *Service) makeRoom(ctx context.Context) error {
 
 // keepNotice stores a legal notice, unless its page has maxNotices open ones.
 func (s *Service) keepNotice(ctx context.Context, r *Report, missing bool) error {
-	open, err := s.d.Store.CountOpenNotices(ctx, r.page())
+	open, err := s.d.Store.CountOpenNotices(ctx, r.Page())
 	if err != nil {
 		return err
 	}

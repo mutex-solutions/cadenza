@@ -817,10 +817,10 @@ VALUES ($1, $2, $3, $4, $5, $6,
 	case "CreateReport":
 		return `-- name: CreateReport :exec
 INSERT INTO reports (id, reason, path, name, email, details, signature, status, created_at,
-  shown_title, shown_summary, shown_version, shown_at, seen_version)
+  shown_title, shown_summary, shown_version, shown_at, seen_version, text_from)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9,
-  $10, $11, $12, $13, $14)
+  $10, $11, $12, $13, $14, $15)
 `
 	case "CreateSSOIdentity":
 		return `-- name: CreateSSOIdentity :exec
@@ -1461,7 +1461,8 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 `
 	case "GetReport":
 		return `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version, page_start FROM reports WHERE id = $1
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at, r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after, r.shown_title, r.shown_summary, r.shown_version, r.shown_at, r.seen_version, r.page_start, r.text_from, CAST(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), '') AS TEXT) AS first_text
+FROM reports r WHERE r.id = $1
 `
 	case "GetRetention":
 		return `-- name: GetRetention :one
@@ -1982,7 +1983,7 @@ SELECT kind, files FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY 
 		return `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
   r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
-  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  r.shown_title, CAST(substr(COALESCE((SELECT f.shown_summary FROM reports f WHERE f.id = r.text_from), r.shown_summary), 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
   CAST(p.place AS BIGINT) AS place,
   (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
   (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
@@ -2755,6 +2756,15 @@ FOR UPDATE OF g
 	case "ReplyPlace":
 		return `-- name: ReplyPlace :one
 SELECT owner_id, thread_id FROM replies WHERE id = $1
+`
+	case "ReportWithText":
+		return `-- name: ReportWithText :many
+SELECT f.id FROM (
+  SELECT id, shown_summary FROM reports
+  WHERE text_from = '' AND shown_version > 0 AND page_start = substr(CAST($1 AS TEXT), 1, 100)
+    AND shown_version = CAST($2 AS BIGINT) AND shown_at = CAST($3 AS BIGINT)
+  ORDER BY created_at, id LIMIT 1
+) f WHERE f.shown_summary = CAST($4 AS TEXT)
 `
 	case "RestoreThread":
 		return `-- name: RestoreThread :exec

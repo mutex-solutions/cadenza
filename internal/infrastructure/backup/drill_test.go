@@ -36,6 +36,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/catalog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
+	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -52,6 +53,7 @@ type stores interface {
 	Files() files.Repo
 	Catalog() catalogdomain.Repo
 	Sharing() sharing.Store
+	Legal() legal.Repo
 	SearchFill() *sqlstore.SearchFill
 	ClaimWriter(ctx context.Context) (func() error, error)
 	Close() error
