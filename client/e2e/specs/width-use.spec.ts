@@ -20,7 +20,7 @@ test.use({ viewport: { width: 1440, height: 900 } });
 async function picture(browser: Browser, width: number, height: number): Promise<Buffer> {
   const page = await browser.newPage({ viewport: { width, height } });
   await page.setContent(`<body style="margin:0;height:100vh;background:linear-gradient(135deg,teal,gold)">`);
-  const png = await page.screenshot();
+  const png = await page.screenshot({ scale: "css" }); // as many pixels as asked for, on every screen
   await page.close();
   return png;
 }

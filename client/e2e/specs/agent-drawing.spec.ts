@@ -2,6 +2,9 @@
 import { expect, test } from "../src/fixtures.ts";
 import { sessions } from "../src/scenario.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 test("renders the original and updated drawings from the CLI", async ({ app, page }) => {
   const machine = app.agentMachine("s1");
   const agent = app.agent("s1");

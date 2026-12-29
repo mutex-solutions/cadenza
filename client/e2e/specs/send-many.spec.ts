@@ -6,6 +6,9 @@ import type { App } from "../src/app.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 import { allowClipboard } from "../src/clipboard.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 /** Share, open on a canvas of its own: a person gets one copy of each. */
 async function share(app: App, page: Page, { owner }: Cadenza, title: string) {
   const id = await makeCanvas(owner.client, title, `# ${title}`);

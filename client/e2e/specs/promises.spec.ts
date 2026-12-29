@@ -305,10 +305,12 @@ test("a web app on an unrelated domain: the server warns, and a browser really c
     await postArtifact({ vm0, macbook: vm0 }, { session: "s1", title: "Still arrives", template: "plan" });
     const page = await browser.newPage();
     await page.goto(`${stack.web}/`);
+    // The page learns from the server how to sign in: the password's field, or a button that unfolds it, comes after the title.
+    const password = page.getByLabel("Password");
     const fold = page.getByRole("button", { name: /password/i });
-    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
-    if (await fold.count()) await fold.first().click();
-    await page.getByLabel("Password").fill("e2e owner password, not a secret");
+    await expect(password.or(fold).first()).toBeVisible();
+    if (!(await password.isVisible())) await fold.first().click();
+    await password.fill("e2e owner password, not a secret");
     const answer = page.waitForResponse((r) => r.url().endsWith("/auth/login"));
     await page.getByRole("button", { name: "Sign in with the password" }).click();
     expect((await answer).status()).toBe(200);

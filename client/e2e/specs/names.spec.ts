@@ -8,6 +8,10 @@ import { startServer } from "../src/server.ts";
 import { signUp } from "../src/signup.ts";
 import { startSmtpSink } from "../src/smtp-sink.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+peopleTest.use({ serviceWorkers: "block" });
+
 const title = (page: Page) => page.getByRole("heading", { level: 1, name: "Your @name" });
 const field = (page: Page) => page.getByRole("textbox", { name: "@name", exact: true });
 const go = (page: Page) => page.getByRole("button", { name: "Continue", exact: true });
