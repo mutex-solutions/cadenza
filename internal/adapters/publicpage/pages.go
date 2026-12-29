@@ -134,6 +134,7 @@ type Pages struct {
 	// invites is checked before any email or human check is attempted.
 	invites *rateLimit
 	views   *rateLimit
+	kept    *keptPages
 }
 
 // viewsPerMinute is how many /p/, /s/ and /l/ pages and files one address may
@@ -149,7 +150,7 @@ func New(d Deps) *Pages {
 	copyCSP := "default-src 'none'; script-src 'self' " + webapp.PageLinksHash + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: " + files +
 		"; media-src 'self' blob: " + files + "; connect-src 'self' " + files + "; frame-src 'self' blob: data:; font-src 'self' data:; " +
 		"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
-	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, copyCSP: copyCSP, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute),
+	p := &Pages{d: d, mux: http.NewServeMux(), csp: base, copyCSP: copyCSP, invites: newRateLimit(invitesPerMinute), views: newRateLimit(viewsPerMinute), kept: newKeptPages(maxKept),
 		humanCSP: base + "; script-src " + turnstileOrigin + "; frame-src " + turnstileOrigin + "; connect-src " + turnstileOrigin}
 	p.mux.HandleFunc("GET /p/{slug}", p.public)
 	p.mux.HandleFunc("GET /p/{slug}/files/{sha}", p.publicFile)

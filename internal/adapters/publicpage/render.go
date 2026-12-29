@@ -3,6 +3,7 @@ package publicpage
 import (
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -26,7 +27,35 @@ func (p *Pages) render(w http.ResponseWriter, status int, v view) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	if _, err := io.WriteString(w, pageHTML(v)); err != nil {
+	p.written(w, func() error {
+		_, err := io.WriteString(w, pageHTML(v))
+		return err
+	})
+}
+
+// renderKept writes a copy's page whose content is drawn already: v is what
+// this visitor sees around it.
+func (p *Pages) renderKept(w http.ResponseWriter, v view, kept *keptPage) {
+	v.Drawn = kept.dark
+	w.Header().Set("Content-Security-Policy", p.copyCSP)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	var start, end strings.Builder
+	writeStart(&start, v)
+	writeEnd(&end, v)
+	p.written(w, func() error {
+		if _, err := io.WriteString(w, start.String()); err != nil {
+			return err
+		}
+		if err := kept.writeTo(w); err != nil {
+			return err
+		}
+		_, err := io.WriteString(w, end.String())
+		return err
+	})
+}
+
+func (p *Pages) written(w http.ResponseWriter, write func() error) {
+	if err := write(); err != nil {
 		p.logger(w).Debug("writing a public page", "error", err)
 	}
 }

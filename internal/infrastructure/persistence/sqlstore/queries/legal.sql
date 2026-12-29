@@ -23,16 +23,18 @@ WHERE path = CAST(sqlc.arg(from_path) AS TEXT)
   OR substr(path, 1, length(CAST(sqlc.arg(from_path) AS TEXT)) + 1) = CAST(sqlc.arg(from_path) AS TEXT) || '/';
 
 -- name: OpenReportsOf :many
--- The undecided reports about a page and its files, newest first.
+-- The undecided reports about a page and its files, newest first. Pages of
+-- very long addresses can start the same, so the path is compared too.
 SELECT id FROM reports
-WHERE status = 'received' AND (path = CAST(sqlc.arg(page) AS TEXT)
+WHERE status = 'received' AND page_start = substr(CAST(sqlc.arg(page) AS TEXT), 1, 100) AND (path = CAST(sqlc.arg(page) AS TEXT)
   OR substr(path, 1, length(CAST(sqlc.arg(page) AS TEXT)) + 1) = CAST(sqlc.arg(page) AS TEXT) || '/')
 ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CountOpenNotices :one
 -- The undecided legal notices about a page and its files (legal.IsNotice).
 SELECT COUNT(*) FROM reports
-WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST(sqlc.arg(page) AS TEXT)
+WHERE status = 'received' AND reason IN ('copyright', 'illegal')
+  AND page_start = substr(CAST(sqlc.arg(page) AS TEXT), 1, 100) AND (path = CAST(sqlc.arg(page) AS TEXT)
   OR substr(path, 1, length(CAST(sqlc.arg(page) AS TEXT)) + 1) = CAST(sqlc.arg(page) AS TEXT) || '/');
 
 -- name: CountOnReport :execrows

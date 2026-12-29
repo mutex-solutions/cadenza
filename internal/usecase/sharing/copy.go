@@ -19,12 +19,13 @@ import (
 // server (or this one) published, or a copy sent to a person here. Its
 // original is elsewhere and never changes or deletes it.
 type Copy struct {
-	ID       string
-	Owner    kernel.OwnerID // the account that sent or published it here
-	Slug     string         // the unguessable part of /p/<slug> and /s/<slug>
-	Audience string
-	Content  CopyContent
-	Origin   CopyOrigin
+	ID           string
+	Owner        kernel.OwnerID // the account that sent or published it here
+	Slug         string         // the unguessable part of /p/<slug> and /s/<slug>
+	Audience     string
+	Content      CopyContent
+	StoredDigest [32]byte `json:"-"` // SHA-256 of Content as read by GetCopyBySlug
+	Origin       CopyOrigin
 	// Page is the end and the switch of a public copy.
 	Page sharingdomain.Page
 	// Door is the link of a copy for whoever accepts it (AudienceLink), with

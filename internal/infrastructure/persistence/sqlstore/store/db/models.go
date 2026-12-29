@@ -724,6 +724,7 @@ type Report struct {
 	ShownVersion     int64
 	ShownAt          int64
 	SeenVersion      int64
+	PageStart        string
 }
 
 type RequestLock struct {

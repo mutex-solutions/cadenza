@@ -2,12 +2,14 @@ package sharing_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -180,5 +182,50 @@ func TestCopiesKeepInlinePictures(t *testing.T) {
 	must(t, err)
 	if !strings.Contains(got.Content.Post.SummaryHTML, want) {
 		t.Fatalf("sent to a person: %s", got.Content.Post.SummaryHTML)
+	}
+}
+
+// A copy from another server has the bounds of an artifact written here, when
+// it is sent and when it is updated.
+func TestReceiveTakesNoMoreThanIsWrittenHere(t *testing.T) {
+	f := setup(t)
+	out, err := f.Sharing.AddHostKey(ctx, f.ana, "Home")
+	must(t, err)
+	k, err := f.Sharing.AuthenticateHostKey(ctx, out.Key)
+	must(t, err)
+	filled := func(templates, slots, items int) sharing.IncomingCopy {
+		in := incoming(sharingdomain.AudiencePublic, "", f.file)
+		list := `{"name":"x","block":"list","label":"X","value":["a"` + strings.Repeat(`,"a"`, items-1) + `]}`
+		view := json.RawMessage(`{"template":"t","slots":[` + list + strings.Repeat(","+list, slots-1) + `]}`)
+		in.Content.Post.Attachments = nil
+		for i := range templates {
+			in.Content.Post.Attachments = append(in.Content.Post.Attachments, library.AttachmentView{Index: i, Template: "t", Data: view})
+		}
+		return in
+	}
+	// A full layout has more places than a template, on several pages.
+	full := filled(20, 1, 1)
+	layout := template.View{Template: template.LayoutName}
+	for i := range 4 {
+		page := template.Page{ID: fmt.Sprintf("p%d", i), Title: "Page"}
+		for range template.MaxLayoutBlocks / 4 {
+			name := fmt.Sprintf("s%d", len(layout.Slots))
+			page.Slots = append(page.Slots, name)
+			layout.Slots = append(layout.Slots, template.ViewSlot{Name: name, Block: template.BlockList, Value: strings.Fields(strings.Repeat("a ", template.MaxListItems))})
+		}
+		layout.Pages = append(layout.Pages, page)
+	}
+	data, err := json.Marshal(layout)
+	must(t, err)
+	for i := range full.Content.Post.Attachments {
+		full.Content.Post.Attachments[i] = library.AttachmentView{Index: i, Template: layout.Template, Data: data}
+	}
+	pub, err := f.Sharing.Receive(ctx, k, full)
+	must(t, err)
+	for name, in := range map[string]sharing.IncomingCopy{"templates": filled(21, 1, 1), "parts": filled(1, 31, 1), "over layout": filled(1, 97, 1), "items": filled(1, 1, 101)} {
+		_, err := f.Sharing.Receive(ctx, k, in)
+		wantKind(t, err, kernel.KindInvalid, "a copy with too many "+name)
+		_, err = f.Sharing.ReceiveUpdate(ctx, k, pub.ID, in)
+		wantKind(t, err, kernel.KindInvalid, "an update with too many "+name)
 	}
 }

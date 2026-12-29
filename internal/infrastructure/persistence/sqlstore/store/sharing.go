@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
@@ -333,6 +334,7 @@ func (r *repo) GetCopyBySlug(ctx context.Context, slug string) (*sharing.Copy, e
 		return nil, err
 	}
 	out, err := fromCopy(c)
+	out.StoredDigest = sha256.Sum256([]byte(c.Content))
 	return &out, err
 }
 

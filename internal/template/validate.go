@@ -71,13 +71,20 @@ func (d Definition) check(data json.RawMessage, mode Mode) (*checker, map[string
 	return c, d.checkWith(c, data)
 }
 
+func overDataBytes(n, limit int) string {
+	if n <= limit {
+		return ""
+	}
+	return fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(n)), media.HumanSize(int64(limit)))
+}
+
 func (d Definition) checkWith(c *checker, data json.RawMessage) map[string]any {
-	if limit := d.maxData(); len(data) > limit {
+	if over := overDataBytes(len(data), d.maxData()); over != "" {
 		fix := "make text shorter or move large content into a file"
 		if d.document() {
 			fix = DocumentFix
 		}
-		c.add(fmt.Sprintf("data is %s; the limit is %s", media.HumanSize(int64(len(data))), media.HumanSize(int64(limit))), fix)
+		c.add(over, fix)
 		return nil
 	}
 	v, err := decodeJSON(data)
