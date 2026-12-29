@@ -491,6 +491,28 @@ describe("one setting for every source", () => {
     expect(screen.queryByText("Not saved. Try again.")).toBeNull();
   });
 
+  it("a choice that waits stays one made on the page as it was, and so does another one pressed over it", async () => {
+    home.at.settings.shows_rev = 5;
+    await show();
+    await press(screen.getByTestId("preview"));
+    // Another device chose "No names"; the phone has read it, the page doesn't show it yet, and the server is gone.
+    const seen = { ...home.at.settings, shows: "nothing" as const, private_titles: true, shows_rev: 6 };
+    home.at.settings = seen;
+    home.at.down = true;
+    const owe = store.changeNotifySettings;
+    jest.spyOn(store, "changeNotifySettings").mockImplementationOnce(async (id, signIn, change, origin) => {
+      await owe(id, signIn, (k) => ({ ...k, seen }), "server");
+      return owe(id, signIn, change, origin);
+    });
+    await press(screen.getByRole("radio", { name: /^Everything/ }));
+    await press(screen.getByRole("radio", { name: /^Who and where/ }));
+    home.at.down = false;
+    await sendNotifySettings(store, HOME.id, home.client);
+    await settle();
+    expect(home.at.settings).toMatchObject({ shows: "nothing", shows_rev: 6 });
+    expect(screen.getByRole("radio", { name: /^No names/ })).toBeChecked();
+  });
+
   it("counts a server out of reach with what it had when last seen", async () => {
     work.at.settings.quiet = { ...NIGHT };
     await show([HOME, WORK]);
