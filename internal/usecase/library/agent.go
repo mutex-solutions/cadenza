@@ -87,7 +87,7 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 		post.SummaryHTML = s.render.Render(in.Summary)
 	}
 	if singleScene(post) {
-		if err := s.agentScene(ctx, post); err != nil {
+		if err := s.agentScene(ctx, use, post); err != nil {
 			return nil, err
 		}
 	}
