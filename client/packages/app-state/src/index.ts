@@ -83,6 +83,7 @@ export { ownWork, type KeptSaves } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
+export { SlowSend } from "./retry.ts";
 export {
   accessLine,
   copyWaitLine,
