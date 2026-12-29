@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "@cadenza/app-state";
-import type { AdminAction } from "@cadenza/app-transport/api";
-import { ErrorText } from "@cadenza/ui-web";
+import type { AdminAction, AdminLog } from "@cadenza/app-transport/api";
+import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { linkReference } from "./InviteReceipt.tsx";
 import { SecurityEntries } from "../signin/index.ts";
 import { useServices } from "../../app/services.tsx";
@@ -40,22 +40,28 @@ function actionDetails({ actor, action, target, detail }: AdminAction) {
   return actor + (target ? ` → ${target}` : "") + (detail ? ` · ${detail}` : "");
 }
 
+/** How many entries one request asks for. */
+const PAGE = 50;
+
 /** Admin → Security log: what admins did on this server, newest first. */
 export function SecurityLogSection() {
   const { client } = useServices();
-  const [items, setItems] = useState<AdminAction[] | null>(null);
+  const [log, setLog] = useState<AdminLog | null>(null);
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => {
     setError(null);
-    client.call("admin-log").then(
-      (r) => setItems(r.items),
-      (e: unknown) => {
-        setItems(null);
-        setError(e);
-      },
-    );
+    client.call("admin-log", { query: { limit: PAGE } }).then(setLog, (e: unknown) => {
+      setLog(null);
+      setError(e);
+    });
   }, [client]);
   useEffect(load, [load]);
+  const more = useAction(async () => {
+    if (!log?.next) return;
+    const page = await client.call("admin-log", { query: { limit: PAGE, cursor: log.next } });
+    setLog({ items: [...log.items, ...page.items], next: page.next });
+  });
+  const items = log?.items ?? null;
   return (
     <>
       <section className="set-section" aria-labelledby="log-title">
@@ -82,6 +88,14 @@ export function SecurityLogSection() {
                 <span className="set-tx">
                   <small>Nothing yet.</small>
                 </span>
+              </li>
+            )}
+            {log?.next && (
+              <li className="set-cell">
+                <Button small busy={more.busy} onClick={() => void more.run()}>
+                  Show more
+                </Button>
+                <ErrorText error={more.error} />
               </li>
             )}
           </ul>

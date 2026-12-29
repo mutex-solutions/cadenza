@@ -365,28 +365,6 @@ func testReportsAndLog(t *testing.T, s Store) {
 	testAdminLog(t, r, owner)
 }
 
-func testAdminLog(t *testing.T, r account.Repo, owner kernel.OwnerID) {
-	t.Helper()
-	must(t, r.AddAction(ctx, &account.Action{ID: "al_1", At: t0, Actor: owner, Action: "role", Target: "o_2", Detail: "admin"}))
-	must(t, r.AddAction(ctx, &account.Action{ID: "al_2", At: t0.Add(time.Second), Actor: owner, Action: "mode", Detail: "public"}))
-	for _, c := range []struct {
-		action, target string
-		since          time.Time
-		want           bool
-	}{
-		{"role", "o_2", t0.Add(-time.Millisecond), true}, {"role", "o_2", t0, false}, {"role", "o_3", t0.Add(-time.Hour), false}, {"mode", "o_2", t0.Add(-time.Hour), false},
-	} {
-		if got, err := r.ActedSince(ctx, owner, c.action, c.target, c.since); err != nil || got != c.want {
-			t.Errorf("%s of %s since %s: %v, %v", c.action, c.target, c.since, got, err)
-		}
-	}
-	acts, err := r.ListActions(ctx)
-	must(t, err)
-	if len(acts) != 2 || acts[0].ID != "al_2" {
-		t.Fatalf("log = %+v (newest first)", acts)
-	}
-}
-
 // The open report of o_chi about c_1 is found only by the same person, kind,
 // target and content.
 func testOpenReportOfOnePerson(t *testing.T, r account.Repo) {

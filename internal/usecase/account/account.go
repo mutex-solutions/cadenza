@@ -115,6 +115,12 @@ type Action struct {
 	Action string
 	Target string
 	Detail string
+
+	// What the server still knows of those it names, filled in when the log is
+	// read: nil for one that is no account or was deleted.
+	By, About *Account
+	// InviteEmail is whom a revoked invite was for, while the invite is kept.
+	InviteEmail string
 }
 
 // NormalizeEmail lowercases and trims an address; it returns "" for one that

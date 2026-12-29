@@ -1740,7 +1740,14 @@ ORDER BY created_at DESC, id DESC
 `
 	case "ListAdminActions":
 		return `-- name: ListAdminActions :many
-SELECT id, at, actor, action, target, detail FROM admin_log ORDER BY at DESC, id DESC LIMIT 200
+SELECT l.id, l.at, l.actor, l.action, l.target, l.detail,
+  a.id AS actor_id, CAST(COALESCE(a.name, '') AS TEXT) AS actor_name, CAST(COALESCE(a.email, '') AS TEXT) AS actor_email, CAST(COALESCE(a.role, '') AS TEXT) AS actor_role,
+  t.id AS target_id, CAST(COALESCE(t.name, '') AS TEXT) AS target_name, CAST(COALESCE(t.email, '') AS TEXT) AS target_email, CAST(COALESCE(t.role, '') AS TEXT) AS target_role,
+  CAST(COALESCE(i.email, '') AS TEXT) AS invite_email
+FROM admin_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN accounts t ON t.id = l.target
+  LEFT JOIN invites i ON i.id = l.target AND l.action = 'invite-revoke'
+WHERE l.at <= CAST($1 AS BIGINT) AND (l.at < CAST($1 AS BIGINT) OR l.id < CAST($2 AS TEXT))
+ORDER BY l.at DESC, l.id DESC LIMIT CAST($3 AS BIGINT)
 `
 	case "ListAgentLinks":
 		return `-- name: ListAgentLinks :many

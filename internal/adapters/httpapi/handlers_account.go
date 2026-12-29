@@ -148,7 +148,11 @@ func (a *API) adminHandlers() map[string]handler {
 	return map[string]handler{
 		"admin-status": a.adminStatus,
 		"admin-log": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
-			out, err := a.d.Accounts.AdminLog(r.Context())
+			limit, err := queryNumber(r.URL.Query(), "limit")
+			if err != nil {
+				return err
+			}
+			out, err := a.d.Accounts.AdminLog(r.Context(), account.AdminLogQuery{Cursor: r.URL.Query().Get("cursor"), Limit: int(limit)})
 			return reply(w, specmap.AdminLogToSpec(out), err)
 		},
 	}

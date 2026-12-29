@@ -204,7 +204,7 @@ A signed-in person: the web and phone apps.
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
 | `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |
-| `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. |  | `AdminLog` |
+| `admin-log` | `GET /api/v1/admin/log` | admin | What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. A page at a time, newest first. | `AdminLogQuery` (query) | `AdminLog` |
 | `admin-status` | `GET /api/v1/admin/status` | admin | The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. |  | `ServerStatus` |
 | `update-check` | `GET /api/v1/admin/update-check` | admin | The daily update check: whether it is on, exactly what it sends, and a newer version if one is out. |  | `UpdateCheck` |
 | `update-check-set` | `POST /api/v1/admin/update-check` | admin | Switch the daily update check. Refused when the server's environment sets it. | `UpdateCheckInput` | `UpdateCheck` |

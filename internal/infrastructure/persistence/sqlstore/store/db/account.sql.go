@@ -666,18 +666,51 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]Account, error) {
 }
 
 const listAdminActions = `-- name: ListAdminActions :many
-SELECT id, at, actor, "action", target, detail FROM admin_log ORDER BY at DESC, id DESC LIMIT 200
+SELECT l.id, l.at, l.actor, l.action, l.target, l.detail,
+  a.id AS actor_id, CAST(COALESCE(a.name, '') AS TEXT) AS actor_name, CAST(COALESCE(a.email, '') AS TEXT) AS actor_email, CAST(COALESCE(a.role, '') AS TEXT) AS actor_role,
+  t.id AS target_id, CAST(COALESCE(t.name, '') AS TEXT) AS target_name, CAST(COALESCE(t.email, '') AS TEXT) AS target_email, CAST(COALESCE(t.role, '') AS TEXT) AS target_role,
+  CAST(COALESCE(i.email, '') AS TEXT) AS invite_email
+FROM admin_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN accounts t ON t.id = l.target
+  LEFT JOIN invites i ON i.id = l.target AND l.action = 'invite-revoke'
+WHERE l.at <= CAST(?1 AS BIGINT) AND (l.at < CAST(?1 AS BIGINT) OR l.id < CAST(?2 AS TEXT))
+ORDER BY l.at DESC, l.id DESC LIMIT CAST(?3 AS BIGINT)
 `
 
-func (q *Queries) ListAdminActions(ctx context.Context) ([]AdminLog, error) {
-	rows, err := q.db.QueryContext(ctx, listAdminActions)
+type ListAdminActionsParams struct {
+	BeforeAt int64
+	BeforeID string
+	RowLimit int64
+}
+
+type ListAdminActionsRow struct {
+	ID          string
+	At          int64
+	Actor       string
+	Action      string
+	Target      string
+	Detail      string
+	ActorID     sql.NullString
+	ActorName   string
+	ActorEmail  string
+	ActorRole   string
+	TargetID    sql.NullString
+	TargetName  string
+	TargetEmail string
+	TargetRole  string
+	InviteEmail string
+}
+
+// One page, newest first, with what the server still knows of the accounts
+// and the revoked invites it names.
+func (q *Queries) ListAdminActions(ctx context.Context, arg ListAdminActionsParams) ([]ListAdminActionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAdminActions, arg.BeforeAt, arg.BeforeID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AdminLog{}
+	items := []ListAdminActionsRow{}
 	for rows.Next() {
-		var i AdminLog
+		var i ListAdminActionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.At,
@@ -685,6 +718,15 @@ func (q *Queries) ListAdminActions(ctx context.Context) ([]AdminLog, error) {
 			&i.Action,
 			&i.Target,
 			&i.Detail,
+			&i.ActorID,
+			&i.ActorName,
+			&i.ActorEmail,
+			&i.ActorRole,
+			&i.TargetID,
+			&i.TargetName,
+			&i.TargetEmail,
+			&i.TargetRole,
+			&i.InviteEmail,
 		); err != nil {
 			return nil, err
 		}

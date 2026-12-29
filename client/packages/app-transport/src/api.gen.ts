@@ -93,6 +93,12 @@ export interface AdminAction {
 
 export interface AdminLog {
   items: AdminAction[];
+  next?: string;
+}
+
+export interface AdminLogQuery {
+  cursor?: string;
+  limit?: number;
 }
 
 export interface AgentHost {
@@ -3195,6 +3201,7 @@ export interface EndpointQueries {
   "account-export": ExportQuery;
   "account-export-status": ExportQuery;
   "account-import": ImportQuery;
+  "admin-log": AdminLogQuery;
   "copy-readers": CopyReadersQuery;
   "copy-status": CopyReadersQuery;
   "shared": SharedQuery;

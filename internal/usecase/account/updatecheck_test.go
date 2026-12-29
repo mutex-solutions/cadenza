@@ -640,7 +640,7 @@ func TestUpdateCheckNeverAsks(t *testing.T) {
 // switches is what the admins' log says of the switch, sorted.
 func switches(t *testing.T, p *process) string {
 	t.Helper()
-	log, err := p.AdminLog(ctx)
+	log, err := p.AdminLog(ctx, account.AdminLogQuery{})
 	must(t, err)
 	var said []string
 	for _, a := range log.Items {

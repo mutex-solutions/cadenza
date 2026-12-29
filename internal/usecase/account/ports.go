@@ -120,7 +120,9 @@ type Repo interface {
 	TakeHandle(ctx context.Context, id kernel.OwnerID, handle string, at time.Time) (bool, error)
 
 	AddAction(ctx context.Context, a *Action) error
-	ListActions(ctx context.Context) ([]Action, error)
+	// ListActions returns at most limit entries of the log before the cursor
+	// (nil for the newest), newest first.
+	ListActions(ctx context.Context, before *ActionCursor, limit int) ([]Action, error)
 	// ActedSince reports whether the log says that actor did action to target
 	// after since.
 	ActedSince(ctx context.Context, actor kernel.OwnerID, action, target string, since time.Time) (bool, error)

@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import AdminPage from "./AdminPage.tsx";
@@ -155,6 +155,60 @@ describe("/admin", () => {
     expect(screen.queryAllByText("Alex → Link abcdefgh")).toHaveLength(2);
     expect(await screen.findByText("Signed in with a passkey")).toBeTruthy();
     expect(screen.getByText("Long → Mai Tran · admin")).toBeTruthy();
+  });
+
+  it("says what an entry was about, and only who did it when there is nothing more to say", async () => {
+    const entry = (action: string, target: string, detail?: string) => ({ at: Date.now(), actor: "Alex", action, target, detail });
+    const { services } = makeServices({
+      ...routes(meOwner, current),
+      "GET /api/v1/admin/log": () => ({
+        body: {
+          items: [
+            entry("delete", "Deleted account klcjpu22"),
+            entry("invite-revoke", "new@example.com"),
+            entry("report-dismissed", "Report 2wmcuelu", "A copy sent to a person"),
+            entry("mode", "", "public"),
+            { ...entry("delete-self", ""), actor: "Deleted account abcdefgh" },
+          ],
+        },
+      }),
+    });
+    renderWith(<AdminPage params={{ "*": "log" }} />, services);
+    expect(await screen.findByText("Alex → Deleted account klcjpu22")).toBeTruthy();
+    expect(screen.getByText("Alex → new@example.com")).toBeTruthy();
+    expect(screen.getByText("Alex → Report 2wmcuelu · A copy sent to a person")).toBeTruthy();
+    expect(screen.getByText("Alex · public")).toBeTruthy();
+    expect(screen.getByText("Deleted account abcdefgh")).toBeTruthy();
+    // An older server sends the whole log at once, without a next page.
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
+  it("fetches older entries of the security log until there are none, and again after a failure", async () => {
+    let fails = true;
+    const { services, f } = makeServices({
+      ...routes(meOwner, current),
+      "GET /api/v1/admin/log": (r) => {
+        const older = r.url.includes("cursor=c1");
+        if (older && fails) return { status: 500, body: { error: { kind: "internal", message: "no luck" } } };
+        const target = older ? "Old Name" : "New Name";
+        return {
+          body: { items: [{ at: Date.now(), actor: "Alex", action: "role", target, detail: "admin" }], next: older ? undefined : "c1" },
+        };
+      },
+    });
+    renderWith(<AdminPage params={{ "*": "log" }} />, services);
+    expect(await screen.findByText("Alex → New Name · admin")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Alex → New Name · admin")).toBeTruthy();
+    fails = false;
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    expect(await screen.findByText("Alex → Old Name · admin")).toBeTruthy();
+    expect(screen.getByText("Alex → New Name · admin")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    // Each request asks for one page of 50, the later ones from where the last ended.
+    const asked = f.of("GET", "/api/v1/admin/log").map((c) => c.url.split("?")[1]);
+    expect(asked).toEqual(["limit=50", "limit=50&cursor=c1", "limit=50&cursor=c1"]);
   });
 
   it("shows the sign-up mode read-only and the allowed methods", async () => {
