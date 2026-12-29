@@ -150,7 +150,7 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
-		About: "The default stored megabytes per account, counting each file once, all versions of templates and blocks, and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."},
+		About: "The default stored megabytes per account, counting each file once, all versions of templates and blocks, and the text of artifacts opened from `.cadenza` files until they are deleted for good. Admins can change it for one account."},
 	{Name: "CADENZA_IMPORT_MAX_MB", Default: "0", Shown: "`0`: 4096", Mode: InAnyMode, Group: GroupAccounts,
 		About: "The largest export an account may import, in megabytes. An import is also held to the account's free storage " +
 			"plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: " +
@@ -192,6 +192,8 @@ var EnvVars = []EnvVar{
 		About: "Where people open the web app. Another origin than the public URL serves the web app and the API on separate domains. " +
 			"Both must be under one parent domain, such as `cadenza.example.com` and `cadenza-api.example.com`: on unrelated domains nobody can sign in, " +
 			"and the server warns when it starts. " +
+			"In Safari and on iPhones signing in works only when both lie below a real domain (`example.com`). " +
+			"With home names (`.lan`, `.local`, `.internal`), use one name for both and let the proxy send `/api` to the server. " +
 			"Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. " +
 			"The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."},
 	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
