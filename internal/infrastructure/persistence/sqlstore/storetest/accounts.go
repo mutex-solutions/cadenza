@@ -53,16 +53,30 @@ func testCheckAccount(t *testing.T, r account.Store) {
 	}
 }
 
+// testCheckAdmin: the owner o_1 is an admin who can act, and o_2 is one or is refused with want.
+func testCheckAdmin(t *testing.T, r account.Store, want kernel.Kind) {
+	t.Helper()
+	svc := account.NewService(account.Deps{Store: r})
+	if err := svc.CheckAdmin(ctx, "o_1"); err != nil {
+		t.Errorf("the owner as an admin: %v", err)
+	}
+	if err := svc.CheckAdmin(ctx, "o_2"); want == "" && err != nil || want != "" && !kernel.Is(err, want) {
+		t.Errorf("o_2 as an admin: %v, want %q", err, want)
+	}
+}
+
 func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, err := r.SetRole(ctx, "o_1", account.RoleMember); err != nil || ok {
 		t.Fatalf("the owner's role must not change: %v %v", ok, err)
 	}
+	testCheckAdmin(t, r, kernel.KindForbidden)
 	if ok, err := r.SetRole(ctx, "o_2", account.RoleAdmin); err != nil || !ok {
 		t.Fatalf("set role: %v %v", ok, err)
 	}
 	if a, err := r.GetAccount(ctx, "o_2"); err != nil || a.Role != account.RoleAdmin {
 		t.Fatalf("account role: %+v %v", a, err)
 	}
+	testCheckAdmin(t, r, "")
 	at := t0.Add(time.Hour)
 	if ok, _ := r.SetSuspended(ctx, "o_1", &at); ok {
 		t.Fatal("the owner can't be suspended")
@@ -70,6 +84,7 @@ func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, _ := r.SetSuspended(ctx, "o_2", &at); !ok {
 		t.Fatal("suspend")
 	}
+	testCheckAdmin(t, r, kernel.KindForbidden)
 	testCheckAccount(t, r)
 	ids, err := r.SuspendedAccounts(ctx)
 	must(t, err)

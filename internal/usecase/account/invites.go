@@ -186,13 +186,10 @@ func inviteOut(i *Invite, by string) InviteView {
 		ExpiresAt: kernel.Millis(i.ExpiresAt)}
 }
 
-// Invites lists member links and pending email invites for one admin. An invite to an
+// Invites lists member links and pending email invites. An invite to an
 // address that has joined another way (open sign-up, SSO) is not waiting
 // for anyone, so it is left out.
-func (s *Service) Invites(ctx context.Context, admin kernel.OwnerID) (InviteList, error) {
-	if err := s.CheckAdmin(ctx, admin); err != nil {
-		return InviteList{}, err
-	}
+func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 	list, err := s.d.Store.OpenInvites(ctx, s.d.Clock.Now())
 	if err != nil {
 		return InviteList{}, err

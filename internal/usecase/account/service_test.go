@@ -46,7 +46,7 @@ func TestModeSwitches(t *testing.T) {
 	}
 	_, err = e.Accounts.SetMode(ctx, owner, "hosted")
 	wantKind(t, err, kernel.KindInvalid, "an unknown mode")
-	log, err := e.Accounts.AdminLog(ctx, owner)
+	log, err := e.Accounts.AdminLog(ctx)
 	must(t, err)
 	if len(log.Items) != 1 || log.Items[0].Action != "mode" || log.Items[0].Detail != account.ModePublic {
 		t.Fatalf("log = %+v", log.Items)
@@ -173,7 +173,7 @@ func TestRoles(t *testing.T) {
 	wantKind(t, e.Accounts.SetRole(ctx, mai, owner, account.RoleMember), kernel.KindForbidden, "changing the owner")
 	wantKind(t, e.Accounts.SetRole(ctx, mai, mai, account.RoleMember), kernel.KindForbidden, "changing yourself")
 	wantKind(t, e.Accounts.SetRole(ctx, owner, alex, account.RoleOwner), kernel.KindInvalid, "giving the owner role")
-	list, err := e.Accounts.Accounts(ctx, owner)
+	list, err := e.Accounts.Accounts(ctx)
 	must(t, err)
 	roles := map[string]string{}
 	for _, a := range list.Accounts {

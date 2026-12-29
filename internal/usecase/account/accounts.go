@@ -91,12 +91,8 @@ func (s *Service) CheckSignIn(ctx context.Context, id kernel.OwnerID) error {
 	return nil
 }
 
-// Accounts lists every account with its role and usage, never content, for
-// one admin.
-func (s *Service) Accounts(ctx context.Context, admin kernel.OwnerID) (List, error) {
-	if err := s.CheckAdmin(ctx, admin); err != nil {
-		return List{}, err
-	}
+// Accounts lists every account with its role and usage, never content.
+func (s *Service) Accounts(ctx context.Context) (List, error) {
 	all, err := s.d.Store.ListAccounts(ctx)
 	if err != nil {
 		return List{}, err
@@ -211,9 +207,9 @@ func actingAdmin(ctx context.Context, r Repo, actor kernel.OwnerID) (*Account, e
 	return me, nil
 }
 
-// CheckAdmin refuses an account that is not an admin who can act now: a
-// request may have come in while it still was one. The admins' lists here
-// start with it, and other contexts ask before a change.
+// CheckAdmin refuses an account that is not an admin who can act now. The HTTP
+// API asks right before it answers an admin's read, and other contexts before
+// a change.
 func (s *Service) CheckAdmin(ctx context.Context, id kernel.OwnerID) error {
 	_, err := actingAdmin(ctx, s.d.Store, id)
 	return err

@@ -111,7 +111,7 @@ func TestDeleteMemberRules(t *testing.T) {
 	wantKind(t, e.Accounts.DeleteMember(ctx, admin, member, "nope"), kernel.KindInvalid, "a wrong confirmation")
 	must(t, e.Accounts.DeleteMember(ctx, admin, member, "mo@example.com"))
 	must(t, e.Accounts.DeleteMember(ctx, owner, other, "otto@example.com"))
-	list, err := e.Accounts.Accounts(ctx, owner)
+	list, err := e.Accounts.Accounts(ctx)
 	must(t, err)
 	for _, a := range list.Accounts {
 		if a.ID == string(member) || a.ID == string(other) {
@@ -135,7 +135,7 @@ func TestDeletionRechecksTheActorAndClosesItsInvites(t *testing.T) {
 	must(t, e.Accounts.SetRole(ctx, owner, admin, account.RoleMember))
 	wantKind(t, e.Accounts.DeleteMember(ctx, admin, m2, "bao@example.com"), kernel.KindForbidden, "a demoted admin")
 	wantKind(t, e.Accounts.DeleteMember(ctx, owner, m1, "mai@example.com"), kernel.KindNotFound, "a second deletion")
-	log, err := e.Accounts.AdminLog(ctx, owner)
+	log, err := e.Accounts.AdminLog(ctx)
 	must(t, err)
 	deletes := 0
 	for _, a := range log.Items {
@@ -147,7 +147,7 @@ func TestDeletionRechecksTheActorAndClosesItsInvites(t *testing.T) {
 		t.Fatalf("%d deletions logged, want 1: %+v", deletes, log.Items)
 	}
 	must(t, e.Accounts.DeleteMember(ctx, owner, admin, "ana@example.com"))
-	inv, err := e.Accounts.Invites(ctx, owner)
+	inv, err := e.Accounts.Invites(ctx)
 	must(t, err)
 	if len(inv.Invites) != 0 {
 		t.Fatalf("the deleted admin's invites stay: %+v", inv.Invites)

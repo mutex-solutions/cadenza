@@ -98,8 +98,8 @@ func (a *API) accountHandlers() map[string]handler {
 			return ok(w, specmap.ExportStatusToSpec(a.d.Accounts.ExportStatus(p.Owner, r.URL.Query().Get("id"))))
 		},
 		"account-import": a.importAccount,
-		"accounts": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Accounts.Accounts(r.Context(), p.Owner)
+		"accounts": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			out, err := a.d.Accounts.Accounts(r.Context())
 			return reply(w, specmap.AccountListToSpec(out), err)
 		},
 		"account-role": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
@@ -147,8 +147,8 @@ func (a *API) accountHandlers() map[string]handler {
 func (a *API) adminHandlers() map[string]handler {
 	return map[string]handler{
 		"admin-status": a.adminStatus,
-		"admin-log": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Accounts.AdminLog(r.Context(), p.Owner)
+		"admin-log": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			out, err := a.d.Accounts.AdminLog(r.Context())
 			return reply(w, specmap.AdminLogToSpec(out), err)
 		},
 	}
@@ -167,8 +167,8 @@ func (a *API) inviteHandlers() map[string]handler {
 		"invite-link-end": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			return done(w, a.d.Accounts.EndInviteLink(r.Context(), p.Owner, r.PathValue("id")))
 		},
-		"invites": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
-			out, err := a.d.Accounts.Invites(r.Context(), p.Owner)
+		"invites": func(w http.ResponseWriter, r *http.Request, _ *accessdomain.Principal) error {
+			out, err := a.d.Accounts.Invites(r.Context())
 			return reply(w, specmap.InviteListToSpec(out), err)
 		},
 		"invite-create": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
