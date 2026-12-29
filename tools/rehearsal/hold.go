@@ -16,7 +16,7 @@ import (
 type moment string
 
 const (
-	firstChange moment = "after its first table change"
+	firstChange moment = "at its first change"
 	beforeEnd   moment = "with everything done and nothing kept yet"
 	justAfter   moment = "just after it was kept"
 )
@@ -46,14 +46,44 @@ END $$`, before, version, holdKey),
 	}
 }
 
-// endlessUntil makes SQLite count for ever in one migration, up to a moment
-// on the clock: the next start, after it, passes.
-func endlessUntil(version int64, end time.Time) []string {
-	return []string{
-		`CREATE VIEW rehearsal_endless AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS n FROM n`,
-		fmt.Sprintf(`CREATE TRIGGER rehearsal_hold BEFORE INSERT ON schema_migrations WHEN NEW.version = %d AND unixepoch('now') < %d
-BEGIN SELECT (SELECT n FROM rehearsal_endless); END`, version, end.Unix()),
+// endless makes SQLite count for ever in one migration, until the server is
+// killed: with everything done, or at the first row the migration writes in one
+// of these tables. SQLite says nothing when the shape of a table changes.
+func endless(version, before int64, at moment, tables []string) []string {
+	out := []string{`CREATE VIEW rehearsal_endless AS WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) SELECT count(*) AS n FROM n`}
+	hold := `BEGIN SELECT (SELECT n FROM rehearsal_endless); END`
+	if at == beforeEnd {
+		return append(out, fmt.Sprintf(`CREATE TRIGGER rehearsal_hold BEFORE INSERT ON schema_migrations WHEN NEW.version = %d %s`, version, hold))
 	}
+	for _, t := range tables {
+		for _, change := range []string{"INSERT", "UPDATE", "DELETE"} {
+			out = append(out, fmt.Sprintf(`CREATE TRIGGER "rehearsal_%s_%s" BEFORE %s ON "%s" WHEN (SELECT max(version) FROM schema_migrations) = %d %s`, change, t, change, t, before, hold))
+		}
+	}
+	return out
+}
+
+// endEndless takes what endless made out again.
+func (s site) endEndless(ctx context.Context) error {
+	db, err := s.open()
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	drop, err := column(ctx, db, `SELECT 'DROP ' || type || ' "' || name || '"' FROM sqlite_master WHERE name LIKE 'rehearsal%' AND type IN ('trigger', 'view') ORDER BY type`)
+	if err != nil {
+		return err
+	}
+	return execAll(ctx, db, drop)
+}
+
+// writing says if somebody else writes in the SQLite database now.
+func writing(ctx context.Context, conn *sql.Conn) bool {
+	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
+		return true
+	}
+	_, _ = conn.ExecContext(ctx, `ROLLBACK`)
+	return false
 }
 
 // timerStatements write down how long each migration takes.

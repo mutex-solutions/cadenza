@@ -81,7 +81,12 @@ func (s site) exec(ctx context.Context, statements ...string) error {
 	return execAll(ctx, db, statements)
 }
 
-func execAll(ctx context.Context, db *sql.DB, statements []string) error {
+// execer is a database or one connection to it.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func execAll(ctx context.Context, db execer, statements []string) error {
 	for _, q := range statements {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("%s: %w", clip(q, 80), err)

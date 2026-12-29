@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -79,21 +80,74 @@ func TestCompareRowsFindsWhatAnUpgradeLost(t *testing.T) {
 	}
 }
 
-func TestEndlessUntilHoldsOneMigration(t *testing.T) {
-	s := oldSite(t)
-	must(t, s, endlessUntil(3, time.Now().Add(time.Hour))...)
-	must(t, s, `INSERT INTO schema_migrations VALUES (2)`)
-	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
-	defer cancel()
-	if err := s.exec(ctx, `INSERT INTO schema_migrations VALUES (3)`); err == nil {
-		t.Error("version 3 was not held")
+func TestEndlessHoldsOneMigration(t *testing.T) {
+	const first, last = `UPDATE threads SET title = 'x'`, `INSERT INTO schema_migrations VALUES (3)`
+	for at, held := range map[moment]string{firstChange: first, beforeEnd: last} {
+		t.Run(string(at), func(t *testing.T) {
+			s := oldSite(t)
+			must(t, s, endless(3, 2, at, []string{"threads"})...)
+			must(t, s, first, `INSERT INTO schema_migrations VALUES (2)`) // the migration before runs through
+			if at == beforeEnd {
+				must(t, s, first)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+			defer cancel()
+			if err := s.exec(ctx, held); err == nil {
+				t.Error("version 3 was not held")
+			}
+			if err := s.at(t.Context(), 2); err != nil {
+				t.Error(err)
+			}
+			if err := s.endEndless(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			freed, done := context.WithTimeout(t.Context(), 10*time.Second)
+			defer done()
+			if err := s.exec(freed, first, last); err != nil {
+				t.Errorf("still held: %v", err)
+			}
+		})
 	}
-	if err := s.at(t.Context(), 2); err != nil {
-		t.Error(err)
+}
+
+func TestEndlessHoldsARowWrittenChangedOrRemoved(t *testing.T) {
+	for _, change := range []string{`INSERT INTO threads VALUES ('o', 'c', 'Ba')`, `UPDATE threads SET title = 'x'`, `DELETE FROM threads`} {
+		s := oldSite(t)
+		must(t, s, endless(2, 1, firstChange, []string{"threads"})...)
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		err := s.exec(ctx, change)
+		cancel()
+		if err == nil {
+			t.Errorf("not held: %s", change)
+		}
 	}
-	past := oldSite(t)
-	must(t, past, endlessUntil(3, time.Now().Add(-time.Hour))...)
-	must(t, past, `INSERT INTO schema_migrations VALUES (3)`)
+}
+
+func TestWritingSaysIfAnotherConnectionWrites(t *testing.T) {
+	db, err := oldSite(t).open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	conns := make([]*sql.Conn, 2)
+	for i := range conns {
+		if conns[i], err = db.Conn(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		defer conns[i].Close()
+		if err := execAll(t.Context(), conns[i], []string{`PRAGMA busy_timeout = 0`}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if writing(t.Context(), conns[0]) {
+		t.Error("nobody writes yet")
+	}
+	if err := execAll(t.Context(), conns[1], []string{`BEGIN IMMEDIATE`}); err != nil {
+		t.Fatal(err)
+	}
+	if !writing(t.Context(), conns[0]) {
+		t.Error("the other connection writes")
+	}
 }
 
 func TestTheServerSignsInAsAPlainRole(t *testing.T) {
