@@ -64,7 +64,8 @@ export async function saveNotificationChanges(
   if (pressed && before.shows_rev) body.shows = pressed;
   if (body.shows && before.shows_rev) body.shows_rev = before.shows_rev;
   if (!Object.keys(body).length) return before;
-  if (await askServerHas(client, "one-setting")) return client.call("notification-settings-change", { body });
+  // One that numbers the choice takes one setting alone, and would ignore the number among all the settings.
+  if (before.shows_rev || (await askServerHas(client, "one-setting"))) return client.call("notification-settings-change", { body });
   return client.call("notification-settings-set", { body: after });
 }
 

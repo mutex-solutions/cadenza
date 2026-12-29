@@ -2,7 +2,7 @@
  * The notification settings a person sets once for every server: what this phone last saw at each, and what a server
  * hasn't taken yet. That waits on the phone, also after the app was closed, and goes when the server answers.
  */
-import { saveNotificationChanges, showsNow, withShows } from "@cadenza/app-state";
+import { saveNotificationChanges, showsMore, showsNow, withShows } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import type { KeptNotify, NotifyChange } from "./keptNotify";
@@ -28,14 +28,23 @@ function valueOf(s: NotificationSettings, f: Field): unknown {
 }
 
 /**
+ * Whether somebody chose what shows since this phone last saw it, also the same again. The number says so; a server that
+ * just got it starts at 1.
+ */
+const choseSince = (seen: NotificationSettings, now: NotificationSettings) => !!now.shows_rev && now.shows_rev !== (seen.shows_rev ?? 1);
+
+/**
  * What a server still has to take, now that it said what it has. What somebody changed there since this phone last saw
- * it stays as they set it, except what was pressed just now.
+ * it stays as they set it, except what was pressed just now. A choice to show more gives way to any choice since, as the
+ * server has it.
  */
 function stillOwed({ seen, owed }: KeptNotify, now: NotificationSettings, pressed: NotifyChange = {}): NotifyChange | undefined {
   if (!owed) return undefined;
   const left = FIELDS.filter((f) => {
     if (owed[f] === undefined || valueOf(withChange(now, { [f]: owed[f] }), f) === valueOf(now, f)) return false;
-    return !seen || f in pressed || valueOf(seen, f) === valueOf(now, f);
+    if (!seen || f in pressed) return true;
+    if (f === "shows" && owed.shows && showsMore(owed.shows, showsNow(now)) && choseSince(seen, now)) return false;
+    return valueOf(seen, f) === valueOf(now, f);
   });
   return left.length ? Object.fromEntries(left.map((f) => [f, owed[f]])) : undefined;
 }
