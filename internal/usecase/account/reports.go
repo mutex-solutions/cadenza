@@ -181,6 +181,9 @@ func (s *Service) CountOpenReports(ctx context.Context) (int64, error) {
 // Of a report about that admin, while another admin can handle it, it leaves
 // out who sent it and their words, which can say it too.
 func (s *Service) Reports(ctx context.Context, admin kernel.OwnerID) (ReportList, error) {
+	if err := s.CheckAdmin(ctx, admin); err != nil {
+		return ReportList{}, err
+	}
 	list, err := s.d.Store.ListAccountReports(ctx)
 	if err != nil {
 		return ReportList{}, err

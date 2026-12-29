@@ -3,8 +3,10 @@
 package legal
 
 import (
+	"cmp"
 	"context"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
@@ -42,21 +44,64 @@ func (s *Service) store(ctx context.Context, r *Report, missing bool) error {
 	return s.d.Store.CreateReport(ctx, r)
 }
 
-// makeRoom drops the oldest of the reports about addresses that show nothing
-// when there are maxMissing of them, ordinary ones before legal notices. Each
-// address is looked at again first: a report is never dropped once its address
-// shows something. The answer to the reporter stays the same as for any other
-// report, so it doesn't tell whether a private link exists.
+// What one report does at most for the limit of maxMissing: how many of the
+// reports about addresses that showed nothing it looks at again, and how many
+// it drops. More than one goes only while there are too many of them.
+const (
+	looksAgain = 5
+	mostDrops  = 3
+)
+
+// lookedAt is a report's place among those about addresses that showed
+// nothing, oldest first; zero is before all.
+type lookedAt struct {
+	at time.Time
+	id string
+}
+
+// makeRoom keeps the reports about addresses that show nothing below
+// maxMissing, so that one more fits. First it looks at a few of them again, in
+// turn: one whose address shows something by now counts as any other report
+// from then on. If there is still no room it drops the oldest, ordinary ones
+// before legal notices. Each address is looked at again first: a report is
+// never dropped once its address shows something. The answer to the reporter
+// stays the same as for any other report, so it doesn't tell whether a private
+// link exists.
 func (s *Service) makeRoom(ctx context.Context) error {
-	old, err := s.d.Store.MissingReports(ctx, maxMissing)
-	if err != nil || len(old) < maxMissing {
+	n, err := s.d.Store.CountMissingReports(ctx, maxMissing-1+mostDrops)
+	tooMany := n - (maxMissing - 1)
+	if err != nil || tooMany <= 0 {
+		return err
+	}
+	again, err := s.d.Store.MissingReportsAfter(ctx, s.looked.at, s.looked.id, looksAgain)
+	if err != nil {
+		return err
+	}
+	for _, r := range again {
+		shows, err := s.showsNow(ctx, r)
+		if err != nil {
+			return err
+		}
+		if shows {
+			tooMany--
+		}
+	}
+	s.looked = lookedAt{}
+	if len(again) == looksAgain { // otherwise the next one starts again with the oldest
+		s.looked = lookedAt{at: again[looksAgain-1].CreatedAt, id: again[looksAgain-1].ID}
+	}
+	if tooMany <= 0 {
+		return nil
+	}
+	old, err := s.d.Store.MissingReports(ctx, tooMany)
+	if err != nil {
 		return err
 	}
 	for _, r := range old {
-		if _, err := s.d.CheckTarget(ctx, r.Path); err == nil {
-			continue
-		} else if !kernel.Is(err, kernel.KindNotFound) {
+		if shows, err := s.showsNow(ctx, r); err != nil {
 			return err
+		} else if shows {
+			continue
 		}
 		dropped, err := s.d.Store.DropMissingReport(ctx, r.ID)
 		if err != nil {
@@ -65,10 +110,24 @@ func (s *Service) makeRoom(ctx context.Context) error {
 		if dropped {
 			s.d.Log.WarnContext(ctx, "a report was dropped: its address shows nothing, and there are too many such reports",
 				"report", r.ID, "reason", r.Reason, "path", r.Path, "created_at", r.CreatedAt)
-			return nil
 		}
 	}
 	return nil
+}
+
+// showsNow looks again at the address of r, a report about one that showed
+// nothing. When it shows something, r is stored as about the page's lasting
+// address and no longer counts against maxMissing. What was there when the
+// report arrived stays unknown, so an admin sees no version of the page.
+func (s *Service) showsNow(ctx context.Context, r Report) (bool, error) {
+	shown, err := s.d.CheckTarget(ctx, r.Path)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, s.d.Store.ReportShows(ctx, r.ID, cmp.Or(shown.Path, r.Path), s.d.Clock.Now())
 }
 
 // keepNotice stores a legal notice, unless its page has maxNotices open ones.

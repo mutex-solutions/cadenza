@@ -114,7 +114,7 @@ func testReportList(t *testing.T, s Store) {
 // has to use on both engines.
 var ReportIndexes = map[string]string{
 	"OpenReportsOf": "reports_open_page", "CountOpenNotices": "reports_open_page", "MissingReports": "reports_open_missing",
-	"ReportWithText": "reports_with_text",
+	"CountMissingReports": "reports_open_missing", "MissingReportsAfter": "reports_open_missing", "ReportWithText": "reports_with_text",
 }
 
 // testReportsOfLongAddresses tells apart the reports about pages whose made-up

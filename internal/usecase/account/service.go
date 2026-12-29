@@ -252,8 +252,11 @@ func (s *Service) log(ctx context.Context, r Repo, actor kernel.OwnerID, action,
 		Target: target, Detail: detail})
 }
 
-// AdminLog is what admins did, newest first, with names for ids.
-func (s *Service) AdminLog(ctx context.Context) (AdminLog, error) {
+// AdminLog is what admins did, newest first, with names for ids, for one admin.
+func (s *Service) AdminLog(ctx context.Context, admin kernel.OwnerID) (AdminLog, error) {
+	if err := s.CheckAdmin(ctx, admin); err != nil {
+		return AdminLog{}, err
+	}
 	acts, err := s.d.Store.ListActions(ctx)
 	if err != nil {
 		return AdminLog{}, err

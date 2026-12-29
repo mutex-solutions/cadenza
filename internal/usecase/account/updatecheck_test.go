@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/testkit"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -640,7 +641,7 @@ func TestUpdateCheckNeverAsks(t *testing.T) {
 // switches is what the admins' log says of the switch, sorted.
 func switches(t *testing.T, p *process) string {
 	t.Helper()
-	log, err := p.AdminLog(ctx)
+	log, err := p.AdminLog(ctx, accessdomain.SingletonOwnerID)
 	must(t, err)
 	var said []string
 	for _, a := range log.Items {

@@ -98,6 +98,24 @@ func (r *repo) MissingReports(ctx context.Context, limit int) ([]legal.Report, e
 	return out, wrap(err, "list reports about nothing")
 }
 
+func (r *repo) CountMissingReports(ctx context.Context, limit int) (int, error) {
+	n, err := r.q.CountMissingReports(ctx, int64(limit))
+	return int(n), wrap(err, "count reports about nothing")
+}
+
+func (r *repo) MissingReportsAfter(ctx context.Context, at time.Time, id string, limit int) ([]legal.Report, error) {
+	rs, err := r.q.MissingReportsAfter(ctx, db.MissingReportsAfterParams{AfterAt: ms(at), AfterID: id, RowLimit: int64(limit)})
+	out := make([]legal.Report, 0, len(rs))
+	for _, x := range rs {
+		out = append(out, legal.Report{ID: x.ID, Reason: x.Reason, Path: x.Path, Status: legal.ReportReceived, CreatedAt: tm(x.CreatedAt)})
+	}
+	return out, wrap(err, "list the next reports about nothing")
+}
+
+func (r *repo) ReportShows(ctx context.Context, id, path string, at time.Time) error {
+	return wrap(r.q.ReportShows(ctx, db.ReportShowsParams{ID: id, Path: path, ShownAt: ms(at)}), "record that a reported address shows something")
+}
+
 func (r *repo) DropMissingReport(ctx context.Context, id string) (bool, error) {
 	n, err := r.q.DropMissingReport(ctx, id)
 	return n > 0, wrap(err, "drop a report about nothing")

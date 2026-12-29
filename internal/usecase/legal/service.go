@@ -69,6 +69,8 @@ type Service struct {
 	mails mailLimit
 	// keeping lets one report at a time find out whether its page has room.
 	keeping sync.Mutex
+	// looked is the last report makeRoom looked at again; keeping guards it.
+	looked lookedAt
 	// reports gathers the emails about the public form's reports.
 	reports gathered
 }
