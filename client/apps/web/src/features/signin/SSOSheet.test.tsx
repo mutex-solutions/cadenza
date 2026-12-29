@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { SigninSettings } from "@cadenza/app-transport/api";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { SSOSheet } from "./SSOSheet.tsx";
@@ -36,6 +36,29 @@ function open(s: SigninSettings, reason?: string) {
   renderWith(<SSOSheet settings={s} onSaved={() => {}} onClose={() => {}} go={go} />, services);
   return { f, go };
 }
+
+afterEach(() => vi.restoreAllMocks());
+
+it.each([
+  ["whole pixels", Math.trunc, 37.6, 238],
+  ["whole pixels at a half-pixel boundary", Math.trunc, 37.5, 238],
+  ["fractions of a pixel", (v: number) => v, 37.6, 237.6],
+])("leaves its buttons where they stand at each press in a browser that scrolls by %s", async (_, keeps, height, stays) => {
+  open(settings());
+  const button = screen.getByRole("button", { name: "Test sign-in" });
+  const sheet = button.closest(".dlg-b") as HTMLElement;
+  let scrolled = 200;
+  Object.defineProperty(sheet, "scrollTop", { get: () => scrolled, set: (v: number) => (scrolled = keeps(v)) });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ top: 700.2 + (screen.queryByRole("alert") ? height : 0) - scrolled }) as DOMRect,
+  );
+  for (let press = 0; press < 5; press++) {
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    await waitFor(() => expect(button).toHaveProperty("disabled", false));
+    expect(scrolled).toBeCloseTo(stays, 6);
+  }
+});
 
 it("says once what to do before Test sign-in, and signs in again on the way back here", async () => {
   const { f, go } = open(settings());
