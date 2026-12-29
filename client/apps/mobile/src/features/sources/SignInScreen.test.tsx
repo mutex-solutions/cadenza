@@ -7,6 +7,7 @@ import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { connectionLine } from "@cadenza/app-state";
+import { fakeKeyboard } from "../../test/keyboard";
 import { SafeArea } from "../../test/safeArea";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
@@ -225,6 +226,26 @@ describe("SignInScreen: Connect your server", () => {
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 600 - 32 - 140, animated: true });
     focused.mockRestore();
     scrollTo.mockRestore();
+  });
+
+  it("goes to Continue on an iPhone once the keyboard is up, as iOS drops a scroll while its list still gets shorter", async () => {
+    const keyboard = fakeKeyboard();
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    const step = screen.getByTestId("step");
+    const scrollTo = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollTo: (o: object) => void }, "scrollTo")
+      .mockImplementation(() => undefined);
+    const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({} as never);
+    const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+    await fireEvent(screen.getByTestId("step-form"), "layout", layout(137));
+    await fireEvent(step, "contentSizeChange", 390, 601);
+    await fireEvent(step, "layout", layout(448));
+    scrollTo.mockClear();
+    await keyboard.show(336);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 153, animated: true });
+    focused.mockRestore();
+    scrollTo.mockRestore();
+    keyboard.restore();
   });
 
   it("adds the scheme to a bare address: https for a name, http for a LAN address", async () => {

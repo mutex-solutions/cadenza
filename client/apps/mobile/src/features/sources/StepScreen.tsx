@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { BackHandler, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
+import { BackHandler, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
 import { AboveKeyboard } from "../../ui/AboveKeyboard";
 import { Text } from "../../ui/Text";
 import { FORM_MAX_WIDTH } from "../../lib/layout";
@@ -34,6 +34,12 @@ export function StepScreen(props: {
     if (!form || !TextInput.State.currentlyFocusedInput()) return;
     scroll.current?.scrollTo({ y: Math.max(0, Math.min(content - view, content - BELOW - form)), animated: true });
   };
+  // iOS can scroll just the field into view after the list resizes. Bring its button back once the keyboard settles.
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const sub = Keyboard.addListener("keyboardDidShow", showForm);
+    return () => sub.remove();
+  });
   return (
     <AboveKeyboard>
       <ScreenBar title={props.title} onBack={props.onBack} />

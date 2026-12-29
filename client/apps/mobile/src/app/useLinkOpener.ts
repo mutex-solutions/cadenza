@@ -3,7 +3,6 @@ import * as WebBrowser from "expo-web-browser";
 import { systemScreen } from "../native/systemScreen";
 import { askServer, linkOpened, newestOnly, sharedKey } from "@cadenza/app-state";
 import { routeLink } from "../features/links/route";
-import { pageStart } from "../lib/pageStart";
 import { linkTitle } from "./recent";
 import { useShell } from "./shell";
 
@@ -28,9 +27,7 @@ export function useLinkOpener() {
         recent.opened(opened);
         const clientFor = (host: string) =>
           Object.values(sources.conns).find((c) => c.signedIn && new URL(c.source.url).host === host)?.client;
-        void linkTitle(opened.url, { clientFor, fetch: (...a) => fetch(...a), read: (at) => pageStart(at) }).then((t) =>
-          recent.retitle(opened.url, t),
-        );
+        void linkTitle(opened.url, { clientFor, fetch: (...a) => fetch(...a) }).then((t) => recent.retitle(opened.url, t));
       };
       switch (r.kind) {
         case "open":

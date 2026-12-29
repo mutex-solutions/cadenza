@@ -1,5 +1,6 @@
 // Expo's own fetch, as the app carries it, on the small file that takes the place of its web streams
 // (metro/leaveOut.js). Every test also runs on Expo's streams: the app must not notice the difference.
+import { arrivingText } from "../lib/arrivingText";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, jest } from "@jest/globals";
 
 type Listener = (...args: unknown[]) => void;
@@ -39,6 +40,9 @@ class MockAnswer {
   emit(event: string, ...args: unknown[]) {
     for (const l of [...(this.listeners.get(event) ?? [])]) l(...args);
   }
+  async startStreaming() {
+    return null;
+  }
   wholeBody() {
     return Promise.race([mockNative.body, this.cancelled]);
   }
@@ -74,7 +78,8 @@ const STREAMS = {
   "Expo's streams": () => void jest.requireActual("expo/virtual/streams.js"),
 };
 
-describe.each(Object.entries(STREAMS))("an answer from a server, with %s", (_name, load) => {
+/** Expo's fetch on the streams that `load` puts in place, for the tests of one describe; an answer says {"a":1}. */
+function fetchOn(load: () => void): typeof globalThis.fetch {
   let fetch: typeof globalThis.fetch;
   beforeAll(() => {
     jest.isolateModules(load); // again, also when Jest's own setup loaded it before
@@ -88,6 +93,11 @@ describe.each(Object.entries(STREAMS))("an answer from a server, with %s", (_nam
   afterAll(() => {
     for (const [name, value] of before) globals[name] = value;
   });
+  return (...args) => fetch(...args);
+}
+
+describe.each(Object.entries(STREAMS))("an answer from a server, with %s", (_name, load) => {
+  const fetch = fetchOn(load);
 
   it("is read whole in each way the app reads one", async () => {
     expect(await (await fetch("https://a.test")).text()).toBe('{"a":1}');
@@ -99,6 +109,18 @@ describe.each(Object.entries(STREAMS))("an answer from a server, with %s", (_nam
     } finally {
       blob.mockRestore();
     }
+  });
+
+  it("is read as it arrives where the app needs only its start, or waits for a long one", async () => {
+    const res = await fetch("https://a.test");
+    const heard = jest.fn();
+    const text = arrivingText(res, { heard });
+    const native = mockNative.answers.at(-1);
+    for (const piece of ["ab", "cd"]) native?.emit("didReceiveResponseData", new TextEncoder().encode(piece));
+    native?.emit("didComplete");
+    native?.emit("readyForJSFinalization");
+    expect(await text).toBe("abcd");
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("is locked while it is read, and is read only once", async () => {
