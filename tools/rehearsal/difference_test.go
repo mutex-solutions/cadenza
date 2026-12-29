@@ -122,6 +122,29 @@ func TestOnlyReportsAboutTheAdminLoseTheirSender(t *testing.T) {
 	}
 }
 
+func TestReportsMayOnlyMoveToWhatIsLeftToDo(t *testing.T) {
+	const received, disabled, rejected = `{"id":"r_1","status":"received","created_at":1}`, `{"id":"r_2","status":"disabled","created_at":2}`, `{"id":"r_3","status":"rejected","created_at":3}`
+	const notice, newer = `{"id":"r_4","status":"received","reason":"copyright","created_at":0}`, `{"id":"r_5","status":"received","reason":"spam","created_at":5}`
+	list := func(reports ...string) map[string][]byte {
+		return map[string][]byte{"owner /reports": []byte(`{"reports":[` + strings.Join(reports, ",") + `]}`)}
+	}
+	before, withNotice := list(rejected, disabled, received), list(newer, received, notice)
+	for _, c := range []struct {
+		before   map[string][]byte
+		after    map[string][]byte
+		release  string
+		problems int
+	}{
+		{before, list(received, disabled, rejected), "v0.3.18", 0}, {before, list(received, disabled, rejected), "v0.3.19", 1},
+		{before, list(received, rejected, disabled), "v0.3.18", 1}, {before, list(received, disabled), "v0.3.18", 1},
+		{withNotice, list(notice, newer, received), "v0.3.18", 0}, {withNotice, list(received, newer, notice), "v0.3.18", 1},
+	} {
+		if _, open := compareAnswers(c.before, c.after).sort(from(c.release, answerRules)); len(open) != c.problems {
+			t.Errorf("from %s, %s: problems %v, want %d", c.release, c.after, open, c.problems)
+		}
+	}
+}
+
 func TestAFileMayOnlyGetTheTypeItsNameSays(t *testing.T) {
 	file := func(name, kind string) map[string][]byte {
 		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"id":"p_1","attachments":[{"file":{"name":"` + name + `","type":"` + kind + `"}}]}]}`)}

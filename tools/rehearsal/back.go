@@ -16,8 +16,8 @@ import (
 
 // wayBack goes back to the old release after people used the new one, with
 // the steps of docs/maintainers/hosted-runbook.md ("Going back").
-func (r *run) wayBack(ctx context.Context, b before, used site) {
-	r.refused(ctx, used)
+func (r *run) wayBack(ctx context.Context, b before, used site, ran []int64) {
+	r.startsOrRefuses(ctx, used, len(ran) > 0)
 	s, err := used.clone(ctx, "rehearsal_back")
 	if r.report.failed(err, "copy the used server") {
 		return
@@ -144,18 +144,30 @@ func (r *run) signedOut(ctx context.Context) {
 	r.report.say("lost on the way back: %d of %d phone apps that were used after the upgrade must sign in again", out, renewed)
 }
 
-// refused checks that the old release does not touch a database that is too new.
-func (r *run) refused(ctx context.Context, used site) {
-	srv, err := r.host.spawn(r.oldServer, used)
+// startsOrRefuses tries the old release on a copy of the upgraded database. It
+// must not touch one with migrations it doesn't know. When the upgrade ran
+// none, the database is still its own, and it must start.
+func (r *run) startsOrRefuses(ctx context.Context, used site, migrated bool) {
+	s, err := used.clone(ctx, "rehearsal_same")
+	if r.report.failed(err, "copy the used server") {
+		return
+	}
+	defer r.drop(ctx, s)
+	srv, err := r.host.spawn(r.oldServer, s)
 	if r.report.failed(err, "start the old release") {
 		return
 	}
-	if _, err = srv.healthy(ctx, r.host); err == nil {
-		srv.kill()
-		r.report.problem("the old release started on the upgraded database")
-		return
+	defer srv.kill()
+	_, err = srv.healthy(ctx, r.host)
+	switch {
+	case migrated && err == nil:
+		r.report.problem("the old release started on a database with migrations it doesn't know")
+	case migrated:
+		r.report.check(strings.Contains(err.Error(), "newer than this cadenza-server supports"), "the old release refuses the upgraded database and says why")
+	case !r.report.failed(err, "start the old release on a database the upgrade added no migration to"):
+		r.report.failed(srv.stop(), "stop the old release")
+		r.report.say("ok: the upgrade ran no migration, so the old release starts on the upgraded database")
 	}
-	r.report.check(strings.Contains(err.Error(), "newer than this cadenza-server supports"), "the old release refuses the upgraded database and says why")
 }
 
 // lostOnTheWayBack says what the old release no longer has.

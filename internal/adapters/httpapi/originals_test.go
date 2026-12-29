@@ -605,7 +605,7 @@ func TestTheTraceOverHTTP(t *testing.T) {
 	if first.Next == 0 || rest.Next != 0 || all.Next != 0 {
 		t.Errorf("next: %d, then %d; whole %d", first.Next, rest.Next, all.Next)
 	}
-	raw := w.answer(t, "GET", path, w.ownerToken)
+	raw := withoutIDs(w.answer(t, "GET", path, w.ownerToken))
 	for _, word := range []string{"nice", "Ship it", "Plan", "example.com", "bao"} {
 		if strings.Contains(raw, word) {
 			t.Errorf("the trace holds %q: %s", word, raw)
@@ -613,6 +613,26 @@ func TestTheTraceOverHTTP(t *testing.T) {
 	}
 	if got := w.answer(t, "GET", path+"?limit=many", w.ownerToken); !strings.HasPrefix(got, "400") {
 		t.Errorf("a limit that is no number: %s", got)
+	}
+}
+
+// wholeID is a JSON string that is an id as kernel.NewID makes it, and nothing else.
+var wholeID = regexp.MustCompile(`"[a-z]+_[a-z2-7]{26}"`)
+
+// withoutIDs is a JSON answer without its ids: their random letters can spell
+// a short word, such as somebody's handle, that the answer doesn't say.
+func withoutIDs(answer string) string { return wholeID.ReplaceAllString(answer, `""`) }
+
+func TestAWordIsLookedForOutsideOfIDs(t *testing.T) {
+	id := kernel.NewID("r")
+	id = id[:9] + "bao" + id[12:]
+	if got := withoutIDs(`{"subject_id":"` + id + `"}`); strings.Contains(got, "bao") {
+		t.Errorf("a random id counts as a word: %s", got)
+	}
+	for _, says := range []string{`{"handle":"bao"}`, `{"agent":"bao's Claude"}`, `{"to":"r_bao"}`, `{"text":"see ` + id + `"}`} {
+		if got := withoutIDs(says); got != says {
+			t.Errorf("%s became %s", says, got)
+		}
 	}
 }
 

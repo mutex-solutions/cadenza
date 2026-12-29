@@ -20,6 +20,7 @@ import {
   type NameLine,
   type PageChoices,
   type PeopleList,
+  type PublishPlace,
   type ShareCopies,
   type ShareSource,
 } from "@cadenza/app-state";
@@ -61,10 +62,10 @@ export function PublishPane({
   const pages = publicPages(data.copies);
   const { places, connect } = publishPlaces(here, data.hosts);
   // The page in force. One just made here counts before the list has it: a second press must not make another.
-  const [made, setMade] = useState<{ copy: SentCopy; before: ShareCopies }>();
+  const [made, setMade] = useState<{ copy: SentCopy; before: ShareCopies; place?: PublishPlace }>();
   const reached = pages.active.filter((c) => !pagePlace(c, here, data.hosts).disconnected);
-  const justMade = made?.before === data && open(made.copy) ? made.copy : undefined;
-  const page = justMade ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
+  const justMade = made?.before === data && open(made.copy) ? made : undefined;
+  const page = justMade?.copy ?? reached.find((c) => c.id === made?.copy.id) ?? (fresh ? undefined : reached[0]);
   const [, draw] = useReducer((n: number) => n + 1, 0);
   const [choices, setChoices] = useState<PageChoices>(() => ({
     hostId: (places.find((p) => p.address === shareDestPref.get()) ?? places[0])?.hostId ?? "",
@@ -75,7 +76,9 @@ export function PublishPane({
   const place = places.find((p) => p.hostId === choices.hostId) ?? places[0];
   const older = version !== undefined && latest !== undefined && version < latest;
   const wanted: PageChoices = { ...choices, hostId: place?.hostId ?? "", sync: choices.sync && !older };
-  const { can } = useHostCan(page ? page.host_id : place?.hostId);
+  // Until the hosts arrive, use the place we published to. This server's public address may differ from this tab's.
+  const at = justMade?.place ?? (page ? pagePlace(page, here, data.hosts) : place);
+  const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
   const [publisher] = useState(() => new Publisher(client));
   // What Change was opened for. Another page can come meanwhile, and must not get what was chosen for this one.
   const [changing, setChanging] = useState<{ page?: SentCopy }>();
@@ -92,7 +95,7 @@ export function PublishPane({
     if (page) return page;
     try {
       const out = await publisher.publish(id, wanted, version, latest);
-      setMade({ copy: out, before: data });
+      setMade({ copy: out, before: data, place });
       if (place) shareDestPref.set(place.address);
       return out;
     } finally {
@@ -108,7 +111,6 @@ export function PublishPane({
     await client.call("copy-update", { params: { id: c.id } });
     reload();
   });
-  const at = page ? pagePlace(page, here, data.hosts) : place;
   // This source has a row of its own once it holds a page; the people and your @name on it are the ones from here.
   const hostId = at?.here ? "" : ((page ? page.host_id : place?.hostId) ?? "");
   const tell = useAction(async (people: PeopleList, line: NameLine) =>

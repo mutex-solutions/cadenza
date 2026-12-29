@@ -1,6 +1,6 @@
 /** What the server that would hold a page can do with it, asked before any of it is offered. */
 import { useEffect, useState } from "react";
-import { hostCan, retryDelay, type HostCan } from "@cadenza/app-state";
+import { HERE_CAN, hostCan, retryDelay, type HostCan } from "@cadenza/app-state";
 import { useServices } from "../../app/services.tsx";
 
 interface Answer {
@@ -9,8 +9,8 @@ interface Answer {
   error?: unknown;
 }
 
-/** hostId undefined: there is no such server, and nothing is asked. */
-export function useHostCan(hostId: string | undefined): Answer & { retry: () => void } {
+/** hostId undefined: there is no such server, and nothing is asked. here: it is this server, known before it answers. */
+export function useHostCan(hostId: string | undefined, here = false): Answer & { retry: () => void } {
   const { client } = useServices();
   const [got, setGot] = useState<Answer & { of?: string }>({});
   const [again, setAgain] = useState(0);
@@ -32,5 +32,5 @@ export function useHostCan(hostId: string | undefined): Answer & { retry: () => 
     };
   }, [client, hostId, again]);
   const answer = got.of === hostId ? got : {};
-  return { can: answer.can, error: answer.error, retry: () => setAgain((n) => n + 1) };
+  return { can: answer.can ?? (here ? HERE_CAN : undefined), error: answer.error, retry: () => setAgain((n) => n + 1) };
 }
