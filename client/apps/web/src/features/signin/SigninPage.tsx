@@ -20,6 +20,8 @@ import { onServerComputer } from "./where.ts";
 export interface SigninProps {
   /** Called once signed in (and no app was waiting for the sign-in). */
   onDone: () => void;
+  /** Another number when the server answers again: what the page could not ask it before is asked then. */
+  back?: number;
   /** Where the browser goes next (SSO, an app); tests pass a fake. */
   go?: (url: string) => void;
   /** Whether this page is open on the server's own computer; tests set it. */
@@ -31,7 +33,7 @@ export interface SigninProps {
  * this browser by code; on a Public server, the emailed code, unless this browser used a passkey before; else the
  * passkey, which a Local server offers only once its owner has one.
  */
-export function SigninPage({ onDone, go = (u) => location.assign(u), here = onServerComputer() }: SigninProps) {
+export function SigninPage({ onDone, back = 0, go = (u) => location.assign(u), here = onServerComputer() }: SigninProps) {
   const { client } = useServices();
   const [methods, setMethods] = useState<SigninMethods | null>(null);
   const [say, setSay] = useState("");
@@ -50,7 +52,10 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
   const callbackError = failedWords(location.search);
   const returnTo = safeReturn(location.search);
   useEffect(() => {
-    client.call("signin-methods").then(setMethods, setLoadError);
+    client.call("signin-methods").then((m) => {
+      setMethods(m);
+      setLoadError(null);
+    }, setLoadError);
     readVersion(client).then(
       (v) => {
         const open = v.signup === "open";
@@ -67,7 +72,7 @@ export function SigninPage({ onDone, go = (u) => location.assign(u), here = onSe
         setClaimTerms(undefined);
       },
     );
-  }, [client]);
+  }, [client, back]);
 
   const finish = () => {
     rememberReturn(undefined);

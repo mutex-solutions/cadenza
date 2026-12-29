@@ -4,7 +4,7 @@ import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen
 import { restWhenHidden } from "./restWhenHidden.ts";
 import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
-import { ApiError, csrfFromCookies, type Client, type Output } from "@cadenza/app-transport";
+import { ApiError, type Client, type Output } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { AuthPage, Button, ErrorText } from "@cadenza/ui-web";
 import { flushSync } from "react-dom";
@@ -29,10 +29,11 @@ function Lazy({ children }: { children: ReactNode }) {
 import { countLostDrops } from "../features/artifact/upload/earlyFiles.ts";
 import { NoFiles } from "../features/artifact/upload/NoFiles.tsx";
 import { enterAccount } from "./account.ts";
-import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
+import { ACCOUNT_KEY, OWED_KEY, read, SESSION_KEY, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
 import { KeyProvider } from "./keys.tsx";
-import { forgetWords, hasUnsaved, onUnsaved } from "./unsentWords.ts";
+import { forgetWords } from "./unsentWords.ts";
+import { useUnsavedCanvases } from "./useUnsavedCanvases.ts";
 import { matchRoute } from "./registry.ts";
 import { usePath } from "./router.tsx";
 import { ROUTES } from "./routes.ts";
@@ -40,6 +41,7 @@ import { endSearches, hideOldSearches } from "./searchAddress.ts";
 import { byItself, quietly, withLaterCalls } from "./staleChunks.ts";
 import { sendingFiles, useServices, type Services } from "./services.tsx";
 import { SessionProvider } from "./session.tsx";
+import { cookieValue, noteSession, oweSignOut, useOwedSignOut } from "./useOwedSignOut.ts";
 import { Shell, ShellErrorBoundary } from "./shell/Shell.tsx";
 import { loadSourceParts } from "../features/sources/lazy.tsx";
 
@@ -121,36 +123,15 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
   const me = await whoIsIn(services.client);
   await enterAccount(services, me.owner_id);
   setMe(me);
+  noteSession(me);
   write(SIGNED_IN, (opened && read(SIGNED_IN)) || `${Math.random()}`);
   return before && (!account || account === me.owner_id) ? undefined : { role: me.role };
 }
 
 /** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
-function AtSignIn({ onDone }: { onDone: () => void }) {
+function AtSignIn({ onDone, back }: { onDone: () => void; back: number }) {
   const [link] = useState(() => location.pathname === "/signin/email");
-  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} />;
-}
-
-/** Note text that could not be saved, also before the browser was closed, is saved in the background. */
-function useUnsavedCanvases(signedIn: boolean, services: Services): void {
-  useEffect(() => {
-    if (!signedIn) return;
-    let stop: (() => void) | undefined;
-    let live = true;
-    const load = () => {
-      off();
-      void quietly(() => import("../features/artifact/editor/saveUnsavedDrafts.ts")).then((m) => {
-        if (live) stop = m.saveUnsavedDrafts(services);
-      });
-    };
-    const off = onUnsaved(load);
-    if (hasUnsaved()) load();
-    return () => {
-      live = false;
-      off();
-      stop?.();
-    };
-  }, [signedIn, services]);
+  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} back={back} />;
 }
 
 /** The server describes itself at startup or, when it was away then, on reconnect. */
@@ -200,6 +181,7 @@ function useReconnect(
         if (me.owner_id !== read(ACCOUNT_KEY)) return void check();
         services.sources.setAccount(me.owner_id);
         setMe(me);
+        noteSession(me);
         setUnheard(false);
       } catch {
         // The next change tries again.
@@ -275,6 +257,7 @@ function SignedIn() {
   const resetSession = useCallback(async () => {
     const mine = ++turn.current;
     write(SIGNED_IN, null);
+    write(SESSION_KEY, null);
     setMe(undefined);
     setUnheard(false);
     endSearches();
@@ -332,8 +315,7 @@ function SignedIn() {
     try {
       const v = await hear();
       if (v.setup_needed) return setAuth("setup");
-      if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, csrfFromCookies(document.cookie))))
-        return await resetSession();
+      if (read(OWED_KEY) && !(await (await signedOut()).endOwedSession(client, cookieValue()))) return await resetSession();
       // An emailed link signs its own person in, whoever is signed in here; opening the app would drop it.
       if (location.pathname === "/signin/email" && location.hash.includes("token=")) return setAuth("login");
       const now = await enter(true);
@@ -364,6 +346,8 @@ function SignedIn() {
     window.addEventListener("storage", elsewhere);
     return () => window.removeEventListener("storage", elsewhere);
   }, [auth, check, resetSession, sync]);
+
+  const back = useOwedSignOut(client, auth, check);
 
   useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
 
@@ -407,10 +391,11 @@ function SignedIn() {
     const logout = async () => {
       // First: an editor or a send that fails on the way out would keep its words again.
       forgetWords();
+      oweSignOut();
       // Without the module (out of reach before it loaded) the server is still asked.
       await signedOut()
         .then(
-          (m) => m.signOut(client, csrfFromCookies(document.cookie)),
+          (m) => m.signOut(client),
           () => client.call("logout"),
         )
         .catch(() => undefined);
@@ -470,7 +455,7 @@ function SignedIn() {
     case "login":
       return (
         <BeforeApp>
-          <AtSignIn onDone={signedIn} />
+          <AtSignIn onDone={signedIn} back={back} />
         </BeforeApp>
       );
     case "error":

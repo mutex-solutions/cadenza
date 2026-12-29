@@ -59,3 +59,37 @@ func TestAPageLearnsTheValueOfItsOwnSession(t *testing.T) {
 		t.Fatalf("without the session's cookie: %d", noCookie.StatusCode)
 	}
 }
+
+// A browser that signed out while the server was away tells it later, with the value of the session it meant.
+// When somebody else has signed in there since, the server refuses, and their session stays.
+func TestASignOutForAnEarlierSessionLeavesThisOne(t *testing.T) {
+	b := newBrowser(t)
+	signIn := func() string {
+		t.Helper()
+		if res := b.do(t, "POST", "/api/v1/auth/login", spec.LoginInput{Password: "correct horse battery"}, nil); res.StatusCode != 200 {
+			t.Fatalf("login: %d", res.StatusCode)
+		}
+		return b.cookie("__Host-cadenza_csrf").Value
+	}
+	signOut := func(value string) int {
+		t.Helper()
+		return b.do(t, "POST", "/api/v1/auth/logout", nil, map[string]string{httpapi.HeaderCSRF: value}).StatusCode
+	}
+	me := func() int {
+		t.Helper()
+		return b.do(t, "GET", "/api/v1/me", nil, nil).StatusCode
+	}
+	before, now := signIn(), signIn()
+	if code := signOut(before); code != http.StatusForbidden {
+		t.Fatalf("a sign-out for the earlier session: %d", code)
+	}
+	if code := me(); code != 200 {
+		t.Fatalf("after it, the session of now: %d", code)
+	}
+	if code := signOut(now); code != 200 {
+		t.Fatalf("a sign-out for this session: %d", code)
+	}
+	if code := me(); code != http.StatusUnauthorized {
+		t.Fatalf("after it: %d", code)
+	}
+}

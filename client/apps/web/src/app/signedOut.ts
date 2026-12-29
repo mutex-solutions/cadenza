@@ -73,28 +73,71 @@ async function stopNotifications(): Promise<void> {
   }
 }
 
-/** Signs out. The server holds the session cookie, so one it couldn't be told about is ended by endOwedSession. */
-export async function signOut(client: Client, csrf: string | undefined): Promise<void> {
+/** Signs out. The server holds the session cookie, so one it couldn't be told about stays owed, for endOwedSession. */
+export async function signOut(client: Client): Promise<void> {
   try {
     await client.call("logout");
   } catch (e) {
-    if (unheard(e)) write(OWED_KEY, csrf ?? null);
+    if (unheard(e)) return;
   }
+  write(OWED_KEY, null);
 }
 
 /**
  * Ends the session an earlier sign-out left open, or this browser would still open its account. False while the server
- * can't be reached. A session started since has another CSRF value and is left alone.
+ * can't be reached. A session started since has another CSRF value and is left alone: by this page when it can read the
+ * cookie, else by the server, which refuses the value.
  */
-export async function endOwedSession(client: Client, csrf: string | undefined): Promise<boolean> {
+export async function endOwedSession(client: Client, cookie: string | undefined): Promise<boolean> {
   const owed = read(OWED_KEY);
-  if (owed && owed === csrf) {
+  if (owed && (!cookie || owed === cookie)) {
     try {
-      await client.call("logout");
+      await client.call("logout", { session: owed });
     } catch (e) {
       if (unheard(e)) return false;
     }
   }
-  write(OWED_KEY, null);
+  // Another sign-out may be owed by now.
+  if (read(OWED_KEY) === owed) write(OWED_KEY, null);
   return true;
+}
+
+/** How long a page at sign-in waits before it asks a server that was away again: a little longer each time. */
+const FIRST_WAIT_MS = 2_000;
+const LONGEST_WAIT_MS = 60_000;
+
+/**
+ * Tells the server of an owed sign-out as soon as it answers, from a page that stays open; then calls onEnded. Returns how
+ * to stop.
+ */
+export function endOwedLater(end: () => Promise<boolean>, onEnded: () => void): () => void {
+  let live = true;
+  let asking = false;
+  let wait = FIRST_WAIT_MS;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const ask = async () => {
+    if (asking || !live) return;
+    asking = true;
+    clearTimeout(timer);
+    const ended = await end().catch(() => false);
+    asking = false;
+    if (!live) return;
+    if (ended) {
+      stop();
+      return onEnded();
+    }
+    timer = setTimeout(() => void ask(), wait);
+    wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+  };
+  const now = () => void ask();
+  const stop = () => {
+    live = false;
+    clearTimeout(timer);
+    window.removeEventListener("online", now);
+    window.removeEventListener("focus", now);
+  };
+  window.addEventListener("online", now);
+  window.addEventListener("focus", now);
+  timer = setTimeout(now, wait);
+  return stop;
 }

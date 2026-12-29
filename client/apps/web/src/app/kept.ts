@@ -4,6 +4,8 @@
 export const SIGNED_IN = "cadenza.signedIn";
 /** The account the kept things belong to. */
 export const ACCOUNT_KEY = "cadenza.account";
+/** The session this browser is signed in with, by its CSRF value, where the page can't read the cookie that holds it. */
+export const SESSION_KEY = "cadenza.session";
 /** The session a sign-out could not end because the server was out of reach, by its CSRF value. */
 export const OWED_KEY = "cadenza.signout-owed";
 
