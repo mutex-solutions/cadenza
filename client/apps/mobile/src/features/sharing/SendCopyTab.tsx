@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native";
 import {
   copiesSentCount,
   copiesTitle,
+  HOST_GONE,
   nobodyToSend,
   hasEmails,
   openInviteLine,
@@ -96,7 +97,7 @@ export function SendCopyTab(
       {via.options.length > 1 || via.gone ? (
         <Segmented label="Via" options={via.options} value={hostId} onChange={via.setHostId} testID="share-via" />
       ) : null}
-      {via.gone ? <Note tone="error">The server you chose is not connected any more. Choose another one.</Note> : null}
+      {via.gone ? <Note tone="error">{HOST_GONE}</Note> : null}
       {invites ? <HostCanError of={host} /> : null}
       <SeenAs line={line} where="send" busy={busy} />
       <Button

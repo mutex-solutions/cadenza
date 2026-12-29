@@ -8,6 +8,7 @@ import {
   copyWaitLine,
   endLine,
   holdsLine,
+  HOST_GONE,
   inForceLine,
   limitLine,
   OLD_HOST,
@@ -42,6 +43,7 @@ import { ConnectDest } from "./ConnectDest";
 import { useOpeningTap } from "../../ui/useOpeningTap";
 import { versionWords, type GiveProps } from "./give";
 import { Lately } from "./Lately";
+import { PagePlaces } from "./PagePlaces";
 import { PeopleToReach } from "./PeopleToReach";
 import { useAct } from "./useAct";
 import { useBeginCopy } from "./useCopyLink";
@@ -53,6 +55,9 @@ export interface PublishProps extends GiveProps {
   publisher: Publisher;
   choices: PageChoices;
   places: PublishPlace[];
+  /** The one a new page goes to; none when that one is gone. */
+  place: PublishPlace | undefined;
+  onPlace: (p: PublishPlace) => void;
   /** Where the page is, or will be. */
   at?: { name: string; address: string; here?: boolean };
   connect: (ShareRow & { kind: "connect" })[];
@@ -82,8 +87,7 @@ export function PublishTab(
   const beginCopy = useBeginCopy();
   // A page whose answer got lost may be there: it is read again after a failure too.
   const act = useAct(props.onChanged, props.onChanged);
-  const { data, places, version, latest, people, onPages, at, inForce: page } = props;
-  const place = places.find((p) => p.hostId === props.choices.hostId) ?? places[0];
+  const { data, places, place, version, latest, people, onPages, at, inForce: page } = props;
   const { can } = useHostCan(page ? page.host_id : place?.hostId, at?.here);
   // An end only where it holds: a server that can't end a page would leave it open.
   const choices = can?.setPages === false ? { ...props.choices, days: 0 as const } : props.choices;
@@ -138,7 +142,13 @@ export function PublishTab(
       }
     : place && choicesLine(choices, several ? place : undefined);
   if (!words) {
-    return (
+    return places.length ? (
+      <>
+        <Note tone="error">{HOST_GONE}</Note>
+        <PagePlaces places={places} place={undefined} onPlace={props.onPlace} />
+        {list}
+      </>
+    ) : (
       <>
         {props.connect.map((r) => (
           <ConnectDest key={r.hosted ? "hosted" : "another"} row={r} onConnected={props.onConnected} pollMs={props.pollMs} />

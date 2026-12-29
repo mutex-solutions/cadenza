@@ -18,8 +18,9 @@ import {
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useCopyLink } from "./useCopyLink.tsx";
-import { ErrorText, Select } from "@cadenza/ui-web";
+import { ErrorText } from "@cadenza/ui-web";
 import { picturesStored } from "../../app/drawnPictures.ts";
+import { HostSelect } from "./HostSelect.tsx";
 import { useServices } from "../../app/services.tsx";
 import { Alone } from "./Alone.tsx";
 import { Cell } from "./Cell.tsx";
@@ -46,10 +47,10 @@ export function SendPane({
   const { id, version, note, reload } = what;
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
-  const { hostId, pick } = viaChoice(via, chosen);
+  const { hostId, pick, gone } = viaChoice(via, chosen);
   const server = via.find((v) => v.value === hostId)?.label ?? here.name;
   const sending = useSending(
-    (people, line) => sendCopies(client, people, { id, hostId, chosen, version, line, first: picturesStored }),
+    async (people, line) => (gone ? undefined : sendCopies(client, people, { id, hostId, chosen, version, line, first: picturesStored })),
     reload,
     {
       at: hostId,
@@ -59,7 +60,7 @@ export function SendPane({
     },
   );
   // An email address can become an invite, so it waits for what the other server does with those.
-  const { can, error, retry } = useHostCan(hostId || undefined);
+  const { can, error, retry } = useHostCan(gone ? undefined : hostId || undefined);
   const invites = !!hostId && hasEmails(sending.people);
   const limits = [limitLine(sending.people, hostId, data.left), invites && can && !can.matchEmail && openInviteLine(server)];
   const sent = personCopies(copies);
@@ -91,10 +92,10 @@ export function SendPane({
         lately={!hostId && here.mode === "public"}
         limit={limits.filter(Boolean).join(" ")}
         hint={accountFirstLine(sending.people, hostId, data)}
-        disabled={(invites && !can) || link.busy}
+        disabled={gone || (invites && !can) || link.busy}
         beside={offer && link.button}
       >
-        {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={link.busy} />}
+        {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={via} disabled={link.busy} />}
         {offer && link.fields}
       </PeopleForm>
       {offer && link.result}

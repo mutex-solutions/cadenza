@@ -154,6 +154,10 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
   );
 }
 
+/** The servers a page can live on, each with its address. */
+export const placeOptions = (places: readonly PublishPlace[]) =>
+  places.map((p) => ({ value: p.hostId, label: p.name === p.address ? p.name : `${p.name} (${p.address})` }));
+
 /** The choices of the page to come. */
 export function ChangeNewPage({
   choices,
@@ -177,16 +181,7 @@ export function ChangeNewPage({
       error={<ErrorText error={error} onRetry={retry} />}
       noSync={older}
       syncHint={() => "New versions go to the page on their own."}
-      above={
-        places.length > 1 && (
-          <Select
-            label="Where it lives"
-            value={hostId}
-            onChange={setHostId}
-            options={places.map((p) => ({ value: p.hostId, label: p.name === p.address ? p.name : `${p.name} (${p.address})` }))}
-          />
-        )
-      }
+      above={places.length > 1 && <Select label="Where it lives" value={hostId} onChange={setHostId} options={placeOptions(places)} />}
       // An end only where it holds. While that isn't known it stays: a server that can't end pages refuses to make one with an end.
       onDone={async (f) => onDone({ hostId, name: f.name.trim(), sync: f.sync, days: can?.setPages === false ? 0 : (f.days ?? 0) })}
       onClose={onClose}

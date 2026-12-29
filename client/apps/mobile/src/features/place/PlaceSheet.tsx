@@ -6,6 +6,7 @@ import { notePrefs } from "../../native/notePrefs";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+import { useChosenSource } from "../sources/useChosenSource";
 import { PlaceChoice } from "./PlaceChoice";
 
 /**
@@ -22,15 +23,13 @@ export function PlaceSheet(props: {
 }) {
   const { sources } = useShell();
   const places = props.places ?? placesOf(sources);
-  const [picked, setPicked] = useState<string>();
   const [keep, setKeep] = useState(false);
   useEffect(() => {
-    setPicked(undefined);
     setKeep(false);
   }, [props.visible]);
   const [only, ...others] = places;
-  // The only one there is needs no choosing. One that signed out meanwhile can't take it, and no other is taken instead.
-  const to = picked ? places.find((p) => p.id === picked)?.id : others.length ? undefined : only?.id;
+  // The only one there is as the sheet opens needs no choosing. When one goes, no other is taken instead.
+  const { to, asks, choose } = useChosenSource(places, props.visible, others.length ? undefined : only?.id);
   const once = !!props.onPhone;
   function go() {
     if (!to) return;
@@ -43,7 +42,8 @@ export function PlaceSheet(props: {
   }
   return (
     <Sheet visible={props.visible} title="Where should it go?" onClose={props.onClose} testID="place-sheet">
-      <PlaceChoice label="Sources" places={places} value={to} onChange={setPicked} asks={!once} keep={keep} onKeep={setKeep} />
+      <PlaceChoice label="Sources" places={places} value={to} onChange={choose} asks={!once} keep={keep} onKeep={setKeep} />
+      {asks && !to && places.length ? <Note>Choose a server.</Note> : null}
       <Note>
         {once ? "New notes go there from now on. You can change this in Settings." : "You can change this in Settings → New notes."}
       </Note>

@@ -14,6 +14,7 @@ import { Sheet } from "../../ui/Sheet";
 import { signOf } from "../../ui/signOf";
 import { SheetItem } from "../../ui/SheetItem";
 import { SourcePicker } from "../sources/SourcePicker";
+import { useChosenSource } from "../sources/useChosenSource";
 
 const words = {
   move: "Move to a source",
@@ -84,16 +85,12 @@ export function MoveNoteSheet(props: {
 }) {
   const { sources } = useShell();
   const places = placesOf(sources);
-  const [picked, setPicked] = useState<string>();
   const [level, setLevel] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  // One that was picked and is gone is asked about again: the last one left is not taken in its place.
-  const to = picked ? places.find((p) => p.id === picked) : places.length === 1 ? places[0] : undefined;
-  const lost = !!picked && !to;
-  useEffect(() => {
-    if (!props.visible && lost) setPicked(undefined);
-  }, [props.visible, lost]);
+  // The only one there is as the sheet opens needs no choosing. When one goes, no other is taken instead.
+  const { asks, choose, ...chosen } = useChosenSource(places, props.visible, places.length === 1 ? places[0]?.id : undefined);
+  const to = places.find((p) => p.id === chosen.to);
   // Asked only once the sheet is open: a note of this phone only reaches no source until the person moves it.
   const client = to && props.visible ? sources.conns[to.id]?.client : undefined;
   useEffect(() => {
@@ -127,8 +124,8 @@ export function MoveNoteSheet(props: {
   return (
     <Sheet visible={props.visible} title={words.move} onClose={props.onClose} testID="note-move-sheet">
       {places.length ? null : <Note>Sign in to a source first.</Note>}
-      <SourcePicker label="Sources" sources={places} value={to?.id} onChange={setPicked} evenOne={!!picked} />
-      {lost && places.length ? <Note>Choose a server.</Note> : null}
+      <SourcePicker label="Sources" sources={places} value={to?.id} onChange={choose} evenOne={asks} />
+      {asks && !to && places.length ? <Note>Choose a server.</Note> : null}
       {to ? <Note tone="strong">{moveWords(to.name, level)}</Note> : null}
       <Note>{words.moveHint}</Note>
       {problem ? (

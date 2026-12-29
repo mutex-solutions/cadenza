@@ -220,7 +220,7 @@ describe("Home", () => {
       await renderHome();
       await act(async () => last("Create").onOpenFile?.());
       expect(screen.queryByTestId("place-sheet")).toBeNull();
-      expect(screen.getByText(`OpenFile ${HOME.id}`)).toBeTruthy();
+      expect(last("OpenFile")).toMatchObject({ visible: true, from: HOME.id });
     });
 
     it("is asked for a .cadenza file too, which then opens on that source", async () => {
@@ -231,10 +231,7 @@ describe("Home", () => {
         await fireEvent.press(screen.getByRole("radio", { name: "Work" }));
         await fireEvent.press(screen.getByTestId("place-go"));
         await act(async () => jest.runOnlyPendingTimers());
-        expect(screen.getByText(`OpenFile ${WORK.id}`)).toBeTruthy();
-        // Another one for this file only.
-        await act(() => last("OpenFile").onSource(HOME.id));
-        expect(screen.getByText(`OpenFile ${HOME.id}`)).toBeTruthy();
+        expect(last("OpenFile")).toMatchObject({ visible: true, from: WORK.id });
         expect(placeAnswered).toHaveBeenCalledTimes(1);
       } finally {
         jest.useRealTimers();

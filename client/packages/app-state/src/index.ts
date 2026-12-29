@@ -324,6 +324,7 @@ export {
   shareRows,
   shareVersions,
   viaChoice,
+  HOST_GONE,
 } from "./sharing/destinations.ts";
 export type { CopyWords, ShareRow, ShareSource } from "./sharing/destinations.ts";
 export { watchShareCopies, type ShareCopies, type ShareCopiesWatch } from "./sharing/watchCopies.ts";
@@ -385,7 +386,7 @@ export {
   unpublishWords,
 } from "./sharing/publicPages.ts";
 export { publishedHint, publishedOrNot, setPublished, unpublishedLine } from "./sharing/unpublish.ts";
-export { aloneRows, choicesLine, endsIn, holdsLine, PAGE_ENDS, Publisher, publishPlaces } from "./sharing/publish.ts";
+export { aloneRows, choicesLine, endsIn, holdsLine, PAGE_ENDS, placeKey, Publisher, publishPlaces } from "./sharing/publish.ts";
 export type { PageChoices, PageDays, PublishPlace } from "./sharing/publish.ts";
 export { firstShareWords, neverShared } from "./sharing/firstShare.ts";
 export {
@@ -494,5 +495,6 @@ export { RecentStore, type RecentState } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export { nextTryIn, retryDelay, SaveRetries } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
+export { keepChosen, type Chosen } from "./sources/chosen.ts";
 export { mentionPattern, wordGoesOn, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
 export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

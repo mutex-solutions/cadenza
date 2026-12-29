@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import {
+  HOST_GONE,
   PeopleList,
   personCopies,
   personCopy,
@@ -46,22 +47,22 @@ export function SendToPerson(props: {
   const [people] = useState(() => new PeopleList(readRecipient));
   const [chosen, setHostId] = useState("");
   const via = sendVia(props.here, hosts);
-  const { hostId, pick } = viaChoice(via, chosen);
+  const { hostId, pick, gone } = viaChoice(via, chosen);
   const limit = limitLine(people, hostId, props.data.left);
   const hint = accountFirstLine(people, hostId, props.data);
-  const line = useNameLine(client, hostId);
+  const line = useNameLine(client, hostId, gone);
   const name = useNameLineState(line);
   // A server with @names, or one this goes through that keeps one for you: the others say handle, as they always did.
   const names = !!(name?.field || name?.name);
   const { busy, empty, failed, send } = usePeopleSend(
     people,
-    async () => line && sendCopies(client, people, { id: props.id, hostId, chosen, version: props.version, line }),
+    async () => (gone ? undefined : line && sendCopies(client, people, { id: props.id, hostId, chosen, version: props.version, line })),
     props.onDone,
   );
   return (
     <>
       <SectionLabel inSheet>Send a copy</SectionLabel>
-      {nobodyToSend(props.here, hosts) ? (
+      {nobodyToSend(props.here, hosts) && !gone ? (
         <Note testID="share-alone">{S.shareOriginal.alone(props.here.name, S.shareOriginal.inWebApp)}</Note>
       ) : (
         <View style={[styles.card, { backgroundColor: colors.sheet2, borderColor: colors.line }]}>
@@ -82,7 +83,7 @@ export function SendToPerson(props: {
             kind="primary"
             size="small"
             busy={busy}
-            disabled={empty}
+            disabled={empty || gone}
             onPress={() => void send()}
             testID="share-send"
           />
@@ -90,6 +91,7 @@ export function SendToPerson(props: {
           {hint ? <LiveText style={[styles.small, { color: colors.muted }]}>{hint}</LiveText> : null}
           <Text style={[styles.small, { color: colors.muted }]}>They get a read-only copy. Someone new gets a request first.</Text>
           {pick ? <Segmented label="Via" options={via} value={hostId} onChange={setHostId} disabled={busy} testID="share-via" /> : null}
+          {gone ? <Note tone="error">{HOST_GONE}</Note> : null}
           {failed ? (
             <Note tone="error" testID="share-error">
               {failed}

@@ -492,3 +492,48 @@ describe("the sheet itself", () => {
     expect(await screen.findByTestId("share-said")).toHaveTextContent("Sent to @thu");
   });
 });
+
+describe("a new page goes where it was meant to go", () => {
+  const published = (s: Awaited<ReturnType<typeof openShare>>) => bodies(s.calls("copy-publish")).map((b) => b.host_id);
+  const nothingToPress = () => {
+    expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
+    expect(screen.queryByTestId("page-copy")).toBeNull();
+    expect(screen.queryByTestId("page-tell")).toBeNull();
+  };
+
+  it("asks when the server it starts with is gone, also when that is back, and publishes on the one you choose", async () => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    await tab("Publish");
+    expect(await screen.findByTestId("page-copy")).toBeTruthy();
+    s.state.hosts = [CLUB];
+    await s.changed();
+    nothingToPress();
+    s.state.hosts = [HOST, CLUB];
+    await s.changed();
+    nothingToPress();
+    await fireEvent.press(screen.getByRole("radio", { name: "Club, club.test" }));
+    await press("page-copy");
+    await waitFor(() => expect(published(s)).toEqual(["h2"]));
+  });
+
+  it("asks when the server you chose is gone", async () => {
+    const s = await openShare({ hosts: [HOST, CLUB] });
+    await tab("Publish");
+    await press("page-change");
+    await fireEvent.press(screen.getByRole("radio", { name: "Club, club.test" }));
+    await press("choices-done");
+    s.state.hosts = [HOST];
+    await s.changed();
+    nothingToPress();
+    expect(s.calls("copy-publish")).toEqual([]);
+  });
+
+  it("stays where it is when another server comes before it", async () => {
+    const s = await openShare({ hosts: [HOST] });
+    await tab("Publish");
+    s.state.hosts = [CLUB, HOST];
+    await s.changed();
+    await press("page-copy");
+    await waitFor(() => expect(published(s)).toEqual([HOST.id]));
+  });
+});

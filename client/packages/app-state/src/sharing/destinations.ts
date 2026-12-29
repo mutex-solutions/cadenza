@@ -263,10 +263,17 @@ export function nobodyToSend(here: ShareSource, hosts: readonly ShareHost[]): bo
   return here.mode === "local" && sendVia(here, hosts).every((v) => !v.value);
 }
 
-/** The Via choice in effect, starting on the first one, and whether to show the picker: not for this source alone. */
-export function viaChoice(via: readonly { value: string }[], chosen: string): { hostId: string; pick: boolean } {
-  const hostId = via.some((v) => v.value === chosen) ? chosen : (via[0]?.value ?? "");
-  return { hostId, pick: via.length > 1 || hostId !== "" };
+/** Said instead of taking another server for the one that was chosen. */
+export const HOST_GONE = "The server you chose is not connected any more. Choose another one.";
+
+/**
+ * The Via choice in effect, starting on the first one, and whether to show the picker: not for this source alone. A
+ * server that was chosen and is gone stays chosen, so nothing goes another way unasked.
+ */
+export function viaChoice(via: readonly { value: string }[], chosen: string): { hostId: string; pick: boolean; gone: boolean } {
+  const gone = !!chosen && !via.some((v) => v.value === chosen);
+  const hostId = chosen || (via[0]?.value ?? "");
+  return { hostId, pick: via.length > 1 || hostId !== "", gone };
 }
 
 /** A copy sent to a person: who, then its state, version and the source it went through. */

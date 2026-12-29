@@ -14,8 +14,9 @@ import {
   type ShareSource,
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { ErrorText, Select } from "@cadenza/ui-web";
+import { ErrorText } from "@cadenza/ui-web";
 import { picturesStored } from "../../app/drawnPictures.ts";
+import { HostSelect } from "./HostSelect.tsx";
 import { useServices } from "../../app/services.tsx";
 import { SeenAs } from "../names/SeenAs.tsx";
 import { PeopleField } from "./PeopleField.tsx";
@@ -41,9 +42,9 @@ export function SendSection({
   const { hosts, copies } = data;
   const [chosen, setHostId] = useState("");
   const via = sendVia(here, hosts);
-  const { hostId, pick } = viaChoice(via, chosen);
+  const { hostId, pick, gone } = viaChoice(via, chosen);
   const sending = useSending(
-    (list, line) => sendCopies(client, list, { id, hostId, chosen, version, line, first: picturesStored }),
+    async (list, line) => (gone ? undefined : sendCopies(client, list, { id, hostId, chosen, version, line, first: picturesStored })),
     onDone,
     {
       at: hostId,
@@ -72,7 +73,7 @@ export function SendSection({
             <button
               type="submit"
               className="btn pri"
-              disabled={busy || nobody}
+              disabled={busy || nobody || gone}
               // The keyboard stays in the form when the button goes grey.
               onClick={(e) => !e.detail && input.current?.focus()}
             >
@@ -90,7 +91,7 @@ export function SendSection({
               <small>They get a read-only copy. Someone new gets a request first.</small>
             </p>
           )}
-          {pick && <Select label="Via" value={hostId} onChange={setHostId} options={via} disabled={busy} />}
+          {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={via} disabled={busy} />}
           <span className="sr-only" role="status">
             {sent}
           </span>
