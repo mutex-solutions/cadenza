@@ -41,6 +41,17 @@ WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAS
 UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END AS BIGINT) + 1 AS TEXT)
 WHERE id = sqlc.arg(id) AND status = 'received';
 
+-- name: MissingReports :many
+-- The undecided reports about private links that showed nothing when they
+-- arrived: legal notices (legal.IsNotice) last, each oldest first.
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: DropMissingReport :execrows
+DELETE FROM reports WHERE id = sqlc.arg(id)
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/';
+
 -- name: ListReports :many
 -- One page: undecided legal notices first, then the other undecided reports,
 -- then counter-notices, then what else is down, then the decided ones, each

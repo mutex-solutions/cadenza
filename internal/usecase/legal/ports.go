@@ -26,6 +26,14 @@ type Repo interface {
 	// CountOnReport adds one to an undecided report's More; false when it is
 	// decided by now.
 	CountOnReport(ctx context.Context, id string) (bool, error)
+	// MissingReports returns the undecided reports about private links that
+	// showed nothing when they arrived, at most limit: those that are no legal
+	// notice (IsNotice) first, each oldest first. It fills ID, Reason, Path and
+	// CreatedAt.
+	MissingReports(ctx context.Context, limit int) ([]Report, error)
+	// DropMissingReport deletes such a report; false when it is decided or
+	// gone by now.
+	DropMissingReport(ctx context.Context, id string) (bool, error)
 	// ListReports returns at most limit reports after the cursor (zero for
 	// the first page): undecided legal notices first, then the other
 	// undecided ones, then counter-notices, then what else is down, then the

@@ -173,6 +173,51 @@ func testOpenNotices(t *testing.T, s Store) {
 	}
 }
 
+// testMissingReports lists and drops only the undecided reports about private
+// links that showed nothing, legal notices last, each oldest first.
+func testMissingReports(t *testing.T, s Store) {
+	repo := s.Legal()
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	add := func(path, reason, status string, shown legal.Shown) string {
+		at = at.Add(time.Second)
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: reason, Path: path, Name: "A", Email: "a@example.com",
+			Details: "d", Status: status, CreatedAt: at, Shown: shown}
+		must(t, repo.CreateReport(ctx, r))
+		return r.ID
+	}
+	notice := add("/s/a", legal.ReasonCopyright, legal.ReportReceived, legal.Shown{})
+	first := add("/s/b/files/x", legal.ReasonOther, legal.ReportReceived, legal.Shown{})
+	others := []string{
+		add("/s/c", legal.ReasonOther, legal.ReportReceived, legal.Shown{Version: 1, At: at}),
+		add("/s/l/d", legal.ReasonOther, legal.ReportReceived, legal.Shown{At: at}),
+		add("/p/e", legal.ReasonOther, legal.ReportReceived, legal.Shown{}),
+		add("/s/f", legal.ReasonOther, legal.ReportRejected, legal.Shown{}),
+	}
+	second := add("/s/g", legal.ReasonIllegal, legal.ReportReceived, legal.Shown{})
+	got, err := repo.MissingReports(ctx, 10)
+	must(t, err)
+	if len(got) != 3 || got[0].ID != first || got[1].ID != notice || got[2].ID != second ||
+		got[0].Path != "/s/b/files/x" || got[0].Reason != legal.ReasonOther || got[0].CreatedAt.IsZero() {
+		t.Fatalf("listed %+v", got)
+	}
+	if got, err = repo.MissingReports(ctx, 1); err != nil || len(got) != 1 || got[0].ID != first {
+		t.Fatalf("the first of them: %+v, %v", got, err)
+	}
+	drop := func(id string, want bool) {
+		t.Helper()
+		if ok, err := repo.DropMissingReport(ctx, id); err != nil || ok != want {
+			t.Fatalf("dropped %s: %v, %v; want %v", id, ok, err, want)
+		}
+	}
+	for _, id := range others {
+		drop(id, false)
+		_, err := repo.GetReport(ctx, id)
+		must(t, err)
+	}
+	drop(first, true)
+	drop(first, false)
+}
+
 // testLongReport keeps the longest canvas whole, and lists only its beginning
 // (one character more than the list shows, so it is known to be cut).
 func testLongReport(t *testing.T, s Store) {

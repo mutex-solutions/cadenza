@@ -11,12 +11,12 @@ import (
 
 // keep stores r, or counts it on the newest of its page's open reports when
 // there are maxOpen of them, and returns that one's id. A legal notice is
-// stored or refused, never counted.
-func (s *Service) keep(ctx context.Context, r *Report) (on string, err error) {
+// stored or refused, never counted. missing says that r's address shows nothing.
+func (s *Service) keep(ctx context.Context, r *Report, missing bool) (on string, err error) {
 	s.keeping.Lock()
 	defer s.keeping.Unlock()
 	if IsNotice(r.Reason) {
-		return "", s.keepNotice(ctx, r)
+		return "", s.keepNotice(ctx, r, missing)
 	}
 	open, err := s.d.Store.OpenReportsOf(ctx, r.page(), maxOpen)
 	if err != nil {
@@ -29,17 +29,56 @@ func (s *Service) keep(ctx context.Context, r *Report) (on string, err error) {
 		}
 		// Decided a moment ago, so there is room for this one.
 	}
-	return "", s.d.Store.CreateReport(ctx, r)
+	return "", s.store(ctx, r, missing)
+}
+
+// store stores r, after making room when its address shows nothing.
+func (s *Service) store(ctx context.Context, r *Report, missing bool) error {
+	if missing {
+		if err := s.makeRoom(ctx); err != nil {
+			return err
+		}
+	}
+	return s.d.Store.CreateReport(ctx, r)
+}
+
+// makeRoom drops the oldest of the reports about addresses that show nothing
+// when there are maxMissing of them, ordinary ones before legal notices. Each
+// address is looked at again first: a report is never dropped once its address
+// shows something. The answer to the reporter stays the same as for any other
+// report, so it doesn't tell whether a private link exists.
+func (s *Service) makeRoom(ctx context.Context) error {
+	old, err := s.d.Store.MissingReports(ctx, maxMissing)
+	if err != nil || len(old) < maxMissing {
+		return err
+	}
+	for _, r := range old {
+		if _, err := s.d.CheckTarget(ctx, r.Path); err == nil {
+			continue
+		} else if !kernel.Is(err, kernel.KindNotFound) {
+			return err
+		}
+		dropped, err := s.d.Store.DropMissingReport(ctx, r.ID)
+		if err != nil {
+			return err
+		}
+		if dropped {
+			s.d.Log.WarnContext(ctx, "a report was dropped: its address shows nothing, and there are too many such reports",
+				"report", r.ID, "reason", r.Reason, "path", r.Path, "created_at", r.CreatedAt)
+			return nil
+		}
+	}
+	return nil
 }
 
 // keepNotice stores a legal notice, unless its page has maxNotices open ones.
-func (s *Service) keepNotice(ctx context.Context, r *Report) error {
+func (s *Service) keepNotice(ctx context.Context, r *Report, missing bool) error {
 	open, err := s.d.Store.CountOpenNotices(ctx, r.page())
 	if err != nil {
 		return err
 	}
 	if open < maxNotices {
-		return s.d.Store.CreateReport(ctx, r)
+		return s.store(ctx, r, missing)
 	}
 	s.d.Log.WarnContext(ctx, "a legal notice was not stored: its page has too many open ones; the sender was told to write to the operator",
 		"reason", r.Reason, "path", r.Path, "open", open)

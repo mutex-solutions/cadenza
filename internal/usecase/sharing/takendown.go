@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/requestgroup"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -85,6 +87,15 @@ func (s *Service) TakenDown(c *Copy) bool { return s.isDown(c.path()) }
 
 // isDown reports whether an admin took down path, an address on this server.
 func (s *Service) isDown(path string) bool { return s.down != nil && s.down(s.d.BaseURL+path) }
+
+// fileDown reports whether an admin took down a file of the copy, or the one
+// that shows the same: a picture and its preview go together.
+func (s *Service) fileDown(c *Copy, sha256 string) bool {
+	down := func(sha string) bool { return sha != "" && s.isDown(c.path()+"/files/"+sha) }
+	return down(sha256) || slices.ContainsFunc(copyFiles(c.Content), func(f media.FileRef) bool {
+		return (f.SHA256 == sha256 || f.PreviewSHA256 == sha256) && (down(f.SHA256) || down(f.PreviewSHA256))
+	})
+}
 
 // TellReaders tells the people the copy at path was sent to, and whoever sent
 // it from here, that an admin took it, or one of its files, down or restored

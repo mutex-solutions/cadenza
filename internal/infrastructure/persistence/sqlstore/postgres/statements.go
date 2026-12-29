@@ -239,6 +239,15 @@ SELECT DISTINCT r.id FROM replies r JOIN reply_grants g ON g.owner_id = r.owner_
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.author_id = $3
 ORDER BY r.id
 `
+	case "BeforeNewAgentSession":
+		return `-- name: BeforeNewAgentSession :one
+SELECT
+  CAST((SELECT COUNT(*) FROM agent_sessions r
+    WHERE r.machine_id = $1 AND r.agent = $2 AND r.external_id = $3
+      AND r.revoked_at IS NOT NULL) AS BIGINT) AS revoked,
+  CAST((SELECT COUNT(*) FROM agent_sessions l
+    WHERE l.machine_id = $1 AND l.revoked_at IS NULL AND l.last_used_at > $4) AS BIGINT) AS live
+`
 	case "BlockVersions":
 		return `-- name: BlockVersions :many
 SELECT version, source, created_at FROM blocks WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
@@ -573,16 +582,11 @@ SELECT
   CAST(COALESCE(SUM(CASE WHEN status = 'countered' AND restore_after <= $1 THEN 1 ELSE 0 END), 0) AS BIGINT) AS restore_due
 FROM reports WHERE status IN ('received', 'countered')
 `
-	case "CountRevokedAgentSessions":
-		return `-- name: CountRevokedAgentSessions :one
-SELECT COUNT(*) FROM agent_sessions
-WHERE machine_id = $1 AND agent = $2 AND external_id = $3 AND revoked_at IS NOT NULL
-`
 	case "CountSendsSince":
 		return `-- name: CountSendsSince :one
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
-    WHERE pc.owner_id = $1 AND pc.audience = 'person' AND pc.created_at >= $2) AS BIGINT) AS copies_sent,
+    WHERE pc.owner_id = $1 AND pc.audience IN ('person', 'public') AND pc.created_at >= $2) AS BIGINT) AS copies_sent,
   CAST((SELECT COUNT(*) FROM shared_pages p
     WHERE p.from_id = $1 AND p.told_at >= $2 AND p.told_at > 0) +
     (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
@@ -1070,6 +1074,11 @@ WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND n
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
       AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))))
+`
+	case "DropMissingReport":
+		return `-- name: DropMissingReport :execrows
+DELETE FROM reports WHERE id = $1
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
 `
 	case "DropOldHandle":
 		return `-- name: DropOldHandle :exec
@@ -1681,7 +1690,7 @@ SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.
   m.name AS machine_name
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = $1 AND s.revoked_at IS NULL AND m.removed_at IS NULL
-ORDER BY s.last_used_at DESC
+ORDER BY s.last_used_at DESC, s.id LIMIT CAST($2 AS BIGINT)
 `
 	case "ListAllGrants":
 		return `-- name: ListAllGrants :many
@@ -2082,6 +2091,26 @@ ORDER BY x.seq DESC LIMIT CAST($5 AS BIGINT)
 		return `-- name: ListTrustedDevices :many
 SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind, install_hash FROM trusted_devices WHERE owner_id = $1 AND removed_at IS NULL ORDER BY created_at, id
 `
+	case "ListUnusedAgentSessions":
+		return `-- name: ListUnusedAgentSessions :many
+SELECT s.id FROM agent_sessions s
+WHERE s.last_used_at < $1
+  AND (s.revoked_at IS NULL OR NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = s.machine_id AND m.removed_at IS NULL))
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM session_cursors c WHERE c.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM artifact_reads a WHERE a.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.owner_id = s.owner_id AND g.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM mutes u WHERE u.owner_id = s.owner_id AND u.scope = 'session' AND u.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM access_requests x WHERE x.machine_id = s.machine_id AND x.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM key_requests k WHERE k.owner_id = s.owner_id AND k.machine_id = s.machine_id AND k.session_id = s.id)
+  AND s.id NOT IN (SELECT b.session_id FROM publish_requests b)
+  AND s.id NOT IN (SELECT f.session_id FROM file_uploads f)
+  AND s.id NOT IN (SELECT w.actor_id FROM trace w WHERE w.actor_kind = 'agent')
+ORDER BY s.last_used_at, s.id LIMIT CAST($2 AS BIGINT)
+`
 	case "ListUploadGrants":
 		return `-- name: ListUploadGrants :many
 SELECT size, upload_id, session_id FROM upload_grants
@@ -2284,6 +2313,12 @@ SELECT CAST(COALESCE((
 	case "MentionsWaiting":
 		return `-- name: MentionsWaiting :one
 SELECT COUNT(*) FROM mention_asks WHERE owner_id = $1 AND pending
+`
+	case "MissingReports":
+		return `-- name: MissingReports :many
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST($1 AS BIGINT)
 `
 	case "MoveReports":
 		return `-- name: MoveReports :exec

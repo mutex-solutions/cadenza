@@ -185,6 +185,7 @@ func initialize(ctx context.Context, cfg Config, version Version, log *slog.Logg
 	legalPorts := usecase.LegalPorts{
 		Store:    legalRepo,
 		Sharing:  sharingService,
+		Library:  libraryService,
 		Accounts: service,
 		Notify:   notifier,
 		Clock:    clock,

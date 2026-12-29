@@ -166,11 +166,11 @@ WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
 ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CountSendsSince :one
--- One count per address. A page's email invite counts instead of the
+-- One count per address, and one per public page. A page's email invite counts instead of the
 -- reader it brings; a person copy already counts the email it went to.
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
-    WHERE pc.owner_id = sqlc.arg(owner_id) AND pc.audience = 'person' AND pc.created_at >= sqlc.arg(since)) AS BIGINT) AS copies_sent,
+    WHERE pc.owner_id = sqlc.arg(owner_id) AND pc.audience IN ('person', 'public') AND pc.created_at >= sqlc.arg(since)) AS BIGINT) AS copies_sent,
   CAST((SELECT COUNT(*) FROM shared_pages p
     WHERE p.from_id = sqlc.arg(owner_id) AND p.told_at >= sqlc.arg(since) AND p.told_at > 0) +
     (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id

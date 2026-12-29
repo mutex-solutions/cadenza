@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -60,21 +61,57 @@ func (r *UpdateRow) versionBy() string {
 	return fmt.Sprintf(" (%s %s)", name.toAgents(r.VersionAuthor, r.ByAgent), did)
 }
 
-// recordSeen records the versions the agent acknowledged being told about.
+// recordSeen records the versions the agent acknowledged being told about, in
+// one transaction. An artifact the session can't read is passed over without a
+// word: it may have been hidden or deleted since, and the answer must not say
+// which artifacts exist.
 func (s *Service) recordSeen(ctx context.Context, a Actor, versions []ArtifactVersion) error {
 	if len(versions) > maxUpdates {
 		return kernel.Invalid("acknowledge at most %d versions at once", maxUpdates)
 	}
-	now := s.clock.Now()
+	named := make([]ArtifactVersion, 0, len(versions))
+	ids := make([]string, 0, len(versions))
 	for _, v := range versions {
 		if v.ArtifactID == "" || v.Version < 1 {
 			return kernel.Invalid("a version needs an artifact id and a number from 1")
 		}
-		if err := s.store.RecordRead(ctx, a.Owner, a.SessionID, ReadVersion(v), now); err != nil {
-			return err
+		if kernel.CheckText("artifact", v.ArtifactID, kernel.MaxIDBytes) == nil {
+			named, ids = append(named, v), append(ids, v.ArtifactID)
 		}
 	}
-	return nil
+	if len(named) == 0 {
+		return nil
+	}
+	// The caller's key was checked for this request: no idle limit here.
+	policy, err := s.store.SessionPolicies(ctx, a.Owner, a.SessionID, ids, time.Time{})
+	if err != nil {
+		return err
+	}
+	var seen []ReadVersion
+	for _, v := range named {
+		t, err := getThread(ctx, s.store, a, v.ArtifactID)
+		if err != nil {
+			return err
+		}
+		if decide(policy, t) == permissiondomain.Read {
+			seen = append(seen, ReadVersion(v))
+		}
+	}
+	now := s.clock.Now()
+	if len(seen) == 1 { // as after every open: a transaction of its own would only cost time
+		return s.store.RecordRead(ctx, a.Owner, a.SessionID, seen[0], now)
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	return s.store.InTx(ctx, func(r Repo) error {
+		for _, v := range seen {
+			if err := r.RecordRead(ctx, a.Owner, a.SessionID, v, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Acknowledge is responses-ack: replies up to the cursor and by id, and the

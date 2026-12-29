@@ -51,6 +51,7 @@ type Server struct {
 	notify      *notify.Service
 	// signinSvc is signing in; its expired steps are cleaned while running.
 	signinSvc *access.Signin
+	accessSvc *access.Service
 	accounts  *account.Service
 	legal     *legal.Service
 	api       *httpapi.API
@@ -150,7 +151,7 @@ type parts struct {
 func assemble(p parts) *Server {
 	p.followStoredMode()
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
-	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
+	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin, accessSvc: svc.Access,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
 		discovery: p.Discovery, writerLost: p.DB.Lost}
 	local := func() bool { return !svc.Accounts.Public() }
@@ -314,7 +315,7 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 	start(func(ctx context.Context) { s.notify.Run(ctx, s.bus, s.store.Settings()) })
 	start(s.pruneEvents)
-	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
+	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc, s.accessSvc) })
 	start(s.sendMail)
 	start(s.mailReports)
 	start(s.sweep)

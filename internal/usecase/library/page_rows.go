@@ -4,6 +4,7 @@ import (
 	"context"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
@@ -177,6 +178,14 @@ func filesOwner(r PageRow) kernel.OwnerID {
 	return r.Owner
 }
 
+// pictureDown reports whether an admin took down one of the pictures of a copy
+// somebody sent: the picture and its preview show the same.
+func (s *Service) pictureDown(r PageRow, refs []media.FileRef) bool {
+	return r.SharedSlug != "" && s.down != nil && slices.ContainsFunc(refs, func(f media.FileRef) bool {
+		return s.down("/s/" + r.SharedSlug + "/files/" + f.SHA256)
+	})
+}
+
 // thumbnails fills the items' small pictures, with one read of the files of
 // each owner on the page.
 func (s *Service) thumbnails(ctx context.Context, rows []PageRow, facts map[string]RowFacts, items []Item) error {
@@ -190,7 +199,7 @@ func (s *Service) thumbnails(ctx context.Context, rows []PageRow, facts map[stri
 	owners := map[kernel.OwnerID]*pictures{}
 	for i, r := range rows {
 		refs := thumbable(r, facts[r.ID])
-		if len(refs) == 0 {
+		if len(refs) == 0 || s.pictureDown(r, refs) {
 			continue
 		}
 		p := owners[filesOwner(r)]

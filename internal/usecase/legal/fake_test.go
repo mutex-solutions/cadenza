@@ -82,6 +82,39 @@ func (m *memRepo) CountOpenNotices(_ context.Context, page string) (int, error) 
 	return n, nil
 }
 
+func (r *Report) aboutNothing() bool {
+	return r.Status == ReportReceived && r.Shown.Version == 0 && r.Shown.At.IsZero() && strings.HasPrefix(r.Path, "/s/")
+}
+
+func (m *memRepo) MissingReports(_ context.Context, limit int) ([]Report, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Report
+	for _, r := range m.reports {
+		if r.aboutNothing() {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if a, b := IsNotice(out[i].Reason), IsNotice(out[j].Reason); a != b {
+			return b
+		}
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out[:min(limit, len(out))], nil
+}
+
+func (m *memRepo) DropMissingReport(_ context.Context, id string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.reports[id]
+	if !ok || !r.aboutNothing() {
+		return false, nil
+	}
+	delete(m.reports, id)
+	return true, nil
+}
+
 func (m *memRepo) CountOnReport(_ context.Context, id string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

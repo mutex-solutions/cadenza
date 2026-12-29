@@ -145,7 +145,7 @@ type CopyRepo interface {
 	// ListAutoSync lists a lane's copies kept in sync, not removed and behind
 	// their original, after the (updated_at, id) cursor, oldest first.
 	ListAutoSync(ctx context.Context, lane SyncLane, afterUpdatedAt time.Time, afterID string, limit int) ([]sharingdomain.Sent, error)
-	// CountSendsSince counts each address reached since a time.
+	// CountSendsSince counts each address reached and page published since a time.
 	CountSendsSince(ctx context.Context, owner kernel.OwnerID, since time.Time) (SendCounts, error)
 
 	CreateCopy(ctx context.Context, c *Copy) error

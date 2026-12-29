@@ -128,6 +128,7 @@ func storeTests() map[string]func(*testing.T, Store) {
 		"KeysWithoutAccount":     testKeysWithoutAccount,
 		"OpenReports":            testOpenReports,
 		"OpenNotices":            testOpenNotices,
+		"MissingReports":         testMissingReports,
 		"ReportList":             testReportList,
 		"LongReport":             testLongReport,
 		"Terms":                  testTerms,
