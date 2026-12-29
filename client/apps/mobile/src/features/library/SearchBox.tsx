@@ -5,6 +5,10 @@ import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { useShape } from "../../ui/shape";
 import { Icon } from "../../ui/Icon";
+import { useTextScale } from "../../ui/useLargeText";
+
+/** From here on Group by goes below the search: beside it only two letters of what you type would show. */
+const BELOW = 2;
 
 /** The search box with Group by beside it. Pasting a link offers to open it; the app never reads the clipboard itself. */
 export function SearchBox(props: {
@@ -18,12 +22,15 @@ export function SearchBox(props: {
   const shape = useShape();
   const group = GROUP_OPTIONS.find((g) => g.id === props.groupBy)?.label ?? "";
   const link = looksLikeLink(props.value);
+  const below = useTextScale() >= BELOW;
   return (
     <View style={styles.wrap}>
-      <View style={styles.line}>
+      <View style={[styles.line, below && styles.below]}>
         <View
+          testID="search-box"
           style={[
             styles.box,
+            below && styles.whole,
             shape.ruled
               ? { borderWidth: 0, borderBottomWidth: 1.5, borderColor: colors.ink, borderRadius: 0, backgroundColor: "transparent" }
               : {
@@ -80,6 +87,8 @@ export function SearchBox(props: {
 const styles = StyleSheet.create({
   wrap: { paddingHorizontal: 16, paddingTop: 16 },
   line: { flexDirection: "row", gap: 8 },
+  below: { flexWrap: "wrap" },
+  whole: { flexBasis: "100%" },
   box: {
     flex: 1,
     flexDirection: "row",

@@ -37,6 +37,12 @@ describe("FilterLine", () => {
     expect(screen.queryByRole("button", { name: /Needs you/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Starred/ })).toBeNull();
   });
+  it("takes a tap on a chip while the keyboard is up for the search", async () => {
+    textAt(1);
+    await render(setup(EMPTY_FILTER).ui);
+    textAt(2);
+    expect(screen.getByTestId("chips").props.keyboardShouldPersistTaps).toBe("handled");
+  });
   it("toggles Needs you and ★", async () => {
     const { fns, ui } = setup(EMPTY_FILTER);
     await render(ui);
