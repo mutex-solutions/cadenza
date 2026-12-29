@@ -80,8 +80,9 @@ type Service struct {
 	deleting  map[kernel.OwnerID]bool          // accounts deleting themselves now (startDeleteSelf)
 	// onDisable ends a disabled account's sign-ins and keys (OnDisable).
 	onDisable func(ctx context.Context, id kernel.OwnerID) error
-	// suspending orders the reads that keep suspended as stored (readSuspended).
-	suspending sync.Mutex
+	// rereading orders the reads that keep suspended and quotas as stored
+	// (readSuspended, readQuota).
+	rereading sync.Mutex
 	// unended are the accounts whose sign-ins could not all be ended (endSignIns).
 	unended map[kernel.OwnerID]bool
 	// onRemoved tells the readers of a copy a report removed (OnCopyRemoved).

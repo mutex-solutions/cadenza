@@ -137,9 +137,11 @@ func (s *Service) Person(ctx context.Context, owner kernel.OwnerID, id string) (
 		return PersonPage{}, err
 	}
 	page.Received = received.Items
-	if page.Always, page.Blocked, err = s.d.Store.Standing(ctx, owner, person); err != nil {
+	st, err := s.d.Store.Standing(ctx, owner, person)
+	if err != nil {
 		return PersonPage{}, err
 	}
+	page.Always, page.Blocked = st.Contact, st.Blocked
 	return page, nil
 }
 

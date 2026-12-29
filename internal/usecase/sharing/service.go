@@ -45,6 +45,8 @@ type Service struct {
 	// notFree and nobody count handles tried that aren't free, and sends to
 	// handles nobody has: many are a search for who is here.
 	notFree, nobody *hourly
+	// agentNobody is nobody for what an owner's own agents write.
+	agentNobody *hourly
 	// mentionAfter is the owner whose mention was looked up last.
 	mentionAfter atomic.Pointer[kernel.OwnerID]
 	// toldAgain counts tellings of an address used for the same page before.
@@ -117,7 +119,7 @@ func NewService(d Deps) *Service {
 	}
 	return &Service{d: d, log: log, claims: map[string]bool{}, linking: map[string]int{}, refused: newRefusals(), looks: newLooks(), turns: newSyncTurns(d.Clock),
 		reserved: sharingdomain.NewReserved(d.ReservedNames), notFree: newHourly(d.Clock, sharingdomain.NotFreePerHour),
-		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
+		nobody: newHourly(d.Clock, sharingdomain.NobodyPerHour), agentNobody: newHourly(d.Clock, sharingdomain.AgentNobodyPerHour), toldAgain: newHourly(d.Clock, 0)}
 }
 
 // server is this server's host name, shown with every handle.

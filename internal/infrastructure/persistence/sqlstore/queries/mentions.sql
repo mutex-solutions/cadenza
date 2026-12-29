@@ -15,6 +15,9 @@ SELECT sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(first_place), sqlc.ar
   COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = sqlc.arg(owner_id)), 'view')
 WHERE EXISTS (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '');
 
+-- name: MentionsWaiting :one
+SELECT COUNT(*) FROM mention_asks WHERE owner_id = sqlc.arg(owner_id) AND pending;
+
 -- name: EarlierMentions :many
 -- The same word on the same artifact, saved before this one and still waiting.
 SELECT earlier.* FROM mention_asks m JOIN mention_asks earlier

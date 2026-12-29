@@ -351,7 +351,9 @@ DELETE FROM share_contacts WHERE owner_id = sqlc.arg(owner_id) AND person_id = s
 SELECT CAST((SELECT COUNT(*) FROM share_contacts c
     WHERE c.owner_id = sqlc.arg(owner_id) AND c.person_id = sqlc.arg(person_id)) AS BIGINT) AS contact,
   CAST((SELECT COUNT(*) FROM share_blocks b
-    WHERE b.owner_id = sqlc.arg(owner_id) AND b.person_id = sqlc.arg(person_id)) AS BIGINT) AS blocked;
+    WHERE b.owner_id = sqlc.arg(owner_id) AND b.person_id = sqlc.arg(person_id)) AS BIGINT) AS blocked,
+  CAST((SELECT COUNT(*) FROM share_blocks b
+    WHERE b.owner_id = sqlc.arg(person_id) AND b.person_id = sqlc.arg(owner_id)) AS BIGINT) AS blocked_by;
 
 -- name: ListContacts :many
 SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,

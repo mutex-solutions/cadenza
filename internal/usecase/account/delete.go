@@ -78,12 +78,14 @@ func (s *Service) remove(ctx context.Context, actor kernel.OwnerID, a *Account, 
 	if err != nil {
 		return err
 	}
+	s.rereading.Lock() // a value read before the deletion is not kept after it
 	s.mu.Lock()
 	// Kept as suspended: a request already past authentication, such as a
 	// pairing approval, can't give the deleted account a working key.
 	s.suspended[id] = true
 	delete(s.quotas, id)
 	s.mu.Unlock()
+	s.rereading.Unlock()
 	if s.d.Sweeper != nil && len(files) > 0 {
 		// The account is gone either way.
 		_ = s.d.Sweeper.DropUnused(context.WithoutCancel(ctx), files)

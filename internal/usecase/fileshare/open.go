@@ -16,6 +16,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
@@ -77,14 +78,11 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 			return out, nil
 		}
 	}
-	if out.ArtifactID, err = s.add(ctx, owner, f, source); err != nil {
+	if out.ArtifactID, err = s.add(ctx, owner, f, source, !known); err != nil {
 		return OpenFileOutput{}, err
 	}
 	out.Status = OpenFileOpened
-	if known {
-		return out, nil
-	}
-	return out, s.d.Settings.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), sender)
+	return out, nil
 }
 
 // checkManifest refuses files named like a secrets file, more attachments than
@@ -163,7 +161,9 @@ func sourceAddress(raw string) (string, error) {
 	return u.Scheme + "://" + u.Host, nil
 }
 
-func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, source string) (string, error) {
+// add stores the artifact with its files and where it came from, and with
+// accept that the owner accepted its sender: all or nothing.
+func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.File, source string, accept bool) (string, error) {
 	// All of it before any of its files is stored, which would use up storage.
 	if err := s.d.Library.RoomForArtifact(ctx, owner); err != nil {
 		return "", err
@@ -183,26 +183,53 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 	if err != nil {
 		return "", err
 	}
-	if err := s.store(ctx, owner, f, owned); err != nil {
+	if in.Remember, err = s.remember(owner, m, source, accept); err != nil {
 		return "", err
 	}
-	out, err := s.d.Library.Import(ctx, owner, in)
-	if err != nil {
-		return "", err
-	}
-	from := library.FileOrigin{Sender: kernel.CleanName(m.Sender.Name), Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
+	var out library.PublishOutput
+	err = s.store(ctx, owner, f, owned, func(record files.RecordFiles) error {
+		in.Record = record
+		out, err = s.d.Library.Import(ctx, owner, in)
+		return err
+	})
+	return out.ArtifactID, err
+}
+
+// remember stores what is remembered of an opened file: where the artifact
+// came from, that it was opened and, with accept, that its sender is accepted.
+func (s *Service) remember(owner kernel.OwnerID, m cadenzafile.Manifest, source string, accept bool) (func(context.Context, library.ImportSettings, string) error, error) {
+	sender := kernel.CleanName(m.Sender.Name)
+	from := library.FileOrigin{Sender: sender, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
 		Version: m.Artifact.Version, OpenedAt: kernel.Millis(s.d.Clock.Now())}
 	if source != "" {
 		from.Source, from.ArtifactID = source, m.Artifact.ID
 	}
 	origin, err := json.Marshal(from)
 	if err != nil {
-		return "", kernel.Internal(err, "encode origin")
+		return nil, kernel.Internal(err, "encode origin")
 	}
-	if err := s.d.Settings.SetSetting(ctx, originKey(owner, out.ArtifactID), string(origin)); err != nil {
-		return "", err
-	}
-	return out.ArtifactID, s.remember(ctx, owner, m, out.ArtifactID)
+	return func(ctx context.Context, st library.ImportSettings, id string) error {
+		if err := st.SetSetting(ctx, originKey(owner, id), string(origin)); err != nil {
+			return err
+		}
+		if m.Artifact.ID != "" {
+			before, err := opened(ctx, st, owner, m)
+			if err != nil {
+				return err
+			}
+			list, err := withOpened(before, id)
+			if err != nil {
+				return err
+			}
+			if err := st.SetSetting(ctx, openedKey(owner, m), list); err != nil {
+				return err
+			}
+		}
+		if !accept {
+			return nil
+		}
+		return st.SetSetting(ctx, acceptedKey(owner, m.Sender.Key), sender)
+	}, nil
 }
 
 // importedBlocks reads the file's filled templates.

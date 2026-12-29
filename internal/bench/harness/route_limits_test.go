@@ -21,7 +21,7 @@ var routeLimits = map[string]routeLimit{
 	"account-export-status":        {200, 2, 2},
 	"account-handle-remove":        {404, 4, 4},
 	"account-import":               {400, 2, 2},
-	"account-quota":                {404, 4, 4},
+	"account-quota":                {404, 4, 5},
 	"account-remove":               {404, 5, 5},
 	"account-report":               {404, 3, 3},
 	"account-report-resolve":       {404, 3, 3},

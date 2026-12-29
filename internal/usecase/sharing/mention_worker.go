@@ -41,8 +41,9 @@ func mentionRest(choosing time.Duration) time.Duration {
 
 // ProcessMentions takes a bounded batch, each owner in turn. A failed
 // transaction leaves its word for the next pass. A name nobody owns is never
-// tried again. A person's words that go over what they may look up by hand
-// wait for their next hour, and hold up nobody else's.
+// tried again. A person's words that go over what they may look up by hand, and
+// those of an owner's agents over theirs, wait for the next hour and hold up
+// nobody else's.
 func (s *Service) ProcessMentions(ctx context.Context) error {
 	jobs, err := s.nextMentions(ctx)
 	if err != nil {
@@ -52,7 +53,7 @@ func (s *Service) ProcessMentions(ctx context.Context) error {
 }
 
 func (s *Service) nextMentions(ctx context.Context) ([]PendingMention, error) {
-	turn := MentionTurn{Waiting: s.nobody.spent()}
+	turn := MentionTurn{Waiting: s.nobody.spent(), WaitingAgents: s.agentNobody.spent()}
 	if last := s.mentionAfter.Load(); last != nil {
 		turn.After = *last
 	}
@@ -78,14 +79,18 @@ func (s *Service) processMention(ctx context.Context, j PendingMention) error {
 		return s.d.Store.ForgetMention(ctx, j.Seq)
 	}
 	// What a person writes counts as if they had typed the name to share.
-	byPerson, writer := j.By.Kind == librarydomain.ActorPerson, kernel.OwnerID(j.By.ID)
-	if wait := byPerson && s.nobody.take(writer) != nil; wait {
-		return nil
+	// The owner's agents have a budget of their own, all of them together.
+	budget, writer := s.nobody, kernel.OwnerID(j.By.ID)
+	if j.By.Kind != librarydomain.ActorPerson {
+		budget, writer = s.agentNobody, j.Owner
+	}
+	if wait := budget.take(writer) != nil; wait {
+		return nil //nolint:nilerr // the word waits for the next hour
 	}
 	p, err := s.byHandle(ctx, j.Owner, j.Handle)
 	nobody := kernel.Is(err, kernel.KindNotFound)
-	if byPerson && !nobody {
-		s.nobody.giveBack(writer)
+	if !nobody {
+		budget.giveBack(writer)
 	}
 	if err != nil && !nobody {
 		return err

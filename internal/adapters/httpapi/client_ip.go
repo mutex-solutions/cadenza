@@ -74,12 +74,10 @@ func homeSource(r *http.Request, trusted []netip.Prefix) bool {
 
 func homeHeaders(headers http.Header, proxy bool) bool {
 	for name := range headers {
-		h := http.CanonicalHeaderKey(strings.ReplaceAll(name, "_", "-"))
 		if proxy && name == "X-Forwarded-For" {
 			continue
 		}
-		if strings.Contains(h, "Forwarded") || strings.HasSuffix(h, "-Ip") || strings.HasPrefix(h, "Cf-") ||
-			strings.HasPrefix(h, "X-Envoy-") || strings.HasPrefix(h, "Cloudfront-") || h == "Via" || h == "X-Original-For" {
+		if privatesource.Forwarding(name) {
 			return false
 		}
 	}

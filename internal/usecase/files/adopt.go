@@ -12,6 +12,16 @@ import (
 // checking they are stored at their size. All are recorded or, when the new
 // ones don't fit in the account, none.
 func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
+	return s.AdoptWith(ctx, owner, refs, func(record RecordFiles) error {
+		return record(ctx, s.repo)
+	})
+}
+
+// AdoptWith is Adopt for a change that is stored whole or not at all with the
+// files it uses: store passes its transaction to the function it gets, before
+// it stores a use of the files. Until store returns no sweep drops their bytes
+// and nothing else uses up the room they were checked against.
+func (s *Service) AdoptWith(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, store func(RecordFiles) error) error {
 	if err := checkRefs(refs); err != nil {
 		return err
 	}
@@ -38,12 +48,14 @@ func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.
 			return err
 		}
 	}
-	for _, ref := range once {
-		if err := s.repo.SaveFile(ctx, s.newRecord(owner, ref, sizes[ref.SHA256])); err != nil {
-			return err
+	return store(func(ctx context.Context, r Recorder) error {
+		for _, ref := range once {
+			if err := r.SaveFile(ctx, s.newRecord(owner, ref, sizes[ref.SHA256])); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // LockFiles keeps the bytes of files from being dropped as unused until its

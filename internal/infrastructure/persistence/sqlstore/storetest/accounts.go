@@ -50,6 +50,17 @@ func testRolesAndSuspension(t *testing.T, r account.Store) {
 	if ok, _ := r.SetSuspended(ctx, "o_2", &at); !ok {
 		t.Fatal("suspend")
 	}
+	for id, want := range map[kernel.OwnerID]kernel.Kind{"o_1": "", "o_2": kernel.KindForbidden, "o_gone": kernel.KindUnauthorized} {
+		err := r.InTx(ctx, func(tx account.Repo) error {
+			if err := tx.LockOwner(ctx, id); err != nil {
+				return err
+			}
+			return tx.CheckAccount(ctx, id)
+		})
+		if want == "" && err != nil || want != "" && !kernel.Is(err, want) {
+			t.Errorf("account %s: %v, want %s", id, err, want)
+		}
+	}
 	ids, err := r.SuspendedAccounts(ctx)
 	must(t, err)
 	all, err := r.ListAccounts(ctx)
@@ -94,6 +105,12 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	must(t, err)
 	if qs[owner] != (account.Quota{MaxArtifacts: 6}) {
 		t.Fatalf("quotas = %+v", qs)
+	}
+	if q, err := r.QuotaFor(ctx, owner); err != nil || q != qs[owner] {
+		t.Errorf("quota = %+v, %v", q, err)
+	}
+	if q, err := r.QuotaFor(ctx, "o_2"); err != nil || q != (account.Quota{}) {
+		t.Errorf("other account's quota = %+v, %v", q, err)
 	}
 	must(t, r.DeleteQuota(ctx, owner))
 	if qs, _ := r.AllQuotas(ctx); len(qs) != 0 {

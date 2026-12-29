@@ -62,6 +62,9 @@ SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files;
 -- name: CountMachines :one
 SELECT COUNT(*) FROM machines WHERE owner_id = sqlc.arg(owner_id) AND removed_at IS NULL;
 
+-- name: QuotaFor :one
+SELECT max_artifacts, max_bytes FROM quotas WHERE owner_id = sqlc.arg(owner_id);
+
 -- name: ListQuotas :many
 SELECT * FROM quotas;
 

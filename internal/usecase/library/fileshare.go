@@ -12,6 +12,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // Exported is one version of an artifact, as a .cadenza file holds it: its
@@ -133,6 +134,12 @@ type Imported struct {
 	Body   string // Markdown
 	Files  []media.FileRef
 	Blocks []ImportedBlock
+	// Record, when set, records the files the artifact brings, in the
+	// transaction that adds it. Import takes all of its files as checked then.
+	Record files.RecordFiles
+	// Remember, when set, stores what the server remembers about the artifact,
+	// in the same transaction.
+	Remember func(ctx context.Context, st ImportSettings, artifactID string) error
 }
 
 // ImportedBlock is one filled template from the file: its place among the
@@ -286,8 +293,10 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err := s.RoomForArtifact(ctx, owner); err != nil {
 		return PublishOutput{}, err
 	}
-	if err := s.files.Confirm(ctx, owner, c.confirm); err != nil {
-		return PublishOutput{}, err
+	if in.Record == nil {
+		if err := s.files.Confirm(ctx, owner, c.confirm); err != nil {
+			return PublishOutput{}, err
+		}
 	}
 	if err := checkImportedDrawing(ctx, in, s.files.ReadConfirmed); err != nil {
 		return PublishOutput{}, err
@@ -308,11 +317,21 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
+		if err := r.CheckAccount(ctx, owner); err != nil {
+			return err
+		}
 		if err := s.checkQuota(ctx, r, owner); err != nil {
 			return err
 		}
-		out, err = s.publishIn(ctx, r, rec, t, true, v)
-		return err
+		if in.Record != nil {
+			if err := in.Record(ctx, r); err != nil {
+				return err
+			}
+		}
+		if out, err = s.publishIn(ctx, r, rec, t, true, v); err != nil || in.Remember == nil {
+			return err
+		}
+		return in.Remember(ctx, r, out.ArtifactID)
 	})
 	return out, err
 }
