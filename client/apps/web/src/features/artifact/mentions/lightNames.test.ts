@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { drawnMentions, mentionCases } from "@cadenza/app-state/test/mentions";
+import { drawnCases, drawnMentions } from "@cadenza/app-state/test/mentions";
 import { lightNames } from "./lightNames.ts";
 
-it.each(mentionCases)("matches the server for $why", ({ text, handles, expected }) => {
+it.each(drawnCases)("matches the server for $why", ({ text, handles, expected }) => {
   const root = document.createElement("div");
   const reply = document.createElement("p");
   reply.className = "post-summary";
