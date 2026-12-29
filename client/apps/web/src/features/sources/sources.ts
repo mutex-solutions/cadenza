@@ -151,6 +151,10 @@ export class Sources {
     this.real?.retrySignOuts();
   }
 
+  askNow(): void {
+    this.real?.askNow();
+  }
+
   follow(f: LibraryFilters, groupBy: GroupBy): void {
     if (this.real) this.real.follow(f, groupBy);
     else this.followed = [f, groupBy];

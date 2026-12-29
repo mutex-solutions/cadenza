@@ -2,6 +2,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type React
 import { lazy, LoadingBoundary } from "./lazy.ts";
 import { afterFirstScreen, useFirstScreen, withFirstScreen } from "./firstScreen.ts";
 import { restWhenHidden } from "./restWhenHidden.ts";
+import { whenOnline } from "./whenOnline.ts";
 import { readVersion } from "@cadenza/app-state";
 import { appRequest } from "@cadenza/app-state/web";
 import { ApiError, type Client, type Output } from "@cadenza/app-transport";
@@ -213,20 +214,17 @@ function useLiveSources(signedIn: boolean, services: Services) {
     // Without another server in the list nothing shows of them: what talks to them can come later.
     const { sources } = services;
     const unstarted = sources.listed() ? void sources.start() : afterFirstScreen(() => sources.start());
-    const online = () => {
+    const stopAsking = whenOnline(() => {
       sync.reconnect();
       services.sources.retrySignOuts();
-      for (const v of services.sources.getState().sources) {
-        if (v.status === "offline") void services.sources.scope(v.source.id)?.library.reload();
-      }
-    };
+      services.sources.askNow();
+    });
     const storage = (event: StorageEvent) => {
       if (!event.key || event.key.startsWith("cadenza.source")) services.sources.signedInElsewhere();
     };
     window.addEventListener("storage", storage);
-    window.addEventListener("online", online);
     return () => {
-      window.removeEventListener("online", online);
+      stopAsking();
       window.removeEventListener("storage", storage);
       active = false;
       stopGrouping();
