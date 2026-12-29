@@ -117,6 +117,10 @@ var fromCommit = regexp.MustCompile(`-[0-9]+-g[0-9a-f]{4,}(-dirty)?$`)
 // that release, but it may already do what the next one does.
 func FromCommit(v string) bool { return fromCommit.MatchString(v) }
 
+// ReleaseOf is the release v was built after, or v itself when it is no build
+// from a commit.
+func ReleaseOf(v string) string { return fromCommit.ReplaceAllString(v, "") }
+
 // ReleaseOlder reports whether version v comes before other, pre-releases
 // included: 0.4.0-rc.1, 0.4.0-rc.2, 0.4.0 (semver.org, item 11). A
 // development build or an empty version is neither older nor newer.

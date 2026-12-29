@@ -201,9 +201,11 @@ func (u upgrader) sayBackup(current, want, does string) {
 	fmt.Fprintf(u.out, "v%s %s the database when it starts. Back it up first if you have not: %s (%s)\n", want, does, u.backupCommand(), backupsDoc)
 }
 
-// olderThan reports whether version want is a release older than current.
+// olderThan reports whether release want is older than current, which may be a
+// build from a commit after a release: that release is older than it too.
 func olderThan(want, current string) bool {
-	return spec.ValidVersion(current) && spec.ReleaseOlder(want, current)
+	last := spec.ReleaseOf(current)
+	return spec.ValidVersion(last) && (spec.ReleaseOlder(want, last) || last != current && want == strings.TrimPrefix(last, "v"))
 }
 
 // refuses says that the older version want doesn't start on current's data.
@@ -225,11 +227,12 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 	if err != nil {
 		return err
 	}
-	if err := selfupdate.Install(ctx, u.exe, binary, want, u.sayingChanges(current, want)); err != nil {
+	sameData := false
+	if err := selfupdate.Install(ctx, u.exe, binary, want, u.sayingChanges(current, want, &sameData)); err != nil {
 		return fmt.Errorf("install cadenza-server v%s: %w (your cadenza-server was left as it was)", want, err)
 	}
 	fmt.Fprintf(u.out, "Updated cadenza-server v%s → v%s\n", current, want)
-	return u.restart(ctx, current, want)
+	return u.restart(ctx, current, want, sameData)
 }
 
 // fetchServer returns the cadenza-server program of release want once the
@@ -270,8 +273,9 @@ func checksumsError(rel selfupdate.Source, want string, err error) error {
 }
 
 // restart restarts what install-server.sh started with this binary and waits
-// until version want answers, or says how to restart the server.
-func (u upgrader) restart(ctx context.Context, current, want string) error {
+// until version want answers, or says how to restart the server. sameData says
+// that want changes nothing in current's database.
+func (u upgrader) restart(ctx context.Context, current, want string, sameData bool) error {
 	name, args := u.serviceRestart()
 	what, command := "the cadenza-server service", name+" "+strings.Join(args, " ")
 	if name == "" {
@@ -293,7 +297,7 @@ func (u upgrader) restart(ctx context.Context, current, want string) error {
 		return fmt.Errorf("cadenza-server v%s is installed, but restarting %s failed (%w); run: %s", want, what, err, command)
 	}
 	if err := u.awaitVersion(ctx, want); err != nil {
-		return u.notRunning(current, want, err)
+		return u.notRunning(current, want, sameData, err)
 	}
 	fmt.Fprintf(u.out, "Restarted %s: v%s is running.\n", what, want)
 	return nil

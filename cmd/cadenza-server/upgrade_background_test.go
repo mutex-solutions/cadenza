@@ -63,7 +63,7 @@ func TestServerUpgradeRestartsTheServerInTheBackground(t *testing.T) {
 			t.Errorf("the output lacks %q:\n%s", want, r.out)
 		}
 	}
-	msg := r.u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error()
+	msg := r.u.notRunning("0.2.11", "0.3.0", false, errors.New("refused")).Error()
 	for _, want := range []string{filepath.Join(filepath.Dir(script), "log"), "sh " + shellWord(script) + " stop", restartLine(script)} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the way back lacks %q:\n%s", want, msg)

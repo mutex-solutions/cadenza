@@ -6,9 +6,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -16,6 +18,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
+	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 )
 
 // Version is set at build time with -ldflags "-X main.Version=…".
@@ -56,17 +59,26 @@ func pages(args []string) error {
 	return nil
 }
 
+// newServer has no WriteTimeout: connlimit ends an answer nobody reads, and
+// leaves a large file the time a slow network needs.
+func newServer(h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+}
+
 func run() error {
 	cfg, err := webapp.LoadSiteConfig(os.Getenv)
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{Addr: cfg.Addr, Handler: webapp.Site(cfg), ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout: 30 * time.Second, WriteTimeout: time.Minute, IdleTimeout: 2 * time.Minute}
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cmp.Or(cfg.Addr, ":http"))
+	if err != nil {
+		return err
+	}
+	srv := newServer(webapp.Site(cfg))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	go func() { errc <- connlimit.Serve(srv, ln) }()
 	fmt.Fprintf(os.Stderr, "cadenza-web %s listening on %s, API %s\n", Version, cfg.Addr, cfg.APIURL)
 	select {
 	case err := <-errc:

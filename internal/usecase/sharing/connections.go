@@ -102,7 +102,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 		return ConnectionRequestOutput{}, kernel.Conflict("this server is in Local mode, so it can't hold copies for other servers").
 			WithFix("connect a Public server, such as Cadenza Hosted")
 	}
-	name = textform.Compose(strings.TrimSpace(name))
+	name = textform.Compose(kernel.ShortName(strings.TrimSpace(name)))
 	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}

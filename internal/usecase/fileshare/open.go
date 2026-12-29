@@ -102,14 +102,14 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 // direction marks are taken out, not refused: earlier versions wrote them, and
 // Arabic and Hebrew keyboards type them.
 func checkManifest(m cadenzafile.Manifest) (string, error) {
-	name := kernel.CleanName(m.Sender.Name)
+	name := kernel.CleanName(kernel.ShortName(m.Sender.Name))
 	if strings.IndexFunc(m.Sender.Name, unicode.IsControl) >= 0 || checkName(name) != nil {
 		return "", kernel.Invalid("not a valid Cadenza file: its sender name is not allowed")
 	}
 	if len(m.Artifact.ID) > maxArtifactID {
 		return "", kernel.Invalid("not a valid Cadenza file: its artifact id is too long")
 	}
-	if utf8.RuneCountInString(textform.Compose(m.Artifact.Title)) > library.MaxTitle {
+	if utf8.RuneCountInString(textform.Compose(kernel.ShortName(m.Artifact.Title))) > library.MaxTitle {
 		return "", kernel.Invalid("not a valid Cadenza file: its title is too long")
 	}
 	if err := artifactlang.Check(m.Artifact.Lang); err != nil {
@@ -219,7 +219,7 @@ func (s *Service) add(ctx context.Context, owner kernel.OwnerID, f *cadenzafile.
 // remember stores what is remembered of an opened file: where the artifact
 // came from, that it was opened and, with accept, that its sender is accepted.
 func (s *Service) remember(owner kernel.OwnerID, m cadenzafile.Manifest, source string, accept bool) (func(context.Context, library.ImportSettings, string) error, error) {
-	sender := kernel.CleanName(m.Sender.Name)
+	sender := kernel.CleanName(kernel.ShortName(m.Sender.Name))
 	from := library.FileOrigin{Sender: sender, Fingerprint: m.Sender.Fingerprint(), Title: m.Artifact.Title,
 		Version: m.Artifact.Version, OpenedAt: kernel.Millis(s.d.Clock.Now())}
 	if source != "" {

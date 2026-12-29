@@ -42,7 +42,7 @@ func restarted(t *testing.T, goos, old string, answering func(ctx context.Contex
 	synctest.Test(t, func(t *testing.T) {
 		u := upgrader{exe: exe, goos: goos, home: home, out: &out, answering: answering,
 			run: func(context.Context, string, ...string) error { return nil }}
-		err = u.restart(t.Context(), old, "0.3.0")
+		err = u.restart(t.Context(), old, "0.3.0", false)
 	})
 	return out.String(), err
 }
@@ -152,7 +152,7 @@ func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
 	u := upgrader{exe: filepath.Join(t.TempDir(), "my bin", "cadenza-server"), goos: "linux", home: t.TempDir()}
 	write(u.exe, "#!/bin/sh\necho \"$1|$3|$CADENZA_DATA_DIR|$CADENZA_DATABASE|$CADENZA_S3_BUCKET\"; [ -e data/cadenza.db ] && echo here\nexit 0\n", 0o700)
 	command := ""
-	for line := range strings.Lines(u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error()) {
+	for line := range strings.Lines(u.notRunning("0.2.11", "0.3.0", false, errors.New("refused")).Error()) {
 		if strings.Contains(line, "--force") {
 			command = strings.TrimSpace(line)
 		}
@@ -167,7 +167,7 @@ func TestTheWayBackRestoresIntoTheInstalledServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if msg := u.notRunning("0.2.11", "0.3.0", errors.New("refused")).Error(); strings.Contains(msg, "--force") || !strings.Contains(msg, backupsDoc) || !strings.Contains(msg, goBackDoc) {
+	if msg := u.notRunning("0.2.11", "0.3.0", false, errors.New("refused")).Error(); strings.Contains(msg, "--force") || !strings.Contains(msg, backupsDoc) || !strings.Contains(msg, goBackDoc) {
 		t.Fatal(msg)
 	}
 }

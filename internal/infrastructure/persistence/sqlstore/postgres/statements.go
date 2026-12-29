@@ -570,6 +570,11 @@ WHERE owner_id = $2 AND machine_id = $3 AND status = 'open' AND expires_at > $4
 		return `-- name: CountOpenAccountReports :one
 SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 `
+	case "CountOpenInviteLinks":
+		return `-- name: CountOpenInviteLinks :one
+SELECT COUNT(*) FROM invite_links
+WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+`
 	case "CountOpenNotices":
 		return `-- name: CountOpenNotices :one
 SELECT COUNT(*) FROM reports

@@ -27,6 +27,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/turnstile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
@@ -402,7 +403,7 @@ func listenAndServe(srv *http.Server, listening func()) error {
 		return err
 	}
 	listening()
-	return srv.Serve(ln)
+	return connlimit.Serve(srv, ln)
 }
 
 // pruneEvents deletes events older than the retention window once a day.

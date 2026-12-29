@@ -174,8 +174,21 @@ lacks "$envf" "CADENZA_ADDR="
 [ "$(stat -c %a "$envf")" = 600 ] || fail "env file is not private"
 # Without a service it still shows the addresses, with the server's settings and no wait.
 has "$t/out" "fake address address --wait 0 data=$home/.local/share/cadenza-server"
-has "$t/out" "cadenza-server address"
+has "$t/out" "cadenza-server' address"
 [ "$(tail -1 "$t/out")" = "    export PATH=\"$t/bin:\$PATH\"" ] || fail "PATH fix must come last"
+
+# The lines it gives run as they are, whatever the folders are called.
+# shellcheck disable=SC2016 # the $ is part of the folder's name
+odd="$t/my \$(touch pwd) it's"
+env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" \
+  CADENZA_INSTALL_DIR="$odd/bin" CADENZA_CONFIG_DIR="$odd/config" \
+  sh "$t/install-server.sh" --yes --no-cli --no-service --data-dir "$t/odd data" </dev/null >"$t/odd" 2>&1 || { cat "$t/odd"; fail "folders with odd names"; }
+line=$(grep 'set -a; .* address$' "$t/odd") || fail "no line for the addresses"
+got=$(cd "$t" && env -i PATH=/usr/bin:/bin HOME="$home" sh -c "$line" 2>&1) || fail "the line for the addresses: $got"
+case "$got" in *"fake address address data=$t/odd data"*) ;; *) fail "the line for the addresses gives: $got" ;; esac
+line=$(grep 'export PATH=' "$t/odd")
+[ "$(cd "$t" && sh -c "$line; printf '%s' \"\$PATH\"")" = "$odd/bin:$PATH" ] || fail "PATH changed the folder's name"
+[ ! -e "$t/pwd" ] || fail "a folder's name ran as a command"
 
 # It says which database and storage it takes, and how to choose others.
 has "$t/out" "Database: SQLite, in the data folder. For Postgres, run this with --db postgres."

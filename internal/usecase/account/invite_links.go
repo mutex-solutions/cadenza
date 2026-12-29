@@ -118,15 +118,33 @@ type JoinRepo interface {
 	UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error
 }
 
+// CheckJoin refuses what JoinByLink would refuse now. It only reads, so a
+// link that is no use never waits for the database's writer.
+func (s *Service) CheckJoin(ctx context.Context, token, name string) error {
+	if !s.Public() {
+		return kernel.Conflict("Local mode has no other accounts")
+	}
+	err := s.d.Store.CheckInviteLink(ctx, kernel.HashSecret(token), s.d.Clock.Now())
+	// Keep the same answer for a blank name even when the link has ended.
+	if !kernel.HasName(kernel.ShortName(name)) {
+		return errNoName()
+	}
+	return err
+}
+
+func joinName(name string) string { return kernel.CleanName(kernel.ShortName(name)) }
+
+func errNoName() error { return kernel.Invalid("enter your name") }
+
 // JoinByLink creates only a fresh member, never a verified address. A refused
 // claim rolls back the account along with the rest of the sign-in.
 func (s *Service) JoinByLink(ctx context.Context, r JoinRepo, token, name string) (kernel.OwnerID, error) {
 	if !s.Public() {
 		return "", kernel.Conflict("Local mode has no other accounts")
 	}
-	name = kernel.CleanName(name)
+	name = joinName(name)
 	if name == "" {
-		return "", kernel.Invalid("enter your name")
+		return "", errNoName()
 	}
 	a, err := s.create(ctx, r, NewAccount{Name: name, Role: RoleMember}, false)
 	if err != nil {

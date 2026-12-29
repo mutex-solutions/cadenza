@@ -58,6 +58,8 @@ type Repo interface {
 
 	CreateInviteLink(ctx context.Context, link InviteLink, hash string, at time.Time) error
 	InviteLinks(ctx context.Context) ([]InviteLink, error)
+	// CheckInviteLink refuses, as UseInviteLink does, a link nobody can join by.
+	CheckInviteLink(ctx context.Context, hash string, now time.Time) error
 	EndInviteLink(ctx context.Context, id string) error
 	CreateInvite(ctx context.Context, i *Invite) error
 	GetInviteByToken(ctx context.Context, tokenHash string) (*Invite, error)
