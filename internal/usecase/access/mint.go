@@ -45,6 +45,9 @@ func (s *Service) MintSessionKey(ctx context.Context, machine *accessdomain.Prin
 	}
 	out := m.out
 	if err != nil {
+		if m.refund != nil {
+			m.refund()
+		}
 		out = SessionKeyOutput{}
 	}
 	call.out, call.err = out, err
@@ -64,6 +67,7 @@ const (
 // returned.
 type mintAttempt struct {
 	started  *attempts
+	refund   func() // Only a new session whose transaction commits counts.
 	machine  *accessdomain.Principal
 	in       SessionKeyInput
 	agent    string
@@ -141,9 +145,11 @@ func (m *mintAttempt) before(ctx context.Context, r Repo) (BeforeNewSession, err
 // room refuses one more session on a machine that started too many this
 // minute, or has too many live ones.
 func (m *mintAttempt) room(live int) error {
-	if _, ok := m.started.take(m.machine.MachineID, sessionsPerMinute); !ok {
+	refund, ok := m.started.take(m.machine.MachineID, sessionsPerMinute)
+	if !ok {
 		return kernel.RateLimited(m.started.left(m.machine.MachineID))
 	}
+	m.refund = refund
 	if live >= maxLiveSessions {
 		return kernel.Forbidden("this computer has %d agent sessions in use, the most allowed", live).
 			WithFix("end sessions you no longer need in Settings, or go on in one that exists")

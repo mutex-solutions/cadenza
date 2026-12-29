@@ -20,6 +20,7 @@ type mintFakeStore struct {
 	inTx      int
 	rekeys    int
 	before    BeforeNewSession
+	createErr error
 }
 
 func (*mintFakeStore) LockRequests(context.Context, kernel.OwnerID, string) error { return nil }
@@ -52,6 +53,13 @@ func (s *mintFakeStore) BeforeNewSession(context.Context, string, string, string
 func (s *mintFakeStore) CreateAgentSession(_ context.Context, as *accessdomain.AgentSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.createErr != nil {
+		return s.createErr
+	}
+	if s.winnerKey == "" {
+		s.winner = as
+		return nil
+	}
 	if s.winner == nil {
 		s.winner = &accessdomain.AgentSession{ID: "s_winner", Owner: as.Owner, MachineID: as.MachineID, Agent: as.Agent,
 			ExternalID: as.ExternalID, Cwd: as.Cwd, Repo: as.Repo, KeyHash: kernel.HashSecret(s.winnerKey),
@@ -145,6 +153,34 @@ func TestMintSessionKeyStopsAtTheMostLiveSessions(t *testing.T) {
 	store.winner = &accessdomain.AgentSession{ID: "s_1", MachineID: "m_1", LastUsedAt: svc.clock.Now()}
 	if out, err := svc.MintSessionKey(context.Background(), machine, in); err != nil || out.SessionID != "s_1" {
 		t.Fatalf("a session that exists: %+v %v", out, err)
+	}
+}
+
+func TestOnlyStartedSessionsCountTowardsTheMinute(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		live      int
+		createErr error
+		want      kernel.Kind
+	}{
+		{"machine full", maxLiveSessions, nil, kernel.KindForbidden},
+		{"insert failed", 0, kernel.Conflict("insert failed"), kernel.KindConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &mintFakeStore{before: BeforeNewSession{Live: tc.live}, createErr: tc.createErr}
+			svc := NewService(store, kernel.NewFakeClock(time.Unix(100, 0)), nil)
+			machine := &accessdomain.Principal{Role: accessdomain.RoleMachine, Owner: "o_1", MachineID: "m_1"}
+			in := SessionKeyInput{Agent: "claude-code", AgentSessionID: "one"}
+			for range sessionsPerMinute {
+				if _, err := svc.MintSessionKey(t.Context(), machine, in); !kernel.Is(err, tc.want) {
+					t.Fatalf("refused session: %v, want %v", err, tc.want)
+				}
+			}
+			store.before.Live, store.createErr = 0, nil
+			if _, err := svc.MintSessionKey(t.Context(), machine, in); err != nil {
+				t.Fatalf("starting a session once there is room: %v", err)
+			}
+		})
 	}
 }
 
