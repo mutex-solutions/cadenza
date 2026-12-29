@@ -184,3 +184,26 @@ it("sends nothing when the device has no room to keep the id of the send", async
   expect(w.comments()).toEqual([]);
   expect(commentsOf(w.store.read, "p_1")).toHaveLength(1);
 });
+
+it("sends a third time only once the second send is over", async () => {
+  const w = world();
+  const send = await tab();
+  const gates = [gate(), gate(), gate()];
+  let arrived = 0;
+  w.at.before = () => gates[arrived++]!.shut;
+  keepComment(w.store, "p_1", { text: "First" });
+  const one = send(w.o);
+  const two = send({ ...w.o, review });
+  gates[0]!.open();
+  await one;
+  await vi.waitFor(() => expect(arrived).toBe(2));
+  keepComment(w.store, "p_1", { text: "Third" });
+  const three = send(w.o);
+  for (let i = 0; i < 50; i++) await new Promise((next) => setTimeout(next)); // every turn it could have used
+  expect(arrived).toBe(2);
+  gates[1]!.open();
+  gates[2]!.open();
+  await Promise.all([two, three]);
+  expect(w.comments()).toEqual(["First", "Third"]);
+  expect(w.verdicts()).toBe(1);
+});

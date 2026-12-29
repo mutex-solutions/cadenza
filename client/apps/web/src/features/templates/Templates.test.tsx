@@ -1,12 +1,13 @@
 // Drive the real lazy route, including its old-server gate.
 import { Suspense } from "react";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { heardFeatures } from "@cadenza/app-state";
 import { notesStartPref } from "../../app/notePrefs.ts";
 import { makeServices, renderWith } from "../../app/test/helpers.tsx";
 import { BlockButton } from "../../app/BlockButton.tsx";
 import { matchRoute } from "../../app/registry.ts";
+import { navigate } from "../../app/router.tsx";
 import { ROUTES } from "../../app/routes.ts";
 
 // Every card is on the screen at once, unless a test says which are.
@@ -85,6 +86,20 @@ it("filters groups and searches descriptions locally", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Blocks" }));
   expect(screen.getByText("No matches")).toBeTruthy();
   expect(f.calls).toHaveLength(1);
+});
+it("lists a built-in template under its group and only blocks under Blocks", async () => {
+  const report = { ...plan, name: "report", group: "reports" };
+  const table = { ...plan, kind: "block", name: "table", group: "numbers" };
+  show("/browse", [], true, { "GET /api/v1/catalog": () => ({ body: { recent: [], items: [report, table] } }) });
+  await screen.findByRole("searchbox");
+  const listed = [...document.querySelectorAll("section > h2")].map((h) => [
+    h.firstChild?.textContent,
+    ...[...h.parentElement!.querySelectorAll(".n")].map((n) => n.textContent),
+  ]);
+  expect(listed).toEqual([
+    ["Built in · for reports", "Report"],
+    ["Built in · blocks", "Table"],
+  ]);
 });
 it("does not ask older servers for a catalog", async () => {
   const f = show("", [], false);
@@ -296,6 +311,16 @@ it("offers a deleted block that was added again, and nothing else to do with it"
   expect(screen.queryByRole("link", { name: "Use" })).toBeNull();
   fireEvent.click(screen.getByText("Use version 2"));
   await waitFor(() => expect(f.calls.find((c) => c.url.endsWith("/use"))?.body).toEqual({ version: 2 }));
+});
+it("goes back to Templates once the last of a deleted block is discarded", async () => {
+  navigate("/templates/item/block/weekly-numbers");
+  show("/item/block/weekly-numbers", [], true, {
+    ...versions,
+    "GET /api/v1/catalog/block/weekly-numbers": () => ({ body: { ...waiting, entry: { ...week, missing: week.name } } }),
+    "POST /api/v1/catalog/block/weekly-numbers/discard": () => ({ body: {} }),
+  });
+  fireEvent.click(await screen.findByText("Discard", {}, { timeout: 1700 }));
+  await waitFor(() => expect(location.pathname).toBe("/templates"));
 });
 const dayReport = { kind: "template", name: "day-report", source: "agent", group: "yours", version: 1, use_for: "Reports" };
 const keeps = {
@@ -660,6 +685,22 @@ it("tells somebody who pasted a sentence what to do", async () => {
   show("/paste", [], true, { "POST /api/v1/catalog/check": () => ({ body: { problems: ["paste one JSON object up to 256 KB"] } }) });
   fireEvent.change(await screen.findByLabelText("Template"), { target: { value: "Here is your template" } });
   expect((await screen.findByRole("alert")).textContent).toBe("This isn't a template. Paste all of its text (up to 256 KB).");
+});
+it("has a pasted text of exactly 256 KB checked, and none that is a byte longer", async () => {
+  const f = show("/paste", [], true, { "POST /api/v1/catalog/check": () => ({ body: { problems: ["no template"] } }) });
+  const field = await screen.findByLabelText("Template");
+  const checked = () => f.calls.filter((c) => c.url.endsWith("/catalog/check")).map((c) => (c.body as { text: string }).text.length);
+  vi.useFakeTimers();
+  try {
+    for (const length of [262144, 262145]) {
+      fireEvent.change(field, { target: { value: "x".repeat(length) } });
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+    }
+    expect(checked()).toEqual([262144]);
+    expect(screen.getByText("Paste up to 256 KB.")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("proposes a readable name and saves one the server takes", async () => {
   const f = show("/paste", [], true, {

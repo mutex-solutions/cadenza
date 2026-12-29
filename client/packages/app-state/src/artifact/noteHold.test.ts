@@ -486,6 +486,21 @@ describe("a draft from before notes saved themselves", () => {
   });
 });
 
+describe("a note that changes before every save", () => {
+  it("is merged and sent seven times, then the save gives up for now", async () => {
+    const { server, open } = world();
+    const h = await open("start");
+    let n = 0;
+    const change = () => {
+      server.agentPost("t_1", `${server.text("t_1")}\nagent ${++n}`);
+      server.state.before = change;
+    };
+    server.state.before = change;
+    await expect(h.save(note("mine\nstart"))).rejects.toMatchObject({ kind: "conflict" });
+    expect(server.saves()).toHaveLength(7);
+  });
+});
+
 describe("two editors and an agent in any order", () => {
   it("never loses a line somebody wrote: it is in the text now or in a kept version", async () => {
     let seed = 11;

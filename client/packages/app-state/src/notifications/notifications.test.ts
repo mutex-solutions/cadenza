@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import { deviceKind } from "./deviceKind.ts";
 import {
   changeNotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS as D,
@@ -197,4 +198,12 @@ describe("the push relay", () => {
       badge: null,
     });
   });
+});
+
+it("names a device by how its notifications travel", () => {
+  expect(["webpush", "relay", "expo", "fcm", "unifiedpush", "pager"].map(deviceKind)).toEqual([
+    "Browser",
+    ...Array<string>(4).fill("Phone app"),
+    "pager",
+  ]);
 });
