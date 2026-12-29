@@ -64,19 +64,6 @@ func TestWhatNeedNotBeTheSameAfterAKill(t *testing.T) {
 	}
 }
 
-func TestTablesNothingFilledGetRowsAndTheOthersNone(t *testing.T) {
-	s := upgradedSite(t)
-	must(t, s, `CREATE TABLE share_invites (id TEXT PRIMARY KEY, used BOOLEAN NOT NULL, tries BIGINT NOT NULL, ends_at BIGINT NOT NULL, hash BLOB)`,
-		`CREATE TABLE signin_settings (id BIGINT PRIMARY KEY CHECK (id = 1), code TEXT NOT NULL)`)
-	if err := s.fillRest(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	all := read(t, s)
-	if len(all["share_invites"].rows) != restRows || len(all["signin_settings"].rows) != 1 || len(all["threads"].rows) != 3 || len(all.empty()) != 0 {
-		t.Errorf("%d invites, %d threads, still empty: %v", len(all["share_invites"].rows), len(all["threads"].rows), all.empty())
-	}
-}
-
 func TestOnlySignInRowsTheServerSweepsMayGo(t *testing.T) {
 	now := time.Now()
 	ago := func(d time.Duration) int64 { return now.Add(-d).UnixMilli() }

@@ -65,12 +65,23 @@ func (r *run) onlyKills(ctx context.Context, old *server) error {
 	if err := old.stop(); err != nil {
 		return err
 	}
-	if err := r.site.fillRest(ctx); err != nil {
+	none, err := r.site.fillRest(ctx)
+	if err != nil {
+		return err
+	}
+	if err := r.workOff(ctx); err != nil {
 		return err
 	}
 	b := before{site: r.site}
 	if err := r.readBefore(ctx, &b); err != nil {
 		return err
+	}
+	for _, name := range b.rows.empty() {
+		why := none[name]
+		if why == nil {
+			why = errRemoved
+		}
+		r.report.problem("%s has no row, so the kills say nothing about it: %v", name, why)
 	}
 	r.report.section("The upgrade alone: every row and file (%s)", r.site.engine())
 	whole, ran, err := r.upgradeAlone(ctx, b)
@@ -79,6 +90,38 @@ func (r *run) onlyKills(ctx context.Context, old *server) error {
 	}
 	r.kills(ctx, b, whole, ran)
 	return nil
+}
+
+var errRemoved = errors.New("the old release removed its rows")
+
+// workOff lets the old release do what it does by itself with the made rows,
+// such as closing requests nobody waits for: a server does so at every start,
+// so done before, it is no difference the upgrade or a kill makes. It is over
+// when no row changes for a lull.
+func (r *run) workOff(ctx context.Context) error {
+	srv, _, err := r.host.start(ctx, r.oldServer, r.site)
+	if err != nil {
+		return err
+	}
+	var was tables
+	changing := errors.New("nothing was read")
+	done := until(ctx, func() bool {
+		time.Sleep(lull)
+		is, err := r.site.read(ctx)
+		if err != nil {
+			changing = err
+			return false
+		}
+		if was != nil {
+			changing = unlike(compareExactly(was, is), volatileRows)
+		}
+		was = is
+		return changing == nil
+	})
+	if !done {
+		r.report.problem("the old release goes on changing the made rows: %v", changing)
+	}
+	return srv.stop()
 }
 
 func (r *run) kills(ctx context.Context, b before, whole tables, ran []int64) {
