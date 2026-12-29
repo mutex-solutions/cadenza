@@ -147,6 +147,7 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 		return b, nil, err
 	}
 	defer t.close()
+	r.allTold(ctx, r.site)
 	b.seen = r.look(ctx)
 	for _, n := range r.notes {
 		was := *n
@@ -179,7 +180,10 @@ func (r *run) upgrade(ctx context.Context, srv *server) (before, *server, error)
 	if err := r.readBefore(ctx, &b); err != nil {
 		return b, srv, err
 	}
-	r.report.differences(compareAnswers(b.seen, r.look(ctx)), from(r.options.release, b.upgradeAnswers()))
+	b.lookedFrom = time.Now()
+	seen := r.look(ctx)
+	b.lookedTo = time.Now()
+	r.report.differences(compareAnswers(b.seen, seen), from(r.options.release, b.upgradeAnswers()))
 
 	r.report.section("Going on where the old server stopped (%s)", r.site.engine())
 	for _, w := range waiting {

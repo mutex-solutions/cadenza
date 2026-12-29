@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Check both views of usage against each person's drafts on the old server.
@@ -41,6 +42,11 @@ func (b before) upgradeAnswers() []rule {
 		return err == nil && old >= 0 && reserved[id] > 0 && d.is == strconv.Itoa(old+reserved[id])
 	}
 	return append([]rule{
+		{by: "v0.3.22", where: regexp.MustCompile(`^\S+( probing \S+)? /artifacts/\{id\}/copies left copies$`), kind: changed,
+			when: func(d difference) bool {
+				who, _, _ := strings.Cut(d.asked, " ")
+				return b.countsPages(d, owners[who])
+			}, why: "the public pages of the last hour count as sent, as many as this account made"},
 		{by: "v0.3.17", where: regexp.MustCompile(`^an agent of \S+ \{id\} /threads threads\[\]$`), kind: gained, when: b.ownOpenWork,
 			why: "an agent's list has all its own open work; before, only what was among its computer's latest (changelog)"},
 		{by: "v0.3.12", where: regexp.MustCompile(`^\S+ /(account/usage|accounts accounts\[\] usage) artifacts$`), kind: changed,
@@ -50,6 +56,28 @@ func (b before) upgradeAnswers() []rule {
 				return d.was == "disk" && d.is == "disk · Server secrets are not wrapped. Set CADENZA_SECRET_KEY."
 			}, why: "the administrator sees a warning when the server has no secret key"},
 	}, answerRules...)
+}
+
+// countsPages says that an account may send fewer copies by exactly the public
+// pages it made in the last hour, by the old database. The hour ended at some
+// moment while everybody looked again.
+func (b before) countsPages(d difference, owner string) bool {
+	made := func(until time.Time) int {
+		n := 0
+		for _, c := range b.rows["copies"].rows {
+			at, _ := c["created_at"].(int64)
+			if c["owner_id"] == owner && c["audience"] == "public" && at >= until.Add(-time.Hour).UnixMilli() {
+				n++
+			}
+		}
+		return n
+	}
+	was, is := number(d.was), number(d.is)
+	if owner == "" || was < 0 || is < 0 || is >= was {
+		return false
+	}
+	// The later the hour ends, the fewer pages are in it. What is left never goes below 0.
+	return is >= max(0, was-made(b.lookedFrom)) && is <= max(0, was-made(b.lookedTo))
 }
 
 // ownOpenWork says that a session's list has a new artifact which that same
