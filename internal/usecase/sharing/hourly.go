@@ -7,39 +7,44 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// hourly lets each account do something a number of times an hour. It is kept
+// accountWindow counts each account's tries over a fixed time. It is kept
 // in memory only (one server process per database): a restart starts anew.
-type hourly struct {
-	clock kernel.Clock
-	limit int
-	mu    sync.Mutex
-	seen  map[kernel.OwnerID]hour
+type accountWindow struct {
+	clock  kernel.Clock
+	limit  int
+	period time.Duration
+	mu     sync.Mutex
+	seen   map[kernel.OwnerID]tries
 }
 
-type hour struct {
+type tries struct {
 	start time.Time
 	n     int
 }
 
-func newHourly(clock kernel.Clock, limit int) *hourly {
-	return &hourly{clock: clock, limit: limit, seen: map[kernel.OwnerID]hour{}}
+func newHourly(clock kernel.Clock, limit int) *accountWindow {
+	return newAccountWindow(clock, limit, time.Hour)
+}
+
+func newAccountWindow(clock kernel.Clock, limit int, period time.Duration) *accountWindow {
+	return &accountWindow{clock: clock, period: period, limit: limit, seen: map[kernel.OwnerID]tries{}}
 }
 
 // take counts one try and refuses the one past the limit. Taking first and
 // giving a good one back keeps a burst from passing all at once.
-func (h *hourly) take(owner kernel.OwnerID) *kernel.Error { return h.takeUpTo(owner, h.limit) }
+func (h *accountWindow) take(owner kernel.OwnerID) *kernel.Error { return h.takeUpTo(owner, h.limit) }
 
-func (h *hourly) takeUpTo(owner kernel.OwnerID, limit int) *kernel.Error {
+func (h *accountWindow) takeUpTo(owner kernel.OwnerID, limit int) *kernel.Error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.clock.Now()
 	w, ok := h.seen[owner]
-	if !ok || now.Sub(w.start) >= time.Hour {
+	if !ok || now.Sub(w.start) >= h.period {
 		h.forget(now)
-		w = hour{start: now}
+		w = tries{start: now}
 	}
 	if w.n >= limit {
-		return kernel.RateLimited(w.start.Add(time.Hour).Sub(now))
+		return kernel.RateLimited(w.start.Add(h.period).Sub(now))
 	}
 	w.n++
 	h.seen[owner] = w
@@ -47,7 +52,7 @@ func (h *hourly) takeUpTo(owner kernel.OwnerID, limit int) *kernel.Error {
 }
 
 // giveBack uncounts a try that turned out right.
-func (h *hourly) giveBack(owner kernel.OwnerID) {
+func (h *accountWindow) giveBack(owner kernel.OwnerID) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if w, ok := h.seen[owner]; ok && w.n > 0 {
@@ -57,7 +62,7 @@ func (h *hourly) giveBack(owner kernel.OwnerID) {
 }
 
 // spent are the accounts that have to wait now.
-func (h *hourly) spent() []kernel.OwnerID {
+func (h *accountWindow) spent() []kernel.OwnerID {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.forget(h.clock.Now())
@@ -70,10 +75,10 @@ func (h *hourly) spent() []kernel.OwnerID {
 	return out
 }
 
-// forget drops the hours that are over. The caller holds mu.
-func (h *hourly) forget(now time.Time) {
+// forget drops the windows that are over. The caller holds mu.
+func (h *accountWindow) forget(now time.Time) {
 	for owner, w := range h.seen {
-		if now.Sub(w.start) >= time.Hour {
+		if now.Sub(w.start) >= h.period {
 			delete(h.seen, owner)
 		}
 	}
