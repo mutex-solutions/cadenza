@@ -49,7 +49,7 @@ SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
     FROM (
       SELECT owner_id, id FROM threads
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
 ) AS stored GROUP BY owner_id;
 
 -- name: CountMachinesByAccount :many
@@ -74,7 +74,7 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.ar
     FROM (
       SELECT owner_id, id FROM threads
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
 
 -- name: SumAllStoredBytes :one
