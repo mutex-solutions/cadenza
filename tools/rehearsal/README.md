@@ -31,7 +31,8 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    reports, passkeys and phones. Somebody blocked a person, and some links were killed before their answer came back.
    Each person also has a canvas in every state of `notes.go`: never published, with unsent changes, with two drafts, that
    an agent may edit, with a copy or link that does or doesn't keep up to date, archived, Only you.
-3. Writes down what every person, every agent and a stranger sees, also what they are refused.
+3. Waits until the old server has told people about all of it: what a stop leaves untold, the next server tells, and that is
+   no difference the upgrade makes. Writes down what every person, every agent and a stranger sees, also what they are refused.
 4. Replaces the server while three tabs of the old web app and three old `cadenza wait` stay open.
    On SQLite the old server leaves the words of 150 artifacts out of the search index, marked as waiting, as a stop at a bad
    moment does. The new one must find them from its first answer on, and write them.

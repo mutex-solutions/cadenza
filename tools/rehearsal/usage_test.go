@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+	"time"
+)
 
 func TestUpgradeCountsOnlyNewDraftsOfThatAccount(t *testing.T) {
 	b := before{seen: map[string][]byte{
@@ -68,6 +72,63 @@ func TestFirstNotificationPositionIsTheLastOldEvent(t *testing.T) {
 		}
 		if explain(from("v0.3.12", b.upgradeRows()), d) != "" {
 			t.Error("allowed another first start")
+		}
+	}
+}
+
+// Public pages of the last hour count as sent since v0.3.22: exactly those of
+// the person who asks, and nothing else, may lower what is left.
+func TestOnlyPagesOfTheLastHourLowerTheCopiesLeft(t *testing.T) {
+	begins, to := time.UnixMilli(10_000_000_000), time.UnixMilli(10_000_060_000)
+	hour := time.Hour.Milliseconds()
+	page := func(owner, audience string, at int64) row {
+		return row{"owner_id": owner, "audience": audience, "created_at": at}
+	}
+	b := before{
+		lookedFrom: begins, lookedTo: to,
+		seen: map[string][]byte{
+			"mai /me": []byte(`{"owner_id":"o_m"}`), "mai /drafts": []byte(`{}`),
+			"alex /me": []byte(`{"owner_id":"o_a"}`), "alex /drafts": []byte(`{}`),
+			"omar /me": []byte(`{"owner_id":"o_o"}`), "omar /drafts": []byte(`{}`),
+		},
+		rows: tables{"copies": {rows: map[string]row{
+			"new":     page("o_m", "public", to.UnixMilli()-hour),
+			"removed": {"owner_id": "o_m", "audience": "public", "created_at": begins.UnixMilli(), "removed_at": begins.UnixMilli()},
+			"old":     page("o_m", "public", begins.UnixMilli()-hour-1),
+			"sent":    page("o_m", "person", begins.UnixMilli()),
+			"link":    page("o_m", "link", begins.UnixMilli()),
+			// It leaves the hour while the answers are read, so both numbers are right.
+			"leaving": page("o_a", "public", begins.UnixMilli()-hour+1),
+			"stays":   page("o_a", "public", begins.UnixMilli()),
+		}}},
+	}
+	const path = " /artifacts/" + idA + "/copies"
+	for name, c := range map[string]struct {
+		asked, field, release string
+		was, is, problems     int
+	}{
+		"both pages":                    {"mai" + path, "copies", "v0.3.21", 52, 50, 0},
+		"asked for somebody else's":     {"mai probing alex" + path, "copies", "v0.3.19", 52, 50, 0},
+		"none left":                     {"mai" + path, "copies", "v0.3.21", 1, 0, 0},
+		"one too few":                   {"mai" + path, "copies", "v0.3.21", 52, 51, 1},
+		"one too many":                  {"mai" + path, "copies", "v0.3.21", 52, 49, 1},
+		"more than before":              {"mai" + path, "copies", "v0.3.21", 52, 54, 1},
+		"none left too early":           {"mai" + path, "copies", "v0.3.21", 3, 0, 1},
+		"a page still in the hour":      {"alex" + path, "copies", "v0.3.21", 52, 50, 0},
+		"a page that left the hour":     {"alex" + path, "copies", "v0.3.21", 52, 51, 0},
+		"neither":                       {"alex" + path, "copies", "v0.3.21", 52, 49, 1},
+		"somebody without a page":       {"omar" + path, "copies", "v0.3.21", 52, 50, 1},
+		"somebody unknown":              {"huong" + path, "copies", "v0.3.21", 52, 50, 1},
+		"the invites":                   {"mai" + path, "invites", "v0.3.21", 20, 18, 1},
+		"another answer":                {"mai /account/usage", "copies", "v0.3.21", 52, 50, 1},
+		"the change is made already":    {"mai" + path, "copies", "v0.3.22", 52, 50, 1},
+		"the same number, as it can be": {"omar" + path, "copies", "v0.3.21", 52, 52, 0},
+	} {
+		left := func(n int) map[string][]byte {
+			return map[string][]byte{c.asked: fmt.Appendf(nil, `{"copies":[],"left":{%q:%d}}`, c.field, n)}
+		}
+		if _, open := compareAnswers(left(c.was), left(c.is)).sort(from(c.release, b.upgradeAnswers())); len(open) != c.problems {
+			t.Errorf("%s: %d problems, want %d: %v", name, len(open), c.problems, open)
 		}
 	}
 }

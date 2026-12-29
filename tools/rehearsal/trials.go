@@ -19,6 +19,8 @@ type before struct {
 	archive string
 	seen    map[string][]byte // what everybody saw
 	notes   []*note           // the canvases of notes.go as they were
+	// lookedFrom and lookedTo are when everybody looked again, after the upgrade.
+	lookedFrom, lookedTo time.Time
 }
 
 // upgradeAlone upgrades a copy that nobody uses and compares every row and
