@@ -3,13 +3,16 @@ import { PlainError } from "@cadenza/app-transport";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { DeviceSignIn } from "@cadenza/app-state";
 import { fakeClient } from "../../test/source";
+import { networkThatSendsOn } from "../../test/sendsOn";
 import { DeviceWait } from "./DeviceWait";
 import { screenReaderProblems } from "../../test/a11y";
 
 const mockFake = { current: fakeClient({}) };
+/** What each client was made with. */
+const mockMade: { token: () => string | null; fetch?: typeof fetch }[] = [];
 jest.mock("@cadenza/app-transport", () => ({
   ...jest.requireActual<object>("@cadenza/app-transport"),
-  createClient: () => mockFake.current.client,
+  createClient: (o: { token: () => string | null }) => (mockMade.push(o), mockFake.current.client),
 }));
 jest.mock("../../native/installId", () => ({ installIdFor: async (url: string) => `install-for-${url}` }));
 
@@ -68,6 +71,12 @@ describe("DeviceWait", () => {
     expect(screenReaderProblems()).toEqual([]);
     await fireEvent.press(screen.getByTestId("device-not-me"));
     await waitFor(() => expect(mockFake.current.call).toHaveBeenCalledWith("logout"));
+    // The sign-in that is given back goes to its source only.
+    const went = networkThatSendsOn();
+    const send = mockMade.find((o) => o.token() === "cz_at_1")?.fetch ?? globalThis.fetch;
+    await expect(send("https://cz.work/api/v1/auth/logout", { method: "POST" })).rejects.toThrow();
+    expect(went).toEqual([]);
+    jest.restoreAllMocks();
     await waitFor(() => expect(mockFake.current.call.mock.calls.filter(([name]) => name === "trusted-device-request")).toHaveLength(2));
     await fireEvent.press(await screen.findByTestId("device-continue"));
     await waitFor(() => expect(onApproved).toHaveBeenCalledWith(expect.objectContaining({ token: "cz_at_1", account: "ana@example.com" })));

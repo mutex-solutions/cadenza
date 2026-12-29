@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { APP_REDIRECT, createPkce, exchangeCode, readSignInReturn, signInUrl } from "@cadenza/app-state";
+import { homeFetch } from "../lib/homeFetch";
 import type { SourceToken } from "../lib/sourceStore";
 import { deviceName } from "./deviceName";
 import { DEV_APP } from "./devApp";
@@ -32,6 +33,6 @@ export async function signInInBrowser(origin: string): Promise<SourceToken | nul
   if (result.type !== "success") return null;
   const answer = readSignInReturn(result.url, pkce.state);
   if (!answer.ok) throw new PlainError(answer.error);
-  const tokens = await exchangeCode((input, init) => globalThis.fetch(input, init), origin, answer.code, pkce.verifier, deviceName());
+  const tokens = await exchangeCode(homeFetch(), origin, answer.code, pkce.verifier, deviceName());
   return { kind: "app", ...tokens };
 }

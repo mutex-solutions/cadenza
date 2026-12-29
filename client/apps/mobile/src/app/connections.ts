@@ -1,11 +1,12 @@
 import { fileFrom, fileLink, ownFileAddress, ownWork, readVersion, type RecentStore, type Source } from "@cadenza/app-state";
-import { ApiError, createClient, endpointOf, fileAddress, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
+import { ApiError, createClient, endpointOf, neverLeft, SyncEngine, type Client } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
 import { diskKV, type Disk } from "../lib/kept/disk";
 import { KeptDrafts } from "../lib/kept/drafts";
 import { KeptFiles } from "../lib/kept/files";
+import { pictureAt } from "../lib/kept/picture";
 import { KeptThumbs } from "../lib/kept/thumbs";
 import { KeptViewer } from "../lib/kept/viewer";
 import { sourceAuth } from "../lib/sourceAuth";
@@ -127,7 +128,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     return { ...link, url };
   });
   const files = new KeptFiles({ url: (sha256, name, of) => urls.get(sha256, name, of), disk, offline });
-  const thumbs = new KeptThumbs({ disk, offline, address: (url) => fileAddress(url, takes), saw: (url) => sawFileLink(api, url) });
+  const thumbs = new KeptThumbs({ disk, offline, read: (url, max) => pictureAt(url, takes, max), saw: (url) => sawFileLink(api, url) });
   const viewer = new KeptViewer({ disk, url: `${api}/viewer/viewer.js` });
   const drafts = new KeptDrafts({ client, disk });
   const token = d.token(source.id);

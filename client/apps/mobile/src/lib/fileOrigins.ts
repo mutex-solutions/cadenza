@@ -11,9 +11,12 @@ export function fileOrigins(serverUrl: string): readonly string[] {
   return known.get(new URL(serverUrl).origin) ?? NONE;
 }
 
-/** Notes where a file's link points. */
+/**
+ * Notes where a file's link points. A storage without https counts only for a server that is reached without it too, as on
+ * a home network: the page of one with https loads nothing from there.
+ */
 export function sawFileLink(serverUrl: string, link: string): void {
-  if (!/^https:\/\//i.test(link)) return;
+  if (!(/^http:/i.test(serverUrl) ? /^https?:\/\//i : /^https:\/\//i).test(link)) return;
   const server = new URL(serverUrl).origin;
   const { origin } = new URL(link);
   const had = fileOrigins(serverUrl);

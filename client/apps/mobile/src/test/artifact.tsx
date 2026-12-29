@@ -114,6 +114,7 @@ export function inApp(ui: ReactElement, opts: AppParts = {}): ReactElement {
       wanted: async () => false,
       paused: async () => false,
       pause: async () => undefined,
+      still: () => true,
       queue: {},
     },
     nav: jest.fn(),

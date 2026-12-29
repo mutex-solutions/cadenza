@@ -2,14 +2,32 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { cadenzaFileName, fileFrom } from "@cadenza/app-state";
-import { fileAddress, PlainError } from "@cadenza/app-transport";
+import { downloadCopy, fileAddress, PlainError, type Client } from "@cadenza/app-transport";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
-import { downloadToShare, shareFile } from "../../native/shareFile";
+import { downloadToShare, shareFile, writeToShare } from "../../native/shareFile";
 import { MONO, useTheme } from "../../theme";
 import { Button } from "../../ui/Button";
 import { Note } from "../../ui/Note";
 import { Sheet } from "../../ui/Sheet";
+
+const NO_FILE = "Couldn't download the file. Try again.";
+/** A bigger file than this doesn't fit in the app's memory beside the rest: the phone's own download puts it on the disk. */
+const READ_MOST = 16 * 1024 * 1024;
+
+/** Fetches the exported file, only from the source's own places; returns where it is on the phone. */
+async function fetchExport(client: Client, made: ExportFileOutput, name: string): Promise<string> {
+  const own = async (url: string) => !!(await fileFrom(client, url));
+  if (made.file.size <= READ_MOST) {
+    const data = await downloadCopy(made.url, own).catch((cause: unknown) => {
+      throw new PlainError(NO_FILE, { cause });
+    });
+    return writeToShare(data, name);
+  }
+  const at = await fileAddress(made.url, own);
+  if (!at) throw new PlainError(NO_FILE);
+  return downloadToShare(at, name);
+}
 
 /** ⋯ → Export as a file: one signed, read-only .cadenza file of the version shown (the latest when none is given), through the share sheet. */
 export function ExportSheet(props: { id: string | null; title: string; version?: number; onClose: () => void }) {
@@ -33,9 +51,7 @@ export function ExportSheet(props: { id: string | null; title: string; version?:
       const made =
         out ?? (await client.call("artifact-export", { params: { id: props.id }, body: props.version ? { version: props.version } : {} }));
       setOut(made);
-      const at = await fileAddress(made.url, async (url) => !!(await fileFrom(client, url)));
-      if (!at) throw new PlainError("Couldn't download the file. Try again.");
-      uri = await downloadToShare(at, name);
+      uri = await fetchExport(client, made, name);
     } catch (e) {
       setError(errorText(e));
       return;

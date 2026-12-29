@@ -6,6 +6,7 @@ import { createClient } from "@cadenza/app-transport";
 import type { DeviceRequestOutput } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { errorText } from "../../context";
+import { homeFetch } from "../../lib/homeFetch";
 import { installIdFor } from "../../native/installId";
 import { MONO, useTheme } from "../../theme";
 import { Message } from "../../ui/Message";
@@ -108,7 +109,7 @@ export function DeviceWait(props: {
   // Not their account: sign the phone out of it and ask for a new code.
   async function notMine(s: DeviceSignIn) {
     setJoined(null);
-    await createClient({ baseUrl: url, token: () => s.token })
+    await createClient({ baseUrl: url, token: () => s.token, fetch: homeFetch() })
       .call("logout")
       .catch(() => undefined);
     setAttempt((n) => n + 1);

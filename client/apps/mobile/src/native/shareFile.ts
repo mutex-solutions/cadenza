@@ -1,6 +1,7 @@
 /** Hands a file to the system share sheet as the file itself, not as a link to it. */
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
+import { base64Of } from "../lib/kept/picture";
 import { FILE_LIMIT_MS, orSay, PlainError, withTimeLimit } from "@cadenza/app-transport";
 
 /** Downloads the file to share; returns where it is on the phone. */
@@ -10,6 +11,16 @@ export async function downloadToShare(url: string, name: string): Promise<string
     if (dest.exists) dest.delete();
     const file = await withTimeLimit(FILE_LIMIT_MS, (signal) => File.downloadFileAsync(url, dest, { signal }));
     return file.uri;
+  });
+}
+
+/** Puts the bytes of a file to share on the phone; returns where they are. */
+export async function writeToShare(data: Blob, name: string): Promise<string> {
+  return orSay("Couldn't put the file on this phone. Free up some space and try again.", async () => {
+    const dest = new File(Paths.cache, name);
+    if (dest.exists) dest.delete();
+    await dest.write(await base64Of(data), { encoding: "base64" });
+    return dest.uri;
   });
 }
 
