@@ -84,6 +84,15 @@ describe("notification settings", () => {
     expect(call).toHaveBeenLastCalledWith("notification-settings-change", { body: { shows: "everything", private_titles: false } });
   });
 
+  it("never sends all settings at once to a server that numbers the choice, whatever it says of itself", async () => {
+    const call = vi.fn(async (name: string, _?: object) => (name === "version" ? {} : D));
+    const before = { ...D, shows_rev: 7 };
+    await saveNotificationChanges({ call } as unknown as Client, before, withShows(before, "everything"));
+    expect(call.mock.calls).toEqual([
+      ["notification-settings-change", { body: { shows: "everything", private_titles: false, shows_rev: 7 } }],
+    ]);
+  });
+
   it("saves nothing when the server can't say whether it takes one setting alone", async () => {
     const call = vi.fn(async (name: string) => {
       if (name === "version") throw new Error("offline");
