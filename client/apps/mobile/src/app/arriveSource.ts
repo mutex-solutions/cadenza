@@ -7,8 +7,9 @@ import { endReplaced, unreached } from "../lib/owedSignOuts";
 import { bearerOf } from "../lib/sourceAuth";
 import type { SourceStore, SourceToken } from "../lib/sourceStore";
 
-/** The account of whoever set a server up. It is the same on every server, so it doesn't tell one from another. */
-const FIRST_ACCOUNT = "o_owner";
+/** Whether the address a source has now is the one that sent the phone on: never one without https for a source that has it. */
+const sentOn = (from: Source, asked: string): boolean =>
+  sourceId(from.url) === sourceId(asked) && (asked.startsWith("https:") || !from.url.startsWith("https:"));
 
 export function arrivals(o: {
   store: SourceStore;
@@ -32,8 +33,9 @@ export function arrivals(o: {
       // A source that may have moved here. It has only when the same account is there: another server's is a source of its own.
       const from = here ? undefined : (asked && sourceForUrl(list, asked)) || sourceForUrl(list, url);
       const account = from && (await accountOf(url, token, true));
-      // With the first account, only the server itself can say so: at the address it has now, it sent the phone here.
-      const says = account !== FIRST_ACCOUNT || (!!asked && !!from && sourceId(from.url) === sourceId(asked));
+      // Only the server itself can say so: at the address it has now, it sent the phone here. An account's id is no proof:
+      // whoever shares with the account knows it, and whoever set a server up has the same one on every server.
+      const says = !!asked && !!from && sentOn(from, asked);
       const moved = from && account && says && (await store.isAccount(from.id, account)) ? moveSource(from, url) : undefined;
       const existing = here ?? moved;
       const added = existing ? { ok: true as const, source: existing } : addSource(listNow.current, url, Date.now());
