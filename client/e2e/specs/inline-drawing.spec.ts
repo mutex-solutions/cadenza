@@ -107,10 +107,12 @@ test("a drawing put into a note takes its room at once: no Markdown shows, and t
   await page.keyboard.insertText("Trip\nStation\n\nGa Đà Nẵng.");
   await expectSaved(page);
   await page.keyboard.press("ArrowUp");
-  // The server is slow with every file it gives.
+  // Hold reads, not the uploads of the drawing and its preview. The local picture must stand on its own.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
   await page.route(/\/(blob|api\/v1\/files)\//, async (route) => {
-    await new Promise((done) => setTimeout(done, 700));
-    await route.continue().catch(() => undefined);
+    if (route.request().method() === "GET") await held;
+    await route.continue();
   });
   await text.evaluate((el) => {
     const seen = { markdown: false, tops: [] as number[] };
@@ -125,13 +127,23 @@ test("a drawing put into a note takes its room at once: no Markdown shows, and t
     };
     look();
   });
-  await page
-    .getByLabel("Choose pictures")
-    .setInputFiles({ name: "route.excalidraw", mimeType: "application/octet-stream", buffer: Buffer.from(JSON.stringify(scene)) });
-  await expect(text.getByRole("img", { name: "Drawing" })).toBeVisible();
-  await expectSaved(page);
-  // Longer than the server takes to give the picture.
-  await page.waitForTimeout(1500);
+  const drawing = text.getByRole("img", { name: "Drawing" });
+  // Saved can still describe the text alone while the editor imports the file.
+  const saved = page.waitForResponse((r) => r.url().endsWith("/api/v1/drafts") && !!r.request().postData()?.includes(".excalidraw"));
+  try {
+    await page
+      .getByLabel("Choose pictures")
+      .setInputFiles({ name: "route.excalidraw", mimeType: "application/octet-stream", buffer: Buffer.from(JSON.stringify(scene)) });
+    await saved;
+    await expect(drawing).toBeVisible();
+    await expectSaved(page);
+  } finally {
+    release();
+  }
+  await drawing.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  });
   const seen = await page.evaluate(() => (window as unknown as { seen: { markdown: boolean; tops: number[] } }).seen);
   expect(seen.markdown).toBe(false);
   expect(seen.tops, "where the text below stood: before, and with the drawing").toHaveLength(2);
