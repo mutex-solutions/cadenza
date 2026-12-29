@@ -1,6 +1,7 @@
 import { drawingParts } from "./scripts/drawing-parts.mjs";
 import { loadAgain } from "./scripts/load-again.mjs";
 import { drawingAssets } from "./scripts/drawing-assets.mjs";
+import { joinedGroups } from "./scripts/joined-files.mjs";
 import { visualizer } from "rollup-plugin-visualizer";
 import { editorChunkGroups } from "@cadenza/note-editor/chunks";
 import { defineConfig } from "vite";
@@ -84,6 +85,8 @@ export default defineConfig({
             // What only later screens need of modules the first load has too, beside the calls they make: many of them take
             // it, so it is one file. It takes nothing but what the startup file has.
             { name: "afterStart", test: AFTER_START },
+            // The small files that many later screens share.
+            ...joinedGroups(),
           ],
         },
       },

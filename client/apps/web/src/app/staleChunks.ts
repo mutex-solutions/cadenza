@@ -1,6 +1,7 @@
 // A file the app loads later can fail for two reasons, and the app's own page tells them apart. When that page can't be
 // had, the server is away: wait for it, then ask for the file again. When it names another build, a deploy removed the
 // file: only a reload helps. The sync engine can't tell, as it asks the API, which may be on another host.
+import { loadBehind } from "./firstScreen.ts";
 import { passOver } from "./loadAgain.ts";
 import { notLoaded } from "./notLoaded.ts";
 
@@ -31,12 +32,14 @@ export interface Part {
   ask: () => void;
   asked: Promise<void>;
   shared: boolean;
+  /** Its button is on the first screen already: it doesn't wait for its turn. */
+  shown: boolean;
 }
 
-export function byItself(shared = false): Part {
+export function byItself(shared = false, shown = false): Part {
   let ask = () => {};
   const asked = new Promise<void>((r) => (ask = r));
-  return { ask, asked, shared };
+  return { ask, asked, shared, shown };
 }
 
 /** A file that neither came nor failed. */
@@ -48,6 +51,8 @@ const underWay = new Set<() => void>();
 let server: "away" | "elsewhere" | null = null;
 /** How many files wait that somebody pressed or opened something for. */
 let wanted = 0;
+/** How many screens have their files, but no answer of the server to show. */
+let screens = 0;
 let reloads = false;
 /** Errors already handled by a loader, including imports that fail after their screen was left. */
 const handled = new WeakSet<Error>();
@@ -60,7 +65,7 @@ let old = false;
 let question: { controller: AbortController; answer: Promise<Answer>; users: number } | undefined;
 let leaving: Promise<void> | undefined;
 
-export const getTrouble = (): Trouble => (reloads ? "reload" : wanted ? server : null);
+export const getTrouble = (): Trouble => (reloads ? "reload" : ((wanted || screens) && server) || (screens ? "away" : null));
 
 /** The same for a part that says itself, in its own place, that it waits. */
 export const getServer = (): typeof server => server;
@@ -72,6 +77,16 @@ export function onTrouble(f: () => void): () => void {
 
 function changed(): void {
   for (const f of listeners) f();
+}
+
+/** Shows the shared message for a screen that can't show without the server and asks again by itself. Returns how to stop. */
+export function screenWaits(): () => void {
+  screens++;
+  changed();
+  return () => {
+    screens--;
+    changed();
+  };
 }
 
 function heard(now: typeof server): void {
@@ -352,7 +367,7 @@ export async function untilLoaded<T>(load: () => Promise<T>, part?: Part, left?:
     let retried = false;
     for (let tries = 0; ; tries++) {
       signal.throwIfAborted();
-      const file = withLaterCalls(load);
+      const file = !part || part.shown ? withLaterCalls(load) : loadBehind(() => withLaterCalls(load), part.asked);
       void file.catch((e: unknown) => {
         if (notLoaded(e)) handled.add(e);
       });
