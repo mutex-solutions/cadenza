@@ -334,6 +334,44 @@ describe("Dialog", () => {
     expect(document.activeElement?.textContent).toBe("A long list");
   });
 
+  it("returns focus to the opener of the dialog whose place it took, also over several", () => {
+    const Loading = ({ next }: { next: () => void }) => (
+      <Dialog title="Loading" onClose={() => {}}>
+        <button onClick={next}>Go on</button>
+      </Dialog>
+    );
+    function Steps() {
+      const [step, setStep] = useState(0);
+      return (
+        <>
+          <button onClick={() => setStep(1)}>Open</button>
+          {step === 1 && <Loading next={() => setStep(2)} />}
+          {step === 2 && (
+            <Confirm title="Sure?" confirmLabel="Yes" onConfirm={() => Promise.resolve()} onClose={() => setStep(3)}>
+              Text
+            </Confirm>
+          )}
+          {step === 3 && (
+            <Dialog title="Last" onClose={() => setStep(0)}>
+              <input aria-label="Name" />
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    render(<Steps />);
+    const opener = screen.getByRole("button", { name: "Open" });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(screen.getByRole("button", { name: "Go on" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const last = screen.getByRole("textbox", { name: "Name" });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("returns focus to its opener also when a field in it takes focus by itself", () => {
     const page = (open: boolean) => (
       <>
