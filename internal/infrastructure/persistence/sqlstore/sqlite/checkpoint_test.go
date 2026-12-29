@@ -311,7 +311,8 @@ func TestPassSyncsOnlyWhatItCopied(t *testing.T) {
 	cp.syncFile = func() error { syncs++; return nil }
 	for round, want := range []int{1, 1, 2} {
 		if round != 1 {
-			fill(t, s, fmt.Sprintf("round-%d", round), 5)
+			// More each time: a log that starts again is told from the last one by its length.
+			fill(t, s, fmt.Sprintf("round-%d", round), 5+10*round)
 		}
 		if err := cp.pass(ctx); err != nil {
 			t.Fatal(err)

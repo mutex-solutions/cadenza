@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -196,12 +197,55 @@ func (w *blockWorld) question(t *testing.T, by kernel.OwnerID, blocked bool) {
 	}
 }
 
+// becomesAgain is Bao, who blocked Ana, taking another name and another handle,
+// and in the end his old handle back.
+func (w *blockWorld) becomesAgain(t *testing.T, changes bool) {
+	t.Helper()
+	bao := "/api/v1/people/" + string(w.bao)
+	w.mustCall(t, "POST", "/api/v1/artifacts/"+w.first+"/send", w.anaToken, spec.SendInput{To: "@bao"}, nil)
+	w.mustCall(t, "POST", bao+"/always", w.anaToken, nil, nil)
+	must(t, w.Store.Sharing().AllowMentions(t.Context(), w.ana, w.bao))
+	w.blocks(t)
+	reads := func() {
+		t.Helper()
+		w.looks(t)
+		for _, path := range []string{bao, "/api/v1/people/find?q=bao", "/api/v1/people/find?q=quiet", "/api/v1/mentions/settings"} {
+			w.asks(t, "GET", path, "")
+		}
+	}
+	if changes {
+		name := "Quiet Person"
+		_, err := w.Sharing.SetPeople(t.Context(), w.bao, sharing.PeopleInput{Name: &name})
+		must(t, err)
+	}
+	reads()
+	if changes {
+		w.becomes(t, "quiet.place")
+	}
+	w.Clock.Advance(sharingdomain.HandleChangeEvery)
+	if changes {
+		w.becomes(t, "bao")
+	}
+	var err error
+	w.anaToken, err = w.SignIn(w.ana)
+	must(t, err)
+	reads()
+	w.asks(t, "POST", "/api/v1/artifacts/"+w.first+"/send", `{"to":"@bao"}`)
+	w.asks(t, "POST", "/api/v1/artifacts/"+w.second+"/people", `{"to":"@bao","role":"view"}`)
+	w.writes(t, w.ana, "Ask @bao")
+	reads()
+	if all := strings.Join(w.said, "\n"); strings.Contains(all, "Quiet Person") {
+		t.Errorf("the new name shows:\n%s", all)
+	}
+}
+
 // What Ana reads is the same, answer for answer, in two worlds that differ
 // only in something she may not learn.
 func TestABlockReadsTheSame(t *testing.T) {
 	for name, run := range map[string]func(w *blockWorld, t *testing.T, hidden bool){
 		"a handle typed":                     (*blockWorld).typed,
 		"where the block was pressed":        (*blockWorld).pressed,
+		"who blocked changes and goes back":  (*blockWorld).becomesAgain,
 		"the owner mentions who was removed": (*blockWorld).ownerAsks,
 		"an editor mentions somebody new":    (*blockWorld).editorAsks,
 	} {

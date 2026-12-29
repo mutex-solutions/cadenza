@@ -252,7 +252,7 @@ type PeopleRepo interface {
 	// Profiles returns one profile per requested account, defaulting like GetProfile.
 	Profiles(ctx context.Context, ids []kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Profile, error)
 	// HandlesFor returns one handle per requested account, as viewer knows it
-	// (see MovedAway), "" for who has none.
+	// (see Blockers), "" for who has none.
 	HandlesFor(ctx context.Context, viewer kernel.OwnerID, ids []kernel.OwnerID) (map[kernel.OwnerID]string, error)
 	// GetProfile returns the owner's profile, or DefaultProfile when unset.
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
@@ -284,9 +284,8 @@ type PeopleRepo interface {
 	// KnownOldHandles are the handles those people changed for another, the
 	// last first.
 	KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sharingdomain.OldHandle, error)
-	// MovedAway are the people who blocked viewer and got another handle
-	// since, each with the one viewer knew, "" when that is forgotten.
-	MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error)
+	// Blockers are the people who blocked viewer, each as viewer knew them.
+	Blockers(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Blocker, error)
 	// LiveHandles are everyone with a live handle.
 	LiveHandles(ctx context.Context) ([]sharingdomain.Profile, error)
 
@@ -296,7 +295,9 @@ type PeopleRepo interface {
 	Standing(ctx context.Context, owner, person kernel.OwnerID) (Standing, error)
 	ListContacts(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)
 
-	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error // already blocked: nothing changes
+	// AddBlock keeps with the block how owner is known at that moment. Already
+	// blocked: nothing changes.
+	AddBlock(ctx context.Context, owner, person kernel.OwnerID, at time.Time) error
 	RemoveBlock(ctx context.Context, owner, person kernel.OwnerID) error
 	IsBlocked(ctx context.Context, owner, person kernel.OwnerID) (bool, error)
 	ListBlocked(ctx context.Context, owner kernel.OwnerID) ([]sharingdomain.Profile, error)

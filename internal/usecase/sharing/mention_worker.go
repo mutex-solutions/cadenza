@@ -233,12 +233,12 @@ func (s *Service) postMentions(ctx context.Context, a library.Actor, post librar
 	if err != nil || !slices.ContainsFunc(jobs, func(j PostMention) bool { return j.Recipient != "" }) {
 		return jobs, err
 	}
-	away, err := s.d.Store.MovedAway(ctx, a.Owner)
+	blockers, err := s.d.Store.Blockers(ctx, a.Owner)
 	if err != nil {
 		return nil, err
 	}
 	for i := range jobs {
-		if _, moved := away[jobs[i].Recipient]; moved {
+		if blockers[jobs[i].Recipient].Moved {
 			jobs[i].Recipient = ""
 		}
 	}

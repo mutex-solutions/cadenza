@@ -11,7 +11,9 @@ import (
 )
 
 const addBlock = `-- name: AddBlock :exec
-INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES (?1, ?2, ?3)
+INSERT INTO share_blocks (owner_id, person_id, created_at, handle, name) VALUES (?1, ?2, ?3,
+  COALESCE((SELECT p.handle FROM share_profiles p WHERE p.owner_id = ?1), ''),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = ?1), ''))
 ON CONFLICT (owner_id, person_id) DO NOTHING
 `
 
@@ -21,6 +23,8 @@ type AddBlockParams struct {
 	CreatedAt int64
 }
 
+// The block keeps how its owner is known now: that is what the person they
+// blocked sees from then on.
 func (q *Queries) AddBlock(ctx context.Context, arg AddBlockParams) error {
 	_, err := q.db.ExecContext(ctx, addBlock, arg.OwnerID, arg.PersonID, arg.CreatedAt)
 	return err
@@ -1348,6 +1352,51 @@ func (q *Queries) ListBlocked(ctx context.Context, ownerID string) ([]ListBlocke
 	return items, nil
 }
 
+const listBlockers = `-- name: ListBlockers :many
+SELECT b.owner_id, b.created_at, b.handle, b.name, COALESCE(p.handle, '') AS handle_now
+FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = ?1
+`
+
+type ListBlockersRow struct {
+	OwnerID   string
+	CreatedAt int64
+	Handle    string
+	Name      string
+	HandleNow string
+}
+
+// Who blocked viewer, with the handle and the name they had at that moment,
+// and the handle they have now.
+func (q *Queries) ListBlockers(ctx context.Context, viewer string) ([]ListBlockersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBlockers, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBlockersRow{}
+	for rows.Next() {
+		var i ListBlockersRow
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.CreatedAt,
+			&i.Handle,
+			&i.Name,
+			&i.HandleNow,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listContacts = `-- name: ListContacts :many
 SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
   COALESCE(p.who_can_send, '') AS who_can_send
@@ -2027,44 +2076,6 @@ func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
 			&i.ChangedAt,
 			&i.Taken,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const movedAway = `-- name: MovedAway :many
-SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
-FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
-WHERE b.person_id = ?1 AND (p.changed_at >= b.created_at
-  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
-`
-
-type MovedAwayRow struct {
-	OwnerID string
-	Handle  string
-}
-
-// Who blocked viewer and got another handle since, with the first one they
-// gave up after that: the one viewer knew.
-func (q *Queries) MovedAway(ctx context.Context, viewer string) ([]MovedAwayRow, error) {
-	rows, err := q.db.QueryContext(ctx, movedAway, viewer)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MovedAwayRow{}
-	for rows.Next() {
-		var i MovedAwayRow
-		if err := rows.Scan(&i.OwnerID, &i.Handle); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

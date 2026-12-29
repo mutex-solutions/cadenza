@@ -18,7 +18,7 @@ type MentionSettings struct {
 }
 
 // MentionPermission is one person the owner's agents may invite by a mention.
-// Name is empty while they block the owner.
+// Who blocked the owner has the handle and the name from then.
 type MentionPermission struct{ ID, Handle, Name string }
 
 // MentionSettings reads what the owner's mentions may do and for whom.

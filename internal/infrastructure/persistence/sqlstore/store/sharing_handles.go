@@ -59,15 +59,14 @@ func (r *repo) KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sh
 	return out, wrap(err, "list old handles")
 }
 
-// MovedAway are who blocked viewer and got another handle since, with the
-// one viewer knew.
-func (r *repo) MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error) {
-	rows, err := r.q.MovedAway(ctx, string(viewer))
-	out := make(map[kernel.OwnerID]string, len(rows))
+// Blockers are who blocked viewer, as viewer knew them.
+func (r *repo) Blockers(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Blocker, error) {
+	rows, err := r.q.ListBlockers(ctx, string(viewer))
+	out := make(map[kernel.OwnerID]sharingdomain.Blocker, len(rows))
 	for _, x := range rows {
-		out[kernel.OwnerID(x.OwnerID)] = x.Handle
+		out[kernel.OwnerID(x.OwnerID)] = sharingdomain.Blocker{Handle: x.Handle, Name: x.Name, At: tm(x.CreatedAt), Moved: x.HandleNow != x.Handle}
 	}
-	return out, wrap(err, "list who moved away")
+	return out, wrap(err, "list who blocked")
 }
 
 // HasAccount reports whether owner's account is still there.

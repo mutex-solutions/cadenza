@@ -305,14 +305,12 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
     WHERE e.owner_id = sqlc.arg(viewer) AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
 ) ELSE FALSE END ORDER BY o.ended_at DESC, o.id;
 
--- name: MovedAway :many
--- Who blocked viewer and got another handle since, with the first one they
--- gave up after that: the one viewer knew.
-SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
-FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
-WHERE b.person_id = sqlc.arg(viewer) AND (p.changed_at >= b.created_at
-  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at));
+-- name: ListBlockers :many
+-- Who blocked viewer, with the handle and the name they had at that moment,
+-- and the handle they have now.
+SELECT b.owner_id, b.created_at, b.handle, b.name, COALESCE(p.handle, '') AS handle_now
+FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = sqlc.arg(viewer);
 
 -- name: CountAccount :one
 SELECT COUNT(*) FROM accounts WHERE id = sqlc.arg(id);
@@ -362,7 +360,11 @@ FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
 WHERE c.owner_id = sqlc.arg(owner_id) ORDER BY c.created_at, c.person_id;
 
 -- name: AddBlock :exec
-INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at))
+-- The block keeps how its owner is known now: that is what the person they
+-- blocked sees from then on.
+INSERT INTO share_blocks (owner_id, person_id, created_at, handle, name) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at),
+  COALESCE((SELECT p.handle FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id)), ''),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id)), ''))
 ON CONFLICT (owner_id, person_id) DO NOTHING;
 
 -- name: RemoveBlock :exec

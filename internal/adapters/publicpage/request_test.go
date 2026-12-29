@@ -200,3 +200,32 @@ func TestAcceptedCopyPageLinksToReportAndRemove(t *testing.T) {
 		t.Fatalf("the sender's page %d: %s", code, body)
 	}
 }
+
+// The page of a copy somebody accepted names its sender as they knew them when
+// the sender blocked them, whatever the sender is called since.
+func TestPersonPageNamesASenderWhoBlockedAsBefore(t *testing.T) {
+	rp := newRequestPage(t)
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := rp.Sharing.Shared(ctx, rp.bao, "")
+	must(err)
+	_, err = rp.Sharing.Decide(ctx, rp.bao, items.Items[0].ID, sharingdomain.ShareAcceptOnce)
+	must(err)
+	ana := kernel.OwnerID(items.Items[0].From.ID)
+	must(rp.Sharing.Block(ctx, ana, string(rp.bao), true))
+	name, handle := "Quiet Person", "quiet.place"
+	_, err = rp.Sharing.SetPeople(ctx, ana, sharing.PeopleInput{Name: &name, Handle: &handle})
+	must(err)
+	for who, c := range map[string]struct{ token, by string }{
+		"who was blocked": {rp.baoToken, "ana (@ana on "}, "the sender": {rp.anaToken, "Quiet Person (@quiet.place on "},
+	} {
+		if code, body := rp.open(c.token); code != http.StatusOK || !strings.Contains(body, `<p class="by">`+c.by) {
+			t.Errorf("%s: page %d %s, want by %q", who, code, body, c.by)
+		}
+	}
+}

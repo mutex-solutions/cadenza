@@ -71,7 +71,7 @@ func restoredShares(t *testing.T, eng engine) (backup.Target, string) {
 	restored, saved := restoreBefore(t, eng, live,
 		`UPDATE share_people SET state='removed' WHERE person_id='removed'`,
 		`UPDATE share_people SET state='left' WHERE person_id='left'`,
-		`INSERT INTO share_blocks VALUES ('blocked','o',4)`,
+		`INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES ('blocked','o',4)`,
 		`INSERT INTO artifact_takedowns VALUES ('down','o',4)`,
 		`DELETE FROM threads WHERE id='gone'`,
 		`UPDATE share_people SET role='view' WHERE person_id='lower'`,
