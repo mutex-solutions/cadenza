@@ -17,9 +17,9 @@ func singleScene(p *Post) bool {
 	return len(p.Attachments) == 1 && p.Attachments[0].File != nil && sceneFile(*p.Attachments[0].File)
 }
 
-func (s *Service) agentScene(ctx context.Context, p *Post) error {
+func (s *Service) agentScene(ctx context.Context, use *fileUse, p *Post) error {
 	f := p.Attachments[0].File
-	b, err := s.files.ReadAgentUpload(ctx, p.Owner, p.SessionID, *f, drawing.MaxScene)
+	b, err := s.files.ReadAgentUpload(ctx, p.Owner, p.SessionID, *f, use.isFresh(*f), drawing.MaxScene)
 	if err != nil {
 		return err
 	}

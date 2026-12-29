@@ -2,8 +2,9 @@ package library
 
 import (
 	"context"
-	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
+	"slices"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
@@ -149,6 +150,11 @@ func (u *fileUse) checkUse(ctx context.Context, refs []media.FileRef) error {
 		}
 	}
 	return nil
+}
+
+// isFresh reports whether usable found no record of the file.
+func (u *fileUse) isFresh(ref media.FileRef) bool {
+	return slices.ContainsFunc(u.fresh, func(f media.FileRef) bool { return f.SHA256 == ref.SHA256 })
 }
 
 // checkFirst checks the files that had no record again, now that they are
