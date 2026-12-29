@@ -391,6 +391,13 @@ func testOwnersWithoutAccount(t *testing.T, s Store) {
 	wantNotFound(t, err)
 }
 
+// InviteIndexes is the index each statement about an address's open
+// invitations uses, by its file and name.
+var InviteIndexes = map[[2]string]string{
+	{"account.sql", "CloseInvitesTo"}:     "invites_open_email",
+	{"sharing.sql", "CancelShareInvites"}: "share_invites_open_email",
+}
+
 func testInviteLinks(t *testing.T, s Store) {
 	r := s.Account()
 	must(t, r.CreateAccount(ctx, &account.Account{ID: owner, Role: account.RoleAdmin, CreatedAt: t0}))
@@ -404,9 +411,13 @@ func testInviteLinks(t *testing.T, s Store) {
 	}
 	a := s.Access()
 	wantNotFound(t, a.UseInviteLink(ctx, "hash", "late", t0.Add(time.Hour)))
+	wantNotFound(t, r.CheckInviteLink(ctx, "hash", t0.Add(time.Hour)))
+	wantNotFound(t, r.CheckInviteLink(ctx, "another", t0))
+	must(t, r.CheckInviteLink(ctx, "hash", t0))
 	must(t, a.UseInviteLink(ctx, "hash", "first", t0))
 	must(t, r.EndInviteLink(ctx, l.ID))
 	wantNotFound(t, a.UseInviteLink(ctx, "hash", "second", t0))
+	wantNotFound(t, r.CheckInviteLink(ctx, "hash", t0))
 	links, err := r.InviteLinks(ctx)
 	must(t, err)
 	if len(links) != 1 || !links[0].Ended || links[0].Used != 1 || len(links[0].Joined) != 1 || links[0].Joined[0] != "first" {

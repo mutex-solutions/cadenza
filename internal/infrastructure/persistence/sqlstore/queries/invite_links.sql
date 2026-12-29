@@ -9,6 +9,10 @@ WHERE invited_by = sqlc.arg(invited_by) AND created_at >= sqlc.arg(since);
 -- name: EndInviteLink :execrows
 UPDATE invite_links SET ended = 1 WHERE id = sqlc.arg(id) AND ended = 0;
 
+-- name: CountOpenInviteLinks :one
+SELECT COUNT(*) FROM invite_links
+WHERE token_hash = sqlc.arg(token_hash) AND used < people AND ended = 0 AND expires_at > sqlc.arg(now);
+
 -- name: TakeInvitePlace :execrows
 UPDATE invite_links SET used = used + 1
 WHERE token_hash = sqlc.arg(token_hash) AND used < people AND ended = 0 AND expires_at > sqlc.arg(now);

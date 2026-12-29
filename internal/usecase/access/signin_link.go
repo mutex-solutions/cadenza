@@ -48,6 +48,12 @@ func (s *Signin) JoinByLink(ctx context.Context, c Client, in LinkSignup) (Grant
 		return Grant{}, nil, err
 	}
 	defer release()
+	if _, err := s.inviteLinkSettings(ctx, s.d.Store); err != nil {
+		return Grant{}, nil, err
+	}
+	if err := s.d.Invites.CheckJoin(ctx, in.Token, in.Name); err != nil {
+		return Grant{}, nil, err
+	}
 	var codes []string
 	var offerPasskey bool
 	g, err := s.openWith(ctx, c, "invite", func(r Repo) (*Account, error) {

@@ -56,6 +56,9 @@ AUTO_PORT_NOTE="# CADENZA_ADDR is left unset: the server picks a free port once 
 info() { printf '  %s\n' "$1"; }
 err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
 
+# Escape a folder name inside double quotes in a command to paste.
+inside_quotes() { printf '%s' "$1" | sed 's/[\\$"`]/\\&/g'; }
+
 main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
   db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
@@ -159,12 +162,12 @@ main() {
     fi
     [ -z "$down" ] || err "$down"
   else
-    printf '\n  Start it with:\n    set -a; . "%s"; set +a; %s\n' "$env_file" "$install_dir/$BINARY"
+    printf '\n  Start it with:\n    set -a; . %s; set +a; %s\n' "$(quoted "$env_file")" "$(quoted "$install_dir/$BINARY")"
     print_address 0 || true
     [ "$cli_mode" != 1 ] || pair_later "the server is not running."
   fi
   say_key
-  printf '\n  Show the addresses, setup token and QR code again any time:\n    set -a; . "%s"; set +a; %s address\n' "$env_file" "$install_dir/$BINARY"
+  printf '\n  Show the addresses, setup token and QR code again any time:\n    set -a; . %s; set +a; %s address\n' "$(quoted "$env_file")" "$(quoted "$install_dir/$BINARY")"
   printf '\n  Next:\n'
   if [ "$cli_paired" = 1 ]; then
     info 'Ask your agent: "Post a short hello to Cadenza."'
@@ -175,7 +178,7 @@ main() {
   # shellcheck disable=SC2016 # $PATH is printed for the user to paste
   case ":$PATH:" in
     *":$install_dir:"*) ;;
-    *) printf '\n  To use the commands above in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$install_dir" ;;
+    *) printf '\n  To use the commands above in this terminal, run this first:\n    export PATH="%s:$PATH"\n' "$(inside_quotes "$install_dir")" ;;
   esac
 }
 

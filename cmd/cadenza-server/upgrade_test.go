@@ -267,7 +267,7 @@ func TestServerUpgradeLaunchdRestart(t *testing.T) {
 				want = append(want, full[verb])
 			}
 			r.u.answering = func(context.Context) (string, error) { return "0.3.0", nil }
-			err := r.u.restart(t.Context(), "0.2.11", "0.3.0")
+			err := r.u.restart(t.Context(), "0.2.11", "0.3.0", false)
 			if !slices.Equal(ran, want) {
 				t.Errorf("ran %q, want %q", ran, want)
 			}

@@ -19,6 +19,21 @@ func (r *repo) EndInviteLink(ctx context.Context, id string) error {
 	return oneRow(n, err, "invite link", "end invite link")
 }
 
+func (r *repo) CheckInviteLink(ctx context.Context, hash string, now time.Time) error {
+	n, err := r.q.CountOpenInviteLinks(ctx, db.CountOpenInviteLinksParams{TokenHash: hash, Now: ms(now)})
+	if err != nil {
+		return wrap(err, "check invite link")
+	}
+	if n == 0 {
+		return errInviteLinkClosed()
+	}
+	return nil
+}
+
+func errInviteLinkClosed() error {
+	return kernel.NotFound("this invite link is no longer valid").WithFix("ask for a new invite link")
+}
+
 // The conditional write takes the row lock before recording who joined. A
 // concurrent join or revocation must see the remaining count after commit.
 func (r *repo) UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error {
@@ -27,7 +42,7 @@ func (r *repo) UseInviteLink(ctx context.Context, hash string, member kernel.Own
 		return wrap(err, "take invite place")
 	}
 	if n == 0 {
-		return kernel.NotFound("this invite link is no longer valid").WithFix("ask for a new invite link")
+		return errInviteLinkClosed()
 	}
 	return wrap(r.q.RecordInviteJoin(ctx, db.RecordInviteJoinParams{MemberID: string(member), TokenHash: hash}), "record who joined")
 }

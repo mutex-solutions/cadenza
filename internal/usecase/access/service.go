@@ -451,7 +451,7 @@ const maxName = 64
 // clipName is a name as it is kept: on one line and without signs nobody sees,
 // since a program may suggest it and notifications show a machine's.
 func clipName(name string) string {
-	return kernel.ClipChars(textform.Compose(kernel.CleanName(kernel.SeenSigns(name))), maxName)
+	return kernel.ClipChars(textform.Compose(kernel.CleanName(kernel.SeenSigns(kernel.ShortName(name)))), maxName)
 }
 
 // clip keeps the first n bytes of s, for ids and paths.
