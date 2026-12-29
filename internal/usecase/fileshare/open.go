@@ -3,6 +3,7 @@ package fileshare
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -15,7 +16,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/jsonlist"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
+	"github.com/mutex-solutions/cadenza/internal/template"
 	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -25,6 +28,10 @@ const maxSource = 300
 
 // maxArtifactID bounds the id a file gives its artifact, far above a server's own.
 const maxArtifactID = 300
+
+// maxViewParts is how many parts a filled template's view can have: as many as
+// all pages together hold.
+const maxViewParts = template.MaxPages * template.MaxSlots
 
 // Open opens a .cadenza file the owner uploaded. The signature is
 // checked before anything else; a file from someone not accepted before
@@ -42,6 +49,11 @@ func (s *Service) Open(ctx context.Context, owner kernel.OwnerID, in OpenFileInp
 	if err := s.d.Files.Confirm(ctx, owner, []media.FileRef{in.File}); err != nil {
 		return OpenFileOutput{}, err
 	}
+	release, err := s.opening.takeInTime(ctx, owner)
+	if err != nil {
+		return OpenFileOutput{}, err
+	}
+	defer release()
 	tmp, err := s.fetch(ctx, in.File)
 	if err != nil {
 		return OpenFileOutput{}, err
@@ -244,8 +256,27 @@ func importedBlocks(f *cadenzafile.File) ([]library.ImportedBlock, error) {
 		if err := json.Unmarshal(raw, &bf); err != nil {
 			return nil, kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
 		}
+		if err := checkViewParts(bf.View); err != nil {
+			return nil, err
+		}
 		bf.Data, bf.View = library.StoredBlockNames(bf.Data, bf.View)
 		out = append(out, library.ImportedBlock{Index: b.Index, Data: bf.Data, View: bf.View})
 	}
 	return out, nil
+}
+
+// checkViewParts counts a view's parts and pages before it is decoded, so it
+// never takes more memory than its text.
+func checkViewParts(view json.RawMessage) error {
+	parts := jsonlist.Bounded{Max: maxViewParts}
+	v := struct {
+		Slots jsonlist.Bounded `json:"slots"`
+		Pages jsonlist.Bounded `json:"pages"`
+	}{parts, parts}
+	if err := json.Unmarshal(view, &v); errors.Is(err, jsonlist.ErrTooLong) {
+		return kernel.Invalid("not a valid Cadenza file: a filled template has more than %d parts", maxViewParts)
+	} else if err != nil {
+		return kernel.Invalid("not a valid Cadenza file: a filled template is unreadable")
+	}
+	return nil
 }

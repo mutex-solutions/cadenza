@@ -205,6 +205,9 @@ type Blobs interface {
 // no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
+	// LockRoom keeps uploads of the account from taking room until its unlock.
+	// Take it before a transaction.
+	LockRoom(owner kernel.OwnerID) func()
 	// Settled refuses files that a delete sent earlier may still take away.
 	Settled(ctx context.Context, sha256s ...string) error
 	// DropUnused deletes the bytes of each file nothing uses any more.

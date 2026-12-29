@@ -100,9 +100,9 @@ type Service struct {
 	// quotaLocks serializes one owner's quota check with the record or the
 	// upload grants that charge it, so concurrent calls cannot both fit under
 	// the limit. It is taken after the dropper's locks, never before.
-	// An account import checks its quota in the transaction that adds its rows
-	// instead.
-	quotaLocks shaLocks
+	// They are the dropper's rooms, which an account import takes too
+	// (Dropper.LockRoom).
+	quotaLocks *shaLocks
 }
 
 // NewService returns the files service over its ports.
@@ -117,7 +117,7 @@ func NewService(repo Repo, blobs BlobStore, clock kernel.Clock) *Service {
 func (s *Service) UseDropper(d *Dropper) {
 	if d != nil {
 		d.useClock(s.clock)
-		s.dropper = d
+		s.dropper, s.quotaLocks = d, &d.rooms
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 
 func TestExportsWaitForAPlace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		p := newPacking()
+		p := newPacking("with other exports")
 		take := func(owner kernel.OwnerID) (func(), error) { return p.take(t.Context(), owner, time.After(packingWait)) }
 		must := func(owner kernel.OwnerID) func() {
 			t.Helper()

@@ -254,6 +254,7 @@ func archiveTests() map[string]func(*testing.T, Store) {
 		"ArchiveSharing":         testArchiveSharing,
 		"ArchiveSharingMoved":    testArchiveSharingMovedAway,
 		"ArchiveLastPlace":       testImportLastPlace,
+		"ArchiveAndUpload":       testImportAndUploadShareRoom,
 		"ArchiveSameServer":      testArchiveSameServer,
 		"ArchiveImportSettings":  testArchiveImportSetsSettings,
 		"ArchiveImportOldAgents": testArchiveImportsFromBeforeAgentArchives,
