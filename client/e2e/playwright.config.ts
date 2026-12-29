@@ -54,6 +54,7 @@ export default defineConfig({
               "pages.spec.ts",
               "engines.spec.ts",
               "ipv6.spec.ts",
+              "signout-away.spec.ts",
               // The iPhone draws an artifact with this engine.
               "own-scripts.spec.ts",
               "templates-closed.spec.ts",
@@ -64,7 +65,7 @@ export default defineConfig({
           },
           {
             name: "firefox",
-            testMatch: ["engines.spec.ts", "first-script.spec.ts", "ipv6.spec.ts"],
+            testMatch: ["engines.spec.ts", "first-script.spec.ts", "ipv6.spec.ts", "signout-away.spec.ts"],
             use: {
               ...devices["Desktop Firefox"],
               // A page may read the clipboard without Firefox's own Paste button: no test can press that one.

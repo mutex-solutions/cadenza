@@ -1,6 +1,7 @@
 import { laterEndpoints } from "./api.later.gen.ts";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, errorFromResponse, fillPath } from "./client.ts";
+import { ApiError, fillPath } from "./client.ts";
+import { errorFromResponse } from "./errorResponse.ts";
 import { createClient } from "./everyCall.ts";
 import { fakeFetch } from "./test/fakes.ts";
 
@@ -26,6 +27,18 @@ describe("createClient", () => {
     await c.call("invite-link-join", { body: { token: "link", name: "Bo" } });
     await c.call("passkey-add-start", { body: {} });
     expect(f.calls.at(-1)?.headers["X-Cadenza-CSRF"]).toBe("value2");
+  });
+
+  it("sends a change for one session with that session's value, whatever it knows of the current one", async () => {
+    const f = fakeFetch({
+      "GET /api/v1/me": () => ({ body: { owner_id: "o_2", csrf: "newer" } }),
+      "POST /api/v1/auth/logout": () => ({ body: {} }),
+    });
+    const c = createClient({ fetch: f.fetch, csrf: () => undefined });
+    await c.call("logout", { session: "older" });
+    await c.call("me");
+    await c.call("logout", { session: "older" });
+    expect(f.calls.map((x) => x.headers["X-Cadenza-CSRF"])).toEqual(["older", undefined, "older"]);
   });
 
   it("puts what is chosen last into the body as the request leaves", async () => {

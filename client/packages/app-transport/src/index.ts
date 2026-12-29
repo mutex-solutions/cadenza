@@ -3,9 +3,10 @@
  * How the apps talk to a Cadenza server: the typed client, file uploads and the sync engine.
  */
 export { heldBack, orSay, PlainError } from "./apiError.ts";
-export { addEndpoints, ApiError, csrfFromCookies, endpointOf, errorFromResponse, neverLeft } from "./client.ts";
+export { addEndpoints, ApiError, csrfFromCookies, endpointOf, neverLeft } from "./client.ts";
 export type { Client, Input, Output, ParamNames, RequestSession } from "./client.ts";
 export { createClient } from "./everyCall.ts";
+export { errorFromResponse } from "./errorResponse.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
