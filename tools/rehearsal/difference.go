@@ -122,7 +122,8 @@ func (d *differences) compareLists(where string, a, b []any) {
 		d.compareInOrder(where, a, b)
 		return
 	}
-	cut := cutAtATie(was, is)
+	reports := strings.HasSuffix(where, " /reports reports")
+	cut := !reports && cutAtATie(was, is)
 	for _, id := range was.ids {
 		if x, ok := is.items[id]; ok {
 			start := len(*d)
@@ -141,7 +142,7 @@ func (d *differences) compareLists(where string, a, b []any) {
 			d.add(difference{where: where + "[]", kind: gained, is: show(is.items[id])})
 		}
 	}
-	if stayed(was, is) != stayed(is, was) && times(was, is) != times(is, was) {
+	if stayed(was, is) != stayed(is, was) && (reports || times(was, is) != times(is, was)) {
 		now := "another order"
 		if isNewestFirst(is) {
 			now = newestFirst

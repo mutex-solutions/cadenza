@@ -16,11 +16,12 @@ const long = { id: "", handle: "long", name: "Long", server: "" };
 const lea = { id: "", handle: "lea", name: "Lea", server: "" };
 
 async function open(role = "edit", ...versions: string[]) {
-  const now = { role, limited: 0 };
+  const now = { role, limited: 0, onSave: () => {} };
   const server = noteServer(({ method, path }) => {
     const refused = { status: 404, body: { error: { kind: "not_found", message: "not found" } } };
     if (now.role === "out" && (path.startsWith("/api/v1/artifacts/t_1/") || path === "/api/v1/threads/t_1")) return refused;
     if (now.role === "view" && method === "POST" && path.endsWith("/note")) return refused;
+    if (method === "POST" && path.endsWith("/note")) now.onSave();
     if (now.limited && method === "POST" && path.endsWith("/note"))
       return { status: 429, body: { error: { kind: "rate_limited", message: "too many attempts", retry_after: now.limited } } };
     if (path === "/api/v1/version") return { body: { features: ["notes", "share", "put-back"] } };
@@ -445,4 +446,31 @@ it("keeps words of a page that is gone when the right is gone too, and never sen
   await sendUnsentNotes(client, "home");
   expect(server.versions("t_1")).toEqual(["one"]);
   expect(hasUnsentNotes()).toBe(true);
+});
+
+it("typing during a save respects the wait in its reply", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  const e = await editor();
+  now.limited = 42;
+  now.onSave = () => e.type("latest");
+  await type(e, "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  now.limited = 0;
+  await wait(41_000);
+  expect(server.memberSaves()).toHaveLength(1);
+  await wait(2_000);
+  expect(server.versions("t_1")).toEqual(["one", "latest"]);
+});
+
+it("coming back online does not end the wait for a save", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  now.limited = 42;
+  await type(await editor(), "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  now.limited = 0;
+  fireEvent(window, new Event("online"));
+  await wait(41_000);
+  expect(server.memberSaves()).toHaveLength(1);
+  await wait(2_000);
+  expect(server.versions("t_1")).toEqual(["one", "mine"]);
 });

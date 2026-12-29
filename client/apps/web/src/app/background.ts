@@ -10,7 +10,7 @@ import { quietly } from "./staleChunks.ts";
 function sendNotes(client: Client, { sources, sync, toaster }: Services): () => void {
   return sendKeptNotes(sync, async () => {
     const m = await quietly(() => import("../features/artifact/note/noteSending.ts"));
-    await m.sendAllUnsentNotes(client, sources, (message) => toaster.show(message));
+    return m.sendAllUnsentNotes(client, sources, (message) => toaster.show(message));
   });
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { nextTryIn, shortAgo, sourceHint, type RowFacts } from "@cadenza/app-state";
@@ -56,37 +56,34 @@ function useNoteSources(ids: string): ReadonlySet<string> {
 /** The drafts whose text has the words of the query, as "source/draft": a source before 0.3.15 names none. */
 function useFoundDrafts(q: string): ReadonlySet<string> {
   const { sources } = useShell();
-  const [found, setFound] = useState<{ q: string; ids: ReadonlySet<string> }>({ q: "", ids: new Set() });
+  const query = useMemo(() => ({ q, conns: sources.conns }), [q, sources.conns]);
+  const [found, setFound] = useState<{ query: typeof query; ids: ReadonlySet<string> }>();
   useEffect(() => {
-    if (!q) return;
+    if (!query.q) return;
     let live = true;
-    const search = () => {
-      let wait = 0;
-      const signedIn = Object.entries(sources.conns ?? {}).filter(([, c]) => c.signedIn);
-      void Promise.all(
-        signedIn.map(([id, { client }]) =>
-          client.call("drafts", { query: { q } }).then(
-            (d) => (d.searched ? d.drafts.map((x) => `${id}/${x.id}`) : []),
-            (e: unknown) => {
-              // Asked too often: what the other sources have shows meanwhile.
-              if (e instanceof ApiError && e.rateLimited) wait = Math.max(wait, nextTryIn(e, 1000));
-              return [];
-            },
-          ),
-        ),
-      ).then((ids) => {
-        if (!live) return;
-        setFound({ q, ids: new Set(ids.flat()) });
-        if (wait) timer = setTimeout(search, wait);
-      });
-    };
-    let timer = setTimeout(search, 150);
+    const matches = new Map<string, string[]>();
+    const stops = Object.entries(query.conns ?? {}).map(([id, { signedIn, client }]) => {
+      const search = () => {
+        void client.call("drafts", { query: { q: query.q } }).then(
+          (d) => {
+            if (!live) return;
+            matches.set(id, d.searched ? d.drafts.map((x) => `${id}/${x.id}`) : []);
+            setFound({ query, ids: new Set([...matches.values()].flat()) });
+          },
+          (e: unknown) => {
+            if (live && e instanceof ApiError && e.rateLimited) timer = setTimeout(search, nextTryIn(e, 1000));
+          },
+        );
+      };
+      let timer = signedIn ? setTimeout(search, 150) : undefined;
+      return () => clearTimeout(timer);
+    });
     return () => {
       live = false;
-      clearTimeout(timer);
+      stops.forEach((stop) => stop());
     };
-  }, [q, sources.conns]);
-  return found.q === q ? found.ids : new Set();
+  }, [query]);
+  return found?.query === query ? found.ids : new Set();
 }
 
 /**

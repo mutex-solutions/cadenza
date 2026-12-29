@@ -60,3 +60,18 @@ func TestRowURLs(t *testing.T) {
 		t.Errorf("storage that signs nothing leaves the row without a picture: %q, %v", urls, err)
 	}
 }
+
+func TestRowURLsTriesTheNextOwnedPicture(t *testing.T) {
+	s, repo, blobs := newSvc()
+	ctx := context.Background()
+	for _, sha := range []string{shaA, shaB} {
+		if err := repo.SaveFile(ctx, &Record{Owner: "o_1", SHA256: sha, Size: 10}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	blobs.failGet = shaA
+	urls, err := s.RowURLs(ctx, "o_1", [][]media.FileRef{{ref(shaA, 10), ref(shaB, 10)}})
+	if err != nil || !strings.Contains(urls[0], shaB) {
+		t.Fatalf("missing fallback picture: %q, %v", urls, err)
+	}
+}

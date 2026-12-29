@@ -248,7 +248,7 @@ function listen(onChange: Services["onChange"]): { to: (session: NoteSession) =>
 function useWaysOut(session: NoteSession | undefined): void {
   useEffect(() => {
     if (!session) return undefined;
-    const back = () => void session.flush().catch(() => undefined);
+    const back = () => void session.flush(true).catch(() => undefined);
     const going = () => void session.leave();
     const hidden = () => (document.visibilityState === "hidden" ? going() : back());
     document.addEventListener("visibilitychange", hidden);

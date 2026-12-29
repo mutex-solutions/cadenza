@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { keepUnsentNote, unsentNotes } from "../../../app/keptNotes.ts";
 import { enterSource } from "../../../app/unsentStore.ts";
 import { forgetWords, hasUnsentNotes } from "../../../app/unsentWords.ts";
-import { sendUnsentNotes, untilForgotten, type KeptNote } from "./noteSending.ts";
+import { sendAllUnsentNotes, sendUnsentNotes, untilForgotten, type KeptNote } from "./noteSending.ts";
 import { NoteSession, SAVE_AFTER_MS } from "./noteSession.ts";
 import { startNote } from "./noteStart.ts";
 import { paper } from "./test/paper.ts";
@@ -80,12 +80,43 @@ describe("text stored while an earlier one is being sent", () => {
   beforeEach(() => void vi.stubGlobal("navigator", {}));
   afterEach(() => vi.unstubAllGlobals());
 
-  function keepMemberWords(id: string, at: number) {
+  function keepMemberWords(id: string, at: number, scope = "home") {
     const base = { title: "T", body: "one", files: [] };
     const member = { handle: "lea", name: "Lea" };
     const state = { artifactId: id, newId: `d_${id}`, revision: 0, baseVersion: 1, base, member };
-    keepUnsentNote(id, { scope: "home", note: `a:${id}`, at, kept: { text: { ...base, body: "mine" }, state } });
+    keepUnsentNote(id, { scope, note: `a:${id}`, at, kept: { text: { ...base, body: "mine" }, state } });
   }
+
+  it("pauses only the source that limited closed notes", async () => {
+    let posts = 0;
+    const home = noteServer(({ method }) =>
+      method === "POST" && ++posts === 1
+        ? { status: 429, body: { error: { kind: "rate_limited", message: "wait", retry_after: 42 } } }
+        : undefined,
+    );
+    const other = noteServer(({ path }) => (path === "/api/v1/version" ? { body: { features: ["notes"] } } : undefined));
+    home.note("t_1", "one");
+    home.note("t_2", "one");
+    other.note("t_3", "one");
+    keepMemberWords("t_1", 1);
+    keepMemberWords("t_2", 2);
+    keepMemberWords("t_3", 3, "other");
+    const client = createClient({ fetch: home.fetch });
+    const sendAll = () =>
+      sendAllUnsentNotes(client, {
+        getState: () => ({ sources: [{ source: { id: "other" } }] }),
+        scope: () => ({ client: createClient({ fetch: other.fetch }) }),
+      });
+    await sendAll();
+    expect(home.memberSaves()).toHaveLength(1);
+    expect(other.memberSaves()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(41_000);
+    await sendAll();
+    expect(home.memberSaves()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    await sendAll();
+    expect(home.memberSaves()).toHaveLength(3);
+  });
 
   it("keeps refused words out of later sends even when storage is full at refusal", async () => {
     const server = noteServer(({ path }) => (path === "/api/v1/version" ? { body: { features: ["notes", "share"] } } : undefined));
@@ -526,4 +557,21 @@ it("somebody else signs in to the source in another tab after a save is made and
   two.set(id, { access: "second", refresh: "r2", expiresAt: 900_000 });
   await saving;
   expect(seen).toEqual([]);
+});
+
+it("opening a new note respects the wait for earlier closed notes", async () => {
+  const server = noteServer(({ method }) =>
+    method === "POST" ? { status: 429, body: { error: { kind: "rate_limited", message: "wait", retry_after: 42 } } } : undefined,
+  );
+  const client = createClient({ fetch: server.fetch });
+  for (const id of ["first", "second"]) {
+    const state = new NoteHold(client, {}).snapshot();
+    const text = { title: id, body: "mine", files: [] };
+    keepUnsentNote(id, { scope: "home", note: `d:${state.newId}`, at: 1, kept: { state, text } });
+  }
+  const page = await startNote(client, "home", {});
+  page.release();
+  await sendUnsentNotes(client, "home");
+  expect(server.saves()).toHaveLength(1);
+  expect(unsentNotes("home")).toHaveLength(2);
 });
