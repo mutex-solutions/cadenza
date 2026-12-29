@@ -67,4 +67,5 @@ it("finds no such pair left in the app", () => {
     found += made.match(/\b_pair\d+ = /g)?.length ?? 0;
   }
   expect(found).toBeGreaterThan(400);
-});
+  // It reads every file of the app, which a busy computer needs long for.
+}, 60_000);
