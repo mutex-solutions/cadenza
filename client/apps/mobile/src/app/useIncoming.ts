@@ -16,6 +16,8 @@ export interface IncomingHandlers {
   onShareProblem: (message: string) => void;
   /** A tapped notification; notifications only ever open things. */
   onNotification: (t: NotificationTarget) => void;
+  /** The badge count a push brought while the app was open, and the relay's id of its server when it says one. */
+  onBadge: (n: number, server: string | undefined) => void;
 }
 
 /** When each kind of arrival can be handled. */
@@ -79,7 +81,7 @@ export function useIncoming(ready: IncomingReady, h: IncomingHandlers): void {
     reset();
   }, [links, failed, reset]);
 
-  useEffect(onRelayPush, []);
+  useEffect(() => onRelayPush((n, server) => handlers.current.onBadge(n, server)), []);
 
   useEffect(() => {
     if (!sources) return;
