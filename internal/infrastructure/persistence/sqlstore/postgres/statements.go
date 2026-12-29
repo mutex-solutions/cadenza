@@ -2027,10 +2027,6 @@ SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at,
 		return `-- name: ListReplies :many
 SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, text, verdict, spot, files, extra, seq, created_at, delivered_at, agent_reply, agent_reply_at, artifacts, decision, note, skipped, send_id, author_id, author_agent FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq, created_at, id
 `
-	case "ListReplyFiles":
-		return `-- name: ListReplyFiles :many
-SELECT kind, files FROM replies WHERE owner_id = $1 AND thread_id = $2 ORDER BY seq
-`
 	case "ListReports":
 		return `-- name: ListReports :many
 SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,

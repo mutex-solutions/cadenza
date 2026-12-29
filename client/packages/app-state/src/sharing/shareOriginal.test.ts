@@ -105,6 +105,26 @@ describe("before the first share", () => {
     expect(said({ where: "draft" })).not.toMatch(/copy/);
   });
 
+  it("names the title, a reply or a question, and what helps there", () => {
+    const said = (c: Partial<FirstShare["check"]>, versions = 3) =>
+      firstShareWords({ ...first, versions, check: { state: "found", ...c } }).check;
+    expect(said({ where: "title", kind: "api-key" })).toBe(
+      "The title seems to contain an API key. Remove it before you share, and change it wherever it's used.",
+    );
+    expect(said({ where: "reply" })).toBe(
+      "A reply seems to contain a password or key. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
+    );
+    expect(said({ where: "question", kind: "private-key" }, 1)).toBe(
+      "A question seems to contain a private key. They'll see it. Change it wherever it's used, or send a copy of the latest version instead.",
+    );
+    // No version to copy, or none that was looked at yet.
+    for (const line of [said({ where: "question" }, 0), said({ where: "question", version: 4 })])
+      expect(line).toBe("A question seems to contain a password or key. They'll see it. Change it wherever it's used.");
+    // A place a later server names reads as before.
+    for (const where of ["later", "toString"])
+      expect(said({ where })).toBe("An older version seems to contain a password or key. They'll see it. Change it wherever it's used.");
+  });
+
   it("is the first until somebody is in, invited, or could come by a link", () => {
     expect(neverShared({ people: [], links: [] })).toBe(true);
     expect(neverShared({ people: [hoa], links: [] })).toBe(false);

@@ -150,23 +150,25 @@ type FirstShare struct {
 	Check SecretCheck `json:"check"`
 }
 
-// SecretCheck is what looking for passwords and keys in the versions came to,
-// from the newest to the oldest. It never holds what was found, and forbids
-// nothing. Comments, questions and answers are not looked at.
+// SecretCheck is what looking for passwords and keys came to: in the title, the
+// versions from the newest to the oldest, and the replies and questions people
+// will see. It never holds what was found, and forbids nothing.
 type SecretCheck struct {
 	// State is clean, found, or unfinished when the time was over or file
 	// storage did not answer. Expect new ones.
 	State string `json:"state"`
 	// Version is the one it stopped at, found or unfinished, by its seq; left
-	// out for the draft.
+	// out for what is in no version.
 	Version int `json:"version,omitempty"`
-	// Number is version as the apps' tabs count it. Left out for the draft and
-	// a post that is only a question.
+	// Number is version as the apps' tabs count it. Left out without one and
+	// for a post that is only a question.
 	Number int `json:"number,omitempty"`
 	// Kind is what the find looks like: private-key, api-key, assignment (as in
 	// password=…), secret-file and so on. Expect new ones.
 	Kind string `json:"kind,omitempty"`
-	// Where is text, file, or draft: written in a note since its newest version.
+	// Where is text or file, of a version; draft: written in a note since its
+	// newest version; title: the artifact's now; reply: a comment or an agent's
+	// reply, with its files; question: with its answers. Expect new ones.
 	Where string `json:"where,omitempty"`
 }
 
