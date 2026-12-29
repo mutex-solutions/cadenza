@@ -131,9 +131,9 @@ async function enterAs(services: Services, setMe: (me: Output<"me">) => void, op
 }
 
 /** Sign-in, or what an emailed link opened: for as long as it shows, as the link takes itself out of the address. */
-function AtSignIn({ onDone, back }: { onDone: () => void; back: number }) {
+function AtSignIn({ dropped, ...page }: { onDone: () => void; back: number; dropped: boolean }) {
   const [link] = useState(() => location.pathname === "/signin/email");
-  return link ? <EmailLinkPage onDone={onDone} /> : <SigninPage onDone={onDone} back={back} />;
+  return link && !dropped ? <EmailLinkPage onDone={page.onDone} /> : <SigninPage {...page} dropped={dropped} />;
 }
 
 /** The server describes itself at startup or, when it was away then, on reconnect. */
@@ -384,7 +384,17 @@ function SignedIn() {
 
   useLiveSources(auth === "in", services);
 
-  const signedIn = useCallback(() => void enter().then(open).catch(failed), [enter, failed, open]);
+  /** The server signed somebody in, and then knew nobody: the browser kept no cookie. */
+  const [dropped, setDropped] = useState(false);
+  const signedIn = useCallback(() => {
+    setDropped(false);
+    void enter()
+      .then(open)
+      .catch((e: unknown) => {
+        setDropped(e instanceof ApiError && e.unauthorized);
+        return failed(e);
+      });
+  }, [enter, failed, open]);
 
   const session = useMemo(() => {
     const logout = async () => {
@@ -454,7 +464,7 @@ function SignedIn() {
     case "login":
       return (
         <BeforeApp>
-          <AtSignIn onDone={signedIn} back={back} />
+          <AtSignIn onDone={signedIn} back={back} dropped={dropped} />
         </BeforeApp>
       );
     case "error":

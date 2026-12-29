@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/adapters/webapp"
 	"github.com/mutex-solutions/cadenza/internal/pkg/connlimit"
 	"github.com/mutex-solutions/cadenza/internal/testkit/pipenet"
 )
@@ -62,5 +64,32 @@ func TestALargeFileOfTheWebAppArrivesOnASlowNetwork(t *testing.T) {
 func TestTheWebAppsServerLetsGoOfAClientThatStopsReading(t *testing.T) {
 	if err := get(t, func(io.Reader) {}); err == nil {
 		t.Fatal("the whole file was written")
+	}
+}
+
+func TestWarnsAtTheStartWhenSafariKeepsNoSignInForTheAPIsName(t *testing.T) {
+	const warning = "nobody can sign in with Safari or on an iPhone unless"
+	for api, warns := range map[string]bool{
+		"https://api.example.com":        false,
+		"https://api.fritz.box":          false,
+		"https://api.me.duckdns.org":     false,
+		"https://api.my.home.arpa":       false,
+		"https://api.home.lan":           true,
+		"https://home.lan:9443":          true,
+		"https://api.home.local":         true,
+		"https://api.home.internal":      true,
+		"https://nas:9443":               true,
+		"https://192.168.1.5:9443":       true,
+		"http://api.cadenza.localhost:1": true,
+	} {
+		cfg, err := webapp.LoadSiteConfig(func(name string) string { return map[string]string{"CADENZA_API_URL": api}[name] })
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		announce(&out, cfg)
+		if got := strings.Contains(out.String(), warning); got != warns || !strings.Contains(out.String(), "listening on") {
+			t.Errorf("API %s: warned = %v, want %v\n%s", api, got, warns, out.String())
+		}
 	}
 }

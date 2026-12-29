@@ -7,39 +7,8 @@ import (
 	"testing"
 )
 
-func TestSameSite(t *testing.T) {
-	cases := []struct {
-		a, b string
-		want bool
-	}{
-		{"cadenza.example.com", "cadenza.example.com", true},
-		{"cadenza.example.com", "cadenza-api.example.com", true},
-		{"example.com", "api.example.com", true},
-		{"App.Example.com.", "api.example.com", true},
-		{"app.cadenza.localhost", "api.cadenza.localhost", true},
-		{"app.tail1.ts.net", "api.tail1.ts.net", true},
-		{"192.168.1.5", "192.168.1.5", true},
-		{"nas", "nas", true},
-		{"cadenza.example.com", "cadenza.example.org", false},
-		{"one.co.uk", "two.co.uk", false},
-		{"one.github.io", "two.github.io", false},
-		{"cadenza.pages.dev", "api.example.com", false},
-		{"10.0.1.5", "192.0.1.5", false},
-		{"localhost", "127.0.0.1", false},
-		{"nas", "mini", false},
-	}
-	for _, tc := range cases {
-		if got := sameSite(tc.a, tc.b); got != tc.want {
-			t.Errorf("sameSite(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
-		}
-		if got := sameSite(tc.b, tc.a); got != tc.want {
-			t.Errorf("sameSite(%q, %q) = %v, want %v", tc.b, tc.a, got, tc.want)
-		}
-	}
-}
-
 func TestWarnsWhenTheWebAppIsOnAnUnrelatedDomain(t *testing.T) {
-	const warning = "nobody can sign in to the web app"
+	const warning = "nobody can sign in to the web app: it is on another domain"
 	for web, warns := range map[string]bool{
 		"":                            false, // one address
 		"https://app.cadenza.test":    false,
@@ -56,6 +25,50 @@ func TestWarnsWhenTheWebAppIsOnAnUnrelatedDomain(t *testing.T) {
 		}
 		if warns && (!strings.Contains(out.String(), web) || !strings.Contains(out.String(), apiURL)) {
 			t.Errorf("the warning names neither address:\n%s", out.String())
+		}
+	}
+}
+
+// Signing in was tried at each pair of names with WebKit on a Mac: safari says
+// whether the browser stayed signed in after a reload.
+func TestWarnsWhenSafariKeepsNoSignInForTheTwoNames(t *testing.T) {
+	const nobody, safariOnly = "nobody can sign in to the web app: ", "nobody can sign in to the web app with Safari or on an iPhone: "
+	for _, tc := range []struct {
+		web, api string
+		want     string
+	}{
+		{"app.example.com", "api.example.com", ""},
+		{"app.fritz.box", "api.fritz.box", ""},
+		{"app.me.duckdns.org", "api.me.duckdns.org", ""},
+		{"app.my.home.arpa", "api.my.home.arpa", ""},
+		{"home.lan:8443", "home.lan:9443", ""},
+		{"nas:8443", "nas:9443", ""},
+		{"192.168.1.5:8443", "192.168.1.5:9443", ""},
+		{"app.home.lan", "api.home.lan", safariOnly},
+		{"home.lan", "api.home.lan", safariOnly},
+		{"app.cadenza.home.lan", "api.cadenza.home.lan", safariOnly},
+		{"app.home.local", "api.home.local", safariOnly},
+		{"app.home.internal", "api.home.internal", safariOnly},
+		{"app.cadenza.localhost", "api.cadenza.localhost", safariOnly},
+		{"app.home.arpa", "api.home.arpa", nobody},
+		{"app.nas", "api.nas", nobody},
+		{"app.localhost", "api.localhost", nobody},
+		{"me-app.duckdns.org", "me-api.duckdns.org", nobody},
+	} {
+		cfg := Config{PublicURL: "https://" + tc.api, Hosted: Hosted{WebURL: "https://" + tc.web}}
+		var out bytes.Buffer
+		(&Server{cfg: cfg, log: slog.New(slog.NewTextHandler(&out, nil))}).warnAboutSettings()
+		got := ""
+		for _, w := range []string{nobody, safariOnly} {
+			if strings.Contains(out.String(), w) {
+				got += w
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%s and %s: warned %q, want %q", tc.web, tc.api, got, tc.want)
+		}
+		if tc.want == safariOnly && (!strings.Contains(out.String(), "one name") || !strings.Contains(out.String(), "CADENZA_WEB_URL unset")) {
+			t.Errorf("%s and %s: the warning names no way out:\n%s", tc.web, tc.api, out.String())
 		}
 	}
 }
