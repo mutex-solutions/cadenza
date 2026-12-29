@@ -7,7 +7,8 @@ import (
 )
 
 // A long text is read once: the marks on a letter are not read again for
-// every sign that follows them.
+// every sign that follows them. Read again they take several seconds here, once
+// a few milliseconds; a busy machine with -race needs more than a tenth of a second.
 func TestSeenSignsReadsALongTextOnce(t *testing.T) {
 	const n = 8000
 	marked := "a" + strings.Repeat("\u0301", n)
@@ -21,11 +22,11 @@ func TestSeenSignsReadsALongTextOnce(t *testing.T) {
 			if seen != marked || strings.Count(escaped, `\u`) != n {
 				t.Fatalf("%s: %d bytes are seen, %d signs escaped", name, len(seen), strings.Count(escaped, `\u`))
 			}
-			if best < 100*time.Millisecond {
+			if best < time.Second {
 				break
 			}
 		}
-		if best > 100*time.Millisecond {
+		if best >= time.Second {
 			t.Errorf("%s: %d marks and %d signs took %v", name, n, n, best)
 		}
 	}
