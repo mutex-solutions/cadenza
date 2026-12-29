@@ -110,9 +110,13 @@ func importTable(ctx context.Context, in importTarget, t ArchiveTable, rows []ac
 		slices.SortFunc(rows, func(a, b account.Row) int { return strings.Compare(text(a, "sha256"), text(b, "sha256")) })
 	}
 	for _, r := range rows {
-		if err := insertRow(ctx, tx, d, t, cols, prepareRow(t, cols, r, owner, now)); err != nil {
+		if err := insertRow(ctx, in, t, cols, prepareRow(t, cols, r, owner, now)); err != nil {
 			return err
 		}
+	}
+	if t.Name == "threads" {
+		// Now nobody else can take these ids, or delete an artifact that has one.
+		return checkIDs(ctx, tx, d, "deleted_artifacts", "artifact_id", rows)
 	}
 	return nil
 }
@@ -152,7 +156,8 @@ func prepareRow(t ArchiveTable, cols map[string]Column, r account.Row, owner ker
 	return out
 }
 
-func insertRow(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, cols map[string]Column, r account.Row) error {
+func insertRow(ctx context.Context, in importTarget, t ArchiveTable, cols map[string]Column, r account.Row) error {
+	d := in.d
 	names := make([]string, 0, len(r))
 	for k := range r {
 		if _, ok := cols[k]; !ok {
@@ -172,8 +177,31 @@ func insertRow(ctx context.Context, tx *sql.Tx, d Dialect, t ArchiveTable, cols 
 		args[i] = v
 	}
 	q := "INSERT INTO " + t.Name + " (" + strings.Join(names, ", ") + ") VALUES (" + strings.Join(marks, ", ") + ") ON CONFLICT " + onConflict(t) //nolint:gosec // table and column names come from the fixed archive table list; values are bound
-	if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+	res, err := in.tx.ExecContext(ctx, q, args...)
+	if err != nil {
 		return kernel.Invalid("the export doesn't fit this server: %s: %v", t.Name, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	return checkNotOthers(ctx, in, t.Name, cols, text(r, "id"))
+}
+
+// checkNotOthers refuses an import whose row wasn't written because another
+// account got its id since checkIDsFree looked.
+func checkNotOthers(ctx context.Context, in importTarget, table string, cols map[string]Column, id string) error {
+	_, hasID := cols["id"]
+	_, hasOwner := cols["owner_id"]
+	if !hasID || !hasOwner {
+		return nil
+	}
+	var others int64
+	q := "SELECT COUNT(*) FROM " + table + " WHERE id = " + placeholder(in.d, 1) + " AND owner_id <> " + placeholder(in.d, 2)
+	if err := in.tx.QueryRowContext(ctx, q, id, string(in.owner)).Scan(&others); err != nil {
+		return kernel.Internal(err, "import %s", table)
+	}
+	if others != 0 {
+		return errIDsTaken()
 	}
 	return nil
 }
@@ -227,6 +255,12 @@ func boolValue(d Dialect, b bool) any {
 // case gets the same answer with no count or table, so an import can't be
 // used to learn how much another account holds.
 func checkIDsFree(ctx context.Context, tx *sql.Tx, d Dialect, table string, rows []account.Row) error {
+	return checkIDs(ctx, tx, d, table, "id", rows)
+}
+
+// checkIDs refuses rows whose id is in table's column. A deleted artifact
+// keeps its id until it is removed for good: it can be brought back.
+func checkIDs(ctx context.Context, tx *sql.Tx, d Dialect, table, column string, rows []account.Row) error {
 	for start := 0; start < len(rows); start += importChunk {
 		end := min(start+importChunk, len(rows))
 		marks := make([]string, 0, end-start)
@@ -237,14 +271,18 @@ func checkIDsFree(ctx context.Context, tx *sql.Tx, d Dialect, table string, rows
 			marks = append(marks, placeholder(d, len(args)))
 		}
 		var taken int64
-		q := "SELECT CASE WHEN EXISTS (SELECT 1 FROM " + table + " WHERE id IN (" + strings.Join(marks, ", ") + ")) THEN 1 ELSE 0 END"
+		q := "SELECT CASE WHEN EXISTS (SELECT 1 FROM " + table + " WHERE " + column + " IN (" + strings.Join(marks, ", ") + ")) THEN 1 ELSE 0 END"
 		if err := tx.QueryRowContext(ctx, q, args...).Scan(&taken); err != nil {
 			return kernel.Internal(err, "import %s", table)
 		}
 		if taken != 0 {
-			return kernel.Conflict("this export can't be imported here: what it holds is already on this server").
-				WithFix("an export can be imported once per server")
+			return errIDsTaken()
 		}
 	}
 	return nil
+}
+
+func errIDsTaken() error {
+	return kernel.Conflict("this export can't be imported here: what it holds is already on this server").
+		WithFix("an export can be imported once per server")
 }
