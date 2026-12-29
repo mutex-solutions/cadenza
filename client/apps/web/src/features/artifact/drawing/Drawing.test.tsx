@@ -293,6 +293,18 @@ it("makes a drawing available as a portable file", async () => {
   expect(screen.queryByRole("menuitem", { name: "Download" })).toBeTruthy();
 });
 
+it("stops waiting for the tools when the drawing is closed", async () => {
+  const waiting = vi.fn(() => new Promise<never>(() => {}));
+  vi.mocked(loadDrawing).mockImplementationOnce(waiting);
+  open();
+  await screen.findByRole("heading", { level: 1 });
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  await waitFor(() => expect(waiting).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: "Back" }));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Drawing" })).toBeNull());
+  expect(waiting).toHaveBeenCalledWith(expect.objectContaining({ aborted: true }));
+});
+
 it("says the tools are loading and offers a retry on failure", async () => {
   const request = vi.fn(async (_name: string, _opts: unknown, enter: (held: object) => void) => enter({}));
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });

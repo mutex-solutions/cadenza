@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { askServerHas } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
-import { lazy } from "../../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../../app/lazy.ts";
 import { useServices } from "../../../app/services.tsx";
 
 const NotePage = lazy(() => import("./NotePage.tsx"));
@@ -25,7 +25,8 @@ export default function EditScreen(props: { id?: string; draftId?: string }) {
       live = false;
     };
   }, [client, source, attempt]);
-  if (notes === undefined) return <p className="muted lib-msg">{S.app.loading}</p>;
+  const loading = <p className="muted lib-msg">{S.app.loading}</p>;
+  if (notes === undefined) return loading;
   if (notes === "unknown")
     return (
       <p className="lib-msg" role="alert">
@@ -35,5 +36,6 @@ export default function EditScreen(props: { id?: string; draftId?: string }) {
         </button>
       </p>
     );
-  return notes ? <NotePage {...props} /> : <CanvasEditor {...props} />;
+  // The editor is a file of its own: the line stays until that one is here too.
+  return <LoadingBoundary fallback={loading}>{notes ? <NotePage {...props} /> : <CanvasEditor {...props} />}</LoadingBoundary>;
 }

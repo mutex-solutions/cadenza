@@ -1,5 +1,4 @@
-import { Suspense } from "react";
-import { lazy } from "../../app/lazy.ts";
+import { lazy, LoadingBoundary } from "../../app/lazy.ts";
 import { Button } from "@cadenza/ui-web";
 import { S } from "@cadenza/strings";
 import type { RouteProps } from "../../app/registry.ts";
@@ -35,13 +34,13 @@ export default function SourceArtifact({ params }: RouteProps) {
     );
   return (
     <SourceServices scope={scope}>
-      <Suspense fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
+      <LoadingBoundary fallback={<p className="muted lib-msg">{S.app.loading}</p>}>
         {params.draft || path.endsWith("/edit") ? (
           <Editor key={`${id}/${params.id ?? params.draft}`} id={params.id} draftId={params.draft} />
         ) : (
           <ArtifactPage key={`${id}/${params.id}`} id={params.id ?? ""} />
         )}
-      </Suspense>
+      </LoadingBoundary>
     </SourceServices>
   );
 }

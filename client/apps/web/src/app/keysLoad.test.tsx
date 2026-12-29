@@ -61,7 +61,7 @@ it("loads the key list by itself once the server is back, and runs no key presse
       <Demo />
     </keys.KeyProvider>,
   );
-  expect(untilLoaded).toHaveBeenCalledExactlyOnceWith(keys.loadKeys, expect.anything());
+  expect(untilLoaded).toHaveBeenCalledExactlyOnceWith(keys.loadKeys, expect.anything(), expect.any(AbortSignal));
   press(-60_000);
   press();
   expect(ran).toEqual([]);
