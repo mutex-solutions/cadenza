@@ -46,8 +46,9 @@ func (u *unversionedSaves) note(d *Draft, client string, moved bool) {
 		}
 		u.moved[d.key()][client] = false
 	}
-	// Saves are noted after they commit, so an older one can come late.
-	if u.last[d.key()].revision < d.Revision {
+	// Saves are noted after they commit, so an older one can come late. One that
+	// changed nothing has the revision of the save before it.
+	if u.last[d.key()].revision <= d.Revision {
 		u.last[d.key()] = unversionedSave{client, d.Revision}
 	}
 }

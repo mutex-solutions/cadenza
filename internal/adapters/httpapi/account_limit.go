@@ -35,6 +35,10 @@ func (a *API) AllowAccount(owner kernel.OwnerID, endpoint string) error {
 	if !ok {
 		return nil
 	}
+	// The benchmark's throwaway server, with writes in bulk.
+	if endpoint == "draft-save" && a.d.AgentWritesPerMinute < 0 {
+		return nil
+	}
 	return a.limiter.check("account#"+string(owner)+"#"+endpoint, limit)
 }
 
@@ -77,7 +81,6 @@ var uncounted = map[string]bool{
 	// Drafts save by themselves while somebody writes.
 	"draft-discard": true,
 	"draft-publish": true,
-	"draft-save":    true,
 	// Templates, blocks and the pages made of them.
 	"catalog-delete":  true,
 	"catalog-discard": true,
@@ -123,8 +126,8 @@ var uncounted = map[string]bool{
 // report lands on the admins' list, finding people reads who is here,
 // first-share reads every version, a new device writes rows, starting a
 // connection asks the address the account typed and keeps the answer for a
-// while, saving a note or searching the drafts reads long texts and files, and
-// opening a .cadenza file reads and unpacks it.
+// while, saving a note or a draft or searching the drafts reads long texts and
+// files, and opening a .cadenza file reads and unpacks it.
 // app-code and passkey-add-start store a sign-in step for a while. Templates
 // and blocks are up to 256 KB, and checking or previewing one fills its blocks.
 var accountPerMinute = map[string]int{
@@ -137,6 +140,7 @@ var accountPerMinute = map[string]int{
 	"template":               templateReadsPerMinute,
 	"connection-start":       connectionsPerMinute,
 	"device-register":        registersPerMinute,
+	"draft-save":             draftSavesPerMinute,
 	"drafts":                 draftSearchesPerMinute,
 	"first-share":            20,
 	"note-save":              noteSavesPerMinute,
@@ -176,6 +180,11 @@ const registersPerMinute = 30
 // seconds without typing, on leaving, and again when a save was refused: a few
 // times a minute for each open note.
 const noteSavesPerMinute = 240
+
+// draftSavesPerMinute counts refused saves too. An editor saves once typing has
+// paused for 0.8 seconds, so at most 75 times a minute, and again when another
+// device saved first. This is eight editors at their fastest.
+const draftSavesPerMinute = 600
 
 // draftSearchesPerMinute is more than somebody types: the apps search once
 // they pause.

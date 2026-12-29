@@ -1,6 +1,7 @@
 package sharingdomain
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -42,6 +43,21 @@ func TestEmailNeedsASCII(t *testing.T) {
 	for _, addr := range []string{"nguyễn@example.com", "a@việtnam.vn"} {
 		if _, err := NormalEmail(addr); err == nil {
 			t.Errorf("accepted %s", addr)
+		}
+	}
+}
+
+func TestAnEmailHasAtMost254Characters(t *testing.T) {
+	const host = "@example.com"
+	longest := strings.Repeat("a", 254-len(host)) + host
+	p := DefaultProfile("o")
+	if err := p.Apply(ProfileChange{Email: &longest}); err != nil || p.Email != longest {
+		t.Fatalf("254 characters: %v", err)
+	}
+	for _, tooLong := range []string{"a" + longest, "<a" + longest + ">", strings.Repeat("a", 500_000) + host} {
+		err := p.Apply(ProfileChange{Email: &tooLong})
+		if !kernel.Is(err, kernel.KindInvalid) || len(err.Error()) > 200 || p.Email != longest {
+			t.Errorf("%d characters: %.200v", len(tooLong), err)
 		}
 	}
 }

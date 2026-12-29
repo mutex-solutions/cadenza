@@ -32,13 +32,22 @@ export const RECENT_KEY = "cadenza.recent";
  */
 export const RECENT_LIMIT = 50;
 
+/** A page of any server says its title: kept as long as an artifact's may be. */
+const TITLE_LIMIT = 200;
+
+/** A title as the list keeps it. */
+export function keptTitle(title: string): string {
+  // By characters, not halves of one; two units each at most.
+  return title.length <= TITLE_LIMIT ? title : [...title.slice(0, 2 * TITLE_LIMIT)].slice(0, TITLE_LIMIT).join("");
+}
+
 const KINDS: readonly RecentKind[] = ["artifact", "public", "shared"];
 
 /** Puts an opened thing first, replacing an older entry for the same address. */
 export function rememberOpened(list: readonly RecentEntry[], e: RecentEntry, limit = RECENT_LIMIT): RecentEntry[] {
   const old = list.find((x) => x.url === e.url);
   // A link opened without its title keeps the title it had.
-  const title = e.title || old?.title || "";
+  const title = keptTitle(e.title) || old?.title || "";
   return [{ ...old, ...e, title }, ...list.filter((x) => x.url !== e.url)].slice(0, limit);
 }
 
@@ -66,7 +75,7 @@ export function parseRecent(raw: string | null | undefined): RecentEntry[] {
     const url = str(x?.url);
     const kind = KINDS.find((k) => k === x?.kind);
     if (!url || !kind || typeof x.openedAt !== "number") continue;
-    const e: RecentEntry = { url, kind, title: str(x.title) ?? "", where: str(x.where) ?? "", openedAt: x.openedAt };
+    const e: RecentEntry = { url, kind, title: keptTitle(str(x.title) ?? ""), where: str(x.where) ?? "", openedAt: x.openedAt };
     const source = str(x.source);
     const id = str(x.id);
     const what = str(x.what);

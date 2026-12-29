@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"net/http/httptest"
 	"sync"
 	"sync/atomic"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/spec"
 )
 
 // Only wrong codes stay counted: a busy owner or a benchmark approving real
@@ -79,5 +81,35 @@ func TestCodeLimitSharesAnIPv6Slash64(t *testing.T) {
 	}
 	if err := a.takeCode(second); err == nil {
 		t.Fatal("another address in the same /64 got a fresh code-try budget")
+	}
+}
+
+// Requests to connect count by the network whose kept ones are counted
+// together; other calls without a sign-in by the /64, and IPv4 by the address.
+func TestRequestsToConnectCountByNetwork(t *testing.T) {
+	a := &API{limiter: newLimiter(kernel.NewFakeClock(time.Unix(1000, 0)))}
+	try := func(endpoint, from string) error {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.RemoteAddr = from
+		return a.publicLimit(spec.Endpoint{Name: endpoint, Auth: spec.AuthNone}, r)
+	}
+	for i := range 10 {
+		for _, endpoint := range []string{"connection-request", "pair-start"} {
+			if err := try(endpoint, fmt.Sprintf("[2001:db8:1:%x::1]:4000", i)); err != nil {
+				t.Fatalf("%s %d: %v", endpoint, i+1, err)
+			}
+		}
+		if err := try("connection-request", "192.0.2.1:4000"); err != nil {
+			t.Fatalf("IPv4 request %d: %v", i+1, err)
+		}
+	}
+	for from, refused := range map[string]bool{"[2001:db8:1:ffff::1]:4000": true, "192.0.2.1:4000": true,
+		"[2001:db8:2::1]:4000": false, "192.0.2.2:4000": false} {
+		if err := try("connection-request", from); (err != nil) != refused {
+			t.Errorf("another request from %s: %v", from, err)
+		}
+	}
+	if err := try("pair-start", "[2001:db8:1:ffff::1]:4000"); err != nil {
+		t.Errorf("another call from the network: %v", err)
 	}
 }
