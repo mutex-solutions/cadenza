@@ -76,6 +76,7 @@ export function RowMenuSheet(props: { item: LibraryItem | null; actions: RowMenu
               !original && {
                 icon: "copy",
                 label: "Copy id for agents",
+                said: "Copy id for agents",
                 hint: `cadenza open ${x.id}`,
                 run: () => void Clipboard.setStringAsync(`cadenza open ${x.id}`).then(() => actions.toast(S.toast.copied)),
               },

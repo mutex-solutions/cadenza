@@ -21,7 +21,7 @@ export function Field(
   return (
     <View style={inCard ? undefined : styles.field}>
       {titleId ? null : (
-        <Text nativeID={own} style={[styles.label, { color: inCard ? colors.mutedOnFill : colors.muted }]}>
+        <Text nativeID={own} accessibilityElementsHidden style={[styles.label, { color: inCard ? colors.mutedOnFill : colors.muted }]}>
           {label}
         </Text>
       )}

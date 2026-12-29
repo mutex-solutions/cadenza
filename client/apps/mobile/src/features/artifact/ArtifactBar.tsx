@@ -156,6 +156,7 @@ export function ArtifactBar(props: {
             <SheetItem
               icon="copy"
               label="Copy id for agents"
+              said="Copy id for agents"
               hint={t ? `cadenza open ${t.id}` : undefined}
               onPress={run(() => t && void Clipboard.setStringAsync(`cadenza open ${t.id}`).then(() => toast("Copied")))}
             />

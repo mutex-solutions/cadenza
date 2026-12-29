@@ -5,6 +5,7 @@ import { Title } from "./Title";
 import { MONO, useTheme } from "../theme";
 import { Icon } from "./Icon";
 import type { IconName } from "./icons";
+import { readRole } from "./readRole";
 import { useLargeText } from "./useLargeText";
 
 /** One cell in a group: a title, a muted line under it, and a control or value on the right; pressable with onPress. */
@@ -96,7 +97,7 @@ export function Cell(props: {
   return (
     <Pressable
       testID={props.testID}
-      accessibilityRole={role === "text" ? "button" : role}
+      accessibilityRole={role === "text" ? "button" : readRole(role)}
       accessibilityLabel={props.accessibilityLabel ?? label}
       accessibilityState={role === "radio" || role === "switch" ? { checked: !!props.checked, disabled } : { disabled }}
       accessibilityActions={props.actions?.map((a) => ({ name: a.label, label: a.label }))}

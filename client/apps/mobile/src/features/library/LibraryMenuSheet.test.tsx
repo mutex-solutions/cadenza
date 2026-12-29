@@ -26,6 +26,7 @@ describe("LibraryMenuSheet", () => {
     await show({ onPair: jest.fn(), onNotifications: jest.fn(), onArchived: jest.fn() });
     expect(await screen.findByRole("button", { name: "Notifications, Off" })).toBeTruthy();
     expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel as string)).toEqual([
+      "Close",
       "homelab",
       "Work, Signed out",
       "Add server",

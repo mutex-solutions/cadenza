@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
-import { Modal, Platform, type ModalProps } from "react-native";
+import { Modal, Platform, StyleSheet, View, type ModalProps } from "react-native";
 import { modalTurns, type Turn } from "../lib/modalTurns";
 
 /** The sheet around this one. */
@@ -14,7 +14,10 @@ type Props = Omit<ModalProps, "visible" | "onDismiss" | "onRequestClose"> & {
   onOpening?: () => void;
 };
 
-/** React Native's Modal, for everything that lies over the app. On iOS it waits until what was there before has gone. */
+/**
+ * React Native's Modal, for everything that lies over the app. On iOS it waits until what was there before has gone, and
+ * VoiceOver's escape gesture (a Z with two fingers) does what Android's Back does.
+ */
 export function SheetModal({ onClose, onOpening, ...props }: Props) {
   return Platform.OS === "ios" ? <TurnModal {...props} onClose={onClose} onOpening={onOpening} /> : <Modal {...props} />;
 }
@@ -50,7 +53,13 @@ function TurnModal({ visible, onClose, onOpening, onShow, children, ...props }: 
       }}
       onDismiss={turn.gone}
     >
-      <Above.Provider value={turn}>{children}</Above.Provider>
+      <Above.Provider value={turn}>
+        <View collapsable={false} onAccessibilityEscape={props.onRequestClose} style={styles.whole}>
+          {children}
+        </View>
+      </Above.Provider>
     </Modal>
   );
 }
+
+const styles = StyleSheet.create({ whole: { flex: 1 } });

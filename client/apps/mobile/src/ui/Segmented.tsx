@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { MONO, useTheme } from "../theme";
+import { readRole } from "./readRole";
 import { useLargeText } from "./useLargeText";
 
 /** Letters of a word that a third of a phone's width holds at twice the size. */
@@ -49,7 +50,7 @@ export function Segmented<T extends string>(props: {
         return (
           <Pressable
             key={o.value}
-            accessibilityRole="tab"
+            accessibilityRole={readRole("tab")}
             accessibilityState={props.disabled ? { selected: on, disabled: true } : { selected: on }}
             disabled={props.disabled}
             onPress={() => props.onChange(o.value)}

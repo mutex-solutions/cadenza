@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet } from "react-native";
 import { MONO, useTheme } from "../../theme";
 import { LiveText } from "../../ui/spoken";
+import { UP_TO_DATE } from "./pullResult";
 
 /**
  * How long the end of a check stays.
@@ -9,14 +10,25 @@ import { LiveText } from "../../ui/spoken";
  */
 export const UP_TO_DATE_MS = 1500;
 
-/** The line a pull on the library shows: Checking…, then for a moment how it ended: `result` as it was at that moment. */
-export function PullStatus(props: { refreshing: boolean; result: string | null }) {
+/**
+ * The line a pull on the library shows: Checking…, then for a moment how it ended: `result` as it was at that moment.
+ * `failure` is what the library says went wrong in a line of its own, and which line that is: another line says the same
+ * words again. One that came during the pull was said there, and this line stays quiet; one from before wasn't, and this
+ * line says how the pull ended.
+ */
+export function PullStatus(props: { refreshing: boolean; result: string | null; failure?: string }) {
   const { colors } = useTheme();
-  const [was, setWas] = useState(props.refreshing);
-  const [end, setEnd] = useState<string | null>(null);
-  if (was !== props.refreshing) {
-    setWas(props.refreshing);
-    setEnd(props.refreshing ? null : props.result);
+  const failure = props.failure ?? "";
+  const [was, setWas] = useState({ refreshing: props.refreshing, failure, came: false });
+  const [end, setEnd] = useState<{ text: string | null; quiet: boolean } | null>(null);
+  if (was.refreshing !== props.refreshing || was.failure !== failure) {
+    const starts = props.refreshing && !was.refreshing;
+    const came = !starts && (was.failure !== failure || was.came);
+    setWas({ refreshing: props.refreshing, failure, came });
+    if (starts) setEnd(null);
+    else if (was.refreshing && !props.refreshing) {
+      setEnd({ text: props.result, quiet: came && !!failure && props.result !== UP_TO_DATE });
+    }
   }
 
   useEffect(() => {
@@ -25,9 +37,15 @@ export function PullStatus(props: { refreshing: boolean; result: string | null }
     return () => clearTimeout(t);
   }, [end]);
 
-  const text = props.refreshing ? "Checking…" : end;
+  const text = props.refreshing ? "Checking…" : end?.text;
   if (!text) return null;
-  return <LiveText style={[styles.line, { color: colors.muted }]}>{text}</LiveText>;
+  const quiet = !props.refreshing && !!end?.quiet;
+  // A quiet end is a view of its own: new words in the live one that said Checking… would be said on Android.
+  return (
+    <LiveText key={quiet ? "quiet" : "said"} quiet={quiet} style={[styles.line, { color: colors.muted }]}>
+      {text}
+    </LiveText>
+  );
 }
 
 const styles = StyleSheet.create({

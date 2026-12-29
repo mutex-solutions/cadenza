@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { FlatList, RefreshControl, StyleSheet, View } from "react-native";
-import { LiveText } from "../../ui/spoken";
-import { Text } from "../../ui/Text";
+import { ErrorLine, LiveText } from "../../ui/spoken";
 import { isFiltering, isOriginal, type LibraryFilter, type LibraryRow, type RecentEntry } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import type { LibraryItem } from "@cadenza/app-transport/api";
@@ -23,7 +22,7 @@ import { NotifyCard } from "./NotifyCard";
 import { NoSources } from "./NoSources";
 import { OfflineLine } from "./OfflineLine";
 import { PullStatus } from "./PullStatus";
-import { cantReach, pullResult } from "./pullResult";
+import { cantReach, failureSaid, pullResult } from "./pullResult";
 import { RecentSection } from "./RecentSection";
 import { RowMenuSheet } from "./RowMenuSheet";
 import { SearchBox } from "./SearchBox";
@@ -197,6 +196,9 @@ export function LibraryScreen(props: LibraryScreenProps) {
   const starting = state.loading && !!sources.list?.length && state.allLibs.length === 0;
   const all = countOf(!!sources.list?.length, state.allLibs, view.totals.total, pages.length);
   const { moved, offline, onlyMoved, offlineLine, room, setRoom } = useAway(state.libs, empty.tone, rows.length);
+  const errorHidden = !!offline || empty.tone === "offline";
+  const noRowsSay = rows.length || opened.showing || state.loading || onlyMoved || empty.tone !== "offline" ? undefined : empty.title;
+  const failure = failureSaid(errorHidden ? null : state.error, offlineLine, noRowsSay);
   const actions = useRowMenu(
     menuItem?.source ?? "",
     props.menu,
@@ -217,7 +219,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
         renderItem={renderRow}
         ListHeaderComponent={
           <View testID="library-head" onLayout={onHead}>
-            <PullStatus refreshing={state.refreshing} result={pullResult(state.libs, state.error, state.pullMissed)} />
+            <PullStatus refreshing={state.refreshing} result={pullResult(state.libs, state.error, state.pullMissed)} failure={failure} />
             <LibraryHeader compact={props.sidebar} total={all} needsYou={view.totals.needsYou} />
             <SearchBox
               value={view.query}
@@ -261,16 +263,12 @@ export function LibraryScreen(props: LibraryScreenProps) {
               />
             ) : null}
             {/* An unreachable source says so once: in the empty state, or the quiet line at the foot. */}
-            {state.error && !offline && empty.tone !== "offline" ? (
-              <Text style={[styles.note, { color: colors.danger }]}>{state.error}</Text>
-            ) : null}
+            <ErrorLine error={state.error} hidden={errorHidden} style={[styles.note, { color: colors.danger }]} />
             {props.sidebar || opened.showing || isFiltering({ ...state.filter, q: "" }) ? null : (
               <DraftRows now={view.now} again={pulls} query={view.query} onShown={setDraftsShown} />
             )}
             {requests.length ? <ShareRequestsHead /> : null}
-            {!view.query.trim() && shares.error && !offline ? (
-              <Text style={[styles.note, { color: colors.danger }]}>{shares.error}</Text>
-            ) : null}
+            <ErrorLine error={shares.error} hidden={!!view.query.trim() || !!offline} style={[styles.note, { color: colors.danger }]} />
             {opened.showing ? null : <StillReading state={state} />}
             {rows.length && !opened.showing && nothingNeedsYou(state.libs, state.filter) ? (
               <LiveText testID="nothing-needs-you" style={[styles.note, { color: colors.text }]}>
@@ -303,7 +301,7 @@ export function LibraryScreen(props: LibraryScreenProps) {
           ) : state.loading ? undefined : (sources.list?.length ?? 0) === 0 ? (
             <NoSources />
           ) : onlyMoved || ((draftsShown || pages.length) && empty.tone !== "offline") ? undefined : (
-            <EmptyState testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
+            <EmptyState key={empty.tone} testID="library-empty" title={empty.title} body={empty.body} tone={empty.tone} />
           )
         }
         refreshControl={
