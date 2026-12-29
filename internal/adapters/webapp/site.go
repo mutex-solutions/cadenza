@@ -138,7 +138,11 @@ func site(c SiteConfig, app http.Handler) http.Handler {
 	config := configJS(c.APIURL)
 	assetLinks, appleLinks := c.Apps.AssetLinks(), c.Apps.AppleAppSiteAssociation()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		SetSecurityHeaders(w.Header(), c.policy(AddedServers(r)), true)
+		var added []string
+		if c.WebSources {
+			added = AddedServers(r)
+		}
+		SetSecurityHeaders(w.Header(), c.policy(added), true)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

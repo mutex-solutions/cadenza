@@ -1,10 +1,13 @@
 package storetest
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/catalogdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -105,7 +108,36 @@ func testQuotasAndUsage(t *testing.T, s Store) {
 	if n, err := r.StoredBytes(ctx); err != nil || n != 2024 {
 		t.Fatalf("stored bytes of all accounts = %d %v, want 2024", n, err)
 	}
+	testDefinitionsCount(t, s)
 	testQuotas(t, r)
+}
+
+// Every version of a template or block counts, by its bytes, beside the 1024
+// of the owner's files.
+func testDefinitionsCount(t *testing.T, s Store) {
+	t.Helper()
+	r := s.Account()
+	must(t, s.Catalog().Change(ctx, owner, func(w catalogdomain.Writer) error {
+		one := catalogdomain.Stored{Owner: owner, Name: "card", Version: 1, Source: "owner", Definition: json.RawMessage(`{"a":"é"}`), CreatedAt: t0}
+		two := one
+		two.Version, two.Definition = 2, json.RawMessage(`{"a":""}`)
+		if err := errors.Join(w.CreateTemplate(ctx, &one), w.CreateTemplate(ctx, &two), w.CreateBlock(ctx, &one)); err != nil {
+			return err
+		}
+		if n, err := w.AccountBytes(ctx, owner); err != nil || n != 1024+10+8+10 {
+			t.Errorf("account bytes while saving = %d %v", n, err)
+		}
+		return nil
+	}))
+	u, err := r.Usage(ctx, owner)
+	must(t, err)
+	all, err := r.AllUsage(ctx)
+	must(t, err)
+	n, err := r.StoredBytes(ctx)
+	must(t, err)
+	if u.Definitions != 28 || u.Bytes != 1052 || all[owner].Bytes != 1052 || all["o_2"].Bytes != 1000 || n != 2052 {
+		t.Errorf("usage %+v, admin %+v, all accounts %d", u, all, n)
+	}
 }
 
 func testQuotas(t *testing.T, r account.Store) {

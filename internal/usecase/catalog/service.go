@@ -18,7 +18,21 @@ type Service struct {
 	render template.Renderer
 	clock  kernel.Clock
 	seen   summaries
+	quota  Quota
 }
+
+// Quota holds each account to its storage limit; the account context
+// implements it.
+type Quota interface {
+	// StorageLimit is the most bytes the account may store; 0 for no limit.
+	StorageLimit(owner kernel.OwnerID) int64
+	// AllowDefinition refuses a new version of add bytes that doesn't fit
+	// beside the used ones.
+	AllowDefinition(owner kernel.OwnerID, used, add int64) error
+}
+
+// UseQuota checks each new version against q.
+func (s *Service) UseQuota(q Quota) { s.quota = q }
 
 // NewService returns the template catalog service over its ports.
 func NewService(repo catalogdomain.Repo, render template.Renderer, clock kernel.Clock) *Service {

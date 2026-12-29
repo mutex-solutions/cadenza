@@ -203,3 +203,24 @@ func TestImportLimit(t *testing.T) {
 		t.Fatalf("CADENZA_IMPORT_MAX_MB: %d %v", got, err)
 	}
 }
+
+// Templates and blocks count for the account, but take nothing from the room
+// the files of an import have.
+func TestImportLimitLeavesTemplatesOut(t *testing.T) {
+	e := testkit.New(t)
+	owner, _ := e.Public(t)
+	bob, _ := e.Member(t, "bob@example.com", account.RoleMember)
+	must(t, e.Accounts.SetQuota(ctx, owner, bob, account.QuotaInput{MaxBytes: 1 << 20}))
+	before, err := e.Accounts.ImportLimit(ctx, bob)
+	must(t, err)
+	_, err = e.Catalog.Make(ctx, bob, "owner", json.RawMessage(`{"name":"card","fields":[{"name":"day","type":"text"}],"html":"<b>{{day}}</b>","sample":{"day":"Monday"}}`))
+	must(t, err)
+	u, err := e.Accounts.Usage(ctx, bob)
+	must(t, err)
+	if u.Bytes < 100 {
+		t.Fatalf("a block counts as %d bytes", u.Bytes)
+	}
+	if after, err := e.Accounts.ImportLimit(ctx, bob); err != nil || after != before {
+		t.Errorf("limit %d with a block, %d without: %v", after, before, err)
+	}
+}

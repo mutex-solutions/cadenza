@@ -149,7 +149,8 @@ func parseDefinition(raw json.RawMessage, blocks BlockLookup, stored bool) (Defi
 	if len(d.Example) == 0 || string(d.Example) == "null" {
 		c.add("template has no example", "add \"example\": filled data that shows every slot, e.g. "+d.exampleOrShape())
 	} else {
-		ec, _ := d.check(d.Example, Local)
+		ec := &checker{mode: Local, example: true}
+		d.checkWith(ec, d.Example)
 		for _, p := range ec.problems {
 			c.add("example: "+p.msg, p.fix)
 		}

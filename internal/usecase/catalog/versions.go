@@ -191,7 +191,8 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 			return err
 		}
 		row := &catalogdomain.Stored{Owner: owner, Name: e.Name, Source: source, CreatedAt: now, Definition: check.Definition, Version: 1, Blocks: check.blocks}
-		if e.Kind == "template" && h.Use == 0 {
+		noSpace := s.roomFor(ctx, w, row)
+		if e.Kind == "template" && h.Use == 0 && noSpace == nil {
 			started, err := w.StartTemplate(ctx, row)
 			if err != nil {
 				return err
@@ -208,6 +209,9 @@ func (s *Service) Save(ctx context.Context, owner kernel.OwnerID, source string,
 		if existing {
 			out = MakeTemplateOutput{Kind: e.Kind, Name: e.Name, Version: version, Waits: version == h.Waiting}
 			return nil
+		}
+		if noSpace != nil {
+			return noSpace
 		}
 		row.Version, row.Definition = version, check.Definition
 		row.CreatedAt = notBefore(now, h.Deleted)

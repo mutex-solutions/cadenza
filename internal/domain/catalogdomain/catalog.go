@@ -53,6 +53,8 @@ type Writer interface {
 	// means an older template exists even though it has no catalog head.
 	StartTemplate(context.Context, *Stored) (bool, error)
 	CreateBlock(context.Context, *Stored) error
+	// AccountBytes is all the owner stores: files, templates and blocks.
+	AccountBytes(context.Context, kernel.OwnerID) (int64, error)
 	// TemplatesWithout names the template versions that may use a block and
 	// don't say which version of it, without their definitions.
 	TemplatesWithout(ctx context.Context, owner kernel.OwnerID, block string) ([]Stored, error)
