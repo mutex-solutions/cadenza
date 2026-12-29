@@ -17,7 +17,7 @@ import { arrivedSave, checkNoteAccess, refusedNote, saveAsMember, type NoteOwner
 import { both, NoteWaits, type Ahead, type Full, type Met, type NoteHoldState, type NoteSaved, type OldDraft } from "./noteHoldState.ts";
 import { mergeNote } from "./noteMerge.ts";
 import { keepLiveDraft, saveLiveDraft, trying } from "./noteSave.ts";
-import { findDraft, isUnkept, readNote, stripOf, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
+import { arrivedBody, findDraft, isUnkept, readNote, stripOf, wereReplaced, type NoteNow, type WaitingDraft } from "./noteRead.ts";
 import { showAhead, withAhead, type NoteEditorText } from "./noteShow.ts";
 import { mergeStrip, type NoteStrip } from "./noteWords.ts";
 
@@ -453,8 +453,8 @@ export class NoteHold {
   /** Mine with the note's text now. Where both changed a line, theirs stays too when no version holds it. */
   private merge(mine: DraftText, now: NoteNow, unkept = isUnkept(now)): Met {
     const { theirs, version, view } = now;
-    const arrived = this.member && arrivedSave(view, this.baseVersion, this.newId);
-    const { text, clashes } = mergeNote(arrived ?? (this.isOwn(theirs) ? theirs : this.base), mine, theirs, unkept);
+    const base = (this.member && arrivedSave(view, this.baseVersion, this.newId)) ?? (this.isOwn(theirs) ? theirs : this.base);
+    const { text, clashes } = mergeNote(base, mine, theirs, unkept, arrivedBody(now, this.snapshot()));
     const replaced = this.savedOn !== undefined && wereReplaced(now, this.base, this.savedOn, text);
     const other = unkept ? undefined : stripOf(view, version, this.baseVersion, this.base, this.member);
     this.follow(now);
