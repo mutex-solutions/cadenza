@@ -53,10 +53,11 @@ Usage:
                                          asking to connect (run on the server, while it serves, with
                                          its CADENZA_DATA_DIR and CADENZA_ADDR; see device --help)
   cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
-                                         save an artifact as a signed .cadenza file; whoever receives it can pass it on
+                                         save an artifact as a signed .cadenza file; whoever receives it can pass it on;
+                                         stop the server first
   cadenza-server open <file.cadenza> [--accept] [--again]
                                          open a .cadenza file read-only; from someone new, shows the sender until --accept;
-                                         one you already have is added again only with --again
+                                         one you already have is added again only with --again; stop the server first
   cadenza-server unused-files            list the stored files nothing uses, and why; reads only, deletes nothing
   cadenza-server health                  exit 0 when this machine's running server answers /healthz
   cadenza-server upgrade [--check] [--version V]
@@ -305,13 +306,15 @@ or folder, its files show up as "bytes" or "upload" here: they are in use there.
 `,
 	"export": `usage: cadenza-server export <artifact-id> <file.cadenza> [--name <sender>]
 
-Writes one artifact as a .cadenza file, named as sent by <sender>.
+Writes one artifact as a .cadenza file, named as sent by <sender>. Stop the
+server first: the command refuses while it runs.
 `,
 	"open": `usage: cadenza-server open <file.cadenza> [--accept] [--again]
 
 Adds a .cadenza file to the owner's library. A file from a sender new to you
 is refused until you check who sent it and run again with --accept. For a file
 of an artifact you already have it names that one; --again adds another copy.
+Stop the server first: the command refuses while it runs.
 `,
 }
 
