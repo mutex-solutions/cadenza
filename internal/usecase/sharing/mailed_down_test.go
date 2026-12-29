@@ -24,7 +24,7 @@ func (f *fixture) restores() { f.Sharing.UseTakedowns(func(string) bool { return
 // looks at it and to the person it is for.
 func (f *fixture) noInvitation(t *testing.T, who kernel.OwnerID, token string) {
 	t.Helper()
-	look, err := f.Sharing.LookInvite(ctx, token)
+	look, err := f.Sharing.LookInvite(ctx, "", token)
 	wantKind(t, err, kernel.KindNotFound, "looking at it")
 	if look != (sharing.InviteLook{}) {
 		t.Errorf("it names %+v", look.From)
@@ -49,7 +49,7 @@ func TestATakenDownMailedLinkEndsItsInvitation(t *testing.T) {
 	must(t, f.Sharing.Always(ctx, f.bao, string(f.ana), true))
 	wants(t, "Bao reads after Always accept", f.reads(t, f.bao), "")
 	f.restores()
-	if _, err := f.Sharing.LookInvite(ctx, token); err != nil {
+	if _, err := f.Sharing.LookInvite(ctx, "", token); err != nil {
 		t.Errorf("once restored: %v", err)
 	}
 	wants(t, "Shared with Bao once restored", f.originals(t, f.bao), []string{"request view"})

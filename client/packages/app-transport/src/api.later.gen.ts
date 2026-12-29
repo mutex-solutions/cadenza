@@ -327,6 +327,10 @@ export const laterEndpoints = {
   "invite-check": { method: "POST", path: "/api/v1/invites/check", auth: "none" },
   /** Stop all invites to the address an invite link was sent to. */
   "invite-stop": { method: "POST", path: "/api/v1/invites/stop", auth: "none" },
+  /** Your own email address, while it takes no invites. */
+  "invites-stopped": { method: "GET", path: "/api/v1/account/invites-stopped", auth: "owner" },
+  /** Let your own email address get invites again; what was ended stays ended. */
+  "invites-allow": { method: "POST", path: "/api/v1/account/invites-allow", auth: "owner" },
   /** Reports of copies and people, open first; never the snapshot. */
   "account-reports": { method: "GET", path: "/api/v1/admin/reports", auth: "owner" },
   /** Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. */

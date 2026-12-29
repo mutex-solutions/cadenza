@@ -15,6 +15,7 @@ import { SettingSheet } from "../../ui/SettingSheet";
 import { ChangeEmailSheet } from "./ChangeEmailSheet";
 import { knowFacts } from "./serverFacts";
 import { useSignInAgain } from "./useSignInAgain";
+import { useStoppedInvites } from "./useStoppedInvites";
 
 const T = S.accountEmail;
 
@@ -32,6 +33,7 @@ export function AccountEmail(props: { canChange: boolean }) {
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);
   const [open, setOpen] = useState<"change" | "waits">();
+  const stopped = useStoppedInvites(me);
 
   const load = useCallback(
     () =>
@@ -93,7 +95,17 @@ export function AccountEmail(props: { canChange: boolean }) {
           }}
           testID="email"
         />
+        {stopped.email ? (
+          <Cell
+            title={T.invitesStopped}
+            right={
+              <LinkButton label={T.allowInvites} disabled={stopped.busy} onPress={() => void stopped.allow()} testID="invites-allow" />
+            }
+            testID="invites-stopped"
+          />
+        ) : null}
       </CellGroup>
+      {stopped.error ? <Note tone="error">{stopped.error}</Note> : null}
       <SettingSheet visible={open === "waits"} title={T.title} onClose={() => setOpen(undefined)} testID="email-waits">
         <CellGroup>
           <Cell

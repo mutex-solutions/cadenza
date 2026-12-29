@@ -265,9 +265,11 @@ func (s *Service) shared(ctx context.Context, r Repo, owner kernel.OwnerID, id s
 	if err != nil {
 		return nil, err
 	}
-	reader := r.GetRecipient
+	// These also look whether the account is suspended now: what the service
+	// has in memory may still be from before.
+	reader := r.GetOpenRecipient
 	if c.Audience == sharingdomain.AudiencePublic {
-		reader = r.GetPageReader
+		reader = r.GetOpenPageReader
 	}
 	rc, err := reader(ctx, id, owner)
 	if kernel.Is(err, kernel.KindNotFound) {

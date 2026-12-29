@@ -42,7 +42,7 @@ func (f *fixture) unpublishes(t *testing.T) (undo func()) {
 // stays checks that the page in the email is closed and that who gets nothing.
 func (f *fixture) stays(t *testing.T, when string, who kernel.OwnerID, token string) {
 	t.Helper()
-	_, err := f.Sharing.LookInvite(ctx, token)
+	_, err := f.Sharing.LookInvite(ctx, "", token)
 	wantKind(t, err, kernel.KindNotFound, when+", the page")
 	_, err = f.Sharing.ClaimInvite(ctx, who, token)
 	wantKind(t, err, kernel.KindNotFound, when+", Get it")
@@ -58,7 +58,7 @@ func TestUndoOpensTheEmailedInvitationAgain(t *testing.T) {
 	undo := f.unpublishes(t)
 	f.stays(t, "unpublished", f.bao, token)
 	undo()
-	if look, err := f.Sharing.LookInvite(ctx, token); err != nil || look.From.Handle != "ana" {
+	if look, err := f.Sharing.LookInvite(ctx, "", token); err != nil || look.From.Handle != "ana" {
 		t.Fatalf("after Undo: %+v %v", look, err)
 	}
 	for range 2 { // pressed twice

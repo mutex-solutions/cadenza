@@ -130,7 +130,7 @@ func NewReport(in ReportInput, hosts []string, now time.Time) (*Report, error) {
 	if err := checkFields(reportFields(in)); err != nil {
 		return nil, err
 	}
-	in.Name, in.Signature = kernel.CleanName(in.Name), kernel.CleanName(in.Signature)
+	in.Name, in.Signature = plainLine(in.Name), plainLine(in.Signature)
 	path, err := TargetPath(in.URL, hosts)
 	if err != nil {
 		return nil, err
@@ -182,7 +182,7 @@ func (r *Report) AddCounter(in CounterInput, now time.Time) error {
 	if err := checkFields(counterFields(in)); err != nil {
 		return err
 	}
-	in.Name, in.Address, in.Signature = kernel.CleanName(in.Name), kernel.CleanName(in.Address), kernel.CleanName(in.Signature)
+	in.Name, in.Address, in.Signature = plainLine(in.Name), plainLine(in.Address), plainLine(in.Signature)
 	if err := requireAll(counterFields(in)); err != nil {
 		return err
 	}

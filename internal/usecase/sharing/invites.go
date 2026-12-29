@@ -43,6 +43,9 @@ func (s *Service) ClaimInvite(ctx context.Context, owner kernel.OwnerID, token s
 		if err != nil {
 			return err
 		}
+		if err := r.CheckAccount(ctx, owner); err != nil {
+			return err
+		}
 		if kernel.HasPrefix(inv.CopyID, sharingdomain.PrefixShareLink) {
 			original, err = s.claimOriginal(ctx, r, rec, inv, owner, now)
 			return err
@@ -84,8 +87,9 @@ type InviteLook struct {
 // LookInvite is an invite that can be collected by the one it is for, from a
 // sender who isn't suspended, while neither blocked the other. The error of one
 // that ran out has ReasonExpired, unless its address stopped all invites: then
-// nobody can send it again.
-func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, error) {
+// nobody can send it again. viewer is "" for somebody who is not signed in; who
+// was blocked by the sender reads the name and handle they knew.
+func (s *Service) LookInvite(ctx context.Context, viewer kernel.OwnerID, token string) (InviteLook, error) {
 	inv, err := s.d.Store.ShareInviteByHash(ctx, kernel.HashSecret(token))
 	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
 		return InviteLook{}, err
@@ -95,7 +99,7 @@ func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, err
 		return InviteLook{}, errInviteClosed()
 	}
 	if inv.Open(now) {
-		return s.lookOpen(ctx, inv, now)
+		return s.lookOpen(ctx, viewer, inv, now)
 	}
 	stopped, err := s.d.Accounts.InvitesStopped(ctx, inv.Email)
 	if err != nil {
@@ -107,7 +111,7 @@ func (s *Service) LookInvite(ctx context.Context, token string) (InviteLook, err
 	return InviteLook{}, errInviteExpired()
 }
 
-func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now time.Time) (InviteLook, error) {
+func (s *Service) lookOpen(ctx context.Context, viewerID kernel.OwnerID, inv *sharingdomain.Invite, now time.Time) (InviteLook, error) {
 	there, err := s.brings(ctx, s.d.Store, inv, now)
 	if err != nil {
 		return InviteLook{}, err
@@ -121,7 +125,7 @@ func (s *Service) lookOpen(ctx context.Context, inv *sharingdomain.Invite, now t
 	if !there || s.suspended(inv.Sender) {
 		return InviteLook{}, errInviteClosed()
 	}
-	p, err := s.d.Store.GetProfile(ctx, inv.Sender)
+	p, err := s.profileFor(ctx, viewerID, inv.Sender)
 	if err != nil {
 		return InviteLook{}, err
 	}

@@ -199,6 +199,8 @@ A signed-in person: the web and phone apps.
 | `invites` | `GET /api/v1/invites` | admin | Pending email invites and member links with who joined. |  | `InviteList` |
 | `invite-create` | `POST /api/v1/invites` | admin | Invite someone by email. The link lasts 14 days. | `InviteInput` | `InviteOutput` |
 | `invite-revoke` | `DELETE /api/v1/invites/{id}` | admin | Cancel an invite; its link stops working. |  |  |
+| `invites-stopped` | `GET /api/v1/account/invites-stopped` | owner-only | Your own email address, while it takes no invites. |  | `StoppedInvites` |
+| `invites-allow` | `POST /api/v1/account/invites-allow` | owner-only | Let your own email address get invites again; what was ended stays ended. | `AllowInvitesInput` |  |
 | `account-reports` | `GET /api/v1/admin/reports` | admin | Reports of copies and people, open first; never the snapshot. |  | `AccountReportList` |
 | `account-report` | `GET /api/v1/admin/reports/{id}` | admin | Handle one report: its snapshot and what became of the copy since, seen only by the admin handling it. |  | `ReportView` |
 | `account-report-resolve` | `POST /api/v1/admin/reports/{id}/resolve` | admin | Close a report: dismiss it, remove the copy or suspend the account. | `ReportResolveInput` |  |

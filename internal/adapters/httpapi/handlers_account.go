@@ -196,6 +196,21 @@ func (a *API) inviteHandlers() map[string]handler {
 			}
 			return done(w, a.d.Accounts.StopInvites(r.Context(), in.Token))
 		},
+		"invites-stopped": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var confirmed string
+			if p.Details != nil {
+				confirmed = p.Details.Email
+			}
+			out, err := a.d.Accounts.StoppedInvites(r.Context(), confirmed)
+			return reply(w, specmap.StoppedInvitesToSpec(out), err)
+		},
+		"invites-allow": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
+			var in spec.AllowInvitesInput
+			if err := decode(r, &in); err != nil {
+				return err
+			}
+			return done(w, a.d.Accounts.AllowInvites(r.Context(), p.Owner, in.Email))
+		},
 		"account-reports": func(w http.ResponseWriter, r *http.Request, p *accessdomain.Principal) error {
 			out, err := a.d.Accounts.Reports(r.Context(), p.Owner)
 			return reply(w, specmap.AccountReportListToSpec(out), err)

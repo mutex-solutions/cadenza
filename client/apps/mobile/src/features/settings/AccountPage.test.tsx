@@ -121,6 +121,39 @@ describe("Account", () => {
     expect(screen.queryByText(/Waiting for you to verify/)).toBeNull();
   });
 
+  it("says that invites to the email are stopped, and allows them again", async () => {
+    let fails = true;
+    const { call, shell } = await show({
+      "invites-stopped": { email: "old@acme.dev" },
+      "invites-allow": () => {
+        if (fails) throw new ApiError("conflict", "this isn't your account's email", 409);
+        return {};
+      },
+    });
+    expect(await screen.findByText("Invites to this address are stopped.")).toBeTruthy();
+    expect(screenReaderProblems()).toEqual([]);
+    await fireEvent.press(screen.getByRole("button", { name: "Allow again" }));
+    expect(await screen.findByText(/This isn't your account's email/i)).toBeTruthy();
+    expect(screen.getByTestId("invites-stopped")).toBeTruthy();
+    fails = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Allow again" }));
+    await waitFor(() => expect(shell.toast).toHaveBeenCalledWith("Invites to old@acme.dev are allowed again"));
+    expect(call).toHaveBeenLastCalledWith("invites-allow", { body: { email: "old@acme.dev" } });
+    expect(screen.queryByTestId("invites-stopped")).toBeNull();
+    expect(screen.queryByText(/This isn't your account's email/i)).toBeNull();
+  });
+
+  it.each([
+    ["none are stopped", {}],
+    ["the server is older", new ApiError("not_found", "no such route", 404)],
+  ])("has no line about invites when %s", async (_, answer) => {
+    const { call } = await show({ "invites-stopped": answer });
+    expect(await screen.findByRole("button", { name: "Email, old@acme.dev" })).toBeTruthy();
+    await waitFor(() => expect(call).toHaveBeenCalledWith("invites-stopped"));
+    expect(screen.queryByTestId("invites-stopped")).toBeNull();
+    expect(screen.queryByText(/no such route/i)).toBeNull();
+  });
+
   it("offers to add an email when the account has none", async () => {
     await show({ me: { ...ME, email: "" } });
     await fireEvent.press(await screen.findByRole("button", { name: "Email, None" }));

@@ -839,6 +839,15 @@ func (q *Queries) QuotaFor(ctx context.Context, ownerID string) (QuotaForRow, er
 	return i, err
 }
 
+const removeInviteStop = `-- name: RemoveInviteStop :exec
+DELETE FROM invite_stops WHERE email = ?1
+`
+
+func (q *Queries) RemoveInviteStop(ctx context.Context, email string) error {
+	_, err := q.db.ExecContext(ctx, removeInviteStop, email)
+	return err
+}
+
 const setAccountRole = `-- name: SetAccountRole :execrows
 UPDATE accounts SET role = ?1, role_from_sso = ?2 WHERE id = ?3 AND role <> 'owner'
 `

@@ -95,6 +95,11 @@ func (s *Service) withMail(ctx context.Context, t target) (target, error) {
 	if t.stopped, err = s.d.Accounts.InvitesStopped(ctx, t.email); err != nil {
 		return t, err
 	}
+	if t.stopped && t.byEmail && t.person.WhoCanSend != sharingdomain.SendersNobody {
+		// Nothing given to the address asks them any more. What comes by their
+		// handle does, and what they always accept needs no asking.
+		t.person.WhoCanSend = sharingdomain.SendersContacts
+	}
 	if t.byEmail && s.d.NewcomersCanJoin != nil {
 		t.canJoin, err = s.d.NewcomersCanJoin(ctx)
 	}

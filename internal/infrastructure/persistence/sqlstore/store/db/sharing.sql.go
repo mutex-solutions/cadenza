@@ -734,6 +734,62 @@ func (q *Queries) GetCopyBySlug(ctx context.Context, slug string) (Copy, error) 
 	return i, err
 }
 
+const getOpenPageReader = `-- name: GetOpenPageReader :one
+SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = ?1 AND person_id = ?2
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = shared_pages.person_id AND a.suspended_at IS NOT NULL)
+`
+
+type GetOpenPageReaderParams struct {
+	CopyID   string
+	PersonID string
+}
+
+// No row while the person's account is suspended.
+func (q *Queries) GetOpenPageReader(ctx context.Context, arg GetOpenPageReaderParams) (SharedPage, error) {
+	row := q.db.QueryRowContext(ctx, getOpenPageReader, arg.CopyID, arg.PersonID)
+	var i SharedPage
+	err := row.Scan(
+		&i.CopyID,
+		&i.PersonID,
+		&i.FromID,
+		&i.State,
+		&i.PrevState,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ToldAt,
+	)
+	return i, err
+}
+
+const getOpenRecipient = `-- name: GetOpenRecipient :one
+SELECT copy_id, person_id, state, prev_state, opened_at, created_at, updated_at, delivered, accepted_at, mention_seq FROM copy_recipients WHERE copy_id = ?1 AND person_id = ?2
+  AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = copy_recipients.person_id AND a.suspended_at IS NOT NULL)
+`
+
+type GetOpenRecipientParams struct {
+	CopyID   string
+	PersonID string
+}
+
+// No row while the person's account is suspended.
+func (q *Queries) GetOpenRecipient(ctx context.Context, arg GetOpenRecipientParams) (CopyRecipient, error) {
+	row := q.db.QueryRowContext(ctx, getOpenRecipient, arg.CopyID, arg.PersonID)
+	var i CopyRecipient
+	err := row.Scan(
+		&i.CopyID,
+		&i.PersonID,
+		&i.State,
+		&i.PrevState,
+		&i.OpenedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Delivered,
+		&i.AcceptedAt,
+		&i.MentionSeq,
+	)
+	return i, err
+}
+
 const getPageReader = `-- name: GetPageReader :one
 SELECT copy_id, person_id, from_id, state, prev_state, created_at, updated_at, told_at FROM shared_pages WHERE copy_id = ?1 AND person_id = ?2
 `

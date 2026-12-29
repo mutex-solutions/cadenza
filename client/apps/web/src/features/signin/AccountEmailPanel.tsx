@@ -4,6 +4,7 @@ import type { Me } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, ErrorText, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { StoppedInvites } from "./StoppedInvites.tsx";
 
 const T = S.accountEmail;
 
@@ -114,6 +115,7 @@ export function AccountEmailPanel({
             </form>
           </li>
         )}
+        {me.email && <StoppedInvites me={me} />}
         {me.pending_email && (
           <li className="set-cell set-request">
             <span className="set-tx">

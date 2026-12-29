@@ -123,6 +123,9 @@ UPDATE invites SET closed_at = sqlc.arg(closed_at) WHERE email = sqlc.arg(email)
 -- name: InviteStopped :one
 SELECT COUNT(*) FROM invite_stops WHERE email = sqlc.arg(email);
 
+-- name: RemoveInviteStop :exec
+DELETE FROM invite_stops WHERE email = sqlc.arg(email);
+
 -- name: AddInviteStop :exec
 INSERT INTO invite_stops (email, created_at) VALUES (sqlc.arg(email), sqlc.arg(created_at)) ON CONFLICT (email) DO NOTHING;
 

@@ -220,6 +220,19 @@ type InviteTokenInput struct {
 	Token string `json:"token"`
 }
 
+// StoppedInvites says whether your own address stopped all invites.
+type StoppedInvites struct {
+	// Email is your confirmed address while it takes no invites; left out
+	// when it takes them.
+	Email string `json:"email,omitempty"`
+}
+
+// AllowInvitesInput names the address StoppedInvites said, which has to be
+// your account's confirmed one still.
+type AllowInvitesInput struct {
+	Email string `json:"email"`
+}
+
 // InviteInfo is what the sign-up page shows for an invite link.
 type InviteInfo struct {
 	Email     string `json:"email"`

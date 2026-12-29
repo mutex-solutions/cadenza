@@ -150,6 +150,10 @@ export interface AgentsEditInput {
   agents_edit: string;
 }
 
+export interface AllowInvitesInput {
+  email: string;
+}
+
 export interface AnswerInput {
   choice?: string;
   text?: string;
@@ -2576,6 +2580,10 @@ export interface Spot {
   quote?: string;
 }
 
+export interface StoppedInvites {
+  email?: string;
+}
+
 export interface SyncedSetting {
   v: unknown;
   t: number;
@@ -3046,6 +3054,8 @@ export interface EndpointTypes {
   "invite-revoke": { input: void; output: void };
   "invite-check": { input: InviteTokenInput; output: InviteInfo };
   "invite-stop": { input: InviteTokenInput; output: void };
+  "invites-stopped": { input: void; output: StoppedInvites };
+  "invites-allow": { input: AllowInvitesInput; output: void };
   "account-reports": { input: void; output: AccountReportList };
   "account-report": { input: void; output: ReportView };
   "account-report-resolve": { input: ReportResolveInput; output: void };

@@ -2981,6 +2981,26 @@
       "input": "InviteTokenInput"
     },
     {
+      "name": "invites-stopped",
+      "method": "GET",
+      "path": "/api/v1/account/invites-stopped",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Your own email address, while it takes no invites.",
+      "output": "StoppedInvites"
+    },
+    {
+      "name": "invites-allow",
+      "method": "POST",
+      "path": "/api/v1/account/invites-allow",
+      "auth": "owner",
+      "guard": "owner-only",
+      "agent": false,
+      "summary": "Let your own email address get invites again; what was ended stays ended.",
+      "input": "AllowInvitesInput"
+    },
+    {
       "name": "account-reports",
       "method": "GET",
       "path": "/api/v1/admin/reports",

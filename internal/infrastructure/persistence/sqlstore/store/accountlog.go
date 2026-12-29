@@ -66,6 +66,10 @@ func (r *repo) AddInviteStop(ctx context.Context, email string, at time.Time) er
 	return wrap(r.q.AddInviteStop(ctx, db.AddInviteStopParams{Email: email, CreatedAt: ms(at)}), "stop invites")
 }
 
+func (r *repo) RemoveInviteStop(ctx context.Context, email string) error {
+	return wrap(r.q.RemoveInviteStop(ctx, email), "allow invites")
+}
+
 func (r *repo) CreateAccountReport(ctx context.Context, rp *account.Report) error {
 	return wrap(r.q.CreateAccountReport(ctx, db.CreateAccountReportParams{ID: rp.ID, Kind: rp.Kind, AccountID: string(rp.AccountID),
 		TargetRef: rp.TargetRef, Title: rp.Title, Reason: rp.Reason, Reporter: rp.Reporter, Snapshot: rp.Snapshot,

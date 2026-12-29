@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
 // PrefixInvite starts an invite token; only its hash is stored.
@@ -286,8 +288,9 @@ func (s *Service) InviteEmail(ctx context.Context, token string) (string, error)
 }
 
 // StopInvites is the "stop all invites to this address" link: every invite
-// to that address closes, those to artifacts and copies too, and nobody can
-// invite it again. It works on expired invites too.
+// to that address closes, those to artifacts and copies too, also where they
+// wait for an account that has it, and nobody can invite it again. It works on
+// expired invites too.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -311,17 +314,61 @@ func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
 	return s.stopInvites(ctx, email)
 }
 
+// StoppedInvites is the stop of the address the signed-in person confirmed, for
+// their own Settings. confirmed is what this request read of their account.
+func (s *Service) StoppedInvites(ctx context.Context, confirmed string) (StoppedInvites, error) {
+	if NormalizeEmail(confirmed) == "" {
+		return StoppedInvites{}, nil
+	}
+	stopped, err := s.InvitesStopped(ctx, confirmed)
+	if err != nil || !stopped {
+		return StoppedInvites{}, err
+	}
+	return StoppedInvites{Email: confirmed}, nil
+}
+
+// AllowInvites lifts the stop of address for the account that has it confirmed
+// at that moment: what is sent from then on arrives, what the stop ended stays
+// ended. The stop link in an email stops them again.
+func (s *Service) AllowInvites(ctx context.Context, id kernel.OwnerID, address string) error {
+	email := NormalizeEmail(address)
+	return s.d.Store.InTx(ctx, func(r Repo) error {
+		if err := r.LockOwner(ctx, id); err != nil {
+			return err
+		}
+		a, err := r.GetAccount(ctx, id)
+		if err != nil {
+			return err
+		}
+		if email == "" || NormalizeEmail(a.Email) != email {
+			return kernel.Conflict("this isn't your account's email").WithFix("open Settings → Account again")
+		}
+		return r.RemoveInviteStop(ctx, email)
+	})
+}
+
 func (s *Service) stopInvites(ctx context.Context, address string) error {
 	email, now := NormalizeEmail(address), s.d.Clock.Now()
-	return s.d.Store.InTx(ctx, func(r Repo) error {
+	// Sharing mails to addresses no account can have as well.
+	to := strings.ToLower(strings.TrimSpace(address))
+	batch := s.d.Bus.Batch()
+	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
 		if err := r.AddInviteStop(ctx, email, now); err != nil {
 			return err
 		}
 		if err := r.CloseInvitesTo(ctx, email, now); err != nil {
 			return err
 		}
-		// Sharing mails to addresses no account can have as well.
-		return r.CancelShareInvites(ctx, strings.ToLower(strings.TrimSpace(address)), now)
+		ended, err := r.EndMailedShares(ctx, to, now)
+		if err != nil {
+			return err
+		}
+		for _, e := range ended {
+			if _, err := batch.Append(ctx, r, eventlogdomain.Event{Owner: e.Person, Kind: eventlogdomain.EventSharedChanged, RefID: e.ID, At: now}); err != nil {
+				return err
+			}
+		}
+		return r.CancelShareInvites(ctx, to, now)
 	})
 }
 

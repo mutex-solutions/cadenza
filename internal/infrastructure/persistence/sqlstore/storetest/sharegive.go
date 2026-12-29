@@ -24,6 +24,7 @@ func giveTests() map[string]func(*testing.T, Store) {
 		"GivenRemoved":        testRemovedKeepsANo,
 		"GivenArtifactDown":   testArtifactDown,
 		"GivenPagesClosed":    testHeldPagesClosed,
+		"GivenMailStopped":    testEndMailedShares,
 	}
 }
 

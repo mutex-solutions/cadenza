@@ -41,6 +41,10 @@ func checkFields(fs []field) error {
 	return nil
 }
 
+// plainLine is what somebody sees of a sender's name, address or signature, on
+// one line: "" when that is nothing.
+func plainLine(v string) string { return kernel.CleanName(kernel.SeenSigns(v)) }
+
 // requireAll refuses the first empty field.
 func requireAll(fs []field) error {
 	for _, f := range fs {
