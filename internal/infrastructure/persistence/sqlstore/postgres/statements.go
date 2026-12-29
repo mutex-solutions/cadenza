@@ -573,7 +573,8 @@ SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 	case "CountOpenNotices":
 		return `-- name: CountOpenNotices :one
 SELECT COUNT(*) FROM reports
-WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST($1 AS TEXT)
+WHERE status = 'received' AND reason IN ('copyright', 'illegal')
+  AND page_start = substr(CAST($1 AS TEXT), 1, 100) AND (path = CAST($1 AS TEXT)
   OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
 `
 	case "CountOpenQuestionsOfSession":
@@ -1455,7 +1456,7 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 `
 	case "GetReport":
 		return `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version FROM reports WHERE id = $1
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version, page_start FROM reports WHERE id = $1
 `
 	case "GetRetention":
 		return `-- name: GetRetention :one
@@ -2366,7 +2367,7 @@ ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal,
 	case "OpenReportsOf":
 		return `-- name: OpenReportsOf :many
 SELECT id FROM reports
-WHERE status = 'received' AND (path = CAST($1 AS TEXT)
+WHERE status = 'received' AND page_start = substr(CAST($1 AS TEXT), 1, 100) AND (path = CAST($1 AS TEXT)
   OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
 ORDER BY created_at DESC, id DESC LIMIT CAST($2 AS BIGINT)
 `

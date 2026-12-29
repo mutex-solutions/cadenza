@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 // need records that where holds the wrong kind of value.
@@ -26,8 +25,8 @@ func (c *checker) str(where string, v any, limit int, required bool) (string, bo
 		c.add(where+" is empty", "write some text there")
 		return "", false
 	}
-	if n := utf8.RuneCountInString(s); n > limit {
-		c.add(fmt.Sprintf("%s is %d characters; the limit is %d", where, n, limit),
+	if over := overChars(s, limit); over != "" {
+		c.add(where+" is "+over,
 			lengthFix(c.block, limit))
 		return "", false
 	}
@@ -129,7 +128,7 @@ func (c *checker) numOrStr(where string, v any) (any, bool) {
 	case json.Number:
 		return x, true
 	case string:
-		if strings.TrimSpace(x) != "" && utf8.RuneCountInString(x) <= MaxShortChars {
+		if strings.TrimSpace(x) != "" && overChars(x, MaxShortChars) == "" {
 			return x, true
 		}
 	}

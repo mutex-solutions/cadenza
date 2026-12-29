@@ -12,6 +12,18 @@ import (
 // and the tests compare the two byte for byte.
 func pageHTML(v view) string {
 	var b strings.Builder
+	writeStart(&b, v)
+	if v.Copy != nil {
+		writeCopy(&b, v)
+	} else {
+		writeMessage(&b, v)
+	}
+	writeEnd(&b, v)
+	return b.String()
+}
+
+// writeStart writes the page up to its content.
+func writeStart(b *strings.Builder, v view) {
 	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
 		"<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"referrer\" content=\"same-origin\">\n" +
@@ -30,11 +42,10 @@ func pageHTML(v view) string {
 		}
 		b.WriteString("</aside>")
 	}
-	if v.Copy != nil {
-		writeCopy(&b, v)
-	} else {
-		writeMessage(&b, v)
-	}
+}
+
+// writeEnd writes the page from the end of its content.
+func writeEnd(b *strings.Builder, v view) {
 	if v.Report != "" || v.Leave != "" || v.Remove != "" {
 		b.WriteString("\n<footer>")
 		if v.Report != "" {
@@ -49,7 +60,6 @@ func pageHTML(v view) string {
 		b.WriteString("\n</footer>")
 	}
 	b.WriteString("\n</main>\n</body>\n</html>\n")
-	return b.String()
 }
 
 // writeCopy writes a copy: its heading, the attachments as JSON for the

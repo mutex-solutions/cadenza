@@ -68,3 +68,58 @@ func TestReadableKeepsPages(t *testing.T) {
 		t.Errorf("a map that does not fit goes, every part stays: %s", bad)
 	}
 }
+
+// A stored copy with more than anything written here still opens: the parts
+// over a bound, and the filled templates over their number, give way to a
+// sentence, and so does one whose text is too much once it is laid out.
+func TestReadableLeavesOutWhatIsTooLarge(t *testing.T) {
+	const said = "This part is too large to show here."
+	filled := func(value string) library.AttachmentView {
+		return library.AttachmentView{Template: "t", Data: json.RawMessage(`{"template":"t","slots":[{"name":"a","block":"list","label":"A","value":[` +
+			value + `]},{"name":"b","block":"text","label":"B","value":{"md":"beside"}}]}`)}
+	}
+	read := func(r library.Renderer, a ...library.AttachmentView) []library.AttachmentView {
+		s := &Service{d: Deps{Renderer: r}}
+		return s.Readable(&Copy{KeyID: "k", Content: CopyContent{Post: library.PostView{Attachments: a}}}).Post.Attachments
+	}
+	long := string(read(mark{}, filled(strings.Repeat(`"x",`, 5000)+`"x"`))[0].Data)
+	if !strings.Contains(long, said) || !strings.Contains(long, "here: beside") || strings.Contains(long, "here: x") {
+		t.Errorf("a list that is too long: %.300s", long)
+	}
+	many := make([]library.AttachmentView, library.MaxAttachments+5)
+	for i := range many {
+		many[i] = filled(`"x"`)
+	}
+	got := read(mark{}, many...)
+	if n := len(got); n != library.MaxAttachments+1 || !strings.Contains(string(got[n-1].Data), said) || strings.Contains(string(got[n-2].Data), said) {
+		t.Errorf("%d filled templates, the last %s", n, got[n-1].Data)
+	}
+	if wide := string(read(wideMark{}, filled(strings.Repeat(`"x",`, 40)+`"x"`))[0].Data); !strings.Contains(wide, said) || len(wide) > 10<<20 {
+		t.Errorf("a view of too much HTML: %d bytes, %.200s", len(wide), wide)
+	}
+}
+
+// wideMark is a renderer whose HTML is far longer than its Markdown.
+type wideMark struct{}
+
+func (wideMark) Render(md string) string {
+	if md == "x" {
+		return strings.Repeat("y", 1<<20)
+	}
+	return md
+}
+
+type countedMarkdown struct{ calls int }
+
+func (r *countedMarkdown) Render(md string) string { r.calls++; return mark{}.Render(md) }
+
+func TestReadableDrawsRepeatedListTextOnce(t *testing.T) {
+	r := &countedMarkdown{}
+	s := &Service{d: Deps{Renderer: r}}
+	data := json.RawMessage(`{"template":"t","slots":[{"name":"a","block":"list","value":[` + strings.Repeat(`"one","two",`, 49) + `"one","two"]}]}`)
+	c := &Copy{Content: CopyContent{Post: library.PostView{Attachments: []library.AttachmentView{{Template: "t", Data: data}}}}}
+	got := string(s.Readable(c).Post.Attachments[0].Data)
+	if r.calls != 2 || strings.Count(got, "here: one") != 50 || strings.Count(got, "here: two") != 50 {
+		t.Errorf("drew %d times for two different items", r.calls)
+	}
+}

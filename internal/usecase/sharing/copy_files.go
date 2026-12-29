@@ -7,6 +7,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 func checkCopyRef(f media.FileRef) error {
@@ -16,7 +17,10 @@ func checkCopyRef(f media.FileRef) error {
 	return f.Validate()
 }
 
+// confirmIncoming checks what another server sent: its filled templates have
+// the bounds of those written here, and its files are stored.
 func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c CopyContent) error {
+	filled := 0
 	for _, a := range c.Post.Attachments {
 		if a.File != nil {
 			f := a.File.Stored()
@@ -29,6 +33,12 @@ func (s *Service) confirmIncoming(ctx context.Context, owner kernel.OwnerID, c C
 			}
 		}
 		if len(a.Data) > 0 {
+			if filled++; filled > library.MaxAttachments {
+				return kernel.Invalid("at most %d filled templates per copy", library.MaxAttachments)
+			}
+			if err := template.CheckBounds(a.Data); err != nil {
+				return err
+			}
 			if err := template.CheckViewFiles(a.Data, checkCopyRef); err != nil {
 				return err
 			}

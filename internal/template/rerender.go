@@ -13,19 +13,31 @@ import (
 // again here from its source, by r. A View made on another server carries
 // that server's HTML, which is never trusted: only its markdown is kept.
 // Slots of unknown blocks are dropped; data that is not a View is refused.
+// Parts over the bounds (CheckBounds) give way to a sentence that says so.
 // A page map is kept when it still fits the slots; one that does not is
 // dropped, and every slot stays.
 func Rerender(view json.RawMessage, r Renderer) (json.RawMessage, error) {
 	var v View
-	if err := json.Unmarshal(view, &v); err != nil {
+	if err := v.read(view, true); err != nil {
 		return nil, err
 	}
 	v.Title = cleanTitle(v.Title)
 	r, made := boundView(r)
-	slots := make([]ViewSlot, 0, len(v.Slots))
-	for _, s := range v.Slots {
+	bounds := limitsOf(v)
+	slots := make([]ViewSlot, 0, bounds.parts)
+	for i, s := range v.Slots {
+		if i == bounds.parts {
+			slots = append(slots, leftOutSlot("left_out", "The rest", r))
+			break
+		}
 		if !s.Block.Valid() {
 			continue
+		}
+		if bounds.over(s) != "" {
+			if overChars(s.Label, MaxShortChars) != "" {
+				s.Label = ""
+			}
+			s.Block, s.Value = BlockText, map[string]any{"md": leftOut}
 		}
 		s.Value = mapMarkdown(s.Block, s.Value, func(v any) any { return markdownField(v, r) })
 		slots = append(slots, s)

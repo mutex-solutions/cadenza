@@ -281,8 +281,10 @@ func (d Definition) document() bool {
 }
 
 // maxData is the largest filled data, as JSON.
-func (d Definition) maxData() int {
-	if d.document() {
+func (d Definition) maxData() int { return dataLimit(d.document()) }
+
+func dataLimit(document bool) int {
+	if document {
 		return MaxDocumentBytes
 	}
 	return MaxDataBytes

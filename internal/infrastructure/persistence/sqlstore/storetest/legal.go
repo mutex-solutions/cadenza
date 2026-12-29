@@ -110,6 +110,39 @@ func testReportList(t *testing.T, s Store) {
 	}
 }
 
+// ReportIndexes are the queries a new report starts with and the index each
+// has to use on both engines.
+var ReportIndexes = map[string]string{
+	"OpenReportsOf": "reports_open_page", "CountOpenNotices": "reports_open_page", "MissingReports": "reports_open_missing",
+}
+
+// testReportsOfLongAddresses tells apart the reports about pages whose made-up
+// addresses start the same and are longer than an index takes.
+func testReportsOfLongAddresses(t *testing.T, s Store) {
+	repo := s.Legal()
+	var long strings.Builder
+	long.WriteString("/s/")
+	for i := range 700 { // letters that don't compress to an index's size
+		long.WriteRune(rune(0x4e00 + i*i%20_000))
+	}
+	want := map[string]string{}
+	for _, end := range []string{"a", "b"} {
+		page := long.String() + end
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonCopyright, Path: page + "/files/x", Name: "A", Email: "a@example.com",
+			Details: "d", Status: legal.ReportReceived, CreatedAt: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
+		must(t, repo.CreateReport(ctx, r))
+		want[page] = r.ID
+	}
+	for page, id := range want {
+		if got, err := repo.OpenReportsOf(ctx, page, 5); err != nil || !slices.Equal(got, []string{id}) {
+			t.Errorf("a long page has the reports %v, %v; want %s", got, err, id)
+		}
+		if n, err := repo.CountOpenNotices(ctx, page); err != nil || n != 1 {
+			t.Errorf("a long page has %d notices, %v", n, err)
+		}
+	}
+}
+
 // testOpenReports finds the undecided reports about a page and its files, and
 // counts further ones on one of them until it is decided.
 func testOpenReports(t *testing.T, s Store) {
