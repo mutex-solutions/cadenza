@@ -3,6 +3,49 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). The longer
 notes of v0.2 are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.24
+
+### What you notice
+
+- **Read in both browsers.** Web: open an unread artifact in one browser and it counts as read in the other too.
+- **Where your note is saved.** Web, Phone: when saving takes time, you can see whether this browser or phone already has your words while they're on their way to the server.
+- **Dismiss a question.** Web: if the agent can no longer receive your answer, you can choose **Dismiss** on the question.
+- **Drawings keep their own size.** Web: saving on a high-resolution screen no longer makes a drawing larger. An older drawing that came out too large stays that way until you save it again.
+- **The server you chose.** Web, Phone: Share remembers your choice across tabs. If that server disconnects, sending stops and you choose again. When you switch servers, the app checks the remaining @names there before sending.
+- **A clearer warning before you share.** Web, Phone: the warning names comments and answers too, and says when there may be more to check.
+
+### Repairs
+
+- Web: the first artifact opens sooner. If the library fails to load, it tries again by itself. When the connection returns, the app checks all your servers at once.
+- Web: Escape closes a menu or dialog as soon as it appears. A long menu shows that there's more below.
+- Web: if the browser won't keep the sign-in cookie, the app explains why the web app and server need the same name.
+- Web: an invitation you can no longer use leads back to sign-in. If a file you drop on a copy doesn't upload, the page tells you.
+- Phone: a screen reader announces errors and upload progress, and you can use it to close a sheet. In a note, it tells you whether Bold or Italic is on at the cursor or across selected words.
+- Phone: you can keep using the app while it prepares a large file for upload.
+- Web, Phone: highlighted @names in lists, tables and quotes in a reply now match the mentions the server counts.
+- Android: your notification channel settings also apply while the app is open.
+- Web, Phone: a text file shown in full no longer suggests downloading the rest.
+- Shortening a title no longer cuts an emoji or an accented letter in half.
+- You can connect a computer even when its clock is wrong.
+- **Sign out everywhere else** includes devices approved in Local mode even after the server changes to Public mode.
+
+### For agents
+
+- Over MCP, help after an error names the arguments you can use there. For a missing upload it tells you when to give a local file path and when to send the file first.
+- `cadenza login` shows how to try again even when the path to the console key contains spaces.
+- The CLI separates other people's words from Cadenza's own messages and shows saved file paths in full so you can copy them.
+
+### If you run your own server
+
+- **Check `CADENZA_HOSTED` before updating.** `false`, `0` and `no` now turn off connections to Cadenza Hosted. They used to leave them on. Leave it unset to keep them on.
+- `CADENZA_HOSTED`, `CADENZA_FAIR_USE`, `CADENZA_DISCOVERY`, `CADENZA_WEB_SOURCES` and `CADENZA_HOME_PASSWORD` take `on`, `true`, `yes`, `1` or `off`, `false`, `no`, `0`, in any case. Empty means unset. Another word stops startup and the message names the setting and its choices. Settings that require `1` still do. `CADENZA_PUSH_RELAY` takes an address or `off`.
+- If you use an S3 bucket, check `CADENZA_S3_ENDPOINT` and `CADENZA_S3_PUBLIC_ENDPOINT`. The server won't start if it can't read an address you set as a URL.
+- The [Compose example](deploy/docker-compose.yml) publishes both ports on `127.0.0.1` for a proxy on the same computer. Your existing file doesn't change.
+- If the Docker installer says someone else can change the folder, use a private folder you own. On a drive that shows every folder as open, use `CADENZA_TRUST_FOLDER=1` only if you know nobody else can change the folder or its files.
+- Upgrading or uninstalling the server or CLI cleans up files left by an interrupted upgrade.
+- In **Admin → Security log**, choose **Show more** to read older entries.
+- When you import an account again, only new items count against the room left for the import.
+
 ## v0.3.23
 
 ### What you notice
