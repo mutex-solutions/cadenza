@@ -196,7 +196,17 @@ export {
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
-export { SHOWS_TITLE, type Shows, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "./notifications/shows.ts";
+export {
+  SHOWS_TITLE,
+  SHOWS_TOAST,
+  type Shows,
+  showsChoices,
+  showsMore,
+  showsNow,
+  showsReaders,
+  showsWaits,
+  withShows,
+} from "./notifications/shows.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
 export { deviceKind } from "./notifications/deviceKind.ts";
 export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";

@@ -1,13 +1,10 @@
 // Whose things this browser keeps. What was opened here outlasts a sign-out; unsent words go with it, and outlast only a
 // sign-in that ran out. When someone else signs in, everything is forgotten before anything is shown.
-import { ACCOUNT_KEY, read, write } from "./kept.ts";
+import { ACCOUNT_KEY, cameIn, read, write } from "./kept.ts";
 import type { Services } from "./services.tsx";
 
 /** What named it before ACCOUNT_KEY existed: the owner of the list of sources. */
 const EARLIER_KEY = "cadenza.source-account";
-
-/** Who came in last in this page: known also when the browser keeps nothing, or its storage was cleared. */
-const cameIn = new WeakMap<object, string>();
 
 /**
  * Makes account the one this browser's things belong to. Call it before showing anything: a failure to forget the

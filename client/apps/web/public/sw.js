@@ -3,6 +3,9 @@
 // A new name drops what older versions kept, such as a proxy's page saved under a script's address.
 const SHELL = "cadenza-shell-v2";
 
+/** The page opens this cache while a choice to show less in notifications waits for the server (notificationShows.ts). */
+const LESS = "cadenza-shows-less";
+
 /** Public copies and invite pages are rendered by the server, not the app shell. */
 function isServerPage(pathname) {
   return pathname.startsWith("/p/") || pathname.startsWith("/s/") || pathname.startsWith("/l/") || pathname.startsWith("/invites/");
@@ -48,7 +51,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== LESS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -146,23 +149,23 @@ function setBadge(count) {
   return (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => undefined);
 }
 
+/** Whether the server may still send more than the person wants shown; also when the browser can't say. */
+const showsLess = () => caches.has(LESS).catch(() => true);
+
 self.addEventListener("push", (event) => {
   const m = parsePush(event.data);
-  event.waitUntil(
-    Promise.all([
-      self.registration.showNotification(m.title, {
-        body: m.body,
-        tag: m.tag,
-        // One stands there per artifact. Without this the browser swaps a new one in without a sound or a banner.
-        renotify: !!m.tag,
-        icon: "/icon-192.png",
-        badge: "/icon-192.png",
-        // The app closes a question's once it is answered (settledQuestions.ts).
-        data: { url: m.url, kind: m.kind },
-      }),
-      setBadge(m.badge),
-    ]),
-  );
+  const show = (less) =>
+    self.registration.showNotification(less ? "Cadenza" : m.title, {
+      body: less ? "Open Cadenza to see it." : m.body,
+      tag: m.tag,
+      // One stands there per artifact. Without this the browser swaps a new one in without a sound or a banner.
+      renotify: !!m.tag,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      // The app closes a question's once it is answered (settledQuestions.ts).
+      data: { url: m.url, kind: m.kind },
+    });
+  event.waitUntil(Promise.all([showsLess().then(show), setBadge(m.badge)]));
 });
 
 self.addEventListener("notificationclick", (event) => {

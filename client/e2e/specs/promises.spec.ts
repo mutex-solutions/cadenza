@@ -8,6 +8,7 @@ import { Machine } from "../src/agent.ts";
 import { sessionCookie, signInOwner, type Owner } from "../src/owner.ts";
 import { scratchDir, serverBin } from "../src/paths.ts";
 import { postArtifact } from "../src/seed.ts";
+import { startPeopleServer } from "../src/seed-people.ts";
 import { startServer, type OwnServer, type RunningServer } from "../src/server.ts";
 import { startSplit } from "../src/split.ts";
 
@@ -162,6 +163,80 @@ test.describe("doing it wrong", () => {
     await ctx.close();
   });
 
+  const CHANGE = "**/api/v1/notifications/settings/change";
+  const stored = async () => (await owner.client.call("notification-settings")).shows;
+
+  test("a choice arrives though the page is left at once", async ({ browser }) => {
+    const ctx = await signedIn(browser, server, owner.token);
+    const page = await openSettings(ctx, server);
+    await expect(choice(page, "Everything")).toBeEnabled();
+    // Whatever the page would read first now never gets an answer.
+    await ctx.route("**/api/v1/notifications/settings", () => {});
+    await choice(page, "Everything").click();
+    await expect(choice(page, "Everything")).toBeChecked();
+    await page.goto("about:blank");
+    await expect.poll(stored).toBe("everything");
+    await ctx.close();
+  });
+
+  for (const start of ["who", "nothing"])
+    test(`Everything that arrives after No names is refused, starting from ${start}`, async ({ browser }) => {
+      await owner.client.call("notification-settings-change", { body: { shows: start } });
+      const ctx = await signedIn(browser, server, owner.token, { serviceWorkers: "block" });
+      const page = await openSettings(ctx, server);
+      let release = () => {};
+      const held = new Promise<void>((r) => (release = r));
+      const first = page.waitForRequest(CHANGE);
+      await page.route(CHANGE, (r) => held.then(() => r.continue()), { times: 1 });
+      await choice(page, "Everything").click();
+      const late = (await first).response();
+      await choice(page, "No names").click();
+      await expect(page.getByText("Notifications show no names")).toBeVisible();
+      release();
+      expect((await late)?.status()).toBe(409);
+      expect(await stored()).toBe("nothing");
+      await expect(choice(page, "No names")).toBeChecked();
+      await page.reload();
+      await expect(choice(page, "No names")).toBeChecked();
+      await ctx.close();
+    });
+
+  test("a page that is behind another device can't show more than that one chose", async ({ browser }) => {
+    const [phone, laptop] = [await signedIn(browser, server, owner.token), await signedIn(browser, server, owner.token)];
+    const behind = await openSettings(laptop, server);
+    await expect(choice(behind, "Everything")).toBeEnabled();
+    const ahead = await openSettings(phone, server);
+    await choice(ahead, "No names").click();
+    await expect(ahead.getByText("Notifications show no names")).toBeVisible();
+    await choice(behind, "Everything").click();
+    await expect(behind.getByText("Not saved. Try again.")).toBeVisible();
+    await expect(choice(behind, "No names")).toBeChecked();
+    expect(await stored()).toBe("nothing");
+    await choice(behind, "Everything").click();
+    await expect(behind.getByText("Notifications show everything")).toBeVisible();
+    expect(await stored()).toBe("everything");
+    await Promise.all([phone.close(), laptop.close()]);
+  });
+
+  test("No names that never got through holds in this browser and goes when the app opens again", async ({ browser }) => {
+    await owner.client.call("notification-settings-change", { body: { shows: "everything" } });
+    const ctx = await signedIn(browser, server, owner.token, { serviceWorkers: "block" });
+    const page = await openSettings(ctx, server);
+    const holds = (p: Page) => p.evaluate(() => caches.has("cadenza-shows-less"));
+    await page.route(CHANGE, (r) => r.abort());
+    await choice(page, "No names").click();
+    await expect(page.getByText(/^Not saved on the server yet/)).toBeVisible();
+    await expect(choice(page, "No names")).toBeChecked();
+    expect(await holds(page)).toBe(true);
+    await page.close();
+    expect(await stored()).toBe("everything");
+    const next = await ctx.newPage();
+    await next.goto(server.url);
+    await expect.poll(stored).toBe("nothing");
+    await expect.poll(() => holds(next)).toBe(false);
+    await ctx.close();
+  });
+
   test("the server doesn't say who can read them: the choice still works and names our relay", async ({ browser }) => {
     const ctx = await signedIn(browser, server, owner.token);
     await ctx.route("**/api/v1/push/config", (r) => r.fulfill({ status: 500, body: "{}" }));
@@ -186,6 +261,29 @@ test.describe("doing it wrong", () => {
     expect((await owner.client.call("notification-settings")).private_titles).toBe(true);
     await ctx.close();
   });
+});
+
+test("a choice that waits in this browser is never another account's", async ({ browser }) => {
+  const { owner, server, join, stop } = await startPeopleServer();
+  try {
+    const other = await join("other", "Other");
+    await other.client.call("notification-settings-change", { body: { shows: "everything" } });
+    const ctx = await signedIn(browser, server, owner.token, { serviceWorkers: "block" });
+    const page = await openSettings(ctx, server);
+    await page.route("**/api/v1/notifications/settings/change", (r) => r.abort());
+    await choice(page, "No names").click();
+    await expect(page.getByText(/^Not saved on the server yet/)).toBeVisible();
+    await page.close();
+    await ctx.addCookies([{ name: sessionCookie, value: other.token, url: server.url }]);
+    const next = await openSettings(ctx, server);
+    await expect(choice(next, "Everything")).toBeChecked();
+    await expect.poll(() => next.evaluate(() => caches.has("cadenza-shows-less"))).toBe(false);
+    expect(await next.evaluate(() => localStorage.getItem("cadenza.notify-shows"))).toBeNull();
+    expect((await other.client.call("notification-settings")).shows).toBe("everything");
+    await ctx.close();
+  } finally {
+    await stop();
+  }
 });
 
 const warning = "nobody can sign in to the web app";

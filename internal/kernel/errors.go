@@ -81,7 +81,8 @@ const ReasonOtherAddress = "other_address"
 const ReasonJustAnswered = "just_answered"
 
 // ReasonStale is a conflict because somebody changed the note since the
-// version a save was made from. Nothing was stored.
+// version a save was made from, or chose what notifications show since the
+// choice to show more was made. Nothing was stored.
 const ReasonStale = "stale"
 
 // ReasonWriting is a conflict because the owner is writing in the note: the

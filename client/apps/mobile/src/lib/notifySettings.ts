@@ -85,8 +85,8 @@ export function sendNotifySettings(store: Store, id: string, client: Client, pre
       },
       "server",
     );
-    if (!owed) return;
-    const after = await saveNotificationChanges(client, now, withChange(now, owed));
+    if (!owed && !(pressed?.shows && now.shows_rev)) return;
+    const after = await saveNotificationChanges(client, now, withChange(now, owed), pressed?.shows);
     // What was pressed meanwhile is still to go.
     await store.changeNotifySettings(id, signIn, (k) => ({ seen: after, owed: stillOwed({ ...k, seen: undefined }, after) }), "server");
   });

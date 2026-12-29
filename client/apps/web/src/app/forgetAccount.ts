@@ -7,6 +7,7 @@ import { forgetRequests } from "../features/sharing/requestsWait.ts";
 import { fileResolver } from "./files.ts";
 import { ACCOUNT_KEY, write } from "./kept.ts";
 import { everythingSeenPref, notesStartPref } from "./notePrefs.ts";
+import { showsSending } from "./notificationShows.ts";
 import { foldedPref, shareDestPref, syncNewCopiesPref } from "./prefs.ts";
 import type { Services } from "./services.tsx";
 import { forgetSync } from "./settingsSync.ts";
@@ -22,6 +23,7 @@ export async function forgetAccount(services: Services): Promise<void> {
   everythingSeenPref.set(false);
   notesStartPref.set("owner");
   forgetSync();
+  showsSending(client).forget();
   forgetPictures(client);
   forgetRequests(client);
   foldedPref.set("");
