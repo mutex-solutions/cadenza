@@ -23,6 +23,7 @@ const (
 type attempts struct {
 	mu     sync.Mutex
 	clock  kernel.Clock
+	window time.Duration
 	seen   map[string]window
 	order  []stamp // every window, oldest first
 	single []stamp // windows that counted one event, oldest first: evicted first
@@ -35,8 +36,10 @@ type window struct {
 	n     int
 }
 
-func newAttempts(clock kernel.Clock) *attempts {
-	return &attempts{clock: clock, seen: map[string]window{}, failed: map[string]failure{}, known: map[string]time.Time{}}
+func newAttempts(clock kernel.Clock) *attempts { return newAttemptsPer(attemptWindow, clock) }
+
+func newAttemptsPer(per time.Duration, clock kernel.Clock) *attempts {
+	return &attempts{clock: clock, window: per, seen: map[string]window{}, failed: map[string]failure{}, known: map[string]time.Time{}}
 }
 
 // countIn counts one event for key and returns its window. Windows are kept in the order they started,
@@ -124,7 +127,7 @@ func (a *attempts) dropExpired(now time.Time) {
 	for len(a.order) > 0 {
 		s := a.order[0]
 		if !a.stale(s) {
-			if now.Sub(s.start) < attemptWindow {
+			if now.Sub(s.start) < a.window {
 				break
 			}
 			delete(a.seen, s.key)
@@ -193,7 +196,7 @@ func (a *attempts) current(key string) window {
 
 func (a *attempts) currentAt(now time.Time, key string) window {
 	w, ok := a.seen[key]
-	if !ok || now.Sub(w.start) >= attemptWindow {
+	if !ok || now.Sub(w.start) >= a.window {
 		return window{start: now}
 	}
 	return w
@@ -208,7 +211,7 @@ func (a *attempts) left(key string) time.Duration {
 	if w.n == 0 {
 		return 0
 	}
-	return w.start.Add(attemptWindow).Sub(now)
+	return w.start.Add(a.window).Sub(now)
 }
 
 // errSlowDown is the answer once an account's attempts ran out, saying when

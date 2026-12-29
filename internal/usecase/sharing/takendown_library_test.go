@@ -5,8 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
@@ -182,6 +184,56 @@ func TestATakenDownFileIsGoneForThePersonItWasSentTo(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "the file taken down")
 	_, err = f.Sharing.SharedCopy(ctx, f.bao, id)
 	must(t, err)
+}
+
+// The small picture in the library, and the preview by its own address, go with
+// the picture they show, until the admin restores it.
+func TestATakenDownPictureHasNoSmallPictureEither(t *testing.T) {
+	f := setup(t)
+	small := f.UploadAs(t, f.agent, "small.webp", media.TypeWebP, []byte("small pixels"))
+	_, err := f.Library.Show(ctx, f.agent, library.ShowInput{Title: "Small", RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{{File: &small}}})
+	must(t, err)
+	picture := f.file
+	picture.PreviewSHA256 = small.SHA256
+	copyOf := func(title string) *sharing.Copy {
+		t.Helper()
+		content := sharing.CopyContent{Title: title, Kind: librarydomain.KindDrawing, Version: 1}
+		content.Post.Attachments = []library.AttachmentView{{File: &picture}}
+		c, err := sharing.NewCopy(f.ana, sharingdomain.AudiencePerson, content, sharing.CopyOrigin{ArtifactID: title, Version: 1}, f.Clock.Now())
+		must(t, err)
+		must(t, f.Store.Sharing().CreateCopy(ctx, c))
+		must(t, f.Store.Sharing().CreateRecipient(ctx, sharingdomain.NewRecipient(c.ID, f.bao, sharingdomain.Accept, false, f.Clock.Now())))
+		return c
+	}
+	reported, other := copyOf("Reported"), copyOf("Other")
+	shown := func(c *sharing.Copy) (inLibrary, byAddress bool) {
+		t.Helper()
+		page, err := f.Library.Library(ctx, f.bao, library.Query{})
+		must(t, err)
+		if len(page.Items) != 2 {
+			t.Fatalf("%d rows, want both copies", len(page.Items))
+		}
+		for _, item := range page.Items {
+			inLibrary = inLibrary || item.ID == c.ID && item.ThumbURL != ""
+		}
+		_, err = f.Sharing.SharedFile(ctx, f.bao, c.ID, small.SHA256)
+		return inLibrary, err == nil
+	}
+	if row, file := shown(reported); !row || !file {
+		t.Fatalf("before: in the library %v, by its address %v", row, file)
+	}
+	rep := f.takeDown(t, f.BaseURL+"/s/"+reported.Slug+"/files/"+picture.SHA256)
+	if row, file := shown(reported); row || file {
+		t.Errorf("taken down: in the library %v, by its address %v", row, file)
+	}
+	if row, file := shown(other); !row || !file {
+		t.Errorf("the same picture in another copy: in the library %v, by its address %v", row, file)
+	}
+	_, err = f.Legal.Decide(ctx, rep.ID, legal.DecideReportInput{Action: legal.ActionRestore})
+	must(t, err)
+	if row, file := shown(reported); !row || !file {
+		t.Errorf("restored: in the library %v, by its address %v", row, file)
+	}
 }
 
 // Suspending a sender hides what they shared from the next request on, and

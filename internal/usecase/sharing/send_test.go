@@ -1,6 +1,7 @@
 package sharing_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +133,35 @@ func TestSendsPerHour(t *testing.T) {
 	wantKind(t, err, kernel.KindForbidden, "one over the hourly limit")
 	f.Clock.Advance(time.Hour + time.Minute)
 	f.send(t, "@bao")
+}
+
+// Public pages count in the same hour as what goes to people. Asking again for
+// a page that was made answers with it and never counts.
+func TestPagesPerHour(t *testing.T) {
+	f := setup(t)
+	h, err := f.Sharing.PublishHere(ctx, f.ana)
+	must(t, err)
+	publish := func(id string) (sharing.SentCopy, error) {
+		return f.Sharing.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID, SendID: id})
+	}
+	f.send(t, "@bao")
+	first, err := publish("page-of-the-hour-0")
+	must(t, err)
+	for i := range sharingdomain.SendsPerHour - 2 {
+		c, err := publish(fmt.Sprintf("page-of-the-hour-%d", i+1))
+		must(t, err)
+		must(t, f.Sharing.RemoveCopy(ctx, f.ana, c.ID)) // taking it back gives nothing back
+	}
+	_, err = publish("one-more")
+	wantKind(t, err, kernel.KindForbidden, "a page over the hourly limit")
+	_, err = f.Sharing.Send(ctx, f.ana, f.artifact, sharing.SendInput{To: "@chi"})
+	wantKind(t, err, kernel.KindForbidden, "a send over the hourly limit")
+	if again, err := publish("page-of-the-hour-0"); err != nil || again.ID != first.ID {
+		t.Fatalf("the first page asked for again: %+v %v", again, err)
+	}
+	f.Clock.Advance(time.Hour + time.Minute)
+	_, err = publish("one-more")
+	must(t, err)
 }
 
 // Taking back from a person takes back what their page lists: what went to

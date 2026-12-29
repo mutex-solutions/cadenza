@@ -104,7 +104,7 @@ func testAgentSessions(t *testing.T, a access.Store) {
 	gone := &accessdomain.AgentSession{ID: "s_3", Owner: owner, MachineID: "m_1", Agent: "codex", ExternalID: "x",
 		KeyHash: "sk4", CreatedAt: t0, LastUsedAt: t0}
 	must(t, a.CreateAgentSession(ctx, gone)) // on the removed machine
-	sess, err := a.ListAgentSessions(ctx, owner)
+	sess, err := a.ListAgentSessions(ctx, owner, 100)
 	must(t, err)
 	if len(sess) != 1 || sess[0].ID != "s_2" || sess[0].MachineName != "alpha" {
 		t.Fatalf("ListAgentSessions must skip revoked sessions and removed machines: %+v", sess)

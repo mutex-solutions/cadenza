@@ -19,6 +19,7 @@ func signinTests() map[string]func(*testing.T, Store) {
 		"WrappedSecrets":       testWrappedSecrets,
 		"OneSetting":           testOneSetting,
 		"OldPairings":          testOldPairings,
+		"UnusedSessions":       testUnusedSessions,
 		"ReportsMove":          testReportsMove,
 		"OwnerPasskeysRemoved": testOwnerPasskeysRemoved,
 	}

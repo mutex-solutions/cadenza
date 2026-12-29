@@ -28,6 +28,11 @@ const (
 	maxNotices = 200
 )
 
+// maxMissing is how many undecided reports about addresses that showed nothing
+// are kept in all: anybody can make up such an address. It is more than one
+// page can have, so a page's own limits answer the same for any address.
+const maxMissing = 500
+
 // IsNotice reports whether a report for this reason claims that the content
 // breaks the law. The store's queries name the same reasons.
 func IsNotice(reason string) bool { return reason == ReasonCopyright || reason == ReasonIllegal }

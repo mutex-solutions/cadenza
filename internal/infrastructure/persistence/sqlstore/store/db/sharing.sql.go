@@ -194,7 +194,7 @@ func (q *Queries) CountHandlesLike(ctx context.Context, arg CountHandlesLikePara
 const countSendsSince = `-- name: CountSendsSince :one
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
-    WHERE pc.owner_id = ?1 AND pc.audience = 'person' AND pc.created_at >= ?2) AS BIGINT) AS copies_sent,
+    WHERE pc.owner_id = ?1 AND pc.audience IN ('person', 'public') AND pc.created_at >= ?2) AS BIGINT) AS copies_sent,
   CAST((SELECT COUNT(*) FROM shared_pages p
     WHERE p.from_id = ?1 AND p.told_at >= ?2 AND p.told_at > 0) +
     (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
@@ -216,7 +216,7 @@ type CountSendsSinceRow struct {
 	Given      int64
 }
 
-// One count per address. A page's email invite counts instead of the
+// One count per address, and one per public page. A page's email invite counts instead of the
 // reader it brings; a person copy already counts the email it went to.
 func (q *Queries) CountSendsSince(ctx context.Context, arg CountSendsSinceParams) (CountSendsSinceRow, error) {
 	row := q.db.QueryRowContext(ctx, countSendsSince, arg.OwnerID, arg.Since)

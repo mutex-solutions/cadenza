@@ -80,9 +80,10 @@ type Repo interface {
 	DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error)
 
 	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
-	// AgentSessionRevoked reports whether the person revoked a session of
-	// this agent session id on the machine.
-	AgentSessionRevoked(ctx context.Context, machineID, agent, externalID string) (bool, error)
+	// BeforeNewSession is what decides whether the machine may start a session
+	// with this agent session id, in one read. A live session was used after
+	// usedSince.
+	BeforeNewSession(ctx context.Context, machineID, agent, externalID string, usedSince time.Time) (BeforeNewSession, error)
 	GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error)
 	GetAgentSession(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.AgentSession, error)
 	// GetAgentSessionNamed is GetAgentSession with the name of the session's
@@ -95,8 +96,13 @@ type Repo interface {
 	RekeyAgentSession(ctx context.Context, k Rekey) (bool, error)
 	// RevokeAgentSession revokes a live session; false if it was revoked already.
 	RevokeAgentSession(ctx context.Context, owner kernel.OwnerID, id string, at time.Time) (bool, error)
-	// ListAgentSessions lists unrevoked sessions on machines that are not removed.
-	ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]SessionRow, error)
+	// ListAgentSessions lists unrevoked sessions on machines that are not
+	// removed, at most limit, the most recently used first.
+	ListAgentSessions(ctx context.Context, owner kernel.OwnerID, limit int) ([]SessionRow, error)
+	// DeleteUnusedSessions deletes at most limit sessions last used before a
+	// time that left nothing behind: nothing stored names them. A revoked one
+	// stays while its machine is paired, so that its id stays refused.
+	DeleteUnusedSessions(ctx context.Context, before time.Time, limit int) (int, error)
 
 	// EndSessionAccess removes what the permission context gave a session:
 	// its grants, and its open access requests and requests to
@@ -115,6 +121,14 @@ type Repo interface {
 	AppendEventForAll(ctx context.Context, e, member eventlogdomain.Event) ([]eventlogdomain.Event, error)
 	// AddTrace writes a line into the trace of an artifact.
 	AddTrace(ctx context.Context, l librarydomain.TraceLine) error
+}
+
+// BeforeNewSession is what stands before a machine starts a session: whether
+// the person revoked one with the same agent session id, and how many live
+// sessions the machine has.
+type BeforeNewSession struct {
+	Revoked bool
+	Live    int
 }
 
 // EndedAccess is a grant removed, a request or question closed or a rule

@@ -218,7 +218,7 @@ func TestAnAdminDoesNotDecideAboutTheirOwnPage(t *testing.T) {
 
 // A decision can arrive while its sender is still an admin and be read after
 // they no longer are: what counts is the account when the report is decided.
-func TestAFormerAdminDecidesNoReport(t *testing.T) {
+func TestAFormerAdminReadsAndDecidesNoReport(t *testing.T) {
 	h := newHarness(t)
 	id, owner := h.Public(t)
 	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
@@ -237,6 +237,24 @@ func TestAFormerAdminDecidesNoReport(t *testing.T) {
 	}
 	if _, err := h.Legal.DecideAs(t.Context(), admin, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable}); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a former admin decided: %v", err)
+	}
+	suspended, _ := h.Member(t, "duc@acme.dev", account.RoleAdmin)
+	if list, err := h.Legal.ListAs(t.Context(), suspended, legal.ReportsQuery{}); err != nil || len(list.Reports) != 1 {
+		t.Fatalf("an admin's list: %+v %v", list, err)
+	}
+	if err := h.Accounts.Suspend(t.Context(), id, suspended, account.SuspendInput{Suspended: true}); err != nil {
+		t.Fatal(err)
+	}
+	for who, account := range map[string]kernel.OwnerID{"a former admin": admin, "a suspended admin": suspended} {
+		if _, err := h.Legal.ListAs(t.Context(), account, legal.ReportsQuery{}); !kernel.Is(err, kernel.KindForbidden) {
+			t.Errorf("%s listed the reports: %v", who, err)
+		}
+		if _, err := h.Legal.ViewAs(t.Context(), account, rep.ID); !kernel.Is(err, kernel.KindForbidden) {
+			t.Errorf("%s read a report: %v", who, err)
+		}
+		if err := h.Sharing.RemovePublic(t.Context(), account, "abc"); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("%s removed a page: %v", who, err)
+		}
 	}
 	h.mustCall(t, "POST", "/api/v1/reports/"+rep.ID+"/decide", owner, spec.DecideReportInput{Action: spec.ActionDisable}, nil)
 }

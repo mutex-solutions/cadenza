@@ -223,7 +223,20 @@ type noSharedRead struct {
 	t *testing.T
 }
 
-func (s noSharedRead) RecordRead(_ context.Context, _ kernel.OwnerID, session string, v library.ReadVersion, _ time.Time) error {
+func (s noSharedRead) InTx(ctx context.Context, fn func(library.Repo) error) error {
+	return s.Store.InTx(ctx, func(r library.Repo) error { return fn(noSharedReadTx{r, s.t}) })
+}
+
+func (s noSharedRead) RecordRead(ctx context.Context, owner kernel.OwnerID, session string, v library.ReadVersion, at time.Time) error {
+	return noSharedReadTx{s.Store, s.t}.RecordRead(ctx, owner, session, v, at)
+}
+
+type noSharedReadTx struct {
+	library.Repo
+	t *testing.T
+}
+
+func (s noSharedReadTx) RecordRead(_ context.Context, _ kernel.OwnerID, session string, v library.ReadVersion, _ time.Time) error {
 	s.t.Errorf("session %s acknowledged shared version %+v", session, v)
 	return nil
 }

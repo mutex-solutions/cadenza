@@ -75,7 +75,7 @@ func (s *Service) MayRemovePublic(ctx context.Context, viewer kernel.OwnerID, c 
 	if err != nil {
 		return false, err
 	}
-	return a.Admin(), nil
+	return a.Admin() && !a.Suspended(), nil
 }
 
 // RemovePublic takes the page at /p/<slug> down for the account it was

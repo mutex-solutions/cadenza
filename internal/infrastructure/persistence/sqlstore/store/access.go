@@ -218,9 +218,10 @@ func (r *repo) GetAgentSessionByExternal(ctx context.Context, machineID, agent, 
 	return toSession(s), nil
 }
 
-func (r *repo) AgentSessionRevoked(ctx context.Context, machineID, agent, externalID string) (bool, error) {
-	n, err := r.q.CountRevokedAgentSessions(ctx, db.CountRevokedAgentSessionsParams{MachineID: machineID, Agent: agent, ExternalID: externalID})
-	return n > 0, wrap(err, "count revoked agent sessions")
+func (r *repo) BeforeNewSession(ctx context.Context, machineID, agent, externalID string, usedSince time.Time) (access.BeforeNewSession, error) {
+	n, err := r.q.BeforeNewAgentSession(ctx, db.BeforeNewAgentSessionParams{MachineID: machineID, Agent: agent, ExternalID: externalID,
+		UsedSince: ms(usedSince)})
+	return access.BeforeNewSession{Revoked: n.Revoked > 0, Live: int(n.Live)}, wrap(err, "count a machine's agent sessions")
 }
 
 func (r *repo) GetAgentSessionByKeyHash(ctx context.Context, keyHash string) (*accessdomain.AgentSession, error) {
@@ -272,8 +273,8 @@ func (r *repo) RevokeAgentSession(ctx context.Context, owner kernel.OwnerID, id 
 	return n > 0, wrap(err, "revoke agent session")
 }
 
-func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]access.SessionRow, error) {
-	rows, err := r.q.ListAgentSessions(ctx, string(owner))
+func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID, limit int) ([]access.SessionRow, error) {
+	rows, err := r.q.ListAgentSessions(ctx, db.ListAgentSessionsParams{OwnerID: string(owner), RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list agent sessions")
 	}
@@ -284,6 +285,22 @@ func (r *repo) ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]a
 		out = append(out, access.SessionRow{AgentSession: *s, MachineName: x.MachineName})
 	}
 	return out, nil
+}
+
+// DeleteUnusedSessions finds the sessions outside the write, which on SQLite
+// everybody else would wait for; one used meanwhile stays.
+func (r *repo) DeleteUnusedSessions(ctx context.Context, before time.Time, limit int) (int, error) {
+	ids, err := r.q.ListUnusedAgentSessions(ctx, db.ListUnusedAgentSessionsParams{Before: ms(before), RowLimit: int64(limit)})
+	if err != nil || len(ids) == 0 {
+		return 0, wrap(err, "list unused agent sessions")
+	}
+	query, args := sqlstore.DeleteSessionsSQL(r.dialect, ids, ms(before))
+	res, err := r.write.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, wrap(err, "delete unused agent sessions")
+	}
+	n, err := res.RowsAffected()
+	return int(n), wrap(err, "delete unused agent sessions")
 }
 
 func (a accessStore) CountActiveSessions(ctx context.Context, owner kernel.OwnerID, since time.Time, readers permissiondomain.ReaderSet) (int, error) {

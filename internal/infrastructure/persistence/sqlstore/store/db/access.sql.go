@@ -10,6 +10,41 @@ import (
 	"database/sql"
 )
 
+const beforeNewAgentSession = `-- name: BeforeNewAgentSession :one
+SELECT
+  CAST((SELECT COUNT(*) FROM agent_sessions r
+    WHERE r.machine_id = ?1 AND r.agent = ?2 AND r.external_id = ?3
+      AND r.revoked_at IS NOT NULL) AS BIGINT) AS revoked,
+  CAST((SELECT COUNT(*) FROM agent_sessions l
+    WHERE l.machine_id = ?1 AND l.revoked_at IS NULL AND l.last_used_at > ?4) AS BIGINT) AS live
+`
+
+type BeforeNewAgentSessionParams struct {
+	MachineID  string
+	Agent      string
+	ExternalID string
+	UsedSince  int64
+}
+
+type BeforeNewAgentSessionRow struct {
+	Revoked int64
+	Live    int64
+}
+
+// The revoked sessions of one agent session id on a machine (a revoke holds
+// for that id until the machine is paired again), and the machine's live ones.
+func (q *Queries) BeforeNewAgentSession(ctx context.Context, arg BeforeNewAgentSessionParams) (BeforeNewAgentSessionRow, error) {
+	row := q.db.QueryRowContext(ctx, beforeNewAgentSession,
+		arg.MachineID,
+		arg.Agent,
+		arg.ExternalID,
+		arg.UsedSince,
+	)
+	var i BeforeNewAgentSessionRow
+	err := row.Scan(&i.Revoked, &i.Live)
+	return i, err
+}
+
 const countListedPairingsFrom = `-- name: CountListedPairingsFrom :one
 SELECT COUNT(*) FROM pairings
 WHERE source = ?1 AND status = 'pending' AND expires_at > ?2 AND private_origin = TRUE
@@ -23,26 +58,6 @@ type CountListedPairingsFromParams struct {
 // The live rows one source has in the waiting list: an exact count, not a window.
 func (q *Queries) CountListedPairingsFrom(ctx context.Context, arg CountListedPairingsFromParams) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countListedPairingsFrom, arg.Source, arg.Now)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countRevokedAgentSessions = `-- name: CountRevokedAgentSessions :one
-SELECT COUNT(*) FROM agent_sessions
-WHERE machine_id = ?1 AND agent = ?2 AND external_id = ?3 AND revoked_at IS NOT NULL
-`
-
-type CountRevokedAgentSessionsParams struct {
-	MachineID  string
-	Agent      string
-	ExternalID string
-}
-
-// The revoked sessions of one agent session id on a machine: a revoke holds
-// for that id until the machine is paired again.
-func (q *Queries) CountRevokedAgentSessions(ctx context.Context, arg CountRevokedAgentSessionsParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countRevokedAgentSessions, arg.MachineID, arg.Agent, arg.ExternalID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -501,8 +516,13 @@ SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.
   m.name AS machine_name
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = ?1 AND s.revoked_at IS NULL AND m.removed_at IS NULL
-ORDER BY s.last_used_at DESC
+ORDER BY s.last_used_at DESC, s.id LIMIT CAST(?2 AS BIGINT)
 `
+
+type ListAgentSessionsParams struct {
+	OwnerID  string
+	RowLimit int64
+}
 
 type ListAgentSessionsRow struct {
 	ID          string
@@ -519,8 +539,8 @@ type ListAgentSessionsRow struct {
 	MachineName string
 }
 
-func (q *Queries) ListAgentSessions(ctx context.Context, ownerID string) ([]ListAgentSessionsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listAgentSessions, ownerID)
+func (q *Queries) ListAgentSessions(ctx context.Context, arg ListAgentSessionsParams) ([]ListAgentSessionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentSessions, arg.OwnerID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -641,6 +661,57 @@ func (q *Queries) ListPendingPairings(ctx context.Context, now int64) ([]Pairing
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUnusedAgentSessions = `-- name: ListUnusedAgentSessions :many
+SELECT s.id FROM agent_sessions s
+WHERE s.last_used_at < ?1
+  AND (s.revoked_at IS NULL OR NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = s.machine_id AND m.removed_at IS NULL))
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM session_cursors c WHERE c.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM artifact_reads a WHERE a.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.owner_id = s.owner_id AND g.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM mutes u WHERE u.owner_id = s.owner_id AND u.scope = 'session' AND u.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM access_requests x WHERE x.machine_id = s.machine_id AND x.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM key_requests k WHERE k.owner_id = s.owner_id AND k.machine_id = s.machine_id AND k.session_id = s.id)
+  AND s.id NOT IN (SELECT b.session_id FROM publish_requests b)
+  AND s.id NOT IN (SELECT f.session_id FROM file_uploads f)
+  AND s.id NOT IN (SELECT w.actor_id FROM trace w WHERE w.actor_kind = 'agent')
+ORDER BY s.last_used_at, s.id LIMIT CAST(?2 AS BIGINT)
+`
+
+type ListUnusedAgentSessionsParams struct {
+	Before   int64
+	RowLimit int64
+}
+
+// Sessions last used before a time that no stored row names. A revoked one
+// counts only once its machine is gone: until then its id is refused. The last
+// three tables have no index by session, so each is read once for all.
+func (q *Queries) ListUnusedAgentSessions(ctx context.Context, arg ListUnusedAgentSessionsParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listUnusedAgentSessions, arg.Before, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

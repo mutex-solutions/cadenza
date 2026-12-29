@@ -19,9 +19,9 @@ type countingSessions struct {
 	lists int
 }
 
-func (s *countingSessions) ListAgentSessions(ctx context.Context, owner kernel.OwnerID) ([]access.SessionRow, error) {
+func (s *countingSessions) ListAgentSessions(ctx context.Context, owner kernel.OwnerID, limit int) ([]access.SessionRow, error) {
 	s.lists++
-	return s.Store.ListAgentSessions(ctx, owner)
+	return s.Store.ListAgentSessions(ctx, owner, limit)
 }
 
 func TestReadersWithoutListingSessions(t *testing.T) {

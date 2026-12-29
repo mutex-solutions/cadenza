@@ -39,6 +39,8 @@ func probeJobs(t *testing.T, st sharingStore, owner kernel.OwnerID, id string, n
 	}
 	run("quiet-hours", 3, push.Tick)
 	run("clean-steps", 5, func(ctx context.Context) error { _, err := signin.CleanSteps(ctx); return err })
+	agents := access.NewService(st.Access(), clock, nil)
+	run("clean-sessions", 1, func(ctx context.Context) error { _, err := agents.CleanSessions(ctx); return err })
 	run("prune-events", 2, func(ctx context.Context) error {
 		_, err := st.Events().DeleteEventsBefore(ctx, clock.Now().Add(-eventlogdomain.Retention))
 		return err
