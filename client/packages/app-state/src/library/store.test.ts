@@ -4,6 +4,7 @@ import { createClient } from "@cadenza/app-transport";
 import { fakeFetch, libraryItem as item } from "@cadenza/app-transport/test/fakes";
 import { NO_FILTERS } from "./filters.ts";
 import { buildSections } from "./sections.ts";
+import { toShow } from "./spots.ts";
 import { LibraryStore } from "./store.ts";
 import { stillReading } from "./view.ts";
 
@@ -234,6 +235,45 @@ describe("LibraryStore", () => {
     store.markSeen("a");
     store.markSeen("nope");
     expect(store.getState()).not.toBe(before);
+  });
+
+  it("read on another device, a row keeps its place and loses the mark and the number, without a request", async () => {
+    let bAt = 20;
+    const { store, queries } = setup(() => ({
+      items: [item("a", { updated_at: 30 }), item("b", { updated_at: bAt, unread: true })],
+      as_of: 1,
+    }));
+    store.setGroupBy("date");
+    await store.reload();
+    bAt = 40; // a new version, shown where the row stands
+    await store.reload();
+    expect(toShow(store.getState().view, "date").map((i) => i.id)).toEqual(["b"]);
+    const asked = queries().length;
+    store.markSeen("b", 39);
+    expect(store.getState().items.map((i) => !!i.unread)).toEqual([false, true]);
+    expect(toShow(store.getState().view, "date")).toHaveLength(1);
+    store.markSeen("b", 40);
+    expect(store.getState().items.map((i) => [i.id, !!i.unread])).toEqual([
+      ["a", false],
+      ["b", false],
+    ]);
+    expect(toShow(store.getState().view, "date")).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(queries()).toHaveLength(asked);
+  });
+
+  it("read on another device while an answer is on its way: only what changed since is still new", async () => {
+    let at = 20;
+    const { store } = setup(() => ({ items: [item("a", { updated_at: at, unread: true })], as_of: 1 }));
+    const first = store.reload();
+    store.markSeen("a", 20);
+    await first;
+    expect(store.getState().items[0]?.unread).toBe(false);
+    at = 21;
+    const second = store.reload();
+    store.markSeen("a", 20);
+    await second;
+    expect(store.getState().items[0]?.unread).toBe(true);
   });
 
   it("keeps what you opened read when an answer from before says otherwise", async () => {

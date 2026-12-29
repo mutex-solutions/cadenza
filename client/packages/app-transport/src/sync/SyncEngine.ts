@@ -51,7 +51,7 @@ export class SyncEngine {
   private emptyPoll = -1;
 
   constructor(opts: SyncOptions) {
-    this.changes = new ChangeFeed(opts);
+    this.changes = new ChangeFeed(opts, (id, at) => this.threads.readElsewhere(id, at));
     this.o = syncOptions(opts);
     this.copy = new CopyKeeper(this.o.storage, () => savedCopy(this.state, this.order, this.checkpoint));
     this.queue = new RefreshQueue(

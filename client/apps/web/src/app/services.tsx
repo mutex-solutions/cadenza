@@ -6,6 +6,7 @@ import { LibraryStore } from "@cadenza/app-state/web";
 import {
   csrfFromCookies,
   deviceChange,
+  readArtifact,
   indexedDBStorage,
   type SyncEngine,
   type Client,
@@ -136,6 +137,8 @@ export function createServices(o: ServiceOptions = {}): Services {
     eventSource: o.eventSource,
     pollMs: o.pollMs,
     onEvent: (e) => {
+      const read = readArtifact(e);
+      if (read) return library.markSeen(read, e.at);
       if (!deviceChange(e.kind)) library.changed(own(e));
       const gone = goneLine(e.kind);
       if (gone) toaster.show(gone);

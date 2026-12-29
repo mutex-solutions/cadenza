@@ -330,6 +330,13 @@ export function patchRow(v: LibraryView, id: string, patch: Partial<LibraryItem>
   return { ...v, ...lists, sessions, stars, open };
 }
 
+/** The view with a row read, unless it changed after `until`. */
+export function readRow(v: LibraryView, id: string, until = Infinity): LibraryView {
+  const { pages, items, waiting, starred, needing, open } = v;
+  const copies = [...pages, ...items, ...waiting, ...starred, ...needing, ...(open ? [open] : [])].filter((i) => i.id === id);
+  return copies.some((i) => i.unread) && copies.every((i) => i.updated_at <= until) ? patchRow(v, id, { unread: false }) : v;
+}
+
 /** The view without a row you archived or deleted. */
 export function dropRow(v: LibraryView, id: string): LibraryView {
   const keep = (list: LibraryItem[]) => list.filter((i) => i.id !== id);

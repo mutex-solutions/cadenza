@@ -6,7 +6,9 @@ package spec
 
 // EventDeviceChanged is sent when a device asked to connect, was approved,
 // denied or removed, or signed in or out. The app refreshes its device list
-// and pending requests.
+// and pending requests. With an artifact as its ref, its owner read it on
+// one of their devices: what changed in it after the event's time is still
+// unread.
 const EventDeviceChanged = "device.changed"
 
 // DeviceRequestInput is a new phone or browser asking to connect. No

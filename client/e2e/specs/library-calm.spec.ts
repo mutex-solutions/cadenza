@@ -19,6 +19,8 @@ interface Calm {
   /** Posts artifacts as an agent, a few at a time; answers with their ids. */
   post(s: Session, titles: string[], review?: boolean): Promise<string[]>;
   ask(s: Session, id: string): Promise<unknown>;
+  /** Posts the artifact's next version. */
+  version(s: Session, id: string, title: string): Promise<unknown>;
   /** Makes artifacts four days old. */
   age(ids: string[]): void;
 }
@@ -45,6 +47,7 @@ const test = base.extend<{ calm: Calm }>({
           return ids;
         },
         ask: (s, id) => on(s).json(s, ["ask", "Go on?", "--artifact", id, "--why", "w", "--if-yes", "y", "--if-no", "n"]),
+        version: (s, id, title) => on(s).json(s, ["post", "--artifact", id, "--title", title, "--template", "data-report", "--data", data]),
         age: (ids) => {
           const sql = "UPDATE threads SET updated_at = updated_at - 4 * 86400000 WHERE id = ?";
           const run = `import sqlite3,sys;c=sqlite3.connect(sys.argv[1],timeout=10);c.executemany(${JSON.stringify(sql)},[(i,) for i in sys.argv[2:]]);c.commit()`;
@@ -161,4 +164,43 @@ test("the sidebar shows the open artifact when its row lies further down than wh
   await page.goto(`${calm.url}/t/${id!}`);
   await expect(page.getByRole("heading", { level: 1, name: "Old report" })).toBeVisible();
   await expect(row(page, id!)).toBeVisible();
+});
+
+test("what you read in one browser is read in your other one, where it stands", async ({ calm, page, browser }) => {
+  const [older] = await calm.post(claude, ["Older report"]);
+  const [newer] = await calm.post(claude, ["Newer report"]);
+  const context = await browser.newContext({ baseURL: calm.url, viewport: { width: 1280, height: 800 } });
+  try {
+    await context.addCookies([{ name: sessionCookie, value: calm.owner.token, url: calm.url }]);
+    const other = await context.newPage();
+    const unread = (id: string) => other.locator(`[data-row="${id}"]:is([aria-label$=", new"], [aria-label$=", updated"])`);
+    const places = () =>
+      other
+        .locator("[data-row]")
+        .evaluateAll((rows) => rows.map((r) => `${r.getAttribute("data-row")} ${Math.round(r.getBoundingClientRect().top)}`));
+    await other.addInitScript(() => localStorage.setItem("cadenza.groupBy", "date"));
+    await other.goto(calm.url);
+    await expect(unread(older!)).toBeVisible();
+    await expect(unread(newer!)).toBeVisible();
+    const pill = other.getByRole("button", { name: /1 update/ });
+    await calm.version(claude, older!, "Second version");
+    await expect(pill).toBeVisible();
+    await expect(unread(older!)).toBeVisible();
+    const before = await places();
+    const asked: string[] = [];
+    other.on("request", (r) => r.url().includes("/api/") && asked.push(r.url()));
+    await page.goto(`${calm.url}/a/${older}`);
+    await expect(unread(older!)).toHaveCount(0);
+    await expect(pill).toHaveCount(0);
+    await expect(unread(newer!)).toBeVisible();
+    expect(await places()).toEqual(before);
+    expect(asked).toEqual([]);
+    // Nobody looks at it any more: its next version is new in both.
+    await page.goto(calm.url);
+    await calm.version(claude, older!, "Third version");
+    await expect(unread(older!)).toBeVisible();
+    await expect(pill).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });

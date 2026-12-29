@@ -177,6 +177,21 @@ describe("the library kept for a start without the server", () => {
     expect(unread(next)).toEqual(["a2"]);
   });
 
+  it("read on another device, what changed since stays new in what is kept", async () => {
+    const rows = [libItem("a1", { unread: true, updated_at: 30 }), libItem("a2", { unread: true, updated_at: 20 })];
+    const kept = keptIn({ home: { items: rows, machines: [], at: NOW } });
+    const s = store(client(OFFLINE), kept);
+    await s.setFilter(EMPTY_FILTER);
+    s.markSeen("home", "a1", 29);
+    await s.setFilter(EMPTY_FILTER);
+    s.markSeen("home", "a2", 20);
+    await s.setFilter(EMPTY_FILTER);
+    const next = store(client(OFFLINE), kept);
+    await next.setFilter(EMPTY_FILTER);
+    const unread = next.getState().libs[0]?.items.filter((i) => i.unread);
+    expect(unread?.map((i) => i.id)).toEqual(["a1"]);
+  });
+
   it("a starred artifact further down stays read too, on screen and in what is kept", async () => {
     const star = libItem("old", { unread: true, starred: true });
     const kept = keptIn({ home: { items: [libItem("a1")], starred: [star], machines: [], at: NOW } });

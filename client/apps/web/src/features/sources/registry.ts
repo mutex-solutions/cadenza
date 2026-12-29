@@ -18,7 +18,7 @@ import {
   type Source,
 } from "@cadenza/app-state";
 import { LibraryStore, SourceTokens } from "@cadenza/app-state/web";
-import { createClient, deviceChange, memoryStorage } from "@cadenza/app-transport";
+import { createClient, deviceChange, memoryStorage, readArtifact } from "@cadenza/app-transport";
 import type { LibraryItem } from "@cadenza/app-transport/api";
 import { forgetWords } from "../../app/unsentWords.ts";
 import { askNow } from "./askNow.ts";
@@ -403,6 +403,8 @@ export class SourceRegistry {
       eventSource: null, // an EventSource can't carry a token: poll this source's changes
       pollMs: this.d.pollMs,
       onEvent: (e) => {
+        const read = readArtifact(e);
+        if (read) return library.markSeen(read, e.at);
         if (!deviceChange(e.kind)) library.changed(own(e));
         this.d.onEvent?.(client, e, s.id);
       },

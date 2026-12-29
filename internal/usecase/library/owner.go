@@ -324,16 +324,22 @@ func checkReplyKind(in ReplyInput) error {
 	return nil
 }
 
-// MarkRead marks a thread read by the owner. It records no event: other
-// devices learn of it on their next reload.
+// MarkRead marks a thread read by the owner. If it was unread, their other
+// devices are told.
 func (s *Service) MarkRead(ctx context.Context, owner kernel.OwnerID, id string) error {
-	return s.store.InTx(ctx, func(r Repo) error {
+	return s.tx(ctx, func(r Repo, rec *recorder) error {
 		t, err := r.GetThreadForUpdate(ctx, owner, id)
 		if err != nil {
 			return err
 		}
+		unread := t.Unread()
 		t.MarkRead(s.clock.Now())
-		return r.UpdateThread(ctx, t)
+		if err := r.UpdateThread(ctx, t); err != nil || !unread {
+			return err
+		}
+		// It names no thread: apps that don't know it then ask for nothing again.
+		_, err = rec.add(ctx, eventlogdomain.Event{Owner: owner, Kind: eventlogdomain.EventDeviceChanged, RefID: id, At: t.ReadAt})
+		return err
 	})
 }
 

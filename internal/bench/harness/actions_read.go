@@ -24,9 +24,7 @@ func readActions() []Action {
 		{Name: "thread-view", Endpoint: "thread-view", Rate: 2, Call: func(w *World, i int) Call {
 			return Call{Method: "GET", Path: "/api/v1/threads/" + w.thread(i).ID, Token: w.owner}
 		}},
-		{Name: "thread-read", Endpoint: "thread-read", Rate: 0.5, Call: func(w *World, i int) Call {
-			return Call{Method: "POST", Path: "/api/v1/threads/" + w.thread(i).ID + "/read", Token: w.owner}
-		}},
+		{Name: "thread-read", Endpoint: "thread-read", Rate: 0.5, Setup: readOnce, Call: readThread},
 		{Name: "thread-status", Endpoint: "thread-status", Setup: latestFixturePosts, Call: func(w *World, i int) Call {
 			f := w.fixtureFor(i)
 			return Call{Method: "POST", Path: "/api/v1/threads/" + f.id + "/status", Token: w.owner,
@@ -71,6 +69,23 @@ func ownerGet(endpoint, path string, rate float64) Action {
 	return Action{Name: endpoint, Endpoint: endpoint, Rate: rate, Call: func(w *World, _ int) Call {
 		return Call{Method: "GET", Path: path, Token: w.owner}
 	}}
+}
+
+func readThread(w *World, i int) Call {
+	return Call{Method: "POST", Path: "/api/v1/threads/" + w.thread(i).ID + "/read", Token: w.owner}
+}
+
+// readOnce reads the artifacts the next n calls read. The first read of an
+// unread artifact also tells the owner's other devices; the calls measure the
+// read of what is read already, which costs the same in a small library and
+// a large one.
+func readOnce(ctx context.Context, w *World, n int) error {
+	for i := range n {
+		if _, err := w.c.Do(ctx, readThread(w, i), nil); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // latestFixturePosts learns each fixture's latest round after earlier

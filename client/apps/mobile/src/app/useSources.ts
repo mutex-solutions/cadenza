@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useOfflineRetry } from "./useOfflineRetry";
 import { EMPTY_FILTER, SourcesLibraryStore, orderSources, type LibraryFilter, type Source } from "@cadenza/app-state";
-import { deviceChange } from "@cadenza/app-transport";
+import { deviceChange, readArtifact } from "@cadenza/app-transport";
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { forget, keptLibraries, type Disk } from "../lib/kept/disk";
 import type { SavedSources, SourceStore, SourceToken } from "../lib/sourceStore";
@@ -145,6 +145,8 @@ function useConnections(
         },
         onOwn: (id, artifactId) => void libraryRef.current?.reload(id, artifactId),
         onChange: (id, kind, e, own) => {
+          const read = readArtifact(e);
+          if (read) return void libraryRef.current?.markSeen(id, read, e.at);
           if (!deviceChange(kind)) void libraryRef.current?.reload(id, own);
           changes.notify(id, kind, e);
         },

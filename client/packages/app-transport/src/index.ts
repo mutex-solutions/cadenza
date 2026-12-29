@@ -16,7 +16,7 @@ export { base64Bytes, sha256Hex, uploadFiles } from "./upload.ts";
 export type { UploadItem } from "./upload.ts";
 export { indexedDBStorage, memoryStorage } from "./storage.ts";
 export type { KV } from "./storage.ts";
-export { deviceChange } from "./sync/deviceChange.ts";
+export { deviceChange, readArtifact } from "./sync/deviceChange.ts";
 export { EMPTY as emptySyncState } from "./sync/emptyState.ts";
 export { deleteSavedCopy } from "./sync/copyKey.ts";
 export { SyncEngine } from "./sync/SyncEngine.ts";
