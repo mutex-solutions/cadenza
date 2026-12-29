@@ -1922,7 +1922,7 @@ ORDER BY id LIMIT CAST($3 AS BIGINT)
 `
 	case "ListNotifications":
 		return `-- name: ListNotifications :many
-SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC LIMIT CAST($2 AS BIGINT)
+SELECT id, owner_id, device_id, provider, title, body, thread_id, status, error, created_at, kind, due_at FROM notifications WHERE owner_id = $1 ORDER BY created_at DESC, id DESC LIMIT CAST($2 AS BIGINT)
 `
 	case "ListOldHandles":
 		return `-- name: ListOldHandles :many
