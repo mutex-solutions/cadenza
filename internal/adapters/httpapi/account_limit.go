@@ -10,10 +10,15 @@ import (
 )
 
 // accountLimit counts a signed-in account's call to a costly endpoint
-// against its minute.
+// against its minute, and every other change it makes against one minute for
+// all of them.
 func (a *API) accountLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Principal) error {
 	if p == nil {
 		return nil
+	}
+	limit := accountPerMinute[e.Name]
+	if limit == 0 {
+		return a.smallWrite(e, p)
 	}
 	// The list of drafts is cheap; only a search in it reads their texts.
 	if e.Name == "drafts" && len(library.SearchWords(r.URL.Query().Get("q"))) == 0 {
@@ -31,6 +36,86 @@ func (a *API) AllowAccount(owner kernel.OwnerID, endpoint string) error {
 		return nil
 	}
 	return a.limiter.check("account#"+string(owner)+"#"+endpoint, limit)
+}
+
+// smallWrite counts a change without a limit of its own. What it refuses was
+// not begun, and the apps send it again after the wait.
+func (a *API) smallWrite(e spec.Endpoint, p *accessdomain.Principal) error {
+	if e.Method == http.MethodGet || uncounted[e.Name] || !p.Person() || a.d.AgentWritesPerMinute < 0 {
+		return nil
+	}
+	key := "account-writes#" + string(p.Owner)
+	if a.limiter.allow(key, smallWritesPerMinute) {
+		return nil
+	}
+	return kernel.RateLimited(a.limiter.left(key)).WithReason(kernel.ReasonWait)
+}
+
+// smallWritesPerMinute is far more than anybody makes in the apps: 200
+// artifacts archived one after the other and brought back again are 400, and a
+// key held down on Star makes about 1,800.
+const smallWritesPerMinute = 2400
+
+// uncounted are the changes that smallWrite lets through.
+var uncounted = map[string]bool{
+	// Undo: each needs a counted change before it, and has a short time to work in.
+	"access-request-undo":  true,
+	"artifact-restore":     true,
+	"publish-request-undo": true,
+	"reply-take-back":      true,
+	"shared-undo":          true,
+	// Signing out or taking access away works also while something else
+	// that is signed in uses the account's minute up.
+	"logout":                    true,
+	"machine-remove":            true,
+	"passkey-remove":            true,
+	"session-revoke":            true,
+	"signin-device-end":         true,
+	"signin-devices-end-others": true,
+	"trusted-device-deny":       true,
+	"trusted-device-remove":     true,
+	// Drafts save by themselves while somebody writes.
+	"draft-discard": true,
+	"draft-publish": true,
+	"draft-save":    true,
+	// Templates, blocks and the pages made of them.
+	"catalog-delete":  true,
+	"catalog-discard": true,
+	"catalog-restore": true,
+	"catalog-use":     true,
+	"page-new":        true,
+	"page-save":       true,
+	// Publishing and copies, with the servers they go to.
+	"agent-publishing-seen":  true,
+	"artifact-publish":       true,
+	"artifact-unpublish":     true,
+	"copy-link-accept":       true,
+	"copy-link-create":       true,
+	"copy-publish":           true,
+	"copy-reader-remove":     true,
+	"copy-remove":            true,
+	"copy-renew":             true,
+	"copy-send":              true,
+	"copy-set":               true,
+	"copy-sync":              true,
+	"copy-update":            true,
+	"host-key-add":           true,
+	"host-key-remove":        true,
+	"host-key-set":           true,
+	"person-take-back":       true,
+	"publish-request-decide": true,
+	"publish-tell":           true,
+	"share-host-add":         true,
+	"share-host-here":        true,
+	"share-host-remove":      true,
+	"share-host-set":         true,
+	// Reports are decided by an admin.
+	"account-report-resolve": true,
+	"report-decide":          true,
+	// Files have limits of their own, by size and by how many are unfinished.
+	"account-import":  true,
+	"artifact-upload": true,
+	"upload":          true,
 }
 
 // accountPerMinute limits endpoints that make work outside the account for

@@ -53,7 +53,7 @@ type Settings struct {
 	PushApps    bool
 	StorageKind string // "disk" or "S3"
 	// AgentWritesPerMinute limits each agent session's writes: 0 is the
-	// default, below 0 none (benchmarks).
+	// default, below 0 none, also for a person's small writes (benchmarks).
 	AgentWritesPerMinute int
 }
 

@@ -297,7 +297,7 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 	return out, err
 }
 
-// ItemWithVersion includes one historical block definition on request.
+// ItemWithVersion includes the definition of one earlier version on request.
 func (s *Service) ItemWithVersion(ctx context.Context, owner kernel.OwnerID, kind, name string, version int64) (Item, error) {
 	out, err := s.Item(ctx, owner, kind, name)
 	if err != nil || version == 0 {
@@ -310,8 +310,8 @@ func (s *Service) ItemWithVersion(ctx context.Context, owner kernel.OwnerID, kin
 		if int64(v.Version) != version {
 			continue
 		}
-		if kind == "block" && v.Definition == nil {
-			row, err := s.repo.GetBlock(ctx, owner, name, v.Version)
+		if v.Definition == nil {
+			row, err := versionAt(ctx, s.repo, owner, kind, name, v.Version)
 			if err != nil {
 				return out, err
 			}

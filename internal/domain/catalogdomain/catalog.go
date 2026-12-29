@@ -73,7 +73,7 @@ type BlockReader interface {
 type CatalogReader interface {
 	BlockReader
 	Heads(context.Context, kernel.OwnerID) ([]Head, error)
-	// Versions returns metadata only for blocks; GetBlock reads one definition.
+	// Versions returns only metadata; GetBlock and GetTemplate read one definition.
 	Versions(context.Context, kernel.OwnerID, string, string) ([]Stored, error)
 	// Threads are the artifacts that use a template or block by this name, at
 	// most limit of them, the newest use first.

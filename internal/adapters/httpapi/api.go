@@ -88,7 +88,8 @@ type Deps struct {
 	// StorageKind is "disk" or "S3", for admin-status.
 	StorageKind string
 	// AgentWritesPerMinute is how many writes one agent session may make a
-	// minute: 0 means agentWritesPerMinute, below 0 no limit (benchmarks).
+	// minute: 0 means agentWritesPerMinute, below 0 no limit, also none on an
+	// account's small writes (benchmarks).
 	AgentWritesPerMinute int
 }
 

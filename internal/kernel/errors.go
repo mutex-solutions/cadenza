@@ -97,6 +97,10 @@ const ReasonOwnerOnly = "owner_only"
 // is of a later version than the server reads: there the server is the old one.
 const ReasonNeedsUpdate = "needs_update"
 
+// ReasonWait is a rate_limited whose call was not begun, because the account
+// made too many changes this minute: the same call works after the wait.
+const ReasonWait = "wait"
+
 // Reasons about letting an agent's program use a key.
 const (
 	ReasonNotPaired    = "not_paired"    // no helper on this computer that the owner allowed
