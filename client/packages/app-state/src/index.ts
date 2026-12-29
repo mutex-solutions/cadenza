@@ -77,7 +77,7 @@ export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold } from "./artifact/noteHold.ts";
-export { ownWork } from "./library/ownWork.ts";
+export { ownWork, type KeptSaves } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";

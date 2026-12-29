@@ -3,7 +3,7 @@ import { ApiError, createClient, endpointOf, neverLeft, SyncEngine, type Client 
 import type { Event as ChangeEvent } from "@cadenza/app-transport/api";
 import { sawFileLink } from "../lib/fileOrigins";
 import { FileUrlCache } from "../lib/fileUrls";
-import { diskKV, type Disk } from "../lib/kept/disk";
+import { diskKV, keptSaves, type Disk } from "../lib/kept/disk";
 import { KeptDrafts } from "../lib/kept/drafts";
 import { KeptFiles } from "../lib/kept/files";
 import { pictureAt } from "../lib/kept/picture";
@@ -103,6 +103,7 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
     onUnauthorized: () => d.onSignedOut(source.id),
   });
   const offline = () => sync.getState().connection === "offline";
+  const disk = d.disk(source.id);
   const { client, own } = ownWork(
     askingFirst(
       direct,
@@ -111,8 +112,8 @@ export function connect(source: Source, d: ConnectDeps): SourceConn {
       () => sync.answered(),
     ),
     (id) => d.onOwn(source.id, id),
+    keptSaves(disk),
   );
-  const disk = d.disk(source.id);
   const sync = new SyncEngine({
     client,
     storage: diskKV(disk),

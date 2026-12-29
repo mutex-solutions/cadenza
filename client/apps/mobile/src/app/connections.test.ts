@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { HOSTED_URL, RecentStore, artifactOpened, heardFeatures, whenHeard } from "@cadenza/app-state";
 import { keysKnown } from "@cadenza/app-state/keys/switch";
 import { enablePushNotifications, ensurePushRegistration } from "../lib/pushRegistration";
@@ -265,6 +265,17 @@ describe("an artifact others write in", () => {
   });
 });
 
+/** The first versions of two notes, of which this phone wrote the first; and whose the library is told they are. */
+const keptNotes = [
+  { seq: 2, kind: "draft.changed", ref: "d1", thread: "a1", at: 1 },
+  { seq: 3, kind: "draft.changed", ref: "d2", thread: "a2", at: 1 },
+];
+const onlyTheFirst = [
+  ["a1", "a1"],
+  ["a2", undefined],
+];
+const whose = (onChange: Mock) => onChange.mock.calls.map(([, , e, own]) => [(e as { thread: string }).thread, own as unknown]);
+
 describe("a note written on this phone", () => {
   it("is named to the library when it is kept, and when the source kept it by itself", async () => {
     vi.useFakeTimers();
@@ -289,20 +300,37 @@ describe("a note written on this phone", () => {
       await conn.client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
       await conn.client.call("draft-publish", { params: { id: "d1" }, query: { keep: true } });
       expect(onOwn.mock.calls).toEqual([["home", "a1"]]);
-      events = [
-        { seq: 2, kind: "draft.changed", ref: "d1", thread: "a1", at: 1 },
-        { seq: 3, kind: "draft.changed", ref: "d2", thread: "a2", at: 1 },
-      ];
+      events = keptNotes;
       await vi.advanceTimersByTimeAsync(5100);
-      expect(onChange.mock.calls.map(([, , e, own]) => [e.thread, own])).toEqual([
-        ["a1", "a1"],
-        ["a2", undefined],
-      ]);
+      expect(whose(onChange)).toEqual(onlyTheFirst);
     } finally {
       conn.sync.stop();
       vi.useRealTimers();
     }
   });
+});
+
+it("knows a note written just before the app was closed when its first version comes, and nobody else's", async () => {
+  vi.useFakeTimers();
+  let events: object[] = [];
+  vi.stubGlobal("fetch", async (at: string) =>
+    Response.json(new URL(at).pathname.endsWith("/events") ? { events, last: 1 + events.length } : { id: "d1", revision: 1, threads: [] }),
+  );
+  const disk = fakeDisk();
+  const onChange = vi.fn();
+  const open = () =>
+    connect({ id: "home", name: "Home", url: "https://home.example.com", addedAt: 1 }, { ...deps(), onChange, disk: () => disk });
+  await open().client.call("draft-save", { body: { title: "Note", body: "", files: [], revision: 0 } });
+  const conn = open();
+  try {
+    await conn.sync.start();
+    events = keptNotes;
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(whose(onChange)).toEqual(onlyTheFirst);
+  } finally {
+    conn.sync.stop();
+    vi.useRealTimers();
+  }
 });
 
 it("takes the first poll before reading lists and follows the next change without a startup reload", async () => {
