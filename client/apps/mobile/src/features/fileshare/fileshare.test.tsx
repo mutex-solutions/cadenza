@@ -213,15 +213,17 @@ describe("OpenFileSheet", () => {
   });
 });
 
-it("shows a title from someone new on one line", async () => {
+it.each([
+  ["on one line", `Plan\n\n\u202eB  \u2028${"c".repeat(5000)}`, /They sent “Plan B c{200,400}” \(v2, 1 file\)\.$/],
+  ["up to a whole character", `a${"🇻🇳".repeat(500)}`, /They sent “a(🇻🇳){200,400}” \(v2, 1 file\)\.$/],
+])("shows a title from someone new %s", async (_, title, shown) => {
   jest.mocked(pickFiles).mockResolvedValue([{ uri: "f", name: "plan.cadenza", type: "application/octet-stream" }]);
   jest.mocked(readFiles).mockResolvedValue([]);
   jest.mocked(uploadFiles).mockResolvedValue([REF]);
-  const title = `Plan\n\n\u202eB  \u2028${"c".repeat(5000)}`;
   const client = fakeClient({ "artifact-file-open": () => ({ status: "new_sender", title, version: 2, files: 1, sender: SENDER }) });
   await renderInApp(<OpenFileSheet visible from="src1" onClose={jest.fn()} />, { shell: oneSource(client) });
   await fireEvent.press(screen.getByTestId("open-file-choose"));
-  expect(await screen.findByText(/They sent “Plan B c{200,400}” \(v2, 1 file\)\.$/)).toBeTruthy();
+  expect(await screen.findByText(shown)).toBeTruthy();
 });
 
 describe("where a .cadenza file opens", () => {

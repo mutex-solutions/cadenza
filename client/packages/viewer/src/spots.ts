@@ -1,4 +1,5 @@
 import { clock } from "@cadenza/app-state";
+import { clipChars } from "@cadenza/app-transport";
 import type { CommentButtons } from "./comment-buttons.ts";
 import { h, slotNamed } from "./dom.ts";
 import type { Marker, MediaPlace, Spot } from "./types.ts";
@@ -103,7 +104,7 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
   if (line?.dataset.line && line.dataset.line !== "undefined") {
     spot.line = Number(line.dataset.line);
     spot.side = line.dataset.side ?? "new";
-    spot.quote = ownWords(line.querySelector(".cz-line-text")).slice(0, QUOTE_MAX);
+    spot.quote = clipChars(ownWords(line.querySelector(".cz-line-text")), QUOTE_MAX);
     return spot;
   }
   if (pickArea(spot, target, x, y, s)) return spot;
@@ -117,7 +118,7 @@ export function spotFor(doc: Document, target: Element, x: number, y: number, s:
     const selected = sel && !sel.isCollapsed && sel.anchorNode && slot.contains(sel.anchorNode) ? sel.toString().trim() : "";
     const words = () => ownWords(slot.querySelector(":scope > :not(h3,.cz-marker,.cz-comment,.cz-comment-line)"));
     const text = selected || words().replace(/\s+/g, " ").trim();
-    if (text) spot.quote = text.slice(0, QUOTE_MAX);
+    if (text) spot.quote = clipChars(text, QUOTE_MAX);
   }
   return spot;
 }

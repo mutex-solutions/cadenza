@@ -447,6 +447,27 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
   });
 
+  it("says how much too long a title is, and saves once it is shorter", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { services } = makeServices({
+      ...noDrafts,
+      "POST /api/v1/drafts": ({ body }) =>
+        (body as { title: string }).title.length > 200
+          ? { status: 400, body: { error: { kind: "invalid", message: "title is too long (203 characters; the limit is 200)" } } }
+          : { body: { id: "d_8", updated_at: 1, revision: 1 } },
+    });
+    renderWith(<CanvasEditor />, services);
+    await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
+    const title = screen.getByRole("textbox", { name: "Title" });
+    fireEvent.change(title, { target: { value: "a".repeat(203) } });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(await screen.findByText("The title has 203 of 200 characters. Shorten it by 3.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    fireEvent.change(title, { target: { value: "Plan" } });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
+  });
+
   it("leaves when Cancel cannot save, and has the text when the editor reopens", async () => {
     navigate("/new");
     let down = true;

@@ -531,6 +531,7 @@ describe("kept files", () => {
     expect(safeName("../../etc/passwd")).toBe("_.._etc_passwd");
     expect(safeName("a\\b:c\n.txt")).toBe("a_b_c_.txt");
     expect(safeName(".hidden")).toBe("hidden");
+    expect(safeName(`e\u0301${"a".repeat(119)}`)).toBe("a".repeat(119));
     expect(safeName(`${"x".repeat(200)}.pdf`)).toBe(`${"x".repeat(116)}.pdf`);
     expect(safeName("..")).toBe("file");
     expect(safeName(undefined)).toBe("file");

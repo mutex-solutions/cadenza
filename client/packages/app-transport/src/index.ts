@@ -10,6 +10,7 @@ export { clockError, hearServer, leftOf, serverNow, steadyNow } from "./serverCl
 export { errorFromResponse } from "./errorResponse.ts";
 export { goneIsDone } from "./gone.ts";
 export { errorLine, errorParts } from "./errorText.ts";
+export { clipChars, clipTitle, seenLetters, shortened, titleFits } from "./letters.ts";
 export { FILE_LIMIT_MS, withTimeLimit } from "./timeLimit.ts";
 export { downloadCopy, elsewhere, fetchFile, fileAddress, fileLinkOk } from "./download.ts";
 export type { FileAt } from "./download.ts";
@@ -22,4 +23,4 @@ export { EMPTY as emptySyncState } from "./sync/emptyState.ts";
 export { deleteSavedCopy } from "./sync/copyKey.ts";
 export { SyncEngine } from "./sync/SyncEngine.ts";
 export type { SyncState } from "./sync/types.ts";
-export { noting, type AskedReads } from "./sync/unansweredReads.ts";
+export { noting, type AskedReads } from "./sync/noting.ts";

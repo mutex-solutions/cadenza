@@ -2,7 +2,8 @@
 import type { DraftText, NoteEditorText, NoteOwner, NoteSaved, NoteStrip } from "@cadenza/app-state";
 import type { NoteRecord, NoteStore } from "./store";
 
-type NoteStatus = "saved" | "saving" | "onPhone" | "failed";
+/** tooLong: the source refused the text for its length, so the same one is not sent again. */
+type NoteStatus = "saved" | "saving" | "onPhone" | "failed" | "tooLong";
 
 /** An earlier private draft of the note, from an app before notes saved themselves. */
 interface OldDraft {
@@ -85,6 +86,8 @@ export interface SessionDeps {
   writing?: (e: unknown) => boolean;
   /** Whether an error says that the source can't be reached now. */
   away: (e: unknown) => boolean;
+  /** Whether an error says that the text is too long to save. */
+  tooLong?: (e: unknown) => boolean;
   errorText: (e: unknown) => string;
   now: () => number;
   setTimer: (f: () => void, ms: number) => unknown;

@@ -95,3 +95,11 @@ func FuzzQuote(f *testing.F) {
 		}
 	})
 }
+
+func TestAnExcerptEndsAfterALetterWithItsMarks(t *testing.T) {
+	letter := "か\u3099" // six bytes
+	text := "@mai 見て" + strings.Repeat(letter, 40)
+	if got := Excerpt(text, Mention{Start: 0, End: 4}); !strings.HasSuffix(got, letter+"…") {
+		t.Errorf("kept %+q", got)
+	}
+}

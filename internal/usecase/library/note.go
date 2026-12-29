@@ -77,7 +77,7 @@ func titleLine(body string) string {
 
 // cutTitle is s, at most as long as a title may be.
 func cutTitle(s string) string {
-	return kernel.CleanTitle(kernel.ClipChars(textform.Compose(s), MaxTitle))
+	return kernel.CleanTitle(kernel.ClipTitle(textform.Compose(s), MaxTitle))
 }
 
 // kept is what keeping a draft gave: the canvas, and its latest version.

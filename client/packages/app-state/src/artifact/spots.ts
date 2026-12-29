@@ -1,6 +1,6 @@
 // Where a reply points on a version, in plain words, the parts a request for changes can name, and which replies
 // show as numbered pins: the same on the web and the phone.
-import type { Client } from "@cadenza/app-transport";
+import { shortened, type Client } from "@cadenza/app-transport";
 import type { PostView, ReplyView, Spot } from "@cadenza/app-transport/api";
 import { clock } from "../exactFormat.ts";
 import { readVersion } from "../serverFeatures.ts";
@@ -39,7 +39,7 @@ export function spotOnPart(spot: Spot): string {
   if (spot.line !== undefined) return `line ${spot.line}${spot.side === "old" ? " (old)" : ""}`;
   if (spot.time_ms !== undefined) return clock(spot.time_ms);
   if (spot.x !== undefined && spot.y !== undefined) return spot.w !== undefined && spot.h !== undefined ? "an area" : "a spot";
-  if (spot.quote) return `“${spot.quote.length > 40 ? `${spot.quote.slice(0, 40)}…` : spot.quote}”`;
+  if (spot.quote) return `“${shortened(spot.quote, 40)}”`;
   return "";
 }
 

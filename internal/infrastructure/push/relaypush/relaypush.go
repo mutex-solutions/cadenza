@@ -18,7 +18,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/notify"
@@ -203,11 +202,7 @@ func clip(t string) string {
 	if len(t) <= MaxTextBytes {
 		return t
 	}
-	t = t[:MaxTextBytes-len("…")]
-	for !utf8.ValidString(t) {
-		t = t[:len(t)-1]
-	}
-	return t + "…"
+	return kernel.ClipBytes(t, MaxTextBytes-len("…")) + "…"
 }
 
 // do sends the request and reads the relay's answer.

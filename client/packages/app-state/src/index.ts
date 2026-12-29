@@ -60,6 +60,7 @@ export type { AttachedFile, KeptFile, QueuedFile } from "./artifact/keptFiles.ts
 export { DELETE_TEXT, deleteArtifact, deleteMessage, showDeleted, type Deleted } from "./artifact/remove.ts";
 export { deleteDraft, draftRowText, renameDraft } from "./artifact/draftRow.ts";
 export { draftKey, UnsavedDrafts } from "./artifact/unsavedDrafts.ts";
+export { tooLong } from "./artifact/tooLong.ts";
 export { isRefused, saveUnsaved, unsavedWords } from "./artifact/saveUnsaved.ts";
 export { SaveAgain } from "./artifact/saveAgain.ts";
 export { addsVersion, DRAFT_REQUEST_WAIT_MS, DraftHold } from "./artifact/drafts.ts";
@@ -98,7 +99,7 @@ export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
-export { confirmPage, fileFrom, ownFileAddress, ownFileLink, pageFrom } from "./sources/linkPlaces.ts";
+export * from "./sources/index.ts";
 export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas } from "./serverFeatures.ts";
 export { whenServerSays } from "./whenServerSays.ts";
 /** @internal Exported for its tests. */
@@ -187,7 +188,6 @@ export { homePasswordControl } from "./settings/homePassword.ts";
 export { newestOnly } from "./newestOnly.ts";
 export { SettingsStore, settingsEvent } from "./settings/store.ts";
 export { serverAdminUrl, visibleSettings, type VisibleSettings } from "./settings/visible.ts";
-export { capabilitiesOf, signInTitle, type Capabilities } from "./sources/capabilities.ts";
 export {
   changeNotificationSettings,
   saveNotificationChanges,
@@ -255,22 +255,6 @@ export { noAnswerText } from "./library/starTaps.ts";
 export type { StarEnd } from "./library/starTaps.ts";
 export type { SourcesLibraryState } from "./library/sourcesState.ts";
 export type { KeptLibraries, KeptLibrary } from "./library/sourceLibrary.ts";
-export { HOSTED_LINK_HOST, HOSTED_URL, isHostedAddress, sourceId } from "./sources/address.ts";
-export {
-  addSource,
-  orderSources,
-  parseSources,
-  markRemovedElsewhere,
-  removeSource,
-  renameSource,
-  serializeSources,
-  moveSource,
-  sourceForUrl,
-  sourceHint,
-} from "./sources/sources.ts";
-export type { Source } from "./sources/sources.ts";
-export { checkServerUrl } from "./sources/url.ts";
-export { isLanHost, isPrivateHost } from "./sources/hosts.ts";
 export { fileLink } from "./artifact/memberFile.ts";
 export { everyObjectHas } from "./links/kinds.ts";
 export { webAddress } from "./links/webAddress.ts";
@@ -494,7 +478,5 @@ export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore, type RecentState } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
 export { nextTryIn, retryDelay, SaveRetries } from "./retry.ts";
-export { ofSignedIn } from "./sources/signedIn.ts";
-export { keepChosen, type Chosen } from "./sources/chosen.ts";
 export { mentionPattern, wordGoesOn, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
 export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

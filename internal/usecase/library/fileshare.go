@@ -371,7 +371,7 @@ func (s *Service) checkImported(in Imported) (c checkedImport, err error) {
 	if err := artifactlang.Check(in.Lang); err != nil {
 		return c, err
 	}
-	if err := checkText("title", textform.Compose(in.Title), true, MaxTitle); err != nil {
+	if err := checkTitle(textform.Compose(in.Title), true); err != nil {
 		return c, err
 	}
 	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {

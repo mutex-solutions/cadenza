@@ -108,7 +108,7 @@ func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (s
 		return "", err
 	}
 	def, _ := template.Builtin(name)
-	if _, invalid := def.Validate(data, template.Local); invalid != nil || utf8.RuneCountInString(firstLine(plan, planTitleLength+1)) > planTitleLength {
+	if _, invalid := def.Validate(data, template.Local); invalid != nil || utf8.RuneCountInString(firstLine(plan, len(plan)+1)) > planTitleLength {
 		name = "note"
 		data, err = json.Marshal(map[string]string{"body": plan})
 	}
@@ -185,8 +185,8 @@ func planParts(plan string) (string, []map[string]any) {
 
 // cut shortens s to at most n characters.
 func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n-1]) + "…"
+	if utf8.RuneCountInString(s) > n {
+		return kernel.ClipChars(s, n-1) + "…"
 	}
 	return s
 }

@@ -24,14 +24,11 @@ const world = {
   updated: [] as string[],
   uploads: 0,
   put: [] as unknown[],
-  refuse: false,
 };
 
 function others(call: Call) {
   const { method, path } = call;
   const body = (b: unknown) => ({ body: b });
-  if (world.refuse && method === "POST" && path === "/api/v1/drafts")
-    return { status: 400, body: { error: { kind: "invalid", message: "the title is longer than 200 characters" } } };
   if (path === "/api/v1/artifacts/t_1/sharing" && world.people) return body({ role: "owner", owner: {}, people: world.people });
   if (path === "/api/v1/version" && world.people) return body({ features: ["editing", "notes", "share"] });
   if (path === "/api/v1/events") return body({ events: [], last: 1 });
@@ -89,7 +86,7 @@ const pause = () => act(() => vi.advanceTimersByTimeAsync(SAVE_AFTER_MS));
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   server = noteServer(others);
-  Object.assign(world, { level: 2, copies: [], updated: [], uploads: 0, put: [], refuse: false });
+  Object.assign(world, { level: 2, copies: [], updated: [], uploads: 0, put: [] });
   world.access = { artifact_id: "t_1", rule: "follow", hidden: false, grants: [], editors: [], readers: 0 };
   history.replaceState(null, "", "/new");
 });
@@ -604,15 +601,6 @@ describe("the page over time", () => {
     await pause();
     expect(editor.box.value).toBe("T\nadded");
     expect(screen.getByText("Saved")).toBeTruthy();
-  });
-
-  it("says why the server refuses a text, not only that it isn't saved", async () => {
-    world.refuse = true;
-    const { editor } = await open();
-    await type(editor, `${"đ".repeat(201)}\nbody`);
-    await pause();
-    expect(screen.getByText("Not saved. Try again")).toBeTruthy();
-    expect(screen.getByText(/title is longer than 200/)).toBeTruthy();
   });
 
   it("asks before closing only when neither the server nor this browser has the text", async () => {

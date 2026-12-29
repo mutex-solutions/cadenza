@@ -2,7 +2,7 @@
 import type { Event as ChangeEvent, ThreadSummary, ThreadView } from "../api.gen.ts";
 import type { ApiError, Client } from "../client.ts";
 import type { KV } from "../storage.ts";
-import type { AskedReads } from "./unansweredReads.ts";
+import type { AskedReads } from "./noting.ts";
 
 /** The part of EventSource the engine uses; injectable for tests and other platforms. */
 export interface EventSourceLike {

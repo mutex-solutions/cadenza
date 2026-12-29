@@ -1,5 +1,6 @@
 // A plain text file's first lines (.txt, .md, .log) under its card, so an upload of notes reads without a
 // download. The text is set as text, never parsed as HTML.
+import { clipChars } from "@cadenza/app-transport";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { h, viewerNote, whenVisible } from "./dom.ts";
 import { keepLine } from "./keep-line.ts";
@@ -25,7 +26,7 @@ export function textFile(ctx: Ctx, f: FileRef, card: HTMLElement): HTMLElement {
       .then((text) => {
         if (!text.trim()) return;
         const more = text.length > MAX_CHARS;
-        const pre = h(ctx.doc, "pre", { text: more ? text.slice(0, MAX_CHARS) : text });
+        const pre = h(ctx.doc, "pre", { text: more ? clipChars(text, MAX_CHARS) : text });
         box.append(
           h(
             ctx.doc,
