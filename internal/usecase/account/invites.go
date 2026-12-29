@@ -312,8 +312,16 @@ func (s *Service) StopInvites(ctx context.Context, token string) error {
 // InvitesStopped reports whether email asked for no more invites; share
 // invites (the sharing context) honour the same list.
 func (s *Service) InvitesStopped(ctx context.Context, email string) (bool, error) {
-	return s.d.Store.InviteStopped(ctx, NormalizeEmail(email))
+	email = stopAddress(email)
+	if email == "" {
+		return false, nil
+	}
+	return s.d.Store.InviteStopped(ctx, email)
 }
+
+// stopAddress is an address as the list of stopped invites keeps it. Sharing
+// mails to addresses no account can have as well, so it doesn't check.
+func stopAddress(address string) string { return strings.ToLower(strings.TrimSpace(address)) }
 
 // StopInvitesTo is StopInvites for an address another context's invite was
 // sent to (a share invite's "stop all invites" link).
@@ -355,9 +363,10 @@ func (s *Service) AllowInvites(ctx context.Context, id kernel.OwnerID, address s
 }
 
 func (s *Service) stopInvites(ctx context.Context, address string) error {
-	email, now := NormalizeEmail(address), s.d.Clock.Now()
-	// Sharing mails to addresses no account can have as well.
-	to := strings.ToLower(strings.TrimSpace(address))
+	email, now := stopAddress(address), s.d.Clock.Now()
+	if email == "" {
+		return kernel.Invalid("this invite has no address to stop invites to")
+	}
 	batch := s.d.Bus.Batch()
 	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
 		if err := r.AddInviteStop(ctx, email, now); err != nil {
@@ -366,7 +375,7 @@ func (s *Service) stopInvites(ctx context.Context, address string) error {
 		if err := r.CloseInvitesTo(ctx, email, now); err != nil {
 			return err
 		}
-		ended, err := r.EndMailedShares(ctx, to, now)
+		ended, err := r.EndMailedShares(ctx, email, now)
 		if err != nil {
 			return err
 		}
@@ -375,7 +384,7 @@ func (s *Service) stopInvites(ctx context.Context, address string) error {
 				return err
 			}
 		}
-		return r.CancelShareInvites(ctx, to, now)
+		return r.CancelShareInvites(ctx, email, now)
 	})
 }
 

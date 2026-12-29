@@ -243,7 +243,8 @@ const (
 
 // askRestored asks the sources of the copies known to be down whether they
 // still are, so one that was restored reads as before. A source that didn't
-// answer in the last minute is not waited for again.
+// answer in the last minute is not waited for again, and once the account's
+// questions of this minute are spent a copy stays as last known.
 func (s *Service) askRestored(ctx context.Context, sent []sharingdomain.Sent) {
 	ctx, cancel := context.WithTimeout(ctx, restoredCheck)
 	defer cancel()
@@ -255,9 +256,28 @@ func (s *Service) askRestored(ctx context.Context, sent []sharingdomain.Sent) {
 			free <- struct{}{}
 			asking.Go(func() {
 				defer func() { <-free }()
+				if s.askedElsewhere(ctx, c) {
+					leave, err := s.asking.enter(ctx, c.Owner)
+					if err != nil {
+						return
+					}
+					defer leave()
+				}
 				s.askPage(ctx, c)
 			})
 		}
 	}
 	asking.Wait()
+}
+
+// askedElsewhere reports whether askPage asks another server about c.
+func (s *Service) askedElsewhere(ctx context.Context, c *sharingdomain.Sent) bool {
+	if c.HostID == "" || s.linkDown(c.Link) {
+		return false
+	}
+	if c.Audience != sharingdomain.AudienceLink {
+		return !s.linkHere(c.Link)
+	}
+	h, err := s.host(ctx, s.d.Store, c.Owner, c.HostID)
+	return err == nil && !s.isHere(h.URL)
 }
