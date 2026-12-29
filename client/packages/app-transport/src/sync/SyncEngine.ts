@@ -11,6 +11,7 @@ import { RefreshQueue, type RefreshResult } from "./refreshQueue.ts";
 import { CopyKeeper, savedCopy, underWhatShows } from "./savedCopy.ts";
 import { ThreadRefresh, isStopError, withoutUnavailable } from "./threadRefresh.ts";
 import type { EventSourceFactory, EventSourceLike, SyncOptions, SyncState } from "./types.ts";
+import { UnansweredReads } from "./unansweredReads.ts";
 
 /** Keeps the inbox and open threads current: the saved copy at once, then the change log, live or by polling. */
 export class SyncEngine {
@@ -45,6 +46,7 @@ export class SyncEngine {
   private loaded = false;
   /** Missed events or a failed request: the screens still need to hear about it. */
   private untold = false;
+  private unanswered: UnansweredReads;
   private resting = false;
   /** Bumped when polling stops, so a poll still on its way neither reports nor asks again beside what replaced it. */
   private polls = 0;
@@ -54,6 +56,7 @@ export class SyncEngine {
   constructor(opts: SyncOptions) {
     this.changes = new ChangeFeed(opts, (id, at) => this.threads.readElsewhere(id, at));
     this.o = syncOptions(opts);
+    this.unanswered = new UnansweredReads(opts.reads, () => this.tellSoon(true));
     this.copy = new CopyKeeper(this.o.storage, () => savedCopy(this.state, this.order, this.checkpoint));
     this.queue = new RefreshQueue(
       this.o.debounceMs,
@@ -67,9 +70,7 @@ export class SyncEngine {
       maxCachedThreads: this.o.maxCachedThreads,
       getState: () => this.state,
       getOrder: () => this.order,
-      setOrder: (order) => {
-        this.order = order;
-      },
+      setOrder: (order) => void (this.order = order),
       beginRequest: (id) => {
         const epoch = this.epoch;
         const generation = ++this.nextRequest;
@@ -78,9 +79,7 @@ export class SyncEngine {
       },
       isCurrent: (id, req) => req.epoch === this.epoch && this.threadGeneration.get(id) === req.generation,
       isSameSession: (req) => req.session === this.gen,
-      invalidateThread: (id) => {
-        this.threadGeneration.delete(id);
-      },
+      invalidateThread: (id) => void this.threadGeneration.delete(id),
       set: (patch) => this.set(patch),
       fail: (err) => this.fail(err),
       settle: () => this.settle(),
@@ -143,6 +142,7 @@ export class SyncEngine {
   async clear(): Promise<void> {
     this.stop();
     this.gen++;
+    this.unanswered.told();
     this.queue.clear();
     this.threads.forget();
     this.order = [];
@@ -279,33 +279,26 @@ export class SyncEngine {
     try {
       es = factory(url);
     } catch {
-      this.startPolling();
-      return;
+      return this.startPolling();
     }
     this.es = es;
-    listenToStream(es, {
+    listenToStream(es, () => gen === this.gen && this.running, {
       alive: () => {
-        if (gen !== this.gen || !this.running) return;
         this.sseErrors = 0;
         if (this.state.connection !== "live") this.set({ connection: "live" });
       },
       opened: () => {
-        if (gen !== this.gen || !this.running) return;
+        this.unanswered.heard();
         // A stream with a starting number gets missed changes one by one.
         this.catchUp(c > 0 && !this.loaded);
       },
-      change: (e) => {
-        if (gen !== this.gen || !this.running) return;
-        this.apply([e]);
-      },
+      change: (e) => this.apply([e]),
       reset: () => {
-        if (gen !== this.gen || !this.running) return;
         this.closeStream();
         this.reset();
         this.connect();
       },
       error: (closedForGood) => {
-        if (gen !== this.gen || !this.running) return;
         this.sseErrors++;
         // Before the first load, what the screens asked for may have failed as well.
         this.untold ||= !this.loaded;
@@ -392,6 +385,7 @@ export class SyncEngine {
       ok = false;
     }
     if (ok) {
+      this.unanswered.heard();
       if (this.untold) this.tellScreens();
       this.backoff = 0;
       this.set({ connection: "polling", error: undefined });
@@ -464,9 +458,14 @@ export class SyncEngine {
 
   /** Without replay, a screen that read before the stream opened can have missed a change. */
   private catchUp(replays: boolean): void {
-    if (!replays) this.untold = true;
     this.readInboxAgain();
     this.readThreadsAgain();
+    this.tellSoon(!replays);
+  }
+
+  /** Several reasons to tell the screens at once make one. */
+  private tellSoon(untold: boolean): void {
+    this.untold ||= untold;
     this.queue.schedule("screens", async () => {
       if (this.untold) this.tellScreens();
       this.loaded = true;
@@ -478,6 +477,7 @@ export class SyncEngine {
   private tellScreens(): void {
     this.untold = false;
     this.loaded = true;
+    this.unanswered.told();
     this.changes.resync();
   }
 

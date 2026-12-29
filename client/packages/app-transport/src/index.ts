@@ -22,3 +22,4 @@ export { EMPTY as emptySyncState } from "./sync/emptyState.ts";
 export { deleteSavedCopy } from "./sync/copyKey.ts";
 export { SyncEngine } from "./sync/SyncEngine.ts";
 export type { SyncState } from "./sync/types.ts";
+export { noting, type AskedReads } from "./sync/unansweredReads.ts";
