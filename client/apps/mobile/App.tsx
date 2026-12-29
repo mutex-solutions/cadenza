@@ -8,6 +8,7 @@ import { askKeys } from "@cadenza/app-state/keys/switch";
 import { Home } from "./src/app/Home";
 import { ScreenBoundary } from "./src/app/ScreenBoundary";
 import { ShellContext, SourceScope, useShell, type Shell } from "./src/app/shell";
+import { useAppBadge } from "./src/app/useAppBadge";
 import { useForgetPeople } from "./src/app/useForgetPeople";
 import { useIncoming } from "./src/app/useIncoming";
 import { addSourceUrl } from "./src/app/addSourceLink";
@@ -208,6 +209,7 @@ function Screens(props: ScreensProps) {
   const links = useLinkOpener();
   useArrivals((link) => void links.open(link));
   const list = sources.list ?? [];
+  const onBadge = useAppBadge(sources.conns, sources.library, sourceStore);
   useIncoming(
     { links: true, sources: list.length > 0 },
     {
@@ -219,6 +221,7 @@ function Screens(props: ScreensProps) {
       },
       onFiles: (files) => setUpload({ files }),
       onShareProblem: (message) => toast(message),
+      onBadge,
       onNotification: (t) => {
         if (t.settings) {
           // The library underneath, as for an artifact, so that Back leads there.

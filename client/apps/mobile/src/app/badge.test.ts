@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { badgeFor, badgeShares, shareBadges } from "./badge";
+import { badgeFor, badgeShares, shareBadges, unheard } from "./badge";
 
 const lib = (id: string, needs?: number) => ({ source: { id }, counts: needs === undefined ? null : { needs_you: needs } });
 
@@ -8,6 +8,17 @@ describe("badgeFor", () => {
     expect(badgeFor([{ counts: null }, {}])).toBeNull();
     expect(badgeFor([{ counts: { needs_you: 2 } }, { counts: { needs_you: 1 } }, {}])).toBe(3);
     expect(badgeFor([{ counts: { needs_you: 0 } }])).toBe(0);
+  });
+});
+
+describe("unheard", () => {
+  const heard = { ...lib("a", 0), reachable: true };
+  it("names the signed-in sources that have not said in this run what needs you", () => {
+    const libs = [heard, { ...heard, source: { id: "b" }, fromKept: true }, { ...heard, source: { id: "c" }, reachable: false }];
+    expect(unheard(libs, ["a", "b", "c", "d"])).toEqual(["b", "c", "d"]);
+  });
+  it("names none when there is only one source", () => {
+    expect(unheard([{ ...heard, fromKept: true }], ["a"])).toEqual([]);
   });
 });
 

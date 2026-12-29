@@ -25,6 +25,8 @@ export interface SourceLibrary {
   source: { id: string; name: string; host: string; mode?: string };
   signedIn: boolean;
   reachable: boolean;
+  /** What it shows is from an earlier run: the server has not answered yet. */
+  fromKept?: boolean;
   /** How old the shown items are when the source can't be reached, e.g. "2 h". */
   staleFor?: string;
   /** The server is too old for the filter: it says so in place of rows. */

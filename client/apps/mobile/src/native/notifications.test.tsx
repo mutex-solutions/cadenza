@@ -6,6 +6,7 @@ import { S } from "@cadenza/strings";
 import { NotAllowed } from "../lib/notifyAsk";
 import { memDeviceIds } from "../test/shellSources";
 import { fakeClient } from "../test/source";
+import { setAppBadge } from "./badge";
 import { canNotify, enableNotifications, onNotificationTap, onRelayPush, onTestArrived, systemLimit, testsShown } from "./notifications";
 
 type Received = { request: { content: { title?: string | null; data?: Record<string, string> } } };
@@ -95,7 +96,7 @@ describe("relay push display", () => {
   });
 
   it("shows a data-only relay push with the fixed wording for its kind and the badge count", () => {
-    const stop = onRelayPush();
+    const stop = onRelayPush((n) => setAppBadge(n));
     received?.({
       request: { content: { title: null, data: { kind: "question", id: "t_1", badge: "2", server: "srv" } } },
     });
@@ -114,7 +115,7 @@ describe("relay push display", () => {
   it("leaves the other notifications on an Android screen when a data-only relay push says nothing needs you", () => {
     const os = Platform.OS;
     Platform.OS = "android";
-    const stop = onRelayPush();
+    const stop = onRelayPush((n) => setAppBadge(n));
     received?.({ request: { content: { title: null, data: { kind: "shared", id: "t_1", badge: "0", server: "srv" } } } });
     stop();
     Platform.OS = os;
@@ -123,8 +124,20 @@ describe("relay push display", () => {
     expect(Notifications.setBadgeCountAsync).not.toHaveBeenCalled();
   });
 
+  it("says which server a badge count is from, when the push names one", () => {
+    const counted = jest.fn();
+    const stop = onRelayPush(counted);
+    received?.({ request: { content: { data: { kind: "shared", id: "t_1", badge: "0", server: "srv" } } } });
+    received?.({ request: { content: { data: { kind: "shared", id: "t_1", badge: "3" } } } });
+    stop();
+    expect(counted.mock.calls).toEqual([
+      [0, "srv"],
+      [3, undefined],
+    ]);
+  });
+
   it("does not announce a key request without a source offering keys", () => {
-    const stop = onRelayPush();
+    const stop = onRelayPush((n) => setAppBadge(n));
     received?.({ request: { content: { data: { kind: "key", id: "kr_1", badge: "1", server: "srv" } } } });
     stop();
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
@@ -132,7 +145,7 @@ describe("relay push display", () => {
   });
 
   it("leaves a push that already carries the fixed title to the system", () => {
-    const stop = onRelayPush();
+    const stop = onRelayPush((n) => setAppBadge(n));
     received?.({
       request: {
         content: {
