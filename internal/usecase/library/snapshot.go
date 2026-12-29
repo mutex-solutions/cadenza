@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/permissiondomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -138,6 +139,9 @@ func (s *Service) snapshot(ctx context.Context, row *ThreadRow, version int) (Sn
 	title := versionTitle(row.Title, chosen, posts)
 	snap := Snapshot{Title: title, Kind: row.Kind, Version: chosen.Seq, Number: number,
 		Summary: chosen.Summary, Lines: chosen.lines, Post: postView(chosen), Files: postFiles(chosen)}
+	if snap.Kind == librarydomain.KindUpload && openedDrawing(chosen) {
+		snap.Kind = librarydomain.KindDrawing
+	}
 	return snap, nil
 }
 

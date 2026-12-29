@@ -99,7 +99,7 @@ func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
 	}
 	// An opened drawing is a read-only upload. Only a portable drawing
 	// could have been imported with more than the ordinary file limit.
-	if out.Kind == librarydomain.KindUpload && len(out.Files) > MaxAttachments {
+	if out.Kind == librarydomain.KindUpload && (openedDrawing(p) || len(out.Files) > MaxAttachments) {
 		out.Kind = librarydomain.KindDrawing
 	}
 	if len(photos) > 0 || len(out.Files) > MaxAttachments {
@@ -115,15 +115,30 @@ func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
 // Check the layout too: a manifest's kind alone doesn't make it a drawing.
 func CheckPortableFiles(kind string, files []media.FileRef, blocks int) error {
 	limit := MaxAttachments
-	if kind == librarydomain.KindDrawing && blocks == 0 && len(files) >= 2 &&
-		(files[0].Type == media.TypePNG || files[0].Type == media.TypeWebP) && sceneFile(files[1]) &&
-		!slices.ContainsFunc(files[2:], func(f media.FileRef) bool { return media.KindOf(f.Type) != media.KindImage }) {
-		limit = 2 + drawing.MaxImages
+	if kind == librarydomain.KindDrawing && blocks == 0 {
+		if len(files) >= 2 && (files[0].Type == media.TypePNG || files[0].Type == media.TypeWebP) && sceneWithPhotos(files[1:]) {
+			limit = 2 + drawing.MaxImages
+		} else if sceneWithPhotos(files) {
+			limit = 1 + drawing.MaxImages
+		}
 	}
 	if total := len(files) + blocks; total > limit {
 		return kernel.Invalid("at most %d attachments per artifact, got %d", limit, total)
 	}
 	return checkFileRefs(files)
+}
+
+// sceneWithPhotos reports whether files are a drawing's scene and then only the
+// photos inside it.
+func sceneWithPhotos(files []media.FileRef) bool {
+	return len(files) > 0 && sceneFile(files[0]) &&
+		!slices.ContainsFunc(files[1:], func(f media.FileRef) bool { return media.KindOf(f.Type) != media.KindImage })
+}
+
+// openedDrawing reports whether a version is a drawing that came from a
+// .cadenza file without its picture: only Import marks an upload's scene.
+func openedDrawing(p Post) bool {
+	return slices.ContainsFunc(p.Attachments, func(a Attachment) bool { return a.File != nil && a.File.Drawing != nil })
 }
 
 // Imported is an artifact opened from a .cadenza file, its files already
@@ -274,29 +289,45 @@ func checkRefs(refs []media.FileRef) error {
 	return nil
 }
 
-// checkImportedDrawing refuses a drawing the editor couldn't open. Its photos
-// came beside it as ordinary files (exportAttachments).
-func checkImportedDrawing(ctx context.Context, in Imported, read ReadImported) error {
+// importedDrawing refuses a drawing the editor couldn't open, and returns the
+// files as the artifact has them. The photos came beside the scene as ordinary
+// files (exportAttachments). Where the picture didn't come, nobody had looked at
+// the drawing yet: the scene is marked as one, with its photos inside, so that
+// the app draws it at the first look here.
+func importedDrawing(ctx context.Context, in Imported, read ReadImported) ([]media.FileRef, error) {
 	if in.Kind != librarydomain.KindDrawing {
-		return nil
+		return in.Files, nil
 	}
+	files := in.Files
 	for _, f := range in.Files {
 		if !sceneFile(f) {
 			continue
 		}
 		b, err := read(ctx, f, drawing.MaxScene)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		scene, err := drawing.Read(b)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if err = scene.CheckShapes(); err != nil {
-			return err
+			return nil, err
 		}
+		if len(in.Blocks) > 0 || !sceneWithPhotos(in.Files) {
+			continue
+		}
+		photos := in.Files[1:]
+		if scene.CheckPictures(hashes(photos)) != nil {
+			continue // it lacks a photo and can't be drawn whole: it stays a file
+		}
+		f.Drawing = &media.DrawingPictures{Shapes: scene.Count()}
+		for _, p := range photos {
+			f.Drawing.Inside = append(f.Drawing.Inside, p.DrawingImage())
+		}
+		files = []media.FileRef{f}
 	}
-	return nil
+	return files, nil
 }
 
 // ReadImported reads one of an Imported's files, of at most limit bytes.
@@ -313,7 +344,8 @@ func (s *Service) CheckImport(ctx context.Context, in *Imported, read ReadImport
 		return nil, 0, err
 	}
 	in.checked = &c
-	return c.confirm, c.text(in.Body), checkImportedDrawing(ctx, *in, read)
+	_, err = importedDrawing(ctx, *in, read)
+	return c.confirm, c.text(in.Body), err
 }
 
 // checkedImport is an Imported whose words and templates are right.
@@ -383,7 +415,8 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 			return PublishOutput{}, err
 		}
 	}
-	if err := checkImportedDrawing(ctx, in, s.files.ReadConfirmed); err != nil {
+	files, err := importedDrawing(ctx, in, s.files.ReadConfirmed)
+	if err != nil {
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
@@ -391,7 +424,7 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if err != nil {
 		return PublishOutput{}, err
 	}
-	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: c.html, files: in.Files, blocks: c.blocks,
+	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: c.html, files: files, blocks: c.blocks,
 		blockFiles: c.blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {

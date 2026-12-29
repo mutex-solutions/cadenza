@@ -19,6 +19,7 @@ import {
 import { S } from "@cadenza/strings";
 import { useCopyLink } from "./useCopyLink.tsx";
 import { ErrorText, Select } from "@cadenza/ui-web";
+import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { Alone } from "./Alone.tsx";
 import { Cell } from "./Cell.tsx";
@@ -47,12 +48,16 @@ export function SendPane({
   const via = sendVia(here, hosts);
   const { hostId, pick } = viaChoice(via, chosen);
   const server = via.find((v) => v.value === hostId)?.label ?? here.name;
-  const sending = useSending((people, line) => sendCopies(client, people, { id, hostId, chosen, version, line }), reload, {
-    at: hostId,
-    name: server,
-    host: hostId,
-    chosen,
-  });
+  const sending = useSending(
+    (people, line) => sendCopies(client, people, { id, hostId, chosen, version, line, first: picturesStored }),
+    reload,
+    {
+      at: hostId,
+      name: server,
+      host: hostId,
+      chosen,
+    },
+  );
   // An email address can become an invite, so it waits for what the other server does with those.
   const { can, error, retry } = useHostCan(hostId || undefined);
   const invites = !!hostId && hasEmails(sending.people);

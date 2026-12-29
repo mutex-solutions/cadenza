@@ -2,6 +2,7 @@
 import { newCopySync, type ShareRow } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
+import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { DestHead } from "./DestHead.tsx";
 
@@ -24,6 +25,7 @@ export function CreateLinkRow({
     // A Public source that has made no public link yet sets itself up as a destination first.
     const hostId = row.hostId || (await client.call("share-host-here")).id;
     const sync = newCopySync(syncNewCopiesPref.get(), version, latest);
+    await picturesStored();
     await client.call("copy-publish", { params: { id }, body: { host_id: hostId, sync, version } });
     shareDestPref.set(row.dest);
     onDone();

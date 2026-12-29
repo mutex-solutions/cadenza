@@ -288,10 +288,11 @@ export async function giveEach(
 export function sendCopies(
   client: Pick<Client, "call">,
   people: PeopleList,
-  { id, version, ...way }: Way & { id: string; version?: number },
+  { id, version, first, ...way }: Way & { id: string; version?: number; first?: () => Promise<void> },
 ): Promise<SendResult | undefined> {
   return giveEach(client, people, way, {
     version,
+    first,
     twice: true,
     // A try whose answer was lost and the next one have one id, so they make one copy.
     give: (box, as, batch, sendId) =>

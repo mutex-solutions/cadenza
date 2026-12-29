@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SentCopy } from "@cadenza/app-transport/api";
+import { storesPicture } from "../../app/drawnPictures.ts";
 import { shareDestPref, shareTabPref, syncNewCopiesPref } from "../../app/prefs.ts";
 import { makeServices, renderWith, type Routes } from "../../app/test/helpers.tsx";
 import { host, mai, sent } from "./fixtures.ts";
@@ -375,6 +376,40 @@ describe("the public pages", () => {
     click("Back");
     expect(document.activeElement?.className).toBe("share-view");
   });
+});
+
+it.each([
+  ["Publish and copy link", "/api/v1/artifacts/t_1/copies"],
+  ["Copy link", "/api/v1/artifacts/t_1/copy-links"],
+])("%s waits for a drawing's picture that is on its way", async (button, path) => {
+  const made = sent({ link: "https://mutex.test/p/new", version: 4 });
+  const routes = {
+    ["POST " + path]: () => {
+      s.list.copies = [made];
+      return { body: made };
+    },
+  };
+  const links = {
+    "GET /api/v1/artifacts/t_1/sharing": () => ({ body: { role: "owner", owner: mai, links: [], copies: [], people: [] } }),
+    "GET /api/v1/share-hosts/h1/can": () => can({ copy_links: true }),
+  };
+  const s = button === "Copy link" ? open({ ...routes, ...links }, { features: ["several-links", "give", "share"] }) : open(routes);
+  const { f } = s;
+  if (button !== "Copy link") {
+    await publishTab();
+    // The place to publish is known once what it can do has come.
+    click("Change the end and more");
+    const change = within(screen.getByRole("dialog", { name: "Change" }));
+    await waitFor(() => expect((change.getByRole("radio", { name: "7 days" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(change.getByRole("button", { name: "Done" }));
+  }
+  const picture = Promise.withResolvers<void>();
+  storesPicture(picture.promise);
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  await act(async () => void (await new Promise((done) => setTimeout(done))));
+  expect(f.of("POST", path)).toHaveLength(0);
+  picture.resolve();
+  await waitFor(() => expect(f.of("POST", path)).toHaveLength(1));
 });
 
 it("explains whose words will go public when resuming a paused page", async () => {

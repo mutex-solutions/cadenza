@@ -28,6 +28,7 @@ import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { copyText } from "../../app/clipboard.ts";
 import { shareDestPref, syncNewCopiesPref } from "../../app/prefs.ts";
+import { picturesStored } from "../../app/drawnPictures.ts";
 import { useServices } from "../../app/services.tsx";
 import { ByHand } from "./ByHand.tsx";
 import { Cell } from "./Cell.tsx";
@@ -94,6 +95,7 @@ export function PublishPane({
   const ready = async (): Promise<SentCopy> => {
     if (page) return page;
     try {
+      await picturesStored();
       const out = await publisher.publish(id, wanted, version, latest);
       setMade({ copy: out, before: data, place });
       if (place) shareDestPref.set(place.address);
