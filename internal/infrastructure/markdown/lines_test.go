@@ -176,24 +176,29 @@ func TestNoteLinesFile(t *testing.T) {
 	}
 }
 
-// Many lines at the margin cost no more than in proportion.
+// Many lines at the margin cost no more than in proportion. Both sides render as
+// many bytes, so that a busy machine slows them alike.
 func TestCostlyNotesRenderInProportion(t *testing.T) {
+	const parts = 4
 	r := New()
 	for name, piece := range map[string]string{"lines": "a\n", "under items": "- a\nb\n", "under quotes": "> a\nb\n", "numbers": "1. a\nb\n",
 		"deep": strings.Repeat("> ", 40) + "a\nb\n", "ticks": "`a\n", "pictures": "![a\n", "rules": "- a\nb\n---\n"} {
-		took := func(n int) time.Duration {
-			text, best := strings.Repeat(piece, n/len(piece)), time.Hour
-			for range 3 {
-				start := time.Now()
+		took := func(n, times int) time.Duration {
+			text := strings.Repeat(piece, n/len(piece))
+			start := time.Now()
+			for range times {
 				if out := r.RenderNote(text, nil); len(out) > 24*len(text) {
 					t.Fatalf("%s: %d bytes became %d", name, len(text), len(out))
 				}
-				best = min(best, time.Since(start))
 			}
-			return best
+			return time.Since(start)
 		}
-		if short, long := took(MaxInput/4), took(MaxInput); long > 8*short {
-			t.Errorf("%s: %v for a quarter of the longest note, %v for all of it", name, short, long)
+		short, long := time.Hour, time.Hour
+		for range 5 { // in turns: a slow moment meets both
+			short, long = min(short, took(MaxInput/parts, parts)), min(long, took(MaxInput, 1))
+		}
+		if long > 2*short {
+			t.Errorf("%s: %v for %d quarters of the longest note, %v for it whole", name, short, parts, long)
 		}
 	}
 }

@@ -59,8 +59,8 @@ var EnvVars = []EnvVar{
 	{Name: "CADENZA_HOME_PASSWORD", Shown: "stored setting, otherwise `off`", Mode: InLocalMode, Group: GroupServer,
 		About: "`on` or `off` overrides Settings → Server → Security. Allow the owner password from private addresses, including Docker. Only turn this on if the internet cannot reach the server, even through a tunnel or proxy. Without HTTPS others on the network could read the password. Both server and web URLs must use a private IP, localhost or a `.local` name."},
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
-		About: "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one " +
-			"(`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way."},
+		About: "`on` or `off`. Whether this server's own web app offers **Add server**, to show other Cadenza servers next to this one " +
+			"(`web_sources` in `/api/v1/version`). Unset, it is off whenever the server runs in Public mode, also when that was chosen in Settings. Other apps, and other servers' web apps, can add this server either way."},
 	{Name: "CADENZA_DISCOVERY", Shown: "`on` in Local mode, `off` in Public mode and in a container", Mode: InAnyMode, Group: GroupServer,
 		About: "`on` or `off`. Answers the apps' probes on the local network and announces the server's name, mode, private LAN address, " +
 			"id and version on UDP multicast `239.255.77.77:53320`. Never content, secrets or pairing codes. Follows the mode the server started in. " +
@@ -146,11 +146,11 @@ var EnvVars = []EnvVar{
 			"test keys (secret `1x0000000000000000000000000000000AA`) work for staging: their answers carry no hostname or " +
 			"action, so only success is checked, and the server logs a warning that the check proves nothing."},
 	{Name: "CADENZA_FAIR_USE", Default: "on", Shown: "`on`", Mode: InPublicMode, Group: GroupAccounts,
-		About: "Set to `off` only on a trusted internal server to remove invitation and copy limits, repeat send limits and the per-minute limits on comments and versions by invited people. This never disables limits on sign-in, codes, passwords, links or calls without sign-in. Storage, artifacts, streams and daily shared bytes are separate."},
+		About: "Set to `off` only on a trusted internal server to remove the limits on invitations, copies and public pages, repeat send limits and the per-minute limits on comments and versions by invited people. This never disables limits on sign-in, codes, passwords, links or calls without sign-in. Storage, artifacts, streams and daily shared bytes are separate."},
 	{Name: "CADENZA_QUOTA_ARTIFACTS", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
 		About: "The default number of artifacts per account. Admins can change it for one account."},
 	{Name: "CADENZA_QUOTA_MB", Default: "0", Shown: "`0`: no limit", Mode: InPublicMode, Group: GroupAccounts,
-		About: "The default stored megabytes per account, counting each file once and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."},
+		About: "The default stored megabytes per account, counting each file once, all versions of templates and blocks, and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."},
 	{Name: "CADENZA_IMPORT_MAX_MB", Default: "0", Shown: "`0`: 4096", Mode: InAnyMode, Group: GroupAccounts,
 		About: "The largest export an account may import, in megabytes. An import is also held to the account's free storage " +
 			"plus room for its tables, and its upload waits in the temporary folder (`TMPDIR`) while it is checked: " +

@@ -61,7 +61,7 @@ with its port: the cookie that lets pictures from added servers load is named af
 | `CADENZA_FILES_URL` | with R2 | Origins the app loads files from (the R2 endpoint), comma-separated; `https://*.<host>` covers virtual-host style buckets. Added to the security policy's `img-src`, `media-src` and `connect-src`. |
 | `CADENZA_ANDROID_APP_ID`, `CADENZA_ANDROID_CERT_SHA256`, `CADENZA_APPLE_APP_ID` | for the phone apps | The same values as the API's: the web host serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-site-association`, so links on `cadenza.mutex.solutions` open the apps. |
 | `CADENZA_TURNSTILE_SITE_KEY` | with Turnstile | The API's Turnstile site key: allows Turnstile's script and frame (`https://challenges.cloudflare.com`) in the page's security policy. Leave it unset when the API doesn't use Turnstile. |
-| `CADENZA_WEB_SOURCES` | with web sources | `on` when the API has `CADENZA_WEB_SOURCES=on`: allows `https:` (and `http://localhost`, `http://127.0.0.1`) in the page's `connect-src`, so Add a server can reach other servers. Pictures and video load only from the servers added in that browser. |
+| `CADENZA_WEB_SOURCES` | with web sources | `on` when the API has `CADENZA_WEB_SOURCES=on`: allows `https:` (and `http://localhost`, `http://127.0.0.1`) in the page's `connect-src`, so **Add server** can reach other servers. Pictures and video load only from the servers added in that browser. |
 | `CADENZA_ADDR` | no | Where to listen; default `:8080`. |
 
 It sends the same security headers as the server sends with its built-in web app (Content-Security-Policy,
@@ -90,7 +90,7 @@ somebody already dealt with), `CADENZA_RESERVED_NAMES` (@names nobody can choose
 `CADENZA_TURNSTILE_SECRET` (secret: `infra-k8s/cadenza`) on the server; the web app reads the key from
 `/api/v1/version`. The widget's allowed hostnames must include `cadenza.mutex.solutions`; another web origin (for
 example one added with `CADENZA_CORS_ORIGINS`) can't use the check. With both keys, the web app's public forms need Turnstile's check: asking for a sign-in code, owner setup (Local mode),
-reporting content and accepting an invite. Signed-in calls, agents, the CLI, MCP and the phone app never do; the
+reporting content, sending a counter-notice and accepting an invite. Signed-in calls, agents, the CLI, MCP and the phone app never do; the
 phone app's code requests get stricter limits instead (App Attest and Play Integrity are the planned follow-up). If
 Cloudflare can't be reached those forms are refused with "try again in a minute" (fail closed). Local mode ignores it.
 
@@ -155,7 +155,7 @@ setting.
 
 ## Quotas for hosted accounts
 
-Quotas are open code. Only **artifacts** and **stored file megabytes** have configurable quotas in this release;
+Quotas are open code. Only **artifacts** and **stored megabytes** have configurable quotas in this release;
 set them as server defaults with `CADENZA_QUOTA_ARTIFACTS` and `CADENZA_QUOTA_MB` (`0` = no limit), and override
 one account with `POST /api/v1/accounts/{id}/quota` (`{"max_artifacts":N,"max_bytes":N}`; both `0` clears the
 override). Growth limits that are not configurable per account yet (largest single file, public copies, machines)
@@ -163,17 +163,17 @@ are shown for reference and are not enforced as account quotas.
 
 | Limit | Hosted target | Self-hosted default |
 |---|---|---|
-| Storage per account (files, after dedupe) | 2 GB (`CADENZA_QUOTA_MB=2048`) | none |
+| Storage per account (files after dedupe, templates and blocks, the text of opened `.cadenza` files) | 2 GB (`CADENZA_QUOTA_MB=2048`) | none |
 | Artifacts per account | 10,000 (`CADENZA_QUOTA_ARTIFACTS=10000`) | none |
 | Invites per account per day | 20 (`CADENZA_INVITES_PER_DAY=20`) | 20 |
 | Reports and counter-notices per address | 5 a minute | 5 a minute (built in) |
 | Sign-in and setup attempts per address | 10 a minute | 10 a minute (built in) |
 | Sign-ups from the phone app | 100 an hour, 5 per address | same (built in) |
 | Live streams and waits open at once per account | 200 | 200 (built in) |
-| Share copies to people per account | 60 an hour, 20 invites a day | same (built in) |
+| Copies to people and new public pages per account | 60 an hour together, 20 invites a day | same (built in) |
 
 Leave `CADENZA_FAIR_USE=on` (the default) on public servers. Only on a trusted internal server,
-`off` removes daily invitations to join and invitations by email to share, hourly copies and repeat sends,
+`off` removes daily invitations to join and invitations by email to share, hourly copies and public pages, repeat sends,
 and the minute limit on versions by invited people. It never disables protections for sign-in, passwords,
 codes, links or calls without sign-in. Stream and wait limits, daily shared bytes and the two quotas above
 are separate. Admin → Server shows whether fair use limits are on.
