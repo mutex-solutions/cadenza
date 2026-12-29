@@ -63,7 +63,7 @@ main() {
   unset pg_url s3_endpoint s3_bucket s3_region s3_access s3_secret public_url data_dir
   db="" storage="" service="" cli_mode="" yes=0 uninstall=0 purge=0
   set_db=0 set_storage=0 set_data=0 set_url=0
-  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 want_port="" keep=0 started=0 down="" unpaired="the server is not running."
+  version="" port="" dir="" cli="" cli_paired=0 upgrading=0 rest="" want_port="" keep=0 started=0 down="" unpaired="the server is not running."
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -127,6 +127,7 @@ main() {
   install_binary "$BINARY"
   # The CLI next to the server comes from the same release, so it is updated with it.
   if [ "$upgrading" = 1 ] && [ -e "$install_dir/cadenza" ]; then
+    rest="run this again to finish"
     install_binary cadenza
   fi
 
@@ -341,7 +342,7 @@ install_binary() {
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   info "Downloading $bin $version ($os/$arch)…"
-  curl -fsSL "$base/$archive" -o "$tmp/$archive" || err "download failed: $base/$archive"
+  curl -fsSL "$base/$archive" -o "$tmp/$archive" || broke_off "download failed: $base/$archive"
   verify_checksum
   tar -xzf "$tmp/$archive" -C "$tmp" || err "extract failed"
   [ -f "$tmp/$bin" ] || err "binary not found in archive"
@@ -349,6 +350,7 @@ install_binary() {
   install -m 0755 "$tmp/$bin" "$install_dir/$bin" 2>/dev/null \
     || { mv "$tmp/$bin" "$install_dir/$bin" && chmod 0755 "$install_dir/$bin"; }
   rm -rf "$tmp"
+  remove_leftovers "$bin" || true
   new="v${version#v}"
   if [ -n "$old" ] && [ "v${old#v}" = "$new" ]; then
     info "$bin $new was already installed; reinstalled $install_dir/$bin"
@@ -358,6 +360,14 @@ install_binary() {
   else
     info "Installed $install_dir/$bin"
   fi
+}
+
+# broke_off stops with $1 when a download failed. When that was the CLI's, the
+# server's program is in place already: it says so, and how to go on.
+broke_off() {
+  [ "$bin" != "$BINARY" ] || err "$1"
+  err "$1
+  The server's program is new already ($install_dir/$BINARY, $version), only the cadenza CLI is not: $rest"
 }
 
 # schema_of prints the database schemas the server at $1 has, as in "sqlite 76
@@ -417,7 +427,7 @@ verify_checksum() {
     return 0
   fi
   curl -fsSL "$base/checksums.txt" -o "$tmp/checksums.txt" \
-    || err "could not download checksums.txt (set CADENZA_SKIP_CHECKSUM=1 to install anyway)"
+    || broke_off "could not download checksums.txt (set CADENZA_SKIP_CHECKSUM=1 to install anyway)"
   verify_signature
   expected=$(awk -v f="$archive" '$2 == f || $2 == "*" f { print $1; exit }' "$tmp/checksums.txt")
   [ -n "$expected" ] || err "no checksum for $archive in checksums.txt"
@@ -697,6 +707,18 @@ stop_background() { ! has_background || sh "$background/server.sh" stop || err "
 # quoted prints $1 as one word for sh.
 quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
+# pasted prints $1 as one word for sh, bash and zsh: as it is when nothing in
+# it means something to them, otherwise quoted.
+pasted() {
+  case "$1" in *[!A-Za-z0-9_./:@%+,-]*) quoted "$1" ;; *) printf '%s' "$1" ;; esac
+}
+
+# pasted_file is the same for a file, in double quotes unless they would
+# change its name.
+pasted_file() {
+  case "$1" in *[\$\`\"\\!]*) quoted "$1" ;; *) printf '"%s"' "$1" ;; esac
+}
+
 write_background() {
   if ! has_background; then
     rmdir "$background" 2>/dev/null || true # an empty one
@@ -943,7 +965,8 @@ pair_cli() {
     info "Paired: agents on this computer can use this server now."
   else
     info "The CLI is not paired yet. Pair it later with:"
-    printf '    cadenza login %s --console-key "%s"\n' "$url" "$key"
+    if command -v cadenza >/dev/null 2>&1; then named=cadenza; else named=$(pasted "$cli"); fi
+    printf '    %s login %s --console-key %s\n' "$named" "$url" "$(pasted_file "$key")"
     return 0
   fi
 
@@ -966,6 +989,9 @@ find_cli() {
       ans=$(ask "Install the cadenza CLI too, so agents on this computer can use this server? [Y/n]" "y")
       case "$ans" in [Nn]*) return 1 ;; esac
     fi
+    # A rerun is an update, which installs a missing CLI only when asked to.
+    rest="run this again with --cli to finish"
+    [ "$service" = 1 ] || rest="run this again with --cli --no-service to finish"
     install_binary cadenza
     cli="$install_dir/cadenza"
   elif [ -z "$cli_mode" ] && [ "${1:-}" = ask ]; then
@@ -988,8 +1014,8 @@ pair_later() {
   printf '\n'
   info "The cadenza CLI is not paired yet: $1"
   info "Once the server runs, pair the CLI and teach your agents ($SETUP_AGENTS) with:"
-  printf '    %s login http://localhost:%s --console-key "%s/console.key"\n    %s setup\n' \
-    "$cli" "${later_port:-<port>}" "$later_dir" "$cli"
+  printf '    %s login http://localhost:%s --console-key %s\n    %s setup\n' \
+    "$(pasted "$cli")" "${later_port:-<port>}" "$(pasted_file "$later_dir/console.key")" "$(pasted "$cli")"
   [ -n "$later_port" ] || info "<port> is in the address the server prints when it starts."
 }
 
@@ -1019,7 +1045,7 @@ setup-token
 console\.key(\.tmp)?
 secret\.key
 \.cadenza-(backup|restore)-[0-9]+
-blobs/(sha256|tmp|damaged-before-restore)
+blobs/(sha256|tmp|proofs|damaged-before-restore)
 LIST
 }
 
@@ -1115,6 +1141,44 @@ say_purge() {
   [ -z "$bucket" ] || info "The files in the bucket $bucket stay."
 }
 
+# up_to reports whether $2 is a number from 0 to $1 as a program writes it,
+# without leading zeros.
+up_to() {
+  case "$2" in ""|*[!0-9]*|0?*|???????????*) return 1 ;; esac
+  [ "$2" -le "$1" ]
+}
+
+# has_ended reports whether there is surely no process $1. kill also fails for
+# another user's process, so its reason counts.
+has_ended() {
+  up_to 2147483647 "$1" || return 1
+  case "$(LC_ALL=C; export LC_ALL; kill -0 "$1" 2>&1)" in *"No such process"*) return 0 ;; *) return 1 ;; esac
+}
+
+# remove_leftovers deletes the new programs that upgrades of $1 left hidden in
+# the install folder when they were stopped, and tells by its status whether
+# there were any. A file goes only when its whole name is one an upgrade
+# gives, .$1-new-<process>-<number> (without the process up to v0.3.23), it is
+# a plain file of this user, and that process has surely ended. Only a name
+# without a process goes by time: once nothing touched the file for a minute.
+# internal/selfupdate/leftover.go has the same rule.
+remove_leftovers() {
+  gone=1
+  for part in "$install_dir/.$1-new-"*; do
+    numbers=${part#"$install_dir/.$1-new-"}
+    case "$numbers" in *-*) process=${numbers%%-*} ;; *) process="" ;; esac
+    up_to 4294967295 "${numbers#"$process"-}" || continue
+    # shellcheck disable=SC3067 # every sh of Linux and macOS has -O
+    if [ -L "$part" ] || [ ! -f "$part" ] || [ ! -O "$part" ]; then continue; fi
+    case "$numbers" in
+      *-*) has_ended "$process" || continue ;;
+      *) [ -n "$(find "$part" -mmin +1 2>/dev/null)" ] || continue ;;
+    esac
+    if rm -f "$part" 2>/dev/null; then gone=0; fi
+  done
+  return $gone
+}
+
 do_uninstall() {
   found=0
   dir=""
@@ -1157,6 +1221,10 @@ do_uninstall() {
     rm -f "$install_dir/$BINARY"
     found=1
     info "Removed $install_dir/$BINARY"
+  fi
+  if remove_leftovers "$BINARY"; then
+    found=1
+    info "Removed what stopped upgrades left in $install_dir."
   fi
   if [ ! -f "$env_file" ]; then
     [ "$found" = 1 ] || info "Nothing to uninstall: no cadenza-server in $install_dir and no settings in $config_dir."
@@ -1207,7 +1275,7 @@ verify_signature() {
   # Only "not found" (37 for a file:// address) means unsigned; a busy server or a broken connection does not.
   code=$(curl -fsSL -w '%{http_code}' "$base/checksums.txt.sigstore.json" -o "$s/bundle" 2>"$s/why") || case "$?:$code" in
     37:*|*:404) err "release $version has no signature (checksums.txt.sigstore.json), so it is not installed. $REPORT" ;;
-    *) err "could not download the signature of release $version (checksums.txt.sigstore.json), so it is not installed. Try again later ($(cat "$s/why"))" ;;
+    *) broke_off "could not download the signature of release $version (checksums.txt.sigstore.json), so it is not installed. Try again later ($(cat "$s/why"))" ;;
   esac
   bundle_field rawBytes >"$s/leaf.der" || true
   openssl x509 -inform DER -in "$s/leaf.der" -out "$s/leaf.pem" 2>/dev/null || bad_signature "it holds no certificate"

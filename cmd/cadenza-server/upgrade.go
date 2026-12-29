@@ -151,6 +151,9 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 	if m, ok := selfupdate.ManagedBy(u.exe, "cadenza-server"); ok {
 		return fmt.Errorf("cadenza-server was installed by %s, so %s upgrades it. A new version may update the database when it starts: back up first (%s), then run: %s", m.Name, m.Name, backupsDoc, managedCommand(m))
 	}
+	if !f.check {
+		selfupdate.RemoveLeftovers(u.exe)
+	}
 	want := f.version
 	if want == "" {
 		if want, err = u.releases.Latest(ctx); err != nil {

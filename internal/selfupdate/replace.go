@@ -98,7 +98,7 @@ func Install(ctx context.Context, exe string, binary []byte, want string, probe 
 // writeTemp writes binary to a new executable file in exe's folder, so the
 // final rename stays on one file system and is atomic.
 func writeTemp(exe string, binary []byte) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(exe), "."+name(exe)+"-new-*")
+	f, err := os.CreateTemp(filepath.Dir(exe), fmt.Sprintf(".%s%s%d-*", name(exe), newFilePart, os.Getpid()))
 	if err != nil {
 		return "", fmt.Errorf("write the new %s: %w", name(exe), err)
 	}

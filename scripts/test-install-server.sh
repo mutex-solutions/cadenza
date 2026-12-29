@@ -972,6 +972,116 @@ run --yes --no-service || { cat "$t/out"; fail "install before --purge"; }
 run --uninstall --purge --yes || { cat "$t/out"; fail "--purge after the update check"; }
 [ ! -d "$home/.config/cadenza-server" ] || fail "--purge left $(ls -A "$home/.config/cadenza-server")"
 
+# 26. The lines that pair the CLI later can be pasted, whatever the folders
+# are called; section 17 has the ones for plain folders.
+# shellcheck disable=SC2016 # the signs are part of the folder's name
+for odd in "$t/my folder" "$t/a \$(touch pwd) \"b\" it's!"; do
+  rm -rf "${home:?}" "$t/cadenza.log"
+  mkdir -p "$home"
+  case "$odd" in *"'"*) odd_data="$t/x \$(touch pwd) \"y\"!" ;; *) odd_data="$t/Application Support" ;; esac
+  env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" \
+    CADENZA_INSTALL_DIR="$odd" sh "$t/install-server.sh" --yes --cli --no-service --port 8123 --data-dir "$odd_data" </dev/null >"$t/out" 2>&1 \
+    || { cat "$t/out"; fail "install in $odd"; }
+  grep -A1 ' login http://localhost:8123 --console-key ' "$t/out" >"$t/lines"
+  [ "$(wc -l <"$t/lines")" = 2 ] || fail "not two lines to pair with: $(cat "$t/lines")"
+  for shell in sh bash zsh; do
+    command -v "$shell" >/dev/null || continue
+    rm -f "$t/cadenza.log"
+    (cd "$t" && env -i PATH=/usr/bin:/bin HOME="$home" "$shell" "$t/lines") >"$t/said" 2>&1 || fail "$shell: $(cat "$t/said")"
+    [ "$(cat "$t/cadenza.log" 2>/dev/null)" = "login http://localhost:8123 --console-key $odd_data/console.key
+setup" ] || fail "$shell ran: $(cat "$t/cadenza.log" "$t/said" 2>/dev/null)"
+  done
+  [ ! -e "$t/pwd" ] || fail "a folder's name ran as a command"
+done
+# The same after a login that failed: with the CLI's whole path when its folder
+# is not in PATH. A space alone keeps the double quotes.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home" "$odd_data"
+echo 'cz_ck_test' >"$odd_data/console.key"
+FAKE_LOGIN=fail run --yes --service --cli --port 8123 --data-dir "$odd_data" || { cat "$t/out"; fail "a failing login in a folder with an odd name"; }
+key_word="'$odd_data/console.key'" # as one word: this name has no single quote
+[ "$(grep ' login http.* --console-key ' "$t/out")" = "    $t/bin/cadenza login http://localhost:8123 --console-key $key_word" ] \
+  || fail "the line after a failed login: $(grep ' login ' "$t/out")"
+rm -f "$t/bin/cadenza-server"
+XPATH="$t/bin:" FAKE_LOGIN=fail run --yes --service --cli --port 8123 --data-dir "$odd_data" || { cat "$t/out"; fail "a failing login with the folder in PATH"; }
+has "$t/out" "    cadenza login http://localhost:8123 --console-key $key_word"
+rm -rf "${home:?}" "$t/my bin"
+mkdir -p "$home"
+env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" FAKE_LOGIN=fail \
+  CADENZA_INSTALL_DIR="$t/my bin" sh "$t/install-server.sh" --yes --service --cli --port 8123 --data-dir "$odd_data" </dev/null >"$t/out" 2>&1 \
+  || { cat "$t/out"; fail "a failing login in an install folder with a space"; }
+has "$t/out" "    '$t/my bin/cadenza' login http://localhost:8123 --console-key $key_word"
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home"
+run --yes --no-service --cli --data-dir "$t/Application Support" || fail "a data folder with a space"
+has "$t/out" "--console-key \"$t/Application Support/console.key\""
+
+# 27. When only the CLI's download breaks off, it says that the server's
+# program is new already and what finishes the job, and that does.
+# A curl whose download of the file named $2 breaks off, in the folder $1.
+breaks_off() {
+  mkdir -p "$1"
+  cat >"$1/curl" <<EOF
+#!/bin/sh
+case "\$*" in */"$2 "*) ;; *) exec /usr/bin/curl "\$@" ;; esac
+case "\$*" in *'%{http_code}'*) printf 200 ;; esac
+echo 'curl: (18) transfer closed with 42 bytes remaining to read' >&2
+exit 18
+EOF
+  chmod +x "$1/curl"
+}
+new_already="The server's program is new already ($t/bin/cadenza-server, v9.9.9), only the cadenza CLI is not: run this again"
+breaks_off "$t/broken" "cadenza_linux_$arch.tar.gz"
+fresh
+VER=0.2.11 run --yes --service || { cat "$t/out"; fail "install before a broken download"; }
+if XPATH="$t/broken:" run; then fail "a broken download of the CLI must fail the update"; fi
+has "$t/out" "error: download failed: file://$t/release-9.9.9/cadenza_linux_$arch.tar.gz"
+has "$t/out" "$new_already to finish"
+has "$t/bin/cadenza-server" "cadenza-server 9.9.9"
+run || { cat "$t/out"; fail "the update again"; }
+has "$t/bin/cadenza" '{"cadenza":"9.9.9"}'
+for how in --service --no-service; do
+  fresh
+  with="--cli"
+  [ "$how" = --service ] || with="--cli --no-service"
+  if XPATH="$t/broken:" run --yes "$how" --cli --port 8123; then fail "a broken download of the CLI must fail the install with $how"; fi
+  has "$t/out" "$new_already with $with to finish"
+  # shellcheck disable=SC2086 # the options it names
+  run $with || { cat "$t/out"; fail "the install again $with"; }
+  [ -x "$t/bin/cadenza" ] || fail "running it again $with did not install the CLI"
+done
+# Nothing is new when the server's own download breaks off.
+fresh
+breaks_off "$t/broken" "cadenza-server_linux_$arch.tar.gz"
+if XPATH="$t/broken:" run --yes --no-service; then fail "a broken download must fail the install"; fi
+lacks "$t/out" "new already"
+
+# 28. An update and --uninstall take what stopped upgrades left hidden beside
+# the program. The file of a process that runs, however old the file is and
+# whoever runs the process (1), names an upgrade can't give and the CLI's stay.
+# shellcheck disable=SC2086 # the names are words
+left_behind() {
+  mkdir -p "$t/bin"
+  rm -f "$t/bin"/.cadenza*-new-*
+  /usr/bin/sleep 0 & over=$!
+  wait "$over"
+  stay="$$-7 1-7 0012 202612300101 4294967296 $over-07 $over-4294967296 0$over-7 4294967295-7 notes"
+  for name in 12 "$over-7" $stay; do echo x >"$t/bin/.cadenza-server-new-$name"; done
+  echo x >"$t/bin/.cadenza-new-12"
+  for name in 12 $stay; do touch -t 202601010000 "$t/bin/.cadenza-server-new-$name"; done
+  touch -t 202601010000 "$t/bin/.cadenza-new-12"
+  kept=$({ printf './.cadenza-server-new-%s\n' $stay; echo ./.cadenza-new-12; } | LC_ALL=C sort | tr '\n' ' ')
+}
+beside() { (cd "$t/bin" && find . -name '.?*' | LC_ALL=C sort | tr '\n' ' '); }
+fresh
+left_behind
+run --yes --no-service --no-cli || { cat "$t/out"; fail "install beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "an install left: $(beside)"
+left_behind
+run --uninstall --purge --yes || { cat "$t/out"; fail "--uninstall beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "--uninstall left: $(beside)"
+has "$t/out" "Removed what stopped upgrades left in $t/bin."
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2
   exit 1

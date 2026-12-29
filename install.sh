@@ -90,16 +90,15 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 info "Downloading cadenza $version ($os/$arch)…"
-if ! curl -fsSL "$url" -o "$tmp/$archive"; then
-  if [ "$os" = darwin ]; then
-    # Releases from before universal binaries have one archive per arch.
+code=$(curl -fsSL -w '%{http_code}' "$url" -o "$tmp/$archive") || case "$os:$?:$code" in
+  darwin:37:*|darwin:*:404)
+    # Releases from before universal binaries have one archive per arch. Only
+    # "not found" (37 for a file:// address) means that, not a broken connection.
     archive="${BINARY}_darwin_${arch}.tar.gz"
     url="$base/$archive"
-    curl -fsSL "$url" -o "$tmp/$archive" || err "download failed: $url"
-  else
-    err "download failed: $url"
-  fi
-fi
+    curl -fsSL "$url" -o "$tmp/$archive" || err "download failed: $url" ;;
+  *) err "download failed: $url" ;;
+esac
 
 verify_checksum
 
@@ -108,6 +107,8 @@ tar -xzf "$tmp/$archive" -C "$tmp" || err "extract failed"
 
 install -m 0755 "$tmp/$BINARY" "$install_dir/$BINARY" 2>/dev/null \
   || { mv "$tmp/$BINARY" "$install_dir/$BINARY" && chmod 0755 "$install_dir/$BINARY"; }
+
+remove_leftovers "$BINARY" || true
 
 new="v${version#v}"
 if [ -n "$old" ] && [ "v${old#v}" = "$new" ]; then
@@ -198,6 +199,44 @@ never_ours() {
   [ "$real" -ef / ] 2>/dev/null || [ "$real" -ef "$real_home" ] 2>/dev/null
 }
 
+# up_to reports whether $2 is a number from 0 to $1 as a program writes it,
+# without leading zeros.
+up_to() {
+  case "$2" in ""|*[!0-9]*|0?*|???????????*) return 1 ;; esac
+  [ "$2" -le "$1" ]
+}
+
+# has_ended reports whether there is surely no process $1. kill also fails for
+# another user's process, so its reason counts.
+has_ended() {
+  up_to 2147483647 "$1" || return 1
+  case "$(LC_ALL=C; export LC_ALL; kill -0 "$1" 2>&1)" in *"No such process"*) return 0 ;; *) return 1 ;; esac
+}
+
+# remove_leftovers deletes the new programs that upgrades of $1 left hidden in
+# the install folder when they were stopped, and tells by its status whether
+# there were any. A file goes only when its whole name is one an upgrade
+# gives, .$1-new-<process>-<number> (without the process up to v0.3.23), it is
+# a plain file of this user, and that process has surely ended. Only a name
+# without a process goes by time: once nothing touched the file for a minute.
+# internal/selfupdate/leftover.go has the same rule.
+remove_leftovers() {
+  gone=1
+  for part in "$install_dir/.$1-new-"*; do
+    numbers=${part#"$install_dir/.$1-new-"}
+    case "$numbers" in *-*) process=${numbers%%-*} ;; *) process="" ;; esac
+    up_to 4294967295 "${numbers#"$process"-}" || continue
+    # shellcheck disable=SC3067 # every sh of Linux and macOS has -O
+    if [ -L "$part" ] || [ ! -f "$part" ] || [ ! -O "$part" ]; then continue; fi
+    case "$numbers" in
+      *-*) has_ended "$process" || continue ;;
+      *) [ -n "$(find "$part" -mmin +1 2>/dev/null)" ] || continue ;;
+    esac
+    if rm -f "$part" 2>/dev/null; then gone=0; fi
+  done
+  return $gone
+}
+
 # do_uninstall removes the CLI from this computer.
 do_uninstall() {
   pick_install_dir "remove it with: cadenza setup --remove && brew uninstall cadenza"
@@ -222,6 +261,7 @@ do_uninstall() {
   else
     info "No cadenza in $install_dir."
   fi
+  ! remove_leftovers "$BINARY" || info "Removed what stopped upgrades left in $install_dir."
   if [ ! -d "$config_dir" ]; then return 0; fi
   if [ "$purge" = 0 ]; then
     info "Kept your pairings in $config_dir; --uninstall --purge deletes them."
