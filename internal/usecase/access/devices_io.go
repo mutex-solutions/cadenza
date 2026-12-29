@@ -44,6 +44,7 @@ type DeviceRequestOutput struct {
 	Code      string `json:"code"`   // shown on the new device, typed or confirmed on a trusted one, e.g. "KQ7-4XM"
 	Secret    string `json:"secret"` // proves this device asked; never shown
 	Expires   int64  `json:"expires"`
+	ExpiresIn int    `json:"expires_in,omitempty"` // seconds
 }
 
 // Device request statuses, as the new device sees them.
@@ -64,6 +65,7 @@ type DevicePollOutput struct {
 	Token        string `json:"token,omitempty"`
 	RefreshToken string `json:"refresh_token,omitempty"`
 	Expires      int64  `json:"expires,omitempty"`
+	ExpiresIn    int    `json:"expires_in,omitempty"` // seconds
 	// Account is the account the device signed in to (Public mode), for
 	// it to show: a person can see they joined someone else's by mistake.
 	Account string `json:"account,omitempty"`

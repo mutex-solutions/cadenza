@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +17,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mutex-solutions/cadenza/internal/infrastructure/blob/diskblob"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // scriptParts are the named functions of install-server.sh; one it does not
@@ -83,6 +90,109 @@ func filesIn(t *testing.T, dir string) []string {
 	return files
 }
 
+// uploaded stores a file in the file storage at dir, as a browser uploads it.
+func uploaded(t *testing.T, dir string) {
+	t.Helper()
+	front := httptest.NewUnstartedServer(nil)
+	defer front.Close()
+	store, err := diskblob.New(diskblob.Config{Dir: dir, BaseURL: "http://" + front.Listener.Addr().String(), Secret: make([]byte, diskblob.MinSecretBytes)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	front.Config.Handler = store.Handler()
+	front.Start()
+	body := "an uploaded file"
+	sum := sha256.Sum256([]byte(body))
+	up, err := store.PresignPut(t.Context(), "u_1", media.FileRef{SHA256: hex.EncodeToString(sum[:]), Size: int64(len(body)), Type: media.TypeOctetStream, Name: "a.bin"}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), up.Method, up.URL, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range up.Headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := front.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("upload: %s", resp.Status)
+	}
+}
+
+// dataNames are the files and folders that the code itself names in the data
+// folder ("server.json") and in the file storage in it ("blobs/sha256").
+func dataNames(t *testing.T) []string {
+	t.Helper()
+	// Where a package has the data folder or the file storage in a variable.
+	places := []struct{ dir, variables, under string }{
+		{"../../internal/app", `(?:\w+\.)*(?:DataDir|dataDir|dir)`, ""},
+		{".", `(?:\w+\.)*(?:DataDir|dataDir)`, ""},
+		{"../../internal/infrastructure/backup", `(?:\w+\.)?(?:BlobDir|blobDir)`, "blobs/"},
+		{"../../internal/infrastructure/blob/diskblob", `(?:s\.)?dir`, "blobs/"},
+	}
+	var names []string
+	for _, p := range places {
+		sources, err := filepath.Glob(p.dir + "/*.go")
+		if err != nil || len(sources) == 0 {
+			t.Fatalf("no code in %s: %v", p.dir, err)
+		}
+		var code strings.Builder
+		for _, source := range sources {
+			if strings.HasSuffix(source, "_test.go") {
+				continue
+			}
+			text, err := os.ReadFile(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			code.Write(text)
+		}
+		for _, m := range regexp.MustCompile(`filepath\.Join\(`+p.variables+`, (?:"([^"]+)"|(?:app\.)?(\w+)\b[,)])`).FindAllStringSubmatch(code.String(), -1) {
+			name := m[1]
+			if name == "" {
+				value := regexp.MustCompile(`\b` + m[2] + `\s*=\s*"([^"]+)"`).FindStringSubmatch(code.String())
+				if value == nil {
+					if p.dir == "." { // a constant of internal/app, which is looked at itself
+						continue
+					}
+					t.Fatalf("%s names %s in the data folder, and this test can't tell what that is", p.dir, m[2])
+				}
+				name = value[1]
+			}
+			names = append(names, p.under+name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// A new file or folder of the server also goes into the list that --purge
+// deletes by, whether or not another test makes the server write it.
+func TestPurgeKnowsEveryNameInTheDataFolder(t *testing.T) {
+	names := dataNames(t)
+	for _, must := range []string{"blobs", "blobs/damaged-before-restore", "blobs/proofs", "blobs/sha256", "blobs/tmp", "console.key", "secret.key", "server.json", "setup-token"} {
+		if !slices.Contains(names, must) {
+			t.Errorf("this test does not find %s in the code any more: %q", must, names)
+		}
+	}
+	_, list, _ := strings.Cut(scriptParts(t, "server_files"), "<<'LIST'\n")
+	list, _, ok := strings.Cut(list, "\nLIST\n")
+	if !ok {
+		t.Fatal("install-server.sh has no list of the server's files")
+	}
+	known := regexp.MustCompile("^(" + strings.ReplaceAll(list, "\n", "|") + ")$")
+	for _, name := range names {
+		if name != "blobs" && !known.MatchString(name) { // --purge removes blobs itself once it is empty
+			t.Errorf("the server keeps %s in the data folder, which server_files in install-server.sh lacks", name)
+		}
+	}
+}
+
 // install-server.sh --uninstall --purge deletes by a list of names. A server
 // that ran, was killed, backed up and restored twice leaves nothing that the
 // list lacks, and nothing of anybody else's is on it.
@@ -143,6 +253,7 @@ func TestPurgeDeletesWhatTheServerWrites(t *testing.T) {
 		}
 		put(filepath.Base(work) + "/database")
 	}
+	uploaded(t, filepath.Join(dir, "blobs"))
 	mine := []string{".cadenza-backup-notes", "backup.tar.gz", "blobs/readme", "cadenza.db.before-restore.1.gz", "notes.txt", "secret.key.old"}
 	for _, name := range mine {
 		put(name)

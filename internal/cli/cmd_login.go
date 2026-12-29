@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -63,11 +64,11 @@ func cmdLogin(ctx context.Context, a *App, args []string) error {
 		return err
 	}
 	link := approveLink(server, start.Code, name)
-	fmt.Fprintf(a.errText(), "\n  Pairing code: %s\n\n%s", start.Code, approveSteps(server, name, link))
+	a.tell("\n  Pairing code: %s\n\n%s", oneLine(start.Code), asWritten(approveSteps(server, name, link)))
 	if a.OpenURL != nil && !f.bool("no-browser") && a.OpenURL(link) == nil {
-		fmt.Fprintf(a.errText(), "  Opened it in your browser.\n")
+		a.tell("  Opened it in your browser.\n")
 	}
-	fmt.Fprintf(a.errText(), "  Waiting for approval (the code works for 10 minutes)…\n\n")
+	a.tell("  Waiting for approval (the code works for 10 minutes)…\n\n")
 	limited := 0
 	for {
 		var poll spec.PairPollOutput
@@ -123,8 +124,12 @@ func loginLocal(ctx context.Context, a *App, server, name string, v spec.Version
 	}
 	if v.SetupNeeded {
 		if f.bool("no-wait") {
+			again := "run this again"
+			if word, ok := prepare.QuotePath(a.Self.GOOS, keyFile); ok {
+				again = "run `cadenza login " + server + " --console-key " + word + "`"
+			}
 			return kernel.Conflict("the server at %s is not set up yet", server).
-				WithFix("open %s on this computer, %s, then run `cadenza login %s --console-key %s`", server, setupSteps(v), server, keyFile)
+				WithFix("open %s on this computer, %s, then %s", server, setupSteps(v), again)
 		}
 		if err := waitForSetup(ctx, a, server, setupSteps(v), f.bool("no-browser")); err != nil {
 			return err
@@ -144,7 +149,7 @@ func loginLocal(ctx context.Context, a *App, server, name string, v spec.Version
 	if poll.Status != spec.PairApproved {
 		return kernel.Conflict("the server did not approve the pairing (%s)", poll.Status).WithFix("run `cadenza login %s` and approve it", server)
 	}
-	fmt.Fprintf(a.errText(), "  Paired with the server on this computer; no approval needed.\n")
+	a.tell("  Paired with the server on this computer; no approval needed.\n")
 	return paired(a, server, poll)
 }
 
@@ -159,10 +164,10 @@ func setupSteps(v spec.Version) string {
 // waitForSetup waits until the server has an owner, opening its setup page
 // in the browser unless noBrowser.
 func waitForSetup(ctx context.Context, a *App, server, steps string, noBrowser bool) error {
-	fmt.Fprintf(a.errText(), "\n  The server has no owner yet. Open %s on this computer: %s.\n"+
+	a.tell("\n  The server has no owner yet. Open %s on this computer: %s.\n"+
 		"  This CLI pairs itself as soon as you do. (Ctrl-C to stop.)\n", server, steps)
 	if a.OpenURL != nil && !noBrowser && a.OpenURL(server) == nil {
-		fmt.Fprintf(a.errText(), "  Opened it in your browser.\n")
+		a.tell("  Opened it in your browser.\n")
 	}
 	for range setupWaitPolls {
 		if err := a.Sleep(ctx, pollEvery); err != nil {
@@ -184,6 +189,7 @@ func waitForSetup(ctx context.Context, a *App, server, steps string, noBrowser b
 // at one address of a server is signed out at another, so away from the
 // server's own computer the code typed into a signed-in browser comes first.
 func approveSteps(server, name, link string) string {
+	name, link = oneLine(name), oneLine(link)
 	if onThisComputer(server) {
 		return fmt.Sprintf("  Approve this computer: open %s\n  and press Approve (or enter the code in Settings → Devices → CLIs).\n", link)
 	}

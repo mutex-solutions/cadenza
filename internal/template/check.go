@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // markdown marks a normalized string that Render turns into {"md", "html"}.
@@ -69,7 +71,7 @@ func compact(v any) string {
 	_ = enc.Encode(v) // values here came from decodeJSON, so they always encode
 	s := strings.TrimSpace(buf.String())
 	if len(s) > 60 {
-		s = s[:57] + "..."
+		s = kernel.ClipBytes(s, 57) + "..."
 	}
 	return s
 }

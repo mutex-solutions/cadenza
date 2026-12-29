@@ -1,5 +1,5 @@
 /** Copies and public pages people sent you: the message when some arrive, and taking one out of your library. The same on the web and the phone. */
-import type { Client } from "@cadenza/app-transport";
+import { type Client, serverNow } from "@cadenza/app-transport";
 import type { Event as ChangeEvent, SharedItem } from "@cadenza/app-transport/api";
 import type { Deleted } from "../artifact/remove.ts";
 import { receivedItems } from "./waiting.ts";
@@ -77,7 +77,7 @@ export function arrivals(client: Pick<Client, "call">, show: (a: Arrival) => voi
     if (e.kind === "share.decided") return void waiting.delete(e.ref);
     const changed = e.kind === "shared.changed";
     const key = changed ? `${e.ref} ${e.at}` : e.kind === "copy.shared" ? e.ref : "";
-    if (!key || heard.has(key) || Date.now() - e.at > LATE_MS) return;
+    if (!key || heard.has(key) || serverNow() - e.at > LATE_MS) return;
     heard.add(key);
     waiting.set(e.ref, changed ? { changedAt: e.at } : {});
     // A list that can't be read says nothing: the library shows the copy once the source answers again.

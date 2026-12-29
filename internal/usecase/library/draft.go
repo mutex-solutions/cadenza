@@ -71,7 +71,7 @@ type DraftContent struct {
 // check validates what a draft may hold. A draft may be empty: it saves
 // while the owner types; publishing asks for more (publishable).
 func (c DraftContent) check() error {
-	if err := checkText("title", textform.Compose(c.Title), false, MaxTitle); err != nil {
+	if err := checkTitle(textform.Compose(c.Title), false); err != nil {
 		return err
 	}
 	if err := checkText("body", c.Body, false, MaxCanvasBody); err != nil {

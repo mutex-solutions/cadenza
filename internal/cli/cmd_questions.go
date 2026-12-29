@@ -152,7 +152,7 @@ func (c *client) needQuestions(ctx context.Context, what string) error {
 	if slices.Contains(v.Features, spec.FeatureQuestions) {
 		return nil
 	}
-	return kernel.Invalid("this server (%s) is too old for %s; nothing was sent", v.Server, what).
+	return kernel.Invalid("this server (%s) is too old for %s; nothing was sent", serverRelease(v.Server), what).
 		WithFix("ask one question at a time with `cadenza ask`, or update the server")
 }
 
@@ -255,12 +255,12 @@ func lastSeen(seen *spec.PostAnswers, out spec.PostAnswers) spec.PostAnswers {
 // pickUp saves the files of out's answers and acknowledges all of them, or
 // none when one is gone. Repeating it is safe.
 func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers, saved map[string]*pickedUp) error {
-	files := 0
+	var files []string
 	for _, it := range out.Items {
 		if it.Answer == nil {
 			continue
 		}
-		files += len(it.Answer.Files)
+		files = append(files, media.SentBy(it.Answer.From, len(it.Answer.Files))...)
 		id := it.Answer.ID
 		if saved[id] == nil {
 			saved[id] = &pickedUp{}

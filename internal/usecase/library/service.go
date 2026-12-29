@@ -164,6 +164,14 @@ func (rc *recorder) add(ctx context.Context, e eventlogdomain.Event) (int64, err
 	return e.Seq, err
 }
 
+// checkTitle validates an artifact's title as it would be stored.
+func checkTitle(title string, required bool) error {
+	if required && strings.TrimSpace(title) == "" {
+		return kernel.Invalid("title is required")
+	}
+	return kernel.CheckTitle("title", title, MaxTitle)
+}
+
 // checkText validates a required or optional text field's length.
 func checkText(field, v string, required bool, limit int) error {
 	if required && strings.TrimSpace(v) == "" {

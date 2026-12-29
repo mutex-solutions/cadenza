@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // Diagrams and charts are drawn in the reader's browser. The server can't
@@ -58,9 +60,9 @@ func Undrawn(view json.RawMessage) []string {
 
 // shown is a piece of an agent's text for a warning, on one line.
 func shown(s string) string {
-	r := []rune(strings.Join(strings.Fields(s), " "))
-	if len(r) > 80 {
-		return string(r[:80]) + "…"
+	s = strings.Join(strings.Fields(s), " ")
+	if first := kernel.ClipChars(s, 80); first != s {
+		return first + "…"
 	}
-	return string(r)
+	return s
 }

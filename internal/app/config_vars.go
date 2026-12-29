@@ -51,11 +51,12 @@ var EnvVars = []EnvVar{
 			"The start-up log and the QR code then show it."},
 	{Name: "CADENZA_ADDR", Shown: "a free port, picked once and saved", Mode: InAnyMode, Group: GroupServer,
 		About: "The address and port the server listens on, e.g. `:8080`. Unset, the first start picks a free port between 20000 and 32767 " +
-			"and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it."},
+			"and saves it in the data folder (`server.json`), and later starts reuse it; if it's taken, the server picks a new one and logs it. " +
+			"The port speaks plain HTTP: behind an HTTPS proxy on the same computer, use `127.0.0.1:8080`, so nobody goes around the proxy."},
 	{Name: "CADENZA_MODE", Shown: "stored setting, else from the addresses", Mode: InAnyMode, Group: GroupServer,
 		About: "`local` or `public`. When set it wins and locks **Settings → Server admin → Server**. Unset, the mode stored in Settings applies; " +
 			"without one, a server whose URL and listen address are private starts in Local mode and any other in Public mode. " +
-			"`local` refuses to start with a public address."},
+			"`local` refuses to start with a public URL or listen address, and warns about a public `CADENZA_WEB_URL`."},
 	{Name: "CADENZA_HOME_PASSWORD", Shown: "stored setting, otherwise `off`", Mode: InLocalMode, Group: GroupServer,
 		About: "`on` or `off` overrides Settings → Server → Security. Allow the owner password from private addresses, including Docker. Only turn this on if the internet cannot reach the server, even through a tunnel or proxy. Without HTTPS others on the network could read the password. Both server and web URLs must use a private IP, localhost or a `.local` name."},
 	{Name: "CADENZA_WEB_SOURCES", Shown: "`on` in Local mode, `off` in Public mode", Mode: InAnyMode, Group: GroupServer,
@@ -181,7 +182,7 @@ var EnvVars = []EnvVar{
 		About: "`1` lets the company sign-in provider be on this computer, for tests and trials. " +
 			"Providers are otherwise reached only on public addresses. Never in production."},
 	{Name: "CADENZA_HOSTED", Shown: "on", Mode: InAnyMode, Group: GroupHosted,
-		About: "`off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, " +
+		About: "`on` or `off`. `off` keeps this server away from Cadenza Hosted (cadenza.mutex.solutions). The server refuses to connect, publish, send or sync there, " +
 			"and its web app and the phones connected to it don't offer it. Copies already there can still be removed. " +
 			"Connecting other Public sources still works."},
 	{Name: "CADENZA_SHARE_HOSTS_LOOPBACK", Mode: InAnyMode, Group: GroupSignIn,
@@ -195,6 +196,7 @@ var EnvVars = []EnvVar{
 			"In Safari and on iPhones signing in works only when both lie below a real domain (`example.com`). " +
 			"With home names (`.lan`, `.local`, `.internal`), use one name for both and let the proxy send `/api` to the server. " +
 			"Passkeys belong to this host (their relying party ID), not to the API's or the parent domain's: changing it later makes every passkey unusable. " +
+			"The server warns when it starts if this is a public address without HTTPS. " +
 			"The links in sign-in emails open here; serve the phone apps' `/.well-known/` files from this host too."},
 	{Name: "CADENZA_CORS_ORIGINS", Mode: InAnyMode, Group: GroupHosted,
 		About: "More web origins allowed to call the API from a browser, comma-separated, such as preview deploys."},

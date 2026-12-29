@@ -1,6 +1,6 @@
 /** Changes the end and the name of a link that is out. Only what is different is sent. */
 import { useState } from "react";
-import { endLine, endsAfter, setShareLink, type PageDays } from "@cadenza/app-state";
+import { endLine, endsIn, setShareLink, type PageDays } from "@cadenza/app-state";
 import type { ShareLink } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
 import { Button, Dialog, ErrorText, useAction } from "@cadenza/ui-web";
@@ -19,7 +19,7 @@ export function ChangeLink({ link, onPut, onClose }: { link: ShareLink; onPut: (
     if (newEnd || newName)
       onPut(
         await setShareLink(client, was.id, {
-          ...(newEnd ? { ends_at: endsAfter(days) } : {}),
+          ...(newEnd ? endsIn(days) : {}),
           ...(newName ? { name: name.trim() } : {}),
         }),
       );

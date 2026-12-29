@@ -25,6 +25,9 @@ const (
 // errEnded is a server program that ended without an error.
 var errEnded = errors.New("no error")
 
+// errGone is a server that ended before it was healthy.
+var errGone = errors.New("the server ended by itself")
+
 // host is where the rehearsal's servers run: one after another at the same
 // address, as on the real computer.
 type host struct {
@@ -136,7 +139,7 @@ func (s *server) healthy(ctx context.Context, h host) (time.Duration, error) {
 		}
 		select {
 		case <-s.done:
-			return 0, fmt.Errorf("the server ended by itself (%w): %s", s.err, s.tail())
+			return 0, fmt.Errorf("%w (%w): %s", errGone, s.err, s.tail())
 		case <-ctx.Done():
 			return 0, fmt.Errorf("the server was not healthy in time: %s", s.tail())
 		case <-time.After(poll):

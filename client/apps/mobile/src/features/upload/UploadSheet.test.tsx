@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
 import { ApiError, uploadFiles, PlainError } from "@cadenza/app-transport";
 import { readFiles } from "../../native/files";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
 import { screenReaderProblems } from "../../test/a11y";
 import { tap, withClock } from "../../test/tap";
 import { ShellContext } from "../../app/shell";
@@ -82,7 +82,7 @@ describe("UploadSheet", () => {
     const { shell } = shellWith(ONE);
     const file = { uri: "file:///a.pdf", name: "a.pdf", type: "application/pdf", size: 1 };
     await renderInApp(<UploadSheet pending={{ files: [file] }} {...props()} />, { shell });
-    const tile = screen.getByText("PDF").parent;
+    const tile = screen.getByText("PDF", { includeHiddenElements: true }).parent;
     expect(tile).toHaveStyle({ minWidth: 38, minHeight: 44 });
     expect(tile).not.toHaveStyle({ width: 38 });
     expect(tile).not.toHaveStyle({ height: 44 });
@@ -210,9 +210,9 @@ describe("UploadSheet", () => {
       ],
     };
     await renderInApp(<UploadSheet pending={pending} {...props()} />, { shell });
-    expect(screen.getByText("FILE")).toBeTruthy();
+    expect(screen.getByText("FILE", { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByText("File · 12 B")).toBeTruthy();
-    expect(screen.getByText("MARK")).toBeTruthy();
+    expect(screen.getByText("MARK", { includeHiddenElements: true })).toBeTruthy();
   });
 
   it("takes a file off the list; the name follows the files left, and the last one closes the sheet", async () => {
@@ -227,7 +227,7 @@ describe("UploadSheet", () => {
     };
     await renderInApp(<UploadSheet pending={pending} {...p} />, { shell });
     expect(screen.getByText("Looks like a secret (prod.env). Not uploaded.")).toBeTruthy();
-    expect(screen.queryByLabelText("prod.env uploaded")).toBeNull();
+    expect(screen.queryByLabelText(/^prod.env uploaded/)).toBeNull();
     expect(screen.getByLabelText("Name").props.value).toBe("note.txt and 1 more");
     await fireEvent.press(screen.getByRole("button", { name: "Remove prod.env" }));
     expect(screen.queryByText("prod.env")).toBeNull();
@@ -274,8 +274,8 @@ describe("UploadSheet", () => {
     expect(publish).toHaveBeenCalledWith(client("a"), REFS, "note.txt", expect.anything(), expect.any(String));
     expect(shell.toast).toHaveBeenCalledWith("File added. Not uploaded: deploy.cfg");
     expect(screen.getByText("deploy.cfg looks like a secrets file; Cadenza does not store it. Not uploaded.")).toBeTruthy();
-    expect(screen.queryByLabelText("deploy.cfg uploaded")).toBeNull();
-    expect(screen.getByLabelText("note.txt uploaded")).toBeTruthy();
+    expect(screen.queryByLabelText(/^deploy.cfg uploaded/)).toBeNull();
+    expect(screen.getByLabelText(/^note.txt uploaded/)).toBeTruthy();
     expect(screen.getByTestId("upload-done").props.accessibilityState).toMatchObject({ disabled: false, busy: false });
   });
 
@@ -422,7 +422,7 @@ describe("UploadSheet", () => {
     await renderInApp(<UploadSheet pending={PENDING} {...p} />, { shell });
     await fireEvent.press(screen.getByTestId("upload-done"));
     expect(await screen.findByText("Too many files.")).toBeTruthy();
-    expect(screen.getByLabelText("shot.png uploaded")).toBeTruthy();
+    expect(screen.getByLabelText(/^shot.png uploaded/)).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("Remove shot.png"));
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "n8"));
@@ -757,5 +757,58 @@ describe.each(["owner", "level"] as const)("an upload with New notes on %s", (st
     await fireEvent.press(screen.getByTestId("upload-done"));
     await waitFor(() => expect(p.onDone).toHaveBeenCalledWith("a", "new0"));
     expect(publish.mock.calls[0]?.[3]).toEqual(audience);
+  });
+});
+
+describe("the source the files go to while the sheet is open", () => {
+  /** The sheet with these signed in; the same files each time. */
+  const withSources = (...names: string[]) => {
+    const { shell } = shellWith(names.map((name) => ({ id: name, name, signedIn: true })));
+    return [<UploadSheet key="up" pending={PENDING} {...props()} />, { shell }] as const;
+  };
+  const nothingGoes = async () => {
+    expect(screen.getByText("Choose where it goes first.")).toBeTruthy();
+    expect(screen.getByTestId("upload-done")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("upload-done"));
+    expect(read).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  };
+
+  it("is asked for again after the one picked signed out, also when it is back", async () => {
+    const view = await renderInApp(...withSources("Home", "Studio"));
+    await fireEvent.press(screen.getByRole("radio", { name: "Studio" }));
+    await view.rerender(inApp(...withSources("Home")));
+    expect(screen.getByRole("radio", { name: "Home" })).not.toBeChecked();
+    await view.rerender(inApp(...withSources("Home", "Studio")));
+    expect(screen.getByRole("radio", { name: "Studio" })).not.toBeChecked();
+    await nothingGoes();
+  });
+
+  it.each([
+    ["the default", placeOfSource("Studio"), ["Home", "Studio"]],
+    ["the only one", "", ["Studio"]],
+  ])("is asked for again after %s signed out, also when it is back", async (_, saved, there) => {
+    jest.mocked(useSavedPlace).mockReturnValue(saved);
+    const view = await renderInApp(...withSources(...there));
+    expect(screen.getByTestId("upload-done")).toBeEnabled();
+    await view.rerender(inApp(...withSources("Home")));
+    await nothingGoes();
+    await view.rerender(inApp(...withSources(...there)));
+    expect(screen.getByRole("radio", { name: "Studio" })).not.toBeChecked();
+    await nothingGoes();
+  });
+
+  it("is not the one left when none was picked yet", async () => {
+    const view = await renderInApp(...withSources("Home", "Studio"));
+    await view.rerender(inApp(...withSources("Home")));
+    expect(screen.getByRole("radio", { name: "Home" })).not.toBeChecked();
+    await nothingGoes();
+  });
+
+  it("stays the only one there was when another comes before it", async () => {
+    const view = await renderInApp(...withSources("Studio"));
+    await view.rerender(inApp(...withSources("Home", "Studio")));
+    expect(screen.getByRole("radio", { name: "Studio" })).toBeChecked();
+    expect(screen.getByTestId("upload-done")).toBeEnabled();
   });
 });

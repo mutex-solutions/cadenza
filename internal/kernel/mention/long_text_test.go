@@ -33,3 +33,19 @@ func TestBareAddressChecksEachWordOnce(t *testing.T) {
 		}
 	}
 }
+
+// Twice as many lines that could stand under a table's head, but are too far
+// in for it, take twice the steps and not four times.
+func TestLinesFarInAreLookedAtOnce(t *testing.T) {
+	steps := func(lines int) int {
+		blocks, _ := splitBlocks("@mai" + strings.Repeat("\n\t-|-", lines))
+		if len(blocks) != 1 || len(blocks[0].farIn.numbers) != lines {
+			t.Fatalf("%d lines are read as %d blocks", lines, len(blocks))
+		}
+		return blocks[0].farIn.steps
+	}
+	few, many := steps(1_000), steps(2_000)
+	if few < 1_000 || many > 2*few+2 {
+		t.Errorf("%d steps for 1,000 lines and %d for 2,000", few, many)
+	}
+}

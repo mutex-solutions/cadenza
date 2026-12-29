@@ -21,7 +21,7 @@ func NewOwnerArtifact(owner kernel.OwnerID, kind, title string, now time.Time) (
 	if kind != librarydomain.KindPage && kind != librarydomain.KindDrawing && kind != librarydomain.KindUpload && kind != librarydomain.KindCanvas {
 		return nil, kernel.Invalid("unknown kind %q", kind).WithFix("use %q or %q", librarydomain.KindUpload, librarydomain.KindCanvas)
 	}
-	if err := checkText("title", textform.Compose(title), true, MaxTitle); err != nil {
+	if err := checkTitle(textform.Compose(title), true); err != nil {
 		return nil, err
 	}
 	return &Thread{ID: kernel.NewID("t"), Owner: owner, Author: permissiondomain.AuthorOwner, Kind: kind, Title: textform.Title(title),
@@ -50,7 +50,7 @@ func (t *Thread) PublishVersion(title string, now time.Time) (int, error) {
 	if err := t.mustBeOwnerMade("published"); err != nil {
 		return 0, err
 	}
-	if err := checkText("title", textform.Compose(title), true, MaxTitle); err != nil {
+	if err := checkTitle(textform.Compose(title), true); err != nil {
 		return 0, err
 	}
 	seq, err := t.AddPost(now)
@@ -83,7 +83,7 @@ func (t *Thread) Rename(title string, now time.Time) error {
 	if err := t.mustBeOwnerMade("renamed"); err != nil {
 		return err
 	}
-	if err := checkText("title", textform.Compose(title), true, MaxTitle); err != nil {
+	if err := checkTitle(textform.Compose(title), true); err != nil {
 		return err
 	}
 	t.Title = textform.Title(title)

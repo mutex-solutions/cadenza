@@ -1,13 +1,17 @@
+import { loadAhead } from "../../app/firstScreen.ts";
 import { lazy } from "../../app/lazy.ts";
 import { useVisit } from "../../app/router.tsx";
 import type { FeatureRoutes, RouteProps } from "../../app/registry.ts";
+import { byItself, untilLoaded } from "../../app/staleChunks.ts";
 import { loadReadingFont } from "../../theme/readingFont.ts";
+
+const artifactPage = () => import("./ArtifactPage.tsx");
 
 // Each screen loads on demand, keeping the first load small (bundle budget).
 // The key starts a fresh screen when the address moves to another artifact.
 const ArtifactScreen = lazy(() => {
   void loadReadingFont();
-  return import("./ArtifactPage.tsx").then(({ default: Page }) => ({
+  return artifactPage().then(({ default: Page }) => ({
     default: ({ params }: RouteProps) => <Page key={params.id} id={params.id ?? ""} />,
   }));
 });
@@ -23,6 +27,20 @@ const NewCanvasScreen = lazy(() =>
     },
   })),
 );
+
+/** What browsers other than Safari and Firefox say of the connection. */
+type Connection = { saveData?: boolean; effectiveType?: string };
+
+/**
+ * Fetches the artifact page's files before somebody opens an artifact, so that a first tap doesn't wait for them, and
+ * without a turn, as other parts load already when the rows came late. Not for people who save data or have the slowest
+ * connections: they get them when they open one.
+ */
+export function fetchArtifactPage(): void {
+  const { saveData, effectiveType = "" } = (navigator as { connection?: Connection }).connection ?? {};
+  if (saveData || effectiveType.endsWith("2g")) return;
+  untilLoaded(() => loadAhead(artifactPage), byItself(false, true)).catch(() => undefined);
+}
 
 /** The artifact screens: `/a/<id>`, `/a/<id>/edit`, `/new` and `/new/<draft>`; old `/t/<id>` links redirect. */
 export const artifactRoutes: FeatureRoutes = {

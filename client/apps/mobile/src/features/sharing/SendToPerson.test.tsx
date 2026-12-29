@@ -194,6 +194,18 @@ describe("SendToPerson", () => {
     );
   });
 
+  it("asks to look at each @name again once another server is chosen", async () => {
+    const s = setup([WORK, { ...WORK, id: "h3", name: "Club", url: "https://cz.club.test" }]);
+    await renderInApp(s.ui, s);
+    await fireEvent.changeText(screen.getByTestId("share-to"), "@mai, chi@example.com,");
+    await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+    await waitFor(() => expect(screen.getByText("On Club this could be someone else. Press to check.")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("share-send"));
+    await waitFor(() => expect(s.client.call).toHaveBeenCalledWith("copy-send", expect.anything()));
+    const to = s.client.call.mock.calls.filter(([route]) => route === "copy-send").map(([, o]) => (o as { body: { to: string } }).body.to);
+    expect(to).toEqual(["chi@example.com"]);
+  });
+
   it("can't change Via while it sends: the name on the line is that source's", async () => {
     const s = setup([WORK]);
     const answer = s.client.call.getMockImplementation()!;
@@ -338,9 +350,10 @@ describe("SendToPerson", () => {
       await press("Send");
       await waitFor(() => expect(sends()).toHaveLength(1));
       await act(async () => leave());
-      await screen.findByText("They will see you as @club.mai on club.test");
+      expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
       await act(async () => answer());
-      expect(screen.getByText("They will see you as @club.mai on club.test")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("tab", { name: "Club" }));
+      expect(await screen.findByText("They will see you as @club.mai on club.test")).toBeTruthy();
       await fireEvent.changeText(screen.getByTestId("share-to"), "@bao");
       await press("Send");
       await waitFor(() => expect(sends()).toHaveLength(2));
@@ -403,4 +416,26 @@ describe("SendToPerson", () => {
       expect(screen.queryByTestId("seen-as")).toBeNull();
     });
   });
+});
+
+it.each(["Work", "Club"])("asks which server a copy goes through when %s, begun on or chosen, is gone", async (at) => {
+  const CLUB: ShareHost = { ...WORK, id: "h3", name: "Club", url: "https://club.test" };
+  const client = fakeClient({ "share-host-handle": () => ({}), "copy-send": () => ({}) });
+  let leave = () => {};
+  function Share() {
+    const [hosts, setHosts] = useState([WORK, CLUB]);
+    leave = () => setHosts([WORK, CLUB].filter((h) => h.name !== at));
+    return <SendToPerson id="t1" here={{ ...HERE, mode: "local" }} data={{ hosts, copies: [] }} onDone={jest.fn()} />;
+  }
+  await renderInApp(<Share />, { client, shell: fakeShell() });
+  if (at === "Club") await fireEvent.press(screen.getByRole("tab", { name: at }));
+  await fireEvent.changeText(screen.getByTestId("share-to"), "mai@example.com");
+  await act(async () => leave());
+  expect(screen.getByText("The server you chose is not connected any more. Choose another one.")).toBeTruthy();
+  expect(screen.getByTestId("share-send")).toBeDisabled();
+  await fireEvent(screen.getByTestId("share-to"), "submitEditing");
+  await fireEvent(screen.getByTestId("share-to"), "submitEditing");
+  expect(client.call).not.toHaveBeenCalledWith("copy-send", expect.anything());
+  await fireEvent.press(screen.getByRole("tab", { name: at === "Club" ? "Work" : "Club" }));
+  expect(screen.queryByText(/not connected any more/)).toBeNull();
 });

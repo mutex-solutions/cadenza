@@ -102,6 +102,23 @@ it("closes a sheet that iOS never shows, so that nothing lies over the app", asy
   expect(screen.queryByText("Body")).toBeNull();
 });
 
+it("does with VoiceOver's escape gesture what Android's Back does: a step back, or it closes", async () => {
+  const onBack = jest.fn();
+  const onClose = jest.fn();
+  const sheet = (step: boolean) => (
+    <Sheet visible title="Share it" onBack={step ? onBack : undefined} onClose={onClose}>
+      <Text>Body</Text>
+    </Sheet>
+  );
+  await render(sheet(true), { wrapper: SafeArea });
+  await later(ANIMATION + 100);
+  await fireEvent(screen.getByText("Body"), "accessibilityEscape");
+  expect([onBack, onClose].map((f) => f.mock.calls.length)).toEqual([1, 0]);
+  await screen.rerender(sheet(false));
+  await fireEvent(screen.getByText("Body"), "accessibilityEscape");
+  expect([onBack, onClose].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+});
+
 it("doesn't wait on Android", async () => {
   jest.replaceProperty(Platform, "OS", "android");
   ios.android = true;

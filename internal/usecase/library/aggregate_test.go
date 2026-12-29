@@ -181,7 +181,7 @@ func TestNextStep(t *testing.T) {
 }
 
 func TestTextHelpers(t *testing.T) {
-	if firstLine("Keep promo?\nmore detail", 100) != "Keep promo?" {
+	if firstLine("Keep promo?\nmore detail") != "Keep promo?" {
 		t.Fatal("firstLine")
 	}
 	if err := checkText("title", " ", true, 10); !kernel.Is(err, kernel.KindInvalid) {

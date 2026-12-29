@@ -228,7 +228,7 @@ describe("publishing", () => {
     fireEvent.click(within(change).getByRole("switch", { name: "Keep up to date" }));
     fireEvent.click(within(change).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(f.of("POST", "/api/v1/copies/sc1/sync")[0]?.body).toEqual({ sync: true }));
-    expect(f.of("POST", "/api/v1/copies/sc1")[0]?.body).toEqual({ ends_at: 0 });
+    expect(f.of("POST", "/api/v1/copies/sc1")[0]?.body).toEqual({ ends_at: 0, ends_in_days: 0 });
     expect(f.of("POST", "/api/v1/artifacts/t_1/copies")).toHaveLength(0);
   });
 
@@ -412,6 +412,19 @@ it.each([
   await waitFor(() => expect(f.of("POST", path)).toHaveLength(1));
 });
 
+it("Send waits for a drawing's picture that is on its way", async () => {
+  const path = "/api/v1/artifacts/t_1/send";
+  const { f } = open({ ["POST " + path]: () => ({ body: sent({ audience: "person" }) }) });
+  fireEvent.change(await screen.findByLabelText("Email or @name"), { target: { value: "@mai" } });
+  const picture = Promise.withResolvers<void>();
+  storesPicture(picture.promise);
+  click("Send");
+  await act(async () => void (await new Promise((done) => setTimeout(done))));
+  expect(f.of("POST", path)).toHaveLength(0);
+  picture.resolve();
+  await waitFor(() => expect(f.of("POST", path)).toHaveLength(1));
+});
+
 it("explains whose words will go public when resuming a paused page", async () => {
   open({}, { copies: [sent({ sync: "manual", sync_paused: true })] });
   await publishTab();
@@ -445,6 +458,7 @@ it("copies a frozen version with a one-person link and an end on a capable host"
     version: 4,
     one_person: true,
     ends_at: expect.any(Number),
+    ends_in_days: 30,
     send_id: expect.any(String),
   });
   click("Copied");

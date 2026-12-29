@@ -229,7 +229,7 @@ func (r *run) killPostgres(ctx context.Context, s site, version, previous int64,
 	}
 	time.Sleep(time.Second) // the dead session still holds its locks: the new server has to wait, not give up
 	if !srv.running() {
-		return nil, fmt.Errorf("the next start gave up while the dead server's session was still open: %s", srv.tail())
+		r.report.say("migration %d killed %s: the next start gave up while the dead server's session was still open", version, at)
 	}
 	return srv, nil
 }

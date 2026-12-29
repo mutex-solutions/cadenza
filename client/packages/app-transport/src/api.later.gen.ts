@@ -339,7 +339,7 @@ export const laterEndpoints = {
   "account-report": { method: "GET", path: "/api/v1/admin/reports/{id}", auth: "owner" },
   /** Close a report: dismiss it, remove the copy or suspend the account. */
   "account-report-resolve": { method: "POST", path: "/api/v1/admin/reports/{id}/resolve", auth: "owner" },
-  /** What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. */
+  /** What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. A page at a time, newest first. */
   "admin-log": { method: "GET", path: "/api/v1/admin/log", auth: "owner" },
   /** The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas. */
   "admin-status": { method: "GET", path: "/api/v1/admin/status", auth: "owner" },

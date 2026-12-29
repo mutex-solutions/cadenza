@@ -24,6 +24,8 @@ type GiveInput struct {
 	// EndsAt is until when the invitation waits, in Unix milliseconds; 0 for
 	// sharingdomain.InviteDays from now. Who came in stays.
 	EndsAt int64
+	// EndsInDays goes before EndsAt: days from now, by this server's clock.
+	EndsInDays *int
 	// As is SendInput.As.
 	As string
 }
@@ -109,7 +111,7 @@ func (s *Service) checkGive(ctx context.Context, c library.Caller, artifactID st
 	if in.Role != librarydomain.RoleView && in.Role != librarydomain.RoleEdit {
 		return giving{}, kernel.Invalid("the role is %q or %q, not %q", librarydomain.RoleView, librarydomain.RoleEdit, in.Role)
 	}
-	if g.ends, err = inviteEnd(in.EndsAt, g.now); err != nil {
+	if g.ends, err = inviteEnd(in, g.now); err != nil {
 		return giving{}, err
 	}
 	to := strings.TrimSpace(in.To)
@@ -133,11 +135,16 @@ func (s *Service) checkGive(ctx context.Context, c library.Caller, artifactID st
 }
 
 // inviteEnd is until when an invitation waits.
-func inviteEnd(ms int64, now time.Time) (time.Time, error) {
-	if ms == 0 {
+func inviteEnd(in GiveInput, now time.Time) (time.Time, error) {
+	var end time.Time
+	switch {
+	case in.EndsInDays != nil:
+		end = sharingdomain.InDays(*in.EndsInDays, now)
+	case in.EndsAt == 0:
 		return now.Add(sharingdomain.InviteTTL), nil
+	default:
+		end = time.UnixMilli(in.EndsAt).UTC()
 	}
-	end := time.UnixMilli(ms).UTC()
 	if !end.After(now) || end.After(now.Add(sharingdomain.MaxInviteTTL)) {
 		return time.Time{}, kernel.Invalid("an invitation ends between now and %d days from now", int(sharingdomain.MaxInviteTTL.Hours()/24)).
 			WithFix("choose another end, or leave it out for %d days", sharingdomain.InviteDays)

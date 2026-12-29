@@ -5,7 +5,7 @@ import {
   cameBy,
   deleteShareLink,
   endLine,
-  endsAfter,
+  endsIn,
   renewShareLink,
   setShareLink,
   shareLinkLine,
@@ -54,7 +54,7 @@ export function ChangeShareLink({ link, onPut, onChanged, onBack }: LinkStepProp
     const name = form.name.trim();
     const change: ShareLinkSetInput = {
       ...(name !== had ? { name } : {}),
-      ...(form.days !== undefined ? { ends_at: endsAfter(form.days) } : {}),
+      ...(form.days !== undefined ? endsIn(form.days) : {}),
     };
     if (!Object.keys(change).length) return onBack();
     if (!(await act.run(async () => onPut(await setShareLink(client, link.id, change))))) return;

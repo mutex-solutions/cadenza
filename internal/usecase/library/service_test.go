@@ -417,6 +417,37 @@ func TestMarkRead(t *testing.T) {
 	}
 }
 
+// Reading tells the owner's other devices once, with the time it was read, and
+// with no thread: an app that doesn't know the event asks for nothing again.
+func TestReadingTellsTheOwnersOtherDevices(t *testing.T) {
+	f := setup(t)
+	show, err := f.Library.Show(ctx, f.a, library.ShowInput{Title: "x", RetryID: "r1", Attachments: []library.AttachmentInput{f.uiChange(t)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Clock.Advance(time.Second)
+	sub := f.Bus.Subscribe(8)
+	defer sub.Close()
+	for range 2 {
+		if err := f.Library.MarkRead(ctx, f.owner, show.ThreadID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case e := <-sub.C:
+		if e.Kind != eventlogdomain.EventDeviceChanged || e.RefID != show.ThreadID || e.ThreadID != "" || e.Owner != f.owner || !e.At.Equal(f.Clock.Now()) {
+			t.Fatalf("event %+v", e)
+		}
+	default:
+		t.Fatal("the other devices are not told")
+	}
+	select {
+	case e := <-sub.C:
+		t.Fatalf("reading what is read already must record nothing, got %+v", e)
+	default:
+	}
+}
+
 func TestNotificationTitlesAreOneLine(t *testing.T) {
 	f := setup(t)
 	ask, err := f.Library.Ask(ctx, f.a, library.AskInput{Text: "Keep promo?", Notify: "Keep\n\u202epromo?", RetryID: "q1"})

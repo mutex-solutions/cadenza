@@ -7,8 +7,20 @@ export function cantReach(libs: readonly SourceLibrary[], lost: readonly string[
   return `Can't reach ${away.length === 1 ? away[0].source.name : "some sources"}.`;
 }
 
+export const UP_TO_DATE = "Up to date";
+
 /** What a pull ends with: "Up to date" only when every source answered; nothing when there was none to ask, or when
  * one gave no answer (`missed`) but a search or a live change has asked again since. */
 export function pullResult(libs: readonly SourceLibrary[], error: string | null, missed = false): string | null {
-  return cantReach(libs) ?? error ?? (libs.some((l) => l.signedIn) && !missed ? "Up to date" : null);
+  return cantReach(libs) ?? error ?? (libs.some((l) => l.signedIn) && !missed ? UP_TO_DATE : null);
+}
+
+/**
+ * What the screen says went wrong and in which place: the error line, the line at the foot, or the empty page. The same
+ * words in another place are said again, so they count as new.
+ */
+export function failureSaid(error: string | null, offlineLine: string | undefined, emptyPage: string | undefined): string | undefined {
+  if (error) return `error: ${error}`;
+  if (offlineLine) return `line: ${offlineLine}`;
+  return emptyPage && `page: ${emptyPage}`;
 }

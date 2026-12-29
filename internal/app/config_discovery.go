@@ -44,18 +44,25 @@ func (c Config) discoveryStatus(hasLAN bool, port string) *spec.Discovery {
 	}
 }
 
-// parseOnOff reads an on/off setting; set is false when it is empty.
+// parseOnOff reads an on/off setting in the words people use for it; set is
+// false when it is empty. Any other word is an error that names them.
 func parseOnOff(name, v string) (set, on bool, err error) {
 	switch strings.ToLower(strings.TrimSpace(v)) {
 	case "":
 		return false, false, nil
-	case "on":
+	case "on", "true", "yes", "1":
 		return true, true, nil
-	case "off":
+	case "off", "false", "no", "0":
 		return true, false, nil
 	default:
-		return false, false, fmt.Errorf("%s must be on or off", name)
+		return false, false, fmt.Errorf("%s must be on or off (true, yes, 1 and false, no, 0 are read too)", name)
 	}
+}
+
+// switchedOff reads an on/off setting that is on unless it says off.
+func switchedOff(name, v string) (bool, error) {
+	set, on, err := parseOnOff(name, v)
+	return set && !on, err
 }
 
 // followStoredMode turns the discovery default off when the stored mode is

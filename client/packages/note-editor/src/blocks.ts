@@ -4,6 +4,7 @@ import { noteEditor } from "@cadenza/strings/noteEditor";
 import { type EditorState, type TransactionSpec } from "@codemirror/state";
 import { noteConfig } from "./config.ts";
 import { fences, lineInfo } from "./fences.ts";
+import { holdsMark, starsAfter, starsBefore } from "./stars.ts";
 
 const EMPTY_TABLE = "|  |  |\n| --- | --- |\n|  |  |";
 /** Where the caret goes in a new table: inside its first cell. */
@@ -67,7 +68,10 @@ export function checklistItem(state: EditorState): TransactionSpec {
   return { changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: "input", scrollIntoView: true };
 }
 
-/** The checklist item on line `n`, or null when that line is none. */
+/**
+ * The checklist item on line `n`, or null when that line is none.
+ * @internal Exported for its tests.
+ */
 export function taskOn(state: EditorState, n: number): { at: number; checked: boolean; text: string } | null {
   if (!state.field(fences, false)) return null;
   const line = state.doc.line(n);
@@ -84,18 +88,13 @@ export function tick(state: EditorState, n: number): TransactionSpec | null {
   return { changes: { from: task.at, to: task.at + 1, insert: task.checked ? " " : "x" }, userEvent: "input.tick" };
 }
 
-/** True when the selection already has the mark around it. Three stars are both marks, so one star may be half of a "**". */
-function hasMark(before: string, after: string, mark: string): boolean {
-  const has = (stars: number): boolean => (mark.length === 2 ? stars >= 2 : stars % 2 === 1);
-  return has(/\**$/.exec(before)?.[0].length ?? 0) && has(/^\**/.exec(after)?.[0].length ?? 0);
-}
-
 /** Wraps the selection in "**" or "*", or takes the mark away when it is already there. The title takes no marks. */
 export function wrap(state: EditorState, mark: "**" | "*"): TransactionSpec {
   if (placeOf(state).title) return {};
   const { from, to } = state.selection.main;
   const inside = state.sliceDoc(from, to);
-  const around = hasMark(state.sliceDoc(state.doc.lineAt(from).from, from), state.sliceDoc(to, state.doc.lineAt(to).to), mark);
+  const [first, last] = [state.doc.lineAt(from), state.doc.lineAt(to)];
+  const around = holdsMark(starsBefore(first.text, from - first.from), starsAfter(last.text, to - last.from), mark);
   if (around) {
     return {
       changes: [

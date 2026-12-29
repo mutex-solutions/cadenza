@@ -56,7 +56,11 @@ wait-for-device) ;;
 'shell getprop ro.boot.qemu.avd_name') echo "$avd" ;;
 *)
   echo "adb $serial $*" >>"$TEST_DIR/calls"
-  case "$*" in 'shell '*/sdcard/*) shift; sh -c "$(echo "$*" | sed "s#/sdcard/#$TEST_DIR/sdcard/#g")" ;; esac ;;
+  # The phone's /sdcard is a folder of the test. It knows the two commands for a shared file, and no other.
+  case "$*" in *..*) ;;
+  "shell echo '"*"' > /sdcard/Download/"*) text=${2#*\'} && echo "${text%%\'*}" >"$TEST_DIR/sdcard/Download/${2##*/}" ;;
+  'shell rm -f /sdcard/Download/'*) rm -f "$TEST_DIR/sdcard/Download/${2##*/}" ;;
+  esac ;;
 esac
 EOF2
 script "$t/sdk/emulator/emulator" <<'EOF2'
@@ -72,7 +76,17 @@ echo up >"$TEST_DIR/booted"
 EOF2
 script "$t/bin/sg" <<'EOF2'
 #!/bin/sh
-exec sh -c "$3"
+# Only the command for the emulator, word by word but for the port. It starts the stand-in with words of its own.
+port=${3##* -port }
+port=${port%% *}
+case "$port" in ''|*[!0-9]*) port=none ;; esac
+emulator="$TEST_DIR/sdk/emulator/emulator"
+if [ "$#:$1:$2" = 3:kvm:-c ] &&
+  [ "$3" = "'$emulator' -avd 'pixel6a' -port $port -no-window -no-audio -no-snapshot-save -gpu swiftshader_indirect" ]; then
+  exec "$emulator" -avd pixel6a -port "$port"
+fi
+echo "sg: a test does not run: $3" >&2
+exit 1
 EOF2
 # The runner sleeps only while it waits for the emulator to boot, or for a server to stop.
 script "$t/bin/sleep" <<'EOF2'
@@ -83,6 +97,8 @@ script "$t/bin/curl" <<'EOF2'
 #!/bin/sh
 case "$*" in */auth/setup*) cat >/dev/null; echo '{"token":"t"}' ;; esac
 EOF2
+# Check the stand-in by path before the runner looks up programs on PATH.
+"$t/bin/curl" 2>/dev/null || { echo "error: no program runs in $t; set TMPDIR to a folder where one does" >&2; exit 2; }
 # Maestro: at add-source it looks whether the runner has a wait in the
 # background (a bash of its own); at answer-question it answers once the agent waits.
 script "$t/bin/maestro" <<'EOF2'
@@ -149,6 +165,19 @@ refused() {
   grep -qF -- "$1" "$t/out" || { fail "it does not say: $1"; cat "$t/out" >&2; }
   [ ! -s "$t/calls" ] || { fail "it changed a device"; cat "$t/calls" >&2; }
 }
+
+# The stand-in for sg starts nothing for another command.
+case="sg"
+: >"$t/devices"
+: >"$t/calls"
+boot="'$t/sdk/emulator/emulator' -avd 'pixel6a' -port 5554"
+rest="-no-window -no-audio -no-snapshot-save -gpu swiftshader_indirect"
+for wrong in "'$t/other/emulator' -avd 'pixel6a' -port 5554 $rest" "$boot $rest -wipe-data" "$boot $rest; : >'$t/ran'" "$boot $rest
+: >'$t/ran'" "$boot; : >'$t/ran' $rest" "$boot
+: >'$t/ran' $rest" "$boot \$(: >'$t/ran') $rest" "$boot"; do
+  if "$t/bin/sg" kvm -c "$wrong" 2>/dev/null; then fail "it takes: $wrong"; fi
+done
+{ [ ! -s "$t/calls" ] && [ ! -e "$t/ran" ]; } || fail "a wrong command ran"
 
 run "someone else's emulator is the only device" "" "emulator-5554 devapp"
 only emulator-5556

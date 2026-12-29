@@ -87,7 +87,7 @@ describe("text stored while an earlier one is being sent", () => {
     keepUnsentNote(id, { scope, note: `a:${id}`, at, kept: { text: { ...base, body: "mine" }, state } });
   }
 
-  it("pauses only the source that limited closed notes", async () => {
+  it.each([0, -86_400_000])("pauses only the source that limited closed notes, with the clock set by %d ms meanwhile", async (jump) => {
     let posts = 0;
     const home = noteServer(({ method }) =>
       method === "POST" && ++posts === 1
@@ -110,6 +110,7 @@ describe("text stored while an earlier one is being sent", () => {
     await sendAll();
     expect(home.memberSaves()).toHaveLength(1);
     expect(other.memberSaves()).toHaveLength(1);
+    vi.setSystemTime(Date.now() + jump);
     await vi.advanceTimersByTimeAsync(41_000);
     await sendAll();
     expect(home.memberSaves()).toHaveLength(1);

@@ -31,7 +31,12 @@ func CheckBounds(view json.RawMessage) error {
 	}
 	bounds := limitsOf(v)
 	if n := len(v.Slots); n > bounds.parts {
-		return kernel.Invalid("a filled template has %d parts; the limit is %d", n, bounds.parts).WithFix(fix)
+		// Older views stored the final notice without Added. Even at the
+		// layout limit, the notice itself takes no place from the page.
+		if n != bounds.parts+1 || !v.Slots[bounds.parts].isRestNotice() {
+			return kernel.Invalid("a filled template has %d parts; the limit is %d", n, bounds.parts).WithFix(fix)
+		}
+		v.Slots[bounds.parts].Added = true
 	}
 	for _, s := range v.Slots {
 		if over := bounds.over(s); over != "" {
@@ -48,7 +53,12 @@ func LeftOut(name string, r Renderer) json.RawMessage {
 }
 
 func leftOutSlot(name, label string, r Renderer) ViewSlot {
-	return ViewSlot{Name: name, Block: BlockText, Label: label, Value: Markdown{MD: leftOut, HTML: r.Render(leftOut)}}
+	return ViewSlot{Added: true, Name: name, Block: BlockText, Label: label, Value: Markdown{MD: leftOut, HTML: r.Render(leftOut)}}
+}
+
+func (s ViewSlot) isRestNotice() bool {
+	m, _ := s.Value.(map[string]any)
+	return s.Name == "left_out" && s.Block == BlockText && s.Label == "The rest" && m["md"] == leftOut
 }
 
 // over says what of the slot is more than its block holds, or "".

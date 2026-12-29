@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { S } from "@cadenza/strings";
 import { MONO, useTheme } from "../../theme";
 import { LinkButton } from "../../ui/LinkButton";
-import { LiveText } from "../../ui/spoken";
+import { ErrorLine, readFirst } from "../../ui/spoken";
 
 const EDGE = 12;
 
@@ -17,9 +17,7 @@ export function OfflineLine(props: { text: string; above: number; onRoom: (heigh
       onLayout={(e) => props.onRoom(e.nativeEvent.layout.height + EDGE)}
       style={[styles.box, { bottom: props.above + EDGE, backgroundColor: colors.sheet, borderColor: colors.line }]}
     >
-      <LiveText testID="offline-line" style={[styles.text, { color: colors.muted }]}>
-        {props.text}
-      </LiveText>
+      <ErrorLine testID="offline-line" error={props.text} style={[styles.text, { color: colors.muted }]} />
       <LinkButton label={S.library.retry} onPress={props.onRetry} testID="offline-again" />
     </View>
   );
@@ -39,5 +37,5 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 16,
   },
-  text: { fontFamily: MONO, fontSize: 13, flexShrink: 1 },
+  text: { fontFamily: MONO, fontSize: 13, flexShrink: 1, ...readFirst },
 });

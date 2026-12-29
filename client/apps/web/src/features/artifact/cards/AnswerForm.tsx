@@ -18,6 +18,7 @@ import {
 } from "@cadenza/app-state";
 import { errorLine } from "@cadenza/app-transport";
 import type { QuestionView, ReplyOutput } from "@cadenza/app-transport/api";
+import { S } from "@cadenza/strings";
 import { composing, ErrorText, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../../app/services.tsx";
 import { computerOf, GoesTo, orAskAgain, sentTo, useGoes } from "../GoesTo.tsx";
@@ -68,7 +69,8 @@ function useHoldPage(on: boolean): void {
 
 /**
  * The answers, a note, and Send, Add to queue or Skip; again sends it as a correction. Undo takes it back while the
- * agent hasn't picked it up. What is half written is kept until it is sent.
+ * agent hasn't picked it up. What is half written is kept until it is sent. The owner can dismiss a question whose
+ * agent can't get an answer any more.
  */
 export function AnswerForm({
   q,
@@ -94,7 +96,7 @@ export function AnswerForm({
   explain?: boolean;
 }) {
   const { client } = useServices();
-  const { answering } = useContext(WritersContext);
+  const { answering, judge } = useContext(WritersContext);
   const goes = useGoes(to);
   // A half-written answer survives closing the tab: kept in this browser until it's sent.
   const answers = useAnswers();
@@ -158,11 +160,18 @@ export function AnswerForm({
     queueAnswer(answers, q, now);
     attached.queued();
   });
+  const dismiss = useAction(async () => {
+    await client.call("dismiss", { params: { id: q.id } });
+    answers.keep(key, {});
+    attached.sent();
+    notify.changed();
+  });
   useNotSentGone(send.setError);
   useNotSentGone(skip.setError);
   useNotSentGone(queue.setError);
-  const failed = send.error ?? skip.error ?? queue.error;
-  const busy = send.busy || skip.busy || queue.busy;
+  useNotSentGone(dismiss.setError);
+  const failed = send.error ?? skip.error ?? queue.error ?? dismiss.error;
+  const busy = send.busy || skip.busy || queue.busy || dismiss.busy;
   useHoldPage(busy);
   const goingUp = attached.files.some((f) => f.state === "up");
 
@@ -246,6 +255,13 @@ export function AnswerForm({
           </button>
         </span>
       </div>
+      {!again && !judge && goes.to?.blocked && (
+        <div className="cz-more-acts">
+          <button type="button" disabled={busy} onClick={() => void dismiss.run()}>
+            {S.artifact.dismiss}
+          </button>
+        </div>
+      )}
       <ErrorText error={failed} />
       {!busy && !send.error && !skip.error && !!answers.read(key).failed && (
         <p className="cz-hint" role="status">

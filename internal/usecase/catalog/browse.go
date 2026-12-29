@@ -170,6 +170,10 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 // Browse lists the owner's entries alongside built-in blocks and templates.
 func (s *Service) Browse(ctx context.Context, owner kernel.OwnerID, q Query) (List, error) {
 	out := List{Items: []Entry{}, Recent: []Entry{}}
+	if err := kernel.CheckChars("q", q.Q, 200); err != nil {
+		return out, err
+	}
+	words := searchWords(q.Q)
 	heads, err := s.repo.Heads(ctx, owner)
 	if err != nil {
 		return out, err
@@ -177,7 +181,7 @@ func (s *Service) Browse(ctx context.Context, owner kernel.OwnerID, q Query) (Li
 	left := 1 << 20
 	byName := map[string]Entry{}
 	add := func(e Entry) {
-		if !q.matches(e) {
+		if !q.matches(e, words) {
 			return
 		}
 		e = listSample(e, &left)
@@ -327,17 +331,21 @@ func blockDefinition(name string) template.Definition {
 	return template.Definition{Name: name, Version: 1, Example: example, Slots: []template.Slot{{Name: "value", Block: template.Block(name), Required: true}}}
 }
 
-func (q Query) matches(e Entry) bool {
-	return (q.Kind == "" || e.Kind == q.Kind) && (q.Group == "" || q.Group == e.Group) && textHas(e.Title+" "+e.Name+" "+e.UseFor, q.Q)
-}
-
-// textHas is whether a text has every word of a search, each as any part of
-// it: the rule of the apps (textHas in client/packages/app-state).
-func textHas(text, q string) bool {
+func searchWords(q string) []string {
 	words := searchtext.Words(q)
 	if len(words) == 0 {
 		words = strings.Fields(searchtext.Lower(q))
 	}
+	return words
+}
+
+func (q Query) matches(e Entry, words []string) bool {
+	return (q.Kind == "" || e.Kind == q.Kind) && (q.Group == "" || q.Group == e.Group) && textHas(e.Title+" "+e.Name+" "+e.UseFor, words)
+}
+
+// textHas is whether a text has every word of a search, each as any part of
+// it: the rule of the apps (textHas in client/packages/app-state).
+func textHas(text string, words []string) bool {
 	name := searchtext.Name(text)
 	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(name, w) })
 }

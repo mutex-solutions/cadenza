@@ -33,7 +33,7 @@ func TestInboxReportsNewVersionsOfWhatTheAgentRead(t *testing.T) {
 	}
 	u := resp.Updates[0]
 	if u.ArtifactID != first.ThreadID || u.Version != 3 || u.Text != "Checkout copy rules: version 3" ||
-		!strings.Contains(resp.NextStep, "Checkout copy rules: version 3") {
+		!strings.Contains(resp.NextStep, `"Checkout copy rules": version 3`) {
 		t.Fatalf("update %+v, next step %q", u, resp.NextStep)
 	}
 	if mine, _ := f.Library.Responses(ctx, f.a); len(mine.Updates) != 0 {

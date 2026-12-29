@@ -68,7 +68,7 @@ func TestAWaitHintHasOnlyWordsOfItsOwn(t *testing.T) {
 // ownWords are values in command hints that come from this computer or from
 // the CLI itself, by function. A value from a server never belongs here.
 var ownWords = map[string]string{
-	"loadConfig": "target", "cmdLogin": "server", "loginLocal": "server keyFile", "cmdKey": "what",
+	"loadConfig": "target", "cmdLogin": "server", "loginLocal": "server word", "cmdKey": "what",
 	"writeStart": "word", "parseFlags": "command", "noArgs": "name", "unknownCommand": "near",
 	"askedUnnamed": "session",
 }

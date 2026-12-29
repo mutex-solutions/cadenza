@@ -95,7 +95,7 @@ func (s *Service) newShareLink(owner kernel.OwnerID, artifactID string, in Share
 	if in.EndsAt != nil {
 		ends = *in.EndsAt
 	}
-	if err := l.Page.Set(sharingdomain.PageChange{EndsAt: &ends}, now); err != nil {
+	if err := l.Page.Set(sharingdomain.PageChange{EndsAt: &ends, EndsInDays: in.EndsInDays}, now); err != nil {
 		return nil, err
 	}
 	s.newToken(l)
@@ -118,7 +118,7 @@ func (s *Service) SetShareLink(ctx context.Context, owner kernel.OwnerID, id str
 			}
 			l.Name = name
 		}
-		if err := l.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt}, s.d.Clock.Now()); err != nil {
+		if err := l.Page.Set(sharingdomain.PageChange{On: in.On, EndsAt: in.EndsAt, EndsInDays: in.EndsInDays}, s.d.Clock.Now()); err != nil {
 			return "", err
 		}
 		return changedHow(librarydomain.TraceLinkChanged, was.Page, l.Page, was.Name != l.Name, false), nil

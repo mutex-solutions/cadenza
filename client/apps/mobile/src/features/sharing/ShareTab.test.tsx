@@ -46,7 +46,7 @@ describe("the tab Share", () => {
     const check = { state: "found", number: 2, version: 4, kind: "api-key", where: "text" };
     await open({ ...world, first: { versions: 3, files: 0, comments: 2, pages: 0, check } });
     expect(await screen.findByText(/all 3 versions and 2 comments, your answers to agents, and later changes/)).toBeTruthy();
-    expect(screen.getByText(/^Version 2 seems to contain an API key/)).toBeTruthy();
+    expect(screen.getByText(/^Version 2 seems to contain an API key, and there may be more\./)).toBeTruthy();
   });
 
   it("keeps the warning where it is while the first share goes out, and shows none after it", async () => {
@@ -55,7 +55,9 @@ describe("the tab Share", () => {
     await type("@mai,");
     await press("share-give");
     await waitFor(() =>
-      expect(bodies(s.calls("share-give"))).toEqual([{ to: "@mai", role: "view", ends_at: expect.any(Number), as: undefined }]),
+      expect(bodies(s.calls("share-give"))).toEqual([
+        { to: "@mai", role: "view", ends_at: expect.any(Number), ends_in_days: 7, as: undefined },
+      ]),
     );
     expect(await screen.findByText("1 invited")).toBeTruthy();
     expect(screen.getByTestId("first-share")).toBeTruthy();

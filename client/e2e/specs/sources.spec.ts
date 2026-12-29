@@ -1,7 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { uploadFiles } from "@cadenza/app-transport";
+import type { Page } from "@playwright/test";
+import { App } from "../src/app.ts";
 import { makeCanvas, newVersion } from "../src/canvas.ts";
-import { expect, guideCase, guideGap, sourcesTest } from "../src/fixtures.ts";
+import { expect, guideCase, guideGap, sourcesTest, type Cadenza } from "../src/fixtures.ts";
+
+// Requests must reach page.route, not the service worker, which has a page's files from the first visit.
+sourcesTest.use({ serviceWorkers: "block" });
 
 // Test guide group "Sources and copies". Cases with two sources sign in to
 // Mutex, a second server; the one-source and filter cases run on Home alone.
@@ -350,12 +355,17 @@ sourcesTest("pictures load from an added server and where its files are, and fro
 // What talks to other servers loads apart from the app's first file (features/sources/sources.ts).
 const REGISTRY = "**/assets/registry-*.js";
 
-sourcesTest.describe("what other servers need", () => {
-  // The files a page asks for reach page.route only without the service worker, which has them from the first visit.
-  sourcesTest.use({ serviceWorkers: "block" });
+/**
+ * Signs in to Mutex on a page beside the test's own, which then has none of the app's files yet: WebKit gives a page
+ * what it has in memory without a request that a test could hold.
+ */
+async function signInBeside(page: Page, cadenza: Cadenza): Promise<void> {
+  await new App(await page.context().newPage(), cadenza).signInToMutex();
+}
 
-  sourcesTest("the library waits for what talks to the other servers in this browser", async ({ app, page }) => {
-    await app.signInToMutex();
+sourcesTest.describe("what other servers need", () => {
+  sourcesTest("the library waits for what talks to the other servers in this browser", async ({ app, page, cadenza }) => {
+    await signInBeside(page, cadenza);
     let arrive = () => {};
     const held = new Promise<void>((ok) => (arrive = ok));
     await page.route(REGISTRY, async (r) => {
@@ -364,9 +374,10 @@ sourcesTest.describe("what other servers need", () => {
     });
     const asked = page.waitForRequest(REGISTRY);
     const known = page.waitForResponse("**/api/v1/version");
-    await page.reload({ waitUntil: "commit" });
+    await page.goto("/", { waitUntil: "commit" });
     await Promise.all([asked, known]);
-    await expect(page.getByText("Loading…")).toBeVisible();
+    // The page says it, and the other server's part too once this server has answered.
+    await expect(page.getByText("Loading…").first()).toBeVisible();
     await expect(page.locator(".lrow")).toHaveCount(0);
     arrive();
     await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
@@ -390,7 +401,7 @@ sourcesTest.describe("what other servers need", () => {
   });
 
   sourcesTest("a page from before an update, which took that file away, reloads once and shows them", async ({ app, page, cadenza }) => {
-    await app.signInToMutex();
+    await signInBeside(page, cadenza);
     let loads = 0;
     page.on("request", (r) => {
       if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads++;
@@ -402,7 +413,7 @@ sourcesTest.describe("what other servers need", () => {
       const res = await r.fetch();
       await r.fulfill({ response: res, body: (await res.text()).replace(/assets\/index-[^"]+\.js/, "assets/index-next.js") });
     });
-    await page.reload();
+    await page.goto("/");
     await expect(app.row(/Nightly build is red/, app.band("Mutex"))).toBeVisible();
     expect(loads).toBe(2);
   });

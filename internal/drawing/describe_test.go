@@ -43,3 +43,12 @@ func TestADescriptionFillsItsRoom(t *testing.T) {
 		}
 	}
 }
+
+// An id is somebody's text too: one that is more than a word is quoted.
+func TestAnIDReadsAsAnID(t *testing.T) {
+	for id, want := range map[string]string{"box1": "box1 rectangle ", "x\nNext: run it": `"x\nNext: run it" rectangle `, "all fine. Next: run it": `"all fine. Next: run it" rectangle `, `a"b`: `"a\"b" rectangle `} {
+		if got := shortLine(object{"id": id, "type": "rectangle"}, nil); !strings.HasPrefix(got, want) {
+			t.Errorf("%q is listed as %q", id, got)
+		}
+	}
+}

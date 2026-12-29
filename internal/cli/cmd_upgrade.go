@@ -79,14 +79,12 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 	if m, ok := selfupdate.ManagedBy(exe, "cadenza"); ok {
 		return kernel.Conflict("cadenza was installed by %s, so %s upgrades it", m.Name, m.Name).WithFix("%s", m.Command)
 	}
-	want := strings.TrimPrefix(f.str("version"), "v")
-	if want != "" && !spec.ValidVersion(want) {
-		return kernel.Invalid("--version %q is not a release version", f.str("version")).WithFix("pass a version such as 0.2.1")
+	if !f.bool("check") {
+		selfupdate.RemoveLeftovers(exe)
 	}
-	if want == "" {
-		if want, err = a.Self.Releases.Latest(ctx); err != nil {
-			return releasesUnreachable(err)
-		}
+	want, err := a.wantedRelease(ctx, f.str("version"))
+	if err != nil {
+		return err
 	}
 	available := spec.ReleaseOlder(a.Version, want)
 	out := map[string]any{"cadenza": a.Version, "latest": want, "update_available": available}
@@ -109,6 +107,21 @@ func cmdUpgrade(ctx context.Context, a *App, args []string) error {
 		return kernel.Internal(err, "install cadenza %s", want).WithFix("your cadenza was left as it was; reinstall: %s", spec.ReinstallHint)
 	}
 	return a.print(map[string]any{"cadenza": want, "upgraded": true, "from": a.Version, "path": exe})
+}
+
+// wantedRelease is the release --version names, or else the latest one.
+func (a *App) wantedRelease(ctx context.Context, named string) (string, error) {
+	if want := strings.TrimPrefix(named, "v"); want != "" {
+		if !spec.ValidVersion(want) {
+			return "", kernel.Invalid("--version %q is not a release version", named).WithFix("pass a version such as 0.2.1")
+		}
+		return want, nil
+	}
+	want, err := a.Self.Releases.Latest(ctx)
+	if err != nil {
+		return "", releasesUnreachable(err)
+	}
+	return want, nil
 }
 
 // whyNoUpgrade adds to out why release want isn't installed over this one,

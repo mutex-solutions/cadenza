@@ -3,6 +3,7 @@
 // every announce is a hint, never a reason to connect on its own.
 
 import { isLanHost } from "@cadenza/app-state";
+import { clipChars } from "@cadenza/app-transport";
 
 /** @internal Exported for its tests. The protocol version in every multicast packet. */
 export const PROTOCOL_VERSION = 1;
@@ -55,7 +56,7 @@ function cleanName(raw: unknown): string {
   }
   const trimmed = stripped.trim();
   if (!trimmed) return "";
-  return Array.from(trimmed).slice(0, MAX_NAME_LENGTH).join("").trim();
+  return clipChars(trimmed, MAX_NAME_LENGTH).trim();
 }
 
 /** An announce's server URL if it is http or https, on a local-network host, with no userinfo; else null. */

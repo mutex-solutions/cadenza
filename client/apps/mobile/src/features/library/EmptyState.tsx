@@ -7,12 +7,14 @@ import { MONO, useTheme } from "../../theme";
 /** An empty or offline library: one bold line, what to do about it, and any buttons to do it with (children). */
 export function EmptyState(props: { title: string; body?: string; tone?: "offline"; testID?: string; children?: ReactNode }) {
   const { colors } = useTheme();
-  useSpokenOnIOS([props.title, props.body].filter(Boolean).join(". "));
+  // A failure is said by request on Android too: TalkBack stays silent about a live view that has just been added.
+  const failure = props.tone === "offline";
+  useSpokenOnIOS([props.title, props.body].filter(Boolean).join(". "), failure);
   return (
     <View style={styles.wrap}>
       {/* Read as one. The buttons stay outside it: iOS can't focus a control inside an accessible view. */}
-      <View testID={props.testID} style={styles.text} accessible accessibilityLiveRegion="polite">
-        <Text style={[styles.b, { color: props.tone === "offline" ? colors.danger : colors.text }]}>{props.title}</Text>
+      <View testID={props.testID} style={styles.text} accessible accessibilityLiveRegion={failure ? "none" : "polite"}>
+        <Text style={[styles.b, { color: failure ? colors.danger : colors.text }]}>{props.title}</Text>
         {props.body ? <Text style={[styles.span, { color: colors.text2 }]}>{props.body}</Text> : null}
       </View>
       {props.children}

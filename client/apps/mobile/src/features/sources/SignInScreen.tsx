@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOSTED_URL, capabilitiesOf, checkServerUrl, readVersion, signInTitle, type DeviceSignIn } from "@cadenza/app-state";
+import { HOSTED_URL, capabilitiesOf, checkServerUrl, readVersion, signInTitle, tokenLife, type DeviceSignIn } from "@cadenza/app-state";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { S } from "@cadenza/strings";
 import { NO_ALSO, type Also } from "../../app/useAlso";
@@ -160,7 +160,7 @@ export function SignInScreen(props: {
       if (!target || !live(id)) return;
       // A Public mode server signs the phone in like the browser sign-in does, with tokens it renews.
       if (s.refreshToken) {
-        return onDone(target, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0 });
+        return onDone(target, { kind: "app", access: s.token, refresh: s.refreshToken, expiresAt: s.expiresAt ?? 0, lasts: s.lasts });
       }
       await onDone(target, s.deviceId ? { kind: "password", token: s.token, deviceId: s.deviceId } : { kind: "password", token: s.token });
     },
@@ -413,7 +413,7 @@ async function askCode(url: string, email: string, key: string, terms?: string):
 async function codeLogin(url: string, attempt: string, code: string, key: string): Promise<SourceToken> {
   const client = signInClient(url);
   const out = await client.call("app-token", { body: { grant: "email_code", attempt, code, device_name: deviceName(), app_key: key } });
-  return { kind: "app", access: out.access_token, refresh: out.refresh_token, expiresAt: out.expires };
+  return { kind: "app", access: out.access_token, refresh: out.refresh_token, ...tokenLife(out, client.baseUrl) };
 }
 
 /** The host a link names, as the person should check it. */

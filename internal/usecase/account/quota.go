@@ -209,6 +209,10 @@ func (s *Service) AllowBytes(ctx context.Context, id kernel.OwnerID, add int64) 
 	return s.allowUsage(ctx, s.d.Store, id, Usage{Bytes: add})
 }
 
+// allowUsage refuses what would take the account over its limits. Of
+// add.Bytes, the files and texts are held to the storage limit without the
+// templates and blocks; add.Definitions as a new version of one is (AllowDefinition),
+// beside all that is stored now.
 func (s *Service) allowUsage(ctx context.Context, r Repo, id kernel.OwnerID, add Usage) error {
 	q := s.Limits(id)
 	checkPlaces := q.MaxArtifacts > 0 && add.Artifacts > 0
@@ -219,10 +223,21 @@ func (s *Service) allowUsage(ctx context.Context, r Repo, id kernel.OwnerID, add
 	if err != nil {
 		return err
 	}
-	if q.MaxBytes > 0 && add.Bytes > q.MaxBytes-(u.Bytes-u.Definitions) {
+	return s.allowBeside(id, u, add)
+}
+
+// allowBeside is allowUsage for an account that stores u.
+func (s *Service) allowBeside(id kernel.OwnerID, u, add Usage) error {
+	q := s.Limits(id)
+	if q.MaxBytes > 0 && add.Bytes-add.Definitions > q.MaxBytes-(u.Bytes-u.Definitions) {
 		return noRoom(u.Bytes, q.MaxBytes)
 	}
-	if checkPlaces && add.Artifacts > q.MaxArtifacts-u.Artifacts {
+	if add.Definitions > 0 {
+		if err := s.AllowDefinition(id, u.Bytes, add.Definitions); err != nil {
+			return err
+		}
+	}
+	if q.MaxArtifacts > 0 && add.Artifacts > 0 && add.Artifacts > q.MaxArtifacts-u.Artifacts {
 		return kernel.Forbidden("this import would exceed the artifact limit: %s", kernel.ArtifactUsage(u.Artifacts, q.MaxArtifacts)).
 			WithFix("delete artifacts you no longer need, then try again")
 	}

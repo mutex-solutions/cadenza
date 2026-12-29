@@ -31,26 +31,10 @@ SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHER
 
 -- name: CountArtifactsByAccount :many
 -- Match CountArtifactsAndDrafts: only an unpublished draft reserves a place.
-SELECT owner_id, COUNT(*) AS n FROM (
-  SELECT owner_id FROM threads
-  UNION ALL
-  SELECT owner_id FROM drafts WHERE artifact_id = ''
-) AS places GROUP BY owner_id;
-
--- name: SumStoredBytesByAccount :many
--- Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
--- a small file can unfold to much of it. Deleted artifacts keep their posts until the purge.
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
-  SELECT owner_id, size FROM files
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
-  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
-    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM (
-      SELECT owner_id, id FROM threads
-      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-) AS stored GROUP BY owner_id;
+-- Count in each owner index's order. An account can have a row from each.
+SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id
+UNION ALL
+SELECT owner_id, COUNT(*) AS n FROM drafts WHERE artifact_id = '' GROUP BY owner_id;
 
 -- name: CountMachinesByAccount :many
 SELECT owner_id, COUNT(*) AS n FROM machines WHERE removed_at IS NULL GROUP BY owner_id;
@@ -76,6 +60,12 @@ SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = sqlc.ar
       UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
     ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
     WHERE t.owner_id = sqlc.arg(owner_id)), 0) AS BIGINT) AS opened;
+
+-- name: StoredKeys :many
+-- The files, templates and blocks an import finds in the account.
+SELECT CAST('file' AS TEXT) AS kind, f.sha256 AS name, CAST(0 AS BIGINT) AS version FROM files f WHERE f.owner_id = sqlc.arg(owner_id)
+UNION ALL SELECT 'template', t.name, t.version FROM templates t WHERE t.owner_id = sqlc.arg(owner_id)
+UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = sqlc.arg(owner_id);
 
 -- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
@@ -181,4 +171,13 @@ SELECT COUNT(*) FROM admin_log
 WHERE at > sqlc.arg(since) AND actor = sqlc.arg(actor) AND action = sqlc.arg(action) AND target = sqlc.arg(target);
 
 -- name: ListAdminActions :many
-SELECT * FROM admin_log ORDER BY at DESC, id DESC LIMIT 200;
+-- One page, newest first, with what the server still knows of the accounts
+-- and the revoked invites it names.
+SELECT l.id, l.at, l.actor, l.action, l.target, l.detail,
+  a.id AS actor_id, CAST(COALESCE(a.name, '') AS TEXT) AS actor_name, CAST(COALESCE(a.email, '') AS TEXT) AS actor_email, CAST(COALESCE(a.role, '') AS TEXT) AS actor_role,
+  t.id AS target_id, CAST(COALESCE(t.name, '') AS TEXT) AS target_name, CAST(COALESCE(t.email, '') AS TEXT) AS target_email, CAST(COALESCE(t.role, '') AS TEXT) AS target_role,
+  CAST(COALESCE(i.email, '') AS TEXT) AS invite_email
+FROM admin_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN accounts t ON t.id = l.target
+  LEFT JOIN invites i ON i.id = l.target AND l.action = 'invite-revoke'
+WHERE l.at <= CAST(sqlc.arg(before_at) AS BIGINT) AND (l.at < CAST(sqlc.arg(before_at) AS BIGINT) OR l.id < CAST(sqlc.arg(before_id) AS TEXT))
+ORDER BY l.at DESC, l.id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);

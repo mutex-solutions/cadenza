@@ -7,6 +7,9 @@ import { expect, peopleTest as test } from "../src/fixtures.ts";
 import { exampleData } from "../src/seed.ts";
 import { axeProblems } from "../src/ui/axe.ts";
 
+// Requests must reach page.route, not the service worker.
+test.use({ serviceWorkers: "block" });
+
 /** Writes a note and opens it to the account the browser is signed in to. */
 async function give(from: Client, title: string, role: "view" | "edit"): Promise<string> {
   const id = await makeCanvas(from, title, `# ${title}\n\nTen days, two bags.`);

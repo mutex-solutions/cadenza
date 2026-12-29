@@ -135,7 +135,7 @@ func TestDeletionRechecksTheActorAndClosesItsInvites(t *testing.T) {
 	must(t, e.Accounts.SetRole(ctx, owner, admin, account.RoleMember))
 	wantKind(t, e.Accounts.DeleteMember(ctx, admin, m2, "bao@example.com"), kernel.KindForbidden, "a demoted admin")
 	wantKind(t, e.Accounts.DeleteMember(ctx, owner, m1, "mai@example.com"), kernel.KindNotFound, "a second deletion")
-	log, err := e.Accounts.AdminLog(ctx)
+	log, err := e.Accounts.AdminLog(ctx, account.AdminLogQuery{})
 	must(t, err)
 	deletes := 0
 	for _, a := range log.Items {

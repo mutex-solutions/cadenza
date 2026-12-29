@@ -279,9 +279,12 @@ test("the last row of a library of one page shows when the line goes, in large t
 // The room kept free at the window's edges is what stops a row under the header, the line or a note in the corner.
 test("what scrolls into view stays clear of the header and the line in every text size", async ({ app, page, cadenza }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // News reaches a page that listens.
+  const listens = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/events/stream"));
   await app.gotoLibrary();
   await expect(app.row(/Checkout redesign/).first()).toBeVisible();
-  /** The room at the top and at the bottom, for a text size: in letters' heights. */
+  await listens;
+  /** The room at the top and at the bottom, for a text size: in letters' heights. WebKit applies a :has rule some frames late. */
   const room = (size: string) =>
     page.evaluate((s) => {
       document.documentElement.style.setProperty("font-size", s, "important");
@@ -290,14 +293,14 @@ test("what scrolls into view stays clear of the header and the line in every tex
     }, size);
   // A note in the corner, whichever it is.
   await page.evaluate(() => document.body.append(Object.assign(document.createElement("div"), { className: "corner-note" })));
-  for (const size of ["14px", "16px", "18px", "32px"]) expect(await room(size), `note, ${size}`).toEqual([4, 12]);
+  for (const size of ["14px", "16px", "18px", "32px"]) await expect.poll(() => room(size), `note, ${size}`).toEqual([4, 12]);
   await page.evaluate(() => document.querySelector("body > .corner-note")!.remove());
   await takeAway(page, cadenza.server.url);
   await postNew(cadenza.owner.client);
   await expect(page.locator(".lib-offline")).toBeVisible();
-  for (const size of ["14px", "16px", "18px"]) expect(await room(size), `line, ${size}`).toEqual([4, 5]);
+  for (const size of ["14px", "16px", "18px"]) await expect.poll(() => room(size), `line, ${size}`).toEqual([4, 5]);
   // There the line stands higher, above the place of the button for news.
-  expect(await room("32px")).toEqual([4, 9]);
+  await expect.poll(() => room("32px")).toEqual([4, 9]);
 });
 
 for (const size of sizes) {

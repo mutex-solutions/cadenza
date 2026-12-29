@@ -9,6 +9,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from "react";
+import { loadAhead } from "./firstScreen.ts";
 import { needsReload, untilLoaded, type Part } from "./staleChunks.ts";
 
 const Fallback = createContext<ReactNode>(null);
@@ -33,7 +34,7 @@ export function lazy<T extends Any>(load: () => Promise<{ default: T }>, part?: 
     if (!pending) {
       const request = new AbortController();
       pending = request;
-      void untilLoaded(load, part, request.signal).then(
+      void untilLoaded(part ? load : () => loadAhead(load), part, request.signal).then(
         ({ default: component }) => {
           if (request.signal.aborted) return;
           ready = component;

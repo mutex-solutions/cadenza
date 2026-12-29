@@ -1,4 +1,5 @@
 /** The version tabs over an artifact: work versions are numbered on their own and titled, a decision is a named question tab. */
+import { seenLetters } from "@cadenza/app-transport";
 import type { PostView, QuestionView } from "@cadenza/app-transport/api";
 import { isQuestion } from "../sharing/questions.ts";
 
@@ -23,16 +24,23 @@ export function isDecisionPost(p: VersionPost): boolean {
 
 function short(text: string, max = SHORT): string {
   const t = text.trim().replace(/\s+/g, " ");
-  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+  const letters = seenLetters(t);
+  return letters.length > max
+    ? `${letters
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`
+    : t;
 }
 
 /** A version's title cut to fit, at the end of a word when one ends in its second half. */
 function shortTitle(text: string): string {
   const t = text.trim().replace(/\s+/g, " ");
-  if (t.length <= TITLE) return t;
-  const cut = t.slice(0, TITLE - 1);
+  const letters = seenLetters(t);
+  if (letters.length <= TITLE) return t;
+  const cut = letters.slice(0, TITLE - 1).join("");
   const space = cut.lastIndexOf(" ");
-  return `${(/\s/.test(t.charAt(TITLE - 1)) || space < TITLE / 2 ? cut : cut.slice(0, space)).replace(/[\s,;:.–—-]+$/, "")}…`;
+  return `${(letters[TITLE - 1] === " " || space < cut.length / 2 ? cut : cut.slice(0, space)).replace(/[\s,;:.–—-]+$/, "")}…`;
 }
 
 /** The Markdown a filled template opens with: its first text or callout (the summary, verdict or headline). */

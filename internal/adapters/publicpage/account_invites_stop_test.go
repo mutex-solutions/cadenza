@@ -52,6 +52,9 @@ func stopFromPage(t *testing.T, c *accountInvite, body string) {
 	if asked.Code != http.StatusOK || !strings.Contains(asked.Body.String(), ">Stop all invites</button>") {
 		t.Fatalf("the question before stopping: %d %s", asked.Code, asked.Body.String())
 	}
+	if !strings.Contains(asked.Body.String(), "<p>Nobody on this server will be able to invite this email address.</p>") {
+		t.Errorf("the question says: %s", asked.Body.String())
+	}
 	if stopped, err := c.e.Accounts.InvitesStopped(t.Context(), "mai@acme.dev"); err != nil || stopped {
 		t.Fatalf("opening the question stopped the invites: %v %v", stopped, err)
 	}
@@ -67,6 +70,9 @@ func stopFromPage(t *testing.T, c *accountInvite, body string) {
 	c.pages.ServeHTTP(done, r)
 	if done.Code != http.StatusOK || !strings.Contains(done.Body.String(), "Invites stopped") {
 		t.Fatalf("stopping: %d %s", done.Code, done.Body.String())
+	}
+	if !strings.Contains(done.Body.String(), "<p>You won&#39;t get invites from this server.</p>") {
+		t.Errorf("the page after stopping says: %s", done.Body.String())
 	}
 	owner, _ := c.e.Owner(t)
 	if _, err := c.e.Accounts.Invite(t.Context(), owner, account.InviteInput{Email: "mai@acme.dev"}); !kernel.Is(err, kernel.KindForbidden) {

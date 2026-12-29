@@ -611,3 +611,23 @@ func (l *ledger) links(t *testing.T) {
 	})
 	l.step(t, "person link_deleted", func() error { return l.Sharing.DeleteShareLink(ctx, l.ana, link.ID) })
 }
+
+func TestALinkEndsInDaysWhateverTheDevicesClockSays(t *testing.T) {
+	const day = 24 * time.Hour
+	f := setup(t)
+	for _, off := range []time.Duration{-day - time.Hour, -15 * time.Minute, 15 * time.Minute, day} {
+		said := f.Clock.Now().Add(off + day).UnixMilli()
+		l := f.opening(t, sharing.ShareLinkInput{EndsAt: &said, EndsInDays: new(1)})
+		if want := f.Clock.Now().Add(day).UnixMilli(); l.EndsAt != want {
+			t.Errorf("made with a clock off by %v: ends %d, want %d", off, l.EndsAt, want)
+		}
+		l, err := f.Sharing.SetShareLink(ctx, f.ana, l.ID, sharing.ShareLinkSet{EndsAt: &said, EndsInDays: new(30)})
+		must(t, err)
+		if want := f.Clock.Now().Add(30 * day).UnixMilli(); l.EndsAt != want {
+			t.Errorf("set with a clock off by %v: ends %d, want %d", off, l.EndsAt, want)
+		}
+		if l, err = f.Sharing.SetShareLink(ctx, f.ana, l.ID, sharing.ShareLinkSet{EndsInDays: new(0)}); err != nil || l.EndsAt != 0 {
+			t.Errorf("never: %d, %v", l.EndsAt, err)
+		}
+	}
+}

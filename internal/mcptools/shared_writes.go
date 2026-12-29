@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -30,9 +31,16 @@ func registerShared(s tools, desc func(string, string) string) {
 	})
 	add(s, "trace", desc("trace", ""), func(ctx context.Context, b Backend, in struct {
 		Artifact string `json:"artifact"`
-		Before   int64  `json:"before,omitempty"`
+		Before   *int64 `json:"before,omitempty"`
 	}) (any, error) {
-		out, err := b.Trace(ctx, in.Artifact, in.Before)
+		var before int64
+		if in.Before != nil {
+			before = *in.Before
+			if before <= 0 {
+				return nil, kernel.Invalid("before needs a positive number").WithFix(`use "next" from the previous trace, or omit "before" for the newest lines`)
+			}
+		}
+		out, err := b.Trace(ctx, in.Artifact, before)
 		if t, ok := out.(spec.Trace); ok {
 			out = ShownTraceOf(t)
 		}

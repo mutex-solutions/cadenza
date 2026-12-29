@@ -36,10 +36,15 @@ func Find(markdown string) []Mention {
 		if !strings.Contains(b.text, "@") {
 			continue
 		}
-		cells := b.cells()
-		found := scanInline(b.text, defs, cells != nil)
-		if cells != nil {
-			found = inCells(found, b.text, cells, defs)
+		rule := b.hasRule()
+		found := scanInline(b.text, defs, rule)
+		table := len(b.text)
+		if b.columns > 0 {
+			table = b.from[b.head]
+			found = inCells(found, b.text, b.cells(), defs)
+		}
+		if rule {
+			found = outsideEmails(found, b.text, table)
 		}
 		for _, m := range found {
 			m.Start, m.End = b.source(m.Start), b.source(m.End-1)+1
@@ -47,6 +52,20 @@ func Find(markdown string) []Mention {
 		}
 	}
 	return out
+}
+
+// outsideEmails drops the names before table that are the end of an email: a |
+// that parts no cells can be a letter of one, as in "a|@mai.example".
+func outsideEmails(found []Mention, text string, table int) []Mention {
+	return slices.DeleteFunc(found, func(m Mention) bool {
+		if m.Start >= table || !strings.Contains(m.Handle, ".") {
+			return false
+		}
+		before := strings.TrimRight(text[:m.Start], nameMarks)
+		word, ok := strings.CutSuffix(before, "|")
+		r, _ := utf8.DecodeLastRuneInString(word)
+		return ok && word != "" && !unicode.IsSpace(r)
+	})
 }
 
 // inCells keeps the names that are also found when each table cell is read by
@@ -122,14 +141,17 @@ func isNameByte(c byte) bool {
 
 func isHandle(h string) bool {
 	return len(h) >= handleMin && len(h) <= handleMax && isAlnum(h[0]) &&
-		strings.ToLower(h) == h && strings.ContainsFunc(h, unicode.IsLetter) // only digits: a time or a price
+		strings.ToLower(h) == h
 }
+
+// nameMarks can stand right before a name: brackets, bold, italic and struck text.
+const nameMarks = "([{*_~"
 
 // startsWord reports whether nothing but brackets and the marks of bold,
 // italic and struck text stand between text[at] and the space before it,
 // or the edge of its table cell.
 func startsWord(text string, at int, table bool) bool {
-	before := strings.TrimRight(text[:at], "([{*_~")
+	before := strings.TrimRight(text[:at], nameMarks)
 	r, _ := utf8.DecodeLastRuneInString(before)
 	return before == "" || unicode.IsSpace(r) || table && r == '|'
 }

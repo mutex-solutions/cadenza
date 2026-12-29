@@ -8,8 +8,11 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=scripts/test-guard.sh
+. "$root/scripts/test-guard.sh"
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
+guard "$t"
 fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -60,7 +63,7 @@ home="$t/home"
 mkdir -p "$home"
 # run installs release $VER (default 9.9.9) into $DIR (default ~/cadenza).
 run() {
-  env -i PATH="${XPATH:-$t/fakebin:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-$t/fakebin:$t/guard:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
     ${DIR:+CADENZA_COMPOSE_DIR=$DIR} ${OPT_OUT:+"$OPT_OUT"} ${FAKE_NO_COMPOSE:+FAKE_NO_COMPOSE=1} \
     /bin/sh "$t/install-docker.sh" "$@" </dev/null >"$t/out" 2>&1
@@ -91,8 +94,8 @@ lacks "$t/out" "login <address>"
 
 odd="$t/\$HOME"
 DIR="$odd" run || fail "a dollar in the folder's name"
-line=$(sed -n 's/ && docker compose logs cadenza$//p' "$t/out")
-[ "$(sh -c "$line && pwd")" = "$odd" ] || fail "cd changed the folder's name"
+line=$(printed_under 'setup token in the log:' "$t/out")
+same_words "$line" cd "$odd" '&&' docker compose logs cadenza || fail "the line for the logs"
 
 # 2. A rerun updates: the new release's image and stacks, the same port and
 # stack, and no first-run steps.
@@ -131,7 +134,7 @@ lacks "$t/out" "$secret"
 if DIR="$t/team2" run mysql; then fail "an unknown stack must fail"; fi
 [ ! -e "$t/team2" ] || fail "an unknown stack made a folder"
 # Help works piped too, where there is no script file to read.
-env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" /bin/sh -s -- --help <"$root/install-docker.sh" >"$t/out" 2>&1 || fail "--help piped"
+env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" /bin/sh -s -- --help <"$root/install-docker.sh" >"$t/out" 2>&1 || fail "--help piped"
 has "$t/out" "usage: install-docker.sh [sqlite|postgres|sqlite-rustfs|postgres-rustfs]"
 
 # 5. A folder with other files in it is left alone.
@@ -159,7 +162,7 @@ has "$t/out" "the signature of release v9.9.9 is wrong (checksums.txt is not the
 cp "$t/sums" "$rel/checksums.txt"
 # A signature file that could not be fetched is no unsigned release.
 signature_answers "$t/busy" 503
-if XPATH="$t/busy:$t/fakebin:/usr/bin:/bin" DIR="$t/bad" run; then fail "a signature that could not be fetched must fail"; fi
+if XPATH="$t/busy:$t/fakebin:$t/guard:/usr/bin:/bin" DIR="$t/bad" run; then fail "a signature that could not be fetched must fail"; fi
 has "$t/out" "could not download the signature of release v9.9.9 (checksums.txt.sigstore.json), so it is not installed. Try again later (curl: ("
 lacks "$t/out" "has no signature"
 cp "$t/release-9.9.11/cadenza-compose.tar.gz" "$rel/"
@@ -287,7 +290,7 @@ for stack in "$t/v0.3.1.yml" "$t/mine.yml"; do
   cp -R "$t/old-edited" "$old"
   cp "$stack" "$old/sqlite.yml"
   sed 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v0.3.1/' "$old/.env" >"$t/env" && cp "$t/env" "$old/.env"
-  if XPATH="$t/breaking:/usr/bin:/bin" VER=9.9.10 OPT_OUT=DO_NOT_TRACK=1 DIR="$old" run; then fail "a run without docker went on"; fi
+  if XPATH="$t/breaking:$t/guard:/usr/bin:/bin" VER=9.9.10 OPT_OUT=DO_NOT_TRACK=1 DIR="$old" run; then fail "a run without docker went on"; fi
   [ "$(grep '^CADENZA_VERSION=' "$old/.env")" = CADENZA_VERSION=v0.3.1 ] || fail "$stack: a run that failed before the start moved the pin"
   has "$t/out" "Still Cadenza v0.3.1"
   grep -qx DO_NOT_TRACK=1 "$old/.env" || fail "$stack: a run that failed before the start lost DO_NOT_TRACK"
@@ -316,7 +319,8 @@ sign_release "$t/ca" "$t/release-9.9.12" 9.9.12
 VER=9.9.12 DIR="$t/earlier-dir" run || { cat "$t/out"; fail "install of a release with the earlier up.sh"; }
 has "$t/out" "CADENZA_VERSION=v9.9.12"
 
-if [ "$fails" -gt 0 ]; then
+if nothing_refused || fail "outside of the test's folder: $(cat "$t/guard/refused")"
+[ "$fails" -gt 0 ]; then
   echo "$fails install-docker.sh test(s) failed" >&2
   exit 1
 fi

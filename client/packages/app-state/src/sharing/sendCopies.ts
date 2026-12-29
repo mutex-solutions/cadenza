@@ -95,6 +95,8 @@ interface Way {
   hostId: string;
   /** The source picked by hand; anything else means hostId is only what is left to choose from. */
   chosen?: string;
+  /** Whether the destination still has the connection this press began with, after any waits. */
+  current?: () => boolean;
   /** The @name it goes out under. */
   line: NameLine;
 }
@@ -147,6 +149,7 @@ class Sending {
         return true;
       }
     }
+    if (this.way.current && !this.way.current()) return false;
     try {
       await this.send(box, as);
       return true;
@@ -303,6 +306,22 @@ export function sendCopies(
   });
 }
 
+/** A batch belongs to one connection. A server that comes back starts a new one. */
+export class PageConnections {
+  private readonly live = new Map<string, object>();
+
+  update(hosts: ShareCopies["hosts"]): void {
+    const connected = new Set(hosts.filter((h) => !h.disconnected).map((h) => h.id));
+    for (const id of this.live.keys()) if (!connected.has(id)) this.live.delete(id);
+    for (const id of connected) if (!this.live.has(id)) this.live.set(id, {});
+  }
+
+  current(hostId: string): () => boolean {
+    const start = this.live.get(hostId);
+    return () => !hostId || (!!start && this.live.get(hostId) === start);
+  }
+}
+
 /**
  * Tells everybody in the field about a public page: its id, or what makes it once it is known that somebody can be told.
  * hostId is the source the page is on.
@@ -310,14 +329,14 @@ export function sendCopies(
 export function tellPeople(
   client: Pick<Client, "call">,
   people: PeopleList,
-  { page, hostId, line }: { page: string | (() => Promise<string>); hostId: string; line: NameLine },
+  { page, hostId, line, current }: Way & { page: string | (() => Promise<string>) },
 ): Promise<SendResult | undefined> {
   let id = "";
   // The page is on one source, so whoever is in the field is told through that one.
   return giveEach(
     client,
     people,
-    { hostId, chosen: hostId, line },
+    { hostId, chosen: hostId, line, current },
     {
       twice: false,
       first: async () => {

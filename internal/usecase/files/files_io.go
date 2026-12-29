@@ -18,6 +18,7 @@ type Upload struct {
 
 // FileURL is a signed download link.
 type FileURL struct {
-	URL     string `json:"url"`
-	Expires int64  `json:"expires"`
+	URL       string `json:"url"`
+	Expires   int64  `json:"expires"`
+	ExpiresIn int    `json:"expires_in,omitempty"` // seconds
 }

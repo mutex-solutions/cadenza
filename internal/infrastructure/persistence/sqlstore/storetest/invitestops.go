@@ -9,6 +9,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -124,5 +125,28 @@ func endMailedPages(t *testing.T, s Store, ends func(...string)) {
 		if rc, err := st.GetPageReader(ctx, c.id, c.who); err != nil || rc.State != c.want {
 			t.Errorf("%s of %s: %+v %v, want %s", c.id, c.who, rc, err, c.want)
 		}
+	}
+}
+
+// Each address stops invites for itself, whatever its name looks like. A stop
+// kept without an address stops nobody.
+func testInviteStopAddresses(t *testing.T, s Store) {
+	accounts := account.NewService(account.Deps{Store: s.Account(), Clock: fixedClock{}})
+	stopped := func(address string, want bool) {
+		t.Helper()
+		if got, err := accounts.InvitesStopped(ctx, address); err != nil || got != want {
+			t.Errorf("%q stopped: %v %v, want %v", address, got, err, want)
+		}
+	}
+	must(t, s.Account().AddInviteStop(ctx, "", t0))
+	stopped("mai le@x.dev", false)
+	stopped("", false)
+	must(t, accounts.StopInvitesTo(ctx, "Mai Le@x.dev"))
+	stopped("mai le@x.dev", true)
+	stopped("bo tran@x.dev", false)
+	must(t, accounts.StopInvitesTo(ctx, " Chi@x.dev"))
+	stopped("chi@X.dev", true)
+	if err := accounts.StopInvitesTo(ctx, " "); !kernel.Is(err, kernel.KindInvalid) {
+		t.Errorf("a stop without an address: %v", err)
 	}
 }

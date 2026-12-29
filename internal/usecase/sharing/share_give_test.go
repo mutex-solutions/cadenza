@@ -635,3 +635,26 @@ func TestGivingWithoutEmail(t *testing.T) {
 		t.Errorf("without email: %+v, Bao has %q", out, f.originals(t, f.bao))
 	}
 }
+
+func TestAnInvitationWaitsForDaysOfTheServersClock(t *testing.T) {
+	const day = 24 * time.Hour
+	f := setup(t)
+	for i, days := range []int{1, 30} {
+		// The moment a device a day ahead or behind makes of the days.
+		wrong := f.Clock.Now().Add(time.Duration(days)*day + []time.Duration{-day, day}[i]).UnixMilli()
+		out, err := f.Sharing.Give(ctx, library.Caller{Account: f.ana}, f.artifact, sharing.GiveInput{
+			To: fmt.Sprintf("day%d@acme.dev", days), Role: librarydomain.RoleView, EndsAt: wrong, EndsInDays: &days})
+		must(t, err)
+		links, err := f.Store.Sharing().ListMailedLinks(ctx, f.ana, f.artifact)
+		must(t, err)
+		want := f.Clock.Now().Add(time.Duration(days) * day)
+		if !slices.ContainsFunc(links, func(l sharing.MailedLink) bool { return l.ID == out.With.LinkID && l.EndsAt.Equal(want) }) {
+			t.Errorf("%d days: none of %+v is %s and ends %v", days, links, out.With.LinkID, want)
+		}
+	}
+	for _, days := range []int{-1, 0, 31} {
+		_, err := f.Sharing.Give(ctx, library.Caller{Account: f.ana}, f.artifact, sharing.GiveInput{
+			To: "late@acme.dev", Role: librarydomain.RoleView, EndsInDays: &days})
+		wantKind(t, err, kernel.KindInvalid, fmt.Sprintf("%d days", days))
+	}
+}

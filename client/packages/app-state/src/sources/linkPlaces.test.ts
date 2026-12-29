@@ -1,7 +1,8 @@
 import type { Client } from "@cadenza/app-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readVersion } from "../serverFeatures.ts";
-import { confirmPage, fileFrom, ownFileAddress, ownFileLink, pageFrom } from "./linkPlaces.ts";
+import { confirmPage, fileFrom, ownFileAddress, ownFileLink } from "./linkPlaces.ts";
+import { pageFrom } from "./pageFrom.ts";
 
 const AT = "https://api.example";
 

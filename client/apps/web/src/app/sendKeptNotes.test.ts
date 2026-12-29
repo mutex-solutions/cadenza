@@ -1,3 +1,4 @@
+import { steadyNow } from "@cadenza/app-transport";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { keepUnsentNote, noteLeft, dropUnsentNote, storedNote } from "./keptNotes.ts";
 import { sendKeptNotes } from "./sendKeptNotes.ts";
@@ -97,7 +98,7 @@ it("sends what another tab left as it closed while the server was away, once the
 
 it("wakes at the closed notes deadline instead of the offline interval", async () => {
   keep();
-  const sendAll = vi.fn(async () => ({ until: Date.now() + 42_000, other: false }));
+  const sendAll = vi.fn(async () => ({ until: steadyNow() + 42_000, other: false }));
   stop = sendKeptNotes(connection(), sendAll);
   await vi.advanceTimersByTimeAsync(41_999);
   expect(sendAll).toHaveBeenCalledTimes(1);

@@ -1,3 +1,4 @@
+import { serverNow } from "@cadenza/app-transport";
 import { HOME, drawingWaits, onUnsaved } from "../../app/unsentWords.ts";
 import { memo, Suspense, useEffect, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { foundVersion, rowFacts, rowNewLabel, rowThumb, shortAgo, type RowItem } from "@cadenza/app-state";
@@ -96,7 +97,7 @@ function useRowTime(item: RowItem, now: number): number {
   const [ended, end] = useState(0);
   const until = item.public_until ?? 0;
   useEffect(() => {
-    const left = until - Date.now();
+    const left = until - serverNow();
     if (left <= 0 || left > LONGEST_TIMER) return;
     const timer = setTimeout(() => end(Date.now()), left);
     return () => clearTimeout(timer);

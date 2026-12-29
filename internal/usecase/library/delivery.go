@@ -71,7 +71,7 @@ func (s *Service) Responses(ctx context.Context, a Actor) (ResponsesOutput, erro
 	} else {
 		step = NextStep(out.Items)
 	}
-	step = media.WithFilesStep(withCorrections(step, out.Items), filesIn(out.Items))
+	step = media.WithFilesStep(withCorrections(step, out.Items), sendersOfFiles(out.Items))
 	if len(out.Items) == 0 {
 		left, err := s.leftUnread(ctx, a)
 		if err != nil {

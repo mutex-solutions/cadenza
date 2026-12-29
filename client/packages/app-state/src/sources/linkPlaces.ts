@@ -1,33 +1,18 @@
 // Which links of a source are its own. A server says where its files and pages are (Version.links_at), and then nothing
 // it links to is opened or fetched anywhere else. One from before it said so is judged by the link alone.
 import { fileAddress, fileLinkOk, PlainError, type Client } from "@cadenza/app-transport";
-import type { LinkPlaces } from "@cadenza/app-transport/api";
 import { webAddress } from "../links/webAddress.ts";
 import { askVersion, lastPlaces } from "../serverFeatures.ts";
+import { names, originOf } from "./pageFrom.ts";
 
 const NO_FILE = "Couldn't get the file. Try again.";
 
 type Asked = Pick<Client, "call" | "baseUrl">;
 
-function originOf(link: string): string | undefined {
-  try {
-    return new URL(link).origin;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Where the page of a web app is from; where nothing says so, some other device. */
 function pageAddress(): string {
   const at = globalThis.location?.origin;
   return at?.startsWith("http") ? at : "https://elsewhere.invalid";
-}
-
-/** Whether a server names the place link points to. The list is what the server sent: it may be anything. */
-function names(places: LinkPlaces, kind: keyof LinkPlaces, link: string): boolean {
-  const list: unknown = places[kind];
-  const at = originOf(link);
-  return Array.isArray(list) && !!at && list.some((p) => typeof p === "string" && originOf(p) === at);
 }
 
 /**
@@ -70,13 +55,6 @@ export async function ownFileAddress(client: Asked, link: string): Promise<strin
   const at = await fileAddress(link, async (url) => !!(await fileFrom(client, url)));
   if (at) return at;
   throw new PlainError(NO_FILE);
-}
-
-/** Whether link can be a page of the server behind client, by what it last said (whenPages tells when that may change). */
-export function pageFrom(client: Pick<Client, "baseUrl">, link: string): boolean {
-  if (!client.baseUrl || originOf(link) === originOf(client.baseUrl)) return true;
-  const places = lastPlaces(client);
-  return !places || names(places, "pages", link);
 }
 
 /** The page where a source's owner confirms a connection, when link can be one: its server has checked whose it is. */

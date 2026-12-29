@@ -1,4 +1,5 @@
 /** Share: one place to give an artifact away, as a copy sent to people or as a public page, and to see what is out. */
+import { serverNow } from "@cadenza/app-transport";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   copiesTitle,
@@ -25,6 +26,8 @@ import { PersonCopyCard } from "./PersonCopyCard.tsx";
 import { PublishPane } from "./PublishPane.tsx";
 import { SendPane } from "./SendPane.tsx";
 import type { Shared } from "./shared.ts";
+import { useNewPage } from "./useNewPage.ts";
+import { useVia } from "./useVia.ts";
 
 type View = { at: "give" } | { at: "new" } | { at: "copies" } | { at: "pages" } | { at: "page"; id: string } | OriginalAt;
 
@@ -51,6 +54,9 @@ export function ShareSheet({
   onClose: () => void;
 }) {
   const draft = useShareDraft(what, here, sharing);
+  // Where things go is kept here: a pane is taken down with each look at another one.
+  const via = useVia(here, data.hosts);
+  const newPage = useNewPage(here, data.hosts);
   const own = sharing.data;
   const can = own !== null;
   // At home nobody else can come to it, so Share starts on what works there, whatever was open last.
@@ -74,11 +80,11 @@ export function ShareSheet({
   }, [view]);
   // A page or a link can end while this is open: drawn again then, so nothing calls it public or active any more.
   const [drawn, draw] = useState(0);
-  const nextEnd = Math.min(...[...data.copies, ...(own?.links ?? [])].map((c) => c.ends_at || Infinity).filter((at) => at > Date.now()));
+  const nextEnd = Math.min(...[...data.copies, ...(own?.links ?? [])].map((c) => c.ends_at || Infinity).filter((at) => at > serverNow()));
   useEffect(() => {
     if (nextEnd === Infinity) return;
     // A day at most: a timer can't wait for months.
-    const timer = setTimeout(() => draw((n) => n + 1), Math.min(nextEnd - Date.now() + 1, 86_400_000));
+    const timer = setTimeout(() => draw((n) => n + 1), Math.min(nextEnd - serverNow() + 1, 86_400_000));
     return () => clearTimeout(timer);
   }, [nextEnd, drawn]);
   const give = () => {
@@ -165,7 +171,12 @@ export function ShareSheet({
         from,
       );
     case "new":
-      return shell("New page", <PublishPane fresh what={what} here={here} data={data} error={error} onPages={pages} />, pages, true);
+      return shell(
+        "New page",
+        <PublishPane fresh what={what} here={here} data={data} next={newPage} error={error} onPages={pages} />,
+        pages,
+        true,
+      );
     // A page that was unpublished elsewhere while it was open leads back to the list.
     case "page":
     case "pages":
@@ -213,10 +224,10 @@ export function ShareSheet({
           ) : tab === "copy" ? (
             <>
               <ErrorText error={error} />
-              <SendPane allowLinks={!!own} what={what} here={here} data={data} onCopies={() => setView({ at: "copies" })} />
+              <SendPane allowLinks={!!own} what={what} here={here} data={data} via={via} onCopies={() => setView({ at: "copies" })} />
             </>
           ) : (
-            <PublishPane what={what} here={here} data={data} error={error} onPages={pages} />
+            <PublishPane what={what} here={here} data={data} next={newPage} error={error} onPages={pages} />
           )}
         </>,
         undefined,

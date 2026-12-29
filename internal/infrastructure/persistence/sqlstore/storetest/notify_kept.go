@@ -17,6 +17,7 @@ func testNotifyKept(t *testing.T, s Store) {
 	n := s.Notify()
 	keptDevices(t, n)
 	keptSends(t, n)
+	notificationOrder(t, n)
 	retryTurns(t, n)
 }
 
@@ -118,6 +119,26 @@ func retryTurns(t *testing.T, n notifydomain.Repo) {
 	for _, e := range log {
 		if e.Status != notifydomain.StatusFailed {
 			t.Errorf("the log says %s for %s", e.Status, e.ID)
+		}
+	}
+}
+
+func notificationOrder(t *testing.T, n notifydomain.Repo) {
+	t.Helper()
+	for _, id := range []string{"n_b", "n_c", "n_a"} {
+		must(t, n.CreateNotification(ctx, &notifydomain.Entry{ID: id, Owner: "o_ties", Kind: notifydomain.KindTest,
+			Status: notifydomain.StatusSent, CreatedAt: t0}))
+	}
+	want := []string{"n_c", "n_b", "n_a"}
+	for _, limit := range []int{2, 3} {
+		rows, err := n.ListNotifications(ctx, "o_ties", limit)
+		must(t, err)
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.ID)
+		}
+		if !slices.Equal(got, want[:limit]) {
+			t.Errorf("same millisecond, limit %d: got %v, want %v", limit, got, want[:limit])
 		}
 	}
 }

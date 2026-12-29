@@ -96,7 +96,7 @@ describe("RowMenuSheet", () => {
   it("copies the open command and says so", async () => {
     const a = actions();
     await render(<RowMenuSheet item={libItem("a1")} actions={a} onClose={() => undefined} />, { wrapper: SafeArea });
-    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id for agents, cadenza open a1" }));
+    await fireEvent.press(screen.getByRole("menuitem", { name: "Copy id for agents" }));
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith("cadenza open a1");
     await waitFor(() => expect(a.toast).toHaveBeenCalledWith("Copied"));
   });

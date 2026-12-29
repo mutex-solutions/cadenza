@@ -19,6 +19,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -124,6 +125,31 @@ func TestUpgradeReplacesTheBinary(t *testing.T) {
 	}
 }
 
+// What an upgrade that was killed left beside the program goes with the next
+// one, also when there is nothing newer to install; --check changes nothing.
+func TestUpgradeRemovesWhatAKilledOneLeft(t *testing.T) {
+	for _, version := range []string{"0.1.8", "0.2.0"} {
+		rel := newRelease(t, "cadenza 0.2.0")
+		exe := fakeInstall(t)
+		left := filepath.Join(filepath.Dir(exe), ".cadenza-new-123456")
+		must(t, os.WriteFile(left, []byte("half a cadenza"), 0o600))
+		old := time.Now().Add(-time.Hour)
+		must(t, os.Chtimes(left, old, old))
+		if _, e, code := runUpgrade(t, rel, exe, "--check", "--version", version); code != 0 {
+			t.Fatalf("--check of %s: %d %v", version, code, e)
+		}
+		if _, err := os.Stat(left); err != nil {
+			t.Errorf("--check of %s: %v", version, err)
+		}
+		if _, e, code := runUpgrade(t, rel, exe, "--version", version); code != 0 {
+			t.Fatalf("upgrade to %s: %d %v", version, code, e)
+		}
+		if _, err := os.Stat(left); !os.IsNotExist(err) {
+			t.Errorf("the upgrade to %s kept %s: %v", version, left, err)
+		}
+	}
+}
+
 func TestUpgradeNeverDowngrades(t *testing.T) {
 	rel := newRelease(t, "cadenza 0.2.0")
 	for _, args := range [][]string{{"upgrade", "--check"}, {"upgrade"}, {"upgrade", "--version", "v0.2.0"}} {
@@ -199,19 +225,22 @@ func TestUpgradeRefusesAVersionNoReleaseHas(t *testing.T) {
 }
 
 // The command for an older release replaces the cadenza that names it, not
-// another one on PATH. It runs here with a stand-in for the installer, which
-// says what it was given; PowerShell also keeps the settings it had before.
+// another one on PATH. The test's own copy of it runs here with a stand-in for
+// the installer, which says what it was given; PowerShell also keeps the
+// settings it had before.
 func TestTheOlderReleaseReplacesThisCadenza(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "it's Mai\u2019s tools")
-	for _, c := range []struct{ goos, shell, given, want string }{
-		{"linux", "sh", `curl() { echo 'echo "$CADENZA_VERSION|$CADENZA_INSTALL_DIR"'; }; CADENZA_INSTALL_DIR=/elsewhere; `, "v0.2.0|" + dir + "\n"},
-		{"windows", "pwsh", `function Invoke-RestMethod { '"$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"' }; $env:CADENZA_VERSION = 'v9'; $env:CADENZA_INSTALL_DIR = $null; `,
+	folder := t.TempDir()
+	dir := filepath.Join(folder, "it's Mai\u2019s tools")
+	const repo = "https://raw.githubusercontent.com/mutex-solutions/cadenza/main/"
+	for _, c := range []struct{ goos, shell, program, command, given, want string }{
+		{"linux", "sh", "cadenza", "curl -fsSL " + repo + "install.sh | CADENZA_VERSION=v0.2.0 CADENZA_INSTALL_DIR='" + filepath.Join(folder, `it'\''s Mai`+"\u2019s tools") + "' sh",
+			`curl() { echo 'echo "$CADENZA_VERSION|$CADENZA_INSTALL_DIR"'; }; CADENZA_INSTALL_DIR=/elsewhere; `, "v0.2.0|" + dir + "\n"},
+		{"windows", "pwsh", "cadenza.exe", `& { $v, $d = $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR; try { $env:CADENZA_VERSION = 'v0.2.0'; $env:CADENZA_INSTALL_DIR = '` +
+			filepath.Join(folder, "it''s Mai\u2019\u2019s tools") + "'; irm " + repo + "install.ps1 | iex } finally { $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR = $v, $d } }",
+			`function Invoke-RestMethod { '"$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"' }; $env:CADENZA_VERSION = 'v9'; $env:CADENZA_INSTALL_DIR = $null; `,
 			"v0.2.0|" + dir + "\nv9|\n"},
 	} {
 		t.Run(c.shell, func(t *testing.T) {
-			if _, err := exec.LookPath(c.shell); err != nil {
-				t.Skip("no " + c.shell + " here")
-			}
 			var out, errs bytes.Buffer
 			a := upgradeApp(newRelease(t, "cadenza 0.2.0"), filepath.Join(dir, "cadenza"), &out, &errs)
 			a.Version, a.Self.GOOS = "0.2.1", c.goos
@@ -219,20 +248,45 @@ func TestTheOlderReleaseReplacesThisCadenza(t *testing.T) {
 			if code := a.Run([]string{"upgrade", "--version", "0.2.0"}); code != 0 || json.Unmarshal(out.Bytes(), &got) != nil {
 				t.Fatalf("%d %s %s", code, &out, &errs)
 			}
-			_, rest, _ := strings.Cut(got.Next, "`")
-			command, as, _ := strings.Cut(rest, "`")
-			if !strings.HasPrefix(as, " to install 0.2.0 anyway, as "+filepath.Join(dir, "cadenza")) {
-				t.Errorf("next: %s", got.Next)
+			givesOnly(t, got.Next, c.command, func(said string) string {
+				rest, start := strings.CutPrefix(said, "run `")
+				command, end := strings.CutSuffix(rest, "` to install 0.2.0 anyway, as "+filepath.Join(dir, c.program))
+				if !start || !end {
+					return ""
+				}
+				return command
+			})
+			if _, err := exec.LookPath(c.shell); err != nil {
+				t.Skip("no " + c.shell + " here")
 			}
-			args := []string{"-c", c.given + command}
+			args := []string{"-c", c.given + c.command}
 			if c.shell == "pwsh" {
-				args = []string{"-NoProfile", "-Command", c.given + command + `; "$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"`}
+				args = []string{"-NoProfile", "-Command", c.given + c.command + `; "$env:CADENZA_VERSION|$env:CADENZA_INSTALL_DIR"`}
 			}
-			said, err := exec.CommandContext(t.Context(), c.shell, args...).CombinedOutput() //nolint:gosec // the command under test, on a stand-in installer
+			said, err := exec.CommandContext(t.Context(), c.shell, args...).CombinedOutput() //nolint:gosec // the test's own command, on a stand-in installer
 			if err != nil || strings.ReplaceAll(string(said), "\r\n", "\n") != c.want {
-				t.Fatalf("%s\ngives %v %q, want %q", command, err, said, c.want)
+				t.Fatalf("%s\ngives %v %q, want %q", c.command, err, said, c.want)
 			}
 		})
+	}
+}
+
+// givesOnly checks that command finds want in what a program said, and that it
+// finds something else when the program gives another folder, a word more, a
+// second command or a second line. A test runs its own want, never the text it
+// was given.
+func givesOnly(t *testing.T, said, want string, command func(said string) string) {
+	t.Helper()
+	if got := command(said); got != want {
+		t.Fatalf("it gives %s\nwant     %s\nin %s", got, want, said)
+	}
+	if command("run `"+want) == want {
+		t.Fatal("the test takes a hint without the name of the program it replaces")
+	}
+	for _, wrong := range []string{strings.Replace(want, "/", "/elsewhere/", 1), want + " more", want + "; more", want + "\nmore"} {
+		if command(strings.ReplaceAll(said, want, wrong)) == want {
+			t.Errorf("the test does not notice %s", wrong)
+		}
 	}
 }
 

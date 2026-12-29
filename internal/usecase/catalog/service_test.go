@@ -323,3 +323,10 @@ func TestGetNamesTheVersionThatWaits(t *testing.T) {
 		t.Errorf("added again after a delete: %v", err)
 	}
 }
+
+func TestBlockNeedsHTML(t *testing.T) {
+	_, err := newService(t).Make(ctx, "o_1", catalogdomain.SourceAgent, json.RawMessage(`{"name":"task-list","use_for":"Tasks","fields":[{"name":"task","type":"text","required":true}],"sample":{"task":"x"}}`))
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "html") {
+		t.Errorf("missing html: %v", err)
+	}
+}

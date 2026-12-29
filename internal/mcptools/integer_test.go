@@ -2,6 +2,7 @@ package mcptools
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -25,6 +26,18 @@ func TestWholeNumberArguments(t *testing.T) {
 		for _, n := range []string{"1.1", "1.00000000000000001", "9223372036854775808.0"} {
 			if !call(t, cs, "trace", json.RawMessage(`{"artifact":"t_1","before":`+n+`}`)).IsError {
 				t.Errorf("accepted %s", n)
+			}
+		}
+	}
+}
+
+func TestTraceNeedsPositiveCursor(t *testing.T) {
+	for _, remote := range []bool{false, true} {
+		cs, _ := connect(t, remote)
+		for _, n := range []int{0, -1} {
+			r := call(t, cs, "trace", map[string]any{"artifact": "t_1", "before": n})
+			if !r.IsError || !strings.Contains(text(r), "next") {
+				t.Errorf("remote %t before %d: %s", remote, n, text(r))
 			}
 		}
 	}

@@ -327,7 +327,7 @@ func (a *App) keyLine(line string) {
 		a.notice(line)
 		return
 	}
-	fmt.Fprintln(a.errText(), line)
+	a.tell("%s\n", line)
 }
 
 // runWithKey runs the program with its pass, and gives its exit code. When it

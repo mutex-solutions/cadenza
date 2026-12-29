@@ -62,7 +62,7 @@ func (s *Service) FileReport(ctx context.Context, in NewReport) (string, error) 
 		reporter = "a visitor"
 	}
 	r := &Report{ID: kernel.NewID("rp"), Kind: in.Kind, AccountID: in.AccountID, TargetRef: clip(in.TargetRef, 128),
-		Title: kernel.ClipChars(textform.Compose(kernel.ShortName(strings.TrimSpace(in.Title))), 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
+		Title: kernel.ClipTitle(textform.Compose(kernel.ShortName(strings.TrimSpace(in.Title))), 200), Reason: storedReason(in.Reason), Reporter: reporter, Snapshot: cutSnapshot(in.Snapshot),
 		Status: ReportOpen, CreatedAt: s.d.Clock.Now(), ShownAt: in.ShownAt, SeenVersion: in.SeenVersion, ReporterID: in.By}
 	first := r.ID
 	err := s.d.Store.InTx(ctx, func(repo Repo) error {

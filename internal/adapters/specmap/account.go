@@ -55,6 +55,7 @@ func AdminActionToSpec(v account.AdminAction) spec.AdminAction {
 func AdminLogToSpec(v account.AdminLog) spec.AdminLog {
 	return spec.AdminLog{
 		Items: mapSlice(v.Items, AdminActionToSpec),
+		Next:  v.Next,
 	}
 }
 

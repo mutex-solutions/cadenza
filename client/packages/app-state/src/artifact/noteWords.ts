@@ -1,5 +1,6 @@
 // What a note that saves itself says, on the web and the phone: how far saving is, who can read it, and what happened
 // when two wrote at once.
+import { serverNow } from "@cadenza/app-transport";
 import type { ArtifactAccess, MadeBy } from "@cadenza/app-transport/api";
 import { agentLabel } from "../format.ts";
 import { ALL_AGENTS, NO_AGENT, TITLE_ONLY } from "./accessSign.ts";
@@ -12,6 +13,8 @@ export const noteStatusWords = {
   onPhone: "Saved on this phone",
   inBrowser: "Saved in this browser",
   failed: "Not saved. Try again",
+  /** The text itself has to change first: trying again can't help. */
+  tooLong: "Not saved",
 } as const;
 
 export const noteWords = {
@@ -95,7 +98,7 @@ export function accessLine(access: Access | undefined, o: { publicLink?: boolean
  */
 export function copyWaitLine(
   copy: { waits_until?: number; behind?: number; state?: string },
-  now = Date.now(),
+  now = serverNow(),
 ): { text: string; updateNow: boolean } {
   // Nobody knows whether this one arrived, and it can't be updated: it is published again or unpublished under Share.
   if (copy.state === "unconfirmed") return { text: "Published · not confirmed", updateNow: false };

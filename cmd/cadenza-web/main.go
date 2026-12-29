@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -65,6 +66,14 @@ func newServer(h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 }
 
+// announce says where the web app listens, and a setting that keeps people out.
+func announce(w io.Writer, cfg webapp.SiteConfig) {
+	fmt.Fprintf(w, "cadenza-web %s listening on %s, API %s\n", Version, cfg.Addr, cfg.APIURL)
+	if warning := cfg.Warning(); warning != "" {
+		fmt.Fprintln(w, "cadenza-web: warning:", warning)
+	}
+}
+
 func run() error {
 	cfg, err := webapp.LoadSiteConfig(os.Getenv)
 	if err != nil {
@@ -79,7 +88,7 @@ func run() error {
 	defer stop()
 	errc := make(chan error, 1)
 	go func() { errc <- connlimit.Serve(srv, ln) }()
-	fmt.Fprintf(os.Stderr, "cadenza-web %s listening on %s, API %s\n", Version, cfg.Addr, cfg.APIURL)
+	announce(os.Stderr, cfg)
 	select {
 	case err := <-errc:
 		return err

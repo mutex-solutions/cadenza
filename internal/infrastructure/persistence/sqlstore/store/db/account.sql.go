@@ -212,11 +212,9 @@ func (q *Queries) CountArtifacts(ctx context.Context, ownerID string) (int64, er
 }
 
 const countArtifactsByAccount = `-- name: CountArtifactsByAccount :many
-SELECT owner_id, COUNT(*) AS n FROM (
-  SELECT owner_id FROM threads
-  UNION ALL
-  SELECT owner_id FROM drafts WHERE artifact_id = ''
-) AS places GROUP BY owner_id
+SELECT owner_id, COUNT(*) AS n FROM threads GROUP BY owner_id
+UNION ALL
+SELECT owner_id, COUNT(*) AS n FROM drafts WHERE artifact_id = '' GROUP BY owner_id
 `
 
 type CountArtifactsByAccountRow struct {
@@ -225,6 +223,7 @@ type CountArtifactsByAccountRow struct {
 }
 
 // Match CountArtifactsAndDrafts: only an unpublished draft reserves a place.
+// Count in each owner index's order. An account can have a row from each.
 func (q *Queries) CountArtifactsByAccount(ctx context.Context) ([]CountArtifactsByAccountRow, error) {
 	rows, err := q.db.QueryContext(ctx, countArtifactsByAccount)
 	if err != nil {
@@ -666,18 +665,51 @@ func (q *Queries) ListAccounts(ctx context.Context) ([]Account, error) {
 }
 
 const listAdminActions = `-- name: ListAdminActions :many
-SELECT id, at, actor, "action", target, detail FROM admin_log ORDER BY at DESC, id DESC LIMIT 200
+SELECT l.id, l.at, l.actor, l.action, l.target, l.detail,
+  a.id AS actor_id, CAST(COALESCE(a.name, '') AS TEXT) AS actor_name, CAST(COALESCE(a.email, '') AS TEXT) AS actor_email, CAST(COALESCE(a.role, '') AS TEXT) AS actor_role,
+  t.id AS target_id, CAST(COALESCE(t.name, '') AS TEXT) AS target_name, CAST(COALESCE(t.email, '') AS TEXT) AS target_email, CAST(COALESCE(t.role, '') AS TEXT) AS target_role,
+  CAST(COALESCE(i.email, '') AS TEXT) AS invite_email
+FROM admin_log l LEFT JOIN accounts a ON a.id = l.actor LEFT JOIN accounts t ON t.id = l.target
+  LEFT JOIN invites i ON i.id = l.target AND l.action = 'invite-revoke'
+WHERE l.at <= CAST(?1 AS BIGINT) AND (l.at < CAST(?1 AS BIGINT) OR l.id < CAST(?2 AS TEXT))
+ORDER BY l.at DESC, l.id DESC LIMIT CAST(?3 AS BIGINT)
 `
 
-func (q *Queries) ListAdminActions(ctx context.Context) ([]AdminLog, error) {
-	rows, err := q.db.QueryContext(ctx, listAdminActions)
+type ListAdminActionsParams struct {
+	BeforeAt int64
+	BeforeID string
+	RowLimit int64
+}
+
+type ListAdminActionsRow struct {
+	ID          string
+	At          int64
+	Actor       string
+	Action      string
+	Target      string
+	Detail      string
+	ActorID     sql.NullString
+	ActorName   string
+	ActorEmail  string
+	ActorRole   string
+	TargetID    sql.NullString
+	TargetName  string
+	TargetEmail string
+	TargetRole  string
+	InviteEmail string
+}
+
+// One page, newest first, with what the server still knows of the accounts
+// and the revoked invites it names.
+func (q *Queries) ListAdminActions(ctx context.Context, arg ListAdminActionsParams) ([]ListAdminActionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAdminActions, arg.BeforeAt, arg.BeforeID, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []AdminLog{}
+	items := []ListAdminActionsRow{}
 	for rows.Next() {
-		var i AdminLog
+		var i ListAdminActionsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.At,
@@ -685,6 +717,15 @@ func (q *Queries) ListAdminActions(ctx context.Context) ([]AdminLog, error) {
 			&i.Action,
 			&i.Target,
 			&i.Detail,
+			&i.ActorID,
+			&i.ActorName,
+			&i.ActorEmail,
+			&i.ActorRole,
+			&i.TargetID,
+			&i.TargetName,
+			&i.TargetEmail,
+			&i.TargetRole,
+			&i.InviteEmail,
 		); err != nil {
 			return nil, err
 		}
@@ -912,6 +953,42 @@ func (q *Queries) SetAccountSuspended(ctx context.Context, arg SetAccountSuspend
 	return result.RowsAffected()
 }
 
+const storedKeys = `-- name: StoredKeys :many
+SELECT CAST('file' AS TEXT) AS kind, f.sha256 AS name, CAST(0 AS BIGINT) AS version FROM files f WHERE f.owner_id = ?1
+UNION ALL SELECT 'template', t.name, t.version FROM templates t WHERE t.owner_id = ?1
+UNION ALL SELECT 'block', b.name, b.version FROM blocks b WHERE b.owner_id = ?1
+`
+
+type StoredKeysRow struct {
+	Kind    string
+	Name    string
+	Version int64
+}
+
+// The files, templates and blocks an import finds in the account.
+func (q *Queries) StoredKeys(ctx context.Context, ownerID string) ([]StoredKeysRow, error) {
+	rows, err := q.db.QueryContext(ctx, storedKeys, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StoredKeysRow{}
+	for rows.Next() {
+		var i StoredKeysRow
+		if err := rows.Scan(&i.Kind, &i.Name, &i.Version); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sumAllStoredBytes = `-- name: SumAllStoredBytes :one
 SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
   + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT)
@@ -948,50 +1025,6 @@ func (q *Queries) SumStoredBytes(ctx context.Context, ownerID string) (SumStored
 	var i SumStoredBytesRow
 	err := row.Scan(&i.Files, &i.Definitions, &i.Opened)
 	return i, err
-}
-
-const sumStoredBytesByAccount = `-- name: SumStoredBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
-  SELECT owner_id, size FROM files
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
-  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
-  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
-    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
-    FROM (
-      SELECT owner_id, id FROM threads
-      UNION ALL SELECT owner_id, artifact_id AS id FROM deleted_artifacts
-    ) t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id AND p.owner_id = t.owner_id
-) AS stored GROUP BY owner_id
-`
-
-type SumStoredBytesByAccountRow struct {
-	OwnerID string
-	N       int64
-}
-
-// Files, every version of the account's templates and blocks, and the text of the artifacts opened from .cadenza files:
-// a small file can unfold to much of it. Deleted artifacts keep their posts until the purge.
-func (q *Queries) SumStoredBytesByAccount(ctx context.Context) ([]SumStoredBytesByAccountRow, error) {
-	rows, err := q.db.QueryContext(ctx, sumStoredBytesByAccount)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []SumStoredBytesByAccountRow{}
-	for rows.Next() {
-		var i SumStoredBytesByAccountRow
-		if err := rows.Scan(&i.OwnerID, &i.N); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const upsertQuota = `-- name: UpsertQuota :exec

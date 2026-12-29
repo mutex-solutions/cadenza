@@ -41,6 +41,35 @@ beforeEach(() => {
   groupByPref.set("client");
 });
 
+describe("more needs you than the list by date holds", () => {
+  it("ends with a line that turns the filter on, which shows all of them", async () => {
+    groupByPref.set("date");
+    const all = Array.from({ length: 210 }, (_, i) => libItem(`n${i + 1}`, { needs_you: true, updated_at: NOW - i }));
+    const { services } = makeServices({
+      "GET /api/v1/library": (c) => {
+        const q = new URL(c.url, "http://x").searchParams;
+        const from = Number(q.get("cursor") ?? 0);
+        const to = from + Number(q.get("limit") ?? 50);
+        return libPage(all.slice(from, to), { total: 210, matching: 210, needs_you: 210 }, to < all.length ? String(to) : undefined);
+      },
+    });
+    renderWith(<LibraryPage />, services);
+    await screen.findByRole("link", { name: /^Artifact n1,/ });
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+    await act(() => services.library.openBox("d:need", 200));
+    expect(rows()).toHaveLength(200);
+    press("Show all 210 in Needs you");
+    expect(services.library.getState().filters.need).toBe(true);
+    // The line is gone with the headings: the keyboard goes on from the filter, above the first row.
+    const chip = screen.getByRole("button", { name: "Needs you, 210" });
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(chip);
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull());
+    while (services.library.getState().next) await act(() => services.library.loadMore());
+    expect(rows()).toHaveLength(210);
+  }, 20_000);
+});
+
 describe("a session's rows", () => {
   it("shows five, five more in place with focus on the first new one, and five again", async () => {
     const t = setup(session(12, "a"));

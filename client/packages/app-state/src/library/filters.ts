@@ -1,3 +1,4 @@
+import { clipChars } from "@cadenza/app-transport";
 import type { LibraryQuery } from "@cadenza/app-transport/api";
 
 /** Who the artifact is from (Filter → Who). */
@@ -35,8 +36,8 @@ export const GROUP_OPTIONS: readonly { id: Grouping; label: string; hint: string
 /** The letters of a search that are sent: more of them never fit the server's 1,024 bytes, and it looks for eight words only. */
 const MAX_SEARCH = 256;
 
-/** The letters of a search a box keeps; an emoji is one. */
-export const clipSearch = (q: string): string => (q.length > MAX_SEARCH ? Array.from(q).slice(0, MAX_SEARCH).join("") : q);
+/** The letters of a search a box keeps. */
+export const clipSearch = (q: string): string => clipChars(q, MAX_SEARCH);
 
 /** A search as it is sent. */
 export const cutSearch = (q: string): string => clipSearch(q).trim();

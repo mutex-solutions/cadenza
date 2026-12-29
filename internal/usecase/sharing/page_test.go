@@ -396,3 +396,41 @@ func TestAnAgentAsksWhenTheOwnersPageIsOff(t *testing.T) {
 		t.Errorf("%+v, want the owner to be asked", out)
 	}
 }
+
+// The end is days from now by the clock of the server the page is on, whatever
+// moment a device with a wrong clock made of them.
+func TestAPageEndsInDaysWhateverTheDevicesClockSays(t *testing.T) {
+	const day = 24 * time.Hour
+	eachPlace(t, func(t *testing.T, p published) {
+		for _, off := range []time.Duration{-day - time.Hour, -15 * time.Minute, 15 * time.Minute, day} {
+			said := p.Clock.Now().Add(off + day).UnixMilli()
+			want := p.Clock.Now().Add(day).UnixMilli()
+			c := p.make(t, sharing.PublishInput{EndsAt: said, EndsInDays: new(1)})
+			if c.EndsAt != want {
+				t.Errorf("published with a clock off by %v: ends %d, want %d", off, c.EndsAt, want)
+			}
+			c = p.set(t, c.ID, sharing.CopySetInput{EndsAt: &said, EndsInDays: new(7)})
+			if want := p.Clock.Now().Add(7 * day).UnixMilli(); c.EndsAt != want {
+				t.Errorf("set with a clock off by %v: ends %d, want %d", off, c.EndsAt, want)
+			}
+		}
+	})
+}
+
+// A host counts the days itself, so the clock of the server that sends the page
+// doesn't shorten or stretch them.
+func TestAHostCountsAPagesDaysByItsOwnClock(t *testing.T) {
+	const day = 24 * time.Hour
+	f, _, w, h := twoServers(t)
+	for _, off := range []time.Duration{-day, -15 * time.Minute, 15 * time.Minute, day} {
+		clock := kernel.NewFakeClock(f.Clock.Now().Add(off))
+		home := f.homeAt(w, clock)
+		c, err := home.Publish(ctx, f.ana, f.artifact, sharing.PublishInput{HostID: h.ID, EndsInDays: new(1)})
+		must(t, err)
+		set, err := home.SetPage(ctx, f.ana, c.ID, sharing.CopySetInput{EndsInDays: new(1)})
+		must(t, err)
+		if want := f.Clock.Now().Add(day).UnixMilli(); set.EndsAt != want {
+			t.Errorf("a server %v off: ends %d, want %d", off, set.EndsAt, want)
+		}
+	}
+}

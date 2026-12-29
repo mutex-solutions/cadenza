@@ -225,13 +225,26 @@ type AdminAction struct {
 	At     int64  `json:"at"`
 	Actor  string `json:"actor"`
 	Action string `json:"action"`
+	// Target is who or what it was about, in words: of a deleted account or
+	// a report, what it was with the end of its id. The id of an invite link;
+	// empty when the action or Detail says it all.
 	Target string `json:"target"`
 	Detail string `json:"detail,omitempty"`
 }
 
-// AdminLog is what admins did, newest first.
+// AdminLogQuery asks for one page of the admins' log.
+type AdminLogQuery struct {
+	// Cursor is the previous page's next; empty for the newest entries.
+	Cursor string `json:"cursor,omitempty"`
+	// Limit is the page size, 1 to 200; 200 when unset.
+	Limit int `json:"limit,omitempty"`
+}
+
+// AdminLog is one page of what admins did, newest first.
 type AdminLog struct {
 	Items []AdminAction `json:"items"`
+	// Next is the cursor of the following page; empty on the last one.
+	Next string `json:"next,omitempty"`
 }
 
 // ImportOutput says what an import added.

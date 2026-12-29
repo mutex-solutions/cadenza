@@ -17,8 +17,15 @@ export interface StreamHandlers {
   error: (closedForGood: boolean) => void;
 }
 
-/** Attaches the handlers to an open EventSource. Malformed change messages are skipped. */
-export function listenToStream(es: EventSourceLike, h: StreamHandlers): void {
+/** Attaches the handlers to an open EventSource, for as long as it is the current one. Malformed change messages are skipped. */
+export function listenToStream(es: EventSourceLike, current: () => boolean, handlers: StreamHandlers): void {
+  const h: StreamHandlers = {
+    alive: () => current() && handlers.alive(),
+    opened: () => current() && handlers.opened(),
+    change: (e) => current() && handlers.change(e),
+    reset: () => current() && handlers.reset(),
+    error: (closedForGood) => current() && handlers.error(closedForGood),
+  };
   // A connection that went away without a word neither opens nor fails, and an EventSource waits for it forever.
   let opening: ReturnType<typeof setTimeout>;
   const waitForOpen = () => {

@@ -1,8 +1,10 @@
+export const notUploaded = (n: number) => `${n} ${n === 1 ? "file" : "files"} not uploaded`;
+
 export const app = {
   name: "Cadenza",
   loading: "Loading…",
   upload: (n: number) => `Getting ready to upload ${n} ${n === 1 ? "file" : "files"}…`,
-  notUploaded: (n: number) => `${n} ${n === 1 ? "file" : "files"} not uploaded`,
+  notUploaded,
   skip: "Skip to content",
   notFound: (path: string) => `There's no page at ${path}.`,
   goLibrary: "Go to the library",

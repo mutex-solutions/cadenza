@@ -108,10 +108,7 @@ func pagedLabel(title, heading string) string {
 	if heading != "" {
 		label += " / " + heading
 	}
-	if utf8.RuneCountInString(label) > MaxShortChars {
-		label = string([]rune(label)[:MaxShortChars])
-	}
-	return label
+	return kernel.ClipChars(label, MaxShortChars)
 }
 
 // paginate turns the filled slots of a template with pages into the slots

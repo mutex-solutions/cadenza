@@ -24,6 +24,15 @@ type PageChange struct {
 	On *bool
 	// EndsAt is in Unix milliseconds; 0 is never.
 	EndsAt *int64
+	// EndsInDays goes before EndsAt: days from now, 0 for never.
+	EndsInDays *int
+}
+
+// InDays is that many days from now. Far more than anything may last stays far,
+// and does not run over.
+func InDays(days int, now time.Time) time.Time {
+	const far = 100 * 365
+	return now.Add(time.Duration(max(-far, min(days, far))) * 24 * time.Hour).UTC().Truncate(time.Millisecond)
 }
 
 // Ended reports whether the page's end has passed.
@@ -35,8 +44,8 @@ func (p Page) Shut(now time.Time) bool { return !p.OffAt.IsZero() || p.Ended(now
 // Set applies c. A new end must lie ahead; the one the page has may be sent
 // again, also once it has passed.
 func (p *Page) Set(c PageChange, now time.Time) error {
-	if c.EndsAt != nil {
-		end, err := pageEnd(*c.EndsAt)
+	if c.EndsAt != nil || c.EndsInDays != nil {
+		end, err := c.end(now)
 		if err != nil {
 			return err
 		}
@@ -55,6 +64,17 @@ func (p *Page) Set(c PageChange, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// end is the end c asks for.
+func (c PageChange) end(now time.Time) (time.Time, error) {
+	switch {
+	case c.EndsInDays == nil:
+		return pageEnd(*c.EndsAt)
+	case *c.EndsInDays == 0:
+		return time.Time{}, nil
+	}
+	return InDays(*c.EndsInDays, now), nil
 }
 
 func pageEnd(ms int64) (time.Time, error) {

@@ -46,7 +46,7 @@ func TestModeSwitches(t *testing.T) {
 	}
 	_, err = e.Accounts.SetMode(ctx, owner, "hosted")
 	wantKind(t, err, kernel.KindInvalid, "an unknown mode")
-	log, err := e.Accounts.AdminLog(ctx)
+	log, err := e.Accounts.AdminLog(ctx, account.AdminLogQuery{})
 	must(t, err)
 	if len(log.Items) != 1 || log.Items[0].Action != "mode" || log.Items[0].Detail != account.ModePublic {
 		t.Fatalf("log = %+v", log.Items)

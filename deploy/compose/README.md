@@ -29,8 +29,10 @@ curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/instal
 curl -fsSL https://raw.githubusercontent.com/mutex-solutions/cadenza/main/install-docker.sh | sh -s -- postgres-rustfs    # or postgres, sqlite-rustfs
 ```
 
-`CADENZA_COMPOSE_DIR` chooses another folder and `CADENZA_VERSION=v0.3.0` a release. Each release also carries the
-stacks as `cadenza-compose.tar.gz`, if you would rather download and unpack them yourself. In that folder, or in
+`CADENZA_COMPOSE_DIR` chooses another folder and `CADENZA_VERSION=v0.3.0` a release. If the script stops because the
+drive shows every file as open to all accounts (`/mnt/c` in WSL, some network shares) and you know that nobody else can
+change the folder, put `CADENZA_TRUST_FOLDER=1` in front of `sh`. Each release also carries the stacks as
+`cadenza-compose.tar.gz`, if you would rather download and unpack them yourself. In that folder, or in
 this one in a clone:
 
 ```sh
@@ -83,7 +85,8 @@ next to the first. Don't copy `.env` to another folder, and keep `COMPOSE_PROJEC
 has data: Compose looks for the volumes under that name.
 
 Without `up.sh`: `docker compose -f sqlite.yml up -d` works as is (port 24680). The other stacks stop with a
-message until you set their secrets in `.env`. Compose then names the project after the folder, so two folders
+message until you set their secrets in `.env`; make that file readable by you only first: `(umask 077; touch .env)`, or
+`chmod 600 .env` for one you already have. Compose then names the project after the folder, so two folders
 both called `cadenza` are one stack: set `COMPOSE_PROJECT_NAME` in each folder's `.env` to tell them apart.
 
 ## Variables
@@ -247,7 +250,8 @@ backup and restore.
 ## The one-file example
 
 `deploy/docker-compose.yml` is another way in: one file with the server, Postgres and SeaweedFS (S3-compatible),
-for a server behind your own HTTPS proxy. Copy that file alone, change every value marked `CHANGE`, put
-`S3_SECRET_KEY` in `.env` (it does not start without one) and, before the first start, `POSTGRES_PASSWORD`, and run
-`docker compose up -d`. The S3 access and secret keys are set once, at the top of the file; Cadenza and SeaweedFS both read them from there, so there is no second file and no second place to change. It is not in
+for a server behind your own HTTPS proxy. It publishes both its ports on `127.0.0.1`, for a proxy on the same machine; a proxy
+elsewhere needs this machine's private address there. Copy that file alone, change every value marked `CHANGE`, put
+`S3_SECRET_KEY` in `.env` (it does not start without one) and, before the first start, `POSTGRES_PASSWORD`, with the commands at
+its top, which keep `.env` readable by you only, and run `docker compose up -d`. The S3 access and secret keys are set once, at the top of the file; Cadenza and SeaweedFS both read them from there, so there is no second file and no second place to change. It is not in
 `cadenza-compose.tar.gz`: take it from the repository.

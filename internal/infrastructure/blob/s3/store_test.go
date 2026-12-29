@@ -226,6 +226,9 @@ func TestPresignGetDisposition(t *testing.T) {
 		if d := time.Until(kernel.FromMillis(got.Expires)); d < 59*time.Minute || d > 61*time.Minute {
 			t.Errorf("expires in %s", d)
 		}
+		if got.ExpiresIn != 3600 {
+			t.Errorf("lasts %d s, want 3600", got.ExpiresIn)
+		}
 	}
 }
 

@@ -375,7 +375,7 @@ var accountEndpoints = []Endpoint{
 	{Name: "account-report-resolve", Method: "POST", Path: "/api/v1/admin/reports/{id}/resolve", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "Close a report: dismiss it, remove the copy or suspend the account.", Input: ReportResolveInput{}},
 	{Name: "admin-log", Method: "GET", Path: "/api/v1/admin/log", Auth: AuthOwner, Guard: GuardAdmin,
-		Summary: "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes.", Output: AdminLog{}},
+		Summary: "What admins did: roles, suspensions, handles, invites, quotas, reports and mode changes. A page at a time, newest first.", Query: AdminLogQuery{}, Output: AdminLog{}},
 	{Name: "admin-status", Method: "GET", Path: "/api/v1/admin/status", Auth: AuthOwner, Guard: GuardAdmin,
 		Summary: "The server's health and settings: email, storage, push, Turnstile, mode, sign-up and default quotas.", Output: ServerStatus{}},
 	{Name: "update-check", Method: "GET", Path: "/api/v1/admin/update-check", Auth: AuthOwner, Guard: GuardAdmin,

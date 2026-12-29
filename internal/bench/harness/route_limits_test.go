@@ -252,7 +252,7 @@ var routeLimits = map[string]routeLimit{
 	"sharing":                      {200, 22, 22},
 	"signin-device-end":            {404, 3, 3},
 	"signin-devices":               {200, 3, 3},
-	"signin-devices-end-others":    {200, 5, 6},
+	"signin-devices-end-others":    {200, 7, 8}, // also ends devices approved in Local mode and approvals nobody collected
 	"signin-methods":               {200, 2, 2},
 	"signin-settings":              {200, 4, 4},
 	"signin-settings-change":       {200, 7, 8},

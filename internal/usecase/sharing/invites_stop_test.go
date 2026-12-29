@@ -72,3 +72,20 @@ func TestStoppingInvitesKeepsWhoIsIn(t *testing.T) {
 	f.accept(t, f.chi, chis)
 	f.wantRole(t, "somebody else", f.chi, librarydomain.RoleView)
 }
+
+// An address with a quoted name stops invites for itself, not for others like it.
+func TestStoppingInvitesToAQuotedNameStopsOnlyThatAddress(t *testing.T) {
+	f := setup(t)
+	const mai, bo = `"Mai Le"@acme.dev`, `"bo tran"@acme.dev`
+	f.sendOf(t, f.publish(t, ""), mai)
+	must(t, f.Sharing.StopInvites(ctx, tokenIn(t, f.lastMail(t))))
+	before := f.mails()
+	f.sendOf(t, f.publish(t, ""), mai)
+	if f.mails() != before {
+		t.Error("the address that stopped invites got another one")
+	}
+	f.sendOf(t, f.publish(t, ""), bo)
+	if f.mails() != before+1 {
+		t.Error("another address with a quoted name got no invite")
+	}
+}

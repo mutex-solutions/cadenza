@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/onesite"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
 )
 
@@ -151,16 +152,19 @@ func (s *Service) mail(ctx context.Context, m Mail) bool {
 	return true
 }
 
-// inviterName is who an invite says it is from. The account's name counts only
-// if it can't become a link in the email (sharingdomain.MailName); the
-// verified address stands in for it.
+// inviterName is who an invite says it is from. A handle and a name count only
+// if they can't become a link in the email (onesite.ReadsAsAddress,
+// sharingdomain.MailName); the verified address stands in for them.
 func inviterName(profile sharingdomain.Profile, by *Account) string {
-	name := profile.MailName()
+	name, handle := profile.MailName(), profile.Handle
+	if onesite.ReadsAsAddress(handle) {
+		handle = ""
+	}
 	switch {
-	case profile.Handle != "" && name != "":
-		return name + " (@" + profile.Handle + ")"
-	case profile.Handle != "":
-		return "@" + profile.Handle
+	case handle != "" && name != "":
+		return name + " (@" + handle + ")"
+	case handle != "":
+		return "@" + handle
 	case name != "":
 		return name
 	case sharingdomain.MailName(by.Name) == "" && by.Name != "":
@@ -170,6 +174,8 @@ func inviterName(profile sharingdomain.Profile, by *Account) string {
 	}
 }
 
+// inviteMail goes only to an address without an account (checkInvite). So it
+// doesn't say that Settings can allow invites again: that takes an account.
 func inviteMail(to, by, link string) Mail {
 	subject := by + " invited you to Cadenza"
 	if u, err := url.Parse(link); err == nil && u.Host != "" {
@@ -178,7 +184,7 @@ func inviteMail(to, by, link string) Mail {
 	return Mail{To: to, Subject: subject,
 		Text: subject + ". Read what your agents make and answer when they ask.\n\n" +
 			"Make your account: " + link + "\n\nThe link works for 14 days.\n\n" +
-			"Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you again.\n"}
+			"Not interested? Open the link and choose \"Stop all invites to this address\", and nobody on this server can invite you.\n"}
 }
 
 func inviteOut(i *Invite, by string) InviteView {
@@ -294,8 +300,8 @@ func (s *Service) InviteEmail(ctx context.Context, token string) (string, error)
 
 // StopInvites is the "stop all invites to this address" link: every invite
 // to that address closes, those to artifacts and copies too, also where they
-// wait for an account that has it, and nobody can invite it again. It works on
-// expired invites too.
+// wait for an account that has it, and nobody can invite it until its account
+// allows that (AllowInvites). It works on expired invites too.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -310,8 +316,16 @@ func (s *Service) StopInvites(ctx context.Context, token string) error {
 // InvitesStopped reports whether email asked for no more invites; share
 // invites (the sharing context) honour the same list.
 func (s *Service) InvitesStopped(ctx context.Context, email string) (bool, error) {
-	return s.d.Store.InviteStopped(ctx, NormalizeEmail(email))
+	email = stopAddress(email)
+	if email == "" {
+		return false, nil
+	}
+	return s.d.Store.InviteStopped(ctx, email)
 }
+
+// stopAddress is an address as the list of stopped invites keeps it. Sharing
+// mails to addresses no account can have as well, so it doesn't check.
+func stopAddress(address string) string { return strings.ToLower(strings.TrimSpace(address)) }
 
 // StopInvitesTo is StopInvites for an address another context's invite was
 // sent to (a share invite's "stop all invites" link).
@@ -353,9 +367,10 @@ func (s *Service) AllowInvites(ctx context.Context, id kernel.OwnerID, address s
 }
 
 func (s *Service) stopInvites(ctx context.Context, address string) error {
-	email, now := NormalizeEmail(address), s.d.Clock.Now()
-	// Sharing mails to addresses no account can have as well.
-	to := strings.ToLower(strings.TrimSpace(address))
+	email, now := stopAddress(address), s.d.Clock.Now()
+	if email == "" {
+		return kernel.Invalid("this invite has no address to stop invites to")
+	}
 	batch := s.d.Bus.Batch()
 	return eventlog.InTx(ctx, batch, s.d.Store.InTx, func(r Repo) error {
 		if err := r.AddInviteStop(ctx, email, now); err != nil {
@@ -364,7 +379,7 @@ func (s *Service) stopInvites(ctx context.Context, address string) error {
 		if err := r.CloseInvitesTo(ctx, email, now); err != nil {
 			return err
 		}
-		ended, err := r.EndMailedShares(ctx, to, now)
+		ended, err := r.EndMailedShares(ctx, email, now)
 		if err != nil {
 			return err
 		}
@@ -373,7 +388,7 @@ func (s *Service) stopInvites(ctx context.Context, address string) error {
 				return err
 			}
 		}
-		return r.CancelShareInvites(ctx, to, now)
+		return r.CancelShareInvites(ctx, email, now)
 	})
 }
 

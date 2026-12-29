@@ -53,8 +53,8 @@ func (s Scene) CheckShapes() error {
 }
 
 func shapeName(e object, i int) string {
-	if id := []rune(str(e["id"])); len(id) > 0 {
-		return strconv.Quote(string(id[:min(len(id), 40)]))
+	if id := str(e["id"]); id != "" {
+		return strconv.Quote(kernel.ClipChars(id, 40))
 	}
 	return strconv.Itoa(i + 1)
 }

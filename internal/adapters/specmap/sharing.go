@@ -103,7 +103,7 @@ func CopyContentFromSpec(v spec.CopyContent) sharing.CopyContent {
 // IncomingCopyFromSpec converts the contract's IncomingCopy to the use case's.
 func IncomingCopyFromSpec(v spec.IncomingCopy) sharing.IncomingCopy {
 	return sharing.IncomingCopy{ID: v.ID, Audience: v.Audience, To: v.To, Content: CopyContentFromSpec(v.Content),
-		Origin: sharing.CopyOrigin{Source: v.Origin.Source, ArtifactID: v.Origin.ArtifactID, Version: v.Origin.Version, At: v.Origin.At}, EndsAt: v.EndsAt, As: v.As, OnePerson: v.OnePerson}
+		Origin: sharing.CopyOrigin{Source: v.Origin.Source, ArtifactID: v.Origin.ArtifactID, Version: v.Origin.Version, At: v.Origin.At}, EndsAt: v.EndsAt, EndsInDays: v.EndsInDays, As: v.As, OnePerson: v.OnePerson}
 }
 
 // IncomingUploadToSpec converts the use case's IncomingUploadOutput to the contract's.

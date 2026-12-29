@@ -20,8 +20,8 @@ const A = "https://a.example";
 const B = "https://b.example";
 const HOME = "https://home.example";
 
-/** Two fake servers. Each mints tokens named after itself and answers the library with its needs. */
-function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?: string; events?: object[] } = {}) {
+/** Two fake servers. Each mints tokens named after itself and answers the library with its needs. The first request to lost gets no answer. */
+function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?: string; events?: object[]; lost?: string } = {}) {
   const sent: Sent[] = [];
   let n = 0;
   let polls = 0;
@@ -30,7 +30,8 @@ function servers(opts: { down?: Set<string>; needs?: Record<string, number>; me?
     const auth = new Headers(init.headers).get("Authorization");
     const body = typeof init.body === "string" ? (JSON.parse(init.body) as unknown) : undefined;
     sent.push({ url: url.href, auth, body, redirect: init.redirect });
-    if (opts.down?.has(url.origin)) throw new TypeError("Failed to fetch");
+    const once = url.pathname === opts.lost && sent.filter((c) => new URL(c.url).pathname === opts.lost).length === 1;
+    if (once || opts.down?.has(url.origin)) throw new TypeError("Failed to fetch");
     const host = url.hostname.split(".")[0] ?? "";
     const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
     switch (url.pathname) {
@@ -102,6 +103,21 @@ async function started(r: SourceRegistry, opened: string[], id: string) {
   back.searchParams.set("code", `code-${id}`);
   return back.href;
 }
+
+describe("SourceRegistry: a server whose library got no answer the first time", () => {
+  it("is asked for it again, once, as its changes can be followed", async () => {
+    const { r, opened, net } = registry(servers({ lost: "/api/v1/library" }));
+    r.setEnabled(true);
+    r.add(A);
+    await signIn(r, opened, "a.example");
+    await r.start();
+    const library = () => r.scope("a.example")?.library.getState();
+    await vi.waitFor(() => expect(library()?.counts?.total).toBe(3));
+    expect(library()?.error).toBeUndefined();
+    expect(net.sent.filter((c) => c.url.startsWith(`${A}/api/v1/library`))).toHaveLength(2);
+    r.stop();
+  });
+});
 
 describe("SourceRegistry: sign-ins belong to one home account", () => {
   it("won't redeem a sign-in started by another home account, nor keep the old account's list", async () => {
@@ -479,6 +495,44 @@ describe("SourceRegistry", () => {
     s.setItem("cadenza.source-token.a.example", "a-refresh-0");
     r.start();
     await vi.waitFor(() => expect(heard[0]).toEqual({ client: r.scope("a.example")?.client, kind: "copy.shared", id: "a.example" }));
+    r.stop();
+  });
+
+  it("takes the new mark off what you read on another device of a source, unless it changed since, and tells no screen", async () => {
+    const heard: string[] = [];
+    const net = servers();
+    const row = (id: string, updated_at: number) => ({ id, updated_at, unread: true, groups: { client: "yours", author: "yours" } });
+    let events: object[] = [];
+    const asked: string[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const { pathname } = new URL(String(input));
+      if (pathname !== "/api/v1/events") asked.push(pathname);
+      if (pathname === "/api/v1/library") return Response.json({ items: [row("t_1", 5), row("t_2", 6)] });
+      if (pathname === "/api/v1/events" && events.length) return Response.json({ events, last: 2 });
+      return net.fetch(input, init);
+    };
+    const s = shelf();
+    const r = new SourceRegistry({
+      shelf: s,
+      fetch,
+      assign: () => undefined,
+      origin: HOME,
+      crypto,
+      pollMs: 20,
+      onEvent: (_client, e) => heard.push(e.kind),
+    });
+    r.setEnabled(true);
+    r.add(A);
+    s.setItem("cadenza.source-token.a.example", "a-refresh-0");
+    r.start();
+    const scope = await vi.waitFor(() => r.scope("a.example") ?? expect.fail("not connected"));
+    const unread = () => scope.library.getState().items.map((i) => !!i.unread);
+    await vi.waitFor(() => expect(unread()).toEqual([true, true]));
+    asked.length = 0;
+    events = [5, 5].map((at, i) => ({ seq: i + 1, kind: "device.changed", ref: `t_${i + 1}`, at }));
+    await vi.waitFor(() => expect(unread()).toEqual([false, true]));
+    expect(heard).toEqual([]);
+    expect(asked).toEqual([]);
     r.stop();
   });
 

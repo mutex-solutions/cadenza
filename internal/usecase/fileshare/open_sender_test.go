@@ -61,6 +61,7 @@ func TestOpenShowsATitleOnOneLine(t *testing.T) {
 		"Plan\u202e B\r\t":           "Plan B",
 		"\n\u202e":                   "Untitled",
 		strings.Repeat("ế", 200):     strings.Repeat("ế", 200),
+		strings.Repeat("🇻🇳", 200):    strings.Repeat("🇻🇳", 200),
 		strings.Repeat("a", 201):     "",
 		strings.Repeat("a\n", 1<<16): "",
 	} {

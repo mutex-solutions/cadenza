@@ -137,7 +137,7 @@ type cleaner interface{ Cleanup() error }
 // the command over, but the agent is told, so the files aren't silently left.
 func removeTemp(stderr io.Writer, c cleaner) {
 	if err := c.Cleanup(); err != nil {
-		fmt.Fprintf(stderr, "cadenza: could not remove temporary files: %v\n", err)
+		fmt.Fprintf(stderr, "cadenza: could not remove temporary files: %s\n", inside(err.Error()))
 	}
 }
 

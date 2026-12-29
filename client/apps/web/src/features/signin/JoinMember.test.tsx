@@ -23,7 +23,25 @@ it("explains a closed invite link before asking for a name", async () => {
   await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
   expect(screen.queryByLabelText("Your name")).toBeNull();
   expect(screen.getByRole("alert").textContent).toMatch(/this invite link is no longer valid/i);
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/signin");
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   expect(f.of("POST", "/api/v1/invite-links/join")).toHaveLength(0);
+});
+
+it("offers sign-in when the last place goes before joining", async () => {
+  history.replaceState(null, "", "/signin/email#token=cz_join_last");
+  const { services } = makeServices({
+    "GET /api/v1/version": () => ({ body: { mode: "public" } }),
+    "POST /api/v1/invite-links/join": () => ({
+      status: 404,
+      body: { error: { kind: "not_found", message: "this invite link is no longer valid" } },
+    }),
+  });
+  renderWith(<EmailLinkPage onDone={vi.fn()} />, services);
+  fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Bo" } });
+  fireEvent.click(screen.getByRole("button", { name: "Join as a member" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/no longer valid/i);
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/signin");
 });
 
 it("joins by link only after confirming a name", async () => {

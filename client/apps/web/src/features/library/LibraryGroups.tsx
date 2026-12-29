@@ -70,6 +70,8 @@ interface MoreProps {
   shown: number;
   more: number;
   fewer: boolean;
+  /** How many there are in all, when only the filter Needs you lists every one. */
+  all?: number;
   /** What the buttons belong to, for screen readers: "Claude Code shop-web". */
   where: string;
   currentId?: string;
@@ -78,11 +80,22 @@ interface MoreProps {
   rows: string;
 }
 
-/** Show 5 more, in place, and Show fewer. Focus goes to the first new row, or stays at the button. */
-export function More({ box, shown, more, fewer, where, currentId, list, rows }: MoreProps) {
+/** Turns the filter Needs you on, for every source, and goes to it: the rows start anew under it. */
+function useShowAll(at: RefObject<HTMLElement | null>): () => void {
+  const { homeLibrary } = useServices();
+  return () => {
+    const chip = at.current?.closest(".lib-main, .sidebar")?.querySelector<HTMLElement>(".chip.need");
+    homeLibrary.setFilters((f) => ({ ...f, need: true }));
+    chip?.focus();
+  };
+}
+
+/** Show 5 more, in place, and Show fewer; at the end of what is here, Show all. Focus goes to the first new row, or stays at the button. */
+export function More({ box, shown, more, fewer, all, where, currentId, list, rows }: MoreProps) {
   const { library } = useServices();
   const buttons = useRef<HTMLDivElement>(null);
   const was = useRef<number>(undefined);
+  const showAll = useShowAll(buttons);
   useEffect(() => {
     const before = was.current;
     if (before === undefined || before === shown) return;
@@ -91,7 +104,7 @@ export function More({ box, shown, more, fewer, where, currentId, list, rows }: 
     buttons.current?.querySelector("button")?.focus({ preventScroll: true });
     buttons.current?.scrollIntoView?.({ block: "nearest" });
   }, [shown, list, rows]);
-  if (!more && !fewer) return null;
+  if (!more && !fewer && !all) return null;
   const button = (words: string, act: () => void) => (
     <button
       type="button"
@@ -108,6 +121,7 @@ export function More({ box, shown, more, fewer, where, currentId, list, rows }: 
   return (
     <div ref={buttons} className="box-more">
       {more > 0 && button(S.library.showMore(more), () => void library.openBox(box, shown + BOX_ROWS))}
+      {!!all && button(S.library.showAll(all), showAll)}
       {fewer && button(S.library.showFewer, () => library.closeBox(box, currentId))}
     </div>
   );
@@ -143,6 +157,7 @@ export function Block({ block: b, where, row, currentId, now }: PartProps & { bl
           shown={b.items.length}
           more={b.more}
           fewer={b.fewer}
+          all={b.all}
           where={name}
           currentId={currentId}
           list={list}

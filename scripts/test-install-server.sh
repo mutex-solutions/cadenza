@@ -7,6 +7,8 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=scripts/test-guard.sh
+. "$root/scripts/test-guard.sh"
 t=$(mktemp -d)
 # The stand-in servers of section 16 end with the test.
 ended() {
@@ -17,6 +19,7 @@ ended() {
   rm -rf "$t"
 }
 trap ended EXIT
+guard "$t"
 fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -143,7 +146,7 @@ chmod +x "$t/macbin/uname" "$t/macbin/launchctl"
 home="$t/home"
 mkdir -p "$home"
 run() {
-  env -i PATH="${XPATH:-}${MAC:+$t/macbin:}$t/fakebin:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-}${MAC:+$t/macbin:}$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" CADENZA_INSTALL_DIR="$t/bin" \
     ${OPT_OUT:+"$OPT_OUT"} ${S3_KEYS:+CADENZA_S3_ACCESS_KEY=ak CADENZA_S3_SECRET_KEY=s3-secret-42} ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
     ${SHELL_ADDR:+CADENZA_ADDR=$SHELL_ADDR} \
@@ -157,7 +160,7 @@ envf="$home/.config/cadenza-server/env"
 sed '/^ask() {$/,/^}$/c\
 ask() { printf "%s\\n" "$1" >>"$HOME/questions"; printf "%s" "$2"; }
 ' "$t/install-server.sh" >"$t/record-questions.sh"
-env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
+env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
   CADENZA_INSTALL_DIR="$t/check-bin" CADENZA_CONFIG_DIR="$t/check-config" \
   sh "$t/record-questions.sh" --no-cli --no-service --data-dir "$t/check-data" </dev/null >"$t/out" 2>&1 || fail "defaults without --yes"
 [ ! -s "$home/questions" ] || fail "unexpected questions: $(cat "$home/questions")"
@@ -177,18 +180,21 @@ has "$t/out" "fake address address --wait 0 data=$home/.local/share/cadenza-serv
 has "$t/out" "cadenza-server' address"
 [ "$(tail -1 "$t/out")" = "    export PATH=\"$t/bin:\$PATH\"" ] || fail "PATH fix must come last"
 
-# The lines it gives run as they are, whatever the folders are called.
+# The lines it gives are right, whatever the folders are called.
 # shellcheck disable=SC2016 # the $ is part of the folder's name
 odd="$t/my \$(touch pwd) it's"
-env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" \
+env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" \
   CADENZA_INSTALL_DIR="$odd/bin" CADENZA_CONFIG_DIR="$odd/config" \
   sh "$t/install-server.sh" --yes --no-cli --no-service --data-dir "$t/odd data" </dev/null >"$t/odd" 2>&1 || { cat "$t/odd"; fail "folders with odd names"; }
-line=$(grep 'set -a; .* address$' "$t/odd") || fail "no line for the addresses"
-got=$(cd "$t" && env -i PATH=/usr/bin:/bin HOME="$home" sh -c "$line" 2>&1) || fail "the line for the addresses: $got"
-case "$got" in *"fake address address data=$t/odd data"*) ;; *) fail "the line for the addresses gives: $got" ;; esac
-line=$(grep 'export PATH=' "$t/odd")
-[ "$(cd "$t" && sh -c "$line; printf '%s' \"\$PATH\"")" = "$odd/bin:$PATH" ] || fail "PATH changed the folder's name"
-[ ! -e "$t/pwd" ] || fail "a folder's name ran as a command"
+line=$(printed_under 'QR code again any time:' "$t/odd")
+same_words "$line" set -a ';' . "$odd/config/env" ';' set +a ';' "$odd/bin/cadenza-server" address || fail "the line for the addresses"
+# The test's own command with those settings and that program.
+# shellcheck disable=SC2016 # the inner sh expands them
+got=$(env -i PATH="$t/guard:/usr/bin:/bin" HOME="$home" sh -c 'set -a; . "$1"; set +a; "$2" address' sh "$odd/config/env" "$odd/bin/cadenza-server" 2>&1) ||
+  fail "the settings for the addresses: $got"
+case "$got" in *"fake address address data=$t/odd data"*) ;; *) fail "the settings for the addresses give: $got" ;; esac
+line=$(printed_under 'in this terminal, run this first:' "$t/odd")
+same_words "$line" export "PATH=$odd/bin:$path_here" || fail "the line for the PATH"
 
 # It says which database and storage it takes, and how to choose others.
 has "$t/out" "Database: SQLite, in the data folder. For Postgres, run this with --db postgres."
@@ -372,7 +378,7 @@ has "$t/bin/cadenza" "10.0.0"
 # 11. A server Homebrew installed is left to Homebrew.
 mkdir -p "$t/opt/homebrew/bin"
 cp "$t/bin/cadenza-server" "$t/opt/homebrew/bin/"
-if env -i PATH="$t/opt/homebrew/bin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
+if env -i PATH="$t/opt/homebrew/bin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$rel" \
   sh "$t/install-server.sh" --yes </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
 has "$t/out" "brew upgrade cadenza-server"
 
@@ -432,7 +438,7 @@ run --yes --service || { cat "$t/out"; fail "install without a user session"; }
 state="$home/.config/cadenza-server"
 bg="$state/background"
 noted() { cut -d' ' -f1 "$bg/process" 2>/dev/null || echo none; }
-by_hand() { env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_DATA_DIR="$data" "$t/bin/cadenza-server" serve >/dev/null 2>&1 & hand=$!; until runs "$hand"; do /usr/bin/sleep 0.1; done; }
+by_hand() { env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_DATA_DIR="$data" "$t/bin/cadenza-server" serve >/dev/null 2>&1 & hand=$!; until runs "$hand"; do /usr/bin/sleep 0.1; done; }
 first=$(noted)
 runs "$first" || fail "the server does not run without a user session"
 has "$bg/log" "data=$data"
@@ -453,11 +459,13 @@ second=$(noted)
 if runs "$first"; then fail "the old server still runs after an update"; fi
 runs "$second" || fail "the new server does not run after an update"
 lacks "$t/cadenza.log" "login"
-# The command it gives restarts the server, also while it runs, as after a
-# change of the settings. The server gets its own settings, not the shell's,
-# and the next update knows it.
-again=$(sed -n 's/.*start it again: //p' "$t/out")
-again() { env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_DATABASE=sqlite:/different.db sh -c "$again"; }
+# The command it gives names server.sh, which restarts the server, also while
+# it runs, as after a change of the settings. The server gets its own settings,
+# not the shell's, and the next update knows it.
+line=$(sed -n 's/.*start it again: //p' "$t/out")
+same_words "$line" sh "$bg/server.sh" restart || fail "the command that starts the server again"
+grep -A 1 'start it again: ' "$t/out" | tail -1 | grep -q '^fake address address ' || fail "more follows the command that starts the server again"
+again() { env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_DATABASE=sqlite:/different.db sh "$bg/server.sh" restart; }
 again || fail "the command that starts the server again"
 third=$(noted)
 if runs "$second"; then fail "the restart left the old server running"; fi
@@ -546,6 +554,29 @@ has "$t/out" "$t/bin/cadenza login http://localhost:8123 --console-key \"$data/c
 run --yes --no-service --db sqlite || { cat "$t/out"; fail "--no-service alone"; }
 lacks "$t/out" "not paired yet"
 
+# The commands that pair later are right, whatever the folders are called:
+# before the server has a port, with one, and after a failed pairing.
+# shellcheck disable=SC2016 # the $ is part of the folder's name
+odd="$t/pair \$(touch ran) \`touch ran\`; touch ran; "
+# pairs_later NAME ADDRESS: the two commands for when no server answers yet.
+pairs_later() {
+  printed_under "teach your agents" "$t/odd" >"$t/lines"
+  same_words "$(sed -n 1p "$t/lines")" "$odd/it's/bin/cadenza" login "$2" --console-key "$odd/data/console.key" || fail "$1: the command that pairs"
+  same_words "$(sed -n '2,$p' "$t/lines")" "$odd/it's/bin/cadenza" setup || fail "$1: the command after it"
+}
+odd_run() {
+  env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" \
+    CADENZA_INSTALL_DIR="$odd/it's/bin" CADENZA_CONFIG_DIR="$t/pair-config" ${FAKE_LOGIN:+FAKE_LOGIN=$FAKE_LOGIN} \
+    sh "$t/install-server.sh" --yes --cli --data-dir "$odd/data" "$@" </dev/null >"$t/odd" 2>&1 || { cat "$t/odd"; fail "pairing with odd folders: $*"; }
+}
+odd_run --no-service
+pairs_later "without a port" "http://localhost:<port>"
+odd_run --no-service --port 8123
+pairs_later "with a port" "http://localhost:8123"
+FAKE_LOGIN=fail odd_run --service --port 8123
+same_words "$(printed_under 'Pair it later with:' "$t/odd")" "$odd/it's/bin/cadenza" login http://localhost:8123 --console-key "$odd/data/console.key" ||
+  fail "after a failed pairing: the command that pairs"
+
 # 18. A relative --data-dir is stored in full: the service and the console
 # commands start in other folders.
 rm -rf "${home:?}" "${t:?}/bin"
@@ -610,7 +641,7 @@ done
 # a % in one is written as systemd reads it.
 rm -rf "${home:?}" "${t:?}/bin" "${t:?}/here"
 mkdir -p "$home" "$t/here"
-(cd "$t/here" && env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
+(cd "$t/here" && env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
   CADENZA_RELEASE_URL="file://$t/release-9.9.9" CADENZA_CONFIG_DIR=./conf CADENZA_INSTALL_DIR=./50%here \
   sh "$t/install-server.sh" --yes --service --no-cli </dev/null >"$t/out" 2>&1) || { cat "$t/out"; fail "relative folders"; }
 has "$unit" "EnvironmentFile=$t/here/conf/env"
@@ -631,7 +662,7 @@ mkdir -p "$home" "$t/work/src"
 echo mine >"$t/work/notes.txt"
 echo mine >"$t/work/src/main.go"
 in_work() {
-  (cd "$t/work" && env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
+  (cd "$t/work" && env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" CADENZA_CONFIG_DIR=./ CADENZA_INSTALL_DIR="$t/bin" \
     sh "$t/install-server.sh" "$@" </dev/null >"$t/out" 2>&1)
 }
@@ -670,7 +701,7 @@ fresh_purge() {
   touch "$home/.local/share/cadenza-server/cadenza.db"
 }
 answer() { # what is typed
-  printf '%s\n' "$1" | env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/bin" \
+  printf '%s\n' "$1" | env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/bin" \
     script -qec "sh '$t/install-server.sh' --uninstall --purge" /dev/null >"$t/out" 2>&1 || true
 }
 for no in "" n; do
@@ -684,7 +715,7 @@ answer y
 [ ! -e "$envf" ] || fail "the answer y kept the settings"
 [ ! -e "$home/.local/share/cadenza-server" ] || fail "the answer y kept the data"
 S3_KEYS=1 fresh_purge --db postgres --postgres-url 'postgres://u:pw-42@db:5432/c' --storage s3 --s3-bucket pictures
-setsid -w env -i PATH="$t/fakebin:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/bin" sh "$t/install-server.sh" --uninstall --purge </dev/null >"$t/out" 2>&1 \
+setsid -w env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/bin" sh "$t/install-server.sh" --uninstall --purge </dev/null >"$t/out" 2>&1 \
   || { cat "$t/out"; fail "--purge without a terminal"; }
 [ ! -e "$envf" ] || fail "--purge without a terminal kept the settings"
 has "$t/out" "The Postgres database stays."
@@ -972,7 +1003,111 @@ run --yes --no-service || { cat "$t/out"; fail "install before --purge"; }
 run --uninstall --purge --yes || { cat "$t/out"; fail "--purge after the update check"; }
 [ ! -d "$home/.config/cadenza-server" ] || fail "--purge left $(ls -A "$home/.config/cadenza-server")"
 
-if [ "$fails" -gt 0 ]; then
+# 26. The lines that pair the CLI later are right, whatever the folders
+# are called; section 17 has the ones for plain folders.
+# shellcheck disable=SC2016 # the signs are part of the folder's name
+for odd in "$t/my folder" "$t/a \$(touch pwd) \"b\" it's!"; do
+  rm -rf "${home:?}" "$t/cadenza.log"
+  mkdir -p "$home"
+  case "$odd" in *"'"*) odd_data="$t/x \$(touch pwd) \"y\"!" ;; *) odd_data="$t/Application Support" ;; esac
+  env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" \
+    CADENZA_INSTALL_DIR="$odd" sh "$t/install-server.sh" --yes --cli --no-service --port 8123 --data-dir "$odd_data" </dev/null >"$t/out" 2>&1 \
+    || { cat "$t/out"; fail "install in $odd"; }
+  printed_under 'teach your agents' "$t/out" >"$t/lines"
+  same_words "$(sed -n 1p "$t/lines")" "$odd/cadenza" login http://localhost:8123 --console-key "$odd_data/console.key" || fail "$odd: the command that pairs"
+  same_words "$(sed -n '2,$p' "$t/lines")" "$odd/cadenza" setup || fail "$odd: the command after it"
+done
+# The same after a login that failed: with the CLI's whole path when its folder
+# is not in PATH. A space alone keeps the double quotes.
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home" "$odd_data"
+echo 'cz_ck_test' >"$odd_data/console.key"
+FAKE_LOGIN=fail run --yes --service --cli --port 8123 --data-dir "$odd_data" || { cat "$t/out"; fail "a failing login in a folder with an odd name"; }
+key_word="'$odd_data/console.key'" # as one word: this name has no single quote
+[ "$(grep ' login http.* --console-key ' "$t/out")" = "    $t/bin/cadenza login http://localhost:8123 --console-key $key_word" ] \
+  || fail "the line after a failed login: $(grep ' login ' "$t/out")"
+rm -f "$t/bin/cadenza-server"
+XPATH="$t/bin:" FAKE_LOGIN=fail run --yes --service --cli --port 8123 --data-dir "$odd_data" || { cat "$t/out"; fail "a failing login with the folder in PATH"; }
+has "$t/out" "    cadenza login http://localhost:8123 --console-key $key_word"
+rm -rf "${home:?}" "$t/my bin"
+mkdir -p "$home"
+env -i PATH="$t/fakebin:$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_VERSION=v9.9.9 CADENZA_RELEASE_URL="file://$t/release-9.9.9" FAKE_LOGIN=fail \
+  CADENZA_INSTALL_DIR="$t/my bin" sh "$t/install-server.sh" --yes --service --cli --port 8123 --data-dir "$odd_data" </dev/null >"$t/out" 2>&1 \
+  || { cat "$t/out"; fail "a failing login in an install folder with a space"; }
+has "$t/out" "    '$t/my bin/cadenza' login http://localhost:8123 --console-key $key_word"
+rm -rf "${home:?}" "${t:?}/bin"
+mkdir -p "$home"
+run --yes --no-service --cli --data-dir "$t/Application Support" || fail "a data folder with a space"
+has "$t/out" "--console-key \"$t/Application Support/console.key\""
+
+# 27. When only the CLI's download breaks off, it says that the server's
+# program is new already and what finishes the job, and that does.
+# A curl whose download of the file named $2 breaks off, in the folder $1.
+breaks_off() {
+  mkdir -p "$1"
+  cat >"$1/curl" <<EOF
+#!/bin/sh
+case "\$*" in */"$2 "*) ;; *) exec /usr/bin/curl "\$@" ;; esac
+case "\$*" in *'%{http_code}'*) printf 200 ;; esac
+echo 'curl: (18) transfer closed with 42 bytes remaining to read' >&2
+exit 18
+EOF
+  chmod +x "$1/curl"
+}
+new_already="The server's program is new already ($t/bin/cadenza-server, v9.9.9), only the cadenza CLI is not: run this again"
+breaks_off "$t/broken" "cadenza_linux_$arch.tar.gz"
+fresh
+VER=0.2.11 run --yes --service || { cat "$t/out"; fail "install before a broken download"; }
+if XPATH="$t/broken:" run; then fail "a broken download of the CLI must fail the update"; fi
+has "$t/out" "error: download failed: file://$t/release-9.9.9/cadenza_linux_$arch.tar.gz"
+has "$t/out" "$new_already to finish"
+has "$t/bin/cadenza-server" "cadenza-server 9.9.9"
+run || { cat "$t/out"; fail "the update again"; }
+has "$t/bin/cadenza" '{"cadenza":"9.9.9"}'
+for how in --service --no-service; do
+  fresh
+  with="--cli"
+  [ "$how" = --service ] || with="--cli --no-service"
+  if XPATH="$t/broken:" run --yes "$how" --cli --port 8123; then fail "a broken download of the CLI must fail the install with $how"; fi
+  has "$t/out" "$new_already with $with to finish"
+  # shellcheck disable=SC2086 # the options it names
+  run $with || { cat "$t/out"; fail "the install again $with"; }
+  [ -x "$t/bin/cadenza" ] || fail "running it again $with did not install the CLI"
+done
+# Nothing is new when the server's own download breaks off.
+fresh
+breaks_off "$t/broken" "cadenza-server_linux_$arch.tar.gz"
+if XPATH="$t/broken:" run --yes --no-service; then fail "a broken download must fail the install"; fi
+lacks "$t/out" "new already"
+
+# 28. An update and --uninstall take what stopped upgrades left hidden beside
+# the program. The file of a process that runs, however old the file is and
+# whoever runs the process (1), names an upgrade can't give and the CLI's stay.
+# shellcheck disable=SC2086 # the names are words
+left_behind() {
+  mkdir -p "$t/bin"
+  rm -f "$t/bin"/.cadenza*-new-*
+  /usr/bin/sleep 0 & over=$!
+  wait "$over"
+  stay="$$-7 1-7 0012 202612300101 4294967296 $over-07 $over-4294967296 0$over-7 4294967295-7 notes"
+  for name in 12 "$over-7" $stay; do echo x >"$t/bin/.cadenza-server-new-$name"; done
+  echo x >"$t/bin/.cadenza-new-12"
+  for name in 12 $stay; do touch -t 202601010000 "$t/bin/.cadenza-server-new-$name"; done
+  touch -t 202601010000 "$t/bin/.cadenza-new-12"
+  kept=$({ printf './.cadenza-server-new-%s\n' $stay; echo ./.cadenza-new-12; } | LC_ALL=C sort | tr '\n' ' ')
+}
+beside() { (cd "$t/bin" && find . -name '.?*' | LC_ALL=C sort | tr '\n' ' '); }
+fresh
+left_behind
+run --yes --no-service --no-cli || { cat "$t/out"; fail "install beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "an install left: $(beside)"
+left_behind
+run --uninstall --purge --yes || { cat "$t/out"; fail "--uninstall beside what a stopped upgrade left"; }
+[ "$(beside)" = "$kept" ] || fail "--uninstall left: $(beside)"
+has "$t/out" "Removed what stopped upgrades left in $t/bin."
+
+if nothing_refused || fail "outside of the test's folder: $(cat "$t/guard/refused")"
+[ "$fails" -gt 0 ]; then
   echo "$fails install-server.sh test(s) failed" >&2
   exit 1
 fi

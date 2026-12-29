@@ -8,7 +8,9 @@ describe("Field", () => {
   it("labels its input and passes text changes through", async () => {
     const onChangeText = jest.fn();
     await render(<Field label="Server" value="" onChangeText={onChangeText} />);
-    expect(screen.getByText("Server")).toBeTruthy();
+    // The field says its name itself: the label is no stop of its own on an iPhone.
+    expect(screen.queryByText("Server")).toBeNull();
+    expect(screen.getByText("Server", { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.changeText(screen.getByLabelText("Server"), "https://x.test");
     expect(onChangeText).toHaveBeenCalledWith("https://x.test");
     expect(screenReaderProblems()).toEqual([]);
@@ -17,7 +19,7 @@ describe("Field", () => {
     await render(<Field label="Server" placeholder="cadenza.home" />);
     const id = screen.getByLabelText("Server").props.accessibilityLabelledBy;
     expect(id).toBeTruthy();
-    expect(screen.getByText("Server").props.nativeID).toBe(id);
+    expect(screen.getByText("Server", { includeHiddenElements: true }).props.nativeID).toBe(id);
   });
   it("draws its example strong enough for the fill behind it", async () => {
     await render(<Field label="Server" placeholder="cadenza.home" />);

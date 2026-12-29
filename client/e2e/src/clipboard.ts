@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 
 /**
  * Lets a test read and write the clipboard. Only Chromium has this permission to give; Firefox takes a setting instead
@@ -6,6 +6,18 @@ import type { BrowserContext, Page } from "@playwright/test";
  */
 export async function allowClipboard(context: BrowserContext): Promise<void> {
   if (context.browser()?.browserType().name() === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+}
+
+/** The text that was copied, pasted with the keys into a page of its own: WebKit lets no script read the clipboard. */
+export async function copiedText(page: Page): Promise<string> {
+  const other = await page.context().newPage();
+  await other.setContent("<textarea></textarea>");
+  const field = other.locator("textarea");
+  await field.press("ControlOrMeta+v");
+  await expect(field).not.toHaveValue("");
+  const text = await field.inputValue();
+  await other.close();
+  return text;
 }
 
 /**

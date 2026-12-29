@@ -11,6 +11,7 @@ import {
   type Edit,
   readersLine,
   showDeleted,
+  tooLong,
 } from "@cadenza/app-state";
 import { Button, ErrorText, useAction } from "@cadenza/ui-web";
 import { draftsChanged } from "../../../app/drafts.ts";
@@ -52,6 +53,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
   const base = useContext(PathBase);
   const { library, toaster, resolveFile } = useServices();
   const draft = useDraft(id, draftId);
+  const long = tooLong(draft.error);
   // Once it is a new canvas, it gets a new canvas's readers, not those of the one it began as.
   const { readers, confirm } = useReaders(draft.canvas);
   const [mode, setMode] = useState<"write" | "preview">("write");
@@ -206,7 +208,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
         <AttachedFiles files={draft.content.files} onChange={(files) => draft.change({ files })} disabled={locked} />
         <p className="cz-hint" role="status">
           {STATUS[draft.status]}
-          {draft.status === "error" && (
+          {draft.status === "error" && !long && (
             <>
               {" "}
               <button type="button" className="cz-link" onClick={() => void draft.flush().catch(() => undefined)}>
@@ -229,7 +231,7 @@ export default function CanvasEditor({ id, draftId }: { id?: string; draftId?: s
           )}
         </p>
         {readers !== undefined && <p className="cz-hint">{readersLine(readers)}</p>}
-        <ErrorText error={publish.error ? null : draft.error} />
+        <ErrorText error={publish.error ? null : long || draft.error} />
       </div>
     </div>
   );

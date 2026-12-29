@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"net/url"
 	"slices"
@@ -269,7 +268,7 @@ func (c *client) waitAnswer(ctx context.Context, id string, limit time.Duration,
 			if out.Answer == nil {
 				return out, nil
 			}
-			out.NextStep = media.WithFilesStep(out.NextStep, len(out.Answer.Files)) // an older server doesn't say it
+			out.NextStep = media.WithFilesStep(out.NextStep, media.SentBy(out.Answer.From, len(out.Answer.Files))) // an older server doesn't say it
 			err := c.deliverAnswer(ctx, &out, &got)
 			if away(err) {
 				// Not picked up, so the next poll gives the answer again.
@@ -372,7 +371,7 @@ func (a *App) sleep(ctx context.Context, d time.Duration) error {
 }
 
 func (a *App) warnResponseSave(replyID string, err error) {
-	fmt.Fprintf(a.errText(), "cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved%s\n", err, filesRetry(replyID, ": "))
+	a.tell("cadenza: could not save an answer's files to disk: %v; the answer is printed, but its files were not saved%s\n", err, filesRetry(replyID, ": "))
 }
 
 // parseTimeout reads --timeout: a Go duration ("10m", "1h30m"), plain

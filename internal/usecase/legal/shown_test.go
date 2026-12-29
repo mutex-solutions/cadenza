@@ -157,4 +157,8 @@ func TestALongSummaryIsCutBetweenLetters(t *testing.T) {
 	if n := len(r.Shown.Summary); n > maxShown || n < maxShown-3 || !utf8.ValidString(r.Shown.Summary) {
 		t.Fatalf("kept %d bytes, valid %v", n, utf8.ValidString(r.Shown.Summary))
 	}
+	r.keepShown(Shown{Summary: "a" + strings.Repeat("🇻🇳", maxShown/8)}, 0)
+	if n := len(r.Shown.Summary); n != maxShown-7 {
+		t.Fatalf("kept %d bytes of flags, want whole ones", n)
+	}
 }

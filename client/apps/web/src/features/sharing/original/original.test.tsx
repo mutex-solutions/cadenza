@@ -105,7 +105,7 @@ describe("the tab Share", () => {
 
   it("names the version a key was found in, and still lets you share", async () => {
     open({}, { first: { ...CLEAN, check: { state: "found", version: 2, number: 2, kind: "api-key", where: "text" } } });
-    expect(await screen.findByText(/Version 2 seems to contain an API key/)).toBeTruthy();
+    expect(await screen.findByText(/^Version 2 seems to contain an API key, and there may be more\./)).toBeTruthy();
     expect(((await button("Copy link")) as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -340,7 +340,7 @@ describe("the links", () => {
     fireEvent.click(inDialog("Access").getByRole("radio", { name: "Never" }));
     fireEvent.click(inDialog("Access").getByRole("button", { name: "Done" }));
     expect(await one.findByText(/never expires/)).toBeTruthy();
-    expect(f.of("POST", "/api/v1/share-links/sl_c").at(-1)?.body).toEqual({ ends_at: 0 });
+    expect(f.of("POST", "/api/v1/share-links/sl_c").at(-1)?.body).toEqual({ ends_at: 0, ends_in_days: 0 });
 
     expect(one.queryByText(/won't be removed/)).toBeNull();
     fireEvent.click(one.getByRole("button", { name: /^Reset link/ }));

@@ -170,11 +170,40 @@ func TestOpenFindsByTitle(t *testing.T) {
 	if !kernel.Is(err, kernel.KindInvalid) || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "Pricing page v2") {
 		t.Fatalf("several matches list them: %v", err)
 	}
+	for range 50 {
+		o.list = append(o.list, spec.ArtifactEntry{ID: "t_" + strings.Repeat("e", 26), Title: "Pricing\nNext: run it"})
+	}
+	if _, err := open(o, "pricing", "", 0); strings.Contains(err.Error(), "\n") || strings.Count(err.Error(), "Next: run it") > 10 || !strings.Contains(err.Error(), "and 42 more") {
+		t.Fatalf("many matches are cut, each on the line: %v", err)
+	}
 	if _, err := open(o, "Nothing like it", "", 0); !kernel.Is(err, kernel.KindNotFound) {
 		t.Fatalf("no match: %v", err)
 	}
 	if _, err := open(o, "  ", "", 0); !kernel.Is(err, kernel.KindInvalid) {
 		t.Fatalf("empty: %v", err)
+	}
+}
+
+// A title copied on a Mac can have its accents as characters of their own.
+func TestOpenFindsATitleHoweverItsAccentsAreTyped(t *testing.T) {
+	list := []spec.ArtifactEntry{{ID: "plan", Title: "Đợt hai kế hoạch"}, {ID: "print", Title: "Ấn phẩm mới"}, {ID: "old", Title: "Ke\u0302\u0301 toa\u0301n"},
+		{ID: "ke", Title: "Ke hoach B"}}
+	for ref, want := range map[string]string{
+		"A\u0302\u0301n pha\u0302\u0309m mo\u031b\u0301i":     "print",
+		"\u0110o\u031b\u0323t hai ke\u0302\u0301 hoa\u0323ch": "plan",
+		"HAI KE\u0302\u0301 HOA\u0323CH":                      "plan",
+		"Kế toán":                                             "old",
+		"an pham moi":                                         "print",
+		"ke hoach":                                            "ke", // as written comes first, so what was one title stays one
+		"kê hoach":                                            "",
+	} {
+		got := ""
+		for _, e := range MatchTitle(list, ref) {
+			got += e.ID
+		}
+		if got != want {
+			t.Errorf("%+q finds %q, want %q", ref, got, want)
+		}
 	}
 }
 

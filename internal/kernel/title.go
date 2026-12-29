@@ -3,7 +3,6 @@ package kernel
 import (
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 // MaxCatalogTitle is the longest title of a template or block, in characters.
@@ -38,7 +37,7 @@ func titleLine(s string) (string, bool) {
 	if s == "" {
 		return "", true
 	}
-	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxCatalogTitle || !OneCleanLine(s) {
+	if CheckTitle("title", s, MaxCatalogTitle) != nil || !OneCleanLine(s) {
 		return "", false
 	}
 	seen := false

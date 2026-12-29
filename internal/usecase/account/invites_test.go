@@ -403,3 +403,33 @@ func TestInvitationNamesProfileAndServer(t *testing.T) {
 		t.Fatalf("invitation: %q", mail.Subject)
 	}
 }
+
+// A handle that a mail program would turn into a link stays out of the
+// invitation: the name stands alone, or the verified address for both.
+func TestInvitationLeavesOutAHandleThatReadsAsALink(t *testing.T) {
+	for _, tc := range []struct{ handle, name, by string }{
+		{"www.example.com", "Ana Tran", "Ana Tran"},
+		{"www.example.com", "", ""},
+		{"ana.tran", "", "@ana.tran"},
+	} {
+		t.Run(tc.handle+" "+tc.name, func(t *testing.T) {
+			e := testkit.New(t)
+			owner, _ := e.Public(t)
+			e.Handle(t, owner, tc.handle)
+			_, err := e.Sharing.SetPeople(ctx, owner, sharing.PeopleInput{Name: &tc.name})
+			must(t, err)
+			by := tc.by
+			if by == "" {
+				a, err := e.Accounts.Get(ctx, owner)
+				must(t, err)
+				by = a.Label()
+			}
+			_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "new@example.com"})
+			must(t, err)
+			mail := e.Mail.Last()
+			if want := by + " invited you to Cadenza on cadenza.test"; mail.Subject != want || !strings.HasPrefix(mail.Text, want+". ") {
+				t.Fatalf("invitation: %q, want %q\n%q", mail.Subject, want, mail.Text)
+			}
+		})
+	}
+}

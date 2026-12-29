@@ -34,7 +34,7 @@ func openReport(t *testing.T, e *testkit.Env, admin, about kernel.OwnerID, targe
 
 func logged(t *testing.T, e *testkit.Env, action string) (n int) {
 	t.Helper()
-	all, err := e.Store.Account().ListActions(ctx)
+	all, err := e.Store.Account().ListActions(ctx, nil, 200)
 	must(t, err)
 	for _, a := range all {
 		if a.Action == action {

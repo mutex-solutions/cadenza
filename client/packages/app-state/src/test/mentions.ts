@@ -11,6 +11,12 @@ export const mentionCases = prose.map(({ text, why, names }) => {
   return { text, why, expected: names.map((name) => `@${name}`), handles: [...handles] };
 });
 
+/** The same for a drawn page. It holds code of a list in a <pre>: that is told from the list marks only in a raw reply. */
+export const drawnCases = mentionCases.filter(({ text, expected }) => expected.length || !/^[-+*](?:\s*\n(?!\n)| \*\t)/.test(text));
+
+/** Names in lists, quotes and paragraphs of several lines, as a raw reply holds them. In a drawn page they are in parts. */
+export const severalLines = cases.filter((row) => row.names.length && row.text.includes("\n") && !/[<|_~`]|>@/.test(row.text));
+
 /** What a post's page holds once its Markdown is drawn, and the names of @ma, @mai and @lan that light up in it. */
 export const drawnMentions: { html: string; lit: string[] }[] = [
   { html: "@ma<strong>i</strong>", lit: [] },

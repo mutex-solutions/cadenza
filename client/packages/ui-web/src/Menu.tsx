@@ -10,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { menuItems, moveFocus } from "./focus.ts";
 import { Icon } from "./Icon.tsx";
 import { MenuButton, type MenuParts } from "./MenuButton.tsx";
@@ -82,19 +82,30 @@ export function Menu({ label, button, children, buttonClass, open: openProp, onO
   );
 }
 
-/** Whether the menu goes on below what shows: true while `end`, which stands after its last row, is out of sight. */
-function useMoreBelow(on: boolean, menu: RefObject<HTMLElement | null>) {
+/**
+ * Whether the menu goes on below what shows: true while `end`, which stands after its last row, is out of sight. It is
+ * measured before anything is painted: as the menu opens, as its height changes (`room`), as rows arrive and as it scrolls.
+ */
+function useMoreBelow(on: boolean, menu: RefObject<HTMLElement | null>, room: number | undefined) {
   const end = useRef<HTMLElement>(null);
   const [more, setMore] = useState(false);
-  useEffect(() => {
-    if (!on || !end.current || typeof IntersectionObserver !== "function") return;
-    const io = new IntersectionObserver((es) => setMore(!es.at(-1)?.isIntersecting), { root: menu.current });
-    io.observe(end.current);
+  useLayoutEffect(() => {
+    const root = menu.current;
+    const last = end.current;
+    if (!on || !root || !last) return;
+    const measure = () => setMore(last.getBoundingClientRect().top > root.getBoundingClientRect().bottom);
+    const now = () => flushSync(measure);
+    measure();
+    const rows = new MutationObserver(now);
+    rows.observe(root, { childList: true, characterData: true, subtree: true });
+    root.addEventListener("scroll", now);
+    window.addEventListener("resize", now);
     return () => {
-      io.disconnect();
-      setMore(false);
+      rows.disconnect();
+      root.removeEventListener("scroll", now);
+      window.removeEventListener("resize", now);
     };
-  }, [on, menu]);
+  }, [on, menu, room]);
   return [end, more] as const;
 }
 
@@ -114,7 +125,7 @@ export function MenuPopup({
   const [up, setUp] = useState(false);
   const [room, setRoom] = useState<number>();
   const sheet = useSyncExternalStore(onSheetChange, isSheet);
-  const [end, more] = useMoreBelow(open && long, pop);
+  const [end, more] = useMoreBelow(open && long, pop, room);
 
   useOpeningClick(open);
   const close = useCallback(() => {
@@ -176,14 +187,20 @@ export function MenuPopup({
     return () => document.removeEventListener("pointerdown", away);
   }, [btn, open, setOpen]);
 
+  // On focus alone Firefox leaves a row that is in sight where it is, also under the chevron.
+  const reach = (row?: HTMLElement) => {
+    row?.focus();
+    if (long) row?.scrollIntoView?.({ block: "nearest" });
+  };
+
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!pop.current) return;
     const items = menuItems(pop.current);
     if (e.key === "Escape") close();
-    else if (e.key === "ArrowDown") moveFocus(items, 1);
-    else if (e.key === "ArrowUp") moveFocus(items, -1);
-    else if (e.key === "Home") items[0]?.focus();
-    else if (e.key === "End") items[items.length - 1]?.focus();
+    else if (e.key === "ArrowDown") reach(moveFocus(items, 1));
+    else if (e.key === "ArrowUp") reach(moveFocus(items, -1));
+    else if (e.key === "Home") reach(items[0]);
+    else if (e.key === "End") reach(items[items.length - 1]);
     else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
       // The exact letter first: s and S can be two items.
       const hit = items.find((el) => el.dataset.hotkey === e.key) ?? items.find((el) => el.dataset.hotkey === e.key.toLowerCase());

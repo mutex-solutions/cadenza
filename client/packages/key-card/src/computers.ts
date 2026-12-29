@@ -1,5 +1,5 @@
 /** The computers with a helper, for both apps: which buttons each has, and the only calls that allow, block or remove one. */
-import { ApiError, PlainError } from "@cadenza/app-transport";
+import { ApiError, clipChars, PlainError } from "@cadenza/app-transport";
 import type { Admin, Approve, KeyEndpointTypes, KeyHelperRow, KeyStateWarned } from "@cadenza/app-transport/keysApi";
 import { strongest } from "./strongest.ts";
 import type { CheckedPair, KeyPair, KeyTools, Pin } from "./types.ts";
@@ -74,7 +74,7 @@ export function computerName(name: string): string {
     return !UNSEEN.some(([from, to]) => code >= from && code <= to);
   });
   const plain = seen.join("").trim().replace(/\s+/g, " ");
-  return Array.from(plain).slice(0, NAME_LETTERS).join("").trim();
+  return clipChars(plain, NAME_LETTERS).trim();
 }
 
 /** Checks what the server says of one computer against what this device keeps. */

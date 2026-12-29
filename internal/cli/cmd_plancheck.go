@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -60,7 +62,7 @@ func cmdPlanCheck(ctx context.Context, a *App, args []string) error {
 	input := &io.LimitedReader{R: a.Stdin, N: 1 << 20}
 	err = json.NewDecoder(input).Decode(&in)
 	if (err != nil && input.N == 0) || utf8.RuneCountInString(in.ToolInput.Plan) > template.MaxDocumentChars {
-		fmt.Fprintf(a.errText(), "The plan is too large to review. Please shorten it to at most %d characters and keep the hook input within 1 MiB.\n", template.MaxDocumentChars)
+		a.tell("The plan is too large to review. Please shorten it to at most %d characters and keep the hook input within 1 MiB.\n", template.MaxDocumentChars)
 		return &exitError{code: spec.ExitPlanBlocked}
 	}
 	if err != nil {
@@ -108,7 +110,7 @@ func (a *App) postPlan(ctx context.Context, c *client, f *flags, plan string) (s
 		return "", err
 	}
 	def, _ := template.Builtin(name)
-	if _, invalid := def.Validate(data, template.Local); invalid != nil || utf8.RuneCountInString(firstLine(plan, planTitleLength+1)) > planTitleLength {
+	if _, invalid := def.Validate(data, template.Local); invalid != nil || utf8.RuneCountInString(firstLine(plan, len(plan)+1)) > planTitleLength {
 		name = "note"
 		data, err = json.Marshal(map[string]string{"body": plan})
 	}
@@ -185,8 +187,8 @@ func planParts(plan string) (string, []map[string]any) {
 
 // cut shortens s to at most n characters.
 func cut(s string, n int) string {
-	if r := []rune(s); len(r) > n {
-		return string(r[:n-1]) + "…"
+	if utf8.RuneCountInString(s) > n {
+		return kernel.ClipChars(s, n-1) + "…"
 	}
 	return s
 }
@@ -224,9 +226,24 @@ func filesSaid(ans *spec.Response, sep string) string {
 	}
 	saved := make([]string, len(ans.Files))
 	for i, f := range ans.Files {
-		saved[i] = orDefault(f.Path, fmt.Sprintf("%s (not saved%s)", media.NameOnOneLine(f.Name), filesRetry(ans.ID, "; ")))
+		saved[i] = fileSaid(f, filesRetry(ans.ID, "; "))
 	}
-	return sep + "Files: " + strings.Join(saved, ", ") + ". " + media.FilesStep(len(ans.Files))
+	return sep + "Files: " + strings.Join(saved, ", ") + ". " + media.FilesStepFrom(media.SentBy(ans.From, len(ans.Files)))
+}
+
+// fileSaid is one of those files. A name can be a sentence, so one that is more
+// than a word stands in quotes.
+func fileSaid(f spec.ResponseFile, retry string) string {
+	name := orDefault(f.Path, media.NameOnOneLine(f.Name))
+	if strings.ContainsFunc(name, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r) && !unicode.IsMark(r) && !strings.ContainsRune("._-/\\", r)
+	}) {
+		name = strconv.Quote(name)
+	}
+	if f.Path == "" {
+		name += " (not saved" + retry + ")"
+	}
+	return name
 }
 
 // planSaid starts what Claude Code is told with who did it. An invited
@@ -258,10 +275,10 @@ func (a *App) planVerdict(out spec.WaitOutput) error {
 		allow.HookSpecificOutput.PermissionDecisionReason = strings.TrimSpace(planSaid(ans, "approved the plan in Cadenza. ")+ans.Text) + filesSaid(ans, " ")
 		return a.print(allow)
 	case out.Status == spec.QuestionAnswered && ans != nil:
-		fmt.Fprintf(a.errText(), "%s%s\nRevise the plan, then present it again.\n",
-			planSaid(ans, "asked for changes to the plan in Cadenza: "), changesSaid(ans)+filesSaid(ans, "\n"))
+		a.tell("%s%s\nRevise the plan, then present it again.\n",
+			planSaid(ans, "asked for changes to the plan in Cadenza: "), asWritten(changesSaid(ans)+filesSaid(ans, "\n")))
 	case out.Status == spec.QuestionOpen:
-		fmt.Fprintf(a.errText(), "Your human has not answered the plan review in Cadenza yet (question %s). "+
+		a.tell("Your human has not answered the plan review in Cadenza yet (question %s). "+
 			"Present the plan again to keep waiting, or keep planning.\n", out.QuestionID)
 	default:
 		return nil // dismissed or replaced: no answer, so the usual flow goes on

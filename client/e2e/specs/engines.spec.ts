@@ -54,6 +54,25 @@ const dropFile = (page: Page) =>
     );
   });
 
+peopleTest("a closed invitation leads back to sign in", async ({ page, context }) => {
+  await context.clearCookies();
+  await page.goto("/signin/email#token=cz_join_missing");
+  await expect(page.getByRole("alert")).toContainText("no longer valid");
+  await page.getByRole("link", { name: "Back to sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
+
+test("a file dropped on a public copy stays on the device", async ({ page, cadenza }) => {
+  const { client } = cadenza.owner;
+  const host = cadenza.seed.host!;
+  const id = await makeCanvas(client, "Weekend", "Walk home.");
+  const { link } = await client.call("copy-publish", { params: { id }, body: { host_id: host.id } });
+  await page.goto(new URL(link!, host.server.url).href);
+  await expect(page.getByRole("heading", { name: "Weekend" }).first()).toBeVisible();
+  expect(await dropFile(page)).toEqual([true, true]);
+  await expect(page.getByRole("status").filter({ hasText: "1 file not uploaded" })).toBeVisible();
+});
+
 emptyTest.describe("a file dropped as the library opens", () => {
   // Requests must reach page.route.
   emptyTest.use({ serviceWorkers: "block" });
@@ -202,6 +221,31 @@ test("a library row can be read from its first moment, also when the browser is 
     return { moves: moves.length, opacity: getComputedStyle(li).opacity };
   });
   expect(first).toEqual({ moves: 1, opacity: "1" });
+});
+
+test("a row of a long menu reached by keyboard stands above the chevron", async ({ app, page }) => {
+  await app.gotoLibrary();
+  // Where a row stops depends on the height.
+  for (const height of [408, 424, 440]) {
+    await page.setViewportSize({ width: 390, height });
+    await page.getByRole("button", { name: /^Filter/ }).click();
+    const rows = page.locator(".menu .mi");
+    await expect(rows.nth(3)).toBeVisible();
+    await expect(page.locator(".menu .mi-more")).toBeVisible();
+    for (let n = (await rows.count()) - 1; n > 0; n--) {
+      await page.keyboard.press("ArrowDown");
+      const covered = await page.evaluate(async () => {
+        // As painted: a menu says that it scrolled with the next frame.
+        await new Promise(requestAnimationFrame);
+        const more = document.querySelector(".mi-more")!;
+        const under = document.activeElement!.getBoundingClientRect().bottom - more.getBoundingClientRect().top;
+        const by = getComputedStyle(more).visibility === "visible" ? Math.max(0, Math.round(under)) : 0;
+        return by && `${document.activeElement!.textContent}: ${by}px`;
+      });
+      expect(covered, `at ${height}px`).toBe(0);
+    }
+    await page.keyboard.press("Escape");
+  }
 });
 
 test.describe("on a phone", () => {

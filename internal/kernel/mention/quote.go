@@ -110,8 +110,12 @@ func tail(s string, n int) string {
 	return s[from:]
 }
 
+// head ends after a letter with all its marks.
 func head(s string, n int) string {
-	for n > 0 && !utf8.RuneStart(s[n]) {
+	for n > 0 {
+		if r, _ := utf8.DecodeRuneInString(s[n:]); utf8.RuneStart(s[n]) && !unicode.IsMark(r) {
+			break
+		}
 		n--
 	}
 	return s[:n]
@@ -130,7 +134,7 @@ func lastWords(s string) string {
 
 // firstWords drops the piece of a word a cut text ends with.
 func firstWords(s string) string {
-	if r, _ := utf8.DecodeLastRuneInString(s); unspaced(r) {
+	if r, _ := utf8.DecodeLastRuneInString(strings.TrimRightFunc(s, unicode.IsMark)); unspaced(r) {
 		return s
 	}
 	if i := strings.LastIndexFunc(s, unicode.IsSpace); i >= 0 {

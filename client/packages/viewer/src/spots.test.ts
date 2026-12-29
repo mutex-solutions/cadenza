@@ -42,6 +42,18 @@ describe("spotFor", () => {
     });
   });
 
+  it("ends a long quote after a whole character", () => {
+    const flags = "🇻🇳".repeat(600);
+    const s = section(
+      `<div class="cz-slot" data-slot="a"><p>a${flags}</p><div class="cz-line" data-line="1"><i class="cz-line-text">a${flags}</i></div></div>`,
+    );
+    for (const at of ["p", "i"]) {
+      const { quote = "" } = spotFor(document, s.querySelector(at) as Element, 0, 0, { x: 0, y: 0 }) ?? {};
+      expect(quote.length, at).toBeGreaterThan(100);
+      expect(quote.slice(1).replaceAll("🇻🇳", ""), at).toBe("");
+    }
+  });
+
   it("quotes a block's first text when nothing more specific is picked", () => {
     const s = section(`<div class="cz-slot" data-slot="notes"><h3>Notes</h3><p>  Some   words </p></div>`, 2);
     expect(spotFor(document, s.querySelector("p") as Element, 0, 0, { x: 0, y: 0 })).toEqual({

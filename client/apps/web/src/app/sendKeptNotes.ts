@@ -1,5 +1,6 @@
 // Sends canvas text that closed editors left in this browser: when the app starts, when an editor closes with text the
 // server has not got, when the connection is back, and after pauses that grow while the server stays away.
+import { steadyNow } from "@cadenza/app-transport";
 import { SaveAgain } from "@cadenza/app-state";
 import { onNoteLeft } from "./keptNotes.ts";
 import { hasUnsentNotes } from "./unsentWords.ts";
@@ -9,7 +10,7 @@ type Connection = ConstructorParameters<typeof SaveAgain>[0];
 /** What SaveAgain takes for a save that can go through later. */
 const AWAY = { status: 0 };
 
-/** sendAll sends every kept text it can; what is left afterwards is tried again. Returns how to stop. */
+/** sendAll sends every kept text it can; what is left is tried again, at until by steadyNow() if it says so. Returns how to stop. */
 export function sendKeptNotes(connection: Connection, sendAll: () => Promise<void | { until: number; other: boolean }>): () => void {
   let stopped = false;
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -36,7 +37,7 @@ export function sendKeptNotes(connection: Connection, sendAll: () => Promise<voi
           return send();
         }
         // What still waits is an open editor's own, or waits for the server.
-        if (wait) deadline = setTimeout(send, Math.max(0, wait.until - Date.now()));
+        if (wait) deadline = setTimeout(send, Math.max(0, wait.until - steadyNow()));
         if ((!wait || wait.other) && hasUnsentNotes()) again.failed(AWAY);
         else again.saved();
       });

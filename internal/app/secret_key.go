@@ -75,7 +75,7 @@ func (c *Config) loadKey(get func(string) string) error {
 		if auto {
 			return fmt.Errorf("cannot read the automatic key %s; check its path and permissions", path)
 		}
-		return fmt.Errorf("cannot read CADENZA_SECRET_KEY_FILE %s; check its path and permissions", path)
+		return errors.New("cannot read CADENZA_SECRET_KEY_FILE; it takes the path of a file, not the key itself; check the path and permissions")
 	}
 	c.secretKey = key
 	if len(key) > 0 {

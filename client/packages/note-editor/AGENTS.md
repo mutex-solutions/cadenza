@@ -18,6 +18,7 @@ in this package.
   with the caret, the scroll place and undo kept.
 - `src/blocks.ts`, `src/keys.ts`, `src/moves.ts`: checklists, tables, pictures,
   bold and italic, and the key list.
+- `src/here.ts`, `src/pairs.ts`, `src/stars.ts`: what the caret stands in (a checklist item, bold, italic), read once at each move.
 - `src/finishedWords.ts`: Undo takes one word back, also one a keyboard hands over whole.
 - `src/find.ts`, `src/vim.ts`: Find and Vim keys, loaded only when asked for.
 - `src/phone/`: the WebView page (`main.ts`, `page.html`) and its messages
