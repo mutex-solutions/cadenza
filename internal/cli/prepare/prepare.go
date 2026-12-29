@@ -171,11 +171,8 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	start := head
-	if toUTF8 := media.WideText(head); toUTF8 != nil {
-		start = toUTF8(head)
-	}
-	if err := CheckSecrets(path, start); err != nil {
+	readings := append(media.WideText(head).Texts(head), head)
+	if err := CheckSecrets(path, bytes.Join(readings, []byte("\n"))); err != nil {
 		return nil, err
 	}
 	opts.Limits = opts.Limits.withDefaults()
@@ -243,36 +240,39 @@ func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 	if long {
 		b = b[:l.ScanBytes]
 	}
-	b, ok := textOf(b)
+	texts, ok := textsOf(b)
 	if !ok {
 		return p, nil
 	}
 	if long {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s: only the first %d MB were checked for secrets", name, l.ScanBytes/media.MB))
 	}
-	if found := media.ScanText(string(b)); len(found) > 0 {
+	var found []media.Finding
+	for _, text := range texts {
+		found = append(found, media.ScanText(string(text))...)
+	}
+	if len(found) > 0 {
 		p.Warnings = append(p.Warnings, fmt.Sprintf("%s: found %s and did not hide them, because this file is uploaded as it is; "+
 			"if they are real, change those secrets and ask your human to delete this post", name, secretCount(found)))
 	}
 	return p, nil
 }
 
-// textOf is what to look for secrets in: a text file's bytes, those of UTF-16
-// and UTF-32 as UTF-8, and false for any other file. Text in an older encoding stays as it
-// is: what the rules look for is ASCII, the same in all of them.
-func textOf(b []byte) ([]byte, bool) {
-	if toUTF8 := media.WideText(b); toUTF8 != nil {
-		return toUTF8(b), true
-	}
-	if bytes.IndexByte(b, 0) >= 0 {
-		return nil, false
+// textsOf is what to look for secrets in: a text file's bytes, those of UTF-16
+// and UTF-32 as UTF-8 in each way they can be read, and false for any other
+// file. Text in an older encoding stays as it is: what the rules look for is
+// ASCII, the same in all of them.
+func textsOf(b []byte) ([][]byte, bool) {
+	wide := media.WideText(b)
+	if wide.Sure() || bytes.IndexByte(b, 0) >= 0 {
+		return wide.Texts(b), wide.Possible()
 	}
 	whole := b
 	// A cut at the scan limit may split the last character.
 	for cut := 0; cut < utf8.UTFMax && !utf8.Valid(whole); cut++ {
 		whole = whole[:len(whole)-1]
 	}
-	return b, utf8.Valid(whole) || bytes.IndexFunc(b, notInText) < 0
+	return [][]byte{b}, utf8.Valid(whole) || bytes.IndexFunc(b, notInText) < 0
 }
 
 // notInText is a control character no text file has: not a space, a line or

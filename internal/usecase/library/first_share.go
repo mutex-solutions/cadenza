@@ -276,21 +276,26 @@ func (l *secretLook) inFile(ctx context.Context, sha256 string) (string, error) 
 	}
 	defer rc.Close()
 	buf := make([]byte, scanWindow)
-	var toUTF8 func([]byte) []byte // of a file saved with two or four bytes a character
+	var wide media.Wide // of a file saved with two or four bytes a character
+	plain := false
 	for kept, first := 0, true; ; first = false {
 		n, err := io.ReadFull(rc, buf[kept:])
 		part := buf[:kept+n]
 		if first {
-			toUTF8 = media.WideText(part)
+			wide = media.WideText(part)
+			plain = !wide.Sure() && bytes.IndexByte(part, 0) < 0
+			if !plain && !wide.Possible() {
+				return "", nil
+			}
 		}
-		text := part
-		if toUTF8 != nil {
-			text = toUTF8(part) // the windows and what is kept are whole characters
-		} else if first && bytes.IndexByte(text, 0) >= 0 {
-			return "", nil
+		texts := wide.Texts(part) // the windows and what is kept are whole characters
+		if plain {
+			texts = append(texts, part)
 		}
-		if kind := media.FirstSecret(string(text)); kind != "" {
-			return kind, nil
+		for _, text := range texts {
+			if kind := media.FirstSecret(string(text)); kind != "" {
+				return kind, nil
+			}
 		}
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
 			return "", nil

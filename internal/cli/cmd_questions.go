@@ -135,6 +135,9 @@ func (c *client) version(ctx context.Context) (spec.Version, error) {
 	err := c.a.do(ctx, c.server, "version", nil, nil, "", nil, &v)
 	if err == nil {
 		c.capabilities = &v
+		if v.LinksAt != nil {
+			c.a.places.Store(c.server, v.LinksAt)
+		}
 	}
 	return v, err
 }
