@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from "react";
 import * as WebBrowser from "expo-web-browser";
+import { systemScreen } from "../native/systemScreen";
 import { askServer, linkOpened, newestOnly, sharedKey } from "@cadenza/app-state";
 import { routeLink } from "../features/links/route";
 import { linkTitle } from "./recent";
@@ -49,14 +50,14 @@ export function useLinkOpener() {
           // A server that doesn't share artifacts themselves has at most a page to say so.
           void (client ? askServer(client, "share") : Promise.resolve(undefined)).then((can) => {
             if (!current() || (latest && !latest())) return;
-            if (can === false) void WebBrowser.openBrowserAsync(url);
+            if (can === false) void systemScreen(() => WebBrowser.openBrowserAsync(url));
             else nav({ type: "push", screen: { name: "share-door", source, origin, token } });
           });
           return true;
         }
         case "web":
           remember();
-          void WebBrowser.openBrowserAsync(r.url);
+          void systemScreen(() => WebBrowser.openBrowserAsync(r.url));
           return true;
         case "ignore":
           return true;

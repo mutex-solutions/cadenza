@@ -2,6 +2,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { FILE_LIMIT_MS, orSay, PlainError, withTimeLimit } from "@cadenza/app-transport";
+import { systemScreen } from "./systemScreen";
 
 /** Downloads the file to share; returns where it is on the phone. */
 export async function downloadToShare(url: string, name: string): Promise<string> {
@@ -16,14 +17,14 @@ export async function downloadToShare(url: string, name: string): Promise<string
 /** Opens the system share sheet for a downloaded file; it settles when the share sheet is gone. */
 export async function shareFile(uri: string, name: string, type = "application/octet-stream"): Promise<void> {
   await orSay("Couldn't share the file. Try again.", () =>
-    Sharing.shareAsync(uri, { mimeType: type, UTI: "public.data", dialogTitle: name }),
+    systemScreen(() => Sharing.shareAsync(uri, { mimeType: type, UTI: "public.data", dialogTitle: name })),
   );
 }
 
 /** The folder the reader picks to save in; undefined when they went back. */
 export async function pickFolder(): Promise<Directory | undefined> {
   try {
-    return await Directory.pickDirectoryAsync();
+    return await systemScreen(() => Directory.pickDirectoryAsync());
   } catch (e) {
     if (/cancel/i.test(String(e))) return undefined;
     throw new PlainError("Couldn't open your folders. Try again.", { cause: e });
@@ -44,11 +45,11 @@ export async function saveInto(folder: Directory, uri: string, name: string, typ
  */
 export async function openLocalFile(uri: string, name: string, type: string): Promise<void> {
   try {
-    await new File(uri).preview({ title: name, mimeType: type });
+    await systemScreen(() => new File(uri).preview({ title: name, mimeType: type }));
   } catch {
     const pdf = type === "application/pdf";
     await orSay("Couldn't open this file. Try again.", () =>
-      Sharing.shareAsync(uri, { mimeType: type, UTI: pdf ? "com.adobe.pdf" : "public.data", dialogTitle: name }),
+      systemScreen(() => Sharing.shareAsync(uri, { mimeType: type, UTI: pdf ? "com.adobe.pdf" : "public.data", dialogTitle: name })),
     );
   }
 }

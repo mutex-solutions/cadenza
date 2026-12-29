@@ -3,6 +3,12 @@
 Version tags are created on release branches ([RELEASING.md](RELEASING.md)). Notes for the
 current line are in [docs/release-notes/v0.2.md](docs/release-notes/v0.2.md).
 
+## v0.3.20
+
+### Repairs
+
+- **iPhone: Share opens again, and the app no longer gets stuck.** After **Share** in the library's menu or in an artifact, the sheet could stay away and the app took no more taps until you started it again. It depended on how fast the server answered. Files, photos and the system's own share sheet now wait their turn as well.
+
 ## v0.3.19
 
 ### What got better

@@ -91,6 +91,8 @@ interface World {
   /** The version on screen, of 3. */
   version?: number;
   onAgents?: () => void;
+  /** How the test waits for the sheet, when it is not until its tabs are there. */
+  opened?: () => Promise<unknown>;
 }
 
 interface State {
@@ -152,6 +154,10 @@ function homeShell() {
   return { ...shell, sources: { ...shell.sources, list } as Shell["sources"] };
 }
 
+/** Until the sheet is there: without the new Share it is the sheet of an older server. */
+const sheetThere = (features: string[]) =>
+  features.includes("several-links") ? screen.findByRole("tab", { name: "Publish" }) : screen.findByTestId("share-send");
+
 /** Share on a server that keeps what is published and set. */
 export async function openShare({
   hosts = [HOST],
@@ -164,6 +170,7 @@ export async function openShare({
   over = {},
   version = 3,
   onAgents,
+  opened,
 }: World = {}) {
   const state: State = {
     hosts,
@@ -221,9 +228,7 @@ export async function openShare({
     <ShareSheet id="t1" title="Offer for Lan" kind="canvas" version={version} latest={3} onAgents={onAgents} onClose={onClose} />
   );
   await renderInApp(sheet, { client, shell: home, sync });
-  // Without the new Share it is the sheet of an older server.
-  if (features.includes("several-links")) await screen.findByRole("tab", { name: "Publish" });
-  else await screen.findByTestId("share-send");
+  await (opened ?? (() => sheetThere(features)))();
   const calls = (name: string) => client.call.mock.calls.filter(([n]) => n === name).map(([, o]) => o);
   /** The server says that this artifact's copies changed. */
   const changed = () => act(async () => sync.onChange.mock.calls[0]?.[0]({ seq: 1, at: 1, kind: "copy.changed", thread: "t1" }));

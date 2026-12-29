@@ -1,7 +1,7 @@
 /** The reply sheet over an artifact: the open question you are at, reviews and a note form on one fixed version. */
 import { type ComponentRef, useContext, useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Modal, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../../../ui/Text";
 import { S } from "@cadenza/strings";
 import { correctedReplies, hasReader, workVersion, type PagePlace } from "@cadenza/app-state";
@@ -9,6 +9,7 @@ import type { ThreadView } from "@cadenza/app-transport/api";
 import { FORM_MAX_WIDTH } from "../../../lib/layout";
 import { MONO, useTheme } from "../../../theme";
 import { Button } from "../../../ui/Button";
+import { SheetModal } from "../../../ui/SheetModal";
 import { useSheetOpen } from "../../../ui/sheetsOpen";
 import type { Questions } from "../questions/useQuestions";
 import { ReviewCard } from "../ReviewCard";
@@ -79,7 +80,13 @@ export function ReplyPanel(props: Props) {
     if (!touched.current) scroll.current?.scrollTo({ y: Math.max(0, y - ABOVE), animated: false });
   };
   return (
-    <Modal visible={props.visible} animationType="slide" onRequestClose={props.onClose} supportedOrientations={["portrait", "landscape"]}>
+    <SheetModal
+      visible={props.visible}
+      animationType="slide"
+      onRequestClose={props.onClose}
+      onClose={props.onClose}
+      supportedOrientations={["portrait", "landscape"]}
+    >
       <View
         testID="reply-safe-area"
         style={{
@@ -151,7 +158,7 @@ export function ReplyPanel(props: Props) {
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

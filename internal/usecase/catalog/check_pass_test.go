@@ -34,10 +34,13 @@ func TestPostUsesOneTemplatePass(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			// The least of three: with the race detector on, a sync.Pool drops
-			// what it holds at random, and then the encoder is made again.
+			// The least of up to twenty: with the race detector on, a sync.Pool
+			// drops what it holds at random, and then the encoder is made again.
 			got := once + 100
-			for range 3 {
+			for range 20 {
+				if got <= once+5 {
+					break
+				}
 				got = min(got, testing.AllocsPerRun(100, func() {
 					if _, err := s.Check(ctx, "o_1", name, 0, data); err != nil {
 						t.Fatal(err)

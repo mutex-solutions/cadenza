@@ -3,6 +3,8 @@
 import { beforeEach, jest } from "@jest/globals";
 import { AccessibilityInfo, AppState, BackHandler, Keyboard, Linking } from "react-native";
 
+jest.mock("../lib/modalTurns", () => jest.requireActual("./modalTurns"));
+
 const answers = [AccessibilityInfo, AppState, BackHandler, Keyboard, Linking].flatMap((module) =>
   Object.values(module)
     .filter((f) => jest.isMockFunction(f))
