@@ -2,11 +2,11 @@ package httpapi
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
-	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
@@ -22,8 +22,11 @@ func (a *API) accountLimit(e spec.Endpoint, r *http.Request, p *accessdomain.Pri
 		return a.smallWrite(e, p)
 	}
 	// The list of drafts is cheap; only a search in it reads their texts.
-	if e.Name == "drafts" && len(library.SearchWords(r.URL.Query().Get("q"))) == 0 {
-		return nil
+	if e.Name == "drafts" {
+		q := r.URL.Query().Get("q")
+		if len(q) <= kernel.MaxParamBytes && strings.TrimSpace(q) == "" {
+			return nil
+		}
 	}
 	return a.AllowAccount(p.Owner, e.Name)
 }
