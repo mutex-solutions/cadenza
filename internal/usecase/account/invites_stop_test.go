@@ -59,3 +59,14 @@ func TestOnlyTheAccountWithTheAddressAllowsInvitesAgain(t *testing.T) {
 		t.Fatalf("the other address: stopped %v %v", stopped, err)
 	}
 }
+
+// An account without a confirmed address lifts nothing, whatever it names.
+func TestAnAccountWithoutAnAddressAllowsNoInvites(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	bo, err := e.Accounts.Create(ctx, account.NewAccount{Name: "Bo", Role: account.RoleMember})
+	must(t, err)
+	for _, address := range []string{"", "not an address", "mai@x.dev"} {
+		wantKind(t, e.Accounts.AllowInvites(ctx, bo.ID, address), kernel.KindConflict, "without an address: "+address)
+	}
+}

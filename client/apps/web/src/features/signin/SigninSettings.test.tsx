@@ -344,6 +344,25 @@ describe("Settings → Sign-in", () => {
     }
   });
 
+  it("drops the line about invites once the account's email is another one", async () => {
+    let me = { owner_id: "o", role: "member", email: "old@acme.dev" };
+    let answers = true;
+    const { services } = makeServices({
+      "GET /api/v1/me": () => ({ body: me }),
+      "GET /api/v1/account/invites-stopped": () =>
+        answers ? { body: { email: "old@acme.dev" } } : { status: 500, body: { error: { kind: "internal", message: "no answer" } } },
+      "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }),
+    });
+    renderWith(<SigninSettings />, services);
+    expect(await screen.findByText("Invites to this address are stopped.")).toBeTruthy();
+    // The new address's link was opened in another tab, and nothing says whether that address is stopped.
+    me = { ...me, email: "new@acme.dev" };
+    answers = false;
+    fireEvent.focus(window);
+    expect(await screen.findByText("new@acme.dev")).toBeTruthy();
+    expect(screen.queryByText(/are stopped/)).toBeNull();
+  });
+
   it("offers to add an email when the account has none", async () => {
     const { services } = makeServices({ "GET /api/v1/auth/passkeys": () => ({ body: { passkeys: [] } }) });
     renderWith(

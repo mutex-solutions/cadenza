@@ -154,6 +154,32 @@ describe("Account", () => {
     expect(screen.queryByText(/no such route/i)).toBeNull();
   });
 
+  it("drops the line about invites once the email is another one, and asks nothing without an email", async () => {
+    const listen = jest.mocked(AppState.addEventListener).mockClear();
+    let me: Record<string, string> = ME;
+    let answers = true;
+    const { call, view } = await show({
+      me: () => me,
+      "invites-stopped": () => {
+        if (!answers) throw new ApiError("internal", "no answer", 500);
+        return { email: "old@acme.dev" };
+      },
+    });
+    expect(await screen.findByTestId("invites-stopped")).toBeTruthy();
+    // The new address's link was opened in the browser, and nothing says whether that address is stopped.
+    me = { ...ME, email: "new@acme.dev" };
+    answers = false;
+    await act(async () => listen.mock.calls.forEach(([, back]) => back("active")));
+    expect(screen.getByRole("button", { name: "Email, new@acme.dev" })).toBeTruthy();
+    await waitFor(() => expect(call.mock.calls.filter(([name]) => name === "invites-stopped")).toHaveLength(2));
+    expect(screen.queryByTestId("invites-stopped")).toBeNull();
+    await view.unmount();
+
+    const none = await show({ me: { ...ME, email: "" } });
+    expect(await screen.findByRole("button", { name: "Email, None" })).toBeTruthy();
+    expect(none.call).not.toHaveBeenCalledWith("invites-stopped");
+  });
+
   it("offers to add an email when the account has none", async () => {
     await show({ me: { ...ME, email: "" } });
     await fireEvent.press(await screen.findByRole("button", { name: "Email, None" }));
