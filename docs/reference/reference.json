@@ -4092,7 +4092,7 @@
         "shown_default": "`on` in Local mode, `off` in Public mode",
         "mode": "Both",
         "group": "Server and mode",
-        "description": "`on` or `off`. Whether this server's own web app offers Add a source, to show other Cadenza servers next to this one (`web_sources` in `/api/v1/version`). Other apps, and other servers' web apps, can add this server either way."
+        "description": "`on` or `off`. Whether this server's own web app offers **Add server**, to show other Cadenza servers next to this one (`web_sources` in `/api/v1/version`). Unset, it is off whenever the server runs in Public mode, also when that was chosen in Settings. Other apps, and other servers' web apps, can add this server either way."
       },
       {
         "name": "CADENZA_DISCOVERY",
@@ -4292,7 +4292,7 @@
         "shown_default": "`on`",
         "mode": "Public",
         "group": "Accounts and email",
-        "description": "Set to `off` only on a trusted internal server to remove invitation and copy limits, repeat send limits and the per-minute limits on comments and versions by invited people. This never disables limits on sign-in, codes, passwords, links or calls without sign-in. Storage, artifacts, streams and daily shared bytes are separate."
+        "description": "Set to `off` only on a trusted internal server to remove the limits on invitations, copies and public pages, repeat send limits and the per-minute limits on comments and versions by invited people. This never disables limits on sign-in, codes, passwords, links or calls without sign-in. Storage, artifacts, streams and daily shared bytes are separate."
       },
       {
         "name": "CADENZA_QUOTA_ARTIFACTS",
@@ -4308,7 +4308,7 @@
         "shown_default": "`0`: no limit",
         "mode": "Public",
         "group": "Accounts and email",
-        "description": "The default stored megabytes per account, counting each file once and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."
+        "description": "The default stored megabytes per account, counting each file once, all versions of templates and blocks, and the text of artifacts opened from `.cadenza` files. Admins can change it for one account."
       },
       {
         "name": "CADENZA_IMPORT_MAX_MB",

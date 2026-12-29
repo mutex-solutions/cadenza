@@ -258,8 +258,8 @@ Keep the server stopped, or unreachable, from step 1 to step 7. The names below 
    It stores a mark of each share link, not the full link or token. If people here publish or send through
    other servers, also follow [Other servers and a restore](#other-servers-and-a-restore) now.
 3. **Install the earlier version.** After `install-server.sh` that is `cadenza-server upgrade --version 0.3.7`. It
-   also starts the service, which can't run yet and says so. Stop the service again. On a Mac, v0.3.19 and older can't
-   start a service that was stopped: they install the version and exit 1, and there is nothing to stop.
+   also starts the service, which can't run yet and says so. Stop the service again. On a Mac, versions before
+   v0.3.22 can't start a service that was stopped: they install the version and exit 1, and there is nothing to stop.
 4. **Restore the backup** with the earlier version: `cadenza-server restore before-update.tar.gz --force`. The later
    version's database is kept aside: SQLite as `cadenza.db.before-restore` beside the database, Postgres in the schema
    `cadenza_before_restore`. A number follows the name when an earlier restore left one there. With files in S3, also bring back the files that were deleted since the backup, from the bucket's
