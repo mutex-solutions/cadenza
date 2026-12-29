@@ -320,10 +320,12 @@ test("light and dark switch in place: the page, the open part and Contents stay,
   const phone = new Phone(page, FOLD_CLOSED);
   await phone.open([DRAWN]);
   await phone.call("openPage", "p1", { page: "money" }, "push");
-  await phone.web.getByRole("button", { name: "Details" }).click();
   const [flow, bar] = [phone.web.locator(".cz-diagram-canvas svg"), phone.web.locator(".cz-chart-canvas svg .mark-rect path").first()];
+  // While the code that draws them starts, the page answers nothing.
+  await Promise.all([phone.part("diagram").runs, phone.part("chart").runs]);
   await expect(flow).toBeVisible();
   await expect(bar).toBeVisible();
+  await phone.web.getByRole("button", { name: "Details" }).click();
   const words = flow.locator(".nodeLabel, text").first();
   const inkOf = (el: Element) => getComputedStyle(el).color + getComputedStyle(el).fill;
   const before = { flow: await words.evaluate(inkOf), bar: await bar.getAttribute("fill"), height: phone.height };

@@ -71,6 +71,7 @@ export class Phone {
   readonly heard: { type: string; ids?: string[]; id?: string; act?: string; url?: string; choice?: number; px?: number }[] = [];
   /** Where the page last said its questions are. */
   places: { id: string; top: number; bottom: number }[] = [];
+  private readonly parts: Record<string, { runs: Promise<void>; started: () => void }> = {};
   readonly page: Page;
   readonly window: { width: number; height: number };
 
@@ -82,6 +83,13 @@ export class Phone {
   /** The document of an agent's web page. */
   agent(n = 0) {
     return this.page.frames().filter((f) => f.url().startsWith(EMPTY_PAGE))[n]!;
+  }
+
+  /** A part of the viewer: runs resolves once the page has started it. Until then a big one lets the page answer nothing. */
+  part(name: string) {
+    let started = () => {};
+    const runs = new Promise<void>((done) => (started = done));
+    return (this.parts[name] ??= { runs, started });
   }
 
   get web() {
@@ -119,7 +127,10 @@ export class Phone {
       else if (m?.type === "resolve")
         await this.call("resolved", m.id, `data:text/plain;base64,${Buffer.from(FILES[m.sha256]!).toString("base64")}`);
       // The app keeps the viewer's parts and hands them over when the page asks.
-      if (m?.type === "part") await this.call("part", m.name, this.keepsParts ? viewerPart(`viewer-${m.name}.js`) : null);
+      if (m?.type === "part") {
+        await this.call("part", m.name, this.keepsParts ? viewerPart(`viewer-${m.name}.js`) : null);
+        this.part(m.name).started();
+      }
       if (m?.type === "question" || m?.type === "unplaced" || m?.type === "where" || m?.type === "open") this.heard.push(m);
       if (m?.type === "saveFile") {
         this.saves.push(m.sha256);
