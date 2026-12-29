@@ -36,7 +36,7 @@ type CatalogEntry struct {
 	HTML           string `json:"html,omitempty"`
 }
 
-// CatalogItemQuery asks for one earlier block definition as well.
+// CatalogItemQuery asks for the definition of one earlier version as well.
 type CatalogItemQuery struct {
 	Version int `json:"version,omitempty"`
 }
@@ -61,7 +61,7 @@ type CatalogBlock struct {
 	InUse   int    `json:"in_use"`
 }
 
-// CatalogVersion includes the definition for active, waiting and requested blocks.
+// CatalogVersion includes the definition of the active, waiting and requested versions.
 type CatalogVersion struct {
 	Version    int             `json:"version"`
 	Source     string          `json:"source"`

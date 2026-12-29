@@ -384,11 +384,11 @@ func sameDefinition(a, b json.RawMessage) bool {
 	return bytes.Equal(canonical(a), canonical(b))
 }
 
-// Block history stores only metadata in the list. Opening the item and
-// checking for a retry need the same two definitions, never all fifty.
+// The list of versions holds only metadata. Opening the item and checking for
+// a retry need the same two definitions, never all of them.
 func currentVersions(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, h catalogdomain.Head) ([]catalogdomain.Stored, error) {
 	rows, err := r.Versions(ctx, owner, h.Kind, h.Name)
-	if err != nil || h.Kind != "block" || len(rows) == 0 {
+	if err != nil || len(rows) == 0 {
 		return rows, err
 	}
 	use := h.Use
@@ -399,13 +399,21 @@ func currentVersions(ctx context.Context, r catalogdomain.CatalogReader, owner k
 		if v.Version != use && v.Version != h.Waiting {
 			continue
 		}
-		block, err := r.GetBlock(ctx, owner, h.Name, v.Version)
+		row, err := versionAt(ctx, r, owner, h.Kind, h.Name, v.Version)
 		if err != nil {
 			return nil, err
 		}
-		rows[i].Definition = block.Definition
+		rows[i].Definition, rows[i].Blocks = row.Definition, row.Blocks
 	}
 	return rows, nil
+}
+
+// versionAt reads one version with its definition.
+func versionAt(ctx context.Context, r catalogdomain.CatalogReader, owner kernel.OwnerID, kind, name string, version int) (*catalogdomain.Stored, error) {
+	if kind == "block" {
+		return r.GetBlock(ctx, owner, name, version)
+	}
+	return r.GetTemplate(ctx, owner, name, version)
 }
 
 // planSave runs again under the account lock. Only active and waiting

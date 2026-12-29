@@ -3206,7 +3206,7 @@ UPDATE shared_pages SET told_at = $1 WHERE copy_id = $2 AND person_id = $3 AND t
 `
 	case "TemplateVersions":
 		return `-- name: TemplateVersions :many
-SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+SELECT version, source, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
 `
 	case "TemplatesWithoutBlock":
 		return `-- name: TemplatesWithoutBlock :many
