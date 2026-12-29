@@ -10,6 +10,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
+	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
 
 func (w *together) invitedAgent(t *testing.T) string {
@@ -73,7 +74,7 @@ func TestMemberAgentWriteRefusalSaysWhyToWhoMayOpen(t *testing.T) {
 
 func (w *together) checkNoAgentMentions(t *testing.T, id string) {
 	t.Helper()
-	jobs, err := w.Store.Sharing().PendingMentions(t.Context())
+	jobs, err := w.Store.Sharing().PendingMentions(t.Context(), sharing.MentionTurn{})
 	w.must(t, err)
 	for _, job := range jobs {
 		if job.ArtifactID == id && job.Handle == "bao" {

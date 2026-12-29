@@ -56,5 +56,9 @@ WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 UPDATE device_requests SET status = 'cancelled'
 WHERE install_hash = sqlc.arg(install_hash) AND status IN ('pending', 'approved');
 
+-- name: CancelApprovedDeviceRequests :exec
+-- The requests an owner approved that no device has collected yet.
+UPDATE device_requests SET status = 'cancelled' WHERE owner_id = sqlc.arg(owner_id) AND status = 'approved';
+
 -- name: DeleteDeviceRequestsBefore :exec
 DELETE FROM device_requests WHERE expires_at < sqlc.arg(before);

@@ -9,15 +9,15 @@ import {
   NoteHold,
   NoteWaits,
   sameText,
+  SaveRetries,
   type DraftText,
-  type NoteHoldState,
   type NoteStrip,
   type OldDraft,
 } from "@cadenza/app-state";
 import { NoteFiles } from "@cadenza/app-state/web";
 import type { FileRef } from "@cadenza/app-transport/api";
 import { dropUnsentNote, forgottenMark, keepUnsentNote, noteLeft, unsentNote, type UnsentNote } from "../../../app/keptNotes.ts";
-import { DeletedElsewhere, isWriting, tabLocks, type KeptNote } from "./noteSending.ts";
+import { DeletedElsewhere, isWriting, noteKey, tabLocks, type KeptNote } from "./noteSending.ts";
 import { editorId, type NoteStart } from "./noteStart.ts";
 
 /** @internal Exported for its tests. */
@@ -51,8 +51,6 @@ export interface NotePaper {
   setReadOnly(on: boolean): void;
 }
 
-const noteKey = (state: NoteHoldState) => (state.artifactId ? `a:${state.artifactId}` : `d:${state.draftId ?? state.newId}`);
-
 export class NoteSession {
   private chain: Promise<void> = Promise.resolve();
   private dirty: boolean;
@@ -67,6 +65,7 @@ export class NoteSession {
   private storeTimer: ReturnType<typeof setTimeout> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
   private retryAfter = RETRY_FIRST_MS;
+  private readonly retries = new SaveRetries();
   private closed = false;
   /** A text is on its way, and the server hasn't said that it has it. */
   private sending = false;
@@ -106,7 +105,7 @@ export class NoteSession {
       });
     } else if (start.hold.old) o.paper.setReadOnly(true);
     this.render();
-    if (this.dirty && !this.needsSave) void this.flush().catch(() => undefined);
+    if (this.dirty && !this.needsSave) void this.flush(true).catch(() => undefined);
   }
 
   get hold(): NoteHold {
@@ -120,7 +119,8 @@ export class NoteSession {
     this.render();
     this.storeTimer ??= setTimeout(() => this.store(), STORE_AFTER_MS);
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.flush().catch(() => undefined), this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS);
+    const pause = this.retries.pause(this.hold.owner ? MEMBER_SAVE_AFTER_MS : SAVE_AFTER_MS, Date.now());
+    this.saveTimer = setTimeout(() => void this.flush(true).catch(() => undefined), pause);
   }
 
   /** The files this editor holds now. */
@@ -165,11 +165,14 @@ export class NoteSession {
   }
 
   /** Saves now what is not saved. */
-  flush(): Promise<void> {
+  flush(automatic = false): Promise<void> {
     clearTimeout(this.saveTimer);
-    // With nothing to save, it is waiting to read again.
-    if (this.dirty) clearTimeout(this.retryTimer);
-    return this.run(true);
+    return this.inTurn(async () => {
+      // A save ahead of this one may have been refused while this one waited.
+      if (automatic && this.retries.pause(0, Date.now())) return;
+      if (this.dirty) clearTimeout(this.retryTimer);
+      await this.once(true);
+    });
   }
 
   /** The server says the note changed: looks, and brings in what is new. sharing: who may write in it may have changed. */
@@ -177,11 +180,11 @@ export class NoteSession {
     if (this.closed) return;
     if (sharing && this.hold.owner) void this.inTurn(() => this.lookAccess());
     // The words wait for the owner, and this may be the version they waited for.
-    if (this.dirty && isWriting(this.failed)) void this.flush().catch(() => undefined);
+    if (this.dirty && isWriting(this.failed)) void this.flush(true).catch(() => undefined);
     // Something of mine waits: its save meets the change. What is under way may have been answered before it.
     if (this.dirty || this.news) return;
     this.news = true;
-    void this.run(false).catch(() => undefined);
+    void this.inTurn(() => this.once(false)).catch(() => undefined);
   }
 
   /** Whether somebody else's note still takes words from here: said at once, not when the next save is refused. */
@@ -351,10 +354,6 @@ export class NoteSession {
     return { ...text, files: this.going.of(this.files, text.body) };
   }
 
-  private run(save: boolean): Promise<void> {
-    return this.inTurn(() => this.once(save));
-  }
-
   /** One thing at a time asks the server. */
   private inTurn(f: () => Promise<void>): Promise<void> {
     const next = this.chain.then(f);
@@ -392,6 +391,7 @@ export class NoteSession {
       if (out.strip) this.strip = out.strip;
       this.failed = undefined;
       this.retryAfter = RETRY_FIRST_MS;
+      this.retries.over();
       await this.takeIn(out.text);
     } catch (e) {
       this.busy = Math.max(0, this.busy - 1);
@@ -406,9 +406,9 @@ export class NoteSession {
         else this.failed = e;
       } else if (wasDirty) {
         this.failed = e;
-        this.retrySoon();
+        this.retrySoon(e);
       } else if (isGone(e)) this.failed = this.hold.owner ? new NoteClosed(this.hold.owner) : new DeletedElsewhere();
-      else this.retrySoon();
+      else this.retrySoon(e);
       // After a refusal the words are for copying, not for a later retry if access returns.
       if (!wasDirty && !this.closed && this.failed instanceof NoteClosed) this.o.paper.setReadOnly(true);
       this.store();
@@ -459,14 +459,16 @@ export class NoteSession {
     this.files = [...next, ...this.files.filter((f) => !has(next, f) && !has(shown, f))];
   }
 
-  private retrySoon(): void {
+  private retrySoon(e?: unknown): void {
     clearTimeout(this.retryTimer);
     // A closed page's text waits in this browser. When it can't, this page's memory is all there is: it tries on.
     if (this.closed && this.kept) return;
+    const delay = this.retries.failed(e, Date.now(), this.retryAfter);
+    if (this.dirty && this.retries.pause(0, Date.now())) clearTimeout(this.saveTimer);
     this.retryTimer = setTimeout(() => {
-      if (this.dirty) void this.flush().catch(() => undefined);
+      if (this.dirty) void this.flush(true).catch(() => undefined);
       else this.heard();
-    }, this.retryAfter);
+    }, delay);
     this.retryAfter = Math.min(this.retryAfter * 2, RETRY_MOST_MS);
   }
 

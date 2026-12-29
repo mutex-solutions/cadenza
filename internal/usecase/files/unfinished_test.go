@@ -2,6 +2,8 @@ package files
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -106,5 +108,82 @@ func TestUploadsAskedForAtOnceStayWithinTheLimit(t *testing.T) {
 	}
 	if err := askVideo(s, "d", videoSize); !kernel.Is(err, kernel.KindForbidden) {
 		t.Fatalf("a fourth upload: %v", err)
+	}
+}
+
+// openGrants gives o_1 n uploads handed out at at and never used up.
+func (m *memRepo) openGrants(n int, at time.Time) {
+	for i := range n {
+		m.grants = append(m.grants, grant{Grant: Grant{Size: 1, UploadID: fmt.Sprint("u_", at.Unix(), "_", i)}, key: "o_1" + shaB, at: at})
+	}
+}
+
+// An account has room for a fixed number of uploads that were never finished,
+// also without a storage limit. Over it the answer says when to try again,
+// and then it works.
+func TestUploadsNeverFinishedAreCounted(t *testing.T) {
+	_, r, b := newSvc()
+	clock := kernel.NewFakeClock(time.Unix(1_800_000_000, 0))
+	s := NewService(r, b, clock)
+	r.openGrants(maxOpenGrants+personsGrants-6, clock.Now().Add(20*time.Hour)) // newest first
+	r.openGrants(5, clock.Now())
+	clock.Advance(20 * time.Hour)
+
+	if err := askVideo(s, "a", 1); err != nil {
+		t.Fatalf("the last one there is room for: %v", err)
+	}
+	err := askVideo(s, "c", 1)
+	var refused *kernel.Error
+	if !errors.As(err, &refused) || refused.Kind != kernel.KindRateLimited {
+		t.Fatalf("one over the limit: %v", err)
+	}
+	if refused.Fix != "try again in 4 hours" || refused.RetryAfter.Round(time.Second) != 4*time.Hour {
+		t.Fatalf("the answer: %q, %v", refused.Fix, refused.RetryAfter)
+	}
+	if _, err := s.PrepareAgentUpload(t.Context(), "o_1", "s_1", []media.FileRef{ref(shaA, 1)}); !kernel.Is(err, kernel.KindRateLimited) {
+		t.Fatalf("an agent's upload over the limit: %v", err)
+	}
+	if _, err := s.PrepareUpload(t.Context(), "o_2", []media.FileRef{ref(shaA, 1)}); err != nil {
+		t.Fatalf("another account: %v", err)
+	}
+	clock.Advance(refused.RetryAfter)
+	if err := askVideo(s, "c", 1); err != nil {
+		t.Fatalf("after the time it named: %v", err)
+	}
+}
+
+// An agent that starts uploads without end leaves room for the person's own.
+func TestAPersonUploadsWhenAgentsUsedTheirRoom(t *testing.T) {
+	s, r, _ := newSvc()
+	r.openGrants(maxOpenGrants, s.clock.Now())
+	if _, err := s.PrepareAgentUpload(t.Context(), "o_1", "s_1", []media.FileRef{ref(shaA, 1)}); !kernel.Is(err, kernel.KindRateLimited) {
+		t.Fatalf("an agent over the limit: %v", err)
+	}
+	if err := askVideo(s, "a", 1); err != nil {
+		t.Fatalf("the person: %v", err)
+	}
+}
+
+// Ten agents that each try a post with the most files many times over stay
+// within the limit.
+func TestManyTriesOfTheLargestPostsFit(t *testing.T) {
+	const agents, files, tries = 10, 100, 20
+	s, r, _ := newSvc()
+	r.openGrants(agents*files*tries-files, s.clock.Now())
+	refs := make([]media.FileRef, files)
+	for i := range refs {
+		refs[i] = ref(fmt.Sprintf("%064x", i), 1)
+	}
+	if _, err := s.PrepareAgentUpload(t.Context(), "o_1", "s_1", refs); err != nil {
+		t.Fatalf("the last try of the last agent: %v", err)
+	}
+}
+
+func TestWaitsAreSaidInWords(t *testing.T) {
+	for d, want := range map[time.Duration]string{time.Millisecond: "1 minute", 61 * time.Second: "2 minutes",
+		59 * time.Minute: "59 minutes", 59*time.Minute + time.Second: "1 hour", 24 * time.Hour: "24 hours"} {
+		if got := inWords(d); got != want {
+			t.Errorf("%v: %q, want %q", d, got, want)
+		}
 	}
 }

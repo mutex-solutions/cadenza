@@ -122,6 +122,34 @@ func TestOnlyReportsAboutTheAdminLoseTheirSender(t *testing.T) {
 	}
 }
 
+func TestReportsMayOnlyMoveToWhatIsLeftToDo(t *testing.T) {
+	const received, disabled, rejected = `{"id":"r_1","status":"received","created_at":1}`, `{"id":"r_2","status":"disabled","created_at":2}`, `{"id":"r_3","status":"rejected","created_at":3}`
+	const notice, newer = `{"id":"r_4","status":"received","reason":"copyright","created_at":0}`, `{"id":"r_5","status":"received","reason":"spam","created_at":5}`
+	list := func(reports ...string) map[string][]byte {
+		return map[string][]byte{"owner /reports": []byte(`{"reports":[` + strings.Join(reports, ",") + `]}`)}
+	}
+	same := strings.Replace(newer, `"created_at":5`, `"created_at":0`, 1)
+	other := strings.Replace(same, "r_5", "r_6", 1)
+	before, withNotice := list(rejected, disabled, received), list(newer, received, notice)
+	for _, c := range []struct {
+		before   map[string][]byte
+		after    map[string][]byte
+		release  string
+		problems int
+	}{
+		{list(notice, same), list(same, notice), "v0.3.18", 1},
+		{list(other, same), list(same, other), "v0.3.18", 1},
+		{list(same, other), list(other, same), "v0.3.18", 0},
+		{before, list(received, disabled, rejected), "v0.3.18", 0}, {before, list(received, disabled, rejected), "v0.3.19", 1},
+		{before, list(received, rejected, disabled), "v0.3.18", 1}, {before, list(received, disabled), "v0.3.18", 1},
+		{withNotice, list(notice, newer, received), "v0.3.18", 0}, {withNotice, list(received, newer, notice), "v0.3.18", 1},
+	} {
+		if _, open := compareAnswers(c.before, c.after).sort(from(c.release, answerRules)); len(open) != c.problems {
+			t.Errorf("from %s, %s: problems %v, want %d", c.release, c.after, open, c.problems)
+		}
+	}
+}
+
 func TestAFileMayOnlyGetTheTypeItsNameSays(t *testing.T) {
 	file := func(name, kind string) map[string][]byte {
 		return map[string][]byte{"an agent of mai s_aaaaaaaaaaaa /artifacts/" + idA: []byte(`{"posts":[{"id":"p_1","attachments":[{"file":{"name":"` + name + `","type":"` + kind + `"}}]}]}`)}
@@ -262,11 +290,15 @@ func TestARuleHoldsOnlyForReleasesBeforeTheChange(t *testing.T) {
 		{difference{where: "settings.value", kind: changed, was: `{"armed_at":1}`, is: `{"armed_at":2}`, row: row{"key": "update_check_wait"}}, rowRules, ""},
 		{difference{where: "mai /templates templates[] use_for", kind: changed, was: "A plan.", is: "A plan. Ask with it."}, answerRules, "v0.3.16"},
 		{difference{where: "mai /templates templates[] use_for", kind: changed, was: "A plan.", is: "A report."}, answerRules, ""},
+		{difference{where: "mai /reports reports", kind: changed, was: oneOrder, is: "another", now: row{"reports": []any{map[string]any{"status": "received"}}}}, answerRules, "v0.3.19"},
+		{difference{where: "mai /reports reports", kind: changed, was: oneOrder, is: "another"}, answerRules, ""},
+		{difference{where: "mai /reports reports", kind: changed, was: "[]", is: "[1]"}, answerRules, ""},
+		{difference{where: "mai /reports reports[]", kind: lost, was: "{}"}, answerRules, ""},
 		{difference{where: "drafts", kind: lost, was: "{}"}, rowRules, ""},
 		{difference{where: "drafts.body", kind: changed, was: "a", is: "b"}, rowRules, ""},
 		{difference{where: "posts", kind: gained, is: "{}"}, rowRules, ""},
 	} {
-		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10"} {
+		for _, release := range []string{"v0.3.4", "v0.3.5", "v0.3.6", "v0.3.10", "v0.3.18", "v0.3.19"} {
 			want := 1
 			if c.by != "" && older(release, c.by) {
 				want = 0

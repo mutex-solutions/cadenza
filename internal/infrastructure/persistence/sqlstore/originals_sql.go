@@ -29,11 +29,15 @@ func (b *sqlBuilder) opensFor(person string) string {
 }
 
 // shareChecks applies to a membership or a proposed invitation (sp).
-const shareChecks = `
+const shareChecks = ownerChecks + `
+  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)`
+
+// ownerChecks is shareChecks without what the owner may not learn: that the
+// person blocked them.
+const ownerChecks = `
   AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = sp.owner_id AND a.suspended_at IS NULL)
   AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = sp.person_id AND a.suspended_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.owner_id AND b.person_id = sp.person_id)
-  AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = sp.person_id AND b.person_id = sp.owner_id)
   AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = sp.artifact_id)`
 
 const letIn = " AND sp.state = '" + librarydomain.ShareIn + "'"
@@ -49,7 +53,7 @@ func SharedOriginalsSQL(d Dialect, person, from string, now time.Time, limit int
 	// the higher role of what still waits, unless the owner chose theirs.
 	sql := `SELECT t.id, t.owner_id, CASE WHEN sp.state = '` + librarydomain.ShareInvited + `' AND sp.owner_set = 0
     AND (l.role = '` + librarydomain.RoleEdit + `' OR l.id IS NOT NULL AND NOT ` + runs("sp.ends_at") + `)
-  THEN l.role ELSE sp.role END, sp.state, t.title, t.kind, sp.created_at, t.updated_at
+  THEN l.role ELSE sp.role END, sp.state, t.title, t.kind, sp.created_at, t.updated_at, sp.link_id
 FROM ` + originals + `
 LEFT JOIN share_links l ON l.id = sp.link_id AND l.sent_to_sealed <> '' AND l.used_at = 0 AND l.off_at = 0 AND l.deleted_at = 0 AND ` + runs("l.ends_at") + `
 WHERE ` + b.opensFor(person) + ` AND (sp.state = '` + librarydomain.ShareIn + `'

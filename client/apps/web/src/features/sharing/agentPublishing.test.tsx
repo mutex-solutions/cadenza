@@ -139,6 +139,14 @@ describe("Settings → Sharing", () => {
     expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1);
   });
 
+  it("opens a link an agent made only when it is a web address", async () => {
+    const copies = [sent({ sent_by: "codex", link: "tel:123" }), sent({ id: "sc2", sent_by: "codex", link: "https://mutex.test/p/y" })];
+    const { services } = makeServices(server({}, { ...settings, "GET /api/v1/agent-links": () => ({ body: { copies } }) }));
+    renderWith(<SourcesSection name="Home" publicMode={false} />, services);
+    expect((await screen.findByText("tel:123")).getAttribute("href")).toBeNull();
+    expect(screen.getByText("https://mutex.test/p/y").getAttribute("href")).toBe("https://mutex.test/p/y");
+  });
+
   it("drops a link removed under its place from the list too", async () => {
     let copies = [sent({ sent_by: "codex" })];
     const { services } = makeServices(

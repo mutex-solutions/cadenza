@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
+import { ApiError } from "@cadenza/app-transport";
 import { retryDelay } from "@cadenza/app-state";
 import type { SourceConn } from "../../app/connections";
 import { sendWaiting } from "../../lib/notes/outbox";
@@ -8,7 +9,7 @@ import { notes } from "./notes";
 import { openNotes } from "./openNotes";
 import { ownerWrites, noteClosed, sourceAway, sourceLink } from "./sourceLink";
 
-async function send(id: string, conn: SourceConn, retry: () => void): Promise<void> {
+async function send(id: string, conn: SourceConn, retry: (e?: ApiError) => void): Promise<void> {
   // Only a source known to save canvases by itself is sent notes; an older one would take them for drafts.
   if (!conn.signedIn || !(await notePrefs.hasNotes(id))) return;
   const store = notes.of(id);
@@ -19,7 +20,8 @@ async function send(id: string, conn: SourceConn, retry: () => void): Promise<vo
     away: sourceAway,
     closed: noteClosed,
     refused: (e) => {
-      if (ownerWrites(e)) retry();
+      if (e instanceof ApiError && e.rateLimited) retry(e);
+      else if (ownerWrites(e)) retry();
     },
   });
 }
@@ -29,6 +31,7 @@ async function send(id: string, conn: SourceConn, retry: () => void): Promise<vo
  * back, when a source signs in, and when its connection returns.
  */
 export function useNoteOutbox(conns: Record<string, SourceConn>): void {
+  const deadlines = useRef(new WeakMap<SourceConn, number>());
   useEffect(() => {
     const jobs = Object.entries(conns)
       .filter(([, conn]) => conn.signedIn)
@@ -37,11 +40,20 @@ export function useNoteOutbox(conns: Record<string, SourceConn>): void {
         let timer: ReturnType<typeof setTimeout> | undefined;
         let attempt = 0;
         let busy = false;
-        const retry = () => {
-          if (live && !timer) timer = setTimeout(run, retryDelay(attempt++));
+        const retry = (e?: ApiError) => {
+          if (!live || (timer && !e)) return;
+          clearTimeout(timer);
+          const delay = retryDelay(attempt++, e);
+          if (e) deadlines.current.set(conn, Date.now() + delay);
+          timer = setTimeout(run, delay);
         };
         function run() {
           clearTimeout(timer);
+          const left = (deadlines.current.get(conn) ?? 0) - Date.now();
+          if (left > 0) {
+            timer = setTimeout(run, left);
+            return;
+          }
           timer = undefined;
           if (!live) return;
           if (busy) return retry();

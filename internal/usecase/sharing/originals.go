@@ -334,11 +334,18 @@ func traceEntry(l *library.TraceLine, people map[kernel.OwnerID]*Person) TraceEn
 	if l.SubjectKind == librarydomain.SubjectPerson {
 		e.About = people[kernel.OwnerID(l.SubjectID)]
 	}
-	if e.Action == librarydomain.TracePageTold && e.About != nil && e.About.Handle != "" {
-		// Telling somebody shows the owner no name, only the handle they typed.
-		about := *e.About
-		about.Name = ""
-		e.About = &about
+	if e.Action == librarydomain.TracePageTold && l.SubjectKind == librarydomain.SubjectPerson {
+		// Telling somebody shows the owner no name and no account, only the
+		// handle they typed. LinkID is the page.
+		e.SubjectID = ""
+		if e.About != nil {
+			about := *e.About
+			about.ID = ""
+			if about.Handle != "" {
+				about.Name = ""
+			}
+			e.About = &about
+		}
 	}
 	return e
 }

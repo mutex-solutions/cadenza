@@ -65,7 +65,8 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 	if err := c.withReview(in.Review); err != nil {
 		return nil, err
 	}
-	if err := s.fileUse(a).checkUse(ctx, c.refs); err != nil {
+	use := s.fileUse(a)
+	if err := use.checkUse(ctx, c.refs); err != nil {
 		return nil, err
 	}
 	if in.ThreadID == "" && len(c.refs) > 0 {
@@ -89,22 +90,25 @@ func (s *Service) planPost(ctx context.Context, a Actor, in ShowInput) (*postPla
 			return nil, err
 		}
 	}
-	if err := s.confirmPostFiles(ctx, a, &c, post); err != nil {
+	if err := s.confirmPostFiles(ctx, use, &c, post); err != nil {
 		return nil, err
 	}
 	// Only a canvas needs the mixed post's scenes to be self-contained.
 	// A lone scene was checked above, before confirming the upload.
 	var noteDrawingErr error
 	if in.ThreadID != "" && !singleScene(post) {
-		refs := attachedFiles(*post)
-		noteDrawingErr = s.checkNoteDrawings(ctx, refs, refs)
+		noteDrawingErr = s.checkNoteDrawings(ctx, attachedFiles(*post))
 	}
 	return &postPlan{in: in, post: post, files: c.refs, question: c.question, noteDrawingErr: noteDrawingErr,
 		target: target{id: in.ThreadID, forceNew: in.NewThread, title: in.Title}}, nil
 }
 
-func (s *Service) confirmPostFiles(ctx context.Context, a Actor, c *checked, post *Post) error {
+func (s *Service) confirmPostFiles(ctx context.Context, use *fileUse, c *checked, post *Post) error {
+	a := use.a
 	if err := s.files.ConfirmAgent(ctx, a.Owner, a.SessionID, c.refs); err != nil {
+		return err
+	}
+	if err := use.checkFirst(ctx); err != nil {
 		return err
 	}
 	for _, g := range c.generated {
@@ -388,7 +392,7 @@ func (s *Service) toResponse(ctx context.Context, owner kernel.OwnerID, r *Reply
 		out.SendID = kernel.HashSecret(string(r.Author) + ":" + r.SendID)
 	}
 	var err error
-	if out.From, err = s.sayers().of(ctx, r.Author, r.AuthorAgent); err != nil {
+	if out.From, err = s.sayersTo(owner).of(ctx, r.Author, r.AuthorAgent); err != nil {
 		return out, err
 	}
 	out.Text, out.Note = said(out.From, r)

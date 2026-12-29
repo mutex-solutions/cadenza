@@ -282,6 +282,21 @@ func TestImportRefusesRowsThatDecodeTooLarge(t *testing.T) {
 	wantKind(t, importInto(t, e, owner, bomb), kernel.KindInvalid, "a row bomb")
 }
 
+// Every line of a table is a row; null, which decodes without an error, is not.
+func TestImportRefusesALineThatIsNoRow(t *testing.T) {
+	base := exportWithFile(t)
+	for _, table := range []string{"threads", "posts", "attachments", "files"} {
+		file := rewrite(t, base, func(name string, b []byte) []byte {
+			if name == "tables/"+table+".jsonl" {
+				return []byte("null\n")
+			}
+			return b
+		})
+		e, owner := freshImport(t)
+		wantKind(t, importInto(t, e, owner, file), kernel.KindInvalid, "a null line in "+table)
+	}
+}
+
 // An export whose storage was missing a file lists it under missing_files;
 // importing it brings what is left instead of refusing the whole export.
 func TestMissingFileExportImportsTheRest(t *testing.T) {

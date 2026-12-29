@@ -99,6 +99,9 @@ type Accounts interface {
 type Conn struct {
 	URL string
 	Key string
+	// localSender is the account telling people about a page here. It may
+	// differ from the account that issued the key. Never sent to a host.
+	localSender kernel.OwnerID
 }
 
 // FileSource is a file to copy to a host, with a signed link to its bytes here.

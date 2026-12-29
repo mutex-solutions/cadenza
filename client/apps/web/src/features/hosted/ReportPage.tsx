@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { versionIn } from "@cadenza/app-state";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, Select, useAction } from "@cadenza/ui-web";
 import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field, formProblems, Problems } from "./fields.tsx";
+import { Check, Field, Problems, useChecked } from "./fields.tsx";
 
 const REASONS: { value: string; label: string }[] = [
   { value: "copyright", label: "It copies my copyrighted work (takedown notice)" },
@@ -38,15 +38,18 @@ export default function ReportPage() {
       human.reset();
     }
   });
-  const [problems, setProblems] = useState<string[]>([]);
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const found = formProblems(e.currentTarget);
-    setProblems(found);
-    if (found.length) return;
-    void action.run();
-  };
+  const { problems, submit } = useChecked(action.run);
 
+  if (sent?.status === "counted") {
+    return (
+      <AuthPage title="Already being looked at">
+        <p className="auth-lede" role="status">
+          We have many reports about this page and are looking at it. Yours was counted, but what you wrote was not kept, so you won't get a
+          reply.
+        </p>
+      </AuthPage>
+    );
+  }
   if (sent) {
     return (
       <AuthPage title="Report received">
@@ -59,7 +62,7 @@ export default function ReportPage() {
   }
   return (
     <AuthPage title="Report content">
-      <p className="auth-lede">Tell us what is wrong with a page or file on this server. We read every report.</p>
+      <p className="auth-lede">Tell us what is wrong with a page or file on this server.</p>
       <form className="form" noValidate onSubmit={submit}>
         <Field id="rp-url" label="Address of the content" type="url" value={form.url} onChange={(url) => set({ url })} />
         <Select

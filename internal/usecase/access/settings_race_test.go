@@ -39,6 +39,10 @@ func (s *oneRowStore) SaveSigninSettings(_ context.Context, v []byte, _ time.Tim
 
 func (s *oneRowStore) AppendSecurity(context.Context, *SecurityEntry) error { return nil }
 
+func (s *oneRowStore) Account(_ context.Context, id kernel.OwnerID) (*Account, error) {
+	return &Account{ID: id, Role: AccountOwner}, nil
+}
+
 func (s *oneRowStore) GetOwner(context.Context) (*accessdomain.Owner, error) {
 	return nil, kernel.NotFound("no owner")
 }

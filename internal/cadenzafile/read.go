@@ -16,7 +16,12 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/zipdir"
 )
+
+// maxEntryName is room for one entry in the ZIP's directory: its longest name
+// has 70 bytes, and the rest of it takes about as many.
+const maxEntryName = 512
 
 // File is an opened, verified .cadenza file. Its files are read from the
 // ZIP on demand, each checked against its SHA-256 as it is read.
@@ -41,7 +46,10 @@ func Open(r io.ReaderAt, size int64, lim Limits) (*File, error) {
 	if size > lim.MaxFileBytes {
 		return nil, refused("it is %s; the limit is %s", media.HumanSize(size), media.HumanSize(lim.MaxFileBytes))
 	}
-	z, err := zip.NewReader(r, size)
+	z, err := zipdir.Open(r, size, int64(lim.MaxEntries)*maxEntryName, lim.MaxEntries)
+	if errors.Is(err, zipdir.ErrTooLarge) {
+		return nil, refused("it has more than %d entries", lim.MaxEntries)
+	}
 	if err != nil {
 		return nil, refused("not a ZIP file")
 	}
@@ -56,11 +64,8 @@ func Open(r io.ReaderAt, size int64, lim Limits) (*File, error) {
 	return f, nil
 }
 
-// index checks every entry's name, the entry count and the declared sizes.
+// index checks every entry's name and the declared sizes.
 func index(zf []*zip.File, lim Limits) (map[string]*zip.File, error) {
-	if len(zf) > lim.MaxEntries {
-		return nil, refused("it has %d entries; the limit is %d", len(zf), lim.MaxEntries)
-	}
 	entries := make(map[string]*zip.File, len(zf))
 	var total int64
 	for _, e := range zf {
@@ -150,8 +155,12 @@ func checkSignature(key string, manifest, sig []byte) error {
 }
 
 // checkFiles requires every listed file to be valid and present, and its
-// size in the ZIP to be the one listed.
+// size in the ZIP to be the one listed. No list may be longer than the ZIP
+// can have files: listing one again and again makes work for whoever reads it.
 func (f *File) checkFiles(a Artifact) error {
+	if max(len(a.Files), len(a.Blocks), len(a.BlockFiles)) > f.lim.MaxEntries {
+		return refused("it lists more than %d files", f.lim.MaxEntries)
+	}
 	for _, ref := range a.packed() {
 		if err := ref.Validate(); err != nil {
 			return refused("%s", err.Error())

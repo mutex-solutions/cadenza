@@ -696,8 +696,8 @@ describe("large text and Fold widths", () => {
       await show();
       const { paddingHorizontal, gap, flexBasis } = StyleSheet.flatten(screen.getByTestId("quiet-times").props.style);
       const times = 2 * paddingHorizontal + "22:00–07:00".length * 0.6 * 15 + gap + 18;
-      // The page's and the row's own edges, the switch, and the two gaps of 8.
-      return { room: width - 2 * 16 - 2 * 16 - 51 - 2 * 8 - times, paddingHorizontal, gap, below: flexBasis === "100%" };
+      // Page padding, card border, row padding, switch and two gaps.
+      return { room: width - 2 * (16 + 1 + 16) - 51 - 2 * 8 - times, paddingHorizontal, gap, below: flexBasis === "100%" };
     } finally {
       await leave();
       Dimensions.set({ window });
@@ -708,7 +708,49 @@ describe("large text and Fold widths", () => {
     const small = await besideTimes(360);
     expect(small.below).toBe(false);
     expect(small.room).toBeGreaterThan("Quiet hours".length * 0.6 * 16);
-    for (const width of [320, 390, 412]) expect(await besideTimes(width)).toMatchObject({ paddingHorizontal: 4, gap: 6, below: false });
+    for (const width of [390, 412]) expect(await besideTimes(width)).toMatchObject({ paddingHorizontal: 4, gap: 6, below: false });
+  });
+
+  it.each([320, 356, 360, 390, 412])("never breaks Quiet hours between its words on a phone %i wide, at any text size", async (width) => {
+    const window = Dimensions.get("window");
+    const label = "Quiet hours".length * 0.6 * 16;
+    try {
+      for (const servers of [[HOME], [HOME, WORK]]) {
+        for (const fontScale of [0.875, 1, 1.125, 1.3, 1.5, 2, 2.25, 3.571 * 1.125]) {
+          Dimensions.set({ window: { ...window, width, fontScale } });
+          home.at.settings.quiet = { ...home.at.settings.quiet, on: true, start: servers.length > 1 ? "21:00" : "22:00", end: "07:00" };
+          work.at.settings.quiet = { ...work.at.settings.quiet, on: true, start: "22:00", end: "07:00" };
+          await show(servers);
+          const times = screen.queryByTestId("quiet-times");
+          const t = times ? StyleSheet.flatten(times.props.style) : undefined;
+          const title = screen.getByText("Quiet hours", { includeHiddenElements: true });
+          const wraps = StyleSheet.flatten(title.parent!.props.style).flexWrap === "wrap";
+          const line = width - 2 * (16 + 1 + 16);
+          const timeWidth = t ? 2 * t.paddingHorizontal + t.gap + (11 * 0.6 * 15 + 18) * fontScale : 0;
+          const below = t?.flexBasis === "100%";
+          if (below) expect(wraps).toBe(true);
+          const room = line - 51 - 8 - (t && !below ? 8 + timeWidth : 0);
+          if (room < label * fontScale) {
+            expect(wraps).toBe(true);
+            // Yoga skips measuring a lone child that both grows and shrinks, even in a wrapping row.
+            const style = StyleSheet.flatten(title.props.style);
+            expect(style.flex ?? 0).toBe(0);
+            expect(style.flexShrink ?? 0).toBe(0);
+          }
+          if (line < label * fontScale) expect(title.props).toMatchObject({ adjustsFontSizeToFit: true, numberOfLines: 1 });
+          if (timeWidth > line) {
+            const range = screen.getByText("22:00–07:00");
+            expect(range).toHaveStyle({ flexShrink: 1 });
+            expect(range.props).toMatchObject({ adjustsFontSizeToFit: true, numberOfLines: 1 });
+          }
+          expect(!!times).toBe(servers.length === 1);
+          if (servers.length > 1) expect(screen.getByTestId("quiet-varies")).toBeTruthy();
+          await leave();
+        }
+      }
+    } finally {
+      Dimensions.set({ window });
+    }
   });
 
   it("leaves no space for hidden times when quiet hours vary by server", async () => {

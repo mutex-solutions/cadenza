@@ -8,6 +8,8 @@ export function useInstallCheck(store: SecureStoreLike, marker: InstallMarker): 
   useEffect(() => {
     let live = true;
     forgetEarlierInstall(store, marker)
+      // The phone may refuse once, as while it is being unlocked.
+      .catch(() => forgetEarlierInstall(store, marker))
       .catch((err: unknown) => console.warn("Couldn't clear an earlier install's sign-ins", err))
       .finally(() => live && setReady(true));
     return () => {

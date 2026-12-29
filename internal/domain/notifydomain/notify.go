@@ -88,6 +88,9 @@ type Repo interface {
 	// when it has none.
 	SetDeviceBadgeOthers(ctx context.Context, owner kernel.OwnerID, id string, n int) error
 	ListActiveDevices(ctx context.Context, owner kernel.OwnerID) ([]Device, error)
+	// PruneDevices forgets the owner's devices that are off, but for the
+	// keep turned off last.
+	PruneDevices(ctx context.Context, owner kernel.OwnerID, keep int) error
 	CreateNotification(ctx context.Context, e *Entry) error
 	ListNotifications(ctx context.Context, owner kernel.OwnerID, limit int) ([]Entry, error)
 	// AnsweredSincePost is whether this recipient answered before the given
@@ -99,9 +102,13 @@ type Repo interface {
 	// one kind, or the zero time if none.
 	LastFailedForDevice(ctx context.Context, owner kernel.OwnerID, deviceID, kind string) (time.Time, error)
 
+	// EndQuestionRetries gives up the failed sends from before the cutoff:
+	// they stay failed and are not pending any more.
+	EndQuestionRetries(ctx context.Context, before time.Time) error
 	// PendingQuestionRetries returns a bounded batch of failed sends before
-	// the cutoff. TakeQuestionRetry claims one before sending again.
-	PendingQuestionRetries(ctx context.Context, before time.Time) ([]Entry, error)
+	// the cutoff: at most perOwner of each account, the accounts taking turns.
+	// TakeQuestionRetry claims one before sending again.
+	PendingQuestionRetries(ctx context.Context, before time.Time, perOwner int) ([]Entry, error)
 	TakeQuestionRetry(ctx context.Context, id string) (bool, error)
 
 	// GetNotifySettings returns the stored settings JSON, or a NotFound error.
@@ -111,6 +118,9 @@ type Repo interface {
 	ClaimEvent(ctx context.Context, owner kernel.OwnerID, seq int64, at time.Time) (bool, error)
 	// PruneClaims forgets handled events older than before.
 	PruneClaims(ctx context.Context, before time.Time) error
+	// PruneNotifications forgets sends about no artifact older than before.
+	// Each account keeps its latest keep of them, and all that are held back.
+	PruneNotifications(ctx context.Context, before time.Time, keep int) error
 	// HeldOwners lists owners with notifications held back by quiet hours,
 	// including ones claimed, delivered or still to finalize for a summary.
 	HeldOwners(ctx context.Context) ([]kernel.OwnerID, error)

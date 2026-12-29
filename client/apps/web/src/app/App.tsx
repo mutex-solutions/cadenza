@@ -18,6 +18,7 @@ const OwnerSetup = lazy(() => signin().then((m) => ({ default: m.OwnerSetup })))
 const SigninPage = lazy(() => signin().then((m) => ({ default: m.SigninPage })));
 // On its own: the pages above come with much that nobody signed in needs.
 const OtherAccount = lazy(() => signin().then((m) => ({ default: m.OtherAccount })));
+const SigninFailed = lazy(() => signin().then((m) => ({ default: m.SigninFailed })));
 const PasskeyBanner = lazy(() => import("../features/signin/PasskeyBanner.tsx").then((m) => ({ default: m.PasskeyBanner })), byItself());
 const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmailPage })));
 
@@ -46,7 +47,7 @@ const signedOut = () => import("./signedOut.ts");
 /** The longest the library waits for the screen a new account may see first: nobody is held up at sign-up. */
 const NAME_WAIT_MS = 4000;
 
-type Auth = "checking" | "setup" | "login" | "app" | "other" | "name" | "in" | "error";
+type Auth = "checking" | "setup" | "login" | "app" | "other" | "failed" | "name" | "in" | "error";
 
 /** The screen for their @name when the server asks for it. Whatever goes wrong, or takes too long, leads to the library. */
 const nameScreenFor = (client: Client, role: string | undefined, onDone: () => void) =>
@@ -318,6 +319,8 @@ function SignedIn() {
       // ask first, since any link can carry an app's challenge.
       if (location.pathname.startsWith("/signin") && appRequest(location.search)) return setAuth("app");
       if (location.pathname === "/signin" && new URLSearchParams(location.search).has("other")) return setAuth("other");
+      // Only as the page opens: whoever signed in since has left the failed one behind.
+      if (!turn.current && location.pathname === "/signin" && new URLSearchParams(location.search).has("error")) return setAuth("failed");
       await open(now);
     } catch (e) {
       await failed(e);
@@ -422,7 +425,8 @@ function SignedIn() {
         </Lazy>
       );
     case "app":
-    case "other": {
+    case "other":
+    case "failed": {
       const stay = () => {
         history.replaceState(null, "", "/");
         setAuth("in");
@@ -431,8 +435,10 @@ function SignedIn() {
         <Lazy>
           {auth === "app" ? (
             <AppConsent go={(u) => location.assign(u)} onCancel={stay} />
-          ) : (
+          ) : auth === "other" ? (
             <OtherAccount onSignOut={session.logout} onStay={stay} />
+          ) : (
+            <SigninFailed onStay={stay} />
           )}
         </Lazy>
       );

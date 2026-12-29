@@ -36,11 +36,12 @@ func (s *Service) List(ctx context.Context, owner kernel.OwnerID) (TemplateList,
 	if err != nil {
 		return out, err
 	}
+	inUse := blocksInUse(heads)
 	for _, h := range heads {
 		if h.Deleted != 0 || builtin(h.Kind, h.Name) {
 			continue
 		}
-		v, err := s.entry(ctx, owner, h, false)
+		v, err := s.entry(ctx, owner, h, inUse, false)
 		if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindInvalid) {
 			continue
 		}
@@ -99,7 +100,7 @@ func (s *Service) active(ctx context.Context, owner kernel.OwnerID, name string)
 		}
 		return TemplateInfo{Name: name, Title: title, Version: v, Kind: "block", Group: "yours", Definition: raw, Guide: b.Guide, Example: b.Sample, Source: r.Source}, nil
 	}
-	d, source, err := s.Lookup(ctx, owner, name, 0)
+	d, source, made, err := s.lookup(ctx, owner, name, 0)
 	if err != nil {
 		return TemplateInfo{}, err
 	}
@@ -111,12 +112,8 @@ func (s *Service) active(ctx context.Context, owner kernel.OwnerID, name string)
 		g = group(name)
 	}
 	info := TemplateInfo{Name: name, Title: title, Version: d.Version, Kind: "template", Group: g, Source: source, Definition: raw, Guide: d.Guide, Example: d.Example}
-	if len(customBlocks(d)) > 0 {
-		row, err := s.repo.GetTemplate(ctx, owner, name, d.Version)
-		if err != nil {
-			return TemplateInfo{}, err
-		}
-		kept, definitions := keptBlocks(ctx, s.repo, owner, row)
+	if made != nil {
+		kept, definitions := made.kept()
 		for i, b := range kept {
 			info.Blocks = append(info.Blocks, TemplateBlock{Name: b.Name, Version: b.Version, Definition: blockFields(definitions[i])})
 		}
@@ -124,9 +121,21 @@ func (s *Service) active(ctx context.Context, owner kernel.OwnerID, name string)
 	return info, nil
 }
 
+// blocksInUse says which blocks the owner has, for a list of templates.
+func blocksInUse(heads []catalogdomain.Head) func(string) bool {
+	names := map[string]bool{}
+	for _, h := range heads {
+		if h.Kind == "block" && h.Deleted == 0 {
+			names[h.Name] = true
+		}
+	}
+	return func(name string) bool { return names[name] }
+}
+
 // entry describes one of the owner's items. A deleted one is not found, unless
-// it was added again and waits for the owner's choice.
-func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdomain.Head, sample bool) (Entry, error) {
+// it was added again and waits for the owner's choice. inUse says whether the
+// owner has a block.
+func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdomain.Head, inUse func(string) bool, sample bool) (Entry, error) {
 	e := Entry{Name: h.Name, Kind: h.Kind, Version: h.Use, WaitingVersion: h.Waiting, Group: "yours"}
 	if h.Deleted != 0 {
 		again, err := proposedAgain(ctx, s.repo, owner, h)
@@ -137,45 +146,18 @@ func (s *Service) entry(ctx context.Context, owner kernel.OwnerID, h catalogdoma
 			return e, kernel.NotFound("item not found")
 		}
 	}
-	get := s.repo.GetTemplate
-	if h.Kind == "block" {
-		get = s.repo.GetBlock
-	}
-	r, err := get(ctx, owner, h.Name, h.Use)
+	sum, html, err := s.summary(ctx, owner, h, sample)
 	if err != nil {
 		return e, err
 	}
-	e.Source = r.Source
-	if h.Kind == "block" {
-		// Definitions are checked on save. Lists need only the description.
-		var summary struct {
-			Title  string `json:"title"`
-			UseFor string `json:"use_for"`
-		}
-		if json.Unmarshal(r.Definition, &summary) != nil {
-			return e, kernel.Invalid("invalid stored block")
-		}
-		e.UseFor = summary.UseFor
-		e.Title = kernel.StoredCatalogTitle(summary.Title)
-	} else {
-		// Check the stored definition without loading each block. A removed
-		// block is still named below so the owner can repair the template.
-		d, err := template.StoredDefinition(r.Definition, anyBlock)
-		if err != nil {
-			return e, kernel.Invalid("invalid stored template")
-		}
-		e.UseFor, e.Title = d.UseFor, d.Title
-		if sample {
-			e.HTML = sampleHTML(d)
-		}
-		for _, slot := range d.Slots {
-			if !slot.Block.Valid() {
-				block, err := s.repo.Head(ctx, owner, "block", string(slot.Block))
-				if err != nil || block.Deleted != 0 {
-					e.Missing = string(slot.Block)
-					break
-				}
-			}
+	if sum.invalid {
+		return e, kernel.Invalid("invalid stored %s", h.Kind)
+	}
+	e.Source, e.Title, e.UseFor, e.HTML = sum.source, sum.title, sum.useFor, html
+	for _, name := range sum.blocks {
+		if !inUse(name) {
+			e.Missing = name
+			break
 		}
 	}
 	if h.Deleted != 0 {
@@ -202,11 +184,12 @@ func (s *Service) Browse(ctx context.Context, owner kernel.OwnerID, q Query) (Li
 		byName[e.Kind+":"+e.Name] = e
 		out.Items = append(out.Items, e)
 	}
+	inUse := blocksInUse(heads)
 	for _, h := range heads {
 		if builtin(h.Kind, h.Name) {
 			continue
 		}
-		e, err := s.entry(ctx, owner, h, left > 0)
+		e, err := s.entry(ctx, owner, h, inUse, left > 0)
 		if kernel.Is(err, kernel.KindNotFound) || kernel.Is(err, kernel.KindInvalid) {
 			continue
 		}
@@ -267,7 +250,10 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 		if err != nil {
 			return out, kernel.NotFound("item not found")
 		}
-		out.Entry, err = s.entry(ctx, owner, h, true)
+		out.Entry, err = s.entry(ctx, owner, h, func(block string) bool {
+			b, err := s.repo.Head(ctx, owner, "block", block)
+			return err == nil && b.Deleted == 0
+		}, true)
 		if err != nil {
 			return out, err
 		}
@@ -276,12 +262,14 @@ func (s *Service) Item(ctx context.Context, owner kernel.OwnerID, kind, name str
 			return out, err
 		}
 		for _, v := range rows {
+			v.Definition = template.ShownDefinition(v.Definition)
 			out.Versions = append(out.Versions, Version{Version: v.Version, CreatedAt: v.CreatedAt.UTC().Format(time.RFC3339), Source: v.Source, Definition: v.Definition})
 			if v.Version == h.Use {
 				out.Definition = v.Definition
 				if kind == "template" {
-					out.Blocks, _ = keptBlocks(ctx, s.repo, owner, &v)
-					out.Titles = s.blockTitles(ctx, owner, &v)
+					made := madeWith(ctx, s.repo, owner, &v)
+					out.Blocks, _ = made.kept()
+					out.Titles = made.titles()
 				}
 				// A missing preview must not prevent opening an older version.
 				if kind == "block" {
@@ -327,7 +315,7 @@ func (s *Service) ItemWithVersion(ctx context.Context, owner kernel.OwnerID, kin
 			if err != nil {
 				return out, err
 			}
-			out.Versions[i].Definition = row.Definition
+			out.Versions[i].Definition = template.ShownDefinition(row.Definition)
 		}
 		return out, nil
 	}

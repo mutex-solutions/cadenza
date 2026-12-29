@@ -7,7 +7,7 @@ import (
 )
 
 // How slowly a client may read a download the server makes as it goes, such
-// as an account's export, which holds a database connection meanwhile.
+// as an account's export, which keeps the account from being deleted meanwhile.
 const (
 	// pacedStall is the longest the client may take nothing at all, and the
 	// waiting it may cost the server in all before its speed counts.

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import "./hosted.css";
 
 type FormField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -17,7 +17,7 @@ function listOf(names: string[]): string {
  * Everything that stops the form being sent, one sentence each: every empty field by name, a mistyped email or
  * address, and statements left unticked. Focus goes to the first field to fix.
  */
-export function formProblems(form: HTMLFormElement): string[] {
+function formProblems(form: HTMLFormElement): string[] {
   const missing: string[] = [];
   const wrong = new Set<string>();
   let first: FormField | undefined;
@@ -32,6 +32,18 @@ export function formProblems(form: HTMLFormElement): string[] {
   first?.focus();
   const empty = missing.length > 1 ? `These are required: ${listOf(missing)}.` : missing.length ? `${missing[0]} is required.` : "";
   return [...(empty ? [empty] : []), ...wrong];
+}
+
+/** Sends a form with run once nothing stops it, and says what does. */
+export function useChecked(run: () => unknown): { problems: string[]; submit: (e: FormEvent<HTMLFormElement>) => void } {
+  const [problems, setProblems] = useState<string[]>([]);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const found = formProblems(e.currentTarget);
+    setProblems(found);
+    if (!found.length) void run();
+  };
+  return { problems, submit };
 }
 
 /** What formProblems found, read out as one alert. */

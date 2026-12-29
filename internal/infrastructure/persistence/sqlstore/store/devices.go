@@ -129,6 +129,10 @@ func (r *repo) CancelDeviceRequestsFrom(ctx context.Context, installHash string)
 	return wrap(r.q.CancelDeviceRequestsFrom(ctx, installHash), "replace device requests")
 }
 
+func (r *repo) CancelApprovedDeviceRequests(ctx context.Context, owner kernel.OwnerID) error {
+	return wrap(r.q.CancelApprovedDeviceRequests(ctx, string(owner)), "cancel approved device requests")
+}
+
 func (r *repo) DeleteDeviceRequestsBefore(ctx context.Context, before time.Time) error {
 	return wrap(r.q.DeleteDeviceRequestsBefore(ctx, ms(before)), "delete old device requests")
 }

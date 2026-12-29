@@ -134,13 +134,13 @@ func TestParseNodeErrors(t *testing.T) {
 		"too small": cat(u32(3), []byte("trak")),
 	}
 	for name, p := range cases {
-		if _, err := parseNode("moov", p); !errors.Is(err, errBadMP4) {
+		if _, err := parseMoov(p); !errors.Is(err, errBadMP4) {
 			t.Errorf("%s: want errBadMP4, got %v", name, err)
 		}
 	}
 	// 64-bit and size-0 children parse.
 	p := cat(mkbox64("free", []byte{1, 2}), u32(0), []byte("skip"), []byte{3})
-	n, err := parseNode("moov", p)
+	n, err := parseMoov(p)
 	if err != nil || len(n.kids) != 2 || len(n.kids[1].data) != 1 {
 		t.Fatalf("got %v %+v", err, n)
 	}

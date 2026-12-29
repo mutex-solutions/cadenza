@@ -7,7 +7,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-const titleProblem = "the title must be one line of 1 to 80 characters, without control, text direction or invisible characters"
+const titleProblem = "the title must be one line of 1 to 80 characters, " + unseenProblem
+
+const unseenProblem = "without control, text direction or invisible characters"
 
 // ViewTitle is the title a stored View has from the template or block it was
 // made with, or "". The start of the View is enough (ViewTitleBytes): the

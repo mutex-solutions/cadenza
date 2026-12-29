@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -111,6 +112,23 @@ func (m *memRepo) GrantedBytes(_ context.Context, owner kernel.OwnerID, since ti
 	return n, nil
 }
 
+func (m *memRepo) UploadGrantTime(_ context.Context, owner kernel.OwnerID, since time.Time, skip int) (time.Time, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.grants { // newest first
+		if !strings.HasPrefix(g.key, string(owner)) || g.at.Before(since) {
+			continue
+		}
+		if skip == 0 {
+			return g.at, nil
+		}
+		skip--
+	}
+	return time.Time{}, nil
+}
+
+func (m *memRepo) DropUploadGrants(context.Context, time.Time) (int64, error) { return 0, nil }
+
 func (m *memRepo) ConsumeUploadGrant(_ context.Context, owner kernel.OwnerID, sha, uploadID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -176,12 +194,14 @@ type fakeBlobs struct {
 	proofs     map[string]string
 	lastUpload map[string]string
 	fail       bool
+	failGet    string
 	puts       int
 	getTTL     time.Duration     // the lifetime of the last signed download
 	anyHash    bool              // takes any bytes under a hash, like S3 without checksums
 	data       map[string][]byte // bytes under a hash, when a test put them (putBytes)
 	staged     map[string][]byte // bytes at an upload's spare key
 	stagedFor  map[string]string // sha -> upload id of the latest upload signed to a spare key
+	readBreaks bool              // reading a spare key back fails halfway
 }
 
 func (f *fakeBlobs) VerifiesHash() bool { return !f.anyHash }
@@ -221,6 +241,9 @@ func (f *fakeBlobs) ReadStaged(_ context.Context, uploadID string) (io.ReadClose
 	if !ok {
 		return nil, kernel.NotFound("not stored")
 	}
+	if f.readBreaks {
+		return io.NopCloser(io.MultiReader(bytes.NewReader(b[:len(b)/2]), iotest.ErrReader(errors.New("connection reset")))), nil
+	}
 	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
@@ -248,7 +271,7 @@ func (f *fakeBlobs) putBytes(sha string, b []byte) {
 
 func (f *fakeBlobs) PresignGet(_ context.Context, sha, typ, name string, ttl time.Duration) (FileURL, error) {
 	f.getTTL = ttl
-	if f.fail {
+	if f.fail || sha == f.failGet {
 		return FileURL{}, errors.New("down")
 	}
 	return FileURL{URL: "https://s3/" + sha + "?type=" + typ + "&name=" + name}, nil
@@ -760,22 +783,6 @@ func (m *memRepo) FileHolders(_ context.Context, sha string) (int, error) {
 	return n, nil
 }
 
-func TestRowURL(t *testing.T) {
-	s, _, blobs := newSvc()
-	ctx := context.Background()
-	if _, err := s.RowURL(ctx, media.FileRef{SHA256: "nope"}); !kernel.Is(err, kernel.KindInvalid) {
-		t.Fatal("bad sha accepted")
-	}
-	u, err := s.RowURL(ctx, ref(shaA, 10))
-	if err != nil || !strings.Contains(u.URL, "type=image/webp") || !strings.Contains(u.URL, "name=a.webp") {
-		t.Fatalf("RowURL = %v, %v", u, err)
-	}
-	blobs.fail = true
-	if _, err := s.RowURL(ctx, ref(shaA, 10)); !kernel.Is(err, kernel.KindUnavailable) {
-		t.Fatal("storage down should be unavailable")
-	}
-}
-
 // A malformed hash, which a copy from another server may carry, is refused
 // before anything looks at the file; it must never panic.
 func TestMalformedHashesAreRefused(t *testing.T) {
@@ -854,4 +861,21 @@ func TestUploadsNeverFinishedAreLimited(t *testing.T) {
 	if err := ask(3); err != nil {
 		t.Fatalf("a day later: %v", err)
 	}
+}
+
+func (f *fakeBlobs) WriteBlob(_ context.Context, sha string, size int64, r io.Reader) error {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		// As the S3 store does: it can't tell bytes it failed to read from a damaged file.
+		return kernel.Invalid("the file is damaged or cannot be read")
+	}
+	if int64(len(b)) != size || hashOf(b) != sha {
+		return kernel.Invalid("wrong file hash")
+	}
+	if f.data == nil {
+		f.data = map[string][]byte{}
+	}
+	f.data[sha], f.objects[sha] = b, size
+	delete(f.proofs, sha)
+	return nil
 }

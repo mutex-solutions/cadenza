@@ -5,6 +5,11 @@ import { sent } from "./fixtures.ts";
 import { HostCopies } from "./HostCopies.tsx";
 
 describe("HostCopies", () => {
+  it("shows an address that isn't a web address as text only", () => {
+    renderWith(<HostCopies copies={[sent({ link: "tel:123" })]} name="Mutex" onChanged={vi.fn()} />, makeServices({}).services);
+    expect(screen.getByText("tel:123").getAttribute("href")).toBeNull();
+  });
+
   it("lists the copies on a source and removes one after asking", async () => {
     const { services, f } = makeServices({ "DELETE /api/v1/copies/sc1": () => ({ body: {} }) });
     const changed = vi.fn();
@@ -20,6 +25,15 @@ describe("HostCopies", () => {
     fireEvent.click(within(ask).getByRole("button", { name: "Unpublish" }));
     await waitFor(() => expect(f.of("DELETE", "/api/v1/copies/sc1")).toHaveLength(1));
     await waitFor(() => expect(changed).toHaveBeenCalled());
+  });
+
+  it("links only to a copy's page, and shows any other address as text", () => {
+    const links = ["https://other.test/login", "cadenza://add-source?url=https://other.test", "javascript:x()"];
+    const copies = links.map((link, i) => sent({ id: `sc${i}`, link }));
+    renderWith(<HostCopies copies={copies} name="Mutex" onChanged={vi.fn()} />, makeServices({}).services);
+    fireEvent.click(screen.getByText("Copies on Mutex"));
+    for (const link of links) expect(screen.getByText(link)).toBeTruthy();
+    expect(screen.queryAllByRole("link")).toEqual([]);
   });
 
   it("says that a copy was not confirmed", () => {

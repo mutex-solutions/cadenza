@@ -141,3 +141,13 @@ func TestHostedOffStopsPublishingAndSync(t *testing.T) {
 		t.Fatalf("removed %d times on the host", w.removed)
 	}
 }
+
+func TestConnectionChecksTheAPIAddressBeforeAsking(t *testing.T) {
+	f := setup(t)
+	home, w := hostedOff(t, f)
+	w.api = "http://other.example"
+	_, err := home.StartConnection(ctx, f.ana, "https://other.example", "Home")
+	if !kernel.Is(err, kernel.KindInvalid) || w.asked != 0 {
+		t.Fatalf("requests = %d, error = %v", w.asked, err)
+	}
+}

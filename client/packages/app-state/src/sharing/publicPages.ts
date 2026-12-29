@@ -125,9 +125,12 @@ export interface HostCan {
   matchEmail: boolean;
 }
 
+/** What this server itself can do with a page: the first one gives it an id as a place, and changes nothing about it. */
+export const HERE_CAN: HostCan = { setPages: true, tell: true, matchEmail: true };
+
 /** What the server that holds a page can do with it. "" is this server, not set up as a place yet. */
 export async function hostCan(client: Caller, hostId: string): Promise<HostCan> {
-  if (!hostId) return { setPages: true, tell: true, matchEmail: true };
+  if (!hostId) return HERE_CAN;
   const can = await client.call("share-host-can", { params: { id: hostId } });
   return { setPages: can.set_pages, tell: can.tell, matchEmail: can.match_email, copyLinks: can.copy_links };
 }

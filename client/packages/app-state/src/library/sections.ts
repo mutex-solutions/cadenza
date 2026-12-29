@@ -60,6 +60,8 @@ export interface SectionOptions {
   searching?: boolean;
   /** Groups that get their heading even with no rows (the web app lists drafts under it). */
   also?: readonly string[];
+  /** Keep stars in their groups instead of pulling them into a separate section. */
+  inlineStars?: boolean;
   /** Starred rows further down than the items go. */
   beyond?: LibraryItem[];
   /** The order the list keeps; without it, the order the rows are in. */
@@ -216,10 +218,10 @@ export function buildSections(loaded: LibraryItem[], by: GroupBy, o: SectionOpti
     const all = { key: "all", items, more: 0, fewer: false };
     return items.length ? [{ key: "all", kind: "all", title: "", note: "", blocks: [all] }] : [];
   }
-  const starred = starredSection(items, o);
+  const starred = o.inlineStars ? undefined : starredSection(items, o);
   const groups = new Map<string, LibraryItem[]>();
   for (const it of items) {
-    if (it.starred) continue;
+    if (starred && it.starred) continue;
     const k = groupKey(it, by);
     const list = groups.get(k);
     if (list) list.push(it);

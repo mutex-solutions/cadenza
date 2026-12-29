@@ -5,6 +5,7 @@
 
 import type { FileRef } from "@cadenza/app-transport/api";
 import { attachedFile } from "./attached.ts";
+import { nextOf } from "./nextOf.ts";
 
 /** A run of text inside a block; "\n" in it is a line's end. */
 export interface Span {
@@ -30,17 +31,41 @@ export type MdBlock =
   | { kind: "code"; text: string }
   | { kind: "paragraph"; spans: Span[] };
 
-const INLINE = /(\[[^\]]+\]\([^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+const MARKED = /\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*|_[^_]+_/y;
 const LINK = /^\[([^\]]+)\]\(([^)\s]+)\)$/;
 const SAFE_LINK = /^(https?:\/\/|mailto:)/i;
+
+/** Cuts a line before and after each link and each marked run. */
+function parts(line: string): string[] {
+  const out: string[] = [];
+  const bracket = nextOf(line, /\]/g);
+  const stop = nextOf(line, /[)\s]/g);
+  // Where the link that starts at i ends, or -1.
+  const linkEnd = (i: number) => {
+    const close = bracket(i + 1);
+    if (close === i + 1 || line[close + 1] !== "(") return -1;
+    const end = stop(close + 2);
+    return end > close + 2 && line[end] === ")" ? end + 1 : -1;
+  };
+  const sign = /[[*`_]/g;
+  let done = 0;
+  for (let m = sign.exec(line); m; m = sign.exec(line)) {
+    MARKED.lastIndex = m.index;
+    const end = m[0] === "[" ? linkEnd(m.index) : MARKED.test(line) ? MARKED.lastIndex : -1;
+    if (end < 0) continue;
+    out.push(line.slice(done, m.index), line.slice(m.index, end));
+    done = sign.lastIndex = end;
+  }
+  out.push(line.slice(done));
+  return out;
+}
 
 /**
  * Splits a line into plain, bold, italic, code and link runs.
  * @internal Exported for its tests.
  */
 export function inlineSpans(line: string): Span[] {
-  return line
-    .split(INLINE)
+  return parts(line)
     .filter((part) => part !== "")
     .map((part) => {
       const link = LINK.exec(part);
@@ -52,12 +77,16 @@ export function inlineSpans(line: string): Span[] {
     });
 }
 
-const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s+(.*)$/;
+// The spaces after a sign are taken once, all of them: a line that doesn't fit is not tried with one fewer each time.
+const LIST_ITEM = /^\s*([-*+]|\d+[.)])\s+(?!\s)(.*)$/;
 const TASK = /^\[([ xX])\]\s+/;
-const HEADING = /^(#{1,6})\s+(.*)$/;
+const HEADING = /^(#{1,6})\s+(?!\s)(.*)$/;
 const STARTS_BLOCK = /^(#{1,6}\s|```|>)/;
 
-const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+const TABLE_RULE = /^\s*(\|\s*)?:?-+:?\s*(\|\s*:?-+:?\s*)*(\|\s*)?$/;
+
+/** How many cells a table is filled up to where its rows are shorter than its header. */
+const MOST_FILLED = 20_000;
 
 /** The cells of a table line: split at each | that has no backslash before it. */
 function tableCells(line: string): string[] {
@@ -92,8 +121,13 @@ function readBlock(lines: string[], i: number): [MdBlock, number] {
   if (startsTable(lines, i)) {
     const head = tableCells(line);
     const body = takeWhile(lines, i + 2, (l) => l.trim() !== "" && l.includes("|"));
-    // A row has as many cells as the header: extra ones are dropped, missing ones are empty.
-    const row = (l: string) => head.map((_, k) => inlineSpans(tableCells(l)[k] ?? ""));
+    // A row has as many cells as the header: extra ones are dropped, missing ones are empty. Short rows under a very
+    // wide header would make many times more cells than there is text: those stay short.
+    const fill = head.length * body.length <= MOST_FILLED;
+    const row = (l: string) => {
+      const cells = tableCells(l);
+      return (fill ? head : cells.slice(0, head.length)).map((_, k) => inlineSpans(cells[k] ?? ""));
+    };
     return [{ kind: "table", head: head.map(inlineSpans), rows: body.map(row) }, body.length + 2];
   }
   const h = HEADING.exec(line);

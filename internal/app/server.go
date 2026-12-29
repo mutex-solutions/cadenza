@@ -31,6 +31,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/access"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/fileshare"
 	"github.com/mutex-solutions/cadenza/internal/usecase/legal"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
@@ -73,6 +74,9 @@ type Server struct {
 	setupToken string
 	// serve is listenAndServe, or what a test puts in its place.
 	serve func(srv *http.Server, listening func()) error
+	// reportMailEvery is how often the server looks whether the gathered
+	// email about reports is due: a minute, unless a test sets it.
+	reportMailEvery time.Duration
 }
 
 // Option changes how New builds the server. Production passes none.
@@ -144,6 +148,7 @@ type parts struct {
 // assemble routes the API, MCP, links, health, metrics and the web app, and
 // wraps them in the security, local-mode and logging layers.
 func assemble(p parts) *Server {
+	p.followStoredMode()
 	cfg, log, svc, api, blobs := p.Config, p.Log, p.Services, p.API, p.Blobs
 	s := &Server{cfg: cfg, log: log, serve: listenAndServe, db: p.DB, store: p.DB.Store, bus: p.Bus, notify: svc.Notify, signinSvc: svc.Signin,
 		accounts: svc.Accounts, legal: svc.Legal, api: api, library: svc.Library, fileShare: svc.FileShare, sharing: svc.Sharing,
@@ -208,7 +213,7 @@ func assemble(p parts) *Server {
 func (s *Server) secure(next http.Handler, public func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var policy string
-		if !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
+		if !s.cfg.Trial() || !strings.HasPrefix(r.URL.Path, diskblob.PathPrefix) { // files on disk set their own
 			var added []string
 			if s.cfg.WebSources {
 				added = webapp.AddedServers(r)
@@ -289,6 +294,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if err := s.reconcileKeys(ctx); err != nil {
 		return err
 	}
+	s.removeLeftKeys(ctx)
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
 	requests := &requestDrain{handler: s.handler}
@@ -310,6 +316,7 @@ func (s *Server) Run(ctx context.Context) error {
 	start(s.pruneEvents)
 	start(func(ctx context.Context) { s.cleanSteps(ctx, s.signinSvc) })
 	start(s.sendMail)
+	start(s.mailReports)
 	start(s.sweep)
 	start(s.sharing.RunMentions)
 	start(func(ctx context.Context) { s.sharing.RunSync(ctx) })
@@ -336,6 +343,7 @@ func (s *Server) Run(ctx context.Context) error {
 		requests.wait()
 		workers.Wait()
 		s.sharing.FinishMail()
+		s.finishReportMail(ctx)
 	}()
 	var failure error
 	select {
@@ -421,7 +429,7 @@ func (s *Server) keepCanvases(ctx context.Context) {
 
 // sweep deletes archived artifacts past retention and removes deleted
 // artifacts and the content of removed copies for good after their grace
-// period, every hour.
+// period, and upload grants nobody can use any more, every hour.
 func (s *Server) sweep(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -435,6 +443,11 @@ func (s *Server) sweep(ctx context.Context) {
 			s.log.Warn("deleting the content of removed copies failed", "error", err)
 		} else if n > 0 {
 			s.log.Info("deleted the content of removed copies", "copies", n)
+		}
+		if n, err := s.store.Files().DropUploadGrants(ctx, time.Now().Add(-files.UploadGrantTTL)); err != nil {
+			s.log.Warn("deleting expired upload grants failed", "error", err)
+		} else if n > 0 {
+			s.log.Info("deleted expired upload grants", "count", n)
 		}
 		select {
 		case <-ctx.Done():
@@ -482,13 +495,4 @@ func (s *Server) listening() []any {
 		attrs = append(attrs, "public_url", s.cfg.PublicURL)
 	}
 	return append(attrs, "mode", s.accounts.Mode())
-}
-
-// warnAppSignupsAddress says that people at one address get no sign-up code
-// from the phone app for now, and what makes a whole server look like one
-// address.
-func warnAppSignupsAddress(log *slog.Logger) {
-	log.Warn("one address used its hour's sign-ups from the phone app; more from it get no code until the hour is over. "+
-		"If a reverse proxy sits in front of this server, name it in CADENZA_TRUSTED_PROXIES, or everybody shares its address",
-		"per_address", access.AppSignupsPerAddress)
 }

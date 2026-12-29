@@ -19,6 +19,9 @@ type Repo interface {
 	// LockOwner serializes count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+	// CheckAccount refuses an account that was deleted or suspended, for a
+	// change that stores something for it, in the change's transaction.
+	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
 	CreateAccount(ctx context.Context, a *Account) error
 	GetAccount(ctx context.Context, id kernel.OwnerID) (*Account, error)
 	GetProfile(ctx context.Context, owner kernel.OwnerID) (sharingdomain.Profile, error)
@@ -46,6 +49,8 @@ type Repo interface {
 	// LastActive is when each account last used a browser, phone, machine
 	// or agent session; accounts that never did are missing.
 	LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, error)
+	// QuotaFor returns zero limits when the account has no override.
+	QuotaFor(ctx context.Context, id kernel.OwnerID) (Quota, error)
 	// AllQuotas are the accounts with their own limits.
 	AllQuotas(ctx context.Context) (map[kernel.OwnerID]Quota, error)
 	SetQuota(ctx context.Context, id kernel.OwnerID, q Quota, at time.Time) error
@@ -69,8 +74,8 @@ type Repo interface {
 	ListAccountReports(ctx context.Context) ([]Report, error)
 	CountOpenAccountReports(ctx context.Context) (int64, error)
 	// OpenAccountReportOn is the id of the first open report of that kind
-	// about targetRef with that snapshot.
-	OpenAccountReportOn(ctx context.Context, kind, targetRef, snapshot string) (string, error)
+	// about targetRef with that snapshot which by sent.
+	OpenAccountReportOn(ctx context.Context, by kernel.OwnerID, kind, targetRef, snapshot string) (string, error)
 	// AddToAccountReport replaces an open report's reason and the older
 	// version its reporter had open; false if it is closed.
 	AddToAccountReport(ctx context.Context, id, reason string, seen int) (bool, error)

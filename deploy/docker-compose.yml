@@ -1,8 +1,12 @@
 # A complete self-hosted Cadenza in one file: the server, Postgres and
 # S3-compatible storage (SeaweedFS). Copy this file alone, set the values
-# marked CHANGE, write a storage key beside it once, then start it:
+# marked CHANGE, write a storage key and a database password beside it once,
+# then start it:
 #   echo "S3_SECRET_KEY=$(openssl rand -hex 24)" >> .env
+#   echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
 #   docker compose up -d
+# Postgres takes its password on its first start only. A database that has run
+# without POSTGRES_PASSWORD in .env has the password cadenza: leave it out.
 # Put a TLS reverse proxy (Caddy, nginx, Traefik) in front of ports 8080 and
 # 8333 so phones and agents reach them over HTTPS. With the proxy on this
 # machine, publish both ports on 127.0.0.1 only and set CADENZA_TRUSTED_PROXIES
@@ -19,7 +23,7 @@ services:
     ports: ["8080:8080"]
     environment:
       CADENZA_PUBLIC_URL: https://cadenza.example.com          # CHANGE
-      CADENZA_DATABASE: postgres://cadenza:cadenza@postgres:5432/cadenza?sslmode=disable
+      CADENZA_DATABASE: postgres://cadenza:${POSTGRES_PASSWORD:-cadenza}@postgres:5432/cadenza?sslmode=disable
       CADENZA_S3_ENDPOINT: http://seaweedfs:8333
       CADENZA_S3_PUBLIC_ENDPOINT: https://files.cadenza.example.com   # CHANGE: how phones reach storage
       CADENZA_S3_BUCKET: cadenza
@@ -46,7 +50,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: cadenza
-      POSTGRES_PASSWORD: cadenza
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cadenza}
       POSTGRES_DB: cadenza
     volumes: ["postgres-data:/var/lib/postgresql"]
     healthcheck:

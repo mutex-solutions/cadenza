@@ -327,19 +327,44 @@ func (s *stalePermissions) Policy(ctx context.Context, v permissiondomain.Viewer
 	return p, err
 }
 
-// A post that read the grant before the owner removed it is refused when it
-// writes: the grant is checked again under the artifact's lock.
-func TestRemovedWhileAPostIsOnItsWay(t *testing.T) {
-	f := setupTogether(t)
-	f.allowEdit(t, f.ed)
+func (f *together) afterRemoval(t *testing.T) *library.Service {
+	t.Helper()
 	perms := &stalePermissions{Service: f.Permission}
 	if _, err := perms.Policy(ctx, permissiondomain.Viewer{Owner: f.ed.Owner, MachineID: f.ed.MachineID, SessionID: f.ed.SessionID}, f.art); err != nil {
 		t.Fatal(err)
 	}
 	grants, _ := f.Permission.Grants(ctx, f.owner)
 	mustOK(t, f.Permission.RemoveGrant(ctx, f.owner, grants.Grants[0].ID))
-	lib := library.NewService(library.Deps{Store: f.Store.Library(), Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
+	return library.NewService(library.Deps{Store: f.Store.Library(), Files: f.Files, Templates: f.Catalog, Renderer: testkit.Markdown{},
 		Clock: f.Clock, Publisher: f.Bus, Permissions: perms, Sessions: f.Access, Quota: f.Accounts, BaseURL: f.BaseURL})
+}
+
+func TestReplyUsesCurrentEditingPermission(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	comment, err := f.Library.AddReply(ctx, f.owner, library.ReplyInput{PostID: f.firstPost(t), Kind: librarydomain.ReplyNote, Text: "Please check"})
+	mustOK(t, err)
+	if err := f.afterRemoval(t).AgentReply(ctx, f.ed, comment.ReplyID, "Checked"); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("reply without editing: %v", err)
+	}
+}
+
+func TestArchiveUsesCurrentReadPermission(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	_, err := f.Library.SetAgentsArchiveOthers(ctx, f.owner, true)
+	mustOK(t, err)
+	if err := f.afterRemoval(t).Archive(ctx, f.ed, f.art); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("archive without reading: %v", err)
+	}
+}
+
+// A post that read the grant before the owner removed it is refused when it
+// writes: the grant is checked again under the artifact's lock.
+func TestRemovedWhileAPostIsOnItsWay(t *testing.T) {
+	f := setupTogether(t)
+	f.allowEdit(t, f.ed)
+	lib := f.afterRemoval(t)
 	_, err := lib.Show(ctx, f.ed, library.ShowInput{Title: "Plan", ThreadID: f.art, RetryID: "late", BaseVersion: 1, Attachments: note("late")})
 	if !kernel.Is(err, kernel.KindForbidden) || !strings.Contains(err.Error(), "took editing") {
 		t.Fatalf("a post that raced the removal: %v", err)

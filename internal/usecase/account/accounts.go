@@ -193,6 +193,27 @@ func mayChange(ctx context.Context, r Repo, actor, id kernel.OwnerID) (me, targe
 	return me, target, nil
 }
 
+// actingAdmin is the account behind a change to the whole server, read again
+// in the change's transaction: the request may have come in while it was still
+// an admin.
+func actingAdmin(ctx context.Context, r Repo, actor kernel.OwnerID) (*Account, error) {
+	me, err := r.GetAccount(ctx, actor)
+	if err != nil && !kernel.Is(err, kernel.KindNotFound) {
+		return nil, err
+	}
+	if err != nil || !me.Admin() || me.Suspended() {
+		return nil, kernel.Forbidden("only an admin of this server can do this")
+	}
+	return me, nil
+}
+
+// CheckAdmin refuses an account that is not an admin who can act now, for a
+// change another context makes.
+func (s *Service) CheckAdmin(ctx context.Context, id kernel.OwnerID) error {
+	_, err := actingAdmin(ctx, s.d.Store, id)
+	return err
+}
+
 func orOwner(err error, ok bool) error {
 	if err != nil || ok {
 		return err

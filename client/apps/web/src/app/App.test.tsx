@@ -148,6 +148,17 @@ describe("the sign-in page of somebody signed in", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
+  it("shows why a sign-in failed on the way back, then opens the app", async () => {
+    history.replaceState(null, "", "/signin?error=Sign+in+again%2C+then+connect+it.");
+    const { services, f } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });
+    renderWith(<App />, services);
+    expect((await screen.findByRole("alert")).textContent).toBe("Sign in again, then connect it.");
+    fireEvent.click(screen.getByRole("button", { name: "Back to Cadenza" }));
+    await waitFor(() => expect(location.pathname + location.search).toBe("/"));
+    expect(screen.queryByText("Sign in again, then connect it.")).toBeNull();
+    expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
+  });
+
   it("stays in the app when they keep their account", async () => {
     history.replaceState(null, "", "/signin?other=1&return=%2Finvites%2Fcz_in_x");
     const { services, f } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });

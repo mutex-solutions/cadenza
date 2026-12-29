@@ -94,3 +94,13 @@ it("sends what another tab left as it closed while the server was away, once the
   await vi.advanceTimersByTimeAsync(120_000);
   expect(sendAll).toHaveBeenCalledTimes(1);
 });
+
+it("wakes at the closed notes deadline instead of the offline interval", async () => {
+  keep();
+  const sendAll = vi.fn(async () => ({ until: Date.now() + 42_000, other: false }));
+  stop = sendKeptNotes(connection(), sendAll);
+  await vi.advanceTimersByTimeAsync(41_999);
+  expect(sendAll).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(sendAll).toHaveBeenCalledTimes(2);
+});

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { DraftHold } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import { fakeDisk } from "../../test/disk";
 import { fakeLibrary, shellWith, sourceLib } from "../../test/library";
 import { aSource, keptDrafts, shellOf } from "../../test/shellSources";
@@ -52,6 +53,65 @@ describe("DraftRows", () => {
     list.drafts = [];
     await rerender(<DraftRows now={60_000} query="eggs" />);
     expect(screen.queryByRole("button", { name: /only you/ })).toBeNull();
+  });
+
+  it("keeps other matches and retries only the limited source", async () => {
+    const work = aSource("http://work.local", "Work");
+    const searches = [0, 0];
+    const source = (i: number) =>
+      fakeClient({
+        version: { features: ["notes"] },
+        drafts: (o?: { query?: { q?: string } }) => {
+          if (o?.query?.q) {
+            const count = (searches[i] = (searches[i] ?? 0) + 1);
+            if (i === 0 && count > 1) throw new Error("offline");
+            if (i === 1 && count === 1) throw new ApiError("rate_limited", "wait", 429, undefined, undefined, { retryAfter: 2 });
+          }
+          return { drafts: [{ id: `d${i}`, title: `Zebra${i}`, updated_at: 1 }], searched: true };
+        },
+      }).client;
+    const { Wrapper, sources } = shellOf([HOME, work], { signedIn: [HOME.id, work.id], client: source(0) });
+    const client = source(1);
+    Object.assign(sources.conns[work.id]!, { client, drafts: keptDrafts({ client }, work.id) });
+    const { rerender } = await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    await screen.findByTestId("draft-d0");
+    jest.useFakeTimers();
+    try {
+      await rerender(<DraftRows now={60_000} query="milk" />);
+      await act(async () => jest.advanceTimersByTimeAsync(1500));
+      expect(screen.getByTestId("draft-d0")).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(searches).toEqual([1, 2]);
+      expect(screen.getByTestId("draft-d0")).toBeTruthy();
+      expect(screen.getByTestId("draft-d1")).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("searches again by itself when the source asked to wait", async () => {
+    let searches = 0;
+    const drafts = (o?: { query?: { q?: string } }) => {
+      if (o?.query?.q && ++searches === 1)
+        throw new ApiError("rate_limited", "too many attempts", 429, undefined, undefined, { retryAfter: 2 });
+      return { drafts: [{ id: "d1", title: "", first_line: "Zebra1", updated_at: 1 }], searched: true };
+    };
+    const { client } = fakeClient({ drafts, version: { features: ["notes"] } });
+    const { Wrapper } = shellOf([HOME], { signedIn: [HOME.id], client });
+    const { rerender } = await render(<DraftRows now={60_000} />, { wrapper: Wrapper });
+    await screen.findByRole("button", { name: "Zebra1, note, only you" });
+    jest.useFakeTimers();
+    try {
+      await rerender(<DraftRows now={60_000} query="milk" />);
+      await act(async () => jest.advanceTimersByTimeAsync(1500));
+      expect(searches).toBe(1);
+      expect(screen.queryByRole("button", { name: "Zebra1, note, only you" })).toBeNull();
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(searches).toBe(2);
+      expect(screen.getByRole("button", { name: "Zebra1, note, only you" })).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("calls nothing a draft on a source whose canvases save themselves", async () => {

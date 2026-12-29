@@ -17,6 +17,10 @@ it("counts whole words: a word that is only the start of another is missing", ()
   expect(wordsOf("a\nw15x1 b").has("w15x1")).toBe(true);
 });
 
+it("leaving an already closed tab cannot undo a rename that reached it after closing", async () => {
+  expect((await storm(424806858)).bad).toEqual([]);
+});
+
 for (let part = 0; part < PARTS; part++)
   it(`the web, the phone and an agent on one note lose no word, whatever goes wrong (part ${part + 1})`, { timeout: 600_000 }, async () => {
     const bad: string[] = [];

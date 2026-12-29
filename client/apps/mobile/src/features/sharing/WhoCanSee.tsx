@@ -6,7 +6,7 @@ import { PeopleRows } from "./PeopleRows";
 import { Cell } from "../../ui/Cell";
 import { CellGroup } from "../../ui/CellGroup";
 import { signOf } from "../../ui/signOf";
-import type { OriginalStep } from "./originalSteps";
+import type { OriginalStep } from "./originalTrail";
 
 const words = S.shareOriginal;
 

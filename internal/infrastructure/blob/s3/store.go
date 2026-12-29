@@ -21,8 +21,7 @@ const (
 	ChecksumSHA256 = "sha256"
 	// ChecksumNone signs no checksum header. Use it only for stores that
 	// reject checksum headers (Backblaze B2). The store then accepts any
-	// bytes under the key; the server must check size with Stat and the
-	// content hash cannot be enforced by the store.
+	// bytes under the key; the server checks size and hash before storing them.
 	ChecksumNone = "none"
 )
 

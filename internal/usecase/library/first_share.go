@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/binary"
 	"io"
 	"math"
 	"time"
@@ -276,10 +277,17 @@ func (l *secretLook) inFile(ctx context.Context, sha256 string) (string, error) 
 	}
 	defer rc.Close()
 	buf := make([]byte, scanWindow)
+	var order binary.ByteOrder // of a file saved as UTF-16
 	for kept, first := 0, true; ; first = false {
 		n, err := io.ReadFull(rc, buf[kept:])
-		text := buf[:kept+n]
-		if first && bytes.IndexByte(text, 0) >= 0 {
+		part := buf[:kept+n]
+		if first {
+			order = media.UTF16Order(part)
+		}
+		text := part
+		if order != nil {
+			text = media.FromUTF16(part, order) // the windows and what is kept are whole characters
+		} else if first && bytes.IndexByte(text, 0) >= 0 {
 			return "", nil
 		}
 		if kind := media.FirstSecret(string(text)); kind != "" {
@@ -294,6 +302,6 @@ func (l *secretLook) inFile(ctx context.Context, sha256 string) (string, error) 
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		kept = copy(buf, text[len(text)-scanOverlap:])
+		kept = copy(buf, part[len(part)-scanOverlap:])
 	}
 }

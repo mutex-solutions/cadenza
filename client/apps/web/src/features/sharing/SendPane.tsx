@@ -51,6 +51,7 @@ export function SendPane({
     at: hostId,
     name: server,
     host: hostId,
+    chosen,
   });
   // An email address can become an invite, so it waits for what the other server does with those.
   const { can, error, retry } = useHostCan(hostId || undefined);

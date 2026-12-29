@@ -23,6 +23,7 @@ var humanChecked = map[string]string{
 	"email-link":       "email",
 	"setup-email":      "setup",
 	"report":           "report",
+	"report-counter":   "counter",
 }
 
 // appOnly refuses a request for the phone app's emailed code that a browser

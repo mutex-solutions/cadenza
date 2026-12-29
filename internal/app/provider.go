@@ -69,7 +69,7 @@ func discoveryNameFrom(host string, err error) string {
 func usecaseSettings(c Config) usecase.Settings {
 	return usecase.Settings{HomePassword: c.HomePassword, HomePasswordBlocked: !c.homePasswordAllowed(),
 		Account: c.accountConfig(), PublicURL: c.PublicURL, WebURL: c.Hosted.WebURL,
-		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, SSOAllowHTTP: c.SSOAllowHTTP,
+		PublicHost: c.publicHost(), Hosts: c.Hosts(), TermsVersion: c.Hosted.Legal.TermsVersion, Contact: c.Hosted.Legal.SupportURL, SSOAllowHTTP: c.SSOAllowHTTP,
 		ShareHostsLoopback: c.ShareHostsLoopback, InviteDomains: c.InviteDomains, OwnerEmail: c.Accounts.OwnerEmail,
 		OpenSignup: c.Accounts.OpenSignup, HostedOff: c.HostedOff,
 		ReservedNames: c.Accounts.ReservedNames, OffersEverybody: c.Accounts.OffersEverybody}
@@ -78,7 +78,7 @@ func usecaseSettings(c Config) usecase.Settings {
 func adapterSettings(c Config, v Version) adapters.Settings {
 	return adapters.Settings{Version: string(v), MinCLIVersion: c.MinCLIVersion, MinAppVersion: c.MinAppVersion, Addresses: c.versionAddresses(listenIPs, time.Now), ServerName: discoveryName(),
 		SecureCookies: c.Secure(), Mode: c.mode(), LegalLinks: c.Hosted.Legal, WebOrigins: c.WebOrigins(), TrustedProxies: c.TrustedProxies,
-		WebSources: c.WebSources, HostedOff: c.HostedOff, ShareHosts: c.Hosts(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
+		WebSources: c.WebSources, HostedOff: c.HostedOff, ShareHosts: c.Hosts(), PageOrigins: c.pageOrigins(), PushApps: c.PushRelay != "" || c.ExpoEnabled || c.FCMServiceAccount != "",
 		StorageKind: c.storageKind(), AgentWritesPerMinute: c.AgentWritesPerMinute}
 }
 

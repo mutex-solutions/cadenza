@@ -2,6 +2,8 @@ package s3
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"os"
@@ -29,7 +31,7 @@ func stagedUploadTimeout(size int64) time.Duration {
 	return min(limit, grace+time.Duration(seconds)*time.Second)
 }
 
-func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size int64) (err error) {
+func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size int64, sha string) (err error) {
 	select {
 	case blobSpoolSlots <- struct{}{}:
 		defer func() { <-blobSpoolSlots }()
@@ -64,7 +66,7 @@ func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size
 			return temporaryBlobError(err)
 		}
 	}
-	if err := spoolBlob(staging, tmp, watch.Reader(in.Body), size); err != nil {
+	if err := s.spoolUpload(staging, tmp, watch.Reader(in.Body), size, sha); err != nil {
 		return err
 	}
 	if _, err := tmp.Seek(0, io.SeekStart); err != nil {
@@ -73,6 +75,20 @@ func (s *Store) writeStreamBlob(ctx context.Context, in *s3.PutObjectInput, size
 	watch.Stop()
 	in.Body = tmp
 	return s.putBlob(ctx, in, idle)
+}
+
+func (s *Store) spoolUpload(ctx context.Context, dst io.Writer, src io.Reader, size int64, sha string) error {
+	if s.checksum != ChecksumNone {
+		return spoolBlob(ctx, dst, src, size)
+	}
+	h := sha256.New()
+	if err := spoolBlob(ctx, io.MultiWriter(dst, h), src, size); err != nil {
+		return err
+	}
+	if hex.EncodeToString(h.Sum(nil)) != sha {
+		return kernel.Invalid("s3: blob does not match its declared hash")
+	}
+	return nil
 }
 
 func spoolBlob(ctx context.Context, dst io.Writer, src io.Reader, size int64) error {
@@ -91,10 +107,14 @@ func spoolBlob(ctx context.Context, dst io.Writer, src io.Reader, size int64) er
 		return err
 	}
 	if n != size || extra != 0 {
-		return kernel.Invalid("s3: blob does not match its declared size of %d bytes", size).
-			WithFix("create a fresh export and try again")
+		return errBlobSize(size)
 	}
 	return nil
+}
+
+func errBlobSize(size int64) error {
+	return kernel.Invalid("s3: blob does not match its declared size of %d bytes", size).
+		WithFix("create a fresh export and try again")
 }
 
 type blobContextReader struct {

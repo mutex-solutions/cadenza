@@ -3,7 +3,6 @@ package library
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
 	"github.com/mutex-solutions/cadenza/internal/drawing"
@@ -52,7 +51,7 @@ func (in DrawingInput) refs(pictures bool) ([]media.FileRef, error) {
 }
 
 func sceneFile(f media.FileRef) bool {
-	return f.Type == media.TypeOctetStream && strings.HasSuffix(strings.ToLower(f.Name), ".excalidraw") && f.PreviewSHA256 == ""
+	return f.Type == media.TypeOctetStream && drawing.SceneName(f.Name) && f.PreviewSHA256 == ""
 }
 
 func (s *Service) checkPictures(ctx context.Context, in DrawingInput, d *media.DrawingPictures) error {
@@ -117,6 +116,9 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 	if err != nil {
 		return out, err
 	}
+	if err := s.staleDrawingBefore(ctx, x, in); err != nil {
+		return out, err
+	}
 	added, err := s.newDrawingFiles(ctx, x, refs)
 	if err != nil {
 		return out, err
@@ -163,6 +165,21 @@ func (s *Service) SaveDrawing(ctx context.Context, x Reach, in DrawingInput) (No
 		return w.wrote(ctx, r, now)
 	})
 	return out, err
+}
+
+// staleDrawingBefore refuses a stale save before its files are read; it is
+// decided again when the save is stored. One made from the version the caller
+// was let in to needs no other read.
+func (s *Service) staleDrawingBefore(ctx context.Context, x Reach, in DrawingInput) error {
+	if x.readThread != nil && in.BaseVersion == x.readThread.Version() {
+		return nil
+	}
+	t, err := s.store.GetThread(ctx, x.owner, x.id)
+	if err != nil || t.Kind != librarydomain.KindDrawing || in.BaseVersion == t.Version() {
+		return err
+	}
+	_, err = in.sameVersion(ctx, s.store, t)
+	return err
 }
 
 // DrawingPictures fills in missing pictures once, with the artifact locked.
@@ -231,12 +248,12 @@ func pictureVersion(ctx context.Context, r Repo, x Reach, seq int) (*Post, media
 }
 
 // A note may include a self-contained scene. It cannot grant access to
-// files named inside the scene. A drawing the note had before (not in added)
-// may be from a server that took shapes the editor can't open: it must not
-// stop the words from being saved.
-func (s *Service) checkNoteDrawings(ctx context.Context, refs, added []media.FileRef) error {
+// files named inside the scene. Only new files are checked: a drawing the note
+// had before was when it came, and one from a server that took shapes the
+// editor can't open must not stop the words from being saved.
+func (s *Service) checkNoteDrawings(ctx context.Context, fresh []media.FileRef) error {
 	seen := map[string]bool{}
-	for _, f := range refs {
+	for _, f := range fresh {
 		if !sceneFile(f) || seen[f.SHA256] {
 			continue
 		}
@@ -249,10 +266,8 @@ func (s *Service) checkNoteDrawings(ctx context.Context, refs, added []media.Fil
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(added, func(a media.FileRef) bool { return a.SHA256 == f.SHA256 }) {
-			if err = scene.CheckShapes(); err != nil {
-				return err
-			}
+		if err = scene.CheckShapes(); err != nil {
+			return err
 		}
 		if err = scene.CheckPictures(nil); err != nil {
 			return err
@@ -270,6 +285,9 @@ func (in DrawingInput) checkViews() error {
 	}
 	if in.PNG.Type != media.TypePNG && in.PNG.Type != media.TypeWebP || max(in.PNG.Width, in.PNG.Height) > media.MaxImageSide {
 		return kernel.Invalid("use a PNG or WebP up to 2560 pixels")
+	}
+	if drawing.SceneName(in.PNG.Name) {
+		return kernel.Invalid("the picture of a drawing can't be named like its scene, %q", in.PNG.Name).WithFix("name it drawing.png")
 	}
 	return nil
 }

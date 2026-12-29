@@ -1,7 +1,9 @@
 // A note of somebody else on the phone: when it goes out, and what stays once it is closed to you.
 import { describe, expect, it } from "vitest";
 import { MEMBER_SAVE_AFTER_MS } from "@cadenza/app-state";
+import { ApiError } from "@cadenza/app-transport";
 import type { NoteRecord } from "./store";
+import { NOTE_PAUSE_MS } from "./timing";
 import { Closed, fakeLink, gate, open, settle, T } from "./session.fake";
 
 describe("somebody else's note", () => {
@@ -133,4 +135,61 @@ describe("somebody else's note", () => {
     await n.session.leave();
     expect(await n.file()).toBeUndefined();
   });
+});
+
+it("a source that asks to wait is asked again only once that time is over", async () => {
+  const link = fakeLink({ text: T("Plan", "one") });
+  link.answer = async () => {
+    throw new ApiError("rate_limited", "too many attempts", 429, undefined, undefined, { retryAfter: 42 });
+  };
+  const n = open({ link });
+  await n.session.start();
+  n.type(T("Plan", "one two"));
+  await n.pause();
+  expect(n.session.state.status).toBe("onPhone");
+  link.answer = undefined;
+  await n.pause(42_000);
+  expect(link.saved).toEqual([T("Plan", "one two")]);
+  expect(n.session.state.status).toBe("saved");
+});
+
+it.each([undefined, { handle: "long", name: "Long" }])("typing on doesn't end the wait a source asked for (owner %j)", async (owner) => {
+  const link = Object.assign(fakeLink({ text: T("Plan", "one") }), { owner });
+  link.answer = async () => {
+    throw new ApiError("rate_limited", "too many attempts", 429, undefined, undefined, { retryAfter: 42 });
+  };
+  const n = open({ link });
+  await n.session.start();
+  const pauseMs = owner ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS;
+  n.type(T("Plan", "one two"));
+  await n.pause(pauseMs);
+  const saves = () => link.calls.filter((c) => c === "save").length;
+  expect(saves()).toBe(1);
+  link.answer = undefined;
+  n.type(T("Plan", "one two three"));
+  await n.pause(pauseMs);
+  expect(saves()).toBe(1);
+  // What waits for the end of the 42 seconds; the first of the two that sends is the only one.
+  for (const t of n.timers.filter((x) => x.ms > 41_000)) {
+    if (n.timers.includes(t)) await n.pause(t.ms);
+  }
+  expect(saves()).toBe(2);
+  expect(link.saved).toEqual([T("Plan", "one two three")]);
+});
+
+it("typing during a save respects the wait in its reply", async () => {
+  const link = fakeLink({ text: T("Plan", "one") });
+  const n = open({ link });
+  await n.session.start();
+  link.answer = async () => {
+    n.type(T("Plan", "latest"));
+    throw new ApiError("rate_limited", "wait", 429, undefined, undefined, { retryAfter: 42 });
+  };
+  n.type(T("Plan", "mine"));
+  await n.pause();
+  link.answer = undefined;
+  await n.pause();
+  expect(link.calls.filter((c) => c === "save")).toHaveLength(1);
+  await n.pause(42_000);
+  expect(link.saved).toEqual([T("Plan", "latest")]);
 });

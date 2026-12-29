@@ -141,6 +141,16 @@ type ServerAddress struct {
 	URL  string `json:"url"`
 }
 
+// LinkPlaces are the addresses, as scheme://host[:port], that a server's
+// links point to, as the asking client gets them.
+type LinkPlaces struct {
+	// Files is where files are read from and uploaded to: this server, or its
+	// object storage.
+	Files []string `json:"files"`
+	// Pages is where the pages of copies and the web app are.
+	Pages []string `json:"pages"`
+}
+
 // Version is returned by GET /api/v1/version.
 type Version struct {
 	Server        string `json:"server"`
@@ -203,6 +213,10 @@ type Version struct {
 	// ShareHosts are the hosts this server's links and shared pages use: a
 	// pasted link on one of them is this server's.
 	ShareHosts []string `json:"share_hosts"`
+	// LinksAt says where the links this server gives point. A client opens a
+	// link from it nowhere else; without the field (an older server) it can't
+	// tell.
+	LinksAt *LinkPlaces `json:"links_at,omitempty"`
 	// Push says which notifications the server can send.
 	Push PushCapability `json:"push"`
 	// Features are what this server does that an older one would refuse or

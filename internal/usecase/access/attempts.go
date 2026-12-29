@@ -50,11 +50,13 @@ func newAttempts(clock kernel.Clock) *attempts {
 func (a *attempts) countIn(key string) window {
 	now := a.clock.Now()
 	a.dropExpired(now)
-	if _, exists := a.seen[key]; !exists && len(a.seen) >= maxTracked {
+	_, exists := a.seen[key]
+	if !exists && len(a.seen) >= maxTracked {
 		a.evictOldest()
 	}
 	w := a.currentAt(now, key)
-	if w.n == 0 {
+	// A window whose events were all given back has its stamps already.
+	if !exists {
 		st := stamp{key: key, start: w.start}
 		a.order = append(a.order, st)
 		a.single = append(a.single, st)

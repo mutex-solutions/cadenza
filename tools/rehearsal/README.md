@@ -33,17 +33,20 @@ It needs Docker, Go, pnpm and Node. It ends with an error when a report has a pr
    an agent may edit, with a copy or link that does or doesn't keep up to date, archived, Only you.
 3. Writes down what every person, every agent and a stranger sees, also what they are refused.
 4. Replaces the server while three tabs of the old web app and three old `cadenza wait` stay open.
+   On SQLite the old server leaves the words of 150 artifacts out of the search index, marked as waiting, as a stop at a bad
+   moment does. The new one must find them from its first answer on, and write them.
 5. Looks again and compares. Then goes on with everything that was left half done, with the old CLI and the new one.
    In the canvases a third of the people write with an app of today, which saves by itself, a third with the old release's
    own editor code, and a third do nothing. At the end every text ever saved must be in a version or a draft, and unsent
    words must have been read by nobody else.
-6. Upgrades a second copy that nobody uses and compares every row and file.
+6. Upgrades a second copy that nobody uses and compares every row and file, and on SQLite the words of every row of the search index.
 7. Measures the start and the disk it needs. Kills the server five times while it reads the older artifacts for search and
    compares the end with an undisturbed upgrade; then has people search, write and delete while it reads.
 8. Kills the server inside each migration, on PostgreSQL also just after each, and at 24 moments spread over the first
    start, and starts it again. When search has read everything, the database must be exactly that of the undisturbed
    upgrade: every row, column, index and trigger, and the words in SQLite's search index, with nothing doubled.
-9. Goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
+9. Starts the old release on a copy of the upgraded database: it must refuse when the upgrade ran a migration, and start when it
+   ran none. Then goes back with the commands an operator uses: `open-links save`, `restore --force` with the old release, `open-links check` and
    `close`, all before the server starts. A copy that is started without the closing shows what is missing then and which
    links would be open. A second backup includes two people and two links on a shared artifact. One person leaves and one
    link is switched off. Only those two close after restoring it. Going back to the old backup loses the other two.

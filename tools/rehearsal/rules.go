@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/url"
 	"path"
@@ -67,6 +68,7 @@ func sweptBy(r row, now time.Time) bool {
 }
 
 var rowRules = append([]rule{
+	writtenSince,
 	{where: regexp.MustCompile(`^copies\.content$`), kind: changed, when: removedOver7Days,
 		why: "the text of copies removed more than 7 days ago is deleted for good (changelog)"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^copy_recipients\.opened_at$`), kind: changed, when: func(d difference) bool { return d.is == "0" },
@@ -132,6 +134,8 @@ var version = rule{where: regexp.MustCompile(` (/version server|/admin/status ve
 var answerRules = []rule{
 	{by: "v0.3.16", where: regexp.MustCompile(` /templates templates\[\] use_for$`), kind: changed, when: func(d difference) bool { return strings.HasPrefix(d.is, d.was) },
 		why: "a built-in template says more about when to use it (changelog)"},
+	{by: "v0.3.19", where: regexp.MustCompile(`^\S+ /reports reports$`), kind: changed, when: undecidedFirst,
+		why: "the reports an admin still has to decide come first, legal notices before the others"},
 	clocks, version, byLastUse,
 	{where: regexp.MustCompile(`^anyone /version features$`), kind: changed, when: onlyMore, why: "the new server says what else it can do"},
 	{by: "v0.3.5", where: regexp.MustCompile(`^\S+ /shared/\{id\} (content|origin) author$`), kind: lost, why: noMaker},
@@ -158,6 +162,22 @@ var answerRules = []rule{
 	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page items\[\]$`), kind: gained, when: foundInside, why: looksInside},
 	{by: "v0.3.8", where: regexp.MustCompile(`^\S+ /library\?q=\S+ every page counts (matching|(clients|authors)\[\] (matching|needs_you))$`), kind: changed,
 		when: func(d difference) bool { return number(d.is) > number(d.was) }, why: looksInside},
+}
+
+// undecidedFirst says that only the order of the reports changed, and that they
+// are by what is left to do now, and newest first in each part.
+func undecidedFirst(d difference) bool {
+	place := map[string]int{"received": 1, "countered": 2, "disabled": 3, "rejected": 4, "restored": 4, "upheld": 4}
+	placeOf := func(r obj) int {
+		if why := r.str("reason"); r.str("status") == "received" && (why == "copyright" || why == "illegal") {
+			return 0
+		}
+		return place[r.str("status")]
+	}
+	reports := obj(d.now).list("reports")
+	return d.was == oneOrder && len(reports) > 0 && slices.IsSortedFunc(reports, func(a, b obj) int {
+		return cmp.Or(cmp.Compare(placeOf(a), placeOf(b)), cmp.Compare(b.num("created_at"), a.num("created_at")), cmp.Compare(b.str("id"), a.str("id")))
+	})
 }
 
 // onlyWebPage says that a list of templates is as before but for web-page.

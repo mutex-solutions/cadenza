@@ -23,9 +23,16 @@ type Mention struct {
 	At                time.Time
 }
 
+// MaxMentionsWaiting is the most names of one owner that wait to be looked up.
+// Those past it are not looked up at all.
+const MaxMentionsWaiting = 5000
+
 // MentionWriter stores the words in the same transaction as the text.
 type MentionWriter interface {
 	MentionPreviousPost(context.Context, *Post) (*Post, error)
+	// MentionsWaiting is how many of the owner's names wait to be looked up.
+	// In a save it serializes additions until commit, after account and artifact locks.
+	MentionsWaiting(ctx context.Context, owner kernel.OwnerID) (int, error)
 	QueueMention(context.Context, Mention) error
 }
 
@@ -116,22 +123,43 @@ func agentMentions(ctx context.Context, r MentionWriter, rep *Reply, a Actor, in
 	return queueWords(ctx, r, Mention{Owner: rep.Owner, ArtifactID: rep.ThreadID, Place: rep.ID, By: byAgent(a), At: in.at}, []string{in.text}, []string{rep.AgentReply})
 }
 
+// maxNames is how many new names one save looks up, the first ones in the
+// text. Each is a row written while the save holds the account.
+const maxNames = 200
+
 func queueWords(ctx context.Context, r MentionWriter, m Mention, texts, before []string) error {
 	if m.By.Kind == librarydomain.ActorAgent && m.By.ForPerson != m.Owner {
 		return nil
 	}
 	seen := map[string]bool{}
+	queued := 0
 	// An edit that only changes formatting (including removing code fences)
 	// must not make somebody else's words the editor's instruction to share.
 	for _, text := range before {
 		mention.Remember(text, seen)
 	}
+	room := -1 // counted once, for the first name
 	for _, text := range texts {
 		for _, word := range mention.Find(text) {
 			if seen[word.Handle] {
 				continue
 			}
+			if queued == maxNames {
+				return nil
+			}
+			queued++
 			seen[word.Handle] = true
+			if room < 0 {
+				waiting, err := r.MentionsWaiting(ctx, m.Owner)
+				if err != nil {
+					return err
+				}
+				room = max(MaxMentionsWaiting-waiting, 0)
+			}
+			if room == 0 {
+				return nil // the text is saved all the same
+			}
+			room--
 			m.Handle = word.Handle
 			m.Excerpt = mention.Excerpt(text, word)
 			if err := r.QueueMention(ctx, m); err != nil {

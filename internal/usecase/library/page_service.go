@@ -163,15 +163,9 @@ func (s *Service) items(ctx context.Context, rows []PageRow, out []Item) ([]Item
 		}
 		f := facts[r.ID]
 		item.RowExtras = rowExtras(r, f)
-		if ref, ok := thumbable(r, f); ok && s.files != nil {
-			// A missing or unreachable file only costs the thumbnail.
-			if u, err := s.files.RowURL(ctx, ref); err == nil {
-				item.ThumbURL = u.URL
-			}
-		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out, s.thumbnails(ctx, rows, facts, out[len(out)-len(rows):])
 }
 
 // foundItems is items, with where inside each artifact the words of a search

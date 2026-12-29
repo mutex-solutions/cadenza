@@ -45,6 +45,7 @@ export function SendSection({
     at: hostId,
     name: via.find((v) => v.value === hostId)?.label ?? here.name,
     host: hostId,
+    chosen,
   });
   const { people, line, busy, nobody, press, sent, failed } = sending;
   const { offers, field, submit } = useSendOffers(sending, pick ? addressOf(here.url) : undefined);

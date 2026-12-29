@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
-import { cadenzaFileName } from "@cadenza/app-state";
+import { cadenzaFileName, fileFrom } from "@cadenza/app-state";
+import { PlainError } from "@cadenza/app-transport";
 import type { ExportFileOutput } from "@cadenza/app-transport/api";
 import { errorText, useApp } from "../../context";
 import { downloadToShare, shareFile } from "../../native/shareFile";
@@ -32,6 +33,7 @@ export function ExportSheet(props: { id: string | null; title: string; version?:
       const made =
         out ?? (await client.call("artifact-export", { params: { id: props.id }, body: props.version ? { version: props.version } : {} }));
       setOut(made);
+      if (!(await fileFrom(client, made.url))) throw new PlainError("Couldn't download the file. Try again.");
       uri = await downloadToShare(made.url, name);
     } catch (e) {
       setError(errorText(e));

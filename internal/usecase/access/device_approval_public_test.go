@@ -218,7 +218,7 @@ func TestDenyAndCancelByCodeInPublicMode(t *testing.T) {
 func TestMemberApprovesIntoTheirOwnAccount(t *testing.T) {
 	e := newSigninEnv(t)
 	withSSO(t, e)
-	g, _, err := ssoRound(t, e, browser(), "", "good-code")
+	g, _, err := ssoRound(t, e, browser(), nil, "good-code")
 	must(t, err)
 	e.Clock.Advance(accessdomain.SSOIdle / 2)
 	mai := e.auth(t, g.Token)

@@ -2,6 +2,7 @@ package sharing
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/domain/accessdomain"
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/pkg/ipkey"
 	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 )
 
@@ -37,6 +39,7 @@ const (
 // connRequest is a request B holds for A.
 type connRequest struct {
 	id, code, secretHash, name, from string
+	network                          string // ipkey.Network of from
 	created                          time.Time
 	status                           string
 	owner                            kernel.OwnerID
@@ -59,14 +62,18 @@ type connStart struct {
 }
 
 type connections struct {
-	mu       sync.Mutex
-	requests map[string]*connRequest // by id, on B
-	starts   map[string]*connStart   // by id, on A
+	mu        sync.Mutex
+	nextPrune time.Time
+	byCode    map[string]*connRequest
+	requests  map[string]*connRequest // by id, on B
+	starts    map[string]*connStart   // by id, on A
 }
 
 func (s *Service) conns() *connections {
 	s.connOnce.Do(func() {
-		s.connState = &connections{requests: map[string]*connRequest{}, starts: map[string]*connStart{}}
+		s.connState = &connections{
+			requests: map[string]*connRequest{}, byCode: map[string]*connRequest{}, starts: map[string]*connStart{},
+		}
 	})
 	return s.connState
 }
@@ -91,15 +98,23 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}
+	name = textform.Compose(sharingdomain.ConnectionName(name, from))
 	secret := kernel.NewSecret("")
 	now := s.d.Clock.Now()
-	r := &connRequest{id: kernel.NewID("cr"), code: accessdomain.NewPairingCode(), secretHash: kernel.HashSecret(secret),
-		name: name, from: from, created: now, status: ConnPending}
+	r := &connRequest{id: kernel.NewID("cr"), code: accessdomain.NewCode(accessdomain.LongCode), secretHash: kernel.HashSecret(secret),
+		name: name, from: from, network: ipkey.Network(from), created: now, status: ConnPending}
 	c := s.conns()
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.prune(now)
+	if !c.roomForRequest(r.network, now) {
+		return ConnectionRequestOutput{}, errTooManyConnecting()
+	}
+	for c.byCode[r.code] != nil {
+		r.code = accessdomain.NewCode(accessdomain.LongCode)
+	}
+	c.byCode[r.code] = r
 	c.requests[r.id] = r
-	c.mu.Unlock()
 	return ConnectionRequestOutput{ID: r.id, Code: r.code, Secret: secret, Expires: now.Add(ConnectionTTL),
 		ConfirmURL: strings.TrimRight(s.d.WebURL(), "/") + "/connect?code=" + r.code}, nil
 }
@@ -156,10 +171,8 @@ func (s *Service) pendingByCode(code string) (*connRequest, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := s.d.Clock.Now()
-	for _, r := range c.requests {
-		if r.code == code && r.status == ConnPending && now.Before(r.created.Add(ConnectionTTL)) {
-			return r, nil
-		}
+	if r := c.byCode[code]; r != nil && r.status == ConnPending && now.Before(r.created.Add(ConnectionTTL)) {
+		return r, nil
 	}
 	return nil, kernel.NotFound("no server is waiting with code %s", code).WithFix("check the code on the other server; codes last 10 minutes")
 }
@@ -234,28 +247,63 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	if err := s.checkHosted(api); err != nil {
 		return StartConnectionOutput{}, err
 	}
+	api, err = sharingdomain.HostURL(api, s.d.AllowLoopback)
+	if err != nil {
+		return StartConnectionOutput{}, err
+	}
+	c := s.conns()
+	if !c.mayStart(string(owner), s.d.Clock.Now()) { // before the source is asked for nothing
+		return StartConnectionOutput{}, errTooManyConnecting()
+	}
 	req, err := s.d.Connector.RequestConnection(ctx, api, name)
 	if err != nil {
 		return StartConnectionOutput{}, err
 	}
+	// A connection keeps just a few short strings and a confirmation link.
+	const maxStartBytes = 16 << 10
+	if len(req.ID)+len(req.Code)+len(req.Secret)+len(req.ConfirmURL)+len(api)+len(webURL) > maxStartBytes {
+		return StartConnectionOutput{}, kernel.Unavailable("the source sent too large a connection answer")
+	}
+	if end := s.d.Clock.Now().Add(ConnectionTTL); req.Expires.After(end) {
+		req.Expires = end
+	}
 	// The request landed here: the address, whatever it is called, is this server.
-	c := s.conns()
 	c.mu.Lock()
-	_, self := c.requests[req.ID]
-	delete(c.requests, req.ID)
+	local, self := c.requests[req.ID]
+	if self {
+		delete(c.byCode, local.code)
+		delete(c.requests, req.ID)
+	}
 	c.mu.Unlock()
 	if self {
 		return StartConnectionOutput{}, kernel.Invalid("that's this server").
 			WithFix("type the address of another source, such as Cadenza Hosted")
 	}
+	if !webPage(req.ConfirmURL) {
+		return StartConnectionOutput{}, kernel.Invalid("%s did not say where to confirm the connection", hostName(webURL)).
+			WithFix("check the address, or ask the admin of that server to look at its web address")
+	}
 	st := &connStart{id: kernel.NewID("cs"), owner: string(owner), webURL: webURL, apiURL: api, requestID: req.ID,
 		secret: req.Secret, code: req.Code, confirmURL: req.ConfirmURL, name: hostName(webURL), expires: req.Expires,
 		status: ConnPending}
 	c.mu.Lock()
-	c.prune(s.d.Clock.Now())
+	defer c.mu.Unlock()
+	now := s.d.Clock.Now()
+	c.prune(now)
+	if !c.roomForStart(st.owner, now) {
+		return StartConnectionOutput{}, errTooManyConnecting()
+	}
 	c.starts[st.id] = st
-	c.mu.Unlock()
 	return st.view(), nil
+}
+
+// maxConfirmURL bounds the address of the page to confirm on.
+const maxConfirmURL = 2000
+
+// webPage says whether raw, another server's word, is a page a browser opens.
+func webPage(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && len(raw) <= maxConfirmURL && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 // ConnectionStatus is A checking on a connection it started; once confirmed it
@@ -337,8 +385,13 @@ func (st *connStart) view() StartConnectionOutput {
 
 // prune is called with mu held.
 func (c *connections) prune(now time.Time) {
+	if now.Before(c.nextPrune) {
+		return
+	}
+	c.nextPrune = now.Add(time.Minute)
 	for id, r := range c.requests {
 		if now.After(r.created.Add(2 * ConnectionTTL)) {
+			delete(c.byCode, r.code)
 			delete(c.requests, id)
 		}
 	}

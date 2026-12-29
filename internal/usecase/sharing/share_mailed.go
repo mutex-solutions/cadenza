@@ -14,7 +14,7 @@ import (
 // giveEmail gives to an address. The link that is mailed stands for the
 // address until somebody comes in by it, whether or not it has an account.
 func (s *Service) giveEmail(ctx context.Context, r Repo, rec *recorder, g giving) (gift, error) {
-	had, err := personOn(ctx, r, g.artifactID, g.to.person.Owner, g.now)
+	had, err := s.personOn(ctx, r, g.artifactID, g.to.person.Owner, g.now)
 	if err != nil {
 		return gift{}, err
 	}

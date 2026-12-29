@@ -1,7 +1,7 @@
 // The parts of a page made from a built-in template are corrected in place, with everything else as it was.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
-import { editPage, entry, post, saves } from "./test/forms.tsx";
+import { editPage, entry, newPage, post, saves } from "./test/forms.tsx";
 
 beforeEach(() => localStorage.clear());
 const md = (text: string) => ({ md: text, html: `<p>${text}</p>` });
@@ -37,6 +37,14 @@ it("corrects a part of a page from a built-in template and keeps the other parts
       data: { summary: "All is well", done: ["One", "Two"], blockers: { tone: "warning", text: "Waiting" } },
     }),
   );
+});
+it("opens the form of a new page whose list is named constructor", async () => {
+  const fields = [
+    { name: "constructor", type: "list", label: "Builders", fields: [{ name: "constructor", type: "text", label: "Builder" }] },
+  ];
+  newPage("block", "crew", { fields }, {}, "yours");
+  fireEvent.click(await screen.findByRole("button", { name: "+ Add row" }, { timeout: 3000 }));
+  expect((await screen.findByLabelText<HTMLInputElement>("Builder")).value).toBe("");
 });
 it("fills a part's own fields, and leaves out a part that was emptied", async () => {
   const { f } = editPage(post("progress", slots), progress);

@@ -47,7 +47,7 @@ func (c *client) replyFiles(ctx context.Context, id string) (spec.ReplyFiles, er
 		return out, err
 	}
 	r := spec.Response{ID: out.ReplyID, Files: out.Files}
-	return out, c.a.saveResponseFiles(ctx, &r)
+	return out, c.saveResponseFiles(ctx, &r)
 }
 
 func (b *localBackend) Files(ctx context.Context, id string) (any, error) {

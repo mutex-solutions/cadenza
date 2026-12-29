@@ -127,3 +127,37 @@ func exportMissing(t *testing.T) {
 	}
 	wantFile(t, out, "precious")
 }
+
+// export and open are refused while the server runs, and the help and the reference say so before someone tries.
+func TestExportAndOpenNeedTheServerStopped(t *testing.T) {
+	t.Setenv("CADENZA_DATA_DIR", t.TempDir())
+	doc, err := os.ReadFile("../../docs/reference/server-commands.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := app.LoadConfig(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := app.New(context.Background(), cfg, "test", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	file := filepath.Join(t.TempDir(), "notes.cadenza")
+	writeFile(t, file)
+	for name, args := range map[string][]string{"export": {"export", "t_1", file}, "open": {"open", file}} {
+		if err := run(args); err == nil || !strings.Contains(err.Error(), "another Cadenza server is using this database") {
+			t.Errorf("%s while the server runs: %v", name, err)
+		}
+		_, row, _ := strings.Cut(string(doc), "| `cadenza-server "+name+" <")
+		row, _, _ = strings.Cut(row, "\n")
+		_, line, _ := strings.Cut(usage, "\n  cadenza-server "+name+" <")
+		line, _, _ = strings.Cut(line, "\n  cadenza-server ")
+		for source, text := range map[string]string{"docs": row, "usage": line, "--help": commandHelp[name]} {
+			if !strings.Contains(strings.ToLower(strings.Join(strings.Fields(text), " ")), "stop the server first") {
+				t.Errorf("%s doesn't say to stop the server before %s:\n%s", source, name, text)
+			}
+		}
+	}
+}

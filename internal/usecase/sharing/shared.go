@@ -203,9 +203,6 @@ func (s *Service) SharedFile(ctx context.Context, owner kernel.OwnerID, id, sha2
 	if err != nil {
 		return files.FileURL{}, err
 	}
-	if s.isDown(row.Copy.path() + "/files/" + sha256) {
-		return files.FileURL{}, kernel.NotFound("file not found")
-	}
 	return s.copyFile(ctx, &row.Copy, sha256)
 }
 
@@ -214,7 +211,7 @@ func (s *Service) SharedFile(ctx context.Context, owner kernel.OwnerID, id, sha2
 // name the copy gives it.
 func (s *Service) copyFile(ctx context.Context, c *Copy, sha256 string) (files.FileURL, error) {
 	name, ok := c.fileName(sha256)
-	if !media.ValidSHA256(sha256) || !ok {
+	if !media.ValidSHA256(sha256) || !ok || s.isDown(c.path()+"/files/"+sha256) {
 		return files.FileURL{}, kernel.NotFound("file not found")
 	}
 	return s.d.Files.DownloadURL(ctx, c.Owner, sha256, name)

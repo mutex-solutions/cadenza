@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { dayText } from "@cadenza/app-state";
 import type { Input, Output } from "@cadenza/app-transport";
 import { AuthPage, Button, ErrorText, useAction } from "@cadenza/ui-web";
+import { CHECKING, useHumanCheck } from "../../app/humanCheck.tsx";
 import { useServices } from "../../app/services.tsx";
-import { Check, Field, formProblems, Problems } from "./fields.tsx";
+import { Check, Field, Problems, useChecked } from "./fields.tsx";
 
 const EMPTY: Input<"report-counter"> = {
   name: "",
@@ -22,17 +23,17 @@ export default function CounterPage() {
   const [form, setForm] = useState(EMPTY);
   const [sent, setSent] = useState<Output<"report-counter"> | null>(null);
   const set = (patch: Partial<Input<"report-counter">>) => setForm((f) => ({ ...f, ...patch }));
+  const human = useHumanCheck("counter");
   const action = useAction(async () => {
-    setSent(await client.call("report-counter", { params: { id: id.trim() }, body: form }));
+    // Always sent: a form without it counts as one from before the check.
+    const turnstile = (await human.ready()) ?? "";
+    try {
+      setSent(await client.call("report-counter", { params: { id: id.trim() }, body: { ...form, turnstile } }));
+    } finally {
+      human.reset();
+    }
   });
-  const [problems, setProblems] = useState<string[]>([]);
-  const submit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const found = formProblems(e.currentTarget);
-    setProblems(found);
-    if (found.length) return;
-    void action.run();
-  };
+  const { problems, submit } = useChecked(action.run);
 
   if (sent) {
     return (
@@ -72,9 +73,10 @@ export default function CounterPage() {
           onChange={(signature) => set({ signature })}
         />
         <Problems list={problems} />
-        <ErrorText error={action.error} />
+        <ErrorText error={human.formError(action.error)} />
+        {human.widget}
         <Button variant="pri" block type="submit" busy={action.busy}>
-          {action.busy ? "Sending…" : "Send counter-notice"}
+          {human.checking ? CHECKING : action.busy ? "Sending…" : "Send counter-notice"}
         </Button>
       </form>
     </AuthPage>

@@ -17,6 +17,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/usecase/permission"
 )
 
+// ImportSettings reads and updates the history of opened files under the owner's lock.
+type ImportSettings interface {
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
 // Repo is the storage the library needs. Get* methods return a kernel NotFound
 // error when nothing matches.
 type Repo interface {
@@ -25,6 +31,10 @@ type Repo interface {
 	// LockOwner serialises count-then-insert limits for one account in this
 	// transaction (Postgres advisory lock; a no-op on SQLite).
 	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+	// CheckAccount refuses an account that was deleted or suspended, for a
+	// change that stores something for it, in the change's transaction.
+	CheckAccount(ctx context.Context, owner kernel.OwnerID) error
+	ImportSettings
 	CreateThread(ctx context.Context, t *Thread) error
 	GetThread(ctx context.Context, owner kernel.OwnerID, id string) (*Thread, error)
 	// GetThreadForUpdate is GetThread holding the thread's row lock until
@@ -99,6 +109,9 @@ type Repo interface {
 	// it; a NotFound error if the reply is gone.
 	SetAgentReply(ctx context.Context, owner kernel.OwnerID, id, text string, at time.Time) error
 	ListReplies(ctx context.Context, owner kernel.OwnerID, threadID string) ([]Reply, error)
+	// SendSpeaker is the id of the reply that stands for the send rep came
+	// with: its verdict, else its first answer, else its first reply.
+	SendSpeaker(ctx context.Context, rep *Reply) (string, error)
 	// ThreadSessions names the agent sessions that asked in a thread or that
 	// its replies are for; one that is gone is left out.
 	ThreadSessions(ctx context.Context, owner kernel.OwnerID, threadID string) ([]SessionName, error)
@@ -177,8 +190,8 @@ type Repo interface {
 	// exist (with what the permission check needs of each), by id: at most
 	// limit of them after the thread id after ("" for the first page).
 	FileThreads(ctx context.Context, v permissiondomain.Viewer, sha256, after string, limit int) ([]Thread, error)
-	// SentToOthers is whether the thread has the file, or picture preview, only
-	// from replies to sessions other than f's: no version shows it.
+	// SentToOthers excludes a file or preview when no version shows it
+	// and no current reply sends it to this session.
 	SentToOthers(ctx context.Context, owner kernel.OwnerID, f FileFor) (bool, error)
 
 	GetCursor(ctx context.Context, sessionID string) (int64, error) // 0 when unset
@@ -307,8 +320,9 @@ type Files interface {
 	WriteGenerated(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, b []byte, store func(files.RecordFiles) error) error
 	// Open opens the bytes of a file the owner has; the caller closes it.
 	Open(ctx context.Context, owner kernel.OwnerID, sha256 string) (io.ReadCloser, error)
-	// RowURL signs a link to a file named by one of the owner's own posts.
-	RowURL(ctx context.Context, ref media.FileRef) (files.FileURL, error)
+	// RowURLs signs a link per row to the first of its files the owner has, ""
+	// when they have none of them.
+	RowURLs(ctx context.Context, owner kernel.OwnerID, rows [][]media.FileRef) ([]string, error)
 	// PrepareAgentUpload signs uploads for an agent, listing as existing only
 	// the stored files this session uploaded.
 	PrepareAgentUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, refs []media.FileRef) (files.UploadResponse, error)

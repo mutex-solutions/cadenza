@@ -229,6 +229,14 @@ type ImportOutput struct {
 	Files     int `json:"files"`
 	// Missing is how many files the export lacks or has damaged.
 	Missing int `json:"missing_files,omitempty"`
+	// LeftOut are the templates and blocks whose definition can't be used here.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
+}
+
+// LeftOut is a template or block an import didn't add, or not every version of.
+type LeftOut struct {
+	Kind string `json:"kind"` // "template" or "block"
+	Name string `json:"name"`
 }
 
 // Export states (ExportStatus.State).

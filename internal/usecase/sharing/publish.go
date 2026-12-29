@@ -141,28 +141,37 @@ func (s *Service) incoming(audience, to, artifactID string, snap library.Snapsho
 		Origin: CopyOrigin{Source: s.d.BaseURL, ArtifactID: artifactID, Version: snap.Version, At: kernel.Millis(s.d.Clock.Now())}}
 }
 
-// pushFiles copies the version's files to the host, reading them here
-// through short-lived signed links, and reports whether the host keeps the
-// ids of the copies it is sent. It asks with no files too, to learn that:
-// a host that keeps no ids refuses an empty list.
+// pushFiles copies the version's files to the host and reports whether the
+// host keeps the ids of the copies it is sent. It asks with no files too, to
+// learn that: a host that keeps no ids refuses an empty list.
 func (s *Service) pushFiles(ctx context.Context, owner kernel.OwnerID, c Conn, snap *library.Snapshot) (keepsIDs bool, err error) {
-	refs, needSize, err := s.forHost(ctx, c, snap)
+	srcs, err := s.filesFor(ctx, owner, c, snap)
 	if err != nil {
 		return false, err
 	}
+	return s.uploadFiles(ctx, c, srcs)
+}
+
+// filesFor are the version's files as the host takes them, with their sizes
+// and short-lived signed links to read them here.
+func (s *Service) filesFor(ctx context.Context, owner kernel.OwnerID, c Conn, snap *library.Snapshot) ([]FileSource, error) {
+	refs, needSize, err := s.forHost(ctx, c, snap)
+	if err != nil {
+		return nil, err
+	}
 	if len(refs) == 0 {
-		return s.uploadFiles(ctx, c, []FileSource{})
+		return []FileSource{}, nil
 	}
 	own := linkbase.WithFiles(ctx, "") // this server follows these links itself
 	urls, err := s.d.Files.CopyDownloads(own, owner, refs, needSize)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	srcs := make([]FileSource, len(refs))
 	for i, ref := range refs {
 		srcs[i] = FileSource{Ref: ref, URL: urls[i].URL}
 	}
-	return s.uploadFiles(ctx, c, srcs)
+	return srcs, nil
 }
 
 func (s *Service) uploadFiles(ctx context.Context, c Conn, srcs []FileSource) (bool, error) {

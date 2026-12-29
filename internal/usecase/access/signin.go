@@ -73,7 +73,9 @@ type Signin struct {
 	// PostgreSQL two transactions could both read the settings and the later
 	// one undo the other. One server writes to a database, so this is enough.
 	settingsMu sync.Mutex
-	out        *outbox
+	// passwordTurn holds one password check at a time (checkPassword).
+	passwordTurn chan struct{}
+	out          *outbox
 	// appJoins caps open sign-ups the phone app's requests start.
 	appJoins appSignups
 	// onSignUp runs once an open sign-up made an account (OnSignUp).
@@ -91,7 +93,8 @@ func NewSignin(d SigninDeps) *Signin {
 	if d.WebURL == "" {
 		d.WebURL = d.BaseURL
 	}
-	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces(), out: newOutbox()}
+	return &Signin{d: d, tries: newAttempts(d.Clock), graces: newRefreshGraces(), out: newOutbox(),
+		passwordTurn: make(chan struct{}, 1)}
 }
 
 // Client is who is asking to sign in: where from, with what, and what the

@@ -4,6 +4,10 @@ import (
 	"cmp"
 	"context"
 	"io"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
@@ -22,6 +26,27 @@ func (s *Service) DownloadURL(ctx context.Context, owner kernel.OwnerID, sha256,
 		return FileURL{}, err
 	}
 	return s.signDownload(ctx, rec, name)
+}
+
+// AdoptedURL signs a link to a file Adopt recorded just now, without reading
+// its record again.
+func (s *Service) AdoptedURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
+	return s.signDownload(ctx, &Record{SHA256: ref.SHA256, Type: ref.Type}, ref.Name)
+}
+
+// LinkOrigin is the address, as scheme://host[:port], that the links to files
+// and the uploads this request gets point to. It signs a link that is given to
+// nobody, so it is always the one the store really uses.
+func (s *Service) LinkOrigin(ctx context.Context) (string, error) {
+	l, err := s.blobs.PresignGet(ctx, strings.Repeat("0", 64), media.TypeOctetStream, "", time.Minute)
+	if err != nil {
+		return "", kernel.Unavailable("file storage is not reachable")
+	}
+	u, err := url.Parse(l.URL)
+	if err != nil || u.Host == "" {
+		return "", kernel.Internal(err, "read where file links point")
+	}
+	return u.Scheme + "://" + u.Host, nil
 }
 
 func (s *Service) signDownload(ctx context.Context, rec *Record, name string) (FileURL, error) {
@@ -60,15 +85,26 @@ func (s *Service) readRecord(ctx context.Context, rec *Record, limit int64) ([]b
 	return raw, nil
 }
 
-// RowURL signs a link to a file from its stored reference, with no read of
-// the owner's record: a library page signs one per row.
-func (s *Service) RowURL(ctx context.Context, ref media.FileRef) (FileURL, error) {
-	if !media.ValidSHA256(ref.SHA256) {
-		return FileURL{}, kernel.Invalid("bad sha256")
-	}
-	u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL)
+// RowURLs signs, for each library row of owner's files, a link to the first of
+// its owned references it can sign, and leaves the others empty. A
+// stored reference can name a file that never came with it. All rows cost one read.
+func (s *Service) RowURLs(ctx context.Context, owner kernel.OwnerID, rows [][]media.FileRef) ([]string, error) {
+	records, err := s.copyRecords(ctx, owner, slices.Concat(rows...))
 	if err != nil {
-		return FileURL{}, kernel.Unavailable("file storage is not reachable")
+		return nil, err
 	}
-	return u, nil
+	urls := make([]string, len(rows))
+	for i, refs := range rows {
+		for _, ref := range refs {
+			if _, ok := records[ref.SHA256]; !ok {
+				continue
+			}
+			// A row without its small picture is still a row.
+			if u, err := s.blobs.PresignGet(ctx, ref.SHA256, ref.Type, ref.Name, DownloadTTL); err == nil {
+				urls[i] = u.URL
+				break
+			}
+		}
+	}
+	return urls, nil
 }

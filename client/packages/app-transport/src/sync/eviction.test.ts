@@ -1,5 +1,5 @@
 /** SyncEngine removes threads the server says are gone from its cache and saved copy. */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createClient } from "../everyCall.ts";
 import { memoryStorage, type KV } from "../storage.ts";
 import { fakeFetch, thread, threadView } from "../test/fakes.ts";
@@ -50,6 +50,22 @@ describe("SyncEngine cache eviction", () => {
     expect(copy.inbox).toEqual([]);
     expect(copy.order).toEqual([]);
     await expect(sync.openThread("dead")).rejects.toThrow("No such artifact");
+    sync.stop();
+  });
+
+  it("keeps the saved copy when the server is too old to know the address, and says so for one that isn't saved", async () => {
+    const storage = memoryStorage({ "sync:v1": structuredClone(SAVED) });
+    const old = () => new Response("404 page not found", { status: 404, headers: { "Cadenza-Server-Version": "0.2.8" } });
+    const f = fakeFetch(routes());
+    const client = createClient({ fetch: async (url, init) => (String(url).includes("/threads/") ? old() : f.fetch(url, init)) });
+    const onGone = vi.fn();
+    const sync = new SyncEngine({ client, storage, eventSource: null, onGone });
+    await sync.start();
+    await sync.openThread("dead");
+    await flush(10);
+    expect(sync.getState().threads.dead).toBeDefined();
+    expect(onGone).not.toHaveBeenCalled();
+    await expect(sync.openThread("other")).rejects.toThrow("older Cadenza");
     sync.stop();
   });
 

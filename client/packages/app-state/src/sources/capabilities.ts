@@ -1,5 +1,7 @@
 /** What a server can do, from /api/v1/version; fields an older server leaves out read as the v0.2.6 behaviour. */
 
+import { webAddress } from "../links/webAddress.ts";
+
 /** A server's capabilities, as the apps decide what to show. */
 export interface Capabilities {
   mode: "local" | "public";
@@ -16,6 +18,7 @@ export interface Capabilities {
   hostedOff: boolean;
   /** The terms version sign-up must accept, when open sign-up has terms. */
   termsVersion: string;
+  /** Where to read them; empty when the server names no web address. */
   termsUrl: string;
 }
 
@@ -52,7 +55,7 @@ export function capabilitiesOf(version: unknown): Capabilities {
     webSources: v.web_sources === true,
     hostedOff: v.hosted_off === true,
     termsVersion: signup === "open" ? str(legal.terms_version) : "",
-    termsUrl: str(legal.terms_url),
+    termsUrl: webAddress(legal.terms_url),
   };
 }
 

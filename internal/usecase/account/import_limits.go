@@ -11,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
+	"github.com/mutex-solutions/cadenza/internal/pkg/zipdir"
 	"github.com/mutex-solutions/cadenza/internal/template"
 )
 
@@ -89,45 +90,18 @@ func (s *Service) ImportLimit(ctx context.Context, owner kernel.OwnerID) (int64,
 	return min(limit, max(q.MaxBytes-u.Bytes, 0)+importSlack), nil
 }
 
-// errDirectoryTooLarge stops archive/zip reading an oversized directory.
-var errDirectoryTooLarge = errors.New("the ZIP directory is too large")
-
-// budgetReaderAt fails reads once budget bytes have been read, so
-// zip.NewReader, which reads directory entries until one is malformed
-// whatever count the archive declares, holds a bounded number of them.
-// Reads are free again once the directory is read (spent).
-type budgetReaderAt struct {
-	ra     io.ReaderAt
-	budget int64
-	spent  bool
-}
-
-func (b *budgetReaderAt) ReadAt(p []byte, off int64) (int, error) {
-	if !b.spent {
-		if b.budget -= int64(len(p)); b.budget < 0 {
-			return 0, errDirectoryTooLarge
-		}
-	}
-	return b.ra.ReadAt(p, off)
-}
-
 // openExport reads the export's directory within its budgets and refuses,
 // from the declared sizes alone, tables larger than an import decodes or
 // a file larger than any stored. archive/zip holds each entry to its
 // declared size, so nothing read later can be larger. It returns the
 // declared bytes of the files, for the quota.
 func openExport(ra io.ReaderAt, size int64) (*zip.Reader, int64, error) {
-	br := &budgetReaderAt{ra: ra, budget: maxDirectoryBytes + 128<<10}
-	zr, err := zip.NewReader(br, size)
-	br.spent = true
-	if errors.Is(err, errDirectoryTooLarge) {
+	zr, err := zipdir.Open(ra, size, maxDirectoryBytes, maxImportEntries)
+	if errors.Is(err, zipdir.ErrTooLarge) {
 		return nil, 0, errTooLarge()
 	}
 	if err != nil {
 		return nil, 0, kernel.Invalid("this is not a Cadenza export (not a ZIP file)")
-	}
-	if len(zr.File) > maxImportEntries {
-		return nil, 0, errTooLarge()
 	}
 	var tableBytes, fileBytes int64
 	for _, f := range zr.File {
@@ -171,4 +145,8 @@ func stopped(ctx context.Context) error {
 			WithFix("export it again from the server it came from; if it keeps failing, import it into a server with more room")
 	}
 	return err
+}
+
+func errTooLarge() error {
+	return kernel.Invalid("the export is too large to import here").WithFix("import it into a server with more room, or export less")
 }

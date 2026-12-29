@@ -49,6 +49,13 @@ func (r *run) upgradeAlone(ctx context.Context, b before) (tables, []int64, erro
 	r.report.say("migrations that ran: %v; %d rows in %d tables before", ran, b.rows.count(), len(b.rows))
 	r.report.differences(compareRows(b.rows, rows), from(r.options.release, b.upgradeRows()))
 	r.compareFiles(b, s)
+	if _, reads := rows[searchParts]; reads && s.pg == nil {
+		wrong, all, err := s.indexWrong(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		r.report.check(all > 0 && wrong == 0, "of %d rows of the word index, %d don't hold exactly the words of their artifact", all, wrong)
+	}
 	return rows, ran, nil
 }
 

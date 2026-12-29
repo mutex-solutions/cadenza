@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // limits bound the manifest read into memory. The manifest comes last and
@@ -27,6 +29,15 @@ type limits struct {
 // An entry takes about 210 bytes: a stored file's path and hash have fixed
 // lengths, and a table's name has at most 63 bytes.
 var defaultLimits = limits{manifest: 64 << 20, perEntry: 512}
+
+const (
+	// maxDatabaseFiles is far above the tables a Postgres server has, each of
+	// which is one file. Stored files have no such bound.
+	maxDatabaseFiles = 1000
+	// maxPadding is what may follow the end of the tar: programs that pack one
+	// fill up its last block.
+	maxPadding = 1 << 20
+)
 
 // verify reads the archive in file the way a restore does, without writing
 // anything, so that a backup is only called one when it can be restored.
@@ -64,6 +75,7 @@ func readArchive(ctx context.Context, file string, lim limits, each func(name st
 	got := map[string]Entry{}
 	var m Manifest
 	var sawManifest bool
+	databaseFiles := 0
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -82,8 +94,8 @@ func readArchive(ctx context.Context, file string, lim limits, each func(name st
 			}
 			sawManifest = true
 		case h.Typeflag == tar.TypeReg && allowedPath(h.Name):
-			if _, twice := got[h.Name]; twice {
-				return Manifest{}, fmt.Errorf("the backup holds %s twice", h.Name)
+			if err := checkEntry(h.Name, got, &databaseFiles); err != nil {
+				return Manifest{}, err
 			}
 			e, err := each(h.Name, tr)
 			if err != nil {
@@ -94,15 +106,49 @@ func readArchive(ctx context.Context, file string, lim limits, each func(name st
 			return Manifest{}, fmt.Errorf("the backup has an unexpected entry %q", h.Name)
 		}
 	}
-	// The tar ends before the compressed stream does: its end holds the
-	// checksum of everything read, the manifest included.
-	if _, err := io.Copy(io.Discard, gz); err != nil { //nolint:gosec // discarded as it is read, nothing is kept
-		return Manifest{}, fmt.Errorf("the end of the backup is damaged or cut off: %w", err)
+	if err := checkEnd(gz); err != nil {
+		return Manifest{}, err
 	}
 	if !sawManifest {
 		return Manifest{}, fmt.Errorf("%s has no manifest: it is not a complete Cadenza backup", file)
 	}
 	return m, m.check(got)
+}
+
+// checkEntry refuses a file before any of it is unpacked: one the archive had
+// already, a stored file that isn't where the server keeps it, a database file
+// in a folder of its own, and more database files, which it counts, than there
+// can be.
+func checkEntry(name string, got map[string]Entry, databaseFiles *int) error {
+	if _, twice := got[name]; twice {
+		return fmt.Errorf("the backup holds %s twice", name)
+	}
+	if _, ok := storedHash(name); !ok && strings.HasPrefix(name, filesDir) {
+		return errWrongName(name)
+	}
+	if file, ok := strings.CutPrefix(name, databaseDir); ok {
+		if strings.Contains(file, "/") {
+			return fmt.Errorf("the backup has an unexpected entry %q", name)
+		}
+		*databaseFiles++
+	}
+	if *databaseFiles > maxDatabaseFiles {
+		return fmt.Errorf("the backup holds more than %d database files: it is damaged or was changed", maxDatabaseFiles)
+	}
+	return nil
+}
+
+// checkEnd reads what follows the tar. It ends before the compressed stream
+// does, whose end holds the checksum of everything read, the manifest included.
+func checkEnd(gz io.Reader) error {
+	_, err := io.CopyN(io.Discard, gz, maxPadding+1)
+	if err == nil {
+		return errors.New("the backup goes on after its end: it is damaged or was changed")
+	}
+	if !errors.Is(err, io.EOF) {
+		return fmt.Errorf("the end of the backup is damaged or cut off: %w", err)
+	}
+	return nil
 }
 
 // stoppable reads from r until ctx ends.
@@ -147,12 +193,25 @@ func hashEntry(w io.Writer, name string, r io.Reader) (Entry, error) {
 // that name. A backup whose manifest was rewritten to match swapped bytes
 // is refused here.
 func checkFileName(name, sum string) error {
-	rest, ok := strings.CutPrefix(name, filesDir+"sha256/")
-	if !ok {
+	if !strings.HasPrefix(name, filesDir) {
 		return nil
 	}
-	if strings.Count(rest, "/") != 1 || strings.ReplaceAll(rest, "/", "") != sum || !strings.HasPrefix(rest, sum[:2]+"/") {
-		return fmt.Errorf("%s does not hold the file its name says: the backup is damaged or was changed", name)
+	if hash, ok := storedHash(name); !ok || hash != sum {
+		return errWrongName(name)
 	}
 	return nil
+}
+
+// storedHash is the SHA-256 in a stored file's path in the archive. ok is
+// false for any other path, also one that differs only in upper and lower
+// case, which some disks take for the same.
+func storedHash(name string) (sha string, ok bool) {
+	rest, ok := strings.CutPrefix(name, filesDir+"sha256/")
+	dir, file, _ := strings.Cut(rest, "/")
+	sha = dir + file
+	return sha, ok && len(dir) == 2 && media.ValidSHA256(sha)
+}
+
+func errWrongName(name string) error {
+	return fmt.Errorf("%s does not hold the file its name says: the backup is damaged or was changed", name)
 }

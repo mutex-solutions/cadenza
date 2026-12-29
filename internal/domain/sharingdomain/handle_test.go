@@ -28,3 +28,46 @@ func TestLooksLikeFlagsConfusableNames(t *testing.T) {
 		t.Errorf("an unlike name is flagged: %q", got)
 	}
 }
+
+func TestLooksLikeReadsNamesAsTheyAreSeen(t *testing.T) {
+	plain := Profile{Owner: "mai", Handle: "mai.tran", Name: "Mai Tran"}
+	for _, name := range []string{"Mai Tran\u200b", "Mai\u2060 Tran", "\ufeffMai Tran", "Ma\u00adi Tran", "Mai \u200eTran"} {
+		if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: name}, []Profile{plain}); got != "mai.tran" {
+			t.Errorf("%q beside a contact's Mai Tran: %q", name, got)
+		}
+		if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: "Mai Tran"}, []Profile{{Owner: "mai", Handle: "m2", Name: name}}); got != "m2" {
+			t.Errorf("a contact's %q beside Mai Tran: %q", name, got)
+		}
+	}
+	if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: "\u200b"}, []Profile{{Owner: "mai", Handle: "m2", Name: "\u2060"}}); got != "" {
+		t.Errorf("two names with nothing to see are flagged: %q", got)
+	}
+	if Skeleton("mo\u200b") != "mo\u200b" {
+		t.Error("the stored form changed")
+	}
+}
+
+// A sign a language may need between its letters, or a blank that is no
+// plain space, is not seen either: the names still look the same.
+func TestLooksLikeReadsNamesOfEveryScriptAsTheyAreSeen(t *testing.T) {
+	for theirs, mine := range map[string]string{
+		"สมชาย":    "สม\u200bชาย",
+		"ສົມໄຊ":    "ສົມ\u200bໄຊ",
+		"សុខា":     "សុ\u200bខា",
+		"علی":      "عل\u200dی",
+		"Mai Tran": "Mai\u00a0Tran",
+		"Mai Tr":   "Mai\u3000Tr",
+		"Mai T":    "Mai\u202fT\ufe0e",
+	} {
+		contact := Profile{Owner: "c", Handle: "real", Name: theirs}
+		if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: mine}, []Profile{contact}); got != "real" {
+			t.Errorf("%q beside a contact's %q: %q", mine, theirs, got)
+		}
+		if got := LooksLike(contact, []Profile{{Owner: "eve", Handle: "x1", Name: mine}}); got != "x1" {
+			t.Errorf("%q beside a contact's %q: %q", theirs, mine, got)
+		}
+	}
+	if got := LooksLike(Profile{Owner: "eve", Handle: "x1", Name: "\u200d\u00a0"}, []Profile{{Owner: "c", Handle: "real", Name: "\u3000"}}); got != "" {
+		t.Errorf("two names with nothing to see are flagged: %q", got)
+	}
+}

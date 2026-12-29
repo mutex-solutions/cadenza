@@ -36,6 +36,11 @@ type Repo interface {
 
 	SigninRepo
 
+	// LockOwner serializes what must not cross the deletion of an account, for
+	// the rest of the transaction. Take it first (Postgres advisory lock; a
+	// no-op on SQLite).
+	LockOwner(ctx context.Context, owner kernel.OwnerID) error
+
 	CreateMachine(ctx context.Context, m *accessdomain.Machine) error
 	GetMachine(ctx context.Context, owner kernel.OwnerID, id string) (*accessdomain.Machine, error)
 	GetMachineByKeyHash(ctx context.Context, keyHash string) (*accessdomain.Machine, error)
@@ -67,6 +72,12 @@ type Repo interface {
 	// UpdatePairing stores p if the stored pairing still has status from; a
 	// Conflict error if it moved on meanwhile.
 	UpdatePairing(ctx context.Context, p *accessdomain.Pairing, from string) error
+	// DeleteOldPairings deletes the pairings whose code expired before a time,
+	// except approved ones whose machine has not fetched its key.
+	DeleteOldPairings(ctx context.Context, before time.Time) (int, error)
+	// DeleteKeysWithoutAccount deletes the machines, with their keys, and the
+	// keys of other servers whose account doesn't exist, and counts both.
+	DeleteKeysWithoutAccount(ctx context.Context) (machines, hostKeys int, err error)
 
 	GetAgentSessionByExternal(ctx context.Context, machineID, agent, externalID string) (*accessdomain.AgentSession, error)
 	// AgentSessionRevoked reports whether the person revoked a session of

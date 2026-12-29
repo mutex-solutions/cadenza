@@ -16,6 +16,19 @@ const report = (extra: Partial<Report> = {}): Report => ({
   ...extra,
 });
 
+const countered = report({
+  status: "countered",
+  counter: {
+    name: "Bo",
+    email: "bo@example.com",
+    address: "1 Main St",
+    details: "it is mine",
+    signature: "Bo",
+    at: 1,
+    restore_after: 2,
+  },
+});
+
 describe("ContentReports", () => {
   it("lists reports to decide and takes one down after asking", async () => {
     let reports = [report(), report({ id: "rp_2", status: "rejected" })];
@@ -108,18 +121,6 @@ describe("ContentReports", () => {
   });
 
   it("shows a counter-notice and asks before keeping the content down", async () => {
-    const countered = report({
-      status: "countered",
-      counter: {
-        name: "Bo",
-        email: "bo@example.com",
-        address: "1 Main St",
-        details: "it is mine",
-        signature: "Bo",
-        at: 1,
-        restore_after: 2,
-      },
-    });
     const { services, f } = makeServices({
       "GET /api/v1/reports": () => ({ body: { reports: [countered] } }),
       "POST /api/v1/reports/rp_1/decide": () => ({ body: { ...countered, status: "upheld" } }),
@@ -133,6 +134,65 @@ describe("ContentReports", () => {
     );
     expect(await screen.findByText("Kept down for good")).toBeTruthy();
     expect(f.of("POST", "/api/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "uphold" });
+  });
+
+  it("sets a counter-notice from the wrong person aside after asking, and says so on the report", async () => {
+    let now = countered;
+    const { services, f } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [now] } }),
+      "POST /api/v1/reports/rp_1/decide": () => {
+        now = { ...countered, status: "disabled" };
+        return { body: now };
+      },
+    });
+    renderWith(<ContentReports />, services);
+    fireEvent.click(await screen.findByRole("button", { name: "Set counter-notice aside" }));
+    const ask = screen.getByRole("dialog", { name: "Set this counter-notice aside?" });
+    expect(f.of("POST", "/api/v1/reports/rp_1/decide")).toHaveLength(0);
+    fireEvent.click(within(ask).getByRole("button", { name: "Set aside" }));
+    expect(await screen.findByText("Counter-notice set aside")).toBeTruthy();
+    expect(f.of("POST", "/api/v1/reports/rp_1/decide")[0]?.body).toEqual({ action: "reopen" });
+    expect(await screen.findByText(/A counter-notice from Bo was set aside/)).toBeTruthy();
+    expect(screen.queryByText(/it can be restored from/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set counter-notice aside" })).toBeNull();
+  });
+
+  it("shows the reports page by page, and reads as many again after a decision", async () => {
+    let all = Array.from({ length: 120 }, (_, i) => report({ id: `rp_${i}`, path: `/p/${i}` }));
+    const { services, f } = makeServices({
+      "GET /api/v1/reports": (c) => {
+        const q = new URL(c.url, "https://c.test").searchParams;
+        const from = Number(q.get("cursor") ?? 0);
+        const to = from + Number(q.get("limit"));
+        return { body: { reports: all.slice(from, to), next: to < all.length ? String(to) : undefined, pending: all.length, decided: 7 } };
+      },
+      "POST /api/v1/reports/rp_0/decide": () => {
+        all = all.slice(1);
+        return { body: report({ id: "rp_0", status: "rejected" }) };
+      },
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText("120 to decide · 7 decided")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Take down" })).toHaveLength(50);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Take down" })).toHaveLength(100));
+    fireEvent.click(screen.getAllByRole("button", { name: "Nothing to take down" })[0]!);
+    expect(await screen.findByText("119 to decide · 7 decided")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Take down" })).toHaveLength(100);
+    fireEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Take down" })).toHaveLength(119));
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+    expect(f.of("GET", "/api/v1/reports")).toHaveLength(5);
+  });
+
+  it("says how many more reports about the page were only counted", async () => {
+    const { services } = makeServices({
+      "GET /api/v1/reports": () => ({ body: { reports: [report({ more: 1 }), report({ id: "rp_2", more: 12 }), report({ id: "rp_3" })] } }),
+    });
+    renderWith(<ContentReports />, services);
+    expect(await screen.findByText("1 more report about this page came later. Only their number is kept.")).toBeTruthy();
+    expect(screen.getByText("12 more reports about this page came later. Only their number is kept.")).toBeTruthy();
+    expect(screen.getAllByText(/Only their number is kept/)).toHaveLength(2);
   });
 
   it("leaves a report about your own page to another admin, without who sent it", async () => {

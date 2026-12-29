@@ -164,6 +164,24 @@ func TestABlockedPersonDoesNotLearnTheNewHandle(t *testing.T) {
 	}
 }
 
+// The note that somebody looks like a contact names that contact by the handle
+// the viewer knows, as every list does: not the one they took after blocking.
+func TestALookAlikeNamesTheHandleTheViewerKnows(t *testing.T) {
+	f := setup(t)
+	must(t, f.Sharing.Always(ctx, f.ana, string(f.bao), true))
+	must(t, f.Sharing.Block(ctx, f.bao, string(f.ana), true))
+	must(t, f.choose(f.bao, "quiet.place"))
+	for name, want := range map[string]string{f.people(t, f.bao).Name: "bao", "quiet place": ""} {
+		_, err := f.Sharing.SetPeople(ctx, f.chi, sharing.PeopleInput{Name: &name})
+		must(t, err)
+		page, err := f.Sharing.Person(ctx, f.ana, string(f.chi))
+		must(t, err)
+		if page.Person.LooksLike != want {
+			t.Errorf("somebody named %q looks like @%s, want %q", name, page.Person.LooksLike, want)
+		}
+	}
+}
+
 // Nobody is asked to accept something from a person without a handle: a
 // request waits while its sender has none, and comes back with the next.
 func TestARequestAlwaysSaysWhoSentIt(t *testing.T) {
@@ -297,8 +315,8 @@ func TestACopyOnASourceFollowsTheNewHandle(t *testing.T) {
 	}
 }
 
-// Somebody who blocked the sender and then changed their handle is not given
-// away by a source either.
+// Somebody who blocked the sender and then changed their handle is nobody on a
+// source either, for who types the new one. The copy they have goes on.
 func TestASourceDoesNotGiveAwayWhoMovedAway(t *testing.T) {
 	f, home, _, host := twoServers(t)
 	in := sharing.SendInput{To: "@bao", HostID: host.ID, As: "ana"}
@@ -308,9 +326,18 @@ func TestASourceDoesNotGiveAwayWhoMovedAway(t *testing.T) {
 	must(t, f.choose(f.bao, "quiet.place"))
 	up, err := home.UpdateCopy(ctx, f.ana, sent.ID)
 	must(t, err)
+	if up.To != "@bao" {
+		t.Fatalf("the update names %s", up.To)
+	}
 	in.To = "@quiet.place"
-	_, err = home.Send(ctx, f.ana, f.artifact, in)
-	if up.To != "@bao" || err != nil {
-		t.Fatalf("the update names %s, a send to the new handle says %v", up.To, err)
+	for _, artifact := range []string{f.artifact, f.publish(t, "")} {
+		_, err = home.Send(ctx, f.ana, artifact, in)
+		wantKind(t, err, kernel.KindNotFound, "a send to the new handle")
+		if !strings.Contains(err.Error(), "nobody is @quiet.place") {
+			t.Errorf("the source says %v", err)
+		}
+	}
+	if list := copiesOf(t, home, f); len(list) != 1 || list[0].To != "@bao" {
+		t.Errorf("listed %+v", list)
 	}
 }

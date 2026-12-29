@@ -76,8 +76,10 @@ const BRIDGE = `
   var ATTRS = { a: ["href", "title"], img: ["src", "alt", "title"], ol: ["start"], th: ["align"], td: ["align"], input: ["type", "checked", "disabled"], code: ["class"] };
   function safeUrl(url, img) {
     var u = String(url).trim();
+    // The WebView drops some control characters before it reads an address: with one, the scheme here isn't the one it finds.
+    if (/[\\x00-\\x1f\\x7f-\\x9f]/.test(u)) return false;
     var m = /^([a-z][a-z0-9+.-]*):/i.exec(u);
-    if (!m) return u.indexOf("//") !== 0;
+    if (!m) return img ? !/^[\\\\/]{2}/.test(u) : u.charAt(0) === "#";
     var scheme = m[1].toLowerCase();
     if (scheme === "https" || scheme === "http") return true;
     return img ? scheme === "cadenza-file" || scheme === "blob" || /^data:image\\/(png|gif|jpe?g|webp);/i.test(u) : scheme === "mailto";
@@ -249,7 +251,7 @@ ${QUESTIONS_SCRIPT}${COMMENTS_SCRIPT}${MENTIONS_SCRIPT}
           s.querySelectorAll('img[data-file]').forEach(function (img) {
             var sha = img.getAttribute("data-file");
             var file = post.attachments.find(function (a) { return a.file && a.file.sha256 === sha; });
-            if (file && file.file.name.toLowerCase().endsWith(".excalidraw")) {
+            if (file && file.file.name.toLowerCase().endsWith(".excalidraw") && file.file.type.indexOf("image/") !== 0) {
               var image = post.attachments.find(function (a) {
                 var base = "drawing-" + sha;
                 return a.file && (a.file.name === base + ".png" || a.file.name === base + ".webp") && a.file.type.indexOf("image/") === 0;

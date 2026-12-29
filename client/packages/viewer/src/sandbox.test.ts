@@ -427,6 +427,24 @@ describe("webpage attachments", () => {
     expect(inner.postMessage).not.toHaveBeenCalled();
   });
 
+  it("say so in place of a page that reads differently each time", async () => {
+    const read = DOMParser.prototype.parseFromString;
+    const parser = vi.spyOn(DOMParser.prototype, "parseFromString").mockImplementation(function (this: DOMParser, html, type) {
+      const doc = read.call(this, html, type);
+      doc.body.append(Object.assign(doc.createElement("link"), { rel: "preconnect" }));
+      return doc;
+    });
+    try {
+      const el = renderAttachment({ index: 0, file: ref("report.html", "text/html") }, options());
+      await flush();
+      await flush();
+      expect(el.querySelector("iframe")).toBeNull();
+      expect(el.querySelector(".cz-unavailable")!.textContent).toMatch(/^Can't load this page/);
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
   it("show 'unavailable' when the page can't be fetched", async () => {
     const el = renderAttachment(
       { index: 0, file: ref("./r.html", "text/html") },
@@ -437,4 +455,14 @@ describe("webpage attachments", () => {
     expect(el.querySelector("iframe")).toBeNull();
     expect(el.querySelector(".cz-unavailable")!.textContent).toMatch(/Can't load this page/);
   });
+});
+
+it.each([true, false])("keeps nested content without connection hints (static: %s)", (still) => {
+  const hint = '<link rel="preconnect">';
+  const html = `<div><template shadowrootmode="open">${hint}Title</template></div><iframe srcdoc='${hint}Body'></iframe><noscript>Fallback</noscript>`;
+  const out = sandboxSrcdoc(html, "", still);
+  expect(out).not.toContain("preconnect");
+  expect(out).not.toContain("Fallback");
+  expect(out).toContain("Title");
+  expect(out).toContain("Body");
 });

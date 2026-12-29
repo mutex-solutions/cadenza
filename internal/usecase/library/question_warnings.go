@@ -40,35 +40,29 @@ const maxNamedQuestions = 10
 // the agent should know about them: parts that don't exist, and questions
 // still open on earlier versions.
 func (s *Service) asked(ctx context.Context, r Repo, a Actor, p *Post, out *ShowOutput) error {
-	qs, err := r.ListQuestions(ctx, a.Owner, p.ThreadID)
+	qs, err := r.ListPostQuestions(ctx, a.Owner, p.ID)
 	if err != nil {
 		return err
 	}
 	var missing []string
-	var elsewhere []Question
 	for i := range qs {
 		q := &qs[i]
-		switch {
-		case q.PostID == p.ID && q.Ordinal > 0 && q.SessionID == a.SessionID:
-			out.QuestionIDs = append(out.QuestionIDs, q.ID)
-			if q.Detail.unplaced() {
-				missing = append(missing, fmt.Sprintf("question %d: no part %q; it shows at the top", q.Ordinal, q.Detail.At))
-			}
-		case q.Open() && !q.Review && q.PostID != p.ID:
-			elsewhere = append(elsewhere, *q)
+		if q.Ordinal == 0 || q.SessionID != a.SessionID {
+			continue
+		}
+		out.QuestionIDs = append(out.QuestionIDs, q.ID)
+		if q.Detail.unplaced() {
+			missing = append(missing, fmt.Sprintf("question %d: no part %q; it shows at the top", q.Ordinal, q.Detail.At))
 		}
 	}
 	if len(missing) > 0 {
 		out.Warnings = append(out.Warnings, strings.Join(missing, "; ")+". "+partsHint(p.Attachments))
 	}
-	if len(elsewhere) == 0 {
-		return nil
-	}
-	posts, err := r.ListPosts(ctx, a.Owner, p.ThreadID)
+	earlier, err := r.OpenQuestionsBefore(ctx, a.Owner, p.ThreadID, p.Seq)
 	if err != nil {
 		return err
 	}
-	out.Warnings = append(out.Warnings, stillWaiting(a, p, posts, elsewhere)...)
+	out.Warnings = append(out.Warnings, waitingOnEarlier(a, earlier)...)
 	return nil
 }
 
@@ -118,24 +112,9 @@ func (s *Service) askedNow(ctx context.Context, r Repo, a Actor, in posted, out 
 	return nil
 }
 
-// stillWaiting tells the session about the questions among qs on versions
-// before p: its own, which it can take back, and another session's, which it
-// can't.
-func stillWaiting(a Actor, p *Post, posts []Post, qs []Question) []string {
-	before := map[string]bool{}
-	for i := range posts {
-		before[posts[i].ID] = posts[i].Seq < p.Seq
-	}
-	var earlier []Question
-	for i := range qs {
-		if before[qs[i].PostID] {
-			earlier = append(earlier, qs[i])
-		}
-	}
-	return waitingOnEarlier(a, earlier)
-}
-
-// waitingOnEarlier words stillWaiting for the questions on earlier versions.
+// waitingOnEarlier tells the session about qs, the questions still open on
+// earlier versions: its own, which it can take back, and another session's,
+// which it can't.
 func waitingOnEarlier(a Actor, qs []Question) []string {
 	var mine []string
 	others := 0

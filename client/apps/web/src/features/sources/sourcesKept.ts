@@ -61,11 +61,16 @@ export const keepOwed = (shelf: TokenShelf, list: Owed[]) => keep(shelf, OWED_KE
 
 export const dropPending = (d: Kept) => keep(d.tab ?? d.shelf, PENDING_KEY, null);
 
-/** Makes account the one the list belongs to. True when it was another's, whose things have to go. */
+/**
+ * Makes account the one the list belongs to. True when it was another's, whose things have to go. The sign-outs that one
+ * still owes go here: nobody else keeps a token of theirs.
+ */
 export function takeList(d: Kept, account: string): boolean {
   const owner = read(d.shelf, ACCOUNT_KEY);
   if (owner !== account) keep(d.shelf, ACCOUNT_KEY, account);
-  return !!owner && owner !== account;
+  const others = !!owner && owner !== account;
+  if (others) keepOwed(d.shelf, []);
+  return others;
 }
 
 function dropTokens(d: Kept): void {

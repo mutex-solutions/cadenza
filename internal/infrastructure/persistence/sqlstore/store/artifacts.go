@@ -111,8 +111,8 @@ func (r *repo) ListDrafts(ctx context.Context, owner kernel.OwnerID) ([]library.
 	return out, nil
 }
 
-func (r *repo) ListNewDraftTexts(ctx context.Context, owner kernel.OwnerID) ([]library.Draft, error) {
-	xs, err := r.q.ListNewDraftTexts(ctx, string(owner))
+func (r *repo) ListNewDraftTexts(ctx context.Context, owner kernel.OwnerID, after string, limit int) ([]library.Draft, error) {
+	xs, err := r.q.ListNewDraftTexts(ctx, db.ListNewDraftTextsParams{OwnerID: string(owner), AfterID: after, RowLimit: int64(limit)})
 	if err != nil {
 		return nil, wrap(err, "list draft texts")
 	}

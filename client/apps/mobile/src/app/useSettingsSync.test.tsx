@@ -66,18 +66,19 @@ function setup(server: ReturnType<typeof fakeServer>, list: Source[]) {
     rename: jest.fn(async () => undefined),
   } as unknown as Sources;
   const setAppearance = jest.fn();
+  const setLook = jest.fn();
   function Probe(p: { list: Source[] }) {
     ref.current = useSettingsSync({
       appearance: "light",
       setAppearance,
       look,
-      setLook: jest.fn(),
+      setLook,
       sources: { ...sources, list: p.list, listNow: () => p.list },
       ready: true,
     });
     return null;
   }
-  return { ref, sources, setAppearance, Probe };
+  return { ref, sources, setAppearance, setLook, Probe };
 }
 
 describe("useSettingsSync", () => {
@@ -115,6 +116,26 @@ describe("useSettingsSync", () => {
     await act(() => ref.current!.syncNow());
     expect(setAppearance).toHaveBeenCalledWith("dark");
     await view.unmount();
+  });
+
+  it("uses only the parts of a synced look this app knows", async () => {
+    const by = "laptop";
+    const server = fakeServer({
+      appearance: {
+        style: { v: "aurora", t: 5, by },
+        scheme: { v: "constructor", t: 5, by },
+        font: { v: "plex", t: 5, by },
+        textSize: { v: 7, t: 5, by },
+      },
+    });
+    const { ref, setLook, Probe } = setup(server, [home]);
+    await render(<Probe list={[home]} />);
+    await act(async () => {
+      await ref.current!.turnOn(home.url, ["appearance"]);
+      await ref.current!.join("theirs");
+    });
+    await act(() => ref.current!.syncNow());
+    expect(setLook.mock.calls).toEqual([[{ font: "plex" }]]);
   });
 
   it("asks the first time even when the source's settings match this phone's, and not again after the answer", async () => {

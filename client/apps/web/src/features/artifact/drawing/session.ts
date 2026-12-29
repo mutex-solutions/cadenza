@@ -3,7 +3,7 @@
 import { editorId as retry } from "../note/noteStart.ts";
 import { saveInline } from "./inline.ts";
 import { errorLine, ApiError } from "@cadenza/app-transport";
-import { agentLabel, onlyYouAudience, versionOnScreen } from "@cadenza/app-state";
+import { agentLabel, nextTryIn, onlyYouAudience, versionOnScreen } from "@cadenza/app-state";
 import type { FileRef } from "@cadenza/app-transport/api";
 import type { Services } from "../../../app/services.tsx";
 import { HOME } from "../../../app/unsentWords.ts";
@@ -288,7 +288,13 @@ export class Session {
         this.draft = { ...this.draft, waits: true };
         this.keep();
       } else if (e instanceof ApiError && e.offline) this.offline = true;
-      else this.error = errorLine(e, S.drawing.lost);
+      else {
+        this.error = errorLine(e, S.drawing.lost);
+        if (e instanceof ApiError && e.rateLimited && !this.left) {
+          clearTimeout(this.idle);
+          this.idle = setTimeout(() => void this.save(), nextTryIn(e, 5000));
+        }
+      }
       return false;
     }
   }

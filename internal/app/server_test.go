@@ -328,3 +328,12 @@ func TestRunStopsWithTheWriterLossError(t *testing.T) {
 		t.Fatal("Run did not stop after the writer lock was lost")
 	}
 }
+
+func TestSecureSchemeCase(t *testing.T) {
+	for _, scheme := range []string{"HTTPS", "hTtPs", "http"} {
+		c := Config{PublicURL: scheme + "://example.com"}
+		if c.Secure() != (scheme != "http") {
+			t.Errorf("wrong secure setting for %s", scheme)
+		}
+	}
+}

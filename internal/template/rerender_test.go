@@ -40,3 +40,36 @@ func TestRerenderRemakesMarkdownHTML(t *testing.T) {
 		t.Error("data that isn't a View was accepted")
 	}
 }
+
+// expanding is a renderer whose HTML is far longer than its Markdown; it
+// counts how often it ran.
+type expanding struct{ ran *int }
+
+func (e expanding) Render(string) string {
+	*e.ran++
+	return strings.Repeat("x", 1<<20)
+}
+
+// The HTML of one view is bounded while it is made, not only afterwards.
+func TestAViewsHTMLIsBoundedAsItIsMade(t *testing.T) {
+	items := strings.TrimSuffix(strings.Repeat(`"a",`, MaxListItems), ",")
+	d := oneSlot(BlockList)
+	views := map[string]func(Renderer) (json.RawMessage, error){
+		"made": func(r Renderer) (json.RawMessage, error) { return d.Render(json.RawMessage(`{"x":[`+items+`]}`), r) },
+		"written": func(r Renderer) (json.RawMessage, error) {
+			return d.Render(json.RawMessage(`{"x":[`+items+`]}`), AsWritten(r, nil))
+		},
+		"made again": func(r Renderer) (json.RawMessage, error) {
+			return Rerender(json.RawMessage(`{"template":"t","slots":[{"name":"x","block":"list","label":"X","value":[`+items+`]}]}`), r)
+		},
+	}
+	for name, view := range views {
+		ran := 0
+		if out, err := view(expanding{&ran}); err == nil {
+			t.Errorf("%s: a view with %d MB of HTML", name, len(out)>>20)
+		}
+		if most := maxViewHTML>>20 + 1; ran > most {
+			t.Errorf("%s: %d fields of 1 MB were rendered, want at most %d", name, ran, most)
+		}
+	}
+}

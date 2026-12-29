@@ -29,13 +29,12 @@ func newAgentsEditWork(t *testing.T) agentsEditWork {
 	w.maker, _ = w.Session(t, vm, "s1")
 	w.near, w.nearActor = w.Session(t, vm, "s2")
 	page := media.FileRef{SHA256: sha("page"), Size: 4, Type: media.TypeHTML, Name: "page.html"}
-	for _, key := range []string{w.maker, w.near} {
-		w.upload(t, key, page, []byte("page"))
-	}
+	w.upload(t, w.maker, page, []byte("page"))
 	var first spec.ShowOutput
 	w.mustCall(t, "POST", "/api/v1/posts", w.maker, spec.ShowInput{Title: "Fix checkout", NewThread: true, RetryID: "one",
 		Attachments: []spec.Attachment{{File: &page}}}, &first)
 	w.art = first.ThreadID
+	w.upload(t, w.near, page, []byte("page"))
 	return w
 }
 

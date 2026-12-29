@@ -124,7 +124,7 @@ func notAVersion(t *Thread, base, newest int) error {
 		WithFix("run `cadenza open %s`, bring the changes of version %d into yours, then post again", t.ID, newest).WithArtifact(t.ID)
 }
 
-// madeBy names who made version seq of t, for an agent to read.
+// madeBy names who made version seq of t, for an agent of its owner to read.
 func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 	posts, err := r.ListPosts(ctx, t.Owner, t.ID)
 	if err != nil {
@@ -136,7 +136,7 @@ func madeBy(ctx context.Context, r Repo, t *Thread, seq int) (string, error) {
 		}
 		switch p := posts[i]; {
 		case p.Author != "":
-			name, err := r.PersonName(ctx, p.Author)
+			name, err := r.PersonName(ctx, t.Owner, p.Author)
 			return name.toAgents(p.Author, p.AuthorAgent != ""), err
 		case p.SessionID == "":
 			return "your human", nil
@@ -351,7 +351,7 @@ func (s *Service) decisions(ctx context.Context, a Actor, t *Thread, posts []Pos
 		version[posts[i].ID] = posts[i].Seq
 	}
 	out = make([]Decision, 0, len(picked))
-	who := s.sayers()
+	who := s.sayersTo(a.Owner)
 	for i := range picked {
 		r := &picked[i]
 		from, err := who.of(ctx, r.Author, r.AuthorAgent)

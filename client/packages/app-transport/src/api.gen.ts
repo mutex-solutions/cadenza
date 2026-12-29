@@ -582,6 +582,7 @@ export interface CounterInput {
   good_faith_mistake: boolean;
   consent_jurisdiction: boolean;
   signature: string;
+  turnstile?: string;
 }
 
 export interface CounterOutput {
@@ -1033,6 +1034,7 @@ export interface ImportOutput {
   artifacts: number;
   files: number;
   missing_files?: number;
+  left_out?: LeftOut[];
 }
 
 export interface ImportQuery {
@@ -1131,6 +1133,11 @@ export interface InviteOutput extends Invite {
 
 export interface InviteTokenInput {
   token: string;
+}
+
+export interface LeftOut {
+  kind: string;
+  name: string;
 }
 
 export interface Legal {
@@ -1269,6 +1276,11 @@ export interface LibrarySharedBy {
   id: string;
   handle: string;
   name: string;
+}
+
+export interface LinkPlaces {
+  files: string[];
+  pages: string[];
 }
 
 export interface LinkQuery {
@@ -1967,6 +1979,7 @@ export interface Report {
   decided_at?: number;
   counter?: Counter;
   shown?: ShownPage;
+  more?: number;
   own?: boolean;
 }
 
@@ -1985,6 +1998,9 @@ export interface ReportInput {
 
 export interface ReportList {
   reports: Report[];
+  next?: string;
+  pending: number;
+  decided: number;
 }
 
 export interface ReportOutput {
@@ -2018,6 +2034,11 @@ export interface ReportView extends ReportSummary {
   copy_now?: string;
   shown_at?: number;
   seen_version?: number;
+}
+
+export interface ReportsQuery {
+  cursor?: string;
+  limit?: number;
 }
 
 export interface Response {
@@ -2776,6 +2797,7 @@ export interface Version {
   legal: Legal;
   signin_methods: string[];
   share_hosts: string[];
+  links_at?: LinkPlaces;
   push: PushCapability;
   features?: string[];
 }
@@ -3135,6 +3157,7 @@ export interface EndpointQueries {
   "drafts": DraftsQuery;
   "draft-discard": DiscardDraftQuery;
   "draft-publish": PublishDraftQuery;
+  "reports": ReportsQuery;
   "account-export": ExportQuery;
   "account-export-status": ExportQuery;
   "account-import": ImportQuery;

@@ -18,13 +18,13 @@ const HOSTED = {
 const NAME = `${HOSTED.lead}: ${HOSTED.title}`;
 const OTHER = { kind: "connect" as const, hosted: false, title: "Connect another source", address: "", line: "A Public source." };
 
-function setup(row: typeof HOSTED | typeof OTHER, status: string | Error = "pending") {
+function setup(row: typeof HOSTED | typeof OTHER, status: string | Error = "pending", start = PENDING) {
   const client = fakeClient({
     "connection-start": () => {
       if (status instanceof Error) throw status;
-      return PENDING;
+      return start;
     },
-    "connection-status": () => ({ ...PENDING, status }),
+    "connection-status": () => ({ ...start, status }),
   });
   const onConnected = jest.fn();
   return { client, onConnected, ui: <ConnectDest row={row} onConnected={onConnected} pollMs={5} /> };
@@ -58,6 +58,25 @@ describe("ConnectDest", () => {
     expect(open).toHaveBeenCalledWith(PENDING.confirm_url);
     await fireEvent.press(screen.getByText("Cancel"));
     expect(screen.getByRole("button", { name: NAME })).toBeTruthy();
+  });
+
+  it("shows only the code when the address to confirm at is no page for it", async () => {
+    const s = setup(HOSTED, "pending", { ...PENDING, confirm_url: "tel:123/connect" });
+    await renderInApp(s.ui, s);
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    expect(screen.queryByTestId("connect-open")).toBeNull();
+  });
+
+  it("offers no page to open when the source names one that isn't a web address", async () => {
+    const client = fakeClient({
+      "connection-start": () => ({ ...PENDING, confirm_url: "cadenza://add-source?url=https://x.test" }),
+      "connection-status": () => PENDING,
+    });
+    await renderInApp(<ConnectDest row={HOSTED} onConnected={jest.fn()} pollMs={60_000} />, { client });
+    await fireEvent.press(screen.getByRole("button", { name: NAME }));
+    expect(await screen.findByText(/confirm code KQ7-4XM/)).toBeTruthy();
+    expect(screen.queryByTestId("connect-open")).toBeNull();
   });
 
   it("asks for the address of another source, and Cancel puts the row back", async () => {

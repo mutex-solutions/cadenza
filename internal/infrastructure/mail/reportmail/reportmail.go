@@ -45,6 +45,18 @@ func (n *Notifier) ReportReceived(ctx context.Context, r legal.Report) error {
 	return n.tellAdmins(ctx, r.ID, n.message(r))
 }
 
+// MoreReports emails every admin how many reports came since the last email.
+func (n *Notifier) MoreReports(ctx context.Context, more int) error {
+	reports, them := fmt.Sprintf("%d more reports", more), "them"
+	if more == 1 {
+		reports, them = "1 more report", "it"
+	}
+	return n.tellAdmins(ctx, "(gathered)", account.Mail{Subject: reports + " on Cadenza",
+		Text: reports + " about content on your Cadenza server arrived since the last email.\n\n" +
+			"Read " + them + " and decide in Admin, Content reports: " + n.web + "/admin/reports\n\n" +
+			"Nothing is taken down until you decide.\n"})
+}
+
 // AccountReported emails every admin that someone reported what another
 // person sent them. It says nothing about either person or the content.
 func (n *Notifier) AccountReported(ctx context.Context, id string) error {

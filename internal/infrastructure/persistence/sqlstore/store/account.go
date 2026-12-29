@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/infrastructure/persistence/sqlstore"
@@ -150,6 +152,14 @@ func (r *repo) LastActive(ctx context.Context) (map[kernel.OwnerID]time.Time, er
 		out[kernel.OwnerID(x.OwnerID)] = kernel.FromMillis(x.N)
 	}
 	return out, wrap(err, "read last activity")
+}
+
+func (r *repo) QuotaFor(ctx context.Context, id kernel.OwnerID) (account.Quota, error) {
+	q, err := r.q.QuotaFor(ctx, string(id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return account.Quota{}, nil
+	}
+	return account.Quota{MaxArtifacts: q.MaxArtifacts, MaxBytes: q.MaxBytes}, wrap(err, "read account quota")
 }
 
 func (r *repo) AllQuotas(ctx context.Context) (map[kernel.OwnerID]account.Quota, error) {

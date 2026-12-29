@@ -11,7 +11,7 @@ export default defineConfig({
   use: { reducedMotion: "reduce", actionTimeout: 5_000 },
   projects: [
     { name: "chromium" },
-    // The iPhone's engine, for the page the phone shows an artifact in and for places in web pages.
-    { name: "webkit", testMatch: /(phone-\w+|page-places)\.spec\.ts$/, use: { browserName: "webkit" } },
+    // The iPhone's engine, for the page the phone shows an artifact in and for places and hints in web pages.
+    { name: "webkit", testMatch: /(phone-\w+|page-places|page-hints)\.spec\.ts$/, use: { browserName: "webkit" } },
   ],
 });

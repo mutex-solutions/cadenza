@@ -11,6 +11,7 @@ const item = (thumb_url?: string) =>
 const keeper = (kept?: string) => ({
   keep: jest.fn<ThumbKeeper["keep"]>(async () => undefined),
   get: jest.fn<ThumbKeeper["get"]>(async () => kept),
+  loads: jest.fn<ThumbKeeper["loads"]>(async () => true),
 });
 const image = () => screen.getByTestId("row-thumb-image", { includeHiddenElements: true });
 
@@ -47,6 +48,19 @@ describe("Thumb", () => {
     expect(image().props.source).toEqual({ uri: URL });
     expect(thumbs.keep).toHaveBeenCalledTimes(1);
     expect(thumbs.keep).toHaveBeenCalledWith(URL);
+  });
+
+  it("shows the file's type instead of a picture from somewhere else than its source", async () => {
+    for (const kept of [undefined, KEPT]) {
+      const thumbs = keeper(kept);
+      thumbs.loads.mockResolvedValue(false);
+      const { unmount } = await render(<Thumb item={item(URL)} thumbs={thumbs} />);
+      if (kept) await fireEvent(image(), "error");
+      expect(screen.queryByTestId("row-thumb-image", { includeHiddenElements: true })).toBeNull();
+      expect(screen.getByText("PNG", { includeHiddenElements: true })).toBeTruthy();
+      expect(thumbs.keep).not.toHaveBeenCalled();
+      await unmount();
+    }
   });
 
   it("shows the kept copy without asking the source for it", async () => {

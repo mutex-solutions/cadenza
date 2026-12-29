@@ -1,0 +1,270 @@
+{
+  "most": 100000,
+  "charts": [
+    {
+      "name": "a short sequence",
+      "spec": {
+        "mark": "point",
+        "data": {
+          "sequence": {
+            "start": 0,
+            "stop": 50
+          }
+        },
+        "encoding": {
+          "x": {
+            "field": "data",
+            "type": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "name": "a sequence as long as may be",
+      "spec": {
+        "mark": "bar",
+        "data": {
+          "sequence": {
+            "start": 0,
+            "stop": 100000
+          }
+        },
+        "encoding": {
+          "y": {
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "name": "a sequence that is longer",
+      "spec": {
+        "mark": "bar",
+        "data": {
+          "sequence": {
+            "start": 0,
+            "stop": 100001
+          }
+        },
+        "encoding": {
+          "y": {
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      },
+      "mistake": "\"data\" makes 100001 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "a sequence in small steps",
+      "spec": {
+        "mark": "bar",
+        "data": {
+          "sequence": {
+            "start": 0,
+            "stop": 1000,
+            "step": 0.001
+          }
+        },
+        "encoding": {
+          "y": {
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      },
+      "mistake": "\"data\" makes 1000000 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "a sequence downwards",
+      "spec": {
+        "mark": "bar",
+        "data": {
+          "sequence": {
+            "start": 0,
+            "stop": -200000,
+            "step": -1
+          }
+        },
+        "encoding": {
+          "y": {
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      },
+      "mistake": "\"data\" makes 200000 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "a sequence that ends before it starts",
+      "spec": {
+        "mark": "bar",
+        "data": {
+          "sequence": {
+            "start": 9,
+            "stop": 0
+          }
+        },
+        "encoding": {
+          "y": {
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "name": "a density",
+      "spec": {
+        "mark": "line",
+        "data": {
+          "values": [
+            {
+              "v": 1
+            },
+            {
+              "v": 2
+            },
+            {
+              "v": 5
+            }
+          ]
+        },
+        "transform": [
+          {
+            "density": "v"
+          }
+        ],
+        "encoding": {
+          "y": {
+            "field": "value",
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "name": "a density in as many steps as may be",
+      "spec": {
+        "mark": "line",
+        "data": {
+          "values": [
+            {
+              "v": 1
+            },
+            {
+              "v": 2
+            },
+            {
+              "v": 5
+            }
+          ]
+        },
+        "transform": [
+          {
+            "density": "v",
+            "steps": 99999
+          }
+        ],
+        "encoding": {
+          "y": {
+            "field": "value",
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      }
+    },
+    {
+      "name": "a density in one step more",
+      "spec": {
+        "mark": "line",
+        "data": {
+          "values": [
+            {
+              "v": 1
+            },
+            {
+              "v": 2
+            },
+            {
+              "v": 5
+            }
+          ]
+        },
+        "transform": [
+          {
+            "density": "v",
+            "steps": 100000
+          }
+        ],
+        "encoding": {
+          "y": {
+            "field": "value",
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      },
+      "mistake": "a density makes 100001 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "a density in many steps",
+      "spec": {
+        "mark": "line",
+        "data": {
+          "values": [
+            {
+              "v": 1
+            },
+            {
+              "v": 2
+            },
+            {
+              "v": 5
+            }
+          ]
+        },
+        "transform": [
+          {
+            "density": "v",
+            "steps": 200000
+          }
+        ],
+        "encoding": {
+          "y": {
+            "field": "value",
+            "aggregate": "count",
+            "type": "quantitative"
+          }
+        }
+      },
+      "mistake": "a density makes 200001 rows, and a chart that makes more than 100000 is not drawn"
+    },
+    {
+      "name": "a long sequence in a layer",
+      "spec": {
+        "layer": [
+          {
+            "mark": "bar",
+            "data": {
+              "sequence": {
+                "start": 0,
+                "stop": 300000
+              }
+            },
+            "encoding": {
+              "y": {
+                "aggregate": "count",
+                "type": "quantitative"
+              }
+            }
+          }
+        ]
+      },
+      "mistake": "\"data\" makes 300000 rows, and a chart that makes more than 100000 is not drawn"
+    }
+  ]
+}

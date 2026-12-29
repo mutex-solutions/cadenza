@@ -1,14 +1,11 @@
 package cli
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
-	"os"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -68,9 +65,15 @@ type posted struct {
 	Next string `json:"next,omitempty"`
 }
 
+// hintID reports whether a hint may put id into a command.
+func hintID(id string) bool { return kernel.HintWord(id) }
+
 // postNext is waitNext for a post; an earlier post returned again, whose
 // question is closed, has nothing to wait for.
 func postNext(out spec.ShowOutput) string {
+	if !hintID(out.QuestionID) {
+		return ""
+	}
 	if out.QuestionStatus == "" {
 		return waitNext(out.QuestionID)
 	}
@@ -82,13 +85,17 @@ func postNext(out spec.ShowOutput) string {
 		next += ": your human closed it without an answer"
 	case spec.QuestionReplaced:
 		next += ": a newer version or question took its place"
+	case spec.QuestionWithdrawn, spec.QuestionOpen:
+		// The status alone describes the question.
+	default:
+		return ""
 	}
 	return next + ". To post it once more, add --retry-id <new id>"
 }
 
 // waitNext tells the agent how to get the answer to question id, if any.
 func waitNext(id string) string {
-	if id == "" {
+	if !hintID(id) {
 		return ""
 	}
 	return "keep working; run `cadenza wait " + id + "` in the background to get the answer"
@@ -313,52 +320,6 @@ func (c *client) definition(ctx context.Context, name string) (template.Definiti
 	}
 	d.Version = info.Version
 	return d, nil
-}
-
-// readData reads --data: inline JSON, @file, or - for stdin.
-func (a *App) readData(v string) (json.RawMessage, error) {
-	if v == "" {
-		return nil, kernel.Invalid("--template needs --data").WithFix(`pass --data '{"slot": …}' or --data @file.json; see cadenza templates <name>`)
-	}
-	return a.readJSON("--data", v, "check quotes and commas; pass a file with --data @file.json")
-}
-
-// readJSON reads the JSON of flag: inline, @file, or - for stdin. fix is for
-// text that is not JSON.
-func (a *App) readJSON(flag, v, fix string) (json.RawMessage, error) {
-	var b []byte
-	var err error
-	switch {
-	case v == "-":
-		b, err = io.ReadAll(io.LimitReader(a.Stdin, 1<<20))
-	case strings.HasPrefix(v, "@"):
-		b, err = os.ReadFile(a.abs(v[1:]))
-	default:
-		b = []byte(v)
-	}
-	if err != nil {
-		return nil, kernel.Invalid("reading %s: %v", flag, err).WithFix("check the path after %s @", flag)
-	}
-	if b, err = utf8JSON(flag, b); err != nil {
-		return nil, err
-	}
-	if !json.Valid(b) {
-		return nil, kernel.Invalid("%s is not valid JSON", flag).WithFix("%s", fix)
-	}
-	return json.RawMessage(b), nil
-}
-
-// redactJSON hides secret-looking text inside template data, keeping it valid JSON.
-func redactJSON(data json.RawMessage) json.RawMessage { return media.RedactJSON(data) }
-
-// redactData hides secrets in template data and says so: the agent wrote that
-// text and would not see the change otherwise.
-func redactData(data json.RawMessage, warnings []string) (json.RawMessage, []string) {
-	shown := redactJSON(data)
-	if !bytes.Equal(shown, data) {
-		warnings = append(warnings, "--data: hid secret-looking text; it shows as [redacted …], so check the post reads right")
-	}
-	return shown, warnings
 }
 
 // retryID makes the same call produce the same id, so retrying is safe. Give

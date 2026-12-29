@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -72,18 +73,32 @@ func tkhdSize(tkhd *node) (w, h int) {
 	return int(binary.BigEndian.Uint32(tkhd.data[at:]) >> 16), int(binary.BigEndian.Uint32(tkhd.data[at+4:]) >> 16)
 }
 
+// videoFormats are the formats ffmpeg may read a video as: those that hold the
+// video themselves. A playlist names other files, and those would be converted
+// in its place.
+const videoFormats = "mov,matroska,avi,mpegts,mpeg,flv,live_flv,asf,ogg,mxf,nut,rm,dv,wtv,ivf,obu,av1,h264,hevc,m4v,mpegvideo,mjpeg,yuv4mpegpipe"
+
 // ffmpegArgs is the conversion Cadenza asks for: H.264 at most 1080 pixels
-// tall, AAC audio, moov at the front.
+// tall, AAC audio, moov at the front. It reads the file in and no other.
 func ffmpegArgs(in, out string) []string {
-	return []string{"-y", "-i", in, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+	return []string{"-y", "-protocol_whitelist", "file", "-format_whitelist", videoFormats, "-i", in, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
 		"-vf", "scale=-2:'min(1080,ih)'", "-movflags", "+faststart", "-c:a", "aac", out}
 }
 
-// ffmpegFix is the exact command shown to the agent.
-func ffmpegFix(in, out string) string {
-	return fmt.Sprintf(`ffmpeg -i %s -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac %s`,
-		ShellQuote(in), ShellQuote(out))
+// ffmpegFix is the exact command shown to the agent on a system goos, or what
+// to do first when the file's path can't stand in one.
+func ffmpegFix(goos, in, out string) string {
+	from, ok := QuotePath(goos, in)
+	to, okTo := QuotePath(goos, out)
+	if !ok || !okTo {
+		return "rename the file and its folders to plain letters and digits, then run the command again"
+	}
+	return fmt.Sprintf(`ffmpeg -protocol_whitelist file -format_whitelist %s -i %s -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:'min(1080,ih)'" -movflags +faststart -c:a aac %s`,
+		videoFormats, from, to)
 }
+
+// convertFix is ffmpegFix for the file at path on this computer.
+func convertFix(path string) string { return ffmpegFix(runtime.GOOS, path, convertedName(path)) }
 
 // convertedName is where the fix command writes: next to the input, with
 // an .mp4 extension (or -h264.mp4 when the input is already .mp4).
@@ -94,16 +109,6 @@ func convertedName(in string) string {
 		return stem + "-h264.mp4"
 	}
 	return stem + ".mp4"
-}
-
-// ShellQuote quotes s for a POSIX shell when it has special characters.
-func ShellQuote(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune("-_./+=:,@%", r)
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // runFFmpeg runs the real ffmpeg found on PATH.
@@ -143,7 +148,7 @@ func prepareVideo(ctx context.Context, path string, src media.Source, size int64
 // mustConvert builds the refusal shown when a video needs ffmpeg.
 func mustConvert(path, why string) *kernel.Error {
 	return kernel.Invalid("%s %s; Cadenza plays H.264 MP4 up to 1080p", filepath.Base(path), why).
-		WithFix("%s", ffmpegFix(path, convertedName(path)))
+		WithFix("%s", convertFix(path))
 }
 
 // checkMP4 validates an MP4. When the file is a real MP4 that ffmpeg can
@@ -159,12 +164,12 @@ func checkMP4(path string, size int64, opts Options) (p *Prepared, why string, e
 	boxes, err := readBoxes(f, size)
 	if err != nil {
 		return nil, "", kernel.Invalid("%s is not a readable MP4: %v", filepath.Base(path), err).
-			WithFix("%s", ffmpegFix(path, convertedName(path)))
+			WithFix("%s", convertFix(path))
 	}
 	moov, _, err := readMoov(f, boxes)
 	if err != nil {
 		return nil, "", kernel.Invalid("%s is not a readable MP4: %v", filepath.Base(path), err).
-			WithFix("%s", ffmpegFix(path, convertedName(path)))
+			WithFix("%s", convertFix(path))
 	}
 	info, err := probeMP4(moov)
 	if errors.Is(err, errNoVideo) {
@@ -173,7 +178,7 @@ func checkMP4(path string, size int64, opts Options) (p *Prepared, why string, e
 	}
 	if err != nil {
 		return nil, "", kernel.Invalid("%s is not a readable MP4: %v", filepath.Base(path), err).
-			WithFix("%s", ffmpegFix(path, convertedName(path)))
+			WithFix("%s", convertFix(path))
 	}
 	if !info.h264() {
 		return nil, fmt.Sprintf("uses %q video, not H.264", info.codec), nil
@@ -183,7 +188,7 @@ func checkMP4(path string, size int64, opts Options) (p *Prepared, why string, e
 	}
 	if size > lim.VideoBytes {
 		return nil, "", tooBig(path, size, lim.VideoBytes, media.KindVideo,
-			"keep a shorter part, e.g. "+strings.Replace(ffmpegFix(path, convertedName(path)), "-crf 23", "-crf 28 -t 120", 1))
+			"keep a shorter part, e.g. "+strings.Replace(convertFix(path), "-crf 23", "-crf 28 -t 120", 1))
 	}
 
 	p = &Prepared{Path: path}
@@ -197,7 +202,7 @@ func checkMP4(path string, size int64, opts Options) (p *Prepared, why string, e
 		if err := writeFastStart(f, size, out); err != nil {
 			_ = p.Cleanup()
 			return nil, "", kernel.Invalid("%s could not be made fast-start: %v", filepath.Base(path), err).
-				WithFix("%s", ffmpegFix(path, convertedName(path)))
+				WithFix("%s", convertFix(path))
 		}
 		p.Path = out
 		p.Warnings = append(p.Warnings, filepath.Base(path)+": moved the index (moov) to the front so it plays while loading")
@@ -262,7 +267,7 @@ func convertVideo(ctx context.Context, path, why string, opts Options) (*Prepare
 	p, why, err := checkMP4(out, st.Size(), opts)
 	if err == nil && why != "" {
 		err = kernel.Invalid("ffmpeg output for %s still %s", filepath.Base(path), why).
-			WithFix("%s", ffmpegFix(path, convertedName(path)))
+			WithFix("%s", convertFix(path))
 	}
 	if err != nil {
 		_ = os.RemoveAll(dir)

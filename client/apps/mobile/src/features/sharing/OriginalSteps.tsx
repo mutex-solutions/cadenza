@@ -8,7 +8,7 @@ import type { BeforeFirst } from "./FirstShareCard";
 import { NewShareLink } from "./NewShareLink";
 import { OneShared } from "./OneShared";
 import { OneShareLink } from "./OneShareLink";
-import { linkOf, personOf, type OriginalStep } from "./originalSteps";
+import { linkOf, personOf, type OriginalStep } from "./originalTrail";
 import { RemoveShared } from "./RemoveShared";
 import { ShareChoicesForm } from "./ShareChoicesForm";
 import { AskShareLink, ChangeShareLink } from "./ShareLinkSteps";

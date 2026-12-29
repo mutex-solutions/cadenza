@@ -159,6 +159,9 @@ func questionsNext(out spec.ShowOutput) string {
 	if len(out.QuestionIDs) == 0 {
 		return postNext(out)
 	}
+	if !hintID(out.PostID) {
+		return ""
+	}
 	return "keep working; run `cadenza wait " + out.PostID + "` in the background to get the answers"
 }
 
@@ -281,7 +284,7 @@ func (c *client) pickUp(ctx context.Context, out *spec.PostAnswers, saved map[st
 		if saved[id] == nil {
 			saved[id] = &pickedUp{}
 		}
-		if err := saved[id].save(ctx, c.a, it.Answer); err != nil {
+		if err := saved[id].save(ctx, c, it.Answer); err != nil {
 			return err
 		}
 	}

@@ -369,3 +369,24 @@ func modeCall(t *testing.T, srv *httptest.Server, r modeReq) (int, []byte) {
 	}
 	return res.StatusCode, b
 }
+
+func TestDiscoveryDefaultsToStoredMode(t *testing.T) {
+	dir := t.TempDir()
+	db := filepath.Join(dir, "cadenza.db")
+	seedUpgradedOwner(t, db)
+	for _, setting := range []string{"", "on"} {
+		cfg, err := LoadConfig(env(map[string]string{"CADENZA_ADDR": "192.168.1.20:20123", "CADENZA_DATA_DIR": dir, "CADENZA_DATABASE": "sqlite:" + db, "CADENZA_DISCOVERY": setting}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := New(t.Context(), cfg, "test", slog.New(slog.DiscardHandler))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := setting == "on"
+		if !s.accounts.Public() || (s.discovery != nil) != want || s.cfg.Discovery != want {
+			t.Errorf("setting %q: public=%v, announcer=%v, banner=%v", setting, s.accounts.Public(), s.discovery != nil, s.cfg.Discovery)
+		}
+		s.Close()
+	}
+}

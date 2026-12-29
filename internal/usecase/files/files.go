@@ -80,6 +80,13 @@ type Repo interface {
 	// GrantedBytes is the size of every upload the owner was handed at or
 	// after since and has not used up, also several of one file.
 	GrantedBytes(ctx context.Context, owner kernel.OwnerID, since time.Time) (int64, error)
+	// UploadGrantTime is when the owner was handed the upload that has skip
+	// newer ones, of those handed out at or after since and not used up; the
+	// zero time when there are no more than skip.
+	UploadGrantTime(ctx context.Context, owner kernel.OwnerID, since time.Time, skip int) (time.Time, error)
+	// DropUploadGrants drops the grants of all owners made before expired, and
+	// returns how many.
+	DropUploadGrants(ctx context.Context, expired time.Time) (int64, error)
 }
 
 // Service decides which files need uploading, confirms uploads and signs
@@ -93,9 +100,8 @@ type Service struct {
 	// quotaLocks serializes one owner's quota check with the record or the
 	// upload grants that charge it, so concurrent calls cannot both fit under
 	// the limit. It is taken after the dropper's locks, never before.
-	// Other paths that add stored bytes (fileshare open/export, account
-	// import) check quota before their own writes and are not serialized by
-	// this lock.
+	// An account import checks its quota in the transaction that adds its rows
+	// instead.
 	quotaLocks shaLocks
 }
 
@@ -201,13 +207,10 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 		}
 		fresh, add = append(fresh, ref), add+ref.Size
 	}
-	if s.quota != nil && len(fresh) > 0 {
+	if len(fresh) > 0 {
 		// Until the grants are stored: calls at once must not all fit.
 		defer s.quotaLocks.lock(string(owner))()
-		if err := s.quota.AllowBytes(ctx, owner, add); err != nil {
-			return UploadResponse{}, err
-		}
-		if err := s.allowUnfinished(ctx, owner, fresh, add); err != nil {
+		if err := s.allowUploads(ctx, owner, sessionID, fresh, add); err != nil {
 			return UploadResponse{}, err
 		}
 	}
@@ -225,13 +228,14 @@ func (s *Service) prepare(ctx context.Context, owner kernel.OwnerID, sessionID s
 // the owner uploaded them and this is the first time they are confirmed
 // (created). Bytes stored for another account count only after a grant of this
 // owner wrote them: the blob's upload proof must be that grant's id, at the
-// size granted. Knowing a hash, with or without a size, claims nothing.
+// size granted. For an agent it must be a grant of its own session. Knowing a
+// hash, with or without a size, claims nothing.
 func (s *Service) storedNew(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (ok, created bool, err error) {
 	found, ok, err := s.storedRecord(ctx, owner, ref)
 	if err != nil || found {
 		return ok, false, err
 	}
-	grants, err := s.repo.UploadGrants(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
+	grants, err := s.firstUseGrants(ctx, owner, sessionID, ref.SHA256)
 	if err != nil {
 		return false, false, err
 	}
@@ -321,39 +325,6 @@ func (s *Service) blobMatchesGrant(ctx context.Context, ref media.FileRef, grant
 // sizeMatches treats a want of zero as any size.
 func sizeMatches(want, stored int64) bool {
 	return want == 0 || want == stored
-}
-
-// Adopt records files whose bytes the server itself wrote for the owner
-// (an export, or the files inside a .cadenza file the owner opened), after
-// checking they are stored at their size.
-func (s *Service) Adopt(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) error {
-	if err := checkRefs(refs); err != nil {
-		return err
-	}
-	for _, ref := range refs {
-		if err := s.adopt(ctx, owner, ref); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// adopt holds the file's lock so its bytes aren't dropped as unused between
-// finding them and recording them.
-func (s *Service) adopt(ctx context.Context, owner kernel.OwnerID, ref media.FileRef) error {
-	defer s.dropper.Lock(ref.SHA256)()
-	size, exists, err := s.blobs.Stat(ctx, ref.SHA256)
-	if err != nil {
-		return kernel.Unavailable("file storage is not reachable")
-	}
-	if !exists || (ref.Size != 0 && size != ref.Size) {
-		return kernel.Invalid("file %s is not stored", ref.SHA256[:12])
-	}
-	if err := s.dropper.Settled(ctx, ref.SHA256); err != nil {
-		return err
-	}
-	_, _, err = s.record(ctx, owner, ref, size)
-	return err
 }
 
 func (s *Service) record(ctx context.Context, owner kernel.OwnerID, ref media.FileRef, size int64) (ok, created bool, err error) {

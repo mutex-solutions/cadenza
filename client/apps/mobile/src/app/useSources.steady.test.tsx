@@ -31,6 +31,7 @@ async function twoSources() {
     signInOf: () => 0,
     signedInAs: async () => true,
     setToken: async () => undefined,
+    forgetLeftovers: async () => undefined,
     saveSources: jest.fn(async () => undefined),
     signOut: jest.fn(async () => undefined),
     changeOwedSignOuts: async (change: (list: OwedSignOut[]) => OwedSignOut[]) => void (owed = change(owed)),

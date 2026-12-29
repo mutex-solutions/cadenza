@@ -1,9 +1,14 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/mutex-solutions/cadenza/internal/guide"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
 // form is how a copy of the guide is installed.
@@ -157,4 +162,68 @@ func inspect(p placement, version string) (string, error) {
 		return statusStale, nil
 	}
 	return statusOK, nil
+}
+
+// Global installs may use a dotfiles repository. A project manages only its own files,
+// also through links that stay inside it.
+func (a *App) checkedPlacements(in install) ([]placement, error) {
+	ps := a.placements(in.Agent, in.Dir)
+	for _, p := range ps {
+		if err := checkProjectFile(in.Dir, p.Path); err != nil {
+			return nil, err
+		}
+	}
+	return ps, nil
+}
+
+func checkProjectFile(dir, path string) error {
+	if dir == "" {
+		return nil
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil || !filepath.IsAbs(dir) || !filepath.IsLocal(rel) {
+		return kernel.Invalid("%s is not in the project", path)
+	}
+	cur := dir
+	for part := range strings.SplitSeq(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		st, err := os.Lstat(cur)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if st.Mode()&fs.ModeSymlink != 0 {
+			if st, err = linkedInProject(dir, cur); err != nil {
+				return err
+			}
+		}
+		if cur != path && st.IsDir() {
+			continue
+		}
+		if cur != path || !st.Mode().IsRegular() {
+			return kernel.Invalid("setup needs ordinary files and folders in the project: %s", cur)
+		}
+		if st.Size() > 16<<20 {
+			return kernel.Invalid("%s is too large for setup", path)
+		}
+	}
+	return nil
+}
+
+// linkedInProject is the file or folder the link at path leads to. A project
+// may name CLAUDE.md by AGENTS.md or share one skills folder between agents;
+// a link that leads nowhere or out of the project at dir is refused.
+func linkedInProject(dir, path string) (fs.FileInfo, error) {
+	root, err := filepath.EvalSymlinks(dir)
+	if err == nil {
+		var target string
+		if target, err = filepath.EvalSymlinks(path); err == nil {
+			if rel, rerr := filepath.Rel(root, target); rerr == nil && filepath.IsLocal(rel) {
+				return os.Stat(target)
+			}
+		}
+	}
+	return nil, kernel.Invalid("setup needs ordinary files and folders in the project: %s", path)
 }

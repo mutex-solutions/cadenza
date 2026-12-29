@@ -9,7 +9,7 @@ import type { Say } from "./Notice.tsx";
 
 /**
  * Pair a CLI: the code `cadenza login` shows, and the computer's name, both filled in from its link (?pair=KQ7-4XM&name=vm-03).
- * Approve is never focused, because anyone can send such a link and one Enter would pair their computer.
+ * Anyone can send such a link, so then only a press on Approve pairs: no field has the focus, and Enter in one does nothing.
  */
 export function PairDialog({ store, say, onClose }: { store: SettingsStore; say: Say; onClose: () => void }) {
   const [fromLink] = useState(() => pairFromLink(window.location.search));
@@ -21,9 +21,10 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
     say(`${out.name} is paired. "cadenza login" on that computer finishes automatically.`);
     onClose();
   });
+  const approve = () => void pair.run(code, name);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void pair.run(code, name);
+    if (!fromLink.code) approve();
   };
   return (
     <Dialog title="Pair a CLI" onClose={onClose}>
@@ -51,8 +52,8 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           value={code}
           onChange={(e) => setCode(e.target.value)}
           placeholder="KQ7-4XM"
-          // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog opened to type or check this code
-          autoFocus
+          // eslint-disable-next-line jsx-a11y/no-autofocus -- the dialog opened to type this code
+          autoFocus={!fromLink.code}
         />
         <label htmlFor="pair-name">Computer name</label>
         <input className="field" id="pair-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="vm-03" />
@@ -67,7 +68,12 @@ export function PairDialog({ store, say, onClose }: { store: SettingsStore; say:
           </dl>
         )}
         <ErrorText error={pair.error} />
-        <button className="btn pri sm" type="submit" disabled={pair.busy || !codeComplete(code) || !name.trim()}>
+        <button
+          className="btn pri sm"
+          type={fromLink.code ? "button" : "submit"}
+          onClick={fromLink.code ? approve : undefined}
+          disabled={pair.busy || !codeComplete(code) || !name.trim()}
+        >
           Approve
         </button>
       </form>

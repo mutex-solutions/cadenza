@@ -35,7 +35,7 @@ func (s *Service) answerable(ctx context.Context, r Repo, had SharePerson) (Shar
 	if down, err := r.ArtifactDown(ctx, had.Owner, had.ArtifactID); err != nil || down {
 		return SharePerson{}, cmp.Or(err, missingShare())
 	}
-	return personOn(ctx, r, had.ArtifactID, had.Person, s.d.Clock.Now())
+	return s.personOn(ctx, r, had.ArtifactID, had.Person, s.d.Clock.Now())
 }
 
 // decideOriginal answers the invitation had. The same answer again, after a
@@ -131,7 +131,7 @@ func (s *Service) stillInvited(ctx context.Context, r Repo, had SharePerson, now
 func (s *Service) originalAnswer(ctx context.Context, had SharePerson, decision, reason string, now time.Time) (func(Repo, *recorder, SharePerson) error, error) {
 	switch decision {
 	case sharingdomain.ShareAcceptOnce:
-		return func(r Repo, rec *recorder, p SharePerson) error { return acceptOriginal(ctx, r, rec, p, now) }, nil
+		return func(r Repo, rec *recorder, p SharePerson) error { return s.acceptOriginal(ctx, r, rec, p, now) }, nil
 	case sharingdomain.ShareAcceptAlways:
 		return func(r Repo, rec *recorder, p SharePerson) error { return s.acceptAlways(ctx, r, rec, p, now) }, nil
 	case sharingdomain.ShareDecline:
@@ -160,7 +160,7 @@ func (s *Service) openedItem(ctx context.Context, p SharePerson) (SharedItem, er
 
 // originalItem is the artifact as it stands in the person's Shared with you.
 func (s *Service) originalItem(ctx context.Context, p *SharePerson) (SharedItem, error) {
-	rows, err := s.d.Store.ListSharedOriginals(ctx, p.Person, p.Owner, s.d.Clock.Now(), maxShared)
+	rows, err := s.listOriginals(ctx, p.Person, p.Owner)
 	if err != nil {
 		return SharedItem{}, err
 	}
@@ -178,7 +178,7 @@ func (s *Service) originalItem(ctx context.Context, p *SharePerson) (SharedItem,
 
 // acceptOriginal lets the person in, if the invitation still waits. The caller
 // read p under the locks.
-func acceptOriginal(ctx context.Context, r Repo, rec *recorder, p SharePerson, now time.Time) error {
+func (s *Service) acceptOriginal(ctx context.Context, r Repo, rec *recorder, p SharePerson, now time.Time) error {
 	if p.CameBy == CameByEmail { // it may have been one by handle until that ended
 		if err := r.PutSharePerson(ctx, p); err != nil {
 			return err
@@ -191,7 +191,7 @@ func acceptOriginal(ctx context.Context, r Repo, rec *recorder, p SharePerson, n
 	if !ok {
 		return missingShare()
 	}
-	if err := takeHigher(ctx, r, &p, now); err != nil {
+	if err := s.takeHigher(ctx, r, &p, now); err != nil {
 		return err
 	}
 	return joined(ctx, r, rec, p, "", now)
@@ -200,8 +200,8 @@ func acceptOriginal(ctx context.Context, r Repo, rec *recorder, p SharePerson, n
 // takeHigher gives p, who has just accepted, the role of the link that was
 // mailed to them as well, if that lets them do more and the owner did not
 // choose theirs.
-func takeHigher(ctx context.Context, r Repo, p *SharePerson, now time.Time) error {
-	if p.LinkID == "" || p.OwnerSet {
+func (s *Service) takeHigher(ctx context.Context, r Repo, p *SharePerson, now time.Time) error {
+	if p.LinkID == "" || p.OwnerSet || s.linkIsDown(p.LinkID) {
 		return nil
 	}
 	l, err := r.GetMailedLink(ctx, p.LinkID)
@@ -232,7 +232,7 @@ func (s *Service) acceptWaiting(ctx context.Context, r Repo, rec *recorder, pers
 		return err
 	}
 	for _, p := range rows {
-		if err := stillMailed(ctx, r, &p, now); err != nil {
+		if err := s.stillMailed(ctx, r, &p, now); err != nil {
 			return err
 		}
 		if p.State != librarydomain.ShareInvited || !p.open(now) {
@@ -249,7 +249,7 @@ func (s *Service) acceptWaiting(ctx context.Context, r Repo, rec *recorder, pers
 		} else if !may {
 			continue
 		}
-		if err := acceptOriginal(ctx, r, rec, p, now); err != nil {
+		if err := s.acceptOriginal(ctx, r, rec, p, now); err != nil {
 			return err
 		}
 	}
@@ -392,7 +392,7 @@ func askedBy(link *MailedLink, p *SharePerson, person kernel.OwnerID, now time.T
 // lockMailed is the link of an invite, and where person stands with its
 // artifact, both read under the locks of a change.
 func (s *Service) lockMailed(ctx context.Context, r Repo, inv *sharingdomain.Invite, person kernel.OwnerID) (l MailedLink, p SharePerson, err error) {
-	if inv.Sender == person {
+	if inv.Sender == person || s.linkIsDown(inv.CopyID) {
 		return l, p, takenBack()
 	}
 	if l, err = r.GetMailedLink(ctx, inv.CopyID); err == nil {

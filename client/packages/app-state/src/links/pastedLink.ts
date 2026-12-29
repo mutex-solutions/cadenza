@@ -1,6 +1,6 @@
 import type { LinkResolution } from "@cadenza/app-transport/api";
 import { addressPlace, parsePlace, placeSearch, placeTarget } from "../artifact/pages.ts";
-import { KIND_OF_PREFIX, PREFIX_OF_KIND, type LinkKind } from "./kinds.ts";
+import { everyObjectHas, KIND_OF_PREFIX, PREFIX_OF_KIND, type LinkKind } from "./kinds.ts";
 
 /** A parsed Cadenza link: https://<host>/<a|p|s>/<id>. */
 export interface ParsedLink {
@@ -34,6 +34,7 @@ export function parseLink(raw: string): ParsedLink | null {
   }
   if ((u.protocol !== "https:" && u.protocol !== "http:") || !u.host || u.username || u.password) return null;
   const parts = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
+  if (parts.some(everyObjectHas)) return null;
   const kind = KIND_OF_PREFIX[parts[0] ?? ""];
   const id = parts[1] ?? "";
   if (!kind || parts.length !== 2 || !ID.test(id)) return null;

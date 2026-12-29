@@ -15,7 +15,7 @@ import (
 // owns the rules; an SSO first sign-in that may join adds one here).
 func toSigninAccount(a db.Account) *access.Account {
 	return &access.Account{ID: kernel.OwnerID(a.ID), Email: a.Email, PendingEmail: a.PendingEmail, Name: a.Name,
-		Role: access.AccountRole(a.Role), RoleFromSSO: a.RoleFromSso, CreatedAt: tm(a.CreatedAt)}
+		Role: access.AccountRole(a.Role), RoleFromSSO: a.RoleFromSso, Suspended: a.SuspendedAt.Valid, CreatedAt: tm(a.CreatedAt)}
 }
 
 func (r *repo) Account(ctx context.Context, id kernel.OwnerID) (*access.Account, error) {

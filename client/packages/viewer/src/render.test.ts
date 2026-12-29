@@ -550,3 +550,9 @@ it("a small video isn't drawn larger than it is", () => {
   v.dispatchEvent(new Event("loadedmetadata"));
   expect(v.style.maxWidth).toBe("320px");
 });
+
+it("keeps only Markdown markup in a text part", () => {
+  const html = '<p class="extra"><strong>Notes</strong><input type="text"><style>p{color:red}</style></p>';
+  const el = renderAttachment(slotAttachment("text", { md: "Notes", html }), options());
+  expect(el.querySelector(".cz-md")?.innerHTML).toBe("<p><strong>Notes</strong></p>");
+});

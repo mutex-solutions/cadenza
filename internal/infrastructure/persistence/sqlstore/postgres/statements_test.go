@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -26,5 +27,12 @@ func TestEveryQueryHasPostgresSQL(t *testing.T) {
 	}
 	if n < 400 {
 		t.Fatalf("found only %d queries", n)
+	}
+}
+
+func TestReplyGrantsLockInOrder(t *testing.T) {
+	query := strings.Join(strings.Fields(statement("ReplyGrantsFor")), " ")
+	if !strings.HasSuffix(query, "ORDER BY g.created_at, g.id FOR UPDATE OF g") {
+		t.Fatal("reply grants must be locked in order before removing links")
 	}
 }

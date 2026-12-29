@@ -310,3 +310,29 @@ func TestTellsThroughTheHost(t *testing.T) {
 		t.Errorf("%+v %v after %s %s", got, err, path, body)
 	}
 }
+
+// A copy's link is shown and given to agents, so only the address of a copy's
+// page is kept of what a host says.
+func TestKeepsOnlyALinkToACopysPage(t *testing.T) {
+	for link, keep := range map[string]bool{
+		"https://h.test/p/x-1": true, "http://192.168.1.5:8080/s/x_2": true,
+		"": false, "/p/x": false, "javascript:x()": false, "cadenza://add-source?url=https://h.test": false,
+		"https://h.test/login": false, "https://h.test/p/x/y": false, "https://a:b@h.test/p/x": false, "https:///p/x": false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(sharing.IncomingCopyOutput{ID: "c_1", Link: link, State: "public"})
+		}))
+		c, conn, ctx := New(nil, "test"), sharing.Conn{URL: srv.URL}, context.Background()
+		made, err1 := c.Create(ctx, conn, sharing.IncomingCopy{})
+		updated, err2 := c.Update(ctx, conn, "c_1", sharing.IncomingCopy{})
+		set, err3 := c.SetPage(ctx, conn, "c_1", sharing.IncomingCopySet{})
+		srv.Close()
+		want := ""
+		if keep {
+			want = link
+		}
+		if err := errors.Join(err1, err2, err3); err != nil || made.Link != want || updated.Link != want || set.Link != want {
+			t.Errorf("%q: kept %q, %q, %q (%v)", link, made.Link, updated.Link, set.Link, err)
+		}
+	}
+}

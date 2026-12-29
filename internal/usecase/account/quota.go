@@ -56,8 +56,8 @@ func (s *Service) applySuspended(ctx context.Context, id kernel.OwnerID, on bool
 // each other, so the last one has the last change. If the account can't be
 // read, the caller's own change, stored, counts.
 func (s *Service) readSuspended(ctx context.Context, id kernel.OwnerID, stored bool) {
-	s.suspending.Lock()
-	defer s.suspending.Unlock()
+	s.rereading.Lock()
+	defer s.rereading.Unlock()
 	if a, err := s.d.Store.GetAccount(context.WithoutCancel(ctx), id); err == nil {
 		stored = a.Suspended()
 	} else {
@@ -116,7 +116,14 @@ func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in Quo
 		return kernel.Invalid("limits are 0 (the default) or more")
 	}
 	q := Quota(in)
-	err := s.changeOther(ctx, actor, id, func(r Repo, _, _ *Account) error {
+	err := s.d.Store.InTx(ctx, func(r Repo) error {
+		// Changes of one account's limits, and its deletion, follow each other.
+		if err := r.LockOwner(ctx, id); err != nil {
+			return err
+		}
+		if _, _, err := mayChange(ctx, r, actor, id); err != nil {
+			return err
+		}
 		var err error
 		if q == (Quota{}) {
 			err = r.DeleteQuota(ctx, id)
@@ -128,16 +135,31 @@ func (s *Service) SetQuota(ctx context.Context, actor, id kernel.OwnerID, in Quo
 		}
 		return s.log(ctx, r, actor, "quota", string(id), fmt.Sprintf("artifacts %d, bytes %d", in.MaxArtifacts, in.MaxBytes))
 	})
-	if err == nil {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if q == (Quota{}) {
-			delete(s.quotas, id)
-		} else {
-			s.quotas[id] = q
-		}
+	if err != nil {
+		return err
 	}
-	return err
+	s.readQuota(ctx, id, q)
+	return nil
+}
+
+// readQuota keeps in memory the account's limits as stored now, as
+// readSuspended does for its suspension: another admin may have changed them
+// since the caller did. If they can't be read, the caller's own count.
+func (s *Service) readQuota(ctx context.Context, id kernel.OwnerID, stored Quota) {
+	s.rereading.Lock()
+	defer s.rereading.Unlock()
+	if q, err := s.d.Store.QuotaFor(context.WithoutCancel(ctx), id); err == nil {
+		stored = q
+	} else {
+		s.d.Log.ErrorContext(ctx, "an account's limits could not be read after they changed", "account", id, "error", err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if stored == (Quota{}) {
+		delete(s.quotas, id)
+	} else {
+		s.quotas[id] = stored
+	}
 }
 
 // Limits answers from memory, including within another service's transaction.

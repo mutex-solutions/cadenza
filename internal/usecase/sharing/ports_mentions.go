@@ -16,6 +16,15 @@ type PendingMention struct {
 	Level        string // the most the owner allowed at save time
 }
 
+// MentionTurn is whose words are looked up next. Each owner has a turn, the
+// first one the owner after After; within an owner the oldest word goes first.
+type MentionTurn struct {
+	After   kernel.OwnerID
+	Waiting []kernel.OwnerID // people whose own words have to wait
+	// WaitingAgents are the owners whose agents' words have to wait.
+	WaitingAgents []kernel.OwnerID
+}
+
 // Mention is the first match on an artifact, or a later owner prompt.
 type Mention struct {
 	library.Mention
@@ -34,7 +43,9 @@ type MentionStanding struct{ Known, Settled bool }
 // commit together. A missed name stays claimed until the next week's purge.
 type MentionRepo interface {
 	AgentPostMentions(context.Context, library.Actor, library.ShowOutput) ([]PostMention, error)
-	PendingMentions(context.Context) ([]PendingMention, error)
+	PendingMentions(context.Context, MentionTurn) ([]PendingMention, error)
+	// EarlierMentions are the pending words a word has to wait for.
+	EarlierMentions(context.Context, int64) ([]PendingMention, error)
 	ClaimMention(context.Context, int64) (bool, error)
 	MarkMentionMember(context.Context, int64) error
 	KeepOwnerPrompt(context.Context, int64, string) error

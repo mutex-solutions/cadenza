@@ -69,6 +69,24 @@ describe("a session's rows", () => {
     expect(screen.getByRole("heading", { name: /^vm0/ })).toBeTruthy();
   });
 
+  it.each(["client", "author"] as const)("keeps starred matches in their %s group while a filter is on", async (by) => {
+    groupByPref.set(by);
+    const items = [
+      ...session(3, "a", { needs_you: true }),
+      libItem("sh1", { needs_you: true, author: "person", groups: { client: "shared", author: "shared" } }),
+    ];
+    items[1] = { ...items[1]!, starred: true };
+    const t = setup(items);
+    renderWith(<LibraryPage />, t.services);
+    expect(await screen.findByRole("region", { name: "Starred" })).toBeTruthy();
+    expect(rows()).toEqual(["a2", "a1", "a3", "sh1"]);
+    press(/^Needs you/);
+    await waitFor(() => expect(rows()).toEqual(["a1", "a2", "a3", "sh1"]));
+    expect(screen.queryByRole("region", { name: "Starred" })).toBeNull();
+    const group = screen.getByRole("region", { name: by === "client" ? "vm0" : "From agents" });
+    expect(within(group).getByRole("link", { name: /^Artifact a2,.*[Ss]tarred/ })).toBeTruthy();
+  });
+
   it("opens far enough for the artifact beside the sidebar", async () => {
     const t = setup([...session(8, "a"), ...session(1, "o", { updated_at: NOW - 5 * DAY })]);
     const view = renderWith(<Sidebar currentId="a7" />, t.services);

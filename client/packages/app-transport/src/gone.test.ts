@@ -10,6 +10,8 @@ describe("goneIsDone", () => {
   it("passes on every other failure", async () => {
     const refused = new ApiError("forbidden", "only the owner", 403);
     await expect(goneIsDone(Promise.reject(refused))).rejects.toBe(refused);
+    const outdated = new ApiError("server_outdated", "this server runs an older Cadenza", 404);
+    await expect(goneIsDone(Promise.reject(outdated))).rejects.toBe(outdated);
     const offline = new TypeError("Failed to fetch");
     await expect(goneIsDone(Promise.reject(offline))).rejects.toBe(offline);
   });

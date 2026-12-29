@@ -10,13 +10,23 @@ type Placed = { file: FileRef; el: HTMLElement; caption: string };
 /** How the server names an attached file in a canvas's text; older canvases keep the bare file name. */
 const FILE_SCHEME = "cadenza-file:";
 
+/** The file name an image's address stands for, where a space is "%20". */
+function nameIn(src: string): string {
+  try {
+    return decodeURIComponent(src);
+  } catch {
+    // A stray % is part of the name.
+    return src;
+  }
+}
+
 /** The attached files a canvas's text names in an image (`![](promo-after.png)`), by name. */
 export function inlineNames(html: string): Set<string> {
   const out = new Set<string>();
   for (const m of html.matchAll(/<img\s[^>]*src="([^"]+)"/gi)) {
     const src = m[1] ?? "";
     if (src.startsWith(FILE_SCHEME)) out.add(src);
-    else if (!/^(?:[a-z]+:|\/)/i.test(src)) out.add(decodeURIComponent(src));
+    else if (!/^(?:[a-z]+:|\/)/i.test(src)) out.add(nameIn(src));
   }
   return out;
 }
@@ -34,7 +44,7 @@ export async function placeInlineFiles(
   const byName = new Map(files.flatMap((f) => [[f.name, f] as const, [FILE_SCHEME + f.sha256, f] as const]));
   const images = [...root.querySelectorAll<HTMLImageElement>("img[data-file], img[src]")].flatMap((img) => {
     const src = img.dataset.file ?? img.getAttribute("src") ?? "";
-    const f = byName.get(src.startsWith(FILE_SCHEME) ? src : decodeURIComponent(src));
+    const f = byName.get(src.startsWith(FILE_SCHEME) ? src : nameIn(src));
     return f ? [{ img, f }] : [];
   });
   // One inside a link stays the link's.

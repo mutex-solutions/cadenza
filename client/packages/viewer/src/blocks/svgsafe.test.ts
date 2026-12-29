@@ -26,3 +26,18 @@ describe("stripExternal", () => {
     expect(style.textContent).toContain("url(#g)");
   });
 });
+
+it("keeps local paint but drops outside image choices and paint servers", () => {
+  const el = document.createElement("div");
+  el.innerHTML = `<svg><path fill="url(#g)" filter="url(away.svg)" style='background:image-set("away.png" 1x)'/></svg>`;
+  stripExternal(el);
+  expect(el.innerHTML).not.toContain("away");
+  expect(el.innerHTML).toContain("url(#g)");
+});
+
+it("checks CSS spelling and all image candidates", () => {
+  const el = document.createElement("div");
+  el.innerHTML = String.raw`<svg><path fill="u\72l(away.svg)"/><foreignObject><img srcset="data:image/png;base64,AA== 1x, away.png 2x"></foreignObject></svg>`;
+  stripExternal(el);
+  expect(el.innerHTML).not.toContain("away");
+});

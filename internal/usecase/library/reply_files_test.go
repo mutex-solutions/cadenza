@@ -301,6 +301,21 @@ func TestAReplysFilesAreNotTheArtifacts(t *testing.T) {
 	}
 }
 
+func TestTakenBackFilesNeedAnotherUse(t *testing.T) {
+	f, _, theirs, _ := twoAskers(t)
+	file := f.sentFile("shot.webp", "one")
+	file.PreviewSHA256 = f.sentFile("small.webp", "preview").SHA256
+	sent, err := f.Library.SendAnswers(ctx, f.owner, f.art, library.SendAnswersInput{SendID: "send-0001",
+		Answers: []library.QueuedAnswer{{QuestionID: theirs, Text: "blue", Files: []media.FileRef{file}}}})
+	mustOK(t, err)
+	mustOK(t, f.Library.TakeBack(ctx, f.owner, sent.Replies[0].ReplyID))
+	for _, sha := range []string{file.SHA256, file.PreviewSHA256} {
+		if _, err := f.Library.AgentFileURL(ctx, f.a, sha, "x"); !kernel.Is(err, kernel.KindNotFound) {
+			t.Errorf("file after take-back: %v", err)
+		}
+	}
+}
+
 // A file's name stands among the words an agent reads, so it has one line. Names
 // people have, with accents, marks of writing direction and emoji, are fine.
 func TestAReplysFileHasANameOnOneLine(t *testing.T) {

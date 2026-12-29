@@ -6,6 +6,7 @@
  */
 import {
   FONT_PAIRS,
+  knownLook,
   SCHEMES,
   styleById,
   TEXT_SIZES,
@@ -149,6 +150,13 @@ export function readLookPrefs(saved: string | null | undefined): LookPrefs {
   } catch {
     return DEFAULT_LOOK;
   }
+}
+
+/** The parts of a synced look this app knows; anything else would leave it without colours or fonts. */
+export function knownPrefs(from: Readonly<Record<string, unknown>>): Partial<LookPrefs> {
+  const { appearance: _setApart, ...look } = knownLook(from);
+  const textSize = TEXT_SIZES.find((x) => x.id === from.textSize)?.id;
+  return { ...look, ...(textSize && { textSize }) };
 }
 
 /** A Style other than Terminal brings its own neutrals and accent; status and agent colours stay the scheme's. */

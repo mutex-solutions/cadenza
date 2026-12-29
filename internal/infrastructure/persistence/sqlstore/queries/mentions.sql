@@ -15,8 +15,15 @@ SELECT sqlc.arg(owner_id), sqlc.arg(artifact_id), sqlc.arg(first_place), sqlc.ar
   COALESCE((SELECT level FROM mention_settings s WHERE s.owner_id = sqlc.arg(owner_id)), 'view')
 WHERE EXISTS (SELECT 1 FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id) AND p.handle <> '');
 
--- name: PendingMentions :many
-SELECT * FROM mention_asks WHERE pending ORDER BY seq LIMIT 64;
+-- name: MentionsWaiting :one
+SELECT COUNT(*) FROM mention_asks WHERE owner_id = sqlc.arg(owner_id) AND pending;
+
+-- name: EarlierMentions :many
+-- The same word on the same artifact, saved before this one and still waiting.
+SELECT earlier.* FROM mention_asks m JOIN mention_asks earlier
+  ON earlier.owner_id = m.owner_id AND earlier.artifact_id = m.artifact_id
+  AND earlier.handle_text = m.handle_text AND earlier.pending AND earlier.seq < m.seq
+WHERE m.seq = sqlc.arg(seq) ORDER BY earlier.seq;
 
 -- name: ClaimMention :execrows
 -- A fast reply or a second worker must not overtake an earlier tag.

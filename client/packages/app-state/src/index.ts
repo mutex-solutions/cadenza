@@ -97,10 +97,11 @@ export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
+export { confirmPage, fileFrom, ownFileLink, pageFrom } from "./sources/linkPlaces.ts";
 export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas } from "./serverFeatures.ts";
 export { whenServerSays } from "./whenServerSays.ts";
 /** @internal Exported for its tests. */
-export { heardFeatures, whenHeard } from "./serverFeatures.ts";
+export { heardFeatures, whenHeard, whenPages } from "./serverFeatures.ts";
 export { forgetPictures, pictureToast, pictureWords, readPictures, savePictures, sharpChoice } from "./pictures.ts";
 export { pngSize, sharpPng } from "./sharpPng.ts";
 export { changesBody, correctedReplies, describeSpot, pinnedReplies, postParts, spotOnPart, type PostPart } from "./artifact/spots.ts";
@@ -258,6 +259,8 @@ export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
 export { isLanHost } from "./sources/hosts.ts";
 export { fileLink } from "./artifact/memberFile.ts";
+export { everyObjectHas } from "./links/kinds.ts";
+export { webAddress } from "./links/webAddress.ts";
 export { doorUrl, looksLikeLink, parseAppLink, webUrl } from "./links/appLink.ts";
 export { APP_REDIRECT, createPkce, exchangeCode, needsRefresh, readSignInReturn, refreshTokens, signInUrl } from "./signin/appSignIn.ts";
 export { CODE_LENGTH, codeDigits, codeSentTo, resendLabel } from "./signin/emailCode.ts";
@@ -339,6 +342,7 @@ export { connectSources, connectionEnded } from "./sharing/connectSources.ts";
 export { reasonProblem, reportCopy, versionIn, type CopyToReport } from "./sharing/report.ts";
 export {
   endLine,
+  HERE_CAN,
   hostCan,
   type HostCan,
   resetPageAsk,
@@ -466,7 +470,7 @@ export { recentItem, rowNewLabel } from "./recent/wording.ts";
 export type { RecentEntry } from "./recent/recent.ts";
 export { RecentStore, type RecentState } from "./recent/store.ts";
 export { forgetPerson } from "./recent/forgetPerson.ts";
-export { retryDelay } from "./retry.ts";
+export { nextTryIn, retryDelay, SaveRetries } from "./retry.ts";
 export { ofSignedIn } from "./sources/signedIn.ts";
-export { mentionPattern, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
+export { mentionPattern, wordGoesOn, mentionPeople, mentionProse } from "./sharing/mentionPattern.ts";
 export { accountUsage, pendingUsage, watchUsage, type UsageView } from "./accounts/usage.ts";

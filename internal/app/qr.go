@@ -44,21 +44,32 @@ func qrSVG(text string) ([]byte, error) {
 // server isn't a QR service for strangers.
 func (s *Server) serveQR(w http.ResponseWriter, r *http.Request) {
 	want := r.URL.Query().Get("url")
+	if !s.qrAddress(r, want) {
+		http.Error(w, "not one of this server's addresses", http.StatusNotFound)
+		return
+	}
+	svg, err := qrSVG(AddSourceLink(want))
+	if err != nil {
+		http.Error(w, "could not draw the code", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(svg) //nolint:gosec // drawn by qrSVG from one of this server's own addresses
+}
+
+func (s *Server) qrAddress(r *http.Request, want string) bool {
+	if s.accounts.Public() {
+		u, err := url.Parse(s.cfg.PublicURL)
+		return err == nil && !privateHost(u.Hostname()) && want == s.cfg.PublicURL
+	}
 	addrs, _ := s.cfg.Addresses(s.cfg.requestOrigin(r))
 	for _, a := range addrs {
 		if a.URL == want {
-			svg, err := qrSVG(AddSourceLink(want))
-			if err != nil {
-				http.Error(w, "could not draw the code", http.StatusInternalServerError)
-				return
-			}
-			w.Header().Set("Content-Type", "image/svg+xml")
-			w.Header().Set("Cache-Control", "no-store")
-			_, _ = w.Write(svg) //nolint:gosec // drawn by qrSVG from one of this server's own addresses
-			return
+			return true
 		}
 	}
-	http.Error(w, "not one of this server's addresses", http.StatusNotFound)
+	return false
 }
 
 // printQR draws text as a QR code in a terminal, two rows per line with half

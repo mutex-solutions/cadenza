@@ -12,6 +12,7 @@ import (
 
 func TestPairingCodeGuessesAreLimitedPerAccount(t *testing.T) {
 	e := testkit.New(t)
+	owner, _ := e.Owner(t)
 	start, err := e.Access.PairStart(ctx, "victim-laptop", access.PairOrigin{Private: true, Addr: "192.168.1.20"})
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +25,7 @@ func TestPairingCodeGuessesAreLimitedPerAccount(t *testing.T) {
 	_, err = e.Access.PairApprove(ctx, "o_attacker", start.Code, "")
 	wantKind(t, err, kernel.KindRateLimited)
 	wantRetryAfter(t, err, 6*time.Minute)
-	if _, err := e.Access.PairApprove(ctx, "o_owner", start.Code, ""); err != nil {
+	if _, err := e.Access.PairApprove(ctx, owner, start.Code, ""); err != nil {
 		t.Fatalf("another account's guesses don't stop the owner: %v", err)
 	}
 	e.Clock.Advance(6 * time.Minute)

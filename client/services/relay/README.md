@@ -9,7 +9,7 @@ where (an agent Cadenza knows or a person's @name, and the owner's computer), an
 
 The protocol is described in `internal/infrastructure/push/relaypush/protocol.go`; `test/vector.json` is a push signed by
 the Go server that these tests replay, so both sides agree byte for byte. The shared limits are 512 bytes for a
-native push token at registration, 1024 bytes for a sealed handle and 4096 bytes for a push body.
+native push token at registration, 1024 bytes for a sealed handle and 4096 bytes for the body of either request.
 
 ## Run it locally
 

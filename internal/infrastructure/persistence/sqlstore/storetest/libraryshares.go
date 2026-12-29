@@ -14,7 +14,6 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/usecase/eventlog"
-	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
 )
@@ -341,8 +340,12 @@ func checkSharedCounts(t *testing.T, s Store, now int64) {
 
 type copyPictures struct{ storedFiles }
 
-func (copyPictures) RowURL(_ context.Context, f media.FileRef) (files.FileURL, error) {
-	return files.FileURL{URL: f.SHA256}, nil
+func (copyPictures) RowURLs(_ context.Context, _ kernel.OwnerID, rows [][]media.FileRef) ([]string, error) {
+	urls := make([]string, len(rows))
+	for i, refs := range rows {
+		urls[i] = refs[0].SHA256
+	}
+	return urls, nil
 }
 
 func testLibraryDrawingCopy(t *testing.T, s Store) {

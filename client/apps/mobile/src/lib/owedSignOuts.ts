@@ -61,3 +61,15 @@ export async function endOwedSignOuts(
     }),
   );
 }
+
+/** Ends a sign-in that another one took the place of. Out of reach, the sign-out is owed. */
+export async function endReplaced(
+  store: Owing & Pick<SourceStore, "owedSignOuts">,
+  url: string,
+  was: SourceToken,
+  d: { fetch: typeof fetch; now: () => number },
+): Promise<void> {
+  // Kept first: the phone has this token nowhere else any more.
+  await oweSignOut(store, url, was, d.now());
+  await endOwedSignOuts(store, d);
+}

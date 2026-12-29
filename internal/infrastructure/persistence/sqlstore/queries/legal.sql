@@ -16,11 +16,55 @@ UPDATE reports SET status = sqlc.arg(status), note = sqlc.arg(note), decided_at 
   restore_after = sqlc.narg(restore_after)
 WHERE id = sqlc.arg(id) AND status = sqlc.arg(from_status);
 
+-- name: MoveReports :exec
+-- The reports about a page and its files follow it to its new address.
+UPDATE reports SET path = CAST(sqlc.arg(to_path) AS TEXT) || substr(path, length(CAST(sqlc.arg(from_path) AS TEXT)) + 1)
+WHERE path = CAST(sqlc.arg(from_path) AS TEXT)
+  OR substr(path, 1, length(CAST(sqlc.arg(from_path) AS TEXT)) + 1) = CAST(sqlc.arg(from_path) AS TEXT) || '/';
+
+-- name: OpenReportsOf :many
+-- The undecided reports about a page and its files, newest first.
+SELECT id FROM reports
+WHERE status = 'received' AND (path = CAST(sqlc.arg(page) AS TEXT)
+  OR substr(path, 1, length(CAST(sqlc.arg(page) AS TEXT)) + 1) = CAST(sqlc.arg(page) AS TEXT) || '/')
+ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+
+-- name: CountOpenNotices :one
+-- The undecided legal notices about a page and its files (legal.IsNotice).
+SELECT COUNT(*) FROM reports
+WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST(sqlc.arg(page) AS TEXT)
+  OR substr(path, 1, length(CAST(sqlc.arg(page) AS TEXT)) + 1) = CAST(sqlc.arg(page) AS TEXT) || '/');
+
+-- name: CountOnReport :execrows
+-- An undecided report has no note of a decision: there the note holds how
+-- many further reports were counted on it.
+UPDATE reports SET note = CAST(CAST(CASE WHEN note = '' THEN '0' ELSE note END AS BIGINT) + 1 AS TEXT)
+WHERE id = sqlc.arg(id) AND status = 'received';
+
 -- name: ListReports :many
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at,
-  counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after,
-  shown_title, CAST(substr(shown_summary, 1, 5001) AS TEXT) AS shown_summary, shown_version, shown_at, seen_version
-FROM reports ORDER BY created_at DESC, id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
+-- One page: undecided legal notices first, then the other undecided reports,
+-- then counter-notices, then what else is down, then the decided ones, each
+-- newest first. The page is picked before its texts are read. The totals cover
+-- every page.
+SELECT r.id, r.reason, r.path, r.name, r.email, r.details, r.signature, r.status, r.note, r.created_at, r.decided_at,
+  r.counter_name, r.counter_email, r.counter_address, r.counter_details, r.counter_signature, r.counter_at, r.restore_after,
+  r.shown_title, CAST(substr(r.shown_summary, 1, 5001) AS TEXT) AS shown_summary, r.shown_version, r.shown_at, r.seen_version,
+  CAST(p.place AS BIGINT) AS place,
+  (SELECT COUNT(*) FROM reports w WHERE w.status IN ('received', 'countered', 'disabled')) AS pending,
+  (SELECT COUNT(*) FROM reports d WHERE d.status IN ('rejected', 'restored', 'upheld')) AS decided
+FROM (
+  SELECT q.id, q.place FROM (
+    SELECT id, created_at,
+      CASE WHEN status = 'received' AND reason IN ('copyright', 'illegal') THEN 1 WHEN status = 'received' THEN 2
+        WHEN status = 'countered' THEN 3 WHEN status = 'disabled' THEN 4 ELSE 5 END AS place
+    FROM reports
+  ) q
+  WHERE q.place > CAST(sqlc.arg(after_place) AS BIGINT)
+    OR (q.place = CAST(sqlc.arg(after_place) AS BIGINT) AND (q.created_at < CAST(sqlc.arg(after_at) AS BIGINT)
+      OR (q.created_at = CAST(sqlc.arg(after_at) AS BIGINT) AND q.id < CAST(sqlc.arg(after_id) AS TEXT))))
+  ORDER BY q.place, q.created_at DESC, q.id DESC LIMIT CAST(sqlc.arg(row_limit) AS BIGINT)
+) p JOIN reports r ON r.id = p.id
+ORDER BY p.place, r.created_at DESC, r.id DESC;
 
 -- name: DisablingReports :many
 SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld');

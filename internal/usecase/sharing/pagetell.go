@@ -7,6 +7,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/domain/sharingdomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
 
 // Telling people about a public page. The page opens for anybody with its
@@ -32,6 +33,16 @@ func (s *Service) TellPage(ctx context.Context, owner kernel.OwnerID, id string,
 	if err := s.checkHosted(h.URL); err != nil {
 		return PageTold{}, err
 	}
+	// A remote host checks the key holder, not the sender here. Check
+	// before contacting it, without holding the lock across the network.
+	conn := Conn{URL: h.URL, Key: h.Key}
+	if s.isHere(h.URL) {
+		conn.localSender = owner
+	} else {
+		if err := s.d.Store.InTx(ctx, func(r Repo) error { return lockPageSender(ctx, r, owner, "") }); err != nil {
+			return PageTold{}, err
+		}
+	}
 	can, err := s.hostCan(ctx, h)
 	if err != nil {
 		return PageTold{}, err
@@ -40,7 +51,6 @@ func (s *Service) TellPage(ctx context.Context, owner kernel.OwnerID, id string,
 		return PageTold{}, kernel.Conflict("%s is an older server: it can't tell people about a page", h.Name).
 			WithFix("send them the link yourself, or ask for an upgrade of %s", h.Name).WithReason(kernel.ReasonOldHost)
 	}
-	conn := Conn{URL: h.URL, Key: h.Key}
 	out, err := s.pageRemote(conn).TellPage(ctx, conn, sent.RemoteID, in)
 	if err != nil {
 		return PageTold{}, err
@@ -50,6 +60,20 @@ func (s *Service) TellPage(ctx context.Context, owner kernel.OwnerID, id string,
 		out.person = "" // an account of the other host is nobody here
 	}
 	return out, s.traceTold(context.WithoutCancel(ctx), sent, out)
+}
+
+func lockPageSender(ctx context.Context, r Repo, owner, sender kernel.OwnerID) error {
+	if sender != "" && sender != owner {
+		if err := library.LockBoth(ctx, r, owner, sender); err != nil {
+			return err
+		}
+		if err := r.CheckAccount(ctx, sender); err != nil {
+			return err
+		}
+	} else if err := r.LockOwner(ctx, owner); err != nil {
+		return err
+	}
+	return r.CheckAccount(ctx, owner)
 }
 
 func whom(to string) (string, error) {
@@ -63,6 +87,10 @@ func whom(to string) (string, error) {
 // it tells nobody twice, and the answer never says how the person answered.
 // The person sees who tells them, so a kept handle goes live as with a copy.
 func (s *Service) ReceiveTell(ctx context.Context, k *sharingdomain.HostKey, id string, in PageTellInput) (PageTold, error) {
+	return s.receiveTell(ctx, k, id, in, "")
+}
+
+func (s *Service) receiveTell(ctx context.Context, k *sharingdomain.HostKey, id string, in PageTellInput, sender kernel.OwnerID) (PageTold, error) {
 	if err := s.requirePublic(); err != nil {
 		return PageTold{}, err
 	}
@@ -91,7 +119,7 @@ func (s *Service) ReceiveTell(ctx context.Context, k *sharingdomain.HostKey, id 
 	var state string
 	var d delivered
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
-		if err := r.LockOwner(ctx, k.Owner); err != nil {
+		if err := lockPageSender(ctx, r, k.Owner, sender); err != nil {
 			return err
 		}
 		c, err := s.openPage(ctx, r, k, id)
@@ -135,6 +163,11 @@ func (s *Service) tell(ctx context.Context, r Repo, rec *recorder, c *Copy, to t
 	person := to.person.Owner
 	if person == c.Owner {
 		return "", d, kernel.Invalid("that's you").WithFix("copy the link instead")
+	}
+	if !to.byEmail {
+		if err := notBlockedBy(ctx, r, c.Owner, person); err != nil {
+			return "", d, err
+		}
 	}
 	now := s.d.Clock.Now()
 	before, waits, err := toldBefore(ctx, r, c, to, now)
@@ -234,15 +267,15 @@ func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, 
 	if had != nil && !had.TellAgain() {
 		return false, nil
 	}
-	contact, blocked, err := r.Standing(ctx, p.Owner, c.Owner)
+	st, err := r.Standing(ctx, p.Owner, c.Owner)
 	if err != nil {
 		return false, err
 	}
-	d := sharingdomain.Deliver(p, contact, blocked)
+	d := sharingdomain.Deliver(p, st.Contact, st.Closed())
 	if had != nil && d == sharingdomain.Drop {
 		return false, nil // it stays hidden, and the row keeps what Undo brings back
 	}
-	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, blocked, now)
+	rc := sharingdomain.NewRecipient(c.ID, p.Owner, d, st.Closed(), now)
 	rc.Page = true
 	if err := r.SavePageReader(ctx, c.Owner, rc); err != nil {
 		return false, err

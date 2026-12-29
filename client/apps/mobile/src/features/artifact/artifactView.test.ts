@@ -39,6 +39,13 @@ describe("markersOf", () => {
       p2: [{ id: "c", spot: { attachment: 0 }, label: "2" }],
     });
   });
+  it("takes any post id, also one that every object has", () => {
+    for (const id of ["__proto__", "constructor", "toString"]) {
+      const out = markersOf([reply("a", "comment", id), reply("b", "comment", id)]);
+      expect(out[id]?.map((m) => m.id)).toEqual(["a", "b"]);
+    }
+    expect(markersOf([]).constructor).toBeUndefined();
+  });
   it("numbers a request for changes that names a part", () => {
     const r = { ...reply("a", "answer", "p1"), question: "q1", verdict: "request_changes" };
     expect(markersOf([r])).toEqual({ p1: [{ id: "a", spot: { attachment: 0 }, label: "1" }] });

@@ -361,6 +361,14 @@ type fakePeople struct {
 func (f fakePeople) Get(_ context.Context, id kernel.OwnerID) (*account.Account, error) {
 	return &account.Account{ID: id, Email: f.email[id]}, nil
 }
+func (f fakePeople) ByEmail(_ context.Context, email string) (*account.Account, error) {
+	for id, theirs := range f.email {
+		if theirs == email {
+			return &account.Account{ID: id, Email: email}, nil
+		}
+	}
+	return nil, kernel.NotFound("nobody has this address")
+}
 func (fakePeople) InvitesStopped(_ context.Context, email string) (bool, error) {
 	return email == "stopped@acme.dev", nil
 }

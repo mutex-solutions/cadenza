@@ -129,6 +129,10 @@ func (a *App) whyNoUpgrade(out map[string]any, exe, want string, named bool) {
 	}
 }
 
+// powerShellQuotes doubles every character that ends a 'string' in PowerShell,
+// which takes the curly quotes for it too.
+var powerShellQuotes = strings.NewReplacer("'", "''", "\u2018", "\u2018\u2018", "\u2019", "\u2019\u2019", "\u201a", "\u201a\u201a", "\u201b", "\u201b\u201b")
+
 // installOlder is the command that installs release version into dir, and the
 // name its program gets there. Without dir the installer may choose another
 // cadenza; on Windows the settings last as long as the shell, so they are put back.
@@ -138,7 +142,7 @@ func installOlder(goos, dir, version string) (command, program string) {
 		return "curl -fsSL " + repo + "install.sh | CADENZA_VERSION=v" + version + " CADENZA_INSTALL_DIR=" + prepare.ShellQuote(dir) + " sh", "cadenza"
 	}
 	return `& { $v, $d = $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR; try { $env:CADENZA_VERSION = 'v` + version +
-		`'; $env:CADENZA_INSTALL_DIR = '` + strings.ReplaceAll(dir, "'", "''") + `'; irm ` + repo +
+		`'; $env:CADENZA_INSTALL_DIR = '` + powerShellQuotes.Replace(dir) + `'; irm ` + repo +
 		`install.ps1 | iex } finally { $env:CADENZA_VERSION, $env:CADENZA_INSTALL_DIR = $v, $d } }`, "cadenza.exe"
 }
 

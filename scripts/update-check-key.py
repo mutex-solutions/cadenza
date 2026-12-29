@@ -3,16 +3,19 @@
 
 Each release has its own key: HMAC-SHA256(UPDATE_CHECK_MASTER, the version without its v). The master key is a secret
 of the environment `release` that only this file reads, and that no program it starts gets; a build gets the key of
-its one release. A wrong master key is not found here: the keys that are made with it and checked against it agree.
+its one release. It never starts the server it checks: a step before, without the master key, writes what
+`cadenza-server update-check` says to the file SAID. A wrong master key is not found here: the keys that are made with
+it and checked against it agree.
 
   derive FILE       writes the key of the tag GITHUB_REF_NAME to FILE, hides it in the log and names it in the step
                     output `secret`. Without UPDATE_CHECK_MASTER: a warning, also on the page of the run, and no file.
                     The release goes on, and its servers never ask: a fix must not wait for this secret.
-  program PROGRAM   checks a built cadenza-server: with UPDATE_CHECK_MASTER it must sign as the tag's version with the
+  program PROGRAM SAID
+                    checks a built cadenza-server: with UPDATE_CHECK_MASTER it must sign as the tag's version with the
                     tag's key, and neither key may be readable in it. Without, it must have no key.
-  image IMAGE       checks a pushed image the same way: every layer, the history, the labels and the environment, and
-                    its provenance in the registry. It searches the image of every platform, and runs the one of this
-                    machine; the others are built from the same source file with the key (Dockerfile). BuildKit does
+  image IMAGE SAID  checks a pushed image the same way: every layer, the history, the labels and the environment, and
+                    its provenance in the registry. It searches the image of every platform. SAID is from one of
+                    them; the others are built from the same source file with the key (Dockerfile). BuildKit does
                     not put a secret in its cache key, so a cache could hand out a build with another key or none.
 """
 import base64
@@ -73,9 +76,9 @@ def saved(archive):
                 yield member.name, gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data
 
 
-def signs(command, version, master):
-    """What is wrong with the example that `cadenza-server update-check` prints."""
-    said = subprocess.run([*command, "update-check"], check=True, capture_output=True, text=True).stdout
+def signs(example, version, master):
+    """What is wrong with the example that `cadenza-server update-check` printed to a file."""
+    said = Path(example).read_text(encoding="utf-8")
     print(said)
     got = dict(line.split(": ", 1) for line in said.splitlines() if ": " in line)
     if not master:
@@ -90,8 +93,8 @@ def signs(command, version, master):
     return found
 
 
-def check_program(program, version, master):
-    found = signs([program], version, master)
+def check_program(program, example, version, master):
+    found = signs(example, version, master)
     return found + readable([(program, Path(program).read_bytes())], secrets(master, version)) if master else found
 
 
@@ -105,8 +108,8 @@ def platforms(image, index):
     return found
 
 
-def check_image(image, version, master):
-    found = signs(["docker", "run", "--rm", "--network", "none", image], version, master)
+def check_image(image, example, version, master):
+    found = signs(example, version, master)
     if not master:
         return found
     index = json.loads(subprocess.run(["docker", "buildx", "imagetools", "inspect", image, "--raw"],
@@ -145,10 +148,10 @@ def derive(target, version, master):
 
 if __name__ == "__main__":
     commands = {"derive": derive, "program": check_program, "image": check_image}
-    if len(sys.argv) != 3 or sys.argv[1] not in commands:
+    if len(sys.argv) < 2 or sys.argv[1] not in commands or len(sys.argv) != (3 if sys.argv[1] == "derive" else 4):
         raise SystemExit(__doc__)
     secret = os.environ.pop("UPDATE_CHECK_MASTER", "").strip()  # gone from what the programs below get
-    problems = commands[sys.argv[1]](sys.argv[2], os.environ["GITHUB_REF_NAME"].removeprefix("v"), secret)
+    problems = commands[sys.argv[1]](*sys.argv[2:], os.environ["GITHUB_REF_NAME"].removeprefix("v"), secret)
     for problem in problems:
         print(f"::error::{problem}")
     raise SystemExit(1 if problems else 0)

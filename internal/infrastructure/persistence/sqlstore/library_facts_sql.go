@@ -28,7 +28,8 @@ func (b *sqlBuilder) needsYou(owner string, now int64) string {
 }
 
 // As in sharing.currentMention, a question can stop being actionable before
-// its state changes: a direct invitation, a block or a new handle, for example.
+// its state changes: a direct invitation, the owner's block or a new handle, for
+// example. That the person blocked the owner changes nothing the owner sees.
 // An address that was invited changes nothing (sharing.byName).
 func (b *sqlBuilder) mentionIDs(owner string) string {
 	return `SELECT sp.artifact_id FROM mentions sp
@@ -36,7 +37,7 @@ func (b *sqlBuilder) mentionIDs(owner string) string {
   WHERE sp.owner_id = ` + b.same(owner) + ` AND sp.state = 'asked'
   AND NOT EXISTS (SELECT 1 FROM share_people h WHERE h.artifact_id = sp.artifact_id AND h.person_id = sp.person_id
     AND NOT (h.came_by = 'email' AND h.link_id <> '' AND (h.state IN ('invited', 'declined') OR h.state = 'removed'
-      AND NOT EXISTS (SELECT 1 FROM share_links l WHERE l.id = h.link_id AND l.used_by = h.person_id))))` + shareChecks
+      AND NOT EXISTS (SELECT 1 FROM share_links l WHERE l.id = h.link_id AND l.used_by = h.person_id))))` + ownerChecks
 }
 
 func (b *sqlBuilder) wantsReadIDs(owner string, now int64) string {

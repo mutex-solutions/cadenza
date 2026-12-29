@@ -16,11 +16,14 @@ const long = { id: "", handle: "long", name: "Long", server: "" };
 const lea = { id: "", handle: "lea", name: "Lea", server: "" };
 
 async function open(role = "edit", ...versions: string[]) {
-  const now = { role };
+  const now = { role, limited: 0, onSave: () => {} };
   const server = noteServer(({ method, path }) => {
     const refused = { status: 404, body: { error: { kind: "not_found", message: "not found" } } };
     if (now.role === "out" && (path.startsWith("/api/v1/artifacts/t_1/") || path === "/api/v1/threads/t_1")) return refused;
     if (now.role === "view" && method === "POST" && path.endsWith("/note")) return refused;
+    if (method === "POST" && path.endsWith("/note")) now.onSave();
+    if (now.limited && method === "POST" && path.endsWith("/note"))
+      return { status: 429, body: { error: { kind: "rate_limited", message: "too many attempts", retry_after: now.limited } } };
     if (path === "/api/v1/version") return { body: { features: ["notes", "share", "put-back"] } };
     if (path === "/api/v1/artifacts/t_1/sharing") return { body: { role: now.role, owner: long, people: [], links: [], copies: [] } };
     return undefined;
@@ -112,6 +115,56 @@ it("says that the owner is writing, keeps the text, and saves it later by itself
   await wait(6_000);
   expect(server.versions("t_1")).toEqual(["one", "mine"]);
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("saves again by itself once the wait the server asked for is over, and not before", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  const e = await editor();
+  now.limited = 42;
+  await type(e, "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  const asked = () => server.memberSaves().length;
+  const before = asked();
+  now.limited = 0;
+  await wait(41_000);
+  expect(asked()).toBe(before);
+  expect(hasUnsentNotes()).toBe(true);
+  await wait(2_000);
+  expect(server.versions("t_1")).toEqual(["one", "mine"]);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("typing on doesn't end the wait the server asked for", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  const e = await editor();
+  now.limited = 42;
+  await type(e, "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  const before = server.memberSaves().length;
+  now.limited = 0;
+  await type(e, "mine too");
+  await wait(41_000);
+  expect(server.memberSaves().length).toBe(before);
+  await wait(2_000);
+  expect(server.memberSaves().length).toBe(before + 1);
+  expect(server.versions("t_1")).toEqual(["one", "mine too"]);
+});
+
+it("two tabs whose text is refused and changes all the time stay far below what the server takes in a minute", async () => {
+  const { server, editor, news } = await open("edit", "one");
+  const e = await editor();
+  server.state.ownerWrites = true;
+  await type(e, "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  const before = server.memberSaves().length;
+  // Somebody comments or saves every two seconds, and each time the waiting text is offered again.
+  for (let s = 0; s < 60; s += 2) {
+    await news();
+    await wait(2_000);
+  }
+  const perTab = server.memberSaves().length - before;
+  expect(perTab).toBeGreaterThan(0);
+  expect(2 * perTab).toBeLessThan(120);
 });
 
 it("says that you can only view it now, and where your words wait, until they are thrown away", async () => {
@@ -393,4 +446,31 @@ it("keeps words of a page that is gone when the right is gone too, and never sen
   await sendUnsentNotes(client, "home");
   expect(server.versions("t_1")).toEqual(["one"]);
   expect(hasUnsentNotes()).toBe(true);
+});
+
+it("typing during a save respects the wait in its reply", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  const e = await editor();
+  now.limited = 42;
+  now.onSave = () => e.type("latest");
+  await type(e, "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  now.limited = 0;
+  await wait(41_000);
+  expect(server.memberSaves()).toHaveLength(1);
+  await wait(2_000);
+  expect(server.versions("t_1")).toEqual(["one", "latest"]);
+});
+
+it("coming back online does not end the wait for a save", async () => {
+  const { server, editor, now } = await open("edit", "one");
+  now.limited = 42;
+  await type(await editor(), "mine");
+  await wait(MEMBER_SAVE_AFTER_MS);
+  now.limited = 0;
+  fireEvent(window, new Event("online"));
+  await wait(41_000);
+  expect(server.memberSaves()).toHaveLength(1);
+  await wait(2_000);
+  expect(server.versions("t_1")).toEqual(["one", "mine"]);
 });

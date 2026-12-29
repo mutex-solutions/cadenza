@@ -149,6 +149,7 @@ func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (jso
 	if err := c.err(d.subject()); err != nil {
 		return nil, err
 	}
+	r, made := boundView(r)
 	v := View{Template: d.Name, Title: d.Title, Version: d.Version, Slots: []ViewSlot{}}
 	for _, s := range d.Slots {
 		val, ok := vals[s.Name]
@@ -159,6 +160,9 @@ func (d Definition) renderView(c *checker, vals map[string]any, r Renderer) (jso
 			s.Block = BlockWebpage
 		}
 		v.Slots = append(v.Slots, ViewSlot{Name: s.Name, Block: s.Block, Label: s.Label, Value: renderValue(val, r), Folded: s.Folded})
+	}
+	if err := made.err(); err != nil {
+		return nil, err
 	}
 	if v.Slots, v.Pages = d.paginate(v.Slots); v.Pages != nil {
 		where := map[string]string{}

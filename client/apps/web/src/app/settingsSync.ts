@@ -20,7 +20,7 @@ import {
   type SyncChoice,
   type Values,
 } from "@cadenza/app-state";
-import type { Look } from "@cadenza/tokens";
+import { knownLook } from "@cadenza/tokens";
 import { currentLook, onLookChange, setLook } from "../theme/look.ts";
 import { everythingSeenPref, keepNotesStart, NOTES_STAMPS, notesStartPref } from "./notePrefs.ts";
 import { followSetting, readingOtherTab } from "./otherTabs.ts";
@@ -71,8 +71,9 @@ function appearanceValues(): Values {
 }
 
 function applyAppearance(v: Values) {
-  const { textSize, ...look } = v;
-  if (Object.keys(look).length) setLook(look as Partial<Look>);
+  const { textSize } = v;
+  const look = knownLook(v);
+  if (Object.keys(look).length) setLook(look);
   if (textSize === "s" || textSize === "m" || textSize === "l") textSizePref.set(textSize);
 }
 

@@ -62,7 +62,7 @@ func TestLocalSwitchExcludesAccountCreation(t *testing.T) {
 			case "create":
 				_, err = e.Accounts.Create(ctx, account.NewAccount{Name: "Bo"})
 			case "company sign-in":
-				_, _, err = ssoRound(t, e, browser(), "", "good-code")
+				_, _, err = ssoRound(t, e, browser(), nil, "good-code")
 			}
 			close(write.resume)
 			must(t, <-done)
@@ -73,7 +73,7 @@ func TestLocalSwitchExcludesAccountCreation(t *testing.T) {
 			}
 			if path == "company sign-in" {
 				e.sso.claims.Subject, e.sso.claims.Email = "sub-bo", "bo@acme.dev"
-				_, _, err = ssoRound(t, e, browser(), "", "good-code")
+				_, _, err = ssoRound(t, e, browser(), nil, "good-code")
 				wantKind(t, err, kernel.KindConflict)
 			}
 			if path == "invite link" {

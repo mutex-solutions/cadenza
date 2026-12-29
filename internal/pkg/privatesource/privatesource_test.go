@@ -36,6 +36,17 @@ func TestRequest(t *testing.T) {
 		{name: "Forwarded header private", remote: "127.0.0.1:5000", headers: map[string][]string{"Forwarded": {`for="[fd00::9]:443";proto=https`}}, want: true},
 		{name: "Forwarded header public", remote: "127.0.0.1:5000", headers: map[string][]string{"Forwarded": {`for=203.0.113.7`}}, want: false},
 		{name: "Cloudflare public", remote: "127.0.0.1:5000", headers: map[string][]string{"Cf-Connecting-Ip": {"198.51.100.1"}}, want: false},
+		{name: "X-Client-Ip public", remote: "172.17.0.1:5000", headers: map[string][]string{"X-Client-Ip": {"203.0.113.5"}}, want: false},
+		{name: "Fly public", remote: "172.17.0.1:5000", headers: map[string][]string{"Fly-Client-Ip": {"203.0.113.5"}}, want: false},
+		{name: "cluster client public", remote: "172.17.0.1:5000", headers: map[string][]string{"X-Cluster-Client-Ip": {"203.0.113.5"}}, want: false},
+		{name: "original for public", remote: "172.17.0.1:5000", headers: map[string][]string{"X-Original-For": {"203.0.113.5:4000"}}, want: false},
+		{name: "Envoy public", remote: "172.17.0.1:5000", headers: map[string][]string{"X-Envoy-External-Address": {"203.0.113.5"}}, want: false},
+		{name: "CloudFront public", remote: "172.17.0.1:5000", headers: map[string][]string{"Cloudfront-Viewer-Address": {"203.0.113.5:4000"}}, want: false},
+		{name: "written with an underscore", remote: "172.17.0.1:5000", headers: map[string][]string{"X_client_ip": {"203.0.113.5"}}, want: false},
+		{name: "X-Client-Ip private", remote: "172.17.0.1:5000", headers: map[string][]string{"X-Client-Ip": {"192.168.1.20"}}, want: true},
+		{name: "a home proxy's other headers", remote: "172.17.0.1:5000", headers: map[string][]string{"X-Forwarded-For": {"192.168.1.20"},
+			"X-Real-Ip": {"192.168.1.20"}, "X-Forwarded-Proto": {"https"}, "X-Forwarded-Host": {"cadenza.home"}, "X-Forwarded-Port": {"443"},
+			"X-Forwarded-Server": {"traefik"}, "Via": {"1.1 Caddy"}}, want: true},
 		{name: "unknown for", remote: "127.0.0.1:5000", headers: map[string][]string{"Forwarded": {"for=unknown"}}, want: false},
 	}
 	for _, c := range cases {

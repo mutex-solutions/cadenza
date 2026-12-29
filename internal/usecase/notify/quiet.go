@@ -58,9 +58,18 @@ func (s *Service) tickSummaries(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// pruneClaims forgets old handled events on the first tick of each hour:
-// they wait a month, so clearing them each minute is a write for nothing.
-// A failed clearing runs again on the next tick.
+// The delivery log keeps what was sent about no artifact for a day, and then
+// as many as Log shows: more than a failed summary looks back, and nobody
+// sees a line go.
+const (
+	logLines = 100
+	logKeeps = 24 * time.Hour
+)
+
+// pruneClaims forgets old handled events and old sends about no artifact on
+// the first tick of each hour: they wait a day or a month, so clearing them
+// each minute is a write for nothing. A failed clearing runs again on the next
+// tick.
 func (s *Service) pruneClaims(ctx context.Context) error {
 	now := s.clock.Now()
 	hour := now.Truncate(time.Hour).Unix()
@@ -68,6 +77,9 @@ func (s *Service) pruneClaims(ctx context.Context) error {
 		return nil
 	}
 	if err := s.repo.PruneClaims(ctx, now.Add(-eventlogdomain.Retention)); err != nil {
+		return err
+	}
+	if err := s.repo.PruneNotifications(ctx, now.Add(-logKeeps), logLines); err != nil {
 		return err
 	}
 	s.prunedHour.Store(hour)
@@ -174,7 +186,7 @@ func (s *Service) sendSummary(ctx context.Context, owner kernel.OwnerID, n int, 
 // latestClaimed is the title of the newest notification in the summary: who did
 // what and where, never the words of an artifact. "" when it is too far back.
 func (s *Service) latestClaimed(ctx context.Context, owner kernel.OwnerID) (string, error) {
-	rows, err := s.repo.ListNotifications(ctx, owner, 100)
+	rows, err := s.repo.ListNotifications(ctx, owner, logLines)
 	if err != nil {
 		return "", err
 	}

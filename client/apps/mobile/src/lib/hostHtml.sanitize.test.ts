@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { mentionCases } from "@cadenza/app-state/test/mentions";
+import { linkCases } from "@cadenza/app-state/test/links";
+import { drawnMentions, mentionCases } from "@cadenza/app-state/test/mentions";
 import { buildHostHtml } from "./hostHtml";
 
 /** Runs the host page's bridge in this DOM and returns window.__cz with what the page sent. */
@@ -33,6 +34,20 @@ describe("the host page's HTML", () => {
     expect(out).not.toMatch(/script|onclick|onerror|javascript:|<form|<iframe/i);
     expect(out).toContain('<a href="https://ok.test">ok</a>');
     expect(out).toContain("Hi ");
+  });
+
+  // The web's reading page has the same test (packages/viewer/src/markdown.test.ts).
+  it.each(linkCases)("keeps $address as a link: $link, as a picture: $picture", ({ address, link, picture }) => {
+    const { cz } = boot();
+    const [a, img] = [document.createElement("a"), document.createElement("img")];
+    a.setAttribute("href", address);
+    a.textContent = "here";
+    img.setAttribute("src", address);
+    cz.render([{ id: "p1", title: "t", attachments: [], summary_html: a.outerHTML + img.outerHTML }]);
+    const box = document.querySelector(".cz-host-summary")!;
+    expect(box.querySelector("a")?.textContent).toBe("here");
+    expect(box.querySelector("a")?.getAttribute("href")).toBe(link ? address : null);
+    expect(box.querySelector("img")?.getAttribute("src")).toBe(picture ? address : null);
   });
 
   it("adds no empty line under a picture on a line of its own", () => {
@@ -130,4 +145,14 @@ it("reads the artifact language without changing other posts", () => {
   ]);
   expect(document.querySelector("#post-p1 p")?.closest("[lang]")?.getAttribute("lang")).toBe("vi");
   expect(document.querySelector("#post-p2")?.hasAttribute("lang")).toBe(false);
+});
+
+it.each(drawnMentions)("lights a name only where the word ends: $html", ({ html, lit }) => {
+  const { cz } = boot();
+  const summary = document.createElement("div");
+  summary.className = "cz-host-summary";
+  summary.innerHTML = `<p>${html}</p><p>i</p>`;
+  document.querySelector("#posts")!.append(summary);
+  cz.mentions?.({ ma: "in", mai: "in", lan: "in" });
+  expect([...summary.querySelectorAll("button")].map((b) => b.textContent)).toEqual(lit);
 });

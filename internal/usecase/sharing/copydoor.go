@@ -79,8 +79,11 @@ func (s *Service) renewAddress(ctx context.Context, r Repo, c *Copy, old string)
 		return err
 	}
 	if !isLink {
+		// A report is of the page, so it moves along: its owner still can't
+		// decide it, and a takedown takes down the page.
+		from := c.path()
 		c.Slug = newSlug()
-		return nil
+		return r.MoveReports(ctx, from, c.path())
 	}
 	if err := s.requireSealer(); err != nil {
 		return err

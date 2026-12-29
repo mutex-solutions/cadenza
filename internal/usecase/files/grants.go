@@ -50,6 +50,16 @@ func ownGrants(grants []Grant, sessionID string) []Grant {
 	return out
 }
 
+// firstUseGrants are the live grants that may bring a file the owner has no
+// record of: for an agent those of its own session, for the owner every one.
+func (s *Service) firstUseGrants(ctx context.Context, owner kernel.OwnerID, sessionID, sha256 string) ([]Grant, error) {
+	grants, err := s.repo.UploadGrants(ctx, owner, sha256, s.clock.Now().Add(-UploadGrantTTL))
+	if err != nil || sessionID == "" {
+		return grants, err
+	}
+	return ownGrants(grants, sessionID), nil
+}
+
 // grantUpload signs an upload of ref and notes it for owner, so confirming
 // the file later records it as the owner's.
 func (s *Service) grantUpload(ctx context.Context, owner kernel.OwnerID, sessionID string, ref media.FileRef) (Upload, error) {

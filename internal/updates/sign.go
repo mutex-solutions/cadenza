@@ -91,6 +91,21 @@ func (s *Signer) Sign(body []byte) (Signed, error) {
 	return Signed{Body: string(body), Signature: header}, nil
 }
 
+// verify fails unless doc is what Sign made with this key.
+func (s *Signer) verify(doc Signed) error {
+	sig, ok := strings.CutPrefix(doc.Signature, `sig="`)
+	sig, known := strings.CutSuffix(sig, fmt.Sprintf(`", keyid="%s", alg="%s"`, KeyID, Algorithm))
+	raw, err := base64.StdEncoding.DecodeString(sig)
+	if !ok || !known || err != nil {
+		return errors.New("it has no signature of the signing key")
+	}
+	sum := sha256.Sum256([]byte(doc.Body))
+	if rsa.VerifyPKCS1v15(&s.key.PublicKey, crypto.SHA256, sum[:], raw) != nil {
+		return errors.New("its signature does not fit its content and the signing key")
+	}
+	return nil
+}
+
 // CheckCertificate fails unless certPEM holds the public half of the key and
 // is a certificate the app accepts for code signing: expo-updates requires
 // the Digital Signature key usage and the Code Signing extended key usage.

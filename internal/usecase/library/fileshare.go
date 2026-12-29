@@ -10,7 +10,9 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/pkg/artifactlang"
+	"github.com/mutex-solutions/cadenza/internal/pkg/textform"
 	"github.com/mutex-solutions/cadenza/internal/template"
+	"github.com/mutex-solutions/cadenza/internal/usecase/files"
 )
 
 // Exported is one version of an artifact, as a .cadenza file holds it: its
@@ -100,16 +102,17 @@ func (s *Service) exportAttachments(out Exported, p Post) (Exported, error) {
 		out.Kind = librarydomain.KindDrawing
 	}
 	if len(photos) > 0 || len(out.Files) > MaxAttachments {
-		if err := checkPortableFiles(out.Kind, out.Files, len(out.Blocks)); err != nil {
+		if err := CheckPortableFiles(out.Kind, out.Files, len(out.Blocks)); err != nil {
 			return Exported{}, err
 		}
 	}
 	return out, nil
 }
 
-// Only a drawing's picture and scene can travel in addition to 20 photos.
+// CheckPortableFiles refuses more attachments than an artifact from a .cadenza
+// file has. Only a drawing's picture and scene can travel in addition to 20 photos.
 // Check the layout too: a manifest's kind alone doesn't make it a drawing.
-func checkPortableFiles(kind string, files []media.FileRef, blocks int) error {
+func CheckPortableFiles(kind string, files []media.FileRef, blocks int) error {
 	limit := MaxAttachments
 	if kind == librarydomain.KindDrawing && blocks == 0 && len(files) >= 2 &&
 		(files[0].Type == media.TypePNG || files[0].Type == media.TypeWebP) && sceneFile(files[1]) &&
@@ -131,6 +134,12 @@ type Imported struct {
 	Body   string // Markdown
 	Files  []media.FileRef
 	Blocks []ImportedBlock
+	// Record, when set, records the files the artifact brings, in the
+	// transaction that adds it. Import takes all of its files as checked then.
+	Record files.RecordFiles
+	// Remember, when set, stores what the server remembers about the artifact,
+	// in the same transaction.
+	Remember func(ctx context.Context, st ImportSettings, artifactID string) error
 }
 
 // ImportedBlock is one filled template from the file: its place among the
@@ -208,7 +217,7 @@ func checkRefs(refs []media.FileRef) error {
 
 // checkImportedDrawing refuses a drawing the editor couldn't open. Its photos
 // came beside it as ordinary files (exportAttachments).
-func (s *Service) checkImportedDrawing(ctx context.Context, in Imported) error {
+func checkImportedDrawing(ctx context.Context, in Imported, read ReadImported) error {
 	if in.Kind != librarydomain.KindDrawing {
 		return nil
 	}
@@ -216,7 +225,7 @@ func (s *Service) checkImportedDrawing(ctx context.Context, in Imported) error {
 		if !sceneFile(f) {
 			continue
 		}
-		b, err := s.files.ReadConfirmed(ctx, f, drawing.MaxScene)
+		b, err := read(ctx, f, drawing.MaxScene)
 		if err != nil {
 			return err
 		}
@@ -231,30 +240,65 @@ func (s *Service) checkImportedDrawing(ctx context.Context, in Imported) error {
 	return nil
 }
 
+// ReadImported reads one of an Imported's files, of at most limit bytes.
+type ReadImported func(ctx context.Context, ref media.FileRef, limit int64) ([]byte, error)
+
+// CheckImport refuses what Import would refuse for what is in it, before any of
+// its files is stored: read reads them from where they still are. It returns
+// the files the artifact will show, previews and those of its templates
+// included; Import confirms exactly these.
+func (s *Service) CheckImport(ctx context.Context, in Imported, read ReadImported) ([]media.FileRef, error) {
+	c, err := s.checkImported(in)
+	if err != nil {
+		return nil, err
+	}
+	return c.confirm, checkImportedDrawing(ctx, in, read)
+}
+
+// checkedImport is an Imported whose words and templates are right.
+type checkedImport struct {
+	blocks     []Attachment
+	blockFiles []media.FileRef
+	confirm    []media.FileRef // every file it shows, with previews
+}
+
+func (s *Service) checkImported(in Imported) (c checkedImport, err error) {
+	if err := CheckPortableFiles(in.Kind, in.Files, len(in.Blocks)); err != nil {
+		return c, err
+	}
+	if err := artifactlang.Check(in.Lang); err != nil {
+		return c, err
+	}
+	if err := checkText("title", textform.Compose(in.Title), true, MaxTitle); err != nil {
+		return c, err
+	}
+	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {
+		return c, err
+	}
+	if c.blocks, c.blockFiles, err = s.importedBlocks(in); err != nil {
+		return c, err
+	}
+	c.confirm = withPreviews(append(slices.Clone(in.Files), c.blockFiles...))
+	return c, nil
+}
+
 // Import adds an artifact opened from a .cadenza file as the owner's
 // read-only upload: its text rendered like a canvas, its filled templates
 // and files attached where they were.
 func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported) (PublishOutput, error) {
-	if err := checkPortableFiles(in.Kind, in.Files, len(in.Blocks)); err != nil {
-		return PublishOutput{}, err
-	}
-	if err := artifactlang.Check(in.Lang); err != nil {
-		return PublishOutput{}, err
-	}
-	if err := checkText("text", in.Body, false, MaxCanvasBody); err != nil {
-		return PublishOutput{}, err
-	}
-	blocks, blockFiles, err := s.importedBlocks(in)
+	c, err := s.checkImported(in)
 	if err != nil {
 		return PublishOutput{}, err
 	}
 	if err := s.RoomForArtifact(ctx, owner); err != nil {
 		return PublishOutput{}, err
 	}
-	if err := s.files.Confirm(ctx, owner, withPreviews(append(slices.Clone(in.Files), blockFiles...))); err != nil {
-		return PublishOutput{}, err
+	if in.Record == nil {
+		if err := s.files.Confirm(ctx, owner, c.confirm); err != nil {
+			return PublishOutput{}, err
+		}
 	}
-	if err := s.checkImportedDrawing(ctx, in); err != nil {
+	if err := checkImportedDrawing(ctx, in, s.files.ReadConfirmed); err != nil {
 		return PublishOutput{}, err
 	}
 	now := s.clock.Now()
@@ -266,18 +310,28 @@ func (s *Service) Import(ctx context.Context, owner kernel.OwnerID, in Imported)
 	if in.Kind == librarydomain.KindCanvas {
 		render = NoteHTML
 	}
-	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: render(s.render, in.Body, in.Files), files: in.Files, blocks: blocks,
-		blockFiles: blockFiles, at: now}
+	v := version{lang: in.Lang, title: in.Title, body: in.Body, html: render(s.render, in.Body, in.Files), files: in.Files, blocks: c.blocks,
+		blockFiles: c.blockFiles, at: now}
 	var out PublishOutput
 	err = s.tx(ctx, func(r Repo, rec *recorder) error {
 		if err := r.LockOwner(ctx, owner); err != nil {
 			return err
 		}
+		if err := r.CheckAccount(ctx, owner); err != nil {
+			return err
+		}
 		if err := s.checkQuota(ctx, r, owner); err != nil {
 			return err
 		}
-		out, err = s.publishIn(ctx, r, rec, t, true, v)
-		return err
+		if in.Record != nil {
+			if err := in.Record(ctx, r); err != nil {
+				return err
+			}
+		}
+		if out, err = s.publishIn(ctx, r, rec, t, true, v); err != nil || in.Remember == nil {
+			return err
+		}
+		return in.Remember(ctx, r, out.ArtifactID)
 	})
 	return out, err
 }

@@ -1,8 +1,7 @@
 // One open note on the phone. What is typed goes into a file on the phone first, then to the note's source when the
 // source can be reached. Another text that arrives meanwhile is brought into the editor around what is being typed.
-// A note that lives on this phone only has no source: it ends at the file. The file never waits for the source: what is
-// typed while a request is on its way is on the phone all the same.
-import { MEMBER_SAVE_AFTER_MS, retryDelay, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
+// A note that lives on this phone only has no source: it ends at the file. The file never waits for the source.
+import { MEMBER_SAVE_AFTER_MS, SaveRetries, showAhead, type DraftText, type NoteEditorText, type NoteSaved } from "@cadenza/app-state";
 import { keepVersion } from "./localVersions";
 import { fileFrom } from "./noteFile";
 import { sameNote } from "./sameNote";
@@ -14,7 +13,6 @@ import { LOOK_AGAIN_MS, NOTE_IDLE_MS, NOTE_PAUSE_MS, SAFE_WAIT_MS, SHOW_AGAIN_MS
 export class NoteSession {
   state: SessionState = { loaded: false, text: EMPTY, status: "saved", version: 0 };
   private readonly claim: Claim;
-  /** The note has a file on the phone. */
   private hasFile: boolean;
   /** The text the server last confirmed: what is typed differs from it until it is sent. */
   private confirmed: DraftText | undefined;
@@ -25,15 +23,12 @@ export class NoteSession {
   private idle: unknown;
   private closed = false;
   private moved = false;
-  /** The note is gone from its source, and nothing was typed since. */
-  private deleted = false;
-  /** Something changed on the source that nothing has read yet. */
-  private news = false;
+  private deleted = false; // Gone from the source, and nothing typed since.
+  private news = false; // A source change still to read.
   /** A save failed because the source was away: the next sign of it sends again. */
   private waiting = false;
-  /** Tries again by itself while the source is away: a short gap may be over before anything else notices it. */
-  private again: unknown;
-  private tries = 0;
+  private again: unknown; // Retry timer, separate from the pause after typing.
+  private readonly retries = new SaveRetries();
   /** The text in the note's file. */
   private filed: DraftText | undefined;
   /** Why the phone refused the file: what is on the screen is only there. */
@@ -119,21 +114,23 @@ export class NoteSession {
       // Without the source and without a file there is nothing to show, and nothing is typed into an empty page.
       if (this.state.loaded && this.d.away(e)) this.set(this.here());
       else this.set({ status: "failed", error: this.d.errorText(e) });
-      if (!this.state.loaded && this.d.away(e)) this.tryAgain();
+      if (!this.state.loaded && this.d.away(e)) this.tryAgain(e);
     }
   }
 
-  /** Asks once more after a pause, which grows with each try. */
-  private tryAgain(): void {
+  /** Asks once more after a pause, which grows with each try and is never shorter than the source asked for. */
+  private tryAgain(e: unknown): void {
     this.d.clearTimer(this.again);
-    if (!this.closed) this.again = this.d.setTimer(() => this.retry(), retryDelay(this.tries++));
+    const delay = this.retries.failed(e, this.d.now());
+    if (this.retries.pause(0, this.d.now())) this.stopPause(false);
+    if (!this.closed) this.again = this.d.setTimer(() => this.retry(true), delay);
   }
 
   /** The source answered, or nobody waits for it here any more. */
   private reached(): void {
     this.d.clearTimer(this.again);
     this.again = undefined;
-    this.tries = 0;
+    this.retries.over();
   }
 
   /** The editor's text changed. */
@@ -146,7 +143,8 @@ export class NoteSession {
     this.d.clearTimer(this.pause);
     // Each save of somebody else's note is a version others see, so it waits longer; the phone has the text all the same.
     const theirs = !!this.d.link?.owner;
-    this.pause = this.d.setTimer(() => void this.flush().catch(() => undefined), theirs ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS);
+    const pause = this.retries.pause(theirs ? MEMBER_SAVE_AFTER_MS : NOTE_PAUSE_MS, this.d.now());
+    this.pause = this.d.setTimer(() => void this.flush(true).catch(() => undefined), pause);
     if (this.filing === undefined) {
       this.filing = this.d.setTimer(
         () => {
@@ -163,22 +161,22 @@ export class NoteSession {
   }
 
   /** Writes what is typed to the phone now and sends it. Resolves when the file is written; rejects when it can't be. */
-  flush(): Promise<void> {
+  flush(automatic = false): Promise<void> {
     this.stopPause();
     const wrote = this.write();
-    if (!this.local) this.later(() => wrote.catch(() => undefined).then(() => this.send()));
+    if (!this.local) this.later(() => wrote.catch(() => undefined).then(() => this.send(automatic)));
     return wrote;
   }
 
   /** The source can be reached again, or the person asks to try again. */
-  retry(): void {
+  retry(automatic = false): void {
     if (this.closed) return;
     const { loaded, status } = this.state;
     // By its turn an earlier read may have shown the note, and somebody types in it.
     if (!loaded) this.later(() => (this.state.loaded ? this.look() : this.read()));
     // In somebody else's note the end of the pause sends what is being typed.
     else if (this.d.link?.owner && this.pause !== undefined) return;
-    else if (this.waiting || status === "failed") void this.flush().catch(() => undefined);
+    else if (this.waiting || status === "failed") void this.flush(automatic).catch(() => undefined);
   }
 
   /** Whether an event of the source is about this note. */
@@ -316,9 +314,10 @@ export class NoteSession {
     this.set({ strip: undefined });
   }
 
-  private stopPause(): void {
+  private stopPause(stopFiling = true): void {
     this.d.clearTimer(this.pause);
     this.pause = undefined;
+    if (!stopFiling) return;
     this.d.clearTimer(this.filing);
     this.filing = undefined;
   }
@@ -370,7 +369,8 @@ export class NoteSession {
     else if (again && this.dirty) this.set(this.state.closed ? { status: this.here().status } : this.here());
   }
 
-  private send(): Promise<void> {
+  private send(automatic = true): Promise<void> {
+    if (automatic && this.retries.pause(0, this.d.now())) return Promise.resolve();
     if (!this.state.loaded || this.state.old || this.state.closed) return Promise.resolve();
     if (this.news && !this.dirty) return this.exchange("refresh");
     if (this.nothingYet) return Promise.resolve();
@@ -429,7 +429,7 @@ export class NoteSession {
     if (how === "save") {
       const error = writing ? this.d.errorText(e) : undefined;
       this.set(this.waiting ? this.here(error) : { status: "failed", error: this.d.errorText(e) });
-      if (this.waiting) this.tryAgain();
+      if (this.waiting) this.tryAgain(e);
     } else if (this.d.deleted?.(e)) {
       this.deleted = true;
       this.hasFile = false;

@@ -76,6 +76,26 @@ describe("ExportSheet", () => {
     expect(screen.getByTestId("export-save").props.accessibilityState).toMatchObject({ busy: false, disabled: false });
   });
 
+  it("fetches nothing from an address that is not the source's to give", async () => {
+    jest.mocked(downloadToShare).mockClear();
+    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "http://127.0.0.1:9000/x", version: 1 }) });
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    expect(await screen.findByText("Couldn't download the file. Try again.")).toBeTruthy();
+    expect(downloadToShare).not.toHaveBeenCalled();
+  });
+
+  it("fetches nothing from a place the source says it has no files at", async () => {
+    const client = fakeClient({
+      version: () => ({ links_at: { files: ["https://files.test"], pages: [] } }),
+      "artifact-export": () => ({ file: REF, url: "https://other.test/x", version: 1 }),
+    });
+    await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client, shell: fakeShell() });
+    await fireEvent.press(screen.getByTestId("export-save"));
+    expect(await screen.findByText(/Couldn't download the file/)).toBeTruthy();
+    expect(downloadToShare).not.toHaveBeenCalled();
+  });
+
   it("says why when the file can't be downloaded", async () => {
     jest.mocked(downloadToShare).mockRejectedValueOnce(new PlainError("Download failed"));
     await renderInApp(<ExportSheet id="t1" title="Plan" onClose={jest.fn()} />, { client: exported(), shell: fakeShell() });
@@ -139,6 +159,17 @@ describe("OpenFileSheet", () => {
     await fireEvent.press(screen.getByTestId("open-file-accept"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "src1", id: "t9" }));
   });
+});
+
+it("shows a title from someone new on one line", async () => {
+  jest.mocked(pickFiles).mockResolvedValue([{ uri: "f", name: "plan.cadenza", type: "application/octet-stream" }]);
+  jest.mocked(readFiles).mockResolvedValue([]);
+  jest.mocked(uploadFiles).mockResolvedValue([REF]);
+  const title = `Plan\n\n\u202eB  \u2028${"c".repeat(5000)}`;
+  const client = fakeClient({ "artifact-file-open": () => ({ status: "new_sender", title, version: 2, files: 1, sender: SENDER }) });
+  await renderInApp(<OpenFileSheet visible onClose={jest.fn()} onSource={jest.fn()} />, { client, shell: fakeShell() });
+  await fireEvent.press(screen.getByTestId("open-file-choose"));
+  expect(await screen.findByText(/They sent “Plan B c{200,400}” \(v2, 1 file\)\.$/)).toBeTruthy();
 });
 
 describe("where a .cadenza file opens", () => {
@@ -231,9 +262,22 @@ describe("SaveCopySheet", () => {
     await fireEvent.press(screen.getByTestId("save-copy"));
     await waitFor(() => expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "other", id: "c1" }));
     expect(returned).toHaveBeenCalledWith("other", "c1");
-    expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x", { signal: expect.anything() });
+    expect(fetchMock).toHaveBeenCalledWith("https://cz.test/dl/x", { redirect: "manual", signal: expect.anything() });
     expect(uploadFiles).toHaveBeenCalledWith(dest, [expect.objectContaining({ name: "plan.cadenza" })]);
     expect(dest.call).toHaveBeenCalledWith("artifact-file-open", { body: { file: REF, accept: true, source: "http://cz.test" } });
+  });
+
+  it("fetches nothing from the server the copy goes to", async () => {
+    const client = fakeClient({ "artifact-export": () => ({ file: REF, url: "http://studio.test/api/v1/me", version: 1 }) });
+    const fetchMock = jest.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const conn = (url: string, c: unknown) => ({ client: c, signedIn: true, source: { url } });
+    const sources = two(conn("http://cz.test", client), conn("http://studio.test", fakeClient({})));
+    const shell = fakeShell({ sources: sources as never });
+    await renderInApp(<SaveCopySheet from={{ source: "home", id: "t1", title: "Plan" }} onClose={jest.fn()} />, { client, shell });
+    await fireEvent.press(screen.getByTestId("save-copy"));
+    expect(await screen.findByText(/The copy couldn't be downloaded/)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("says so when the copy's download never ends, and sends nothing on", async () => {

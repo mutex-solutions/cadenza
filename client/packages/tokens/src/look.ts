@@ -43,6 +43,11 @@ export function readLook(saved: string | null | undefined): Look {
   };
 }
 
+/** The parts of a look from another device that this app knows: one with a newer version may have more. */
+export function knownLook(from: Readonly<Record<string, unknown>>): Partial<Look> {
+  return Object.fromEntries(Object.entries(readLook(JSON.stringify(from))).filter(([part, id]) => from[part] === id));
+}
+
 /** Light or dark for this look, given whether the device prefers dark. */
 export function modeOf(look: Look, prefersDark: boolean): "light" | "dark" {
   if (look.appearance === "auto") return prefersDark ? "dark" : "light";

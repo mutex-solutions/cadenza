@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/adapters/httpapi"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -213,4 +214,70 @@ func TestAnAdminDoesNotDecideAboutTheirOwnPage(t *testing.T) {
 		t.Fatalf("the page's own admin decided: %d %+v", code, e)
 	}
 	h.mustCall(t, "POST", decide, admin, spec.DecideReportInput{Action: spec.ActionDisable}, nil)
+}
+
+// A decision can arrive while its sender is still an admin and be read after
+// they no longer are: what counts is the account when the report is decided.
+func TestAFormerAdminDecidesNoReport(t *testing.T) {
+	h := newHarness(t)
+	id, owner := h.Public(t)
+	c, err := sharing.NewCopy(id, "public", sharing.CopyContent{Title: "Plan", Version: 1}, sharing.CopyOrigin{}, testkit.Start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Slug = "abc"
+	if err := h.Store.Sharing().CreateCopy(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+	var rep spec.ReportOutput
+	h.mustCall(t, "POST", "/api/v1/reports", "", phishing(), &rep)
+	admin, _ := h.Member(t, "mai@acme.dev", account.RoleAdmin)
+	if err := h.Accounts.SetRole(t.Context(), id, admin, account.RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Legal.DecideAs(t.Context(), admin, rep.ID, legal.DecideReportInput{Action: legal.ActionDisable}); !kernel.Is(err, kernel.KindForbidden) {
+		t.Fatalf("a former admin decided: %v", err)
+	}
+	h.mustCall(t, "POST", "/api/v1/reports/"+rep.ID+"/decide", owner, spec.DecideReportInput{Action: spec.ActionDisable}, nil)
+}
+
+// Old undecided reports stay in reach however many came after them, page by
+// page, also for a caller that knows no pages.
+func TestReportsComeInPagesUndecidedFirst(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Public(t)
+	add := func(minute int, status string) string {
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/s/x", Name: "Ana", Email: "ana@example.com",
+			Details: "d", Status: status, CreatedAt: testkit.Start.Add(time.Duration(minute) * time.Minute)}
+		must(t, h.Store.Legal().CreateReport(t.Context(), r))
+		return r.ID
+	}
+	first := add(0, legal.ReportReceived)
+	for i := range 3 {
+		add(i+1, legal.ReportRejected)
+	}
+	second := add(9, legal.ReportReceived)
+	var all, page, rest spec.ReportList
+	h.mustCall(t, "GET", "/api/v1/reports", owner, nil, &all)
+	if len(all.Reports) != 5 || all.Reports[0].ID != second || all.Reports[1].ID != first || all.Next != "" || all.Pending != 2 || all.Decided != 3 {
+		t.Fatalf("all = %+v", all)
+	}
+	h.mustCall(t, "GET", "/api/v1/reports?limit=1", owner, nil, &page)
+	if len(page.Reports) != 1 || page.Reports[0].ID != second || page.Next == "" {
+		t.Fatalf("the first page = %+v", page)
+	}
+	h.mustCall(t, "GET", "/api/v1/reports?limit=4&cursor="+page.Next, owner, nil, &rest)
+	if len(rest.Reports) != 4 || rest.Reports[0].ID != first || rest.Next != "" {
+		t.Fatalf("the rest = %+v", rest)
+	}
+}
+
+func TestReportsRefuseABadPage(t *testing.T) {
+	h := newHarness(t)
+	_, owner := h.Public(t)
+	for _, bad := range []string{"limit=x", "limit=501", "cursor=zz"} {
+		if code, _ := h.call(t, "GET", "/api/v1/reports?"+bad, owner, nil, nil); code != 400 {
+			t.Errorf("%s: %d", bad, code)
+		}
+	}
 }

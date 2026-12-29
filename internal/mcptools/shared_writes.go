@@ -2,6 +2,7 @@ package mcptools
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/mutex-solutions/cadenza/internal/media"
 	"github.com/mutex-solutions/cadenza/internal/spec"
@@ -12,7 +13,15 @@ func registerShared(s tools, desc func(string, string) string) {
 		Artifact string `json:"artifact"`
 		spec.DrawInput
 	}) (any, error) {
-		return b.Draw(ctx, in.Artifact, in.DrawInput)
+		raw, err := json.Marshal(in.DrawInput)
+		if err != nil {
+			return nil, err
+		}
+		var changes spec.DrawInput
+		if err := json.Unmarshal(media.RedactJSON(raw), &changes); err != nil {
+			return nil, err
+		}
+		return b.Draw(ctx, in.Artifact, changes)
 	})
 	add(s, "people", desc("artifact-people", ""), func(ctx context.Context, b Backend, in struct {
 		Artifact string `json:"artifact"`

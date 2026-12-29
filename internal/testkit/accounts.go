@@ -61,6 +61,17 @@ func (e *Env) newAccounts(t testing.TB, cfg account.Config, dropper *files.Dropp
 	return svc
 }
 
+// AddAccounts gives st members with the ids, for a test of one service that
+// stores for them: nothing is stored for an account that isn't there.
+func AddAccounts(t testing.TB, st interface{ Account() account.Store }, ids ...kernel.OwnerID) {
+	t.Helper()
+	for _, id := range ids {
+		if err := st.Account().CreateAccount(context.Background(), &account.Account{ID: id, Role: account.RoleMember, CreatedAt: Start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Member makes another account on the server, as invite and sign-up would,
 // and returns its id and a web session token.
 func (e *Env) Member(t testing.TB, email, role string) (kernel.OwnerID, string) {

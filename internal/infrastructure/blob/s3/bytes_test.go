@@ -317,3 +317,18 @@ func assertEmptyDir(t *testing.T, dir string) {
 		t.Fatalf("temporary directory contains %v, error = %v", entries, err)
 	}
 }
+
+func TestWriteBlobChecksBytesBeforeSendingWithoutChecksums(t *testing.T) {
+	cfg := testConfig("https://s3.example.com")
+	cfg.ChecksumMode = ChecksumNone
+	cfg.HTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		t.Error("sent an unchecked body")
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	})}
+	store := newStore(t, cfg)
+	for _, input := range []io.Reader{strings.NewReader("xyz"), io.LimitReader(strings.NewReader("xyz"), 3), strings.NewReader("abcd")} {
+		if err := store.WriteBlob(t.Context(), shaHex([]byte("abc")), 3, input); !kernel.Is(err, kernel.KindInvalid) {
+			t.Errorf("expected invalid bytes, got %v", err)
+		}
+	}
+}

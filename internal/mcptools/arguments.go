@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/big"
 	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -81,8 +80,7 @@ func fieldProblem(s *jsonschema.Schema, v any, path string) string {
 			return path + " must be a boolean"
 		}
 	case s.Type == "integer":
-		n, _ := v.(json.Number)
-		if value, ok := new(big.Rat).SetString(n.String()); !ok || !value.IsInt() {
+		if n, _ := v.(json.Number); !wholeNumber(n.String()) {
 			return path + " must be an integer"
 		}
 	}

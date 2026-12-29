@@ -3,6 +3,9 @@ package template
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/mutex-solutions/cadenza/internal/kernel"
+	"github.com/mutex-solutions/cadenza/internal/media"
 )
 
 // lineRenderer is a Renderer that can also make each line of a text a line
@@ -63,7 +66,44 @@ func newMarkdown(md string, r Renderer) Markdown {
 	return drawMarkdown(md, w.Renderer, known && lines || !known && w.other)
 }
 
+// maxViewHTML is the most HTML the Markdown of one view may make.
+const maxViewHTML = 32 << 20
+
+// bounded is a Renderer for one view: past maxViewHTML it renders no more, and
+// the view is refused.
+type bounded struct {
+	Renderer
+	made int
+}
+
+func (b *bounded) err() error {
+	if b.made > maxViewHTML {
+		return kernel.Invalid("the text is larger than %s once it is laid out", media.HumanSize(maxViewHTML)).
+			WithFix("use fewer or smaller tables and links, or split the text")
+	}
+	return nil
+}
+
+// boundView is r with the bound for one view.
+func boundView(r Renderer) (Renderer, *bounded) {
+	if w, ok := r.(written); ok {
+		b := &bounded{Renderer: w.Renderer}
+		w.Renderer = b
+		return w, b
+	}
+	b := &bounded{Renderer: r}
+	return b, b
+}
+
 func drawMarkdown(md string, r Renderer, lines bool) Markdown {
+	if b, ok := r.(*bounded); ok {
+		if b.made > maxViewHTML {
+			return Markdown{MD: md}
+		}
+		out := drawMarkdown(md, b.Renderer, lines)
+		b.made += len(out.HTML)
+		return out
+	}
 	if lr, ok := r.(lineRenderer); ok && lines && strings.Contains(md, "\n") {
 		return Markdown{MD: md, HTML: lr.RenderNote(md, nil), Lines: true}
 	}

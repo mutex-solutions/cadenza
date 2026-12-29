@@ -1,6 +1,7 @@
 package account
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"strings"
@@ -82,7 +83,7 @@ func (s *Service) Invite(ctx context.Context, actor kernel.OwnerID, in InviteInp
 	}
 	link := strings.TrimRight(s.d.Config.PublicURL, "/") + InvitePath + token
 	out := InviteOutput{InviteView: inviteOut(inv, by.Label()), Link: link}
-	out.Emailed = s.mail(ctx, inviteMail(email, inviterName(profile, by.Label()), link))
+	out.Emailed = s.mail(ctx, inviteMail(email, inviterName(profile, by), link))
 	return out, nil
 }
 
@@ -97,9 +98,13 @@ func (s *Service) requireInviteSignIn(ctx context.Context) error {
 		WithFix("set up email and turn on Email code, then invite again")
 }
 
-// checkInvite returns the inviter. Only a verified email counts as having an
-// account; a pending address never blocks an invite.
+// checkInvite returns the inviter, who must be an admin still. Only a verified
+// email counts as having an account; a pending address never blocks an invite.
 func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID, email string, now time.Time) (*Account, error) {
+	by, err := actingAdmin(ctx, r, actor)
+	if err != nil {
+		return nil, err
+	}
 	n, err := r.CountInvitesSince(ctx, actor, now.Add(-24*time.Hour))
 	if err != nil {
 		return nil, err
@@ -127,7 +132,7 @@ func (s *Service) checkInvite(ctx context.Context, r Repo, actor kernel.OwnerID,
 			return nil, kernel.Conflict("%s is already invited", email).WithFix("resend that invite, or revoke it and invite again")
 		}
 	}
-	return r.GetAccount(ctx, actor)
+	return by, nil
 }
 
 // mail sends m if email is set up; false if it is off or failed (the
@@ -144,7 +149,10 @@ func (s *Service) mail(ctx context.Context, m Mail) bool {
 	return true
 }
 
-func inviterName(profile sharingdomain.Profile, fallback string) string {
+// inviterName is who an invite says it is from. The account's name counts only
+// if it can't become a link in the email (sharingdomain.MailName); the
+// verified address stands in for it.
+func inviterName(profile sharingdomain.Profile, by *Account) string {
 	name := profile.MailName()
 	switch {
 	case profile.Handle != "" && name != "":
@@ -153,8 +161,10 @@ func inviterName(profile sharingdomain.Profile, fallback string) string {
 		return "@" + profile.Handle
 	case name != "":
 		return name
+	case sharingdomain.MailName(by.Name) == "" && by.Name != "":
+		return cmp.Or(by.Email, "An admin")
 	default:
-		return fallback
+		return by.Label()
 	}
 }
 
@@ -212,7 +222,7 @@ func (s *Service) Invites(ctx context.Context) (InviteList, error) {
 func (s *Service) RevokeInvite(ctx context.Context, actor kernel.OwnerID, id string) error {
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		// An admin's invite is the owner's to cancel, as an admin's account is.
-		me, err := r.GetAccount(ctx, actor)
+		me, err := actingAdmin(ctx, r, actor)
 		if err != nil {
 			return err
 		}

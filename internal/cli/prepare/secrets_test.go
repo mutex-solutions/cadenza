@@ -1,6 +1,11 @@
 package prepare
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/mutex-solutions/cadenza/internal/media"
+)
 
 // Synthetic secrets are built by concatenation so secret scanners (gitleaks)
 // never see them whole in the source.
@@ -30,4 +35,20 @@ func wantInvalidNoFatal(err error) string {
 		return ""
 	}
 	return err.Error()
+}
+
+// Windows opens .env::$DATA as .env, and .env:part as a part of it. Elsewhere
+// a colon is a character like any other.
+func TestAStreamOfASecretsFileCountsAsTheFile(t *testing.T) {
+	secret := func(goos, path string) bool { return slices.ContainsFunc(namesOf(goos, path), media.SecretFileName) }
+	for _, path := range []string{`.env::$DATA`, `C:\app\.env:part`, `C:\app\cert.p12::$DATA`, `C:/app/id_rsa:x.log`} {
+		if !secret("windows", path) {
+			t.Errorf("%s: not refused", path)
+		}
+	}
+	for goos, path := range map[string]string{"windows": `C:\app\notes.log:part`, "linux": "/app/credentials: how to.md"} {
+		if secret(goos, path) {
+			t.Errorf("%s: %s refused", goos, path)
+		}
+	}
 }

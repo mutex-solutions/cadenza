@@ -26,7 +26,7 @@ func (f *fixture) post(t *testing.T, title string) string {
 func (f *fixture) postTo(t *testing.T, threadID, title string) string {
 	t.Helper()
 	f.Clock.Advance(time.Second)
-	ref := f.Upload("page.html", media.TypeHTML, []byte("<p>hi</p>"))
+	ref := f.UploadAs(t, f.a, "page.html", media.TypeHTML, []byte("<p>hi</p>"))
 	out, err := f.Library.Show(ctx, f.a, library.ShowInput{ThreadID: threadID, NewThread: threadID == "", Title: title, Summary: "s",
 		RetryID: kernel.NewID("r"), Attachments: []library.AttachmentInput{{File: &ref}}})
 	if err != nil {

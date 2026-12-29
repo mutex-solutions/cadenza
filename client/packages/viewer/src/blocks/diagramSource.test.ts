@@ -147,3 +147,29 @@ describe("withPlainWords", () => {
     expect(style.textContent).toContain(`https${J}:`);
   });
 });
+
+it.each(["&bsol;", String.raw`\u005c`])("recognises CSS escapes written with %s", (slash) => {
+  for (const text of [`https${slash}3a example.test`, `${slash}2f ${slash}2f example.test`]) {
+    expect(withoutAddresses(text)).toContain(J);
+    expect(withoutAddresses(text).replaceAll(J, "")).toBe(text);
+  }
+});
+
+it.each(["#92;", "&bsol;", String.raw`\u005c`])("breaks between two backslashes written as %s, not inside one", (slash) => {
+  expect(withoutAddresses(`${slash}${slash}server`)).toBe(`${slash}${J}${slash}server`);
+});
+
+it.each([
+  "http&bsol;#51;a example.test",
+  "http#92;#51;a example.test",
+  "http&bsol;3#97; example.test",
+  "&bsol;#54;8ttp&bsol;3a example.test",
+  String.raw`http\u005c\u0033a example.test`,
+  String.raw`http\x26bsol;3a example.test`,
+])("recognises a CSS escape whose own characters are spelled: %s", (text) => {
+  expect(withoutAddresses(text)).toBe(text.replace("ttp", `ttp${J}`));
+});
+
+it("recognises two slashes whose escapes are spelled", () => {
+  expect(withoutAddresses("&bsol;#50;f &bsol;#50;f example.test")).toBe(`&bsol;#50;f ${J}&bsol;#50;f example.test`);
+});

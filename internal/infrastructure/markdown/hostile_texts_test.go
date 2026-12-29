@@ -95,3 +95,26 @@ func TestRepeatedLinkDefinitionsStayBounded(t *testing.T) {
 		t.Errorf("14000 repeated definitions took %v, want at most %v", best.Round(time.Millisecond), limit)
 	}
 }
+
+// A link's address can stand once in the text and be used by name many times.
+// What those uses write is bounded by the text's length; past that the words
+// stay without their link, and a picture becomes its description.
+func TestAnAddressUsedManyTimesRendersInProportion(t *testing.T) {
+	r := New()
+	for name, text := range map[string]string{
+		"links":    "[a]: https://a.b/" + strings.Repeat("c", 45_000) + "\n\n" + strings.Repeat("[a] ", 13_000),
+		"titles":   "[a]: https://a.b/ '" + strings.Repeat("c", 45_000) + "'\n\n" + strings.Repeat("[a] ", 13_000),
+		"pictures": "[a]: https://a.b/" + strings.Repeat("c", 45_000) + "\n\n" + strings.Repeat("![a] ", 10_000),
+	} {
+		for how, out := range map[string]string{"read": r.Render(text), "note": r.RenderNote(text, nil)} {
+			if len(out) > 12*len(text) || !strings.Contains(out, "https://a.b/") || !strings.HasSuffix(out, " a</p>\n") {
+				t.Errorf("%s, %s: %d bytes became %d, ending in %q", name, how, len(text), len(out), out[max(0, len(out)-20):])
+			}
+		}
+	}
+	// An ordinary text that names one long address often keeps every link.
+	text := "[plan]: https://example.org/" + strings.Repeat("p", 300) + "\n\n" + strings.Repeat("See the [plan] for what comes next.\n\n", 40)
+	if n := strings.Count(r.Render(text), "<a href="); n != 40 {
+		t.Errorf("%d of 40 links are left", n)
+	}
+}
