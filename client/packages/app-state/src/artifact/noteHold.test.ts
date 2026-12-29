@@ -161,6 +161,17 @@ describe("a note without a version", () => {
     }
   });
 
+  it("stays when the server made a version of it that this editor has not heard of", async () => {
+    const { server, hold } = world();
+    const h = hold();
+    await h.save(note("one"));
+    server.idle();
+    expect(await h.deleteNew()).toBe(false);
+    expect(h.artifactId).toBe("t_1");
+    await h.save(note("one\ntwo"));
+    expect(server.text("t_1")).toBe("one\ntwo");
+  });
+
   it("is not deleted this way once it has a version", async () => {
     const { server, hold } = world();
     const h = hold();

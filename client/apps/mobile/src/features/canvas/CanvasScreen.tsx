@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   attachFiles,
   draftConflictWords,
+  showDeleted,
   unsavedWords,
   prefixLine,
   sharpChoice,
@@ -33,7 +34,7 @@ import { Segmented } from "../../ui/Segmented";
 import { useKeyboardCover } from "../../ui/useKeyboardHeight";
 import { CanvasPlace } from "./CanvasPlace";
 import { CanvasPreview } from "./CanvasPreview";
-import { canvasesSaved } from "./unsavedCanvases";
+import { canvasesSaved, canvasSaved } from "./unsavedCanvases";
 import { useCanvasDraft } from "./useCanvasDraft";
 import { useCaretInView } from "./useCaretInView";
 
@@ -147,7 +148,7 @@ export function CanvasScreen(props: { artifactId?: string; draftId?: string } = 
 
   async function discard() {
     setBusy(true);
-    const id = await d.discard();
+    const id = await d.discard((gone) => showDeleted(gone, toast, canvasSaved));
     if (id) nav({ type: "open", source: sourceId, id });
     setBusy(false);
   }

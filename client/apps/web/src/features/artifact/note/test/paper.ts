@@ -1,5 +1,5 @@
 // A stand-in for the canvas editor, for tests of the saving around it.
-import type { NotePaper } from "../noteSession.ts";
+import type { NotePaper } from "../noteView.ts";
 
 const split = (text: string) => {
   const at = text.indexOf("\n");
