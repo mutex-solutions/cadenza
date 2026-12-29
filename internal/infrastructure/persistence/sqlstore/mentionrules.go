@@ -3,9 +3,9 @@ package sqlstore
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Version 74 was changed before its release. A server that ran main in between
@@ -27,29 +27,34 @@ DROP TRIGGER mention_off_new; DROP TRIGGER mention_off; DROP TRIGGER mention_rea
 DROP FUNCTION mention_off() CASCADE; DROP FUNCTION mention_reader_out() CASCADE;`},
 }
 
-func renewMentionRules(ctx context.Context, db *sql.DB, engine string, m migration) (err error) {
+func renewMentionRules(ctx context.Context, db *sql.DB, engine string, m migration, wait time.Duration) error {
 	first := firstMentionRules[engine]
-	var n int
-	if err := db.QueryRowContext(ctx, first.find).Scan(&n); err != nil || n == 0 {
+	isFirst := func(q rowQuerier) (bool, error) {
+		var n int
+		err := q.QueryRowContext(ctx, first.find).Scan(&n)
+		return n > 0, err
+	}
+	if old, err := isFirst(db); err != nil || !old {
 		return err
 	}
 	_, now, ok := strings.Cut(string(m.body), mentionRulesMark)
 	if !ok {
 		return fmt.Errorf("%s has no triggers", m.name)
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			err = errors.Join(fmt.Errorf("renew the triggers of %s: %w", m.name, err), tx.Rollback())
-		}
-	}()
-	for _, step := range []string{first.drop, "--" + now} {
-		if _, err := tx.ExecContext(ctx, step); err != nil {
+	err := alone(ctx, db, engine, wait, func(tx *sql.Tx) error {
+		// Another start may have renewed them while this one waited.
+		if old, err := isFirst(tx); err != nil || !old {
 			return err
 		}
+		for _, step := range []string{first.drop, "--" + now} {
+			if _, err := tx.ExecContext(ctx, step); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("renew the triggers of %s: %w", m.name, err)
 	}
-	return tx.Commit()
+	return nil
 }

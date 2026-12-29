@@ -40,7 +40,7 @@ func TestALowerMigrationThatArrivesLaterRuns(t *testing.T) {
 		}
 		for _, m := range ms {
 			if m.version > late {
-				if err := apply(t.Context(), d, engine, m); err != nil {
+				if err := apply(t.Context(), d, engine, m, false, stepWait); err != nil {
 					t.Fatal(err)
 				}
 			}

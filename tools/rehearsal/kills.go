@@ -215,9 +215,33 @@ func unlike(d differences, rules []rule) error {
 	return fmt.Errorf("%d kinds of rows differ: %s", len(open), strings.Join(said, "; "))
 }
 
-// finish starts the server on what a kill left, waits until it has nothing
-// left to do, and compares.
+// finish waits until the server that was started on what a kill left has
+// nothing left to do, and compares. A server that ends by itself is a problem;
+// it is started once more, to say if that is all it takes.
 func (r *run) finish(ctx context.Context, s site, srv *server, whole tables) (time.Duration, error) {
+	took, err := r.finishStart(ctx, s, srv, whole)
+	if !errors.Is(err, errGone) {
+		return took, err
+	}
+	return 0, onceMore(err, func() (time.Duration, error) {
+		srv, err := r.host.spawn(r.newServer, s)
+		if err != nil {
+			return 0, err
+		}
+		return r.finishStart(ctx, s, srv, whole)
+	})
+}
+
+// onceMore adds to why the first start after a kill ended how the second went.
+func onceMore(first error, start func() (time.Duration, error)) error {
+	took, err := start()
+	if err != nil {
+		return fmt.Errorf("%w; the start after that didn't finish either: %w", first, err)
+	}
+	return fmt.Errorf("%w; the start after that finished after %s and every row is as in an undisturbed upgrade", first, took)
+}
+
+func (r *run) finishStart(ctx context.Context, s site, srv *server, whole tables) (time.Duration, error) {
 	took, err := srv.healthy(ctx, r.host)
 	if err == nil {
 		r.settle(ctx, s)

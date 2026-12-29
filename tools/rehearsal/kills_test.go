@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +54,29 @@ func TestAKilledUpgradeMustEndExactlyAsAnUndisturbedOne(t *testing.T) {
 				t.Errorf("got %v, want %q", err, c.says)
 			}
 		})
+	}
+}
+
+func TestAStartThatEndsAfterAKillIsAProblemAndSaysHowTheNextWent(t *testing.T) {
+	s := site{dir: t.TempDir()}
+	srv := &server{done: make(chan struct{}), err: errEnded}
+	close(srv.done)
+	// Only the second start looks for the program. Its absence tells us
+	// that finish really did try again, without running another server.
+	r := run{options: options{newServer: filepath.Join(s.dir, "missing-server")}}
+	_, err := r.finish(t.Context(), s, srv, nil)
+	if !errors.Is(err, errGone) || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), r.newServer) {
+		t.Fatalf("want both the first end and the second start: %v", err)
+	}
+	gone := errGone
+	for says, second := range map[string]error{
+		"; the start after that finished after 2s and every row is as in an undisturbed upgrade": nil,
+		"; the start after that didn't finish either: it ended at [1], not at [1 2]":             errors.New("it ended at [1], not at [1 2]"),
+	} {
+		err := onceMore(gone, func() (time.Duration, error) { return 2 * time.Second, second })
+		if err == nil || err.Error() != gone.Error()+says {
+			t.Errorf("got %v, want the first end and %q", err, says)
+		}
 	}
 }
 
