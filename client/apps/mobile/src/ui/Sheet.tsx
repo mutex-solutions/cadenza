@@ -39,7 +39,7 @@ export function Sheet(props: {
   minBody?: number;
   /** Android's scrollbar stays in sight, for a sheet that may look finished where it is cut off. */
   scrollbar?: boolean;
-  /** A sheet of the settings: no grip and no ×, for a button in the footer closes it. */
+  /** A sheet of the settings: no grip and no ×, for a button in the footer closes it. Without a footer × comes with large text. */
   plain?: boolean;
   /** Every title it can have while it is open: the tallest keeps its room, so nothing under it moves. */
   titleRoom?: string[];
@@ -49,6 +49,8 @@ export function Sheet(props: {
   // A step's title can be the question its button answers: large text shows it whole.
   const large = useLargeText();
   const lines = props.plain ? undefined : large && props.onBack ? 5 : 2;
+  // Large text can leave nothing to tap beside the sheet.
+  const cross = !props.plain || (large && !props.footer);
   const titleStyle = [styles.title, props.plain && styles.plainTitle];
   const insets = useSafeAreaInsets();
   // Inside a Modal the provider can report no top inset on iOS: fall back to the window's own,
@@ -129,7 +131,7 @@ export function Sheet(props: {
                 </Text>
               </KeepRoom>
             </View>
-            {props.plain ? null : (
+            {cross ? (
               <Pressable
                 testID="sheet-close"
                 accessibilityRole="button"
@@ -139,7 +141,7 @@ export function Sheet(props: {
               >
                 <Icon name="close" size={22} color={colors.text} />
               </Pressable>
-            )}
+            ) : null}
           </View>
           <ScrollView
             key={props.screen}

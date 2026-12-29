@@ -345,6 +345,8 @@ test("the owner count bypasses Publish and Leave keeps the title in its body", a
   await cadenza.owner.client.call("share-give", { params: { id }, body: { to: "@mai2", role: "view" } });
   await mai.client.call("shared-decide", { params: { id }, body: { decision: "once" } });
   await page.getByRole("button", { name: "Shared with 1" }).click();
+  // The loading dialog has the same title. Escape belongs to the sheet that replaces it.
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Back", exact: true })).toBeFocused();
   await expect.soft(page.getByRole("dialog")).toHaveAccessibleName("Who can see it");
   await page.keyboard.press("Escape");
   // One press on Publish makes it public, so Share never opens on that tab by itself.

@@ -257,6 +257,20 @@ func (s *Service) checkHour(ctx context.Context, r Repo, owner kernel.OwnerID, n
 	return nil
 }
 
+// checkPublishHour refuses one more public page when owner's hour is used up.
+// The caller holds owner's lock.
+func (s *Service) checkPublishHour(ctx context.Context, r Repo, owner kernel.OwnerID, now time.Time) error {
+	n, err := sentThisHour(ctx, r, owner, now)
+	if err != nil {
+		return err
+	}
+	if limit := s.limits(owner).CopiesPerHour; limit > 0 && n >= limit {
+		return kernel.Forbidden("you published and sent %d times in the last hour, the most allowed", limit).
+			WithFix("wait an hour and publish again")
+	}
+	return nil
+}
+
 // showPage puts c into p's Shared with you as p's consent says, unless it is
 // there or they turned it down. The caller holds the sender's lock, as for reach.
 func (s *Service) showPage(ctx context.Context, r Repo, rec *recorder, c *Copy, p sharingdomain.Profile, now time.Time) (shown bool, err error) {

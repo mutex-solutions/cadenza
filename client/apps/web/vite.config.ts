@@ -1,4 +1,5 @@
 import { drawingParts } from "./scripts/drawing-parts.mjs";
+import { loadAgain } from "./scripts/load-again.mjs";
 import { drawingAssets } from "./scripts/drawing-assets.mjs";
 import { visualizer } from "rollup-plugin-visualizer";
 import { editorChunkGroups } from "@cadenza/note-editor/chunks";
@@ -33,6 +34,7 @@ export default defineConfig({
   plugins: [
     drawingAssets(),
     drawingParts(),
+    loadAgain(),
     preloadFont(),
     ...(bundleMap ? [visualizer({ filename: "bundle-map.html", gzipSize: true })] : []),
   ],

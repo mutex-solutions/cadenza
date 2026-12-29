@@ -283,8 +283,8 @@ func (s *Service) InviteEmail(ctx context.Context, token string) (string, error)
 }
 
 // StopInvites is the "stop all invites to this address" link: every invite
-// to that address closes and nobody can invite it again. It works on expired
-// invites too.
+// to that address closes, those to artifacts and copies too, and nobody can
+// invite it again. It works on expired invites too.
 func (s *Service) StopInvites(ctx context.Context, token string) error {
 	inv, err := s.d.Store.GetInviteByToken(ctx, kernel.HashSecret(strings.TrimSpace(token)))
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -293,13 +293,7 @@ func (s *Service) StopInvites(ctx context.Context, token string) error {
 	if err != nil {
 		return err
 	}
-	now := s.d.Clock.Now()
-	return s.d.Store.InTx(ctx, func(r Repo) error {
-		if err := r.AddInviteStop(ctx, inv.Email, now); err != nil {
-			return err
-		}
-		return r.CloseInvitesTo(ctx, inv.Email, now)
-	})
+	return s.stopInvites(ctx, inv.Email)
 }
 
 // InvitesStopped reports whether email asked for no more invites; share
@@ -311,13 +305,20 @@ func (s *Service) InvitesStopped(ctx context.Context, email string) (bool, error
 // StopInvitesTo is StopInvites for an address another context's invite was
 // sent to (a share invite's "stop all invites" link).
 func (s *Service) StopInvitesTo(ctx context.Context, email string) error {
-	email = NormalizeEmail(email)
-	now := s.d.Clock.Now()
+	return s.stopInvites(ctx, email)
+}
+
+func (s *Service) stopInvites(ctx context.Context, address string) error {
+	email, now := NormalizeEmail(address), s.d.Clock.Now()
 	return s.d.Store.InTx(ctx, func(r Repo) error {
 		if err := r.AddInviteStop(ctx, email, now); err != nil {
 			return err
 		}
-		return r.CloseInvitesTo(ctx, email, now)
+		if err := r.CloseInvitesTo(ctx, email, now); err != nil {
+			return err
+		}
+		// Sharing mails to addresses no account can have as well.
+		return r.CancelShareInvites(ctx, strings.ToLower(strings.TrimSpace(address)), now)
 	})
 }
 

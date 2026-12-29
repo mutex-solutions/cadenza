@@ -34,9 +34,50 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   groupByPref.set("client");
+  window.cadenzaDropped?.stop();
   delete window.cadenzaEarly;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("a file dropped before the app has loaded", () => {
+  const drop = () => {
+    const e = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { types: ["Files"], files: [new File(["x"], "notes.txt")] } });
+    act(() => void document.body.dispatchEvent(e));
+    return e.defaultPrevented;
+  };
+
+  it("is offered for upload in the library", async () => {
+    const { services } = open();
+    expect(drop()).toBe(true);
+    renderWith(<App />, services);
+    expect((await screen.findByRole("dialog", { name: "Upload 1 file" })).textContent).toContain("notes.txt");
+  });
+
+  it("is kept through sign-in, whose page takes no more", async () => {
+    const signedOut: Routes = {
+      ...routes,
+      "GET /api/v1/me": () => ({ status: 401, body: { error: { kind: "unauthorized", message: "no credentials", fix: "log in" } } }),
+      "GET /api/v1/auth/methods": () => ({ body: { passkey: false, email_link: false, password: true } }),
+    };
+    const { services } = open(fakeFetch(signedOut), signedOut);
+    expect(drop()).toBe(true);
+    renderWith(<App />, services);
+    await screen.findByRole("heading", { name: "Sign in" });
+    expect(drop()).toBe(false);
+    expect(window.cadenzaDropped?.files).toHaveLength(1);
+  });
+
+  it("is the browser's again on a page that takes no files, as the one an email link opens", async () => {
+    history.replaceState(null, "", "/account/verify-email#token=tok1");
+    const verify: Routes = { ...routes, "POST /api/v1/auth/email/verify": () => ({ body: {} }) };
+    const { services } = open(fakeFetch(verify), verify);
+    expect(drop()).toBe(true);
+    renderWith(<App />, services);
+    await screen.findByRole("heading", { name: "Email verified" });
+    expect(drop()).toBe(false);
+  });
 });
 
 describe("what the page asks for before the app has loaded", () => {

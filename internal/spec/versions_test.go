@@ -95,3 +95,11 @@ func TestServerVersionNeverReachesTheFix(t *testing.T) {
 		t.Fatalf("%q", msg)
 	}
 }
+
+func TestReleaseOf(t *testing.T) {
+	for v, want := range map[string]string{"v0.3.3-43-g05ab2949": "v0.3.3", "0.4.0-rc.1-2-gabcdef1-dirty": "0.4.0-rc.1", "0.3.3": "0.3.3", "dev": "dev", "": ""} {
+		if got := ReleaseOf(v); got != want {
+			t.Errorf("ReleaseOf(%q) = %q, want %q", v, got, want)
+		}
+	}
+}

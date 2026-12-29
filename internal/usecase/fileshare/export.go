@@ -13,7 +13,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/mutex-solutions/cadenza/internal/cadenzafile"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
@@ -75,9 +74,7 @@ func (s *Service) pack(ctx context.Context, owner kernel.OwnerID, key ed25519.Pr
 	if size := packedAlready(m.Artifact); size-size/10 > limit {
 		return media.FileRef{}, tooLarge("the file would be %s; the limit is %s", media.HumanSize(size), media.HumanSize(limit))
 	}
-	busy := time.NewTimer(packingWait)
-	defer busy.Stop()
-	release, err := s.packing.take(ctx, owner, busy.C)
+	release, err := s.packing.takeInTime(ctx, owner)
 	if err != nil {
 		return media.FileRef{}, err
 	}
@@ -165,6 +162,7 @@ type blockFile struct {
 func blockFiles(bs []library.ExportedBlock) (blocks, error) {
 	out := blocks{bytes: map[string][]byte{}}
 	var text []string
+	listed := map[string]bool{}
 	for _, b := range bs {
 		if b.Problem != "" {
 			return out, kernel.Invalid("the filled template %q %s, so a file with it could not be opened", b.Template, b.Problem).
@@ -180,7 +178,8 @@ func blockFiles(bs []library.ExportedBlock) (blocks, error) {
 		out.refs = append(out.refs, cadenzafile.Block{Index: b.Index, View: ref})
 		out.bytes[ref.SHA256] = data
 		for _, f := range b.Files {
-			if !slices.ContainsFunc(out.files, func(o media.FileRef) bool { return o.SHA256 == f.SHA256 }) {
+			if !listed[f.SHA256] {
+				listed[f.SHA256] = true
 				out.files = append(out.files, f)
 			}
 		}

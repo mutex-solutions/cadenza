@@ -90,12 +90,17 @@ func (s *Service) writeGenerated(ctx context.Context, ref media.FileRef, b []byt
 }
 
 // ReadAgentUpload checks the grant on bytes not yet recorded. For known files
-// the caller must already have checked the agent's right to use the file.
-func (s *Service) ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, session string, ref media.FileRef, limit int64) ([]byte, error) {
+// the caller must already have checked the agent's right to use the file. With
+// fresh the caller has just found no record of it, so the grant is read first,
+// and a record only when no grant brought the bytes.
+func (s *Service) ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, session string, ref media.FileRef, fresh bool, limit int64) ([]byte, error) {
 	defer s.dropper.Lock(ref.SHA256)()
-	found, ok, err := s.storedRecord(ctx, owner, ref)
-	if err != nil {
-		return nil, err
+	var found, ok bool
+	var err error
+	if !fresh {
+		if found, ok, err = s.storedRecord(ctx, owner, ref); err != nil {
+			return nil, err
+		}
 	}
 	if !found {
 		grants, err := s.repo.UploadGrants(ctx, owner, ref.SHA256, s.clock.Now().Add(-UploadGrantTTL))
@@ -108,6 +113,12 @@ func (s *Service) ReadAgentUpload(ctx context.Context, owner kernel.OwnerID, ses
 			if err != nil {
 				return nil, err
 			}
+		}
+	}
+	if fresh && !ok {
+		// Another call may have recorded the file since.
+		if _, ok, err = s.storedRecord(ctx, owner, ref); err != nil {
+			return nil, err
 		}
 	}
 	if !ok {

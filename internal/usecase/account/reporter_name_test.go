@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/testkit"
+	"github.com/mutex-solutions/cadenza/internal/testkit/memuse"
 	"github.com/mutex-solutions/cadenza/internal/usecase/account"
 )
 
@@ -20,5 +21,19 @@ func TestAReportersNameIsCutByCharacters(t *testing.T) {
 	must(t, err)
 	if len(list.Reports) != 1 || list.Reports[0].Reporter != name {
 		t.Fatalf("reports = %+v", list.Reports)
+	}
+}
+
+func TestAReportWithVeryLongNamesCostsLittle(t *testing.T) {
+	e := testkit.New(t)
+	e.Public(t)
+	alex, _ := e.Member(t, "alex@acme.dev", account.RoleMember)
+	long := strings.Repeat("e\u0302\u0301", 200_000)
+	var err error
+	n := memuse.Of(func() {
+		_, err = e.Accounts.FileReport(ctx, account.NewReport{Kind: account.ReportCopy, AccountID: alex, TargetRef: "c_1", Title: long, Reporter: long})
+	})
+	if err != nil || n > 1<<20 {
+		t.Fatalf("%d KB, %v", n>>10, err)
 	}
 }

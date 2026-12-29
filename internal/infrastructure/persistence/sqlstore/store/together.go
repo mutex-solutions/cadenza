@@ -36,9 +36,9 @@ func (r *repo) PersonName(ctx context.Context, reader, person kernel.OwnerID) (l
 	if err != nil {
 		return library.PersonName{}, err
 	}
-	away, err := r.MovedAway(ctx, reader)
-	if old, moved := away[person]; moved {
-		p.Handle = old
+	blockers, err := r.Blockers(ctx, reader)
+	if b, ok := blockers[person]; ok {
+		p = b.Known(p)
 	}
 	return library.PersonName{Handle: p.Handle, Label: p.Label()}, err
 }

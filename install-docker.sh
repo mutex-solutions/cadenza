@@ -46,6 +46,9 @@ f9c097ec67c4a0d0101629028799302e4327db549475b10be58105856d20de89
 info() { printf '  %s\n' "$1"; }
 err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
 
+# Escape a folder name inside double quotes in a command to paste.
+inside_quotes() { printf '%s' "$1" | sed 's/[\\$"`]/\\&/g'; }
+
 main() {
   [ $# -le 1 ] || err "give one stack (sqlite, postgres, sqlite-rustfs, postgres-rustfs)"
   stack="${1:-}"
@@ -120,7 +123,7 @@ main() {
   }
   [ -z "$old" ] || return 0
   printf '\n  Next:\n  New server: open the address above and choose a password. It asks for the setup token in the log:\n'
-  printf '    cd "%s" && docker compose logs cadenza\n' "$dir"
+  printf '    cd "%s" && docker compose logs cadenza\n' "$(inside_quotes "$dir")"
   info "On each computer where you use agents, install the CLI:"
   info "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
   info "Follow any PATH instructions, then run:"
@@ -146,7 +149,7 @@ copy_stacks() {
         cp "$f" "$dir/$name.new"
         info "You edited $name, so yours stays in use. The new release's is $name.new."
         info "  To take it: move your changes to compose.override.yml, which updates never touch, then"
-        info "  cd \"$dir\" && mv $name.new $name && ./up.sh" ;;
+        info "  cd \"$(inside_quotes "$dir")\" && mv $name.new $name && ./up.sh" ;;
       *)
         kept="$name.old" n=1
         while [ -e "$dir/$kept" ]; do n=$((n + 1)); kept="$name.old$n"; done

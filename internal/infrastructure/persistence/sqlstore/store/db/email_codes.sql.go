@@ -205,6 +205,21 @@ func (q *Queries) EmailCodeLockedUntil(ctx context.Context, arg EmailCodeLockedU
 	return locked_until, err
 }
 
+const endAccountEmailCodes = `-- name: EndAccountEmailCodes :exec
+UPDATE email_codes SET used_at = ?1 WHERE owner_id = ?2 AND used_at IS NULL
+`
+
+type EndAccountEmailCodesParams struct {
+	UsedAt  sql.NullInt64
+	OwnerID string
+}
+
+// Ends every live attempt of an account, for whichever client and purpose.
+func (q *Queries) EndAccountEmailCodes(ctx context.Context, arg EndAccountEmailCodesParams) error {
+	_, err := q.db.ExecContext(ctx, endAccountEmailCodes, arg.UsedAt, arg.OwnerID)
+	return err
+}
+
 const ensureEmailCodeGuard = `-- name: EnsureEmailCodeGuard :exec
 INSERT INTO email_code_guards (email, purpose, sent, sent_since, failures, failed_since, lockouts, locked_until)
 VALUES (?1, ?2, 0, 0, 0, 0, 0, 0)

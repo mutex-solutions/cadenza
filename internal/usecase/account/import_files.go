@@ -80,6 +80,8 @@ func (s *Service) storeImport(ctx context.Context, owner kernel.OwnerID, tables 
 	if err != nil {
 		return written, err
 	}
+	// No upload takes the room between the check and the commit.
+	defer s.d.Sweeper.LockRoom(owner)()
 	return written, s.d.Archive.ImportRows(ctx, owner, func(r Repo) error {
 		// The account may have closed while the files were written.
 		if err := r.CheckAccount(ctx, owner); err != nil {

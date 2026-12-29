@@ -105,7 +105,7 @@ func (r *repo) Versions(ctx context.Context, owner kernel.OwnerID, kind, name st
 			return nil, wrap(err, "template versions")
 		}
 		for _, v := range rows {
-			out = append(out, toStored(v))
+			out = append(out, catalogdomain.Stored{Owner: owner, Name: name, Version: int(v.Version), Source: v.Source, CreatedAt: tm(v.CreatedAt)})
 		}
 	}
 	return out, nil

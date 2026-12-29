@@ -41,10 +41,16 @@ const server = (mode: "local" | "public", level: number) => ({
 async function show(
   list: (typeof HOME)[],
   signedIn: (typeof HOME)[],
-  o: { answers?: Record<string, Record<string, unknown>>; over?: Partial<Shell>; at?: number; notifies?: (typeof HOME)[] } = {},
+  o: {
+    answers?: Record<string, Record<string, unknown>>;
+    over?: Partial<Shell>;
+    at?: number;
+    notifies?: (typeof HOME)[];
+    movedTo?: Record<string, string>;
+  } = {},
 ) {
   const s = shellOf(list, { signedIn: signedIn.map((x) => x.id), over: o.over });
-  Object.assign(s.sources, { modes: { [HOME.id]: "Local", [WORK.id]: "Public" } });
+  Object.assign(s.sources, { modes: { [HOME.id]: "Local", [WORK.id]: "Public" }, movedTo: o.movedTo });
   Object.assign(s.shell.store, {
     notifyKept: async (id: string) => ({ record: o.notifies?.some((x) => x.id === id) ? "registered" : null, answer: null }),
   });
@@ -147,6 +153,18 @@ describe("Settings", () => {
     expect(screen.getByRole("header", { name: "Servers" })).toBeTruthy();
     await fireEvent.press(screen.getByTestId(`source-${WORK.id}`));
     expect(moves(shell).at(-1)).toEqual({ type: "push", screen: { name: "source-settings", source: WORK.id } });
+  });
+
+  it("says where the only server moved, and Moved in the list of several", async () => {
+    const movedTo = { [HOME.id]: "https://notes.example.com" };
+    const one = await show([HOME], [HOME], { movedTo });
+    expect(screen.getByText("This server moved to notes.example.com.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Use this address" }));
+    expect(moves(one.shell).at(-1)).toEqual({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
+    await screen.unmount();
+    await show([HOME, WORK], [HOME, WORK], { movedTo });
+    expect(names()).toEqual(expect.arrayContaining(["homelab, Moved", "Work, Public"]));
+    expect(screen.queryByText(/moved to/)).toBeNull();
   });
 
   it("lists the only server too once it is signed out: its page signs in and removes it", async () => {

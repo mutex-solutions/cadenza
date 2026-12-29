@@ -26,6 +26,8 @@ import {
 import { useStartingDraft, type DraftStatus, type Editing, type LoadContext, type Settle } from "./useStartingDraft.ts";
 
 const SAVE_AFTER_MS = 800;
+/** The pause before what was typed is saved: longer while the server takes no saves. */
+const pauseOf = (again: SaveAgain | undefined) => again?.wait(SAVE_AFTER_MS) ?? SAVE_AFTER_MS;
 /** Text not saved for this long goes into the browser's storage too, in case the tab closes. */
 const SHELVE_AFTER_MS = 2000;
 
@@ -348,7 +350,7 @@ function useDraftSaver({ sync, artifactId, editing, pending, settle, setStatus, 
       pending.current = setTimeout(() => {
         pending.current = undefined;
         void persist().catch(() => undefined);
-      }, SAVE_AFTER_MS);
+      }, pauseOf(again.current));
     },
     [persist, pending, latest, revision, ready, setContent, shelveSoon],
   );

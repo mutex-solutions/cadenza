@@ -81,7 +81,8 @@ const ReasonOtherAddress = "other_address"
 const ReasonJustAnswered = "just_answered"
 
 // ReasonStale is a conflict because somebody changed the note since the
-// version a save was made from. Nothing was stored.
+// version a save was made from, or chose what notifications show since the
+// choice to show more was made. Nothing was stored.
 const ReasonStale = "stale"
 
 // ReasonWriting is a conflict because the owner is writing in the note: the
@@ -96,6 +97,10 @@ const ReasonOwnerOnly = "owner_only"
 // is of a later version than the server reads: there the server is the old one.
 const ReasonNeedsUpdate = "needs_update"
 
+// ReasonWait is a rate_limited whose call was not begun, because the account
+// made too many changes this minute: the same call works after the wait.
+const ReasonWait = "wait"
+
 // Reasons about letting an agent's program use a key.
 const (
 	ReasonNotPaired    = "not_paired"    // no helper on this computer that the owner allowed
@@ -103,6 +108,26 @@ const (
 	ReasonBlocked      = "blocked"       // the owner blocked requests from this computer
 	ReasonBadSignature = "bad_signature" // not signed by the helper it names
 	ReasonClosed       = "closed"        // the request is over
+)
+
+// Reasons a company sign-in failed. The browser comes back with one of them in
+// its address (/signin?error=…), and the web app has the words.
+const (
+	ReasonSSORefused       = "sso_refused"        // the provider did not sign the person in
+	ReasonSSOFailed        = "sso_failed"         // the provider's answer can't be used
+	ReasonSSOAway          = "sso_away"           // the provider can't be reached
+	ReasonSSOOff           = "sso_off"            // company sign-in is off here
+	ReasonSSOOtherAnswer   = "sso_other_answer"   // the answer is not for this attempt
+	ReasonSSOMayNotJoin    = "sso_may_not_join"   // not one of the domains or groups that may join
+	ReasonSSONoEmail       = "sso_no_email"       // no verified email at the provider
+	ReasonSSOAccountExists = "sso_account_exists" // an account with that email is there, not connected
+	ReasonSSOSignInAgain   = "sso_sign_in_again"  // connecting needs a recent sign-in: signing in again helps
+	ReasonSSOElsewhere     = "sso_elsewhere"      // the company account is another account's here
+	ReasonSSOOnly          = "sso_only"           // the same, but whoever signs out now can't come back
+	ReasonSigninUsed       = "signin_used"
+	ReasonSigninExpired    = "signin_expired"
+	ReasonSigninElsewhere  = "signin_elsewhere" // started in another browser
+	ReasonSuspended        = "suspended"
 )
 
 // Error is the one error type that crosses package boundaries. Msg is safe to

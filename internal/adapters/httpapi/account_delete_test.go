@@ -1,7 +1,11 @@
 package httpapi_test
 
 import (
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +30,53 @@ func TestDeleteOwnAccountOverHTTP(t *testing.T) {
 	h.mustCall(t, "POST", "/api/v1/account/delete", fresh, spec.AccountDeleteInput{Confirm: "mai@example.com"}, nil)
 	if code, _ := h.call(t, "GET", "/api/v1/me", fresh, nil, nil); code != http.StatusUnauthorized {
 		t.Fatalf("the deleted account's token: %d", code)
+	}
+}
+
+// slowBody is a request body whose first byte waits: reading says that the
+// server is past its checks and reads it, resume lets it.
+type slowBody struct {
+	io.Reader
+	reading, resume chan struct{}
+	once            sync.Once
+}
+
+func (b *slowBody) Read(p []byte) (int, error) {
+	b.once.Do(func() { close(b.reading); <-b.resume })
+	return b.Reader.Read(p)
+}
+
+// An account suspended while its request to delete itself is on its way stays,
+// with what it holds; an admin still deletes it.
+func TestASuspensionStopsADeletionOnItsWay(t *testing.T) {
+	h := newHarness(t)
+	owner, _ := h.Public(t)
+	mai, token := h.Member(t, "mai@example.com", account.RoleMember)
+	body := &slowBody{Reader: strings.NewReader(`{"confirm":"mai@example.com"}`), reading: make(chan struct{}), resume: make(chan struct{})}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/account/delete", body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	res, done := httptest.NewRecorder(), make(chan struct{})
+	go func() { defer close(done); h.API.ServeHTTP(res, req) }()
+	select {
+	case <-body.reading:
+	case <-done:
+		t.Fatalf("refused before the body was read: %d %s", res.Code, res.Body)
+	}
+	err := h.Accounts.Suspend(t.Context(), owner, mai, account.SuspendInput{Suspended: true})
+	close(body.resume)
+	<-done
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Code != http.StatusForbidden {
+		t.Errorf("the deletion on its way: %d %s", res.Code, res.Body)
+	}
+	if _, err := h.Accounts.Get(t.Context(), mai); err != nil {
+		t.Fatalf("the suspended account: %v, want it kept", err)
+	}
+	if err := h.Accounts.DeleteMember(t.Context(), owner, mai, "mai@example.com"); err != nil {
+		t.Fatalf("an admin deletes it: %v", err)
 	}
 }
 

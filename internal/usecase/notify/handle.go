@@ -59,10 +59,23 @@ func (n note) messageOf(e eventlogdomain.Event, shows string) Message {
 	if e.Kind == eventlogdomain.EventQuestionAsked {
 		msg.question = e.RefID
 	}
+	if n.settles(e.Kind) {
+		msg.about = notifydomain.About{Kind: e.Kind, RefID: e.RefID, SessionID: e.SessionID}
+	}
 	if n.kind == notifydomain.KindRequest && e.RefID != "" {
 		msg.Data = map[string]string{"request": e.RefID}
 	}
 	return msg
+}
+
+// settles reports whether what the note tells of can be over before the summary
+// after quiet hours: answered, taken back, blocked or restored.
+func (n note) settles(event string) bool {
+	switch event {
+	case eventlogdomain.EventAccessRequested, eventlogdomain.EventPublishRequested, eventlogdomain.EventCopyShared, eventlogdomain.EventCopyTakenDown:
+		return true
+	}
+	return n.info.Mention == mentionAsked
 }
 
 func (n note) claimSequence(e eventlogdomain.Event) int64 {

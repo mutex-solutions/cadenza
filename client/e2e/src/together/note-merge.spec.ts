@@ -38,3 +38,32 @@ test("typing through two refused saves keeps a line moved by the retry", async (
   const reopened = await new NoteHold(owner.client, at).open();
   expect(reopened.text.body).toBe("edited\nword\nb");
 });
+
+test("a line whose save got no answer is there once, after the line under it was changed elsewhere", async ({ cadenza }) => {
+  const { owner, server } = cadenza;
+  const other = new NoteHold(owner.client);
+  await other.save(note("one\ntwo"));
+  await other.keep();
+  const at = { artifactId: other.artifactId };
+  let lost = false;
+  const client = createClient({
+    baseUrl: server.url,
+    token: () => owner.token,
+    fetch: async (input, init) => {
+      const answer = await fetch(input, init);
+      if (init?.method !== "POST" || lost) return answer;
+      lost = true;
+      throw new TypeError("network");
+    },
+  });
+  const here = new NoteHold(client, at);
+  await here.open();
+  await expect(here.save(note("one\nunique\ntwo"))).rejects.toThrow();
+  // It arrived: the other editor reads it, it is kept as a version, and the line under it changes.
+  const later = new NoteHold(owner.client, at);
+  expect((await later.open()).text.body).toBe("one\nunique\ntwo");
+  await later.keep();
+  await later.save(note("one\nunique\ntwo changed"));
+  expect((await here.save(note("one\nunique\ntwo"))).text.body).toBe("one\nunique\ntwo changed");
+  expect((await new NoteHold(owner.client, at).open()).text.body).toBe("one\nunique\ntwo changed");
+});

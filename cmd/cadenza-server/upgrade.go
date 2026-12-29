@@ -166,7 +166,7 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 		fmt.Fprintf(u.out, "cadenza-server v%s is newer than the latest release (v%s); pass --version to install an older one.\n", current, want)
 		return nil
 	case u.inDocker && !u.installed():
-		return dockerUpgrade(u.out, want, f.check)
+		return dockerUpgrade(u.out, current, want, f.check)
 	case f.check:
 		u.sayHow(current, want, f.version != "")
 		return nil
@@ -177,22 +177,45 @@ func runUpgrade(ctx context.Context, u upgrader, args []string) error {
 // sayHow is what --check prints when release want can be installed: the backup
 // comes before the upgrade. named says that --version asked for want.
 func (u upgrader) sayHow(current, want string, named bool) {
-	fmt.Fprintf(u.out, "cadenza-server v%s can be updated to v%s.\n", current, want)
+	can, then := "can be updated to", "Then update"
+	if olderThan(want, current) {
+		can, then = "can be replaced with the older", "Then replace it"
+	}
+	fmt.Fprintf(u.out, "cadenza-server v%s %s v%s.\n", current, can, want)
 	u.sayBackup(current, want, "may update")
 	command := "cadenza-server upgrade"
 	if named {
 		command += " --version " + want
 	}
-	fmt.Fprintf(u.out, "Then update: %s\n", command)
+	fmt.Fprintf(u.out, "%s: %s\n", then, command)
 }
 
-// sayBackup says what want does to the database, names the command that backs
-// up this server, and warns when want is older than the version that runs.
+// sayBackup says what want does to the database and names the command that
+// backs up this server. An older version updates nothing: it doesn't start on
+// a database that the newer one updated.
 func (u upgrader) sayBackup(current, want, does string) {
-	fmt.Fprintf(u.out, "v%s %s the database when it starts. Back it up first if you have not: %s (%s)\n", want, does, u.backupCommand(), backupsDoc)
-	if spec.ValidVersion(current) && spec.ReleaseOlder(want, current) {
-		fmt.Fprintf(u.out, "v%s is older than v%s: it will not start on a database v%s has already updated; restore a backup v%s made instead.\n", want, current, current, want)
+	if olderThan(want, current) {
+		fmt.Fprintf(u.out, "%s To keep what is there now, back it up first: %s (%s)\n", noWayBack(current, want), u.backupCommand(), backupsDoc)
+		return
 	}
+	fmt.Fprintf(u.out, "v%s %s the database when it starts. Back it up first if you have not: %s (%s)\n", want, does, u.backupCommand(), backupsDoc)
+}
+
+// olderThan reports whether release want is older than current, which may be a
+// build from a commit after a release: that release is older than it too.
+func olderThan(want, current string) bool {
+	last := spec.ReleaseOf(current)
+	return spec.ValidVersion(last) && (spec.ReleaseOlder(want, last) || last != current && want == strings.TrimPrefix(last, "v"))
+}
+
+// refuses says that the older version want doesn't start on current's data.
+func refuses(current, want string) string {
+	return fmt.Sprintf("v%s is older than v%s: it will not start on a database v%[2]s has already updated", want, current)
+}
+
+// noWayBack is the same, with what to do about it.
+func noWayBack(current, want string) string {
+	return fmt.Sprintf("%s; restore a backup v%s made instead (%s).", refuses(current, want), want, goBackDoc)
 }
 
 // install downloads release want, swaps it in and restarts the service.
@@ -204,11 +227,12 @@ func (u upgrader) install(ctx context.Context, current, want string) error {
 	if err != nil {
 		return err
 	}
-	if err := selfupdate.Install(ctx, u.exe, binary, want, u.sayingChanges(current, want)); err != nil {
+	sameData := false
+	if err := selfupdate.Install(ctx, u.exe, binary, want, u.sayingChanges(current, want, &sameData)); err != nil {
 		return fmt.Errorf("install cadenza-server v%s: %w (your cadenza-server was left as it was)", want, err)
 	}
 	fmt.Fprintf(u.out, "Updated cadenza-server v%s → v%s\n", current, want)
-	return u.restart(ctx, current, want)
+	return u.restart(ctx, current, want, sameData)
 }
 
 // fetchServer returns the cadenza-server program of release want once the
@@ -249,8 +273,9 @@ func checksumsError(rel selfupdate.Source, want string, err error) error {
 }
 
 // restart restarts what install-server.sh started with this binary and waits
-// until version want answers, or says how to restart the server.
-func (u upgrader) restart(ctx context.Context, current, want string) error {
+// until version want answers, or says how to restart the server. sameData says
+// that want changes nothing in current's database.
+func (u upgrader) restart(ctx context.Context, current, want string, sameData bool) error {
 	name, args := u.serviceRestart()
 	what, command := "the cadenza-server service", name+" "+strings.Join(args, " ")
 	if name == "" {
@@ -262,11 +287,17 @@ func (u upgrader) restart(ctx context.Context, current, want string) error {
 		name, args = "sh", []string{script, "restart"}
 		what, command = "the server in the background", restartLine(script)
 	}
-	if err := u.run(ctx, name, args...); err != nil {
+	err := u.run(ctx, name, args...)
+	if err != nil && name == "launchctl" && u.run(ctx, name, "print", launchdDomain()+"/"+launchdLabel) != nil {
+		// It was stopped with "launchctl bootout", and launchd no longer knows it.
+		err = u.run(ctx, name, "bootstrap", launchdDomain(), serviceFile(u.goos, u.home))
+		command = u.launchdStart()
+	}
+	if err != nil {
 		return fmt.Errorf("cadenza-server v%s is installed, but restarting %s failed (%w); run: %s", want, what, err, command)
 	}
 	if err := u.awaitVersion(ctx, want); err != nil {
-		return u.notRunning(current, want, err)
+		return u.notRunning(current, want, sameData, err)
 	}
 	fmt.Fprintf(u.out, "Restarted %s: v%s is running.\n", what, want)
 	return nil
@@ -279,9 +310,17 @@ func (u upgrader) serviceRestart() (string, []string) {
 		return "", nil
 	}
 	if u.goos == "darwin" {
-		return "launchctl", []string{"kickstart", "-k", fmt.Sprintf("gui/%d/%s", os.Getuid(), launchdLabel)}
+		return "launchctl", []string{"kickstart", "-k", launchdDomain() + "/" + launchdLabel}
 	}
 	return "systemctl", []string{"--user", "restart", "cadenza-server.service"}
+}
+
+// launchdDomain is where launchd keeps this user's agents.
+func launchdDomain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
+
+// launchdStart is the command that starts the agent after a bootout.
+func (u upgrader) launchdStart() string {
+	return "launchctl bootstrap " + launchdDomain() + " " + shellWord(serviceFile(u.goos, u.home))
 }
 
 // serviceFile is where install-server.sh writes the user service.
@@ -311,16 +350,20 @@ func managedCommand(m selfupdate.Manager) string {
 
 // dockerUpgrade explains how to upgrade a server in a container: the image
 // is replaced, not the binary inside it.
-func dockerUpgrade(w io.Writer, want string, check bool) error {
+func dockerUpgrade(w io.Writer, current, want string, check bool) error {
+	data := fmt.Sprintf("v%s may update the database when it starts: back up first (%s).", want, backupsDoc)
+	if olderThan(want, current) {
+		data = noWayBack(current, want)
+	}
 	fmt.Fprintf(w, `cadenza-server runs in a container, so the image is updated, not this binary.
-v%[1]s may update the database when it starts: back up first (%[2]s).
+%[2]s
 With Docker Compose (deploy/compose), in the folder with your compose file:
   sed -i 's/^CADENZA_VERSION=.*/CADENZA_VERSION=v%[1]s/' .env   # only if .env pins a version
   docker compose pull && docker compose up -d
 With docker run:
   docker pull %[3]s:v%[1]s
   then remove the container and start it again from that image with the same options and volume.
-`, want, backupsDoc, image)
+`, want, data, image)
 	if check {
 		return nil
 	}

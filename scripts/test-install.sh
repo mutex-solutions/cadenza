@@ -69,6 +69,11 @@ has "$t/out" "https://mutex.solutions/docs/cadenza/start/quickstart/"
 has "$t/bin/cadenza" "cadenza 0.2.11"
 has "$t/out" "v0.2.11 is from before releases were signed: only its checksum is checked."
 
+odd="$t/\$HOME"
+VER=0.2.11 DIR="$odd" run || fail "a dollar in the folder's name"
+line=$(grep 'export PATH=' "$t/out")
+[ "$(sh -c "$line; printf '%s' \"\$PATH\"")" = "$odd:$PATH" ] || fail "PATH changed the folder's name"
+
 # 2. A rerun updates it in place, says from which version, and keeps the pairing.
 DIR="$t/bin" run || { cat "$t/out"; fail "update"; }
 has "$t/out" "Updated cadenza v0.2.11 → v9.9.9"

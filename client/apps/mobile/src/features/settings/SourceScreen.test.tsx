@@ -54,6 +54,18 @@ describe("a server's page", () => {
     expect(shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
   });
 
+  it("says where its server moved, and signs in there only when pressed", async () => {
+    const { client } = serverOf({ version: { mode: "local", server: "0.3.16" }, access: { level: 2 } });
+    const s = shellOf([HOME, WORK], { signedIn: [HOME.id], client });
+    Object.assign(s.sources, { movedTo: { [HOME.id]: "https://notes.example.com" } });
+    await render(<SourceScreen sourceId={HOME.id} />, { wrapper: s.Wrapper });
+    expect(screen.getByText("Home moved to notes.example.com.")).toBeTruthy();
+    expect(s.shell.nav).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "Use this address" }));
+    expect(s.shell.nav).toHaveBeenCalledWith({ type: "push", screen: { name: "add-source", url: HOME.url, trusted: true } });
+    expect(screenReaderProblems()).toEqual([]);
+  });
+
   it("renames it when the field is left, only when the name changed, and never to nothing", async () => {
     const { sources } = await show();
     const field = () => screen.getByTestId("server-name");

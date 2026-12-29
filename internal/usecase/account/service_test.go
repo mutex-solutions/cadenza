@@ -147,6 +147,7 @@ func TestLocalIsOnePersonsSpace(t *testing.T) {
 	wantKind(t, err, kernel.KindConflict, "a second account in Local mode")
 	_, err = e.Accounts.Invite(ctx, owner, account.InviteInput{Email: "mai@acme.dev"})
 	wantKind(t, err, kernel.KindConflict, "an invite in Local mode")
+	wantKind(t, e.Accounts.CheckJoin(ctx, "unused", "Mai"), kernel.KindConflict, "checking a link in Local mode")
 	e.Public(t)
 	e.Member(t, "mai@acme.dev", account.RoleMember)
 	_, err = e.Accounts.SetMode(ctx, owner, account.ModeLocal)

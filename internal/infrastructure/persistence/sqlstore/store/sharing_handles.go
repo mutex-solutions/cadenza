@@ -18,10 +18,24 @@ func (r *repo) HandleInUse(ctx context.Context, handle string, except kernel.Own
 	return n > 0, wrap(err, "look for a handle")
 }
 
-// LiveHandles are the profiles others can find by handle.
-func (r *repo) LiveHandles(ctx context.Context) ([]sharingdomain.Profile, error) {
-	rows, err := r.q.LiveHandles(ctx)
-	return profilesOf(rows), wrap(err, "list handles")
+// FindPeople lists people with a live handle after a handle, by handle. It may
+// find more than have the words: the caller looks again.
+func (r *repo) FindPeople(ctx context.Context, viewer kernel.OwnerID, words []string, after string, limit int) ([]sharingdomain.Profile, error) {
+	q, args := sqlstore.FindPeopleSQL(r.dialect, string(viewer), words, after, limit)
+	rows, err := r.read.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, wrap(err, "find people")
+	}
+	defer rows.Close()
+	var out []sharingdomain.Profile
+	for rows.Next() {
+		var p db.ShareProfile
+		if err := rows.Scan(&p.OwnerID, &p.Handle, &p.Name, &p.Email, &p.WhoCanSend, &p.Kept, &p.KeptFrom, &p.Asked, &p.ChangedAt, &p.Taken); err != nil {
+			return nil, wrap(err, "find people")
+		}
+		out = append(out, toProfile(p))
+	}
+	return out, wrap(rows.Err(), "find people")
 }
 
 // KnownPeople are the people with a live handle whom viewer dealt with.
@@ -59,15 +73,14 @@ func (r *repo) KnownOldHandles(ctx context.Context, viewer kernel.OwnerID) ([]sh
 	return out, wrap(err, "list old handles")
 }
 
-// MovedAway are who blocked viewer and got another handle since, with the
-// one viewer knew.
-func (r *repo) MovedAway(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]string, error) {
-	rows, err := r.q.MovedAway(ctx, string(viewer))
-	out := make(map[kernel.OwnerID]string, len(rows))
+// Blockers are who blocked viewer, as viewer knew them.
+func (r *repo) Blockers(ctx context.Context, viewer kernel.OwnerID) (map[kernel.OwnerID]sharingdomain.Blocker, error) {
+	rows, err := r.q.ListBlockers(ctx, string(viewer))
+	out := make(map[kernel.OwnerID]sharingdomain.Blocker, len(rows))
 	for _, x := range rows {
-		out[kernel.OwnerID(x.OwnerID)] = x.Handle
+		out[kernel.OwnerID(x.OwnerID)] = sharingdomain.Blocker{Handle: x.Handle, Name: x.Name, At: tm(x.CreatedAt), Moved: x.HandleNow != x.Handle}
 	}
-	return out, wrap(err, "list who moved away")
+	return out, wrap(err, "list who blocked")
 }
 
 // HasAccount reports whether owner's account is still there.

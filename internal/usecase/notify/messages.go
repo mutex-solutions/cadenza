@@ -32,6 +32,9 @@ var (
 	saysSynced   = says{"made a public page that keeps up to date", "made a public page"}
 )
 
+// mentionAsked is library.EventInfo's Mention for a question about somebody named.
+const mentionAsked = "asked"
+
 const (
 	anAgent          = "An agent"
 	someone          = "Someone"
@@ -235,7 +238,7 @@ func (n note) personTitle(shows string) string {
 	switch {
 	case n.info.Mention == library.MentionRef:
 		return someoneMentioned
-	case n.info.Mention == "asked":
+	case n.info.Mention == mentionAsked:
 		return who + wantsToShare + whom
 	case n.info.Mention != "":
 		return who + sharedWith + whom

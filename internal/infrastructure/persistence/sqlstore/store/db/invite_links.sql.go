@@ -26,6 +26,23 @@ func (q *Queries) CountInvitePlaces(ctx context.Context, arg CountInvitePlacesPa
 	return column_1, err
 }
 
+const countOpenInviteLinks = `-- name: CountOpenInviteLinks :one
+SELECT COUNT(*) FROM invite_links
+WHERE token_hash = ?1 AND used < people AND ended = 0 AND expires_at > ?2
+`
+
+type CountOpenInviteLinksParams struct {
+	TokenHash string
+	Now       int64
+}
+
+func (q *Queries) CountOpenInviteLinks(ctx context.Context, arg CountOpenInviteLinksParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenInviteLinks, arg.TokenHash, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createInviteLink = `-- name: CreateInviteLink :exec
 INSERT INTO invite_links (id, token_hash, invited_by, created_at, expires_at, people)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6)

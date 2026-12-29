@@ -123,8 +123,10 @@ class NoteServer {
   }
 
   private write(b: SaveBody, id: string, d: DraftRow, status: number): Reply {
-    Object.assign(d, { title: b.title, body: b.body, files: b.files ?? [], live: !!b.live, updated_at: ++this.state.clock });
-    d.revision += 1;
+    const next = { title: b.title, body: b.body, files: b.files ?? [], live: !!b.live };
+    // A save of what the draft has already leaves it as it is.
+    const same = status === 200 && JSON.stringify(next) === JSON.stringify({ title: d.title, body: d.body, files: d.files, live: d.live });
+    if (!same) Object.assign(d, next, { revision: d.revision + 1, updated_at: ++this.state.clock });
     this.drafts.set(id, d);
     return {
       status,

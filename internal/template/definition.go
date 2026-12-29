@@ -149,7 +149,8 @@ func parseDefinition(raw json.RawMessage, blocks BlockLookup, stored bool) (Defi
 	if len(d.Example) == 0 || string(d.Example) == "null" {
 		c.add("template has no example", "add \"example\": filled data that shows every slot, e.g. "+d.exampleOrShape())
 	} else {
-		ec, _ := d.check(d.Example, Local)
+		ec := &checker{mode: Local, example: true}
+		d.checkWith(ec, d.Example)
 		for _, p := range ec.problems {
 			c.add("example: "+p.msg, p.fix)
 		}
@@ -280,8 +281,10 @@ func (d Definition) document() bool {
 }
 
 // maxData is the largest filled data, as JSON.
-func (d Definition) maxData() int {
-	if d.document() {
+func (d Definition) maxData() int { return dataLimit(d.document()) }
+
+func dataLimit(document bool) int {
+	if document {
 		return MaxDocumentBytes
 	}
 	return MaxDataBytes

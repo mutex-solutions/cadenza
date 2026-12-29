@@ -1,5 +1,5 @@
 import { canvasText, writeCanvas } from "../src/canvas.ts";
-import { expect, guideCase } from "../src/fixtures.ts";
+import { expect, guideCase, test } from "../src/fixtures.ts";
 
 // Test guide group "Your artifacts".
 
@@ -16,6 +16,39 @@ guideCase("own-canvas", "New note", ["library", "canvas"], async ({ app, page })
   await expect(app.crumbs).toContainText("E2E canvas");
   expect(page.url()).toMatch(/\/a\/[^/]+$/);
   await expect(app.artifact.getByRole("heading", { name: "Hello" })).toBeVisible();
+});
+
+test("a note's first version that comes after the list shows in it, and an agent's artifact waits", async ({ app, page, cadenza }) => {
+  const { client } = cadenza.owner;
+  // Held back in the page, which is gone before the server keeps the note: WebKit shows no route a request that outlives its page.
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!/\/drafts\/[^/]+\/publish/.test(url)) return send(input, init);
+      localStorage.setItem("test.held", url);
+      return new Promise(() => undefined);
+    };
+  });
+  const held = () => page.evaluate(() => localStorage.getItem("test.held") ?? "");
+  await app.gotoLibrary();
+  await app.add("New note");
+  await writeCanvas(page, "Late note\nWritten a moment before.");
+  await page.getByRole("button", { name: /^‹ (Back|Library)$/ }).click();
+  await expect.poll(held).toContain("/publish");
+  await app.gotoLibrary();
+  // The list is drawn, with the note as a draft.
+  await expect(app.row(/brand-guide\.pdf/).first()).toBeVisible();
+  await expect(app.row("Late note, Only you")).toBeVisible();
+
+  await app.arrive("late-other", { session: "extra", title: "From an agent", template: "experiment" });
+  await expect(app.newArtifacts).toHaveAccessibleName(/^1 new artifact\./);
+  const { pathname, searchParams } = new URL(await held(), page.url());
+  const id = pathname.split("/").at(-2) ?? "";
+  await client.call("draft-publish", { params: { id }, query: { revision: Number(searchParams.get("revision")), keep: true } });
+  await expect(app.row(/^Late note, from you/).first()).toBeVisible();
+  await expect(app.newArtifacts).toHaveAccessibleName(/^1 new artifact\./);
+  await expect(app.row(/^From an agent/)).toHaveCount(0);
 });
 
 guideCase("own-edit", "Edit a shared canvas", ["artifact", "canvas"], async ({ app, page }) => {

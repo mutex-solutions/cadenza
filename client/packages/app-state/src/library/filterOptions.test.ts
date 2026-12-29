@@ -30,6 +30,7 @@ describe("the agents to choose from", () => {
   it("are those of every server, by name, once there are two", () => {
     const counts = [{ agents: ["codex", "zebra-bot"] }, undefined, {}, { agents: ["claude-code", "codex"] }];
     expect(agentOptions(counts, "").map((a) => a.label)).toEqual(["Claude Code", "Codex", "zebra-bot"]);
+    expect(agentOptions([{ agents: ["codex", "claude-code"] }], "").map((a) => a.id)).toEqual(["claude-code", "codex"]);
     expect(agentOptions([{ agents: ["codex"] }, { agents: ["codex"] }], "")).toEqual([]);
   });
 

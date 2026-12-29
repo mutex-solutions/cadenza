@@ -98,7 +98,7 @@ func (s *Service) Receive(ctx context.Context, k *sharingdomain.HostKey, in Inco
 // other until commit, and answers a retry with the copy already held. A copy
 // that is new here is nil.
 func (s *Service) receiveHeld(ctx context.Context, r Repo, k *sharingdomain.HostKey, c *Copy, in IncomingCopy) (*Copy, string, error) {
-	if in.ID != "" || c.Audience == sharingdomain.AudiencePerson {
+	if in.ID != "" || c.Audience != sharingdomain.AudienceLink {
 		if err := r.LockOwner(ctx, k.Owner); err != nil {
 			return nil, "", err
 		}
@@ -139,20 +139,25 @@ func (s *Service) receivedAs(ctx context.Context, c *Copy, state string) (Incomi
 
 // handleOnce refuses a second copy of one original for a person who has one
 // that was sent to a handle they had before: the sender's server can't know.
-// Somebody who blocked the sender and then changed their handle is not given
-// away.
+// What somebody who blocked the sender changed since is not given away.
 func (s *Service) handleOnce(ctx context.Context, r Repo, c *Copy, to target, rows []Received) error {
 	at := slices.IndexFunc(rows, func(o Received) bool { return o.Origin.ByHandle && c.sameOriginal(&o) })
 	if at < 0 {
 		return nil
 	}
 	old, err := r.OldHandles(ctx, to.person.Owner)
-	if err != nil || !slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool { return !o.EndedAt.Before(rows[at].Recipient.CreatedAt) }) {
-		return err // sent to the same handle: the sender's server may have lost the first answer
-	}
-	away, err := r.MovedAway(ctx, c.Owner)
-	if _, moved := away[to.person.Owner]; err != nil || moved {
+	if err != nil {
 		return err
+	}
+	blockers, err := r.Blockers(ctx, c.Owner)
+	b, blocks := blockers[to.person.Owner]
+	if err != nil || b.Moved {
+		return err
+	}
+	if !slices.ContainsFunc(old, func(o sharingdomain.OldHandle) bool {
+		return !o.EndedAt.Before(rows[at].Recipient.CreatedAt) && (!blocks || !b.Hides(&o))
+	}) {
+		return nil // sent to the same handle: the sender's server may have lost the first answer
 	}
 	return kernel.Conflict("@%s already has a copy of this", to.person.Handle).
 		WithFix("they may have had another @name when you sent it: update their copy in the list, or remove it and send again")
@@ -209,6 +214,9 @@ func keepID(c *Copy, k *sharingdomain.HostKey, id string) error {
 // receiveNew stores a copy that is new here, and delivers one for a person.
 func (s *Service) receiveNew(ctx context.Context, r Repo, rec *recorder, c *Copy, to target, as string) (state string, d delivered, err error) {
 	if c.Audience == sharingdomain.AudiencePublic {
+		if err := s.checkPublishHour(ctx, r, c.Owner, c.CreatedAt); err != nil {
+			return "", d, err
+		}
 		if err := keepFiles(ctx, r, c); err != nil {
 			return "", d, err
 		}

@@ -52,7 +52,7 @@ func (u *usageCache) families(ctx context.Context) []observe.Family {
 		{Name: "cadenza_accounts", Type: "gauge", Help: "Accounts on this server, read at most once a minute.",
 			Samples: []observe.Sample{{Value: float64(u.accounts)}}},
 		{Name: "cadenza_stored_bytes", Type: "gauge",
-			Help:    "Bytes of files all accounts store, as their storage limits count them, read at most once a minute.",
+			Help:    "Bytes of files, templates and blocks all accounts store, read at most once a minute.",
 			Samples: []observe.Sample{{Value: float64(u.bytes)}}},
 	}
 }

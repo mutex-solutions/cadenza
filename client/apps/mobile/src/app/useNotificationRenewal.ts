@@ -16,7 +16,7 @@ interface Offer {
  * source says something else about keys for agents than this phone registered with.
  */
 export function useNotificationRenewal(conns: Record<string, SourceConn>, store: SourceStore): void {
-  const running = useRef(new Set<string>());
+  const running = useRef(new Map<string, { conn: SourceConn; signIn: number }>());
   const offers = useRef(new WeakMap<SourceConn, Offer>());
   /** The connections as they are when a renewal ends; none once this is gone. */
   const now = useRef<Record<string, SourceConn>>({});
@@ -25,13 +25,18 @@ export function useNotificationRenewal(conns: Record<string, SourceConn>, store:
     const renew = (conn: SourceConn) => {
       const id = conn.source.id;
       if (!conn.signedIn || running.current.has(id)) return;
-      running.current.add(id);
+      const began = { conn, signIn: store.signInOf(id) };
+      running.current.set(id, began);
+      const offered = offers.current.get(conn);
+      if (offered) offered.changed = false;
       void ensureNotifications(conn.client, devicesOf(store, id))
         .catch(() => undefined) // background upkeep: offline now; the next start or foreground retries
         .finally(() => {
           running.current.delete(id);
-          // Only after a change, so one that failed is not tried over and over.
           const current = now.current[id];
+          // Somebody signed in meanwhile, or the source got another connection: theirs waited for this one to end.
+          if (current && (current !== conn || store.signInOf(id) !== began.signIn)) return renew(current);
+          // Only after a change, so one that failed is not tried over and over.
           const offer = current && offers.current.get(current);
           if (!current || !offer?.changed) return;
           offer.changed = false;

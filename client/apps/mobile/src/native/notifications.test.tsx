@@ -111,6 +111,18 @@ describe("relay push display", () => {
     stop();
   });
 
+  it("leaves the other notifications on an Android screen when a data-only relay push says nothing needs you", () => {
+    const os = Platform.OS;
+    Platform.OS = "android";
+    const stop = onRelayPush();
+    received?.({ request: { content: { title: null, data: { kind: "shared", id: "t_1", badge: "0", server: "srv" } } } });
+    stop();
+    Platform.OS = os;
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    // Expo takes every notification off the screen for a badge of 0.
+    expect(Notifications.setBadgeCountAsync).not.toHaveBeenCalled();
+  });
+
   it("does not announce a key request without a source offering keys", () => {
     const stop = onRelayPush();
     received?.({ request: { content: { data: { kind: "key", id: "kr_1", badge: "1", server: "srv" } } } });

@@ -61,7 +61,8 @@ func (q *Queries) CountOnReport(ctx context.Context, id string) (int64, error) {
 
 const countOpenNotices = `-- name: CountOpenNotices :one
 SELECT COUNT(*) FROM reports
-WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST(?1 AS TEXT)
+WHERE status = 'received' AND reason IN ('copyright', 'illegal')
+  AND page_start = substr(CAST(?1 AS TEXT), 1, 100) AND (path = CAST(?1 AS TEXT)
   OR substr(path, 1, length(CAST(?1 AS TEXT)) + 1) = CAST(?1 AS TEXT) || '/')
 `
 
@@ -170,8 +171,21 @@ func (q *Queries) DisablingReports(ctx context.Context) ([]DisablingReportsRow, 
 	return items, nil
 }
 
+const dropMissingReport = `-- name: DropMissingReport :execrows
+DELETE FROM reports WHERE id = ?1
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+`
+
+func (q *Queries) DropMissingReport(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, dropMissingReport, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getReport = `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version FROM reports WHERE id = ?1
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version, page_start FROM reports WHERE id = ?1
 `
 
 func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
@@ -201,6 +215,7 @@ func (q *Queries) GetReport(ctx context.Context, id string) (Report, error) {
 		&i.ShownVersion,
 		&i.ShownAt,
 		&i.SeenVersion,
+		&i.PageStart,
 	)
 	return i, err
 }
@@ -322,6 +337,49 @@ func (q *Queries) ListReports(ctx context.Context, arg ListReportsParams) ([]Lis
 	return items, nil
 }
 
+const missingReports = `-- name: MissingReports :many
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST(?1 AS BIGINT)
+`
+
+type MissingReportsRow struct {
+	ID        string
+	Reason    string
+	Path      string
+	CreatedAt int64
+}
+
+// The undecided reports about private links that showed nothing when they
+// arrived: legal notices (legal.IsNotice) last, each oldest first.
+func (q *Queries) MissingReports(ctx context.Context, rowLimit int64) ([]MissingReportsRow, error) {
+	rows, err := q.db.QueryContext(ctx, missingReports, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MissingReportsRow{}
+	for rows.Next() {
+		var i MissingReportsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reason,
+			&i.Path,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moveReports = `-- name: MoveReports :exec
 UPDATE reports SET path = CAST(?1 AS TEXT) || substr(path, length(CAST(?2 AS TEXT)) + 1)
 WHERE path = CAST(?2 AS TEXT)
@@ -341,7 +399,7 @@ func (q *Queries) MoveReports(ctx context.Context, arg MoveReportsParams) error 
 
 const openReportsOf = `-- name: OpenReportsOf :many
 SELECT id FROM reports
-WHERE status = 'received' AND (path = CAST(?1 AS TEXT)
+WHERE status = 'received' AND page_start = substr(CAST(?1 AS TEXT), 1, 100) AND (path = CAST(?1 AS TEXT)
   OR substr(path, 1, length(CAST(?1 AS TEXT)) + 1) = CAST(?1 AS TEXT) || '/')
 ORDER BY created_at DESC, id DESC LIMIT CAST(?2 AS BIGINT)
 `
@@ -351,7 +409,8 @@ type OpenReportsOfParams struct {
 	RowLimit int64
 }
 
-// The undecided reports about a page and its files, newest first.
+// The undecided reports about a page and its files, newest first. Pages of
+// very long addresses can start the same, so the path is compared too.
 func (q *Queries) OpenReportsOf(ctx context.Context, arg OpenReportsOfParams) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, openReportsOf, arg.Page, arg.RowLimit)
 	if err != nil {

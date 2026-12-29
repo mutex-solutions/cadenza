@@ -39,7 +39,15 @@ type Service struct {
 	// pendingAfter is the last pending file Sweep tried when it stopped early.
 	// Sweeps may overlap, so each works on its own copy.
 	pendingAfter atomic.Value
+	// unfolds replaces the limits on an opened artifact in tests.
+	unfolds unfoldLimits
+	// down says whether an admin took down a path of this server; nil: none is.
+	down func(path string) bool
 }
+
+// UseTakedowns gives the service what is taken down, asked for every small
+// picture of a copy: it must answer from memory.
+func (s *Service) UseTakedowns(down func(path string) bool) { s.down = down }
 
 // Deps are the Service's collaborators.
 type Deps struct {

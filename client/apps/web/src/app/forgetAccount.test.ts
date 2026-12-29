@@ -2,6 +2,7 @@
 import { agentPublishing, agentsPublished } from "@cadenza/app-state";
 import { expect, it } from "vitest";
 import { forgetAccount } from "./forgetAccount.ts";
+import { keptSaves } from "./kept.ts";
 import { notesStartPref } from "./notePrefs.ts";
 import { makeServices } from "./test/helpers.tsx";
 
@@ -46,4 +47,10 @@ it("starts the next person's notes as Only you, whatever the last one chose", as
   notesStartPref.set("level");
   await forgetAccount(makeServices({}).services);
   expect(notesStartPref.get()).toBe("owner");
+});
+
+it("forgets which drafts the last person saved here", async () => {
+  keptSaves.write('{"d1":1}');
+  await forgetAccount(makeServices({}).services);
+  expect(keptSaves.read()).toBeNull();
 });

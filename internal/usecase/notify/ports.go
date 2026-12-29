@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/eventlogdomain"
+	"github.com/mutex-solutions/cadenza/internal/domain/notifydomain"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 )
@@ -34,6 +35,7 @@ type Message struct {
 	allowed  []string // for a request for a key: the sign-ins it may reach
 	attempt  int
 	question string // never part of the push payload
+	about    notifydomain.About
 	activity string // storage-only kind for comment and note cooldowns
 }
 

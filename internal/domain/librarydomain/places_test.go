@@ -23,3 +23,14 @@ func TestPlacesMatchFoldsEveryLanguage(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 }
+
+func TestAPlaceMatchIsEmptyOnlyWithoutAnyName(t *testing.T) {
+	if !(PlaceMatch{}).Empty() {
+		t.Error("a word that matches no name isn't empty")
+	}
+	for _, m := range []PlaceMatch{{MachineIDs: []string{"m_1"}}, {Agents: []string{"codex"}}, {Repos: []string{"acme/app"}}} {
+		if m.Empty() {
+			t.Errorf("%+v is empty", m)
+		}
+	}
+}

@@ -48,6 +48,7 @@ export default defineConfig({
               "wide-table.spec.ts",
               "outage.spec.ts",
               "offline-start.spec.ts",
+              "steady-rows.spec.ts",
               "narrow-reading.spec.ts",
               "pages.spec.ts",
               "engines.spec.ts",

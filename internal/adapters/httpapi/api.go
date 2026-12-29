@@ -68,8 +68,10 @@ type Deps struct {
 	MinAppVersion string
 	// TrustedProxies are the proxies whose X-Forwarded-For is believed; none by default.
 	TrustedProxies []netip.Prefix
-	WebSources     bool
-	HostedOff      bool
+	// WebSources reports whether the web app may add other servers, in
+	// Public mode or not; nil is no.
+	WebSources func(public bool) bool
+	HostedOff  bool
 	// Human checks the web app's public forms; nil or a check with no site key is off.
 	Human         HumanCheck
 	SecureCookies bool
@@ -86,7 +88,8 @@ type Deps struct {
 	// StorageKind is "disk" or "S3", for admin-status.
 	StorageKind string
 	// AgentWritesPerMinute is how many writes one agent session may make a
-	// minute: 0 means agentWritesPerMinute, below 0 no limit (benchmarks).
+	// minute: 0 means agentWritesPerMinute, below 0 no limit, also none on an
+	// account's small writes and draft saves (benchmarks).
 	AgentWritesPerMinute int
 }
 
@@ -99,6 +102,11 @@ type Checks interface {
 // SetAddresses updates the address list after loading the startup mode, before serving.
 func (a *API) SetAddresses(addresses func(string) ([]spec.ServerAddress, *spec.Discovery)) {
 	a.d.Addresses = addresses
+}
+
+// webSources is Deps.WebSources in the mode the server runs in now.
+func (a *API) webSources(mode string) bool {
+	return a.d.WebSources != nil && a.d.WebSources(mode == spec.ModePublic)
 }
 
 // SetChecks gives admin-status the server's health checks. Call it before serving.
@@ -283,7 +291,18 @@ func (a *API) publicLimit(e spec.Endpoint, r *http.Request) error {
 	if (e.Auth != spec.AuthNone && e.Auth != spec.AuthKeyHelper) || r.Method != http.MethodPost {
 		return nil
 	}
-	return a.limiter.check(ipkey.Key(clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name))
+	return a.limiter.check(limitKey(e.Name, clientIP(r, a.d.TrustedProxies))+e.Name, attemptsPerMinute(e.Name))
+}
+
+// limitKey is what a call from ip counts for. Requests to connect are kept for
+// a while, so many a network, and are counted by the same network.
+func limitKey(endpoint, ip string) string {
+	if endpoint == "connection-request" {
+		if network := ipkey.Network(ip); network != "" {
+			return network
+		}
+	}
+	return ipkey.Key(ip)
 }
 
 // agentLimit counts an agent session's write against its minute: an agent

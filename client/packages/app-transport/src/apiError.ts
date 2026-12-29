@@ -1,4 +1,5 @@
 // How a call to a server fails.
+import type { NotificationSettings } from "./api.gen.ts";
 
 /** An id as the server makes them (internal/kernel/id.go), bare or in quotes: a short prefix, then 26 or, before v0.2, 16 characters. */
 const ID = /(^|\s)("?)[a-z]{1,5}_(?:[a-z2-7]{26}|[a-z2-7]{16})\2(?=[\s;:,)]|\.?$|\.\s)/g;
@@ -41,6 +42,8 @@ export class ApiError extends PlainError {
   readonly reason: string | undefined;
   /** @names that are free, when the one asked for is not. */
   readonly free: readonly string[];
+  /** The notification settings as they are, when a choice made on older ones was refused. */
+  readonly notifications: NotificationSettings | undefined;
   /** A "not signed in" to a request from before the sign-in there is now: it says nothing about that one. */
   earlier = false;
   /** Nothing left the device: there was no way to the server when it was asked for. */
@@ -52,7 +55,13 @@ export class ApiError extends PlainError {
     status: number,
     fix?: string,
     artifactId?: string,
-    more: { retryAfter?: number; reason?: string; free?: readonly string[]; neverSent?: boolean } = {},
+    more: {
+      retryAfter?: number;
+      reason?: string;
+      free?: readonly string[];
+      notifications?: NotificationSettings;
+      neverSent?: boolean;
+    } = {},
   ) {
     super(withoutIds(message));
     this.name = "ApiError";
@@ -63,6 +72,7 @@ export class ApiError extends PlainError {
     this.retryAfter = more.retryAfter;
     this.reason = more.reason;
     this.free = more.free ?? [];
+    this.notifications = more.notifications;
     this.neverSent = more.neverSent ?? false;
   }
 

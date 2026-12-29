@@ -14,9 +14,9 @@ import (
 // What an agent is told about its questions when it posts or asks. It is
 // read from what is stored, so a retry after a lost answer says the same.
 
-// undrawn says in one warning which diagrams and charts of p can't be drawn,
-// and what to do.
-func undrawn(p *Post) []string {
+// undrawn says which diagrams and charts of p can't be drawn, or "". It reads
+// the whole post, so it is asked before a transaction, not in one.
+func undrawn(p *Post) string {
 	var said strings.Builder
 	for _, a := range p.Attachments {
 		for _, w := range template.Undrawn(a.View) {
@@ -27,10 +27,16 @@ func undrawn(p *Post) []string {
 			said.WriteString(" ")
 		}
 	}
-	if said.Len() == 0 {
+	return said.String()
+}
+
+// undrawnWarning tells in one warning what undrawn found in a post, and what
+// to do about it.
+func undrawnWarning(found, threadID string) []string {
+	if found == "" {
 		return nil
 	}
-	return []string{said.String() + "Your human may not see it drawn: correct it and post a new version to artifact " + p.ThreadID}
+	return []string{found + "Your human may not see it drawn: correct it and post a new version to artifact " + threadID}
 }
 
 // maxNamedQuestions is how many ids a warning lists.

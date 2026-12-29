@@ -26,6 +26,7 @@ const VerifyEmailPage = lazy(() => signin().then((m) => ({ default: m.VerifyEmai
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
+import { stopEarlyDrops } from "../features/artifact/upload/earlyFiles.ts";
 import { enterAccount } from "./account.ts";
 import { ACCOUNT_KEY, OWED_KEY, read, SIGNED_IN, write } from "./kept.ts";
 import { groupByPref } from "./prefs.ts";
@@ -58,6 +59,11 @@ const nameScreenFor = (client: Client, role: string | undefined, onDone: () => v
 
 export function App() {
   const path = usePath();
+  const match = matchRoute(ROUTES, path);
+  const open = path === "/account/verify-email" || !!match?.route.public;
+  useEffect(() => {
+    if (open) stopEarlyDrops();
+  }, [open]);
   if (path === "/account/verify-email") {
     return (
       <ShellErrorBoundary resetKey={path}>
@@ -67,7 +73,6 @@ export function App() {
       </ShellErrorBoundary>
     );
   }
-  const match = matchRoute(ROUTES, path);
   if (match?.route.public) {
     const Screen = match.route.component;
     return (
@@ -344,6 +349,11 @@ function SignedIn() {
   }, [auth, check, resetSession, sync]);
 
   useEffect(() => (auth === "login" ? hideOldSearches() : undefined), [auth]);
+
+  // Whoever has to sign in finds what they dropped before that in the library.
+  useEffect(() => {
+    if (["setup", "login", "app", "other", "failed"].includes(auth)) stopEarlyDrops();
+  }, [auth]);
 
   useEffect(() => {
     if (auth !== "in" || !later) return;

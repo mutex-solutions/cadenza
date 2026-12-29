@@ -20,6 +20,23 @@ func (s *Service) copyRecords(ctx context.Context, owner kernel.OwnerID, refs []
 	return s.repo.CopyRecords(ctx, owner, hashesOf(refs))
 }
 
+// Recorded says which of the files the owner has on record at just the size
+// given, with no delete of their bytes under way: they are the owner's without
+// another look at their bytes.
+func (s *Service) Recorded(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef) (map[string]bool, error) {
+	records, err := s.copyRecords(ctx, owner, refs)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, ref := range refs {
+		if rec, ok := records[ref.SHA256]; ok && !rec.Pending && rec.Size == ref.Size {
+			out[ref.SHA256] = true
+		}
+	}
+	return out, nil
+}
+
 // CopyDownloads fills the missing drawing sizes first, then signs in post
 // order. A name comes from the post, the type from the owner's record.
 func (s *Service) CopyDownloads(ctx context.Context, owner kernel.OwnerID, refs []media.FileRef, needSize []int) ([]FileURL, error) {

@@ -91,8 +91,17 @@ type notification struct {
 }
 
 type android struct {
-	Priority string `json:"priority"`
+	Priority     string              `json:"priority"`
+	Notification androidNotification `json:"notification"`
 }
+
+type androidNotification struct {
+	ChannelID string `json:"channel_id"`
+}
+
+// androidChannel is the app's own notification channel. Without its name the
+// open app shows a notification in another one, which the person never set.
+const androidChannel = "default"
 
 // apiError is FCM's error body.
 type apiError struct {
@@ -128,7 +137,7 @@ func (s *Sender) Send(ctx context.Context, token json.RawMessage, msg notify.Mes
 		Token:        tok,
 		Notification: notification{Title: msg.Title, Body: msg.Body},
 		Data:         messageData(msg),
-		Android:      android{Priority: "high"},
+		Android:      android{Priority: "high", Notification: androidNotification{ChannelID: androidChannel}},
 	}})
 	if err != nil {
 		return notify.Result{}, kernel.Internal(err, "encode fcm message")

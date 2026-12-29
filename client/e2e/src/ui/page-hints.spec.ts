@@ -1,5 +1,5 @@
-// An agent's web page asks the browser to connect to nobody, also where its text becomes other elements each time it is
-// read: in a srcdoc, and written into an empty document, where one without a doctype is read by other rules.
+// An agent's web page asks the browser to connect to nobody and to go nowhere, also where its text becomes other elements
+// each time it is read: in a srcdoc, and written into an empty document, where one without a doctype is read by other rules.
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { e2eDir } from "../paths.ts";
@@ -50,7 +50,7 @@ const hintsIn = (page: Page, text: string) =>
         await look(node.contentDocument!.documentElement);
       }
       const el = node as Element;
-      if (el.localName === "link" && /preconnect/.test(el.getAttribute("rel") ?? "")) seen.add(el);
+      if (el.matches?.("link[rel=preconnect],meta[http-equiv=refresh]")) seen.add(el);
       for (const child of [...node.childNodes, ...(el.shadowRoot?.childNodes ?? [])]) await look(child);
     };
     const frame = () => document.body.appendChild(document.createElement("iframe"));
@@ -87,9 +87,17 @@ const open = async (page: Page) => {
   await page.addScriptTag({ path: join(e2eDir, "../packages/viewer/dist/viewer.js") });
 };
 
-for (const [where, make] of Object.entries(PAGES))
-  test(`takes out a hint ${where}`, async ({ page }) => {
-    const html = make("<link rel=preconnect href=https://other.test>");
+/** The refresh waits longer than the test, so the frame can still be looked at. */
+const HINTS = {
+  hint: "<link rel=preconnect href=https://other.test>",
+  refresh: "<meta http-equiv=refresh content=900;url=https://other.test>",
+};
+const CASES = Object.entries(HINTS).flatMap(([what, hint]) =>
+  Object.entries(PAGES).map(([where, make]) => ({ name: `${what} ${where}`, html: make(hint) })),
+);
+
+for (const { name, html } of CASES)
+  test(`takes out a ${name}`, async ({ page }) => {
     await open(page);
     // The page as it came, or as one of the next readings leaves it, does have it.
     let [text, before] = [html, 0];
@@ -104,6 +112,33 @@ for (const [where, make] of Object.entries(PAGES))
       expect(await hintsIn(page, text)).toBe(0);
     }
   });
+
+test("a refresh reaches nobody, and the page stays", async ({ page }) => {
+  let asked = 0;
+  await page.route("https://other.test/**", (route) => {
+    asked++;
+    return route.fulfill({ contentType: "text/html", body: "elsewhere" });
+  });
+  await open(page);
+  const text = await made(
+    page,
+    "<meta http-equiv=refresh content=0;url=https://other.test/><p>Report</p><script>document.title = 'ran'</script>",
+  );
+  const show = (id: string, srcdoc: string) =>
+    page.evaluate(
+      ([id, srcdoc]) => {
+        const frame = document.body.appendChild(Object.assign(document.createElement("iframe"), { id, srcdoc }));
+        frame.setAttribute("sandbox", "allow-scripts");
+      },
+      [id, srcdoc] as const,
+    );
+  await show("ours", text);
+  // One that keeps its refresh, put in after ours, has left by the time ours is looked at.
+  await show("other", "<meta http-equiv=refresh content=0;url=https://other.test/>");
+  await expect(page.frameLocator("#other").locator("body")).toHaveText("elsewhere");
+  await expect(page.frameLocator("#ours").locator("p")).toHaveText("Report");
+  expect(asked).toBe(1);
+});
 
 test("a page that reads differently each time isn't shown, an ordinary one is as it was", async ({ page }) => {
   await open(page);

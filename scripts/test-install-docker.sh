@@ -89,6 +89,11 @@ has "$t/out" "cadenza login $(get CADENZA_PUBLIC_URL)"
 has "$t/out" "https://mutex.solutions/docs/cadenza/self-host/docker/"
 lacks "$t/out" "login <address>"
 
+odd="$t/\$HOME"
+DIR="$odd" run || fail "a dollar in the folder's name"
+line=$(sed -n 's/ && docker compose logs cadenza$//p' "$t/out")
+[ "$(sh -c "$line && pwd")" = "$odd" ] || fail "cd changed the folder's name"
+
 # 2. A rerun updates: the new release's image and stacks, the same port and
 # stack, and no first-run steps.
 port=$(get CADENZA_PORT)

@@ -102,6 +102,7 @@ func PasskeyListToSpec(v access.PasskeyList) spec.PasskeyList {
 	return spec.PasskeyList{
 		OldRecoveryCodes: v.OldRecoveryCodes,
 		Passkeys:         mapSlice(v.Passkeys, PasskeyViewToSpec),
+		SSO:              (*spec.CompanyAccount)(v.SSO),
 	}
 }
 

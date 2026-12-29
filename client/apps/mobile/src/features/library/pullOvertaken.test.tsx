@@ -1,6 +1,6 @@
 // What a pull says when another request overtakes it.
 import { describe, expect, it, jest } from "@jest/globals";
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, within } from "@testing-library/react-native";
 import { ApiError } from "@cadenza/app-transport";
 import { EMPTY_FILTER } from "@cadenza/app-state";
 import { calmLibrary, session } from "../../test/calmLibrary";
@@ -49,7 +49,7 @@ describe("a pull the server never answers", () => {
     await act(async () => void s.store.refresh());
     await s.end(0);
     expect(screen.queryByText("Up to date")).toBeNull();
-    expect(screen.getByText("Can't reach Home.")).toBeTruthy();
+    expect(within(screen.getByTestId("library-head")).getByText("Can't reach Home.")).toBeTruthy();
   });
 });
 

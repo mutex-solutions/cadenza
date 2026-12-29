@@ -3,6 +3,7 @@ package sharing
 import (
 	"context"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,6 +46,8 @@ type connRequest struct {
 	owner                            kernel.OwnerID
 	token, account                   string
 	claimed                          bool
+	// settled says that nobody waits for it any more, and that it isn't counted.
+	settled bool
 }
 
 // connStart is a connection A started and polls B about.
@@ -66,13 +69,18 @@ type connections struct {
 	nextPrune time.Time
 	byCode    map[string]*connRequest
 	requests  map[string]*connRequest // by id, on B
-	starts    map[string]*connStart   // by id, on A
+	// byAge are the requests whose time was not over yet, the oldest first, and
+	// over those nobody waits for any more. Both may name one that is gone.
+	byAge, over []*connRequest
+	waiting     map[string]int        // how many a network waits for
+	starts      map[string]*connStart // by id, on A
 }
 
 func (s *Service) conns() *connections {
 	s.connOnce.Do(func() {
 		s.connState = &connections{
 			requests: map[string]*connRequest{}, byCode: map[string]*connRequest{}, starts: map[string]*connStart{},
+			waiting: map[string]int{},
 		}
 	})
 	return s.connState
@@ -94,7 +102,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 		return ConnectionRequestOutput{}, kernel.Conflict("this server is in Local mode, so it can't hold copies for other servers").
 			WithFix("connect a Public server, such as Cadenza Hosted")
 	}
-	name = textform.Compose(strings.TrimSpace(name))
+	name = textform.Compose(kernel.ShortName(strings.TrimSpace(name)))
 	if name == "" || utf8.RuneCountInString(name) > 120 {
 		return ConnectionRequestOutput{}, kernel.Invalid("the server's name must be 1-120 characters")
 	}
@@ -113,8 +121,7 @@ func (s *Service) RequestConnection(_ context.Context, name, from string, local 
 	for c.byCode[r.code] != nil {
 		r.code = accessdomain.NewCode(accessdomain.LongCode)
 	}
-	c.byCode[r.code] = r
-	c.requests[r.id] = r
+	c.add(r)
 	return ConnectionRequestOutput{ID: r.id, Code: r.code, Secret: secret, Expires: now.Add(ConnectionTTL),
 		ConfirmURL: strings.TrimRight(s.d.WebURL(), "/") + "/connect?code=" + r.code}, nil
 }
@@ -135,7 +142,8 @@ func (s *Service) PollConnection(_ context.Context, id, secret string) (Connecti
 	if !ok || !kernel.SecretEqual(r.secretHash, kernel.HashSecret(secret)) {
 		return ConnectionPollOutput{}, kernel.NotFound("no connection request %s", id)
 	}
-	if r.status == ConnPending && s.d.Clock.Now().After(r.created.Add(ConnectionTTL)) {
+	now := s.d.Clock.Now()
+	if r.status == ConnPending && now.After(r.created.Add(ConnectionTTL)) {
 		r.status = ConnExpired
 	}
 	out := ConnectionPollOutput{Status: r.status}
@@ -145,6 +153,7 @@ func (s *Service) PollConnection(_ context.Context, id, secret string) (Connecti
 	if r.status == ConnConnected && !r.claimed {
 		out.Token, out.Account, r.claimed, r.token = r.token, r.account, true, ""
 	}
+	c.changed(r, now)
 	return out, nil
 }
 
@@ -187,7 +196,7 @@ func (s *Service) ApproveConnection(ctx context.Context, owner kernel.OwnerID, a
 	// Claim the request before minting, so two approvals make one key.
 	c := s.conns()
 	c.mu.Lock()
-	if r.status != ConnPending {
+	if r.status != ConnPending || r.settled {
 		c.mu.Unlock()
 		return "", kernel.NotFound("no server is waiting with code %s", code)
 	}
@@ -199,6 +208,7 @@ func (s *Service) ApproveConnection(ctx context.Context, owner kernel.OwnerID, a
 	defer c.mu.Unlock()
 	if err != nil {
 		r.status = ConnPending
+		c.changed(r, s.d.Clock.Now())
 		return "", err
 	}
 	r.status, r.owner, r.token, r.account = ConnConnected, owner, key.Key, account
@@ -214,6 +224,7 @@ func (s *Service) DenyConnection(_ context.Context, code string) error {
 	c := s.conns()
 	c.mu.Lock()
 	r.status = ConnDenied
+	c.changed(r, s.d.Clock.Now())
 	c.mu.Unlock()
 	return nil
 }
@@ -271,8 +282,7 @@ func (s *Service) StartConnection(ctx context.Context, owner kernel.OwnerID, web
 	c.mu.Lock()
 	local, self := c.requests[req.ID]
 	if self {
-		delete(c.byCode, local.code)
-		delete(c.requests, req.ID)
+		c.remove(local)
 	}
 	c.mu.Unlock()
 	if self {
@@ -389,12 +399,12 @@ func (c *connections) prune(now time.Time) {
 		return
 	}
 	c.nextPrune = now.Add(time.Minute)
-	for id, r := range c.requests {
+	for _, r := range c.requests {
 		if now.After(r.created.Add(2 * ConnectionTTL)) {
-			delete(c.byCode, r.code)
-			delete(c.requests, id)
+			c.remove(r)
 		}
 	}
+	c.over = slices.DeleteFunc(c.over, func(r *connRequest) bool { return c.requests[r.id] != r })
 	for id, st := range c.starts {
 		if now.After(st.expires.Add(ConnectionTTL)) {
 			delete(c.starts, id)

@@ -424,15 +424,15 @@ func (s *Service) handleFor(ctx context.Context, viewer, person kernel.OwnerID) 
 	return "@" + p.Handle, nil
 }
 
-// profileFor is person's profile with the handle viewer may know (MovedAway).
+// profileFor is person's profile as viewer may know it (Blockers).
 func (s *Service) profileFor(ctx context.Context, viewer, person kernel.OwnerID) (sharingdomain.Profile, error) {
 	p, err := s.d.Store.GetProfile(ctx, person)
 	if err != nil {
 		return p, err
 	}
-	away, err := s.d.Store.MovedAway(ctx, viewer)
-	if old, moved := away[person]; moved {
-		p.Handle = old
+	blockers, err := s.d.Store.Blockers(ctx, viewer)
+	if b, ok := blockers[person]; ok {
+		p = b.Known(p)
 	}
 	return p, err
 }

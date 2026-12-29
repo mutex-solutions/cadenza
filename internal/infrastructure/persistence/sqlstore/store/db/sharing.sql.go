@@ -11,7 +11,9 @@ import (
 )
 
 const addBlock = `-- name: AddBlock :exec
-INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES (?1, ?2, ?3)
+INSERT INTO share_blocks (owner_id, person_id, created_at, handle, name) VALUES (?1, ?2, ?3,
+  COALESCE((SELECT p.handle FROM share_profiles p WHERE p.owner_id = ?1), ''),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = ?1), ''))
 ON CONFLICT (owner_id, person_id) DO NOTHING
 `
 
@@ -21,6 +23,8 @@ type AddBlockParams struct {
 	CreatedAt int64
 }
 
+// The block keeps how its owner is known now: that is what the person they
+// blocked sees from then on.
 func (q *Queries) AddBlock(ctx context.Context, arg AddBlockParams) error {
 	_, err := q.db.ExecContext(ctx, addBlock, arg.OwnerID, arg.PersonID, arg.CreatedAt)
 	return err
@@ -190,7 +194,7 @@ func (q *Queries) CountHandlesLike(ctx context.Context, arg CountHandlesLikePara
 const countSendsSince = `-- name: CountSendsSince :one
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
-    WHERE pc.owner_id = ?1 AND pc.audience = 'person' AND pc.created_at >= ?2) AS BIGINT) AS copies_sent,
+    WHERE pc.owner_id = ?1 AND pc.audience IN ('person', 'public') AND pc.created_at >= ?2) AS BIGINT) AS copies_sent,
   CAST((SELECT COUNT(*) FROM shared_pages p
     WHERE p.from_id = ?1 AND p.told_at >= ?2 AND p.told_at > 0) +
     (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
@@ -212,7 +216,7 @@ type CountSendsSinceRow struct {
 	Given      int64
 }
 
-// One count per address. A page's email invite counts instead of the
+// One count per address, and one per public page. A page's email invite counts instead of the
 // reader it brings; a person copy already counts the email it went to.
 func (q *Queries) CountSendsSince(ctx context.Context, arg CountSendsSinceParams) (CountSendsSinceRow, error) {
 	row := q.db.QueryRowContext(ctx, countSendsSince, arg.OwnerID, arg.Since)
@@ -756,7 +760,7 @@ func (q *Queries) GetPageReader(ctx context.Context, arg GetPageReaderParams) (S
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE owner_id = ?1
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE owner_id = ?1
 `
 
 func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile, error) {
@@ -774,6 +778,7 @@ func (q *Queries) GetProfile(ctx context.Context, ownerID string) (ShareProfile,
 		&i.Asked,
 		&i.ChangedAt,
 		&i.Taken,
+		&i.SearchWords,
 	)
 	return i, err
 }
@@ -941,7 +946,7 @@ func (q *Queries) IsBlocked(ctx context.Context, arg IsBlockedParams) (int64, er
 
 const knownOldHandles = `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
-WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
+WHERE o.why = 'changed' AND o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -952,7 +957,7 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = ?1 AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = ?1 AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ELSE FALSE END ORDER BY o.ended_at DESC, o.id
+) ORDER BY o.ended_at DESC, o.id
 `
 
 type KnownOldHandlesRow struct {
@@ -967,7 +972,6 @@ type KnownOldHandlesRow struct {
 }
 
 // The handles those people had, with how each appears today.
-// Do not build the set of known people when no handles changed.
 func (q *Queries) KnownOldHandles(ctx context.Context, viewer string) ([]KnownOldHandlesRow, error) {
 	rows, err := q.db.QueryContext(ctx, knownOldHandles, viewer)
 	if err != nil {
@@ -1001,7 +1005,7 @@ func (q *Queries) KnownOldHandles(ctx context.Context, viewer string) ([]KnownOl
 }
 
 const knownPeople = `-- name: KnownPeople :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = ?1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = ?1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -1040,6 +1044,7 @@ func (q *Queries) KnownPeople(ctx context.Context, viewer string) ([]ShareProfil
 			&i.Asked,
 			&i.ChangedAt,
 			&i.Taken,
+			&i.SearchWords,
 		); err != nil {
 			return nil, err
 		}
@@ -1305,7 +1310,7 @@ func (q *Queries) ListAutoSync(ctx context.Context, arg ListAutoSyncParams) ([]S
 }
 
 const listBlocked = `-- name: ListBlocked :many
-SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = ?1 ORDER BY b.created_at, b.person_id
@@ -1315,7 +1320,6 @@ type ListBlockedRow struct {
 	PersonID   string
 	Handle     string
 	Name       string
-	Email      string
 	WhoCanSend string
 }
 
@@ -1332,7 +1336,6 @@ func (q *Queries) ListBlocked(ctx context.Context, ownerID string) ([]ListBlocke
 			&i.PersonID,
 			&i.Handle,
 			&i.Name,
-			&i.Email,
 			&i.WhoCanSend,
 		); err != nil {
 			return nil, err
@@ -1348,8 +1351,53 @@ func (q *Queries) ListBlocked(ctx context.Context, ownerID string) ([]ListBlocke
 	return items, nil
 }
 
+const listBlockers = `-- name: ListBlockers :many
+SELECT b.owner_id, b.created_at, b.handle, b.name, COALESCE(p.handle, '') AS handle_now
+FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = ?1
+`
+
+type ListBlockersRow struct {
+	OwnerID   string
+	CreatedAt int64
+	Handle    string
+	Name      string
+	HandleNow string
+}
+
+// Who blocked viewer, with the handle and the name they had at that moment,
+// and the handle they have now.
+func (q *Queries) ListBlockers(ctx context.Context, viewer string) ([]ListBlockersRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBlockers, viewer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBlockersRow{}
+	for rows.Next() {
+		var i ListBlockersRow
+		if err := rows.Scan(
+			&i.OwnerID,
+			&i.CreatedAt,
+			&i.Handle,
+			&i.Name,
+			&i.HandleNow,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listContacts = `-- name: ListContacts :many
-SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
 WHERE c.owner_id = ?1 ORDER BY c.created_at, c.person_id
@@ -1359,7 +1407,6 @@ type ListContactsRow struct {
 	PersonID   string
 	Handle     string
 	Name       string
-	Email      string
 	WhoCanSend string
 }
 
@@ -1376,7 +1423,6 @@ func (q *Queries) ListContacts(ctx context.Context, ownerID string) ([]ListConta
 			&i.PersonID,
 			&i.Handle,
 			&i.Name,
-			&i.Email,
 			&i.WhoCanSend,
 		); err != nil {
 			return nil, err
@@ -2002,7 +2048,7 @@ func (q *Queries) ListSyncLanes(ctx context.Context) ([]ListSyncLanesRow, error)
 }
 
 const liveHandles = `-- name: LiveHandles :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle <> '' ORDER BY handle
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle <> '' ORDER BY handle
 `
 
 func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
@@ -2026,45 +2072,8 @@ func (q *Queries) LiveHandles(ctx context.Context) ([]ShareProfile, error) {
 			&i.Asked,
 			&i.ChangedAt,
 			&i.Taken,
+			&i.SearchWords,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const movedAway = `-- name: MovedAway :many
-SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
-FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
-WHERE b.person_id = ?1 AND (p.changed_at >= b.created_at
-  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
-`
-
-type MovedAwayRow struct {
-	OwnerID string
-	Handle  string
-}
-
-// Who blocked viewer and got another handle since, with the first one they
-// gave up after that: the one viewer knew.
-func (q *Queries) MovedAway(ctx context.Context, viewer string) ([]MovedAwayRow, error) {
-	rows, err := q.db.QueryContext(ctx, movedAway, viewer)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []MovedAwayRow{}
-	for rows.Next() {
-		var i MovedAwayRow
-		if err := rows.Scan(&i.OwnerID, &i.Handle); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -2164,7 +2173,7 @@ func (q *Queries) PauseSync(ctx context.Context, arg PauseSyncParams) error {
 }
 
 const profileByHandle = `-- name: ProfileByHandle :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = ?1 AND handle <> ''
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle = ?1 AND handle <> ''
 `
 
 func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProfile, error) {
@@ -2182,6 +2191,7 @@ func (q *Queries) ProfileByHandle(ctx context.Context, handle string) (ShareProf
 		&i.Asked,
 		&i.ChangedAt,
 		&i.Taken,
+		&i.SearchWords,
 	)
 	return i, err
 }
@@ -2209,6 +2219,7 @@ func (q *Queries) PurgeOldHandles(ctx context.Context, arg PurgeOldHandlesParams
 const releasePublishRequest = `-- name: ReleasePublishRequest :execrows
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
     SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = ?1 AND publish_requests.id = ?2 AND publish_requests.status = 'publishing'
@@ -2220,8 +2231,8 @@ type ReleasePublishRequestParams struct {
 }
 
 // Puts a claimed allow whose copy failed back to open for another try, or
-// closes it when the machine that asked was removed or the artifact deleted
-// meanwhile. The caller holds the locks of both.
+// closes it when the machine that asked was removed, its session revoked or the
+// artifact deleted meanwhile. The caller holds the locks of both.
 func (q *Queries) ReleasePublishRequest(ctx context.Context, arg ReleasePublishRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, releasePublishRequest, arg.OwnerID, arg.ID)
 	if err != nil {
@@ -2365,6 +2376,7 @@ const reopenPublishRequest = `-- name: ReopenPublishRequest :execrows
 UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = ?1 AND publish_requests.id = ?2 AND publish_requests.status = 'denied'
   AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
 `
 
 type ReopenPublishRequestParams struct {
@@ -2372,7 +2384,8 @@ type ReopenPublishRequestParams struct {
 	ID      string
 }
 
-// Takes back a no, unless the machine that asked was removed meanwhile.
+// Takes back a no, unless the machine that asked was removed or its session
+// revoked meanwhile.
 func (q *Queries) ReopenPublishRequest(ctx context.Context, arg ReopenPublishRequestParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, reopenPublishRequest, arg.OwnerID, arg.ID)
 	if err != nil {
@@ -2414,26 +2427,27 @@ func (q *Queries) SavePageReader(ctx context.Context, arg SavePageReaderParams) 
 }
 
 const saveProfile = `-- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6,
-  ?7, ?8, ?9, ?10, ?11)
+  ?7, ?8, ?9, ?10, ?11, ?12)
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
   who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
-  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken, search_words = excluded.search_words
 `
 
 type SaveProfileParams struct {
-	OwnerID    string
-	Handle     string
-	Name       string
-	Email      string
-	WhoCanSend string
-	Kept       string
-	KeptFrom   string
-	HandleKey  string
-	Asked      bool
-	ChangedAt  int64
-	Taken      string
+	OwnerID     string
+	Handle      string
+	Name        string
+	Email       string
+	WhoCanSend  string
+	Kept        string
+	KeptFrom    string
+	HandleKey   string
+	Asked       bool
+	ChangedAt   int64
+	Taken       string
+	SearchWords string
 }
 
 func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error {
@@ -2449,6 +2463,7 @@ func (q *Queries) SaveProfile(ctx context.Context, arg SaveProfileParams) error 
 		arg.Asked,
 		arg.ChangedAt,
 		arg.Taken,
+		arg.SearchWords,
 	)
 	return err
 }

@@ -330,7 +330,11 @@ func (s *Service) claimOriginal(ctx context.Context, r Repo, rec *recorder, inv 
 		return nil, err
 	}
 	if link.UsedBy == person && p.State == librarydomain.ShareIn {
-		return &p, nil // opened again
+		// Opened again: it may have been down when they accepted.
+		if missedHigher(&p, &link) {
+			return &p, raise(ctx, r, rec, &p, &link, now)
+		}
+		return &p, nil
 	}
 	back := link.leadsBack(person, now)
 	if err := claimable(ctx, r, &link, &p, person, now); err != nil {
@@ -420,6 +424,41 @@ func raise(ctx context.Context, r Repo, rec *recorder, p *SharePerson, l *Mailed
 		return err
 	}
 	return joined(ctx, r, rec, *p, from, now)
+}
+
+// missedHigher reports whether p accepted their invitation by handle while the
+// link that was mailed to them as well was taken down, so that they went without
+// its higher role (takeHigher): in time, and nothing about them changed since.
+func missedHigher(p *SharePerson, l *MailedLink) bool {
+	return p.State == librarydomain.ShareIn && !p.OwnerSet && p.LinkID == l.ID && !l.Closed &&
+		l.UsedBy == p.Person && l.UsedAt.Equal(p.AcceptedAt) && l.open(p.AcceptedAt) && !librarydomain.RoleMay(p.Role, l.Role)
+}
+
+// raiseRestored gives who used the mailed link l the role they missed while it
+// was down, once it isn't any more.
+func (s *Service) raiseRestored(ctx context.Context, r Repo, rec *recorder, l *sharingdomain.ShareLink) error {
+	if s.linkIsDown(l.ID) {
+		return nil
+	}
+	if err := library.LockBoth(ctx, r, l.Owner, l.UsedBy); err != nil {
+		return err
+	}
+	if err := r.HoldArtifact(ctx, l.Owner, l.ArtifactID); err != nil {
+		if kernel.Is(err, kernel.KindNotFound) {
+			return nil
+		}
+		return err
+	}
+	link, err := r.GetMailedLink(ctx, l.ID)
+	if err != nil {
+		return err
+	}
+	now := s.d.Clock.Now()
+	p, err := s.personOn(ctx, r, l.ArtifactID, l.UsedBy, now)
+	if err != nil || !missedHigher(&p, &link) {
+		return err
+	}
+	return raise(ctx, r, rec, &p, &link, now)
 }
 
 // checkOriginalReason refuses a reason the admins would not get, before

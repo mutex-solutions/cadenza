@@ -82,6 +82,7 @@ export function shellWith(
   list?: Source[],
   conns: Record<string, unknown> = {},
   recent?: RecentStore,
+  about: { movedTo?: Record<string, string> } = {},
 ) {
   const toast = jest.fn();
   const sources = list ?? library.getState().libs.map((l) => l.source);
@@ -92,7 +93,7 @@ export function shellWith(
   };
   const all = Object.fromEntries(Object.entries(conns).map(([id, c]) => [id, { drafts: keptDrafts(c as object, id), ...(c as object) }]));
   const nav = jest.fn();
-  const shell = { nav, sources: { library, list: sources, conns: all, onChange }, toast, recent } as unknown as Shell;
+  const shell = { nav, sources: { library, list: sources, conns: all, onChange, ...about }, toast, recent } as unknown as Shell;
   /** Delivers a change event on a source, as its change feed would; no kind when changes may have been missed. */
   const change = (id: string, kind?: string) => listeners.forEach((f) => f(id, kind));
   /** Signs a source out, or in with another client; the screen sees it with the next emit of the library. */

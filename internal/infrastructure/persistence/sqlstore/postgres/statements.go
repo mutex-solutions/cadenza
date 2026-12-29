@@ -49,7 +49,9 @@ ON CONFLICT (owner_id, sha256, thread_id) DO NOTHING
 `
 	case "AddBlock":
 		return `-- name: AddBlock :exec
-INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES ($1, $2, $3)
+INSERT INTO share_blocks (owner_id, person_id, created_at, handle, name) VALUES ($1, $2, $3,
+  COALESCE((SELECT p.handle FROM share_profiles p WHERE p.owner_id = $1), ''),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = $1), ''))
 ON CONFLICT (owner_id, person_id) DO NOTHING
 `
 	case "AddContact":
@@ -237,6 +239,15 @@ SELECT DISTINCT r.id FROM replies r JOIN reply_grants g ON g.owner_id = r.owner_
 WHERE r.owner_id = $1 AND r.thread_id = $2 AND r.author_id = $3
 ORDER BY r.id
 `
+	case "BeforeNewAgentSession":
+		return `-- name: BeforeNewAgentSession :one
+SELECT
+  CAST((SELECT COUNT(*) FROM agent_sessions r
+    WHERE r.machine_id = $1 AND r.agent = $2 AND r.external_id = $3
+      AND r.revoked_at IS NOT NULL) AS BIGINT) AS revoked,
+  CAST((SELECT COUNT(*) FROM agent_sessions l
+    WHERE l.machine_id = $1 AND l.revoked_at IS NULL AND l.last_used_at > $4) AS BIGINT) AS live
+`
 	case "BlockVersions":
 		return `-- name: BlockVersions :many
 SELECT version, source, created_at FROM blocks WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
@@ -299,6 +310,11 @@ WHERE owner_id = $3 AND id = $4 AND status = 'open'
 		return `-- name: ClaimPurge :execrows
 UPDATE deleted_artifacts SET kind = kind
 WHERE owner_id = $1 AND artifact_id = $2 AND deleted_at <= $3
+`
+	case "ClaimedAbout":
+		return `-- name: ClaimedAbout :many
+SELECT id, thread_id FROM notifications
+WHERE owner_id = $1 AND status = 'summarizing' AND id LIKE '%:%' ORDER BY created_at, id
 `
 	case "ClearEmailCodeFailures":
 		return `-- name: ClearEmailCodeFailures :exec
@@ -404,6 +420,12 @@ WHERE state <> 'closed'
 UPDATE questions SET status = $1, replaced_by = $2, closed_at = $3
 WHERE owner_id = $4 AND id = $5 AND status = 'open'
 `
+	case "CloseSessionPublishRequests":
+		return `-- name: CloseSessionPublishRequests :many
+UPDATE publish_requests SET status = 'expired', decided_at = $1
+WHERE owner_id = $2 AND session_id = $3 AND status = 'open'
+RETURNING id, artifact_id, session_id
+`
 	case "CloseSessionRequests":
 		return `-- name: CloseSessionRequests :exec
 UPDATE access_requests SET status = 'expired'
@@ -421,6 +443,11 @@ SELECT COUNT(*) FROM accounts WHERE id = $1
 	case "CountAccounts":
 		return `-- name: CountAccounts :one
 SELECT COUNT(*) FROM accounts
+`
+	case "CountAdminActions":
+		return `-- name: CountAdminActions :one
+SELECT COUNT(*) FROM admin_log
+WHERE at > $1 AND actor = $2 AND action = $3 AND target = $4
 `
 	case "CountAgentLinksSince":
 		return `-- name: CountAgentLinksSince :one
@@ -543,10 +570,16 @@ WHERE owner_id = $2 AND machine_id = $3 AND status = 'open' AND expires_at > $4
 		return `-- name: CountOpenAccountReports :one
 SELECT COUNT(*) FROM account_reports WHERE status = 'open'
 `
+	case "CountOpenInviteLinks":
+		return `-- name: CountOpenInviteLinks :one
+SELECT COUNT(*) FROM invite_links
+WHERE token_hash = $1 AND used < people AND ended = 0 AND expires_at > $2
+`
 	case "CountOpenNotices":
 		return `-- name: CountOpenNotices :one
 SELECT COUNT(*) FROM reports
-WHERE status = 'received' AND reason IN ('copyright', 'illegal') AND (path = CAST($1 AS TEXT)
+WHERE status = 'received' AND reason IN ('copyright', 'illegal')
+  AND page_start = substr(CAST($1 AS TEXT), 1, 100) AND (path = CAST($1 AS TEXT)
   OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
 `
 	case "CountOpenQuestionsOfSession":
@@ -560,16 +593,11 @@ SELECT
   CAST(COALESCE(SUM(CASE WHEN status = 'countered' AND restore_after <= $1 THEN 1 ELSE 0 END), 0) AS BIGINT) AS restore_due
 FROM reports WHERE status IN ('received', 'countered')
 `
-	case "CountRevokedAgentSessions":
-		return `-- name: CountRevokedAgentSessions :one
-SELECT COUNT(*) FROM agent_sessions
-WHERE machine_id = $1 AND agent = $2 AND external_id = $3 AND revoked_at IS NOT NULL
-`
 	case "CountSendsSince":
 		return `-- name: CountSendsSince :one
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
-    WHERE pc.owner_id = $1 AND pc.audience = 'person' AND pc.created_at >= $2) AS BIGINT) AS copies_sent,
+    WHERE pc.owner_id = $1 AND pc.audience IN ('person', 'public') AND pc.created_at >= $2) AS BIGINT) AS copies_sent,
   CAST((SELECT COUNT(*) FROM shared_pages p
     WHERE p.from_id = $1 AND p.told_at >= $2 AND p.told_at > 0) +
     (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
@@ -971,6 +999,10 @@ DELETE FROM share_hosts WHERE owner_id = $1 AND id = $2
 UPDATE share_links SET deleted_at = $1
 WHERE owner_id = $2 AND artifact_id = $3 AND deleted_at = 0
 `
+	case "DeleteSigninSteps":
+		return `-- name: DeleteSigninSteps :exec
+DELETE FROM signin_steps WHERE kind = $1
+`
 	case "DeleteThread":
 		return `-- name: DeleteThread :execrows
 DELETE FROM threads WHERE owner_id = $1 AND id = $2
@@ -1022,6 +1054,10 @@ WHERE owner_id = $2 AND id = $3 AND signin_ref = $4 AND disabled_at IS NULL
 		return `-- name: DisablingReports :many
 SELECT id, path, status FROM reports WHERE status IN ('disabled', 'countered', 'upheld')
 `
+	case "DropClaimed":
+		return `-- name: DropClaimed :execrows
+DELETE FROM notifications WHERE owner_id = $1 AND id = $2 AND status = 'summarizing'
+`
 	case "DropClosedClaimed":
 		return `-- name: DropClosedClaimed :execrows
 DELETE FROM notifications
@@ -1049,6 +1085,11 @@ WHERE notifications.owner_id = $1 AND notifications.status = 'summarizing' AND n
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.owner_id AND b.person_id = p.person_id)
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
       AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))))
+`
+	case "DropMissingReport":
+		return `-- name: DropMissingReport :execrows
+DELETE FROM reports WHERE id = $1
+  AND status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
 `
 	case "DropOldHandle":
 		return `-- name: DropOldHandle :exec
@@ -1083,6 +1124,10 @@ UPDATE copies SET content = '{}' WHERE id = $1 AND removed_at IS NOT NULL
 
 UPDATE devices SET name = $1, signin_ref = $2, keys = $3, disabled_at = NULL
 WHERE owner_id = $4 AND id = $5
+`
+	case "EndAccountEmailCodes":
+		return `-- name: EndAccountEmailCodes :exec
+UPDATE email_codes SET used_at = $1 WHERE owner_id = $2 AND used_at IS NULL
 `
 	case "EndAgentArchive":
 		return `-- name: EndAgentArchive :exec
@@ -1388,7 +1433,7 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 `
 	case "GetProfile":
 		return `-- name: GetProfile :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE owner_id = $1
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE owner_id = $1
 `
 	case "GetPublishRequest":
 		return `-- name: GetPublishRequest :one
@@ -1416,7 +1461,7 @@ SELECT id, owner_id, thread_id, post_id, question_id, session_id, kind, choice, 
 `
 	case "GetReport":
 		return `-- name: GetReport :one
-SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version FROM reports WHERE id = $1
+SELECT id, reason, path, name, email, details, signature, status, note, created_at, decided_at, counter_name, counter_email, counter_address, counter_details, counter_signature, counter_at, restore_after, shown_title, shown_summary, shown_version, shown_at, seen_version, page_start FROM reports WHERE id = $1
 `
 	case "GetRetention":
 		return `-- name: GetRetention :one
@@ -1531,7 +1576,7 @@ WHERE seq = $2 AND NOT pending AND by_kind = 'person' AND by_id = owner_id
 	case "KnownOldHandles":
 		return `-- name: KnownOldHandles :many
 SELECT o.id, o.key_hash, o.owner_id, o.handle, o.why, o.ended_at, o.held_until, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
-WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
+WHERE o.why = 'changed' AND o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = $1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = $1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -1542,11 +1587,11 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = $1 AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = $1 AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ELSE FALSE END ORDER BY o.ended_at DESC, o.id
+) ORDER BY o.ended_at DESC, o.id
 `
 	case "KnownPeople":
 		return `-- name: KnownPeople :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = $1
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = $1 AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -1656,7 +1701,7 @@ SELECT s.id, s.owner_id, s.machine_id, s.agent, s.external_id, s.cwd, s.repo, s.
   m.name AS machine_name
 FROM agent_sessions s JOIN machines m ON m.id = s.machine_id
 WHERE s.owner_id = $1 AND s.revoked_at IS NULL AND m.removed_at IS NULL
-ORDER BY s.last_used_at DESC
+ORDER BY s.last_used_at DESC, s.id LIMIT CAST($2 AS BIGINT)
 `
 	case "ListAllGrants":
 		return `-- name: ListAllGrants :many
@@ -1688,10 +1733,16 @@ ORDER BY sc.updated_at, sc.id LIMIT CAST($5 AS BIGINT)
 `
 	case "ListBlocked":
 		return `-- name: ListBlocked :many
-SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = $1 ORDER BY b.created_at, b.person_id
+`
+	case "ListBlockers":
+		return `-- name: ListBlockers :many
+SELECT b.owner_id, b.created_at, b.handle, b.name, COALESCE(p.handle, '') AS handle_now
+FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = $1
 `
 	case "ListComputersWithOpenKeyRequests":
 		return `-- name: ListComputersWithOpenKeyRequests :many
@@ -1699,7 +1750,7 @@ SELECT DISTINCT owner_id, machine_id FROM key_requests WHERE state <> 'closed' O
 `
 	case "ListContacts":
 		return `-- name: ListContacts :many
-SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
 WHERE c.owner_id = $1 ORDER BY c.created_at, c.person_id
@@ -2051,6 +2102,26 @@ ORDER BY x.seq DESC LIMIT CAST($5 AS BIGINT)
 		return `-- name: ListTrustedDevices :many
 SELECT id, owner_id, name, created_at, last_seen_at, removed_at, kind, install_hash FROM trusted_devices WHERE owner_id = $1 AND removed_at IS NULL ORDER BY created_at, id
 `
+	case "ListUnusedAgentSessions":
+		return `-- name: ListUnusedAgentSessions :many
+SELECT s.id FROM agent_sessions s
+WHERE s.last_used_at < $1
+  AND (s.revoked_at IS NULL OR NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = s.machine_id AND m.removed_at IS NULL))
+  AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM questions q WHERE q.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM session_cursors c WHERE c.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM artifact_reads a WHERE a.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.owner_id = s.owner_id AND g.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM mutes u WHERE u.owner_id = s.owner_id AND u.scope = 'session' AND u.subject_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM access_requests x WHERE x.machine_id = s.machine_id AND x.session_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM key_requests k WHERE k.owner_id = s.owner_id AND k.machine_id = s.machine_id AND k.session_id = s.id)
+  AND s.id NOT IN (SELECT b.session_id FROM publish_requests b)
+  AND s.id NOT IN (SELECT f.session_id FROM file_uploads f)
+  AND s.id NOT IN (SELECT w.actor_id FROM trace w WHERE w.actor_kind = 'agent')
+ORDER BY s.last_used_at, s.id LIMIT CAST($2 AS BIGINT)
+`
 	case "ListUploadGrants":
 		return `-- name: ListUploadGrants :many
 SELECT size, upload_id, session_id FROM upload_grants
@@ -2059,7 +2130,7 @@ ORDER BY created_at DESC, upload_id
 `
 	case "LiveHandles":
 		return `-- name: LiveHandles :many
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle <> '' ORDER BY handle
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle <> '' ORDER BY handle
 `
 	case "LiveSessionMachine":
 		return `-- name: LiveSessionMachine :one
@@ -2225,17 +2296,14 @@ SELECT id, owner_id, thread_id, seq, title, summary, summary_html, session_id, r
 	case "MentionSettings":
 		return `-- name: MentionSettings :many
 SELECT CAST(COALESCE(s.level, 'view') AS TEXT) AS level, CAST(COALESCE(a.person_id, '') AS TEXT) AS person_id,
-  -- As in MovedAway, keep the name the viewer knew before a block.
-  CAST(CASE WHEN b.owner_id IS NOT NULL AND (p.changed_at >= b.created_at OR EXISTS (
-      SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
-    THEN COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-      ORDER BY o.ended_at, o.id LIMIT 1), '') ELSE COALESCE(p.handle, '') END AS TEXT) AS handle,
-  CAST(CASE WHEN b.owner_id IS NOT NULL THEN '' ELSE COALESCE(p.name, '') END AS TEXT) AS name
+  -- Who blocked the owner is named as at the block, as in ListBlockers.
+  CAST(COALESCE(b.handle, p.handle, '') AS TEXT) AS handle,
+  CAST(COALESCE(b.name, p.name, '') AS TEXT) AS name
 FROM mention_clock c LEFT JOIN mention_settings s ON s.owner_id = $1
 LEFT JOIN mention_permissions a ON a.owner_id = $1 AND a.allowed
 LEFT JOIN share_profiles p ON p.owner_id = a.person_id
 LEFT JOIN share_blocks b ON b.owner_id = a.person_id AND b.person_id = a.owner_id
-WHERE c.id = 1 ORDER BY handle, a.person_id
+WHERE c.id = 1 ORDER BY COALESCE(b.handle, p.handle, ''), a.person_id
 `
 	case "MentionStanding":
 		return `-- name: MentionStanding :one
@@ -2257,19 +2325,17 @@ SELECT CAST(COALESCE((
 		return `-- name: MentionsWaiting :one
 SELECT COUNT(*) FROM mention_asks WHERE owner_id = $1 AND pending
 `
+	case "MissingReports":
+		return `-- name: MissingReports :many
+SELECT id, reason, path, created_at FROM reports
+WHERE status = 'received' AND shown_version = 0 AND shown_at = 0 AND substr(path, 1, 3) = '/s/'
+ORDER BY CASE WHEN reason IN ('copyright', 'illegal') THEN 1 ELSE 0 END, created_at, id LIMIT CAST($1 AS BIGINT)
+`
 	case "MoveReports":
 		return `-- name: MoveReports :exec
 UPDATE reports SET path = CAST($1 AS TEXT) || substr(path, length(CAST($2 AS TEXT)) + 1)
 WHERE path = CAST($2 AS TEXT)
   OR substr(path, 1, length(CAST($2 AS TEXT)) + 1) = CAST($2 AS TEXT) || '/'
-`
-	case "MovedAway":
-		return `-- name: MovedAway :many
-SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
-FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
-WHERE b.person_id = $1 AND (p.changed_at >= b.created_at
-  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at))
 `
 	case "OldHandlesByHash":
 		return `-- name: OldHandlesByHash :many
@@ -2306,7 +2372,7 @@ ORDER BY p.seq, q.post_id, CASE WHEN q.ordinal = 0 THEN 1 ELSE 0 END, q.ordinal,
 	case "OpenReportsOf":
 		return `-- name: OpenReportsOf :many
 SELECT id FROM reports
-WHERE status = 'received' AND (path = CAST($1 AS TEXT)
+WHERE status = 'received' AND page_start = substr(CAST($1 AS TEXT), 1, 100) AND (path = CAST($1 AS TEXT)
   OR substr(path, 1, length(CAST($1 AS TEXT)) + 1) = CAST($1 AS TEXT) || '/')
 ORDER BY created_at DESC, id DESC LIMIT CAST($2 AS BIGINT)
 `
@@ -2338,10 +2404,10 @@ SELECT o.id, o.created_at FROM owners o LEFT JOIN accounts a ON a.id = o.id WHER
 `
 	case "PasskeySettings":
 		return `-- name: PasskeySettings :many
-SELECT codes.remaining, p.id, p.owner_id, p.name, p.public_key, p.sign_count, p.aaguid, p.transports, p.backup_eligible, p.backup_state, p.created_at, p.last_used_at FROM (
+SELECT codes.remaining, s.data AS server, p.id, p.owner_id, p.name, p.public_key, p.sign_count, p.aaguid, p.transports, p.backup_eligible, p.backup_state, p.created_at, p.last_used_at FROM (
   SELECT COUNT(*) AS remaining FROM recovery_codes
   WHERE recovery_codes.owner_id = $1 AND used_at IS NULL AND code_hash NOT LIKE 'v2:%'
-) codes LEFT JOIN passkeys p ON p.owner_id = $1
+) codes LEFT JOIN signin_settings s ON s.id = 1 LEFT JOIN passkeys p ON p.owner_id = $1
 ORDER BY p.created_at
 `
 	case "PauseSync":
@@ -2411,7 +2477,7 @@ ORDER BY p.seq DESC LIMIT CAST($4 AS BIGINT)
 `
 	case "ProfileByHandle":
 		return `-- name: ProfileByHandle :one
-SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken FROM share_profiles WHERE handle = $1 AND handle <> ''
+SELECT owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words FROM share_profiles WHERE handle = $1 AND handle <> ''
 `
 	case "PruneDevices":
 		return `-- name: PruneDevices :exec
@@ -2587,6 +2653,7 @@ WHERE id = $5 AND revoked_at IS NULL
 		return `-- name: ReleasePublishRequest :execrows
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
     SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'publishing'
@@ -2674,6 +2741,7 @@ WHERE owner_id = $1 AND id = $2 AND status = $3
 UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = $1 AND publish_requests.id = $2 AND publish_requests.status = 'denied'
   AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
 `
 	case "ReplyGrantsFor":
 		return `-- name: ReplyGrantsFor :many
@@ -2776,12 +2844,12 @@ ON CONFLICT (copy_id, person_id) DO UPDATE SET from_id = excluded.from_id, state
 `
 	case "SaveProfile":
 		return `-- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words)
 VALUES ($1, $2, $3, $4, $5, $6,
-  $7, $8, $9, $10, $11)
+  $7, $8, $9, $10, $11, $12)
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
   who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
-  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken, search_words = excluded.search_words
 `
 	case "SaveSharePerson":
 		return `-- name: SaveSharePerson :exec
@@ -2818,6 +2886,16 @@ ON CONFLICT (owner_id, send_id) DO NOTHING
 		return `-- name: SentTakenUp :one
 SELECT s.id, s.owner_id, s.artifact_id, s.title, s.audience, s.host_id, s.remote_id, s.copy_id, s.link, s.to_person, s.recipient_id, s.version, s.sync, s.sent_by, s.created_at, s.updated_at, s.removed_at, s.machine_id, s.sync_set, s.taken_down, s.name, s.ends_at, s.off_at, s.sync_paused, s.accepted_at FROM sent_took_up u JOIN sent_copies s ON s.owner_id = u.owner_id AND s.id = u.sent_id
 WHERE u.owner_id = $1 AND u.send_id = $2
+`
+	case "SessionArtifacts":
+		return `-- name: SessionArtifacts :many
+SELECT g.artifact_id FROM grants g
+WHERE g.owner_id = $1 AND g.scope = 'session' AND g.subject_id = $2
+UNION SELECT r.artifact_id FROM access_requests r
+WHERE r.owner_id = $1 AND r.session_id = $2 AND r.status = 'open'
+UNION SELECT p.artifact_id FROM publish_requests p
+WHERE p.owner_id = $1 AND p.session_id = $2 AND p.status = 'open'
+ORDER BY 1
 `
 	case "SessionGrants":
 		return `-- name: SessionGrants :many
@@ -3070,17 +3148,31 @@ VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11)
 ON CONFLICT (artifact_id, person_id) DO UPDATE SET state = excluded.state, invited_at = excluded.invited_at, excerpt = excluded.excerpt
 `
-	case "SumAllFileBytes":
-		return `-- name: SumAllFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files
+	case "SumAllStoredBytes":
+		return `-- name: SumAllStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(size) FROM files), 0) + COALESCE((SELECT SUM(octet_length(definition)) FROM templates), 0)
+  + COALESCE((SELECT SUM(octet_length(definition)) FROM blocks), 0) AS BIGINT)
 `
-	case "SumFileBytes":
-		return `-- name: SumFileBytes :one
-SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM files WHERE owner_id = $1
+	case "SumStoredBytes":
+		return `-- name: SumStoredBytes :one
+SELECT CAST(COALESCE((SELECT SUM(f.size) FROM files f WHERE f.owner_id = $1), 0) AS BIGINT) AS files,
+  CAST(COALESCE((SELECT SUM(octet_length(t.definition)) FROM templates t WHERE t.owner_id = $1), 0)
+    + COALESCE((SELECT SUM(octet_length(b.definition)) FROM blocks b WHERE b.owner_id = $1), 0) AS BIGINT) AS definitions,
+  CAST(COALESCE((SELECT SUM(octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0))
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+    WHERE t.owner_id = $1), 0) AS BIGINT) AS opened
 `
-	case "SumFileBytesByAccount":
-		return `-- name: SumFileBytesByAccount :many
-SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM files GROUP BY owner_id
+	case "SumStoredBytesByAccount":
+		return `-- name: SumStoredBytesByAccount :many
+SELECT owner_id, CAST(COALESCE(SUM(size), 0) AS BIGINT) AS n FROM (
+  SELECT owner_id, size FROM files
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM templates
+  UNION ALL SELECT owner_id, octet_length(definition) AS size FROM blocks
+  UNION ALL SELECT t.owner_id, octet_length(p.summary) + octet_length(p.summary_html)
+    + COALESCE((SELECT SUM(octet_length(a.data) + octet_length(a.view)) FROM attachments a WHERE a.post_id = p.id), 0) AS size
+    FROM threads t JOIN settings s ON s.key = 'file_origin:' || t.owner_id || ':' || t.id JOIN posts p ON p.thread_id = t.id
+) AS stored GROUP BY owner_id
 `
 	case "SyncAgentLink":
 		return `-- name: SyncAgentLink :execrows
@@ -3125,7 +3217,7 @@ UPDATE shared_pages SET told_at = $1 WHERE copy_id = $2 AND person_id = $3 AND t
 `
 	case "TemplateVersions":
 		return `-- name: TemplateVersions :many
-SELECT owner_id, name, version, source, definition, created_at, blocks FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
+SELECT version, source, created_at FROM templates WHERE owner_id = $1 AND name = $2 ORDER BY version DESC
 `
 	case "TemplatesWithoutBlock":
 		return `-- name: TemplatesWithoutBlock :many

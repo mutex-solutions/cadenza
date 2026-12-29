@@ -73,6 +73,19 @@ describe("sandboxSrcdoc", () => {
     expect(out).toContain('rel="icon" href="data:,"');
   });
 
+  it("never lets a page lead its frame elsewhere by itself, and keeps the rest of it", () => {
+    const go = '<meta http-equiv="ReFresh" content="0;url=https://a.test">';
+    const inside = `<p>in</p>${go}`.replaceAll('"', "&quot;");
+    const html =
+      `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width">${go}</head><p>Report</p>${go}` +
+      `<svg>${go}</svg><template>${go}</template><iframe srcdoc="${inside}"></iframe><script>let own = 1</script>`;
+    const out = sandboxSrcdoc(html);
+    expect(out).not.toMatch(/refresh|a\.test/i);
+    for (const kept of ['charset="utf-8"', 'name="viewport"', "<p>Report</p>", "let own = 1"]) expect(out).toContain(kept);
+    const frame = new DOMParser().parseFromString(out, "text/html").querySelector("iframe")!;
+    expect(frame.getAttribute("srcdoc")).toContain("<p>in</p>");
+  });
+
   it("can't be fooled by a <head> inside a comment", () => {
     const html = "<html><body><!-- <head> --><script>'<head>'</script></body></html>";
     const out = sandboxSrcdoc(html);

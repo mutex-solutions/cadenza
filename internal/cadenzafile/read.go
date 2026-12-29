@@ -114,6 +114,9 @@ func (f *File) verify() error {
 	if err != nil {
 		return err
 	}
+	if err := checkLists(manifest, f.lim); err != nil {
+		return err
+	}
 	var m Manifest
 	if err := json.Unmarshal(manifest, &m); err != nil {
 		return refused("its manifest is not valid JSON")
@@ -144,7 +147,9 @@ func (f *File) verify() error {
 
 func checkSignature(key string, manifest, sig []byte) error {
 	pub, err := base64.StdEncoding.DecodeString(key)
-	if err != nil || len(pub) != ed25519.PublicKeySize {
+	// Only the one spelling PublicKey gives: base64 also reads line breaks and
+	// other last bits, and what the owner accepts is stored under this text.
+	if err != nil || len(pub) != ed25519.PublicKeySize || PublicKey(pub) != key {
 		return refused("its sender key is malformed")
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
@@ -155,12 +160,8 @@ func checkSignature(key string, manifest, sig []byte) error {
 }
 
 // checkFiles requires every listed file to be valid and present, and its
-// size in the ZIP to be the one listed. No list may be longer than the ZIP
-// can have files: listing one again and again makes work for whoever reads it.
+// size in the ZIP to be the one listed.
 func (f *File) checkFiles(a Artifact) error {
-	if max(len(a.Files), len(a.Blocks), len(a.BlockFiles)) > f.lim.MaxEntries {
-		return refused("it lists more than %d files", f.lim.MaxEntries)
-	}
 	for _, ref := range a.packed() {
 		if err := ref.Validate(); err != nil {
 			return refused("%s", err.Error())

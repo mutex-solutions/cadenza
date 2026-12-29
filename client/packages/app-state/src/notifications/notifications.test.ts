@@ -1,16 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import type { NotificationSettings, PushConfig } from "@cadenza/app-transport/api";
+import { deviceKind } from "./deviceKind.ts";
 import {
   changeNotificationSettings,
   DEFAULT_NOTIFICATION_SETTINGS as D,
   KIND_SWITCHES,
   quietLine,
   quietTimeError,
+  saveNotificationChanges,
   settingsToast,
   timesLeft,
   withQuietHours,
 } from "./preferences.ts";
+import { withShows } from "./shows.ts";
 import { relayDeviceToken, relayHandleRequest, relayNotification, relayProbeUrl } from "./relay.ts";
 
 describe("notification settings", () => {
@@ -57,6 +60,37 @@ describe("notification settings", () => {
     call.mockClear();
     expect(await changeNotificationSettings(client, (now) => ({ ...now, review: false }))).toEqual({ before: after, after });
     expect(call.mock.calls.map((c) => c[0])).toEqual(["notification-settings"]);
+  });
+
+  it("names the number a choice of what shows was made on, and only with such a choice", async () => {
+    const call = vi.fn(async (name: string, _?: object) => (name === "version" ? { features: ["one-setting"] } : D));
+    const client = { call } as unknown as Client;
+    const before = { ...D, shows_rev: 7 };
+    const sent = async (after: NotificationSettings) => {
+      call.mockClear();
+      await saveNotificationChanges(client, before, after);
+      return call.mock.calls.filter(([n]) => n !== "version").map(([, o]) => (o as { body: object }).body);
+    };
+    expect(await sent(withShows(before, "everything"))).toEqual([{ shows: "everything", private_titles: false, shows_rev: 7 }]);
+    expect(await sent({ ...before, review: false })).toEqual([{ review: false }]);
+    // Pressed just now, a choice the server has already goes too: what was asked for before it is then too late.
+    const nothing = withShows(before, "nothing");
+    call.mockClear();
+    await saveNotificationChanges(client, nothing, nothing, "nothing");
+    expect(call).toHaveBeenLastCalledWith("notification-settings-change", { body: { shows: "nothing", shows_rev: 7 } });
+    // An older server has no number, and gets none.
+    call.mockClear();
+    await saveNotificationChanges(client, D, withShows(D, "everything"));
+    expect(call).toHaveBeenLastCalledWith("notification-settings-change", { body: { shows: "everything", private_titles: false } });
+  });
+
+  it("never sends all settings at once to a server that numbers the choice, whatever it says of itself", async () => {
+    const call = vi.fn(async (name: string, _?: object) => (name === "version" ? {} : D));
+    const before = { ...D, shows_rev: 7 };
+    await saveNotificationChanges({ call } as unknown as Client, before, withShows(before, "everything"));
+    expect(call.mock.calls).toEqual([
+      ["notification-settings-change", { body: { shows: "everything", private_titles: false, shows_rev: 7 } }],
+    ]);
   });
 
   it("saves nothing when the server can't say whether it takes one setting alone", async () => {
@@ -173,4 +207,12 @@ describe("the push relay", () => {
       badge: null,
     });
   });
+});
+
+it("names a device by how its notifications travel", () => {
+  expect(["webpush", "relay", "expo", "fcm", "unifiedpush", "pager"].map(deviceKind)).toEqual([
+    "Browser",
+    ...Array<string>(4).fill("Phone app"),
+    "pager",
+  ]);
 });

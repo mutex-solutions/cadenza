@@ -23,9 +23,10 @@ func handleTests() map[string]func(*testing.T, Store) {
 		"HandleProfile":      testHandleProfile,
 		"OldHandles":         testOldHandles,
 		"KnownPeople":        testKnownPeople,
+		"FindPeople":         testFindPeople,
 		"TakeHandle":         testTakeHandle,
 		"HeldAfterDeletion":  testHeldAfterDeletion,
-		"MovedAway":          testMovedAway,
+		"Blockers":           testBlockers,
 		"LibrarySenderKnown": testLibrarySenderKnown,
 		"WriterKnown":        testWriterKnown,
 		"HandleMadeOnceRace": testHandleMadeOnceRace,
@@ -70,7 +71,7 @@ func testHandleProfile(t *testing.T, s Store) {
 	if inUse(t, s, "mai.tran", "mai") {
 		t.Error("a handle is in use for its owner")
 	}
-	all, err := st.LiveHandles(ctx)
+	all, err := st.FindPeople(ctx, "chi", nil, "", 10)
 	must(t, err)
 	if len(all) != 1 || all[0].Owner != "bao" {
 		t.Fatalf("live handles %+v", all)
@@ -168,47 +169,76 @@ func testKnownPeople(t *testing.T, s Store) {
 	}
 }
 
-// Who blocked ana and got another handle since, with the one she knew; not who
-// changed it before the block, or only blocked her.
-func testMovedAway(t *testing.T, s Store) {
+// Who blocked ana, each with the handle and the name of that moment, whatever
+// they change later and whatever is forgotten of their old handles.
+func testBlockers(t *testing.T, s Store) {
 	st := s.Sharing()
-	for who, changedAt := range map[string]time.Duration{"bao": time.Hour, "chi": -time.Hour, "dung": 0, "eve": time.Hour} {
-		p := handled(kernel.OwnerID(who), who+".now")
-		if changedAt != 0 {
-			p.ChangedAt = at.Add(changedAt)
-			must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle(p.Owner, who+".old", sharingdomain.HandleChanged, p.ChangedAt)))
-		}
-		must(t, st.SaveProfile(ctx, p))
-		if who != "eve" {
-			must(t, st.AddBlock(ctx, p.Owner, "ana", at))
-		}
-	}
-	must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle("bao", "bao.later", sharingdomain.HandleTaken, at.Add(2*time.Hour))))
-	away, err := st.MovedAway(ctx, "ana")
-	must(t, err)
-	if len(away) != 1 || away["bao"] != "bao.old" {
-		t.Fatalf("moved away from ana: %v", away)
-	}
-	handles := func(viewer kernel.OwnerID, want map[kernel.OwnerID]string) {
+	save := func(who kernel.OwnerID, handle, name string) {
 		t.Helper()
-		got, err := st.HandlesFor(ctx, viewer, []kernel.OwnerID{"bao", "chi", "dung", "eve", "nobody", "bao"})
-		if err != nil || !maps.Equal(got, want) {
-			t.Fatalf("the handles %s knows: %v, %v; want %v", viewer, got, err, want)
+		p := handled(who, handle)
+		p.Name = name
+		must(t, st.SaveProfile(ctx, p))
+	}
+	for _, who := range []kernel.OwnerID{"bao", "chi", "eve"} {
+		save(who, string(who)+".then", "Then "+string(who))
+	}
+	save("dung", "", "Then dung")
+	for _, who := range []kernel.OwnerID{"bao", "chi", "dung", "giang"} { // giang has no profile yet
+		must(t, st.AddBlock(ctx, who, "ana", at))
+	}
+	must(t, st.AddBlock(ctx, "ana", "eve", at))
+	save("bao", "bao.now", "Now")
+	save("dung", "dung.now", "Now")
+	save("giang", "giang.now", "Now")
+	must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle("bao", "bao.then", sharingdomain.HandleChanged, at.Add(time.Hour))))
+	must(t, st.AddOldHandle(ctx, sharingdomain.NewOldHandle("bao", "bao.between", sharingdomain.HandleChanged, at.Add(2*time.Hour))))
+	must(t, st.AllowMentions(ctx, "ana", "bao"))
+	check := func(when string) { t.Helper(); blockersOfAna(t, st, when) }
+	check("after the changes")
+	must(t, st.AddBlock(ctx, "bao", "ana", at.Add(time.Hour)))
+	check("blocked again")
+	must(t, st.DropOldHandle(ctx, "bao", "bao.then"))
+	check("with the first old handle dropped")
+	must(t, st.PurgeOldHandles(ctx, at.Add(3*sharingdomain.UsedBeforeFor)))
+	check("with every old handle forgotten")
+	if got, err := st.Blockers(ctx, "chi"); err != nil || len(got) != 0 {
+		t.Errorf("who blocked chi: %v, %v", got, err)
+	}
+	must(t, st.RemoveBlock(ctx, "bao", "ana"))
+	must(t, st.AddBlock(ctx, "bao", "ana", at))
+	if got, err := st.Blockers(ctx, "ana"); err != nil || got["bao"].Handle != "bao.now" || got["bao"].Name != "Now" || got["bao"].Moved {
+		t.Errorf("a new block keeps what is so then: %+v, %v", got["bao"], err)
+	}
+}
+
+// blockersOfAna checks who blocked ana, the handles she and chi know, and how
+// the people she allowed are named.
+func blockersOfAna(t *testing.T, st sharing.Store, when string) {
+	t.Helper()
+	got, err := st.Blockers(ctx, "ana")
+	must(t, err)
+	want := map[kernel.OwnerID]sharingdomain.Blocker{
+		"bao":   {Handle: "bao.then", Name: "Then bao", At: at, Moved: true},
+		"chi":   {Handle: "chi.then", Name: "Then chi", At: at},
+		"dung":  {Name: "Then dung", At: at, Moved: true},
+		"giang": {At: at, Moved: true},
+	}
+	if !maps.EqualFunc(got, want, func(a, b sharingdomain.Blocker) bool {
+		return a.At.Equal(b.At) && a.Handle == b.Handle && a.Name == b.Name && a.Moved == b.Moved
+	}) {
+		t.Errorf("%s: who blocked ana %+v, want %+v", when, got, want)
+	}
+	now := map[kernel.OwnerID]string{"bao": "bao.now", "chi": "chi.then", "dung": "dung.now", "eve": "eve.then", "giang": "giang.now", "nobody": ""}
+	known := map[kernel.OwnerID]string{"bao": "bao.then", "chi": "chi.then", "dung": "", "eve": "eve.then", "giang": "", "nobody": ""}
+	for viewer, handles := range map[kernel.OwnerID]map[kernel.OwnerID]string{"ana": known, "chi": now} {
+		got, err := st.HandlesFor(ctx, viewer, []kernel.OwnerID{"bao", "chi", "dung", "eve", "giang", "nobody", "bao"})
+		if err != nil || !maps.Equal(got, handles) {
+			t.Errorf("%s: the handles %s knows: %v, %v; want %v", when, viewer, got, err, handles)
 		}
 	}
-	now := map[kernel.OwnerID]string{"bao": "bao.now", "chi": "chi.now", "dung": "dung.now", "eve": "eve.now", "nobody": ""}
-	handles("chi", now)
-	now["bao"] = "bao.old"
-	handles("ana", now)
-	must(t, st.PurgeOldHandles(ctx, at.Add(3*sharingdomain.UsedBeforeFor)))
-	must(t, st.DropOldHandle(ctx, "bao", "bao.old"))
-	if away, err = st.MovedAway(ctx, "ana"); err != nil || len(away) != 1 {
-		t.Fatalf("once the old handle is forgotten: %v, %v", away, err)
-	}
-	now["bao"] = away["bao"]
-	handles("ana", now)
-	if away, err = st.MovedAway(ctx, "chi"); err != nil || len(away) != 0 {
-		t.Fatalf("from chi: %v, %v", away, err)
+	set, err := st.MentionSettings(ctx, "ana")
+	if err != nil || len(set.Allowed) != 1 || set.Allowed[0].Handle != "bao.then" || set.Allowed[0].Name != "Then bao" {
+		t.Errorf("%s: the people ana allowed: %+v, %v", when, set.Allowed, err)
 	}
 }
 

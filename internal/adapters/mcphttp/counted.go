@@ -22,6 +22,13 @@ func (b *backend) countWrite() error {
 	return b.d.AllowWrite(b.p.SessionID)
 }
 
+func (b *backend) countAccount(endpoint string) error {
+	if b.d.AllowAccount == nil {
+		return nil
+	}
+	return b.d.AllowAccount(b.p.Owner, endpoint)
+}
+
 // Count the acknowledgement, not the read: empty inboxes and waits stay free.
 func (b *backend) acknowledge(ctx context.Context, in spec.AckInput) error {
 	if err := b.countWrite(); err != nil {

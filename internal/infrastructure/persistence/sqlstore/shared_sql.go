@@ -114,14 +114,14 @@ func SharedCountSQL(d Dialect, person string) (string, []any) {
 }
 
 // SharedPageSQL reads the accepted copies person sees after the cursor as
-// library rows with who sent them, by the handle person knows, newest first.
+// library rows with who sent them, by the handle and name person knows, newest first.
 // Limit 0 reads them all, for a search, which counts them itself. A first page has beside each row how many there are in
 // all, else 0; it counts before it reads the rows, so that it keeps only
 // their ids while it does.
 func SharedPageSQL(d Dialect, person string, after *library.Cursor, limit int) (string, []any) {
 	b := &sqlBuilder{d: d}
 	cols := "SELECT h.copy_id, h.slug, h.title, h.kind, h.posts, h.created_at, h.updated_at, h.owner_id, " +
-		knownHandle(b.arg(person), "h.owner_id", "pr") + ", COALESCE(pr.name, ''), "
+		knownHandle(b.arg(person), "h.owner_id", "pr") + ", " + knownName(b.arg(person), "h.owner_id", "pr") + ", "
 	const sender = " LEFT JOIN share_profiles pr ON pr.owner_id = h.owner_id"
 	order := "\nORDER BY h.updated_at DESC, " + b.byteOrder("h.copy_id") + " DESC"
 	where := " WHERE " + b.shown(person, "") + " AND r.state = '" + sharingdomain.ShareAccepted + "'"

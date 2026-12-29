@@ -167,7 +167,7 @@ A signed-in person: the web and phone apps.
 | `mute-remove` | `DELETE /api/v1/mutes/{id}` | owner-only | Take requests from a muted session or machine again. |  |  |
 | `email-verify` | `POST /api/v1/auth/email/verify` | owner-only | Verify a pending email address with the single-use token from its email, while signed in to that account. | `EmailVerifyInput` |  |
 | `app-code` | `POST /api/v1/auth/app/code` | owner-only | Hand this sign-in to the app that opened it: a one-time code for its own verifier. | `AppCodeInput` | `AppCodeOutput` |
-| `passkeys` | `GET /api/v1/auth/passkeys` | owner-only | Your passkeys. |  | `PasskeyList` |
+| `passkeys` | `GET /api/v1/auth/passkeys` | owner-only | Your passkeys, and whether your company account is connected. |  | `PasskeyList` |
 | `passkey-add-start` | `POST /api/v1/auth/passkeys/start` | owner-only | Start adding a passkey, after a fresh sign-in. | `PasskeyStartInput` | `CeremonyOutput` |
 | `passkey-add-finish` | `POST /api/v1/auth/passkeys/finish` | owner-only | Finish adding a passkey; the first one comes with recovery codes. | `CeremonyInput` | `PasskeyAdded` |
 | `passkey-remove` | `DELETE /api/v1/auth/passkeys/{id}` | owner-only | Remove a passkey, after a fresh sign-in. |  |  |

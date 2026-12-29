@@ -58,6 +58,8 @@ func testCatalog(t *testing.T, s Store) {
 	if latest.Version != 2 || string(v1.Definition) != `{"v":1}` {
 		t.Fatalf("latest %+v v1 %+v", latest, v1)
 	}
+	testTemplateVersions(t, c)
+
 	all, err := c.ListLatestTemplates(ctx, owner)
 	must(t, err)
 	if len(all) != 2 || all[0].Name != "api-change" || all[1].Version != 2 {
@@ -156,6 +158,19 @@ func testStartTemplate(t *testing.T, c catalogdomain.Repo) {
 	}))
 	_, err = c.Head(ctx, owner, "template", row.Name)
 	wantNotFound(t, err)
+}
+
+// The versions of a template are listed without their definitions.
+func testTemplateVersions(t *testing.T, c catalogdomain.Repo) {
+	t.Helper()
+	versions, err := c.Versions(ctx, owner, "template", "db-migration")
+	must(t, err)
+	if len(versions) != 2 || versions[0].Version != 2 || versions[1].Version != 1 {
+		t.Fatalf("the versions of a template: %+v", versions)
+	}
+	if v := versions[1]; v.Source != catalogdomain.SourceAgent || !v.CreatedAt.Equal(t0) || v.Definition != nil {
+		t.Fatalf("the first version of a template: %+v", v)
+	}
 }
 
 func testBlockSelection(t *testing.T, c catalogdomain.Repo, head catalogdomain.Head) {

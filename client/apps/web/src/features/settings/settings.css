@@ -461,6 +461,10 @@ button.set-cell {
   color: var(--text2);
   font-weight: 600;
 }
+/* A button in it that wraps starts where its sentence starts. */
+.set-note > .linkbtn {
+  margin-left: -0.125rem;
+}
 .set-note + .set-after,
 .set-radios + .set-after {
   margin-top: 0.75rem;
@@ -583,6 +587,10 @@ button.set-cell {
 .set-dot.off {
   background: var(--lineStrong);
   box-shadow: 0 0 0 3px var(--sheet3);
+}
+/* A group without a heading, as far from the one above as those with one. */
+.set-own {
+  margin-top: 1.5rem;
 }
 .set-after-note {
   margin-top: 0.625rem;

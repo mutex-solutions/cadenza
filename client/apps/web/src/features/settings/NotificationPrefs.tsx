@@ -57,7 +57,7 @@ export function NotificationPrefs({ say }: { say: Say }) {
           </li>
         ))}
       </ul>
-      <NotificationShows prefs={prefs} busy={save.busy} onChange={(change) => void save.run(change)} />
+      <NotificationShows prefs={prefs} busy={save.busy} say={say} onChange={(change) => void save.run(change)} />
       <ul className="set-cells set-after">
         <li className="set-cell">
           <span className="set-tx">

@@ -19,14 +19,19 @@ const list = [
 ];
 
 /** Shows the line with two sources, Home signed in and Studio signed in or not; the original answers. */
-async function show(origin: Parameters<typeof OriginLine>[0]["origin"], answer: () => unknown = () => ({ posts: [] }), signedIn = true) {
+async function show(
+  origin: Parameters<typeof OriginLine>[0]["origin"],
+  answer: () => unknown = () => ({ posts: [] }),
+  signedIn = true,
+  sources = list,
+) {
   const home = fakeClient({});
   const studio = fakeClient({ "thread-view": answer });
   const conns = {
-    "home.test": { client: home, signedIn: true, source: list[0] },
-    "studio.test": { client: studio, signedIn, source: list[1] },
+    "home.test": { client: home, signedIn: true, source: sources[0] },
+    "studio.test": { client: studio, signedIn, source: sources[1] },
   };
-  const shell = fakeShell({ sources: { list, conns } as never, nav: jest.fn() });
+  const shell = fakeShell({ sources: { list: sources, conns } as never, nav: jest.fn() });
   await renderInApp(<OriginLine origin={origin} />, { shell });
   return { home, studio, shell };
 }
@@ -47,6 +52,17 @@ describe("where an opened artifact came from", () => {
     expect(home.call).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: "Open original" }));
     expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "studio.test", id: "t_o" });
+  });
+
+  it("finds the original on a source whose server moved, by the address it has now and the one before", async () => {
+    const moved = [list[0]!, { ...list[1]!, url: "https://notes.test", addedAs: "https://studio.test" }];
+    for (const source of ["https://notes.test", "https://studio.test"]) {
+      const { studio, shell } = await show({ ...copy, source }, undefined, true, moved);
+      await fireEvent.press(await screen.findByRole("button", { name: "Open original" }));
+      expect(studio.call).toHaveBeenCalledWith("thread-view", { params: { id: "t_o" } });
+      expect(shell.nav).toHaveBeenCalledWith({ type: "open", source: "studio.test", id: "t_o" });
+      await screen.unmount();
+    }
   });
 
   it("says when the original is gone, with nothing to open", async () => {

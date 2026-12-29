@@ -29,6 +29,9 @@ func ReplyAnswer(text string) map[string]any {
 	if len(names) > 0 {
 		out["mentions"], out["next"] = names, inviteStep
 	}
+	if len(names) > mention.MaxNames {
+		out["warnings"] = []string{"not every name was looked up: " + mention.OnlyFirst}
+	}
 	return out
 }
 

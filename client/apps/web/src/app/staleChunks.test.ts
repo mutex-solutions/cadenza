@@ -66,6 +66,78 @@ describe("a script that can't be loaded while the server is down", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("is said too when the browser leaves it waiting without an error, as WebKit does", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    let come = (_: string) => {};
+    const got = vi.fn();
+    void untilLoaded(() => new Promise<string>((r) => (come = r))).then(got);
+    // Slow, but the server is there: nothing to say.
+    await pass(3_000);
+    expect(getTrouble()).toBeNull();
+    answer = null;
+    await pass(3_000);
+    expect(getTrouble()).toBe("away");
+    come("screen");
+    await pass(0);
+    expect(got).toHaveBeenCalledWith("screen");
+    expect(getTrouble()).toBeNull();
+  });
+
+  it("is said within 5 seconds when the question to the server is left waiting too", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    let reply = (_: Response) => {};
+    asked.mockImplementationOnce(() => new Promise<Response>((r) => (reply = r)));
+    void untilLoaded(() => new Promise(() => {}));
+    await pass(4_900);
+    expect(getTrouble()).toBe("away");
+    reply(new Response(page(ENTRY)));
+    await pass(0);
+    expect(getTrouble()).toBeNull();
+  });
+
+  it("isn't said while other files still arrive, as on a slow connection", async () => {
+    const untilLoaded = await freshPage();
+    const { getTrouble } = await import("./staleChunks.ts");
+    let arrive = (_: Partial<PerformanceResourceTiming>) => {};
+    class Arrivals {
+      constructor(seen: (list: { getEntries: () => unknown[] }) => void) {
+        arrive = (entry) => seen({ getEntries: () => [entry] });
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("PerformanceObserver", Arrivals);
+    let reply = (_: Response) => {};
+    asked.mockImplementationOnce(() => new Promise<Response>((r) => (reply = r)));
+    void untilLoaded(() => new Promise(() => {}));
+    // The question is asked after 2 s and waits behind the files; one of them arrives 1.5 s later.
+    await pass(3_500);
+    arrive({ name: `${location.origin}/assets/one.js`, responseStart: 3_400 });
+    await pass(1_000);
+    // What failed, or came from another address, says nothing of the server.
+    arrive({ name: `${location.origin}/assets/two.js`, responseStart: 0 });
+    arrive({ name: "https://other.example/three.js", responseStart: 4_400 });
+    await pass(900);
+    expect(getTrouble()).toBeNull();
+    await pass(200);
+    expect(getTrouble()).toBe("away");
+    reply(new Response(page(ENTRY)));
+    await pass(0);
+    expect(getTrouble()).toBeNull();
+  });
+
+  it("isn't said for a part that loads by itself", async () => {
+    await freshPage();
+    const { getTrouble, quietly } = await import("./staleChunks.ts");
+    answer = null;
+    void quietly(() => new Promise(() => {}));
+    await pass(10_000);
+    expect(getTrouble()).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+  });
+
   it("waits on while a proxy answers in the server's place", async () => {
     const untilLoaded = await freshPage();
     asked

@@ -620,7 +620,7 @@ describe("full-page library", () => {
     await act(() => services.library.reload());
     expect(services.library.getState().error).toBeTruthy();
     expect(screen.getByRole("link", { name: "Plan, Only you" })).toBeTruthy();
-    expect(screen.getByText(/Showing what was loaded before/)).toBeTruthy();
+    expect(screen.getByText("Can't reach the server.")).toBeTruthy();
   });
 
   it("reads the drafts again after one changes on another device, and when a change may have been missed", async () => {

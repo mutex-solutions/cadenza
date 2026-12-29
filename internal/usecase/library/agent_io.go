@@ -100,6 +100,9 @@ type ShowOutput struct {
 	// Version is the number of the version the post became; left out for a
 	// post that is only a question, which is no version to build on.
 	Version int `json:"version,omitempty"`
+	// NamesLeft is a warning about the names past the most one text looks
+	// up, for a server that looks names up.
+	NamesLeft string `json:"-"`
 }
 
 // DoneOutput says which artifact done marked ready: without an id it is the

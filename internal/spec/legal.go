@@ -72,9 +72,8 @@ type CounterInput struct {
 	// policy and service of process from the reporter.
 	ConsentJurisdiction bool   `json:"consent_jurisdiction"`
 	Signature           string `json:"signature"`
-	// Turnstile is the human check's token. The web app always sends it, empty
-	// when it found no check; a form from before the check has no such field, and passes.
-	Turnstile *string `json:"turnstile,omitempty"`
+	// Turnstile is the human check's token, when the server has a check.
+	Turnstile string `json:"turnstile,omitempty"`
 }
 
 // CounterOutput says when the content may come back at the earliest.
@@ -113,7 +112,7 @@ type Report struct {
 	// many undecided ones: their text isn't kept.
 	More int `json:"more,omitempty"`
 	// Own is a report about a page of the admin who asks, for another admin to decide:
-	// who sent it and their words are left out.
+	// who sent it, their words and the counter-notice are left out.
 	Own bool `json:"own,omitempty"`
 }
 

@@ -122,13 +122,17 @@ type ErrorBody struct {
 	// when an invite went to another email address, "used" when somebody already
 	// accepted a link for one person, "too_many" when there are as many as
 	// allowed, "stale" when a note has another version than the one a save was
-	// made from, "writing" while its owner writes in it, and "needs_update" when
-	// the app can't show who wrote what.
+	// made from, or what notifications show was chosen since, "writing" while its owner writes in it, "wait" when
+	// nothing was done yet and the same call works after RetryAfter, and
+	// "needs_update" when the app can't show who wrote what.
 	Reason string `json:"reason,omitempty"`
 	// Free are handles that are free, when the one asked for is not
 	// (reason "handle_not_free"), or the one you have now (reason
 	// "handle_changed").
 	Free []string `json:"free,omitempty"`
+	// Notifications are the notification settings as they are, when
+	// notification-settings-change refused a choice (reason "stale").
+	Notifications *NotificationSettings `json:"notifications,omitempty"`
 	// RetryAfter is how many seconds to wait before trying again, for a
 	// rate_limited error (the Retry-After header says the same).
 	RetryAfter int `json:"retry_after,omitempty"`

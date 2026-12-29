@@ -5,6 +5,7 @@ import { createSourceStore, type OwedSignOut, type SourceStore } from "../lib/so
 import { accountKey, tokenKey, unsavedCanvasKey, unsentKey } from "../lib/storeKeys";
 import { HOSTED_URL } from "@cadenza/app-state";
 import { fakeDisk } from "../test/disk";
+import { networkThatSendsOn } from "../test/sendsOn";
 import { useSources } from "./useSources";
 
 jest.mock("../native/notifications", () => ({ ensureNotifications: async () => undefined }));
@@ -221,6 +222,46 @@ it.each(["online", "offline"])("signs out of a source and keeps it in the list: 
   expect(result.current.list).toHaveLength(1);
   expect(result.current.conns[HOME.id]?.signedIn).toBe(false);
   expect(owed.map((o) => [o.url, o.token])).toEqual(state === "offline" ? [[HOME.url, { kind: "password", token: "home-token" }]] : []);
+});
+
+it("asks whose a new sign-in is at its source only", async () => {
+  const went = networkThatSendsOn();
+  const data = new Map<string, string>();
+  const store = createSourceStore({
+    getItemAsync: async (k: string) => data.get(k) ?? null,
+    setItemAsync: async (k: string, v: string) => void data.set(k, v),
+    deleteItemAsync: async (k: string) => void data.delete(k),
+  });
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  await waitFor(() => expect(result.current.list).toEqual([]));
+  await act(async () => void (await result.current.add(HOME.url, { kind: "password", token: "ben" })));
+  expect(result.current.isSignedIn(HOME.id)).toBe(true);
+  expect(went).toEqual([]);
+});
+
+it("asks a source at its https address once somebody signed in to it there", async () => {
+  const asked: string[] = [];
+  jest.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (new Headers(init?.headers).has("Authorization")) asked.push(new URL(String(url)).origin);
+    return Response.json({ owner_id: "o_1" });
+  });
+  const data = new Map<string, string>();
+  const store = createSourceStore({
+    getItemAsync: async (k: string) => data.get(k) ?? null,
+    setItemAsync: async (k: string, v: string) => void data.set(k, v),
+    deleteItemAsync: async (k: string) => void data.delete(k),
+  });
+  const old = { id: "nas.local", name: "Attic", url: "http://nas.local", addedAt: 0 };
+  await store.saveSources([old]);
+  const disk = fakeDisk();
+  const diskOf = () => disk;
+  const { result } = await renderHook(() => useSources(store, diskOf));
+  await waitFor(() => expect(result.current.list).toEqual([old]));
+  await act(async () => void (await result.current.add("https://nas.local", { kind: "password", token: "ben" })));
+  expect(result.current.list).toEqual([{ ...old, url: "https://nas.local" }]);
+  expect(new Set(asked)).toEqual(new Set(["https://nas.local"]));
 });
 
 it("a source another device added starts without a sign-in or words an earlier install left for it", async () => {

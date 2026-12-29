@@ -147,6 +147,17 @@ describe("uploads", () => {
     expect(f.of("POST", "/api/v1/uploads")).toHaveLength(1);
   });
 
+  it("says that it uploads until the upload is there, also once the file itself has arrived", async () => {
+    const { resolve, promise } = Promise.withResolvers<void>();
+    host({ "POST /api/v1/artifacts/uploads": () => promise.then(() => ({ body: { artifact_id: "t_12", post_id: "p", version: 1 } })) });
+    act(() => requestUpload([new File(["a"], "plan.pdf", { type: "application/pdf" })]));
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    await screen.findByText(/· uploaded$/);
+    expect(screen.getByRole("dialog", { name: "Uploading 1 file" })).toBeTruthy();
+    resolve();
+    await waitFor(() => expect(location.pathname).toBe("/a/t_12"));
+  });
+
   it("takes pasted files", async () => {
     host();
     const paste = new Event("paste") as ClipboardEvent;
@@ -457,6 +468,35 @@ describe("the canvas editor", () => {
     await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
     expect(f.of("POST", "/api/v1/drafts")).toHaveLength(2);
     expect(kept()).toEqual([]);
+  });
+
+  it("saves what is typed on only once a server that takes no more saves for a while takes them again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let limited = true;
+    const { services, f } = makeServices({
+      ...noDrafts,
+      "POST /api/v1/drafts": () =>
+        limited
+          ? { status: 429, body: { error: { kind: "rate_limited", message: "too many attempts", retry_after: 42 } } }
+          : { body: { id: "d_11", updated_at: 1, revision: 1 } },
+    });
+    renderWith(<CanvasEditor />, services);
+    await waitFor(() => expect(screen.getByText(/Private draft/)).toBeTruthy());
+    const typeOn = async (value: string, ms: number) => {
+      fireEvent.change(screen.getByRole("textbox", { name: "Body" }), { target: { value } });
+      await act(() => vi.advanceTimersByTimeAsync(ms));
+    };
+    await typeOn("one", 1000);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    limited = false;
+    await typeOn("one two", 15_000);
+    await typeOn("one two three", 15_000);
+    expect(f.of("POST", "/api/v1/drafts")).toHaveLength(1);
+    await act(() => vi.advanceTimersByTimeAsync(13_000));
+    await waitFor(() => expect(screen.getByText(/Draft saved/)).toBeTruthy());
+    const saves = f.of("POST", "/api/v1/drafts");
+    expect(saves).toHaveLength(2);
+    expect(saves[1]?.body).toMatchObject({ body: "one two three" });
   });
 
   it("puts text whose save is still on its way in the browser's storage", async () => {

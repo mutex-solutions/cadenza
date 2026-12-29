@@ -58,6 +58,8 @@ type Repo interface {
 
 	CreateInviteLink(ctx context.Context, link InviteLink, hash string, at time.Time) error
 	InviteLinks(ctx context.Context) ([]InviteLink, error)
+	// CheckInviteLink refuses, as UseInviteLink does, a link nobody can join by.
+	CheckInviteLink(ctx context.Context, hash string, now time.Time) error
 	EndInviteLink(ctx context.Context, id string) error
 	CreateInvite(ctx context.Context, i *Invite) error
 	GetInviteByToken(ctx context.Context, tokenHash string) (*Invite, error)
@@ -68,6 +70,9 @@ type Repo interface {
 	CloseInvitesTo(ctx context.Context, email string, at time.Time) error
 	InviteStopped(ctx context.Context, email string) (bool, error)
 	AddInviteStop(ctx context.Context, email string, at time.Time) error
+	// CancelShareInvites ends the open invites to artifacts and copies an
+	// address has.
+	CancelShareInvites(ctx context.Context, email string, at time.Time) error
 
 	CreateAccountReport(ctx context.Context, r *Report) error
 	GetAccountReport(ctx context.Context, id string) (*Report, error)
@@ -105,6 +110,9 @@ type Repo interface {
 
 	AddAction(ctx context.Context, a *Action) error
 	ListActions(ctx context.Context) ([]Action, error)
+	// ActedSince reports whether the log says that actor did action to target
+	// after since.
+	ActedSince(ctx context.Context, actor kernel.OwnerID, action, target string, since time.Time) (bool, error)
 
 	// Settings of the server, inside a transaction with the rest.
 	Settings
@@ -205,6 +213,9 @@ type Blobs interface {
 // no owner holds any more.
 type BlobSweeper interface {
 	LockFiles(sha256s []string) func()
+	// LockRoom keeps uploads of the account from taking room until its unlock.
+	// Take it before a transaction.
+	LockRoom(owner kernel.OwnerID) func()
 	// Settled refuses files that a delete sent earlier may still take away.
 	Settled(ctx context.Context, sha256s ...string) error
 	// DropUnused deletes the bytes of each file nothing uses any more.

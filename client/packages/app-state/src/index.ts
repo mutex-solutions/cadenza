@@ -77,7 +77,7 @@ export { drawingPicture, isDrawingFile } from "./artifact/noteFiles.ts";
 export { mergeNote } from "./artifact/noteMerge.ts";
 export { PLACE_EVENT, placeAt, placeMoved, readingLine, type Place as ReadingPlace } from "./artifact/readingLine.ts";
 export { NoteHold } from "./artifact/noteHold.ts";
-export { ownWork } from "./library/ownWork.ts";
+export { ownWork, type KeptSaves } from "./library/ownWork.ts";
 export { whileSignedIn } from "./artifact/whileSignedIn.ts";
 export { NoteWaits, type NoteHoldState, type NoteSaved, type OldDraft } from "./artifact/noteHoldState.ts";
 export { showAhead, type NoteEditorText } from "./artifact/noteShow.ts";
@@ -97,7 +97,7 @@ export { answerParts, answerSummary, artifactCards, type AnsweredCard } from "./
 export { isAnothers, mayChange, onlyYou, unknownOwner, writersOf, type Who } from "./artifact/authors.ts";
 export { followSessions } from "./artifact/followSessions.ts";
 export { watchReaders, type ReadersWatch } from "./artifact/readers.ts";
-export { confirmPage, fileFrom, ownFileLink, pageFrom } from "./sources/linkPlaces.ts";
+export { confirmPage, fileFrom, ownFileAddress, ownFileLink, pageFrom } from "./sources/linkPlaces.ts";
 export { askServer, askServerHas, askVersion, heardHas, readVersion, serverHas } from "./serverFeatures.ts";
 export { whenServerSays } from "./whenServerSays.ts";
 /** @internal Exported for its tests. */
@@ -196,7 +196,17 @@ export {
   timesLeft,
   withQuietHours,
 } from "./notifications/preferences.ts";
-export { SHOWS_TITLE, type Shows, showsChoices, showsNow, showsReaders, showsWaits, withShows } from "./notifications/shows.ts";
+export {
+  SHOWS_TITLE,
+  SHOWS_TOAST,
+  type Shows,
+  showsChoices,
+  showsMore,
+  showsNow,
+  showsReaders,
+  showsWaits,
+  withShows,
+} from "./notifications/shows.ts";
 export type { TypedTimes } from "./notifications/preferences.ts";
 export { deviceKind } from "./notifications/deviceKind.ts";
 export { RELAY_HANDLE_RENEW_BEFORE_MS, RELAY_HANDLE_TTL_MS } from "./notifications/relay.ts";
@@ -252,12 +262,13 @@ export {
   removeSource,
   renameSource,
   serializeSources,
+  moveSource,
   sourceForUrl,
   sourceHint,
 } from "./sources/sources.ts";
 export type { Source } from "./sources/sources.ts";
 export { checkServerUrl } from "./sources/url.ts";
-export { isLanHost } from "./sources/hosts.ts";
+export { isLanHost, isPrivateHost } from "./sources/hosts.ts";
 export { fileLink } from "./artifact/memberFile.ts";
 export { everyObjectHas } from "./links/kinds.ts";
 export { webAddress } from "./links/webAddress.ts";

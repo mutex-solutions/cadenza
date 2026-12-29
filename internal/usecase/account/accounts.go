@@ -61,7 +61,7 @@ func (s *Service) create(ctx context.Context, r accountCreator, in NewAccount, f
 	} else if validRole(in.Role) {
 		role = in.Role
 	}
-	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: kernel.ClipChars(textform.Compose(strings.TrimSpace(in.Name)), maxName), Role: role,
+	a := &Account{ID: kernel.OwnerID(kernel.NewID("o")), Email: email, Name: kernel.ClipChars(textform.Compose(kernel.ShortName(strings.TrimSpace(in.Name))), maxName), Role: role,
 		CreatedAt: s.d.Clock.Now()}
 	return a, r.CreateAccount(ctx, a)
 }

@@ -110,6 +110,39 @@ func testReportList(t *testing.T, s Store) {
 	}
 }
 
+// ReportIndexes are the queries a new report starts with and the index each
+// has to use on both engines.
+var ReportIndexes = map[string]string{
+	"OpenReportsOf": "reports_open_page", "CountOpenNotices": "reports_open_page", "MissingReports": "reports_open_missing",
+}
+
+// testReportsOfLongAddresses tells apart the reports about pages whose made-up
+// addresses start the same and are longer than an index takes.
+func testReportsOfLongAddresses(t *testing.T, s Store) {
+	repo := s.Legal()
+	var long strings.Builder
+	long.WriteString("/s/")
+	for i := range 700 { // letters that don't compress to an index's size
+		long.WriteRune(rune(0x4e00 + i*i%20_000))
+	}
+	want := map[string]string{}
+	for _, end := range []string{"a", "b"} {
+		page := long.String() + end
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonCopyright, Path: page + "/files/x", Name: "A", Email: "a@example.com",
+			Details: "d", Status: legal.ReportReceived, CreatedAt: time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)}
+		must(t, repo.CreateReport(ctx, r))
+		want[page] = r.ID
+	}
+	for page, id := range want {
+		if got, err := repo.OpenReportsOf(ctx, page, 5); err != nil || !slices.Equal(got, []string{id}) {
+			t.Errorf("a long page has the reports %v, %v; want %s", got, err, id)
+		}
+		if n, err := repo.CountOpenNotices(ctx, page); err != nil || n != 1 {
+			t.Errorf("a long page has %d notices, %v", n, err)
+		}
+	}
+}
+
 // testOpenReports finds the undecided reports about a page and its files, and
 // counts further ones on one of them until it is decided.
 func testOpenReports(t *testing.T, s Store) {
@@ -171,6 +204,51 @@ func testOpenNotices(t *testing.T, s Store) {
 			t.Fatalf("with %s: %d open notices, %v; want %d", reason, got, err, want)
 		}
 	}
+}
+
+// testMissingReports lists and drops only the undecided reports about private
+// links that showed nothing, legal notices last, each oldest first.
+func testMissingReports(t *testing.T, s Store) {
+	repo := s.Legal()
+	at := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	add := func(path, reason, status string, shown legal.Shown) string {
+		at = at.Add(time.Second)
+		r := &legal.Report{ID: kernel.NewID("rp"), Reason: reason, Path: path, Name: "A", Email: "a@example.com",
+			Details: "d", Status: status, CreatedAt: at, Shown: shown}
+		must(t, repo.CreateReport(ctx, r))
+		return r.ID
+	}
+	notice := add("/s/a", legal.ReasonCopyright, legal.ReportReceived, legal.Shown{})
+	first := add("/s/b/files/x", legal.ReasonOther, legal.ReportReceived, legal.Shown{})
+	others := []string{
+		add("/s/c", legal.ReasonOther, legal.ReportReceived, legal.Shown{Version: 1, At: at}),
+		add("/s/l/d", legal.ReasonOther, legal.ReportReceived, legal.Shown{At: at}),
+		add("/p/e", legal.ReasonOther, legal.ReportReceived, legal.Shown{}),
+		add("/s/f", legal.ReasonOther, legal.ReportRejected, legal.Shown{}),
+	}
+	second := add("/s/g", legal.ReasonIllegal, legal.ReportReceived, legal.Shown{})
+	got, err := repo.MissingReports(ctx, 10)
+	must(t, err)
+	if len(got) != 3 || got[0].ID != first || got[1].ID != notice || got[2].ID != second ||
+		got[0].Path != "/s/b/files/x" || got[0].Reason != legal.ReasonOther || got[0].CreatedAt.IsZero() {
+		t.Fatalf("listed %+v", got)
+	}
+	if got, err = repo.MissingReports(ctx, 1); err != nil || len(got) != 1 || got[0].ID != first {
+		t.Fatalf("the first of them: %+v, %v", got, err)
+	}
+	drop := func(id string, want bool) {
+		t.Helper()
+		if ok, err := repo.DropMissingReport(ctx, id); err != nil || ok != want {
+			t.Fatalf("dropped %s: %v, %v; want %v", id, ok, err, want)
+		}
+	}
+	for _, id := range others {
+		drop(id, false)
+		_, err := repo.GetReport(ctx, id)
+		must(t, err)
+	}
+	drop(first, true)
+	drop(first, false)
 }
 
 // testLongReport keeps the longest canvas whole, and lists only its beginning

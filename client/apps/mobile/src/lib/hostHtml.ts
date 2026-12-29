@@ -128,9 +128,9 @@ const BRIDGE = `
   // The viewer's parts come from the app, which keeps them; the server's address is the way back when it has none.
   var parts = {};
   function lazy(name) { return (window.CadenzaViewerLazy || {})[name]; }
+  // Without the nonce: the policy then holds it to the server's own address, also when the server names another one.
   function fromServer(name, resolve, reject) {
     var s = document.createElement("script");
-    s.nonce = NONCE;
     s.src = "/viewer/viewer-" + name + ".js";
     s.onload = function () { s.remove(); if (lazy(name)) resolve(lazy(name)); else reject(new Error(name + " did not load")); };
     s.onerror = function () { s.remove(); reject(new Error(name + " did not load")); };
@@ -458,9 +458,9 @@ export function hostStyles(c: HostColors, theme: "light" | "dark", t: HostType =
   ].join("\n");
 }
 
-/** The tag that brings the viewer in. A kept copy runs as the text of a new script element, so it needs no escaping for HTML. */
+/** The tag that brings the viewer in. From the server it has no nonce, as in fromServer. A kept copy runs as the text of a new script element, so it needs no escaping for HTML. */
 function viewerTag(js: string | undefined, nonce: string): string {
-  if (js === undefined) return `<script nonce="${nonce}" src="/viewer/viewer.js"></script>`;
+  if (js === undefined) return `<script src="/viewer/viewer.js"></script>`;
   return `<script nonce="${nonce}">(function(){var own=document.currentScript,s=document.createElement("script");s.nonce=own.nonce;own.remove();s.text=${safeJson(js)};document.head.appendChild(s);})();</script>`;
 }
 

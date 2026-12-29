@@ -652,6 +652,13 @@
   align-items: center;
   padding: 1.25rem;
 }
+.lib-more.gone {
+  visibility: hidden;
+}
+/* Only the end of the page keeps that room: a source that another follows would show it as a gap. */
+.src-sec:has(~ .src-sec) .lib-more.gone {
+  display: none;
+}
 
 /* The sidebar's rows: no groups' borders. */
 .compact .lsec {
@@ -876,6 +883,16 @@
   transform: none;
   left: auto;
 }
+/* Beside the first heading it takes no room: no row moves when it comes. */
+.side-list .newpill:has(+ .lib-list > .lsec:first-child > h2) {
+  margin: 0.25rem 0 -2.375rem auto;
+}
+.side-list .newpill:has(+ .lib-list > .lsec:first-child > h2) :is(svg, .wide-only) {
+  display: none;
+}
+.side-list .newpill:has(+ .lib-list > .lsec:first-child > h2) .narrow-only {
+  display: inline;
+}
 
 .rtx {
   display: flex;
@@ -989,13 +1006,66 @@
   background: var(--sheet);
   border-radius: 0.375rem;
 }
+/* The room the line takes after the last row, and the line itself: over the rows at the foot of the window. With text so
+   large that the button for news stands at the foot too, the line stands above that button. */
+.lib-away {
+  --foot: clamp(1rem, (20rem - 100vw) * 999, 4.125rem);
+  pointer-events: none;
+}
+.lib-foot {
+  position: fixed;
+  inset: auto 0 calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 15;
+  width: min(43rem, 100% - 2rem);
+  margin-inline: auto;
+}
+:root:has(.newpill) .lib-list:not(.compact) .lib-foot {
+  bottom: calc(var(--foot) + env(safe-area-inset-bottom, 0px));
+}
 .lib-offline {
-  margin: 0 0 0.75rem;
-  padding: 0.625rem 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.375rem;
+  margin: 0;
+  /* Its words start where the rows' titles start. */
+  padding: 0.625rem 0.875rem;
   border-radius: 0.625rem;
   background: var(--warnSoft);
   color: var(--ink);
   font-size: 0.8125rem;
+  pointer-events: auto;
+}
+/* Where it wraps, the button's words stand under the sentence's first letter. */
+.lib-offline .linkbtn {
+  margin-left: -0.125rem;
+}
+/* The sidebar's list ends at it, with no part of a row above or below: --cover reaches up to the last whole row. */
+.side-list .lib-foot {
+  position: absolute;
+  bottom: 0;
+  width: auto;
+}
+.side-list .lib-foot:not(:empty) {
+  padding: var(--cover, 0) 0.5rem 0.5rem;
+  background: var(--sheet2);
+  pointer-events: auto;
+}
+.side-list .lib-offline {
+  padding-inline: 0.5rem;
+}
+/* A row that keys move to stays clear of it. The page's own in em: see html in app.css. */
+:root:has(.lib-offline) {
+  scroll-padding-bottom: clamp(5em, (20em - 100vw) * 999, 9em);
+}
+.side-list:has(.lib-offline) {
+  scroll-padding-bottom: clamp(5rem, (20rem - 100vw) * 999, 9rem);
+}
+/* What comes by itself waits: everything on it needs the server. */
+@media (max-width: 88rem) {
+  :root:has(.lib-offline) .corner-note {
+    visibility: hidden;
+  }
 }
 
 /* A row eases in when it first appears; rows already shown don't move again, since React keeps them by id. It can be

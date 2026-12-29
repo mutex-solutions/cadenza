@@ -105,6 +105,7 @@ linters:
             - $gostd
             - github.com/mutex-solutions/cadenza/internal/kernel
             - github.com/mutex-solutions/cadenza/internal/media
+            - github.com/mutex-solutions/cadenza/internal/pkg/jsonlist
             - github.com/mutex-solutions/cadenza/internal/pkg/keywire
             - github.com/mutex-solutions/cadenza/internal/pkg/zipdir
         keywire:
@@ -273,6 +274,7 @@ linters:
           allow:
             - $gostd
             - github.com/mutex-solutions/cadenza/internal/adapters/webapp
+            - github.com/mutex-solutions/cadenza/internal/pkg/connlimit
         updates:
           # The phone app's update service (cmd/cadenza-updates) stands
           # apart from the Cadenza server: no server layer, only the standard

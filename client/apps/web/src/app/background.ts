@@ -1,5 +1,6 @@
 // What runs behind the screens while someone is signed in. It loads after the first screen, outside the first bundle.
 import type { Client } from "@cadenza/app-transport";
+import { sendKeptShows } from "./notificationShows.ts";
 import { sendKeptNotes } from "./sendKeptNotes.ts";
 import type { Services } from "./services.tsx";
 import { closeSettledQuestions } from "./settledQuestions.ts";
@@ -18,6 +19,7 @@ export function startBackground(client: Client, services: Services): () => void 
   const stops = [
     sendNotes(client, services),
     startSettingsSync(client, services.sources),
+    sendKeptShows(client),
     closeSettledQuestions(client, services.onChange),
   ];
   return () => stops.forEach((stop) => stop());

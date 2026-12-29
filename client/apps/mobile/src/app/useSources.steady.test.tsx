@@ -43,6 +43,20 @@ async function twoSources() {
   return result;
 }
 
+it("sends nothing of the last person's connection as the one who signs in next", async () => {
+  const result = await twoSources();
+  const before = result.current.conns[WORK.id]!;
+  jest.mocked(globalThis.fetch).mockImplementation(async () => Response.json({ owner_id: "new" }));
+  const sent = () => jest.mocked(globalThis.fetch).mock.calls.filter(([url]) => String(url).includes("/star")).length;
+  await act(async () => void (await result.current.add(WORK.url, { kind: "password", token: "new" })));
+  await expect(before.client.call("star", { params: { id: "a1" } })).rejects.toThrow();
+  expect(sent()).toBe(0);
+  await result.current.conns[WORK.id]!.client.call("star", { params: { id: "a1" } });
+  expect(sent()).toBe(1);
+  expect(result.current.isSignedIn(WORK.id, { kind: "password", token: "new" })).toBe(true);
+  expect(result.current.isSignedIn(WORK.id, { kind: "password", token: "work-token" })).toBe(false);
+});
+
 it("keeps a source's connection when another source is renamed", async () => {
   const result = await twoSources();
   const before = result.current.conns[HOME.id];

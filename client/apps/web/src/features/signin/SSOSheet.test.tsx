@@ -15,39 +15,49 @@ const settings = (sso: object = {}) =>
     sso: { on: true, name: "Acme SSO", issuer: "https://id.acme.dev", client_id: "cadenza", ...sso },
   }) as SigninSettings;
 
-const refused = {
+const refused = (reason?: string) => ({
   status: 403,
   body: {
     error: {
       kind: "forbidden",
       message: "Connecting Acme SSO to your account needs a sign-in from the last 10 minutes.",
       fix: "What to do first.",
+      reason,
     },
   },
-};
+});
 
-function open(s: SigninSettings) {
+function open(s: SigninSettings, reason?: string) {
   const go = vi.fn();
   const { services, f } = makeServices({
-    "POST /api/v1/auth/sso/start": () => refused,
+    "POST /api/v1/auth/sso/start": () => refused(reason),
     "POST /api/v1/auth/logout": () => ({ status: 204 }),
   });
   renderWith(<SSOSheet settings={s} onSaved={() => {}} onClose={() => {}} go={go} />, services);
   return { f, go };
 }
 
-it("says why Test sign-in can't connect the account, and signs in again on the way back here", async () => {
+it("says once what to do before Test sign-in, and signs in again on the way back here", async () => {
   const { f, go } = open(settings());
   fireEvent.click(screen.getByRole("button", { name: "Test sign-in" }));
-  expect((await screen.findByRole("alert")).textContent).toMatch(/last 10 minutes.*What to do first/);
+  const said = await screen.findByRole("alert");
+  expect(said.textContent).toBe("Sign in again, then choose Test sign-in within 10 minutes.Sign in again");
+  expect(screen.queryByText(/What to do first/)).toBeNull();
   expect(go).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
   await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Fadmin%2Fsignin"));
   expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(1);
 });
 
-it("doesn't offer to sign out while SSO only is on", async () => {
-  open(settings({ only: true }));
+it("offers the owner to sign in again also while SSO only is on", async () => {
+  const { go } = open(settings({ only: true }), "sso_sign_in_again");
+  fireEvent.click(screen.getByRole("button", { name: "Test sign-in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
+  await waitFor(() => expect(go).toHaveBeenCalledWith("/signin?return=%2Fadmin%2Fsignin"));
+});
+
+it.each([["sso_only"], [undefined]])("doesn't offer to sign out for good while SSO only is on (%s)", async (reason) => {
+  open(settings({ only: true }), reason);
   fireEvent.click(screen.getByRole("button", { name: "Test sign-in" }));
   expect((await screen.findByRole("alert")).textContent).toContain("What to do first");
   expect(screen.queryByRole("button", { name: "Sign in again" })).toBeNull();

@@ -61,6 +61,7 @@ func (r *run) onlyKills(ctx context.Context, old *server) error {
 	// The old release deletes the content of copies removed long ago too:
 	// done before, it is no difference the upgrade makes.
 	r.settle(ctx, r.site)
+	r.allTold(ctx, r.site)
 	if err := old.stop(); err != nil {
 		return err
 	}

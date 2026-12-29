@@ -42,6 +42,7 @@ export function memDeviceIds(initial: string | null = null): DeviceRegistrations
     wanted: async () => false,
     paused: async () => false,
     pause: async () => undefined,
+    still: () => true,
     queue: {},
     current: () => saved?.deviceId ?? null,
   };

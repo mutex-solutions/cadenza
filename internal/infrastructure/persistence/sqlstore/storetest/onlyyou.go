@@ -129,7 +129,21 @@ func doors(t *testing.T, s Store) map[string]func(id string) {
 			then(l.ID)
 		}
 	}
+	mailReported := func(status string) func(string) {
+		return mail(readAfter+time.Minute, func(id string) {
+			r := &legal.Report{ID: kernel.NewID("rp"), Reason: legal.ReasonOther, Path: "/l/" + id, Status: status, CreatedAt: t0}
+			must(t, s.Legal().CreateReport(ctx, r))
+		})
+	}
 	return map[string]func(string){
+		"an address, taken down": mailReported(legal.ReportDisabled),
+		"an address, restored":   mailReported(legal.ReportRestored),
+		"an address, switched off": mail(readAfter+time.Minute, func(id string) {
+			l, err := st.GetShareLink(ctx, id)
+			must(t, err)
+			l.Page.OffAt = t0
+			must(t, st.UpdateShareLink(ctx, l))
+		}),
 		"a link":                 link(func(*sharingdomain.ShareLink) {}),
 		"a link's last":          link(func(l *sharingdomain.ShareLink) { l.Page.EndsAt = t0.Add(readAfter + time.Minute) }),
 		"a link that ended":      link(func(l *sharingdomain.ShareLink) { l.Page.EndsAt = t0.Add(readAfter) }),
@@ -148,7 +162,7 @@ func doors(t *testing.T, s Store) map[string]func(id string) {
 
 // openCircles are those of circles that let somebody in, or did not yet.
 var openCircles = []string{"a person", "an invitation", "an invitation's last", "a decline", "a copy", "a copy by link", "a public page",
-	"a link", "a link's last", "a link restored", "a link for one", "an address"}
+	"a link", "a link's last", "a link restored", "a link for one", "an address", "an address, restored"}
 
 // addAccessMatrix adds an artifact for every way it can be kept or opened, and
 // a copy and an original of somebody else's.

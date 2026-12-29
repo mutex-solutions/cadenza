@@ -319,14 +319,11 @@ func TestKeepsOnlyALinkToACopysPage(t *testing.T) {
 		"": false, "/p/x": false, "javascript:x()": false, "cadenza://add-source?url=https://h.test": false,
 		"https://h.test/login": false, "https://h.test/p/x/y": false, "https://a:b@h.test/p/x": false, "https:///p/x": false,
 	} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_ = json.NewEncoder(w).Encode(sharing.IncomingCopyOutput{ID: "c_1", Link: link, State: "public"})
-		}))
+		srv := source(t, "", sharing.IncomingCopyOutput{ID: "c_1", Link: link, State: "public"})
 		c, conn, ctx := New(nil, "test"), sharing.Conn{URL: srv.URL}, context.Background()
 		made, err1 := c.Create(ctx, conn, sharing.IncomingCopy{})
 		updated, err2 := c.Update(ctx, conn, "c_1", sharing.IncomingCopy{})
 		set, err3 := c.SetPage(ctx, conn, "c_1", sharing.IncomingCopySet{})
-		srv.Close()
 		want := ""
 		if keep {
 			want = link

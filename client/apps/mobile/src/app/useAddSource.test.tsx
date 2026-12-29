@@ -4,6 +4,7 @@ import { ApiError } from "@cadenza/app-transport";
 import type { PeopleSettings } from "@cadenza/app-transport/api";
 import type { NavAction, Screen } from "../lib/nav";
 import type { SourceToken } from "../lib/sourceStore";
+import { networkThatSendsOn } from "../test/sendsOn";
 import { NAME_WAIT_MS } from "./nameToAsk";
 import { ShellContext, type Shell } from "./shell";
 import { NO_ALSO } from "./useAlso";
@@ -15,9 +16,11 @@ const mockCall = jest.fn(async (name: string, _opts?: unknown) => {
   if (a instanceof Error) throw a;
   return a;
 });
+/** What each client was made with. */
+const mockMade: { fetch?: typeof fetch }[] = [];
 jest.mock("@cadenza/app-transport", () => ({
   ...jest.requireActual<object>("@cadenza/app-transport"),
-  createClient: () => ({ call: mockCall }),
+  createClient: (o: { fetch?: typeof fetch }) => (mockMade.push(o), { call: mockCall }),
 }));
 
 jest.mock("../native/secureStore", () => {
@@ -41,7 +44,11 @@ const NEW: PeopleSettings = {
 };
 
 /** Signs in from a screen, and gives what the app was told to show, in order. */
-async function signIn(top: Screen, add: () => Promise<object> = async () => ({ id: "cz.test", name: "Work", url: URL_ })) {
+async function signIn(
+  top: Screen,
+  add: (...a: unknown[]) => Promise<object> = async () => ({ id: "cz.test", name: "Work", url: URL_ }),
+  given?: string,
+) {
   const nav = jest.fn<(a: NavAction) => void>();
   const toast = jest.fn();
   const ref: { current?: ReturnType<typeof useAddSource> } = {};
@@ -49,11 +56,15 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
     ref.current = useAddSource(top);
     return null;
   }
-  const here = { signedIn: true };
+  const here = { signedIn: true, as: TOKEN };
   const shell = (conns = {}) => {
     const library = { getState: () => ({ allLibs: [] }) };
     const list = [{ id: "cz.test", name: "Work", url: URL_ }];
-    return { nav, toast, sources: { add, isSignedIn: () => here.signedIn, conns, list, library, modes: {} } } as unknown as Shell;
+    return {
+      nav,
+      toast,
+      sources: { add, isSignedIn: (_: string, as = here.as) => here.signedIn && as === here.as, conns, list, library, modes: {} },
+    } as unknown as Shell;
   };
   const ui = (value: Shell) => (
     <ShellContext.Provider value={value}>
@@ -61,7 +72,7 @@ async function signIn(top: Screen, add: () => Promise<object> = async () => ({ i
     </ShellContext.Provider>
   );
   const { rerender } = await render(ui(shell()));
-  const done = ref.current!(URL_, TOKEN, NO_ALSO);
+  const done = ref.current!(URL_, TOKEN, NO_ALSO, given);
   done.catch(() => undefined);
   await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
   /** The new source has its connection. */
@@ -94,6 +105,22 @@ describe("useAddSource", () => {
     const again = await signIn({ name: "library" });
     expect(again.toast).toHaveBeenCalledTimes(1);
     expect(again.toast).toHaveBeenCalledWith("Signed in to Work");
+  });
+
+  it("says which address the person gave, so that a source they have from there moves along", async () => {
+    const add = jest.fn(async (..._a: unknown[]) => ({ id: "cz.test", name: "Work", url: URL_ }));
+    await signIn({ name: "library" }, add, "https://old.test");
+    expect(add).toHaveBeenCalledWith(URL_, TOKEN, "https://old.test");
+  });
+
+  it("asks beside the sign-in at the source only", async () => {
+    await signIn({ name: "library" });
+    jest.useRealTimers();
+    const went = networkThatSendsOn();
+    const send = mockMade.at(-1)?.fetch ?? globalThis.fetch;
+    await expect(send(`${URL_}/api/v1/people`, { headers: { Authorization: "Bearer t" } })).rejects.toThrow();
+    expect(went).toEqual([]);
+    jest.restoreAllMocks();
   });
 
   it("shows a new account its name, over the library, after the first sign-in", async () => {
@@ -180,6 +207,21 @@ describe("useAddSource", () => {
     answer(NEW);
     await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
     expect(s.shown()).toEqual([library]);
+  });
+
+  it("shows nothing of one account to another that signed in to the source before the answer", async () => {
+    let answer = (_: unknown) => {};
+    mockAnswers.people = new Promise((r) => (answer = r));
+    let codes = (_: unknown) => {};
+    mockAnswers.passkeys = new Promise((r) => (codes = r));
+    mockAnswers.me = { owner_id: "ana", role: "member" };
+    const s = await signIn({ name: "library" });
+    s.here.as = { kind: "password", token: "ben" };
+    answer(NEW);
+    codes({ old_recovery_codes: true });
+    await act(async () => void (await jest.advanceTimersByTimeAsync(0)));
+    expect(s.shown()).toEqual([library]);
+    expect(s.toast.mock.calls).toEqual([["Signed in to Work"]]);
   });
 
   it("shows nothing when the sign-in could not be kept", async () => {

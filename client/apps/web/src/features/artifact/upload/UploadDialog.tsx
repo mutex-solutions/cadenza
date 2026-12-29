@@ -106,7 +106,7 @@ export default function UploadDialog({ files, onClose }: { files: File[]; onClos
   });
 
   return (
-    <Dialog title={uploadDialogTitle(files.length, ok.length, sending, !!done.error && !refs)} onClose={onClose}>
+    <Dialog title={uploadDialogTitle(files.length, ok.length, done.busy, !!done.error && !refs)} onClose={onClose}>
       <ul className="cz-uplist">
         {checked.map(({ file, problem }) => (
           <li key={file.name + file.size} className={problem ? "bad" : refs ? "ok" : ""}>

@@ -172,8 +172,8 @@ func File(ctx context.Context, path string, opts Options) (*Prepared, error) {
 		return nil, err
 	}
 	start := head
-	if order := media.UTF16Order(head); order != nil {
-		start = media.FromUTF16(head, order)
+	if toUTF8 := media.WideText(head); toUTF8 != nil {
+		start = toUTF8(head)
 	}
 	if err := CheckSecrets(path, start); err != nil {
 		return nil, err
@@ -258,11 +258,11 @@ func prepareOther(path string, size int64, l Limits) (*Prepared, error) {
 }
 
 // textOf is what to look for secrets in: a text file's bytes, those of UTF-16
-// as UTF-8, and false for any other file. Text in an older encoding stays as it
+// and UTF-32 as UTF-8, and false for any other file. Text in an older encoding stays as it
 // is: what the rules look for is ASCII, the same in all of them.
 func textOf(b []byte) ([]byte, bool) {
-	if order := media.UTF16Order(b); order != nil {
-		return media.FromUTF16(b, order), true
+	if toUTF8 := media.WideText(b); toUTF8 != nil {
+		return toUTF8(b), true
 	}
 	if bytes.IndexByte(b, 0) >= 0 {
 		return nil, false

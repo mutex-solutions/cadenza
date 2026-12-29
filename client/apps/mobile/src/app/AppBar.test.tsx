@@ -9,6 +9,10 @@ describe("AppBar", () => {
     const bar = StyleSheet.flatten(screen.getByTestId("app-bar").props.style);
     expect([bar.height, bar.minHeight]).toEqual([undefined, 48]);
   });
+  it("keeps More on the screen when the phone's text is at its largest", async () => {
+    await render(<AppBar onAdd={() => undefined} onMore={() => undefined} onNote={() => undefined} />);
+    expect(screen.getByText("Cadenza").props.maxFontSizeMultiplier).toBe(1.55);
+  });
   it("shows Cadenza and opens add and the library menu", async () => {
     const onAdd = jest.fn();
     const onMore = jest.fn();

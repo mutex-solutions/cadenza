@@ -41,15 +41,28 @@ func (s *Service) UndoPublishDecision(ctx context.Context, owner kernel.OwnerID,
 			return err
 		}
 		if !ok {
-			return kernel.Conflict("this request has no answer to undo")
+			return notReopened(ctx, r, req)
 		}
 		return rec.add(ctx, owner, sharingdomain.EventPublishChanged, req.ArtifactID, req.ID, s.d.Clock.Now())
 	})
 }
 
+// notReopened says why a denied request didn't open again: the session that
+// asked has ended, unless another call took back the answer first.
+func notReopened(ctx context.Context, r Repo, req *sharingdomain.PublishRequest) error {
+	now, err := r.GetPublishRequest(ctx, req.Owner, req.ID)
+	if err != nil {
+		return err
+	}
+	if now.CheckReopen() == nil {
+		return kernel.Conflict("this request can't be reopened: the agent session that asked has ended").WithFix("share it yourself in Share")
+	}
+	return kernel.Conflict("this request has no answer to undo")
+}
+
 // releasePublish puts a claimed allow whose copy failed back to open. It
-// closes instead when nothing can be allowed from it any more: its CLI or its
-// artifact is gone, the agent asked about a newer version meanwhile, or
+// closes instead when nothing can be allowed from it any more: its CLI, its
+// session or its artifact is gone, the agent asked about a newer version meanwhile, or
 // hopeless says so.
 func (s *Service) releasePublish(ctx context.Context, req *sharingdomain.PublishRequest, hopeless bool) error {
 	return s.tx(ctx, func(r Repo, rec *recorder) error {

@@ -1,14 +1,19 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, jest } from "@jest/globals";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { AppState, BackHandler } from "react-native";
+import type { ReactElement } from "react";
+import { act, fireEvent, render as renderBare, screen, waitFor, within } from "@testing-library/react-native";
+import { AppState, BackHandler, ScrollView, TextInput } from "react-native";
 import type { DiscoveredServer } from "../../lib/discovery/protocol";
 import { signInInBrowser } from "../../native/browserSignIn";
 import { useDiscovery } from "../../native/discovery";
 import { ApiError, PlainError } from "@cadenza/app-transport";
 import { connectionLine } from "@cadenza/app-state";
+import { fakeKeyboard } from "../../test/keyboard";
+import { SafeArea } from "../../test/safeArea";
 import { fakeClient } from "../../test/source";
 import { SignInScreen } from "./SignInScreen";
 import { screenReaderProblems } from "../../test/a11y";
+
+const render = (ui: ReactElement) => renderBare(ui, { wrapper: SafeArea });
 
 const mockFake = { current: fakeClient({}), baseUrls: [] as string[] };
 jest.mock("@cadenza/app-transport", () => ({
@@ -196,6 +201,51 @@ describe("SignInScreen: Connect your server", () => {
     await fireEvent.press(screen.getByTestId("discovered-home"));
     expect(await screen.findByRole("header", { name: "Approve this phone" })).toBeTruthy();
     expect(mockFake.baseUrls[0]).toBe("http://192.168.1.5:7380");
+  });
+
+  it("keeps the address and Continue above the keyboard with four servers found, the address alone where both don't fit", async () => {
+    const servers = ["a", "b", "c", "d"].map((serverId) => ({ ...HOME, serverId, url: `http://192.168.1.5:738${serverId}` }));
+    discovery.mockReturnValue({ servers, failed: false });
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    const form = screen.getByTestId("step-form");
+    expect(within(form).getByTestId("server-url")).toBeTruthy();
+    expect(within(form).getByTestId("connect-continue")).toBeTruthy();
+    const step = screen.getByTestId("step");
+    const scrollTo = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollTo: (o: object) => void }, "scrollTo")
+      .mockImplementation(() => undefined);
+    const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+    await fireEvent(form, "layout", layout(140));
+    await fireEvent(step, "contentSizeChange", 390, 600);
+    await fireEvent(step, "layout", layout(700));
+    expect(scrollTo).not.toHaveBeenCalled();
+    const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({} as never);
+    await fireEvent(step, "layout", layout(380));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 220, animated: true });
+    await fireEvent(step, "layout", layout(100));
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 600 - 32 - 140, animated: true });
+    focused.mockRestore();
+    scrollTo.mockRestore();
+  });
+
+  it("goes to Continue on an iPhone once the keyboard is up, as iOS drops a scroll while its list still gets shorter", async () => {
+    const keyboard = fakeKeyboard();
+    await render(<SignInScreen onDone={noop} onCancel={() => undefined} />);
+    const step = screen.getByTestId("step");
+    const scrollTo = jest
+      .spyOn(ScrollView.prototype as unknown as { scrollTo: (o: object) => void }, "scrollTo")
+      .mockImplementation(() => undefined);
+    const focused = jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({} as never);
+    const layout = (height: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: 390, height } } });
+    await fireEvent(screen.getByTestId("step-form"), "layout", layout(137));
+    await fireEvent(step, "contentSizeChange", 390, 601);
+    await fireEvent(step, "layout", layout(448));
+    scrollTo.mockClear();
+    await keyboard.show(336);
+    expect(scrollTo).toHaveBeenCalledWith({ y: 153, animated: true });
+    focused.mockRestore();
+    scrollTo.mockRestore();
+    keyboard.restore();
   });
 
   it("adds the scheme to a bare address: https for a name, http for a LAN address", async () => {

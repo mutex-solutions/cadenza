@@ -1,16 +1,18 @@
 // A file the app loads later can fail for two reasons, and the app's own page tells them apart. When that page can't be
 // had, the server is away: wait for it, then ask for the file again. When it names another build, a deploy removed the
 // file: only a reload helps. The sync engine can't tell, as it asks the API, which may be on another host.
+import { notLoaded } from "./notLoaded.ts";
 
 const KEY = "cadenza.reloadedForChunk";
 const SETTLED_MS = 10_000;
 const FIRST_WAIT_MS = 1_000;
 const MAX_WAIT_MS = 15_000;
 const ANSWER_WITHIN_MS = 10_000;
-
-/** What each engine, and Vite for a stylesheet, says of a file it couldn't get. Anything else is the file's own error. */
-const NOT_LOADED =
-  /dynamically imported module|Importing a module script failed|JavaScript MIME type|Cross-origin script load denied|Unable to preload CSS/;
+/**
+ * How long a file somebody waits for may take before the server is asked, and how long nothing may come from the server
+ * before it counts as away.
+ */
+const SLOW_MS = 2_000;
 
 /** Why something the person opened isn't there: the server is away, another page answers for it, or only a reload by hand gets it. */
 type Trouble = "away" | "elsewhere" | "reload" | null;
@@ -112,8 +114,31 @@ function entryOf(page: Document): string | null {
   return page.querySelector('script[src="/config.js"]') && entry && entry.getAttribute("src");
 }
 
+/** True for something this address sent: not a file of another one, and not one that failed. */
+const arrived = (e: PerformanceEntry): boolean =>
+  e.name.startsWith(`${location.origin}/`) && (e as PerformanceResourceTiming).responseStart > 0;
+
+/**
+ * Calls `say` once nothing has come from this address for a while: no answer, and no other file. WebKit can leave the
+ * question waiting behind files that wait. Behind files that only load slowly it waits as well, but those keep arriving.
+ */
+function onSilence(say: () => void): () => void {
+  let timer = setTimeout(say, SLOW_MS);
+  const arrivals = new PerformanceObserver((list) => {
+    if (!list.getEntries().some(arrived)) return;
+    clearTimeout(timer);
+    timer = setTimeout(say, SLOW_MS);
+  });
+  arrivals.observe({ entryTypes: ["resource"] });
+  return () => {
+    clearTimeout(timer);
+    arrivals.disconnect();
+  };
+}
+
 /** The entry script the server has now; "" when another page answers in its place, null when it is away. */
 async function askForEntry(): Promise<string | null> {
+  const stop = onSilence(() => heard("away"));
   try {
     // Cadenza never redirects "/": a proxy that does wants something of the person, such as a new sign-in.
     const res = await fetch("/", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(ANSWER_WITHIN_MS) });
@@ -122,6 +147,8 @@ async function askForEntry(): Promise<string | null> {
     return entryOf(new DOMParser().parseFromString(await res.text(), "text/html")) ?? "";
   } catch {
     return null;
+  } finally {
+    stop();
   }
 }
 
@@ -152,10 +179,13 @@ async function untilAnswer(): Promise<Answer> {
   return waited ? "back" : "here";
 }
 
-/** One question at a time, for every file that failed. */
+/** One question at a time, for every file. */
+const askOnce = (): Promise<Answer> => (answer ??= untilAnswer().finally(() => (answer = undefined)));
+
+/** The same for a file that failed. */
 function askServer(): Promise<Answer> {
   failed = true;
-  return (answer ??= untilAnswer().finally(() => (answer = undefined)));
+  return askOnce();
 }
 
 /** The same for what somebody wants: the shared message shows as long as it waits. */
@@ -167,6 +197,31 @@ async function askAloud(): Promise<Answer> {
   } finally {
     wanted--;
     changed();
+  }
+}
+
+/**
+ * Loads a file that somebody waits for. When the server goes away while many files load, WebKit fails some and leaves
+ * the others waiting, without an error. So for a slow one the server is asked too, and the shared message can show.
+ */
+async function loadAloud<T>(load: () => Promise<T>): Promise<T> {
+  let slow = false;
+  const timer = setInterval(() => {
+    if (!slow) {
+      slow = true;
+      wanted++;
+      changed();
+    }
+    void askOnce();
+  }, SLOW_MS);
+  try {
+    return await withLaterCalls(load);
+  } finally {
+    clearInterval(timer);
+    if (slow) {
+      wanted--;
+      changed();
+    }
   }
 }
 
@@ -201,8 +256,6 @@ async function readScript(file: string): Promise<void> {
   }
 }
 
-const notLoaded = (e: unknown): e is Error => e instanceof Error && NOT_LOADED.test(e.message);
-
 /**
  * A later file, and beside it the addresses of the calls that only later files make: they are there before its code runs.
  * After the first time that costs nothing.
@@ -221,7 +274,7 @@ export async function untilLoaded<T>(load: () => Promise<T>, part?: Part): Promi
   try {
     for (let tries = 0; ; tries++) {
       try {
-        return await withLaterCalls(load);
+        return await (part ? withLaterCalls(load) : loadAloud(load));
       } catch (e) {
         if (!notLoaded(e)) throw e;
         if (part) quiet.add(e);

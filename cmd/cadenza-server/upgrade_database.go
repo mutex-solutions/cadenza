@@ -41,8 +41,8 @@ func binarySchemas(ctx context.Context, path string) string {
 
 // sayingChanges is the probe of an upgrade to version want. The first time the
 // new program ran, still beside the old one, it says what the program does to
-// the database.
-func (u upgrader) sayingChanges(current, want string) selfupdate.Probe {
+// the database, and sets same when that is nothing.
+func (u upgrader) sayingChanges(current, want string, same *bool) selfupdate.Probe {
 	said := false
 	return func(ctx context.Context, path string) (string, error) {
 		got, err := u.probe(ctx, path)
@@ -58,6 +58,7 @@ func (u upgrader) sayingChanges(current, want string) selfupdate.Probe {
 		case "":
 			u.sayBackup(current, want, "may update")
 		case mine:
+			*same = true
 			fmt.Fprintf(u.out, "v%s makes no database changes since v%s.\n", want, current)
 		default:
 			u.sayBackup(current, want, "updates")

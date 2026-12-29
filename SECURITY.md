@@ -115,7 +115,7 @@ What protects people on it:
   no human check on this path, so its requests get stricter limits (2 emails per address, 5 requests and 10 codes
   per client address a minute); App Attest and Play Integrity are the planned follow-up. With
   `CADENZA_TURNSTILE_SITE_KEY` and `CADENZA_TURNSTILE_SECRET`, the web app's public forms (sign-in code, owner setup,
-  report, invite) also need Cloudflare Turnstile's check (each token once; refused, retryably, if Cloudflare can't be
+  report, counter-notice, invite) also need Cloudflare Turnstile's check (each token once; refused, retryably, if Cloudflare can't be
   reached). **Accepted risk:** the phone app's code requests are exempt, so a script outside a browser can claim
   to be the app; browsers can't (requests with a browser's `Origin` or `Sec-Fetch-Mode` are refused on the app
   path), the app's emails carry a code but no link, its codes finish only through the app's token exchange and set
@@ -134,8 +134,9 @@ What protects people on it:
 - **Limits:** sign-in attempts are rate limited per account and per address, and replies never reveal whether an
   account exists. Quotas per account hold for what people make and for what agents make, and uploads that are never
   finished have a limit of their own. At most 200 live streams and waits are open at once, and one agent session makes
-  at most 600 writes a minute. Invites are limited per account per day, and every invite email has a link to stop all
-  invites to that address.
+  at most 600 writes a minute. In the apps, an account makes at most 2,400 small changes and 600 saves of drafts a
+  minute. Invites are limited per account per day, and every invite email has a link to stop all invites to that
+  address.
 - **Sending to people needs consent.** A first share from someone new arrives as a request with no content; the
   recipient accepts once, always (a contact), declines, or blocks and reports. Senders never learn of a decline or a
   block. Requests never push.

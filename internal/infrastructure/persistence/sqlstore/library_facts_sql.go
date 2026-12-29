@@ -97,9 +97,11 @@ AND NOT (sp.came_by = '` + sharing.CameByEmail + `' AND sp.link_id <> '')`
 }
 
 // InvitedLinkSQL is whether the row l of share_links went to an address that
-// can still come in by it at now.
+// can still come in by it at now: not one that was switched off, or that an
+// admin took down.
 func InvitedLinkSQL(now string) string {
-	return `l.sent_to_sealed <> '' AND l.deleted_at = 0 AND l.used_at = 0 AND (l.ends_at = 0 OR l.ends_at > ` + now + `)`
+	return `l.sent_to_sealed <> '' AND l.deleted_at = 0 AND l.off_at = 0 AND l.used_at = 0
+AND (l.ends_at = 0 OR l.ends_at > ` + now + `) AND l.id NOT IN (` + slugsDownSQL("/l/") + `)`
 }
 
 // OpenLinkSQL is whether the row l of share_links is a link the owner made

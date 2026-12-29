@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from "@jest/globals";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react-native";
-import { fakeClient, fakeShell, renderInApp } from "../../test/artifact";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { fakeClient, fakeShell, inApp, renderInApp } from "../../test/artifact";
+import { AppContext } from "../../context";
 import { PairSheet } from "./PairSheet";
 
 function twoSources() {
@@ -92,5 +93,57 @@ describe("PairSheet", () => {
     const { home, shell } = twoSources();
     await renderInApp(<PairSheet visible onClose={jest.fn()} />, { shell, client: home });
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("pairs with no other source when the one picked goes, and keeps the code", async () => {
+    const { home, local, shell } = twoSources();
+    const view = await renderInApp(<PairSheet visible chooseSource onClose={jest.fn()} />, { shell, client: home });
+    await fireEvent.press(screen.getByRole("radio", { name: "192.168.100.102" }));
+    await fireEvent.changeText(screen.getByTestId("pair-code"), "AVY-ZDF");
+    const { list, conns } = shell.sources;
+    const left = { ...shell, sources: { ...shell.sources, list: list!.slice(0, 1), conns: { src1: conns.src1! } } };
+    await view.rerender(inApp(<PairSheet visible chooseSource onClose={jest.fn()} />, { shell: left, client: home }));
+    expect(screen.getByRole("radio", { name: "Mutex" })).not.toBeChecked();
+    expect(screen.getByText("Choose a server.")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("pair-approve"));
+    expect(home.call).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("radio", { name: "Mutex" }));
+    await fireEvent.press(screen.getByTestId("pair-approve"));
+    await waitFor(() => expect(home.call).toHaveBeenCalledWith("pair-approve", { body: { code: "AVY-ZDF", name: "" } }));
+    expect(local.call).not.toHaveBeenCalled();
+  });
+
+  it("keeps the source picked and the code when the first source goes", async () => {
+    const { home, local, shell } = twoSources();
+    const { list, conns } = shell.sources;
+    const third = { id: "lab", name: "Lab", url: "http://lab.test", addedAt: 2 };
+    const at = (ids: string[]) => ({
+      ...shell,
+      sources: {
+        ...shell.sources,
+        list: [...list!, third].filter((s) => ids.includes(s.id)),
+        conns: { ...conns, lab: { source: third, signedIn: true, client: fakeClient({}) } } as never,
+      },
+    });
+    const draw = (ids: string[], sourceId: string, client: typeof home) => {
+      const shellNow = at(ids);
+      return inApp(
+        <AppContext.Consumer>
+          {(app) => (
+            <AppContext.Provider value={{ ...app!, sourceId }}>
+              <PairSheet visible chooseSource onClose={jest.fn()} />
+            </AppContext.Provider>
+          )}
+        </AppContext.Consumer>,
+        { shell: shellNow, client },
+      );
+    };
+    const view = await render(draw(["src1", "lab", "lan"], "src1", home));
+    await fireEvent.press(screen.getByRole("radio", { name: "192.168.100.102" }));
+    await fireEvent.changeText(screen.getByTestId("pair-code"), "AVY-ZDF");
+    await view.rerender(draw(["lab", "lan"], "lab", home));
+    expect(screen.getByRole("radio", { name: "192.168.100.102" })).toBeChecked();
+    await fireEvent.press(screen.getByTestId("pair-approve"));
+    await waitFor(() => expect(local.call).toHaveBeenCalledWith("pair-approve", { body: { code: "AVY-ZDF", name: "" } }));
   });
 });

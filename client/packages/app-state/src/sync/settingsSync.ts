@@ -137,10 +137,14 @@ export const isRemoved = (v: unknown): v is { removed: true } =>
  * removal, so it reaches the other devices instead of coming back from them. One kept here after another device
  * removed it stays a removal, whatever changes about it here.
  */
-export function sourceEntries(list: { id: string; url: string; name: string; removedElsewhere?: true }[], stamps: Stamps): Values {
+export function sourceEntries(
+  list: { id: string; url: string; addedAs?: string; name: string; removedElsewhere?: true }[],
+  stamps: Stamps,
+): Values {
   const out: Values = {};
   for (const k of Object.keys(stamps)) out[k] = { removed: true } satisfies SyncedSource;
-  for (const s of list) out[s.id] = (s.removedElsewhere ? { removed: true } : { url: s.url, name: s.name }) satisfies SyncedSource;
+  for (const s of list)
+    out[s.id] = (s.removedElsewhere ? { removed: true } : { url: s.addedAs ?? s.url, name: s.name }) satisfies SyncedSource;
   return out;
 }
 

@@ -235,6 +235,14 @@ WHERE notifications.owner_id = sqlc.arg(owner_id) AND notifications.status = 'su
       AND NOT EXISTS (SELECT 1 FROM share_blocks b WHERE b.owner_id = p.person_id AND b.person_id = p.owner_id)
       AND NOT EXISTS (SELECT 1 FROM artifact_takedowns d WHERE d.artifact_id = p.artifact_id))));
 
+-- name: ClaimedAbout :many
+-- The claimed notifications that say in a suffix of their id what they are about.
+SELECT id, thread_id FROM notifications
+WHERE owner_id = sqlc.arg(owner_id) AND status = 'summarizing' AND id LIKE '%:%' ORDER BY created_at, id;
+
+-- name: DropClaimed :execrows
+DELETE FROM notifications WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'summarizing';
+
 -- name: ClaimHeldNotifications :execrows
 UPDATE notifications SET status = 'summarizing' WHERE owner_id = sqlc.arg(owner_id) AND status = 'held';
 

@@ -65,7 +65,7 @@ func (u upgrader) sayRestart(ctx context.Context, want, script string) {
 	ctx, cancel := context.WithTimeout(ctx, startWait)
 	defer cancel()
 	if got, err := u.answering(ctx); line != "" && err == nil && strings.TrimPrefix(got, "v") != want {
-		fmt.Fprintf(u.out, "v%s still runs, and this command did not start it: stop it first.\n", strings.TrimPrefix(got, "v"))
+		fmt.Fprintf(u.out, "%s still runs, and this command did not start it: stop it first.\n", answered(got))
 	}
 	fmt.Fprintf(u.out, "Restart cadenza-server to run v%s.\n", want)
 	if line != "" {

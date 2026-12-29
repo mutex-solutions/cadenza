@@ -44,17 +44,17 @@ function numbering(texts: string[]): (text: string) => number[] {
 
 /**
  * base is the last text the server confirmed to this editor, mine the editor's, theirs the text now. With keepTheirs,
- * their lines of a clash that mine don't have follow mine. @internal Exported for its tests.
+ * their lines of a clash that mine don't have follow mine. arrived is an earlier text of mine that theirs was made
+ * from. @internal Exported for its tests.
  */
-export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false): LineMerge {
+export function mergeLines(base: string, mine: string, theirs: string, keepTheirs = false, arrived = base): LineMerge {
   if (mine === theirs || theirs === base) return { text: mine, clashes: 0 };
   if (mine === base) return { text: theirs, clashes: 0 };
   const texts: string[] = [];
   const numbered = numbering(texts);
   const b = numbered(base);
   const myLines = numbered(mine);
-  const m = changes(b, myLines);
-  const t = changes(b, numbered(theirs));
+  const [m, t] = addedOnce(changes(b, myLines), changes(b, numbered(theirs)), changes(b, numbered(arrived)), b);
   const out: number[] = [];
   let clashes = 0;
   let at = 0;
@@ -149,9 +149,10 @@ function putBack(out: number[], mine: number[], texts: string[]): void {
 /**
  * The same for a whole note: the title as one value, the text by line, the files by name. keepTheirs is for a text
  * of theirs that is in no version: nothing else would hold the lines mine replace, so they stay, a title as a line.
+ * arrived: the body of a save of mine that got no answer, when a version shows that it arrived.
  */
-export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false): NoteMerge {
-  const body = mergeLines(base.body, mine.body, theirs.body, keepTheirs);
+export function mergeNote(base: DraftText, mine: DraftText, theirs: DraftText, keepTheirs = false, arrived?: string): NoteMerge {
+  const body = mergeLines(base.body, mine.body, theirs.body, keepTheirs, arrived);
   const changed = mine.title.normalize() !== base.title.normalize();
   const titleClash = changed && theirs.title.normalize() !== base.title.normalize() && mine.title.normalize() !== theirs.title.normalize();
   const theirTitle = keepTheirs && titleClash && theirs.title ? `${theirs.title}\n` : "";
@@ -216,6 +217,31 @@ function bothAdded(mine: number[], theirs: number[], empty: (n?: number) => bool
   while (start && empty(mine[start - 1])) start--;
   while (end && empty(mine[mine.length - end])) end--;
   return [...mine.slice(0, mine.length - end), ...theirs.slice(start)];
+}
+
+/**
+ * Both sides' changes, with the lines of a save that arrived only on one of them, where the other also changed the line
+ * right before or after: these are the same lines, not a second time the same. Not a line that save also took out
+ * elsewhere, a moved one: which of the two the other side's line stands for is not known, so both stay.
+ */
+function addedOnce(mine: Change[], theirs: Change[], arrived: Change[], base: number[]): [Change[], Change[]] {
+  const moved = new Set(arrived.flatMap((c) => base.slice(c.from, c.to)));
+  const added = new Map(arrived.filter((c) => c.from === c.to && !c.lines.some((n) => moved.has(n))).map((c) => [c.from, c.lines]));
+  if (!added.size) return [mine, theirs];
+  const without = (side: Change[], other: Change[]) => {
+    const changed = other.filter((c) => c.to > c.from);
+    const from = new Map(changed.map((c) => [c.from, c]));
+    const to = new Map(changed.map((c) => [c.to, c]));
+    return side.filter(({ from: at, to: end, lines }, k) => {
+      if (end > at || !sameLines(lines, added.get(at) ?? [])) return true;
+      // The other side's lines there must all come in: where they clash with one more change, the added ones stay.
+      const after = from.get(at);
+      if (after && (side[k + 1]?.from ?? Infinity) >= after.to && sameLines(lines, after.lines.slice(0, lines.length))) return false;
+      const before = to.get(at);
+      return !(before && (side[k - 1]?.to ?? 0) <= before.from && sameLines(lines, before.lines.slice(-lines.length)));
+    });
+  };
+  return [without(mine, theirs), without(theirs, mine)];
 }
 
 /** What one side made of the base's lines from..to, given its changes inside them. */

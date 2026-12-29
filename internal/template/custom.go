@@ -2,6 +2,7 @@ package template
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	stdhtml "html"
 	"maps"
@@ -27,6 +28,8 @@ type CustomBlock struct {
 	CSS    string          `json:"css,omitempty"`
 	Script string          `json:"script,omitempty"`
 	Sample json.RawMessage `json:"sample"`
+	// digest is of the saved definition this was read from, if it was.
+	digest [sha256.Size]byte
 }
 
 // Field defines one input. Only lists have nested fields.
@@ -49,6 +52,7 @@ func StoredBlock(name string, raw json.RawMessage) (CustomBlock, error) {
 		return b, kernel.Invalid("invalid stored block")
 	}
 	b.clean(&cleaner{})
+	b.digest = sha256.Sum256(raw)
 	return b, nil
 }
 

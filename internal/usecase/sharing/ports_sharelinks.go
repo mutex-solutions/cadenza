@@ -13,6 +13,9 @@ type OpenLink struct {
 	sharingdomain.ShareLink
 	Title, Kind string
 	UpdatedAt   time.Time
+	// Stopped is whether the address it was mailed to stopped all invites while
+	// it waited: it lets nobody in, and the owner isn't told.
+	Stopped bool
 }
 
 // ShareLinkRepo stores the links of artifacts, and lets people in by them.

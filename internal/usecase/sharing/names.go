@@ -18,6 +18,10 @@ const (
 	OffersKnown     = "known"
 )
 
+// peopleAtOnce is how many people a search reads at once: enough for a full
+// list, and some who are left out of it.
+const peopleAtOnce = 2 * sharingdomain.HandlesOffered
+
 // names is what the owner's own apps show of their handle; nothing in Local
 // mode, where nobody else is.
 func (s *Service) names(ctx context.Context, p *sharingdomain.Profile) (Names, error) {
@@ -84,8 +88,10 @@ func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string
 	for _, p := range blocked {
 		skip[p.Owner] = true
 	}
-	for p := range v.away {
-		skip[p] = true
+	for p, b := range v.blockers {
+		if b.Moved {
+			skip[p] = true
+		}
 	}
 	known, err := s.d.Store.KnownPeople(ctx, owner)
 	if err != nil {
@@ -95,12 +101,23 @@ func (s *Service) FindPeople(ctx context.Context, owner kernel.OwnerID, q string
 	if !s.d.OffersEverybody || len(out.People) == sharingdomain.HandlesOffered {
 		return out, nil
 	}
-	all, err := s.d.Store.LiveHandles(ctx)
-	if err != nil {
-		return PeopleFound{}, err
+	err = s.offerEverybody(ctx, &out, v, owner, words, skip)
+	return out, err
+}
+
+// offerEverybody adds people with a live handle until the list is full.
+func (s *Service) offerEverybody(ctx context.Context, out *PeopleFound, v *viewer, owner kernel.OwnerID, words []string, skip map[kernel.OwnerID]bool) error {
+	for after := ""; ; {
+		some, err := s.d.Store.FindPeople(ctx, owner, words, after, peopleAtOnce)
+		if err != nil {
+			return err
+		}
+		s.offer(out, v, some, words, skip, false)
+		if len(some) < peopleAtOnce || len(out.People) == sharingdomain.HandlesOffered {
+			return nil
+		}
+		after = some[len(some)-1].Handle
 	}
-	s.offer(&out, v, all, words, skip, false)
-	return out, nil
 }
 
 // offer adds the people who match words, and marks them in skip.
@@ -109,6 +126,7 @@ func (s *Service) offer(out *PeopleFound, v *viewer, people []sharingdomain.Prof
 		if len(out.People) == sharingdomain.HandlesOffered {
 			return
 		}
+		p = v.known(p)
 		if strings.Contains(p.Name, "@") {
 			p.Name = "" // somebody wrote their address there
 		}
@@ -117,6 +135,9 @@ func (s *Service) offer(out *PeopleFound, v *viewer, people []sharingdomain.Prof
 		}
 		skip[p.Owner] = true
 		who := v.person(p)
+		if p.Name == "" {
+			who.Name = ""
+		}
 		out.People = append(out.People, FoundPerson{ID: who.ID, Handle: who.Handle, Name: who.Name, Known: known, Was: who.Was, WasUntil: who.WasUntil})
 	}
 }
@@ -154,6 +175,11 @@ func (s *Service) HostHandle(ctx context.Context, owner kernel.OwnerID, hostID s
 	if s.d.NameReader == nil {
 		return old, nil
 	}
+	leave, err := s.asking.enter(ctx, owner)
+	if err != nil {
+		return SourceHandle{}, err
+	}
+	defer leave()
 	out, err := s.d.NameReader.SourceHandle(ctx, Conn{URL: h.URL, Key: h.Key})
 	s.refused.hear(h.Key, err)
 	if kernel.Is(err, kernel.KindNotFound) {
@@ -172,8 +198,8 @@ func (s *Service) IncomingHandle(ctx context.Context, k *sharingdomain.HostKey) 
 }
 
 // viewer is what somebody may learn of the people they see: which look like
-// their contacts, and which handles the people they know had before. Of those
-// in away, who blocked them, they know the handle from then and no newer one.
+// their contacts, and which handles the people they know had before. Of the
+// blockers, who blocked them, they know what was so then and nothing newer.
 type viewer struct {
 	profiles map[kernel.OwnerID]sharingdomain.Profile
 	rendered map[kernel.OwnerID]Person
@@ -181,7 +207,7 @@ type viewer struct {
 	now      time.Time
 	contacts []sharingdomain.Profile
 	old      []sharingdomain.OldHandle
-	away     map[kernel.OwnerID]string
+	blockers map[kernel.OwnerID]sharingdomain.Blocker
 }
 
 // load reads the profiles for a list together. Render only the people the
@@ -231,27 +257,35 @@ func (s *Service) viewer(ctx context.Context, owner kernel.OwnerID) (*viewer, er
 	if err != nil {
 		return nil, err
 	}
-	away, err := s.d.Store.MovedAway(ctx, owner)
-	old = slices.DeleteFunc(old, func(o sharingdomain.OldHandle) bool { _, moved := away[o.Owner]; return moved })
-	for i := range contacts {
-		// What looks like a contact is compared with the handle the viewer knows.
-		if was, moved := away[contacts[i].Owner]; moved {
-			contacts[i].Handle = was
+	blockers, err := s.d.Store.Blockers(ctx, owner)
+	old = slices.DeleteFunc(old, func(o sharingdomain.OldHandle) bool { b, blocks := blockers[o.Owner]; return blocks && b.Hides(&o) })
+	v := &viewer{server: s.server(), now: s.d.Clock.Now(), contacts: contacts, old: old, blockers: blockers}
+	for i := range old {
+		if b, blocks := blockers[old[i].Owner]; blocks {
+			old[i].Name = b.Label()
 		}
 	}
-	return &viewer{server: s.server(), now: s.d.Clock.Now(), contacts: contacts, old: old, away: away}, err
+	for i := range contacts {
+		contacts[i] = v.known(contacts[i]) // what looks like a contact is compared with what the viewer knows
+	}
+	return v, err
+}
+
+// known is p as the viewer may know it.
+func (v *viewer) known(p sharingdomain.Profile) sharingdomain.Profile {
+	if b, blocks := v.blockers[p.Owner]; blocks {
+		return b.Known(p)
+	}
+	return p
 }
 
 // person is a profile as the viewer sees it, with the handle a person they
 // know had until lately. When somebody they know had this one before, it says
 // so: this is another person.
 func (v *viewer) person(p sharingdomain.Profile) Person {
-	old, moved := v.away[p.Owner]
-	if moved {
-		p.Handle = old
-	}
+	p = v.known(p)
 	out := personView(p, v.server, v.contacts)
-	if p.Handle == "" || moved {
+	if p.Handle == "" {
 		return out
 	}
 	for i := range v.old {

@@ -32,7 +32,7 @@ var signinEndpoints = []Endpoint{
 		Summary: "Hand this sign-in to the app that opened it: a one-time code for its own verifier.",
 		Input:   AppCodeInput{}, Output: AppCodeOutput{}},
 	{Name: "passkeys", Method: "GET", Path: "/api/v1/auth/passkeys", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Your passkeys.", Output: PasskeyList{}},
+		Summary: "Your passkeys, and whether your company account is connected.", Output: PasskeyList{}},
 	{Name: "passkey-add-start", Method: "POST", Path: "/api/v1/auth/passkeys/start", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Start adding a passkey, after a fresh sign-in.", Input: PasskeyStartInput{}, Output: CeremonyOutput{}},
 	{Name: "passkey-add-finish", Method: "POST", Path: "/api/v1/auth/passkeys/finish", Auth: AuthOwner, Guard: GuardOwnerOnly,

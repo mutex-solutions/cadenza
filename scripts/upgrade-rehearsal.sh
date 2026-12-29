@@ -12,7 +12,7 @@
 # shellcheck disable=SC2329 # functions run by the trap and in the background
 set -euo pipefail
 
-from=${REHEARSAL_FROM:-v0.3.17}
+from=${REHEARSAL_FROM:-v0.3.21}
 root=$(cd "$(dirname "$0")/.." && pwd)
 commit=$(git -C "$root" rev-parse --verify "${1:-HEAD}^{commit}")
 short=${commit:0:12}
@@ -37,6 +37,22 @@ case "$(uname -s)-$(uname -m)" in
 esac
 # From checksums.txt of each release.
 sums="
+v0.3.21 cadenza_linux_amd64.tar.gz 7b0c31b6b3d0b5eec6a9f85e08f312f49d9f97c7a964f26fefae5c7b6c830344
+v0.3.21 cadenza_linux_arm64.tar.gz 20cbdc05ccb6c22ed57bae5a9d19cd17aae8bc71cdc64bd3b1f97e35668f8714
+v0.3.21 cadenza-server_linux_amd64.tar.gz 8a1224d842e59813b1644e35635a9b11ef15a7ae06fb1d0c78c672d9b2c03678
+v0.3.21 cadenza-server_linux_arm64.tar.gz 13a77da2d46419e86b9eda08550cb6a168f01d6b53909948d58256fcc7964e0f
+v0.3.20 cadenza_linux_amd64.tar.gz 5d4c1c0f97b8ff2151175fc6836d37eeddb57170c71234582459c23655964be4
+v0.3.20 cadenza_linux_arm64.tar.gz 4514887022643b823641d0b732bb8f649aaec3f40eb60b4a822e25736bd32cd6
+v0.3.20 cadenza-server_linux_amd64.tar.gz f7abb5cf9f41effe799fe2286f1a57f6ecb425cdae52d6efe8e711011f084108
+v0.3.20 cadenza-server_linux_arm64.tar.gz 2f99ce5245a04fb6379051373e2620c5b86ddb479a4542f9383067c9d9b82f5d
+v0.3.19 cadenza_linux_amd64.tar.gz b71db9d16b7319ebe970a7472f7fd5f2a044d7e2852924c9586ce2d901316f78
+v0.3.19 cadenza_linux_arm64.tar.gz a6d2a2bb7c148b05eb0d809da4e66a4b129b9cbbea69414a1fe271048532c3d9
+v0.3.19 cadenza-server_linux_amd64.tar.gz 5fa1205711ff77389e63407535401d8edafaa171d2779cbe77850776f2e3c187
+v0.3.19 cadenza-server_linux_arm64.tar.gz 71754db704e2e07053d7c41d9c4f605463ca21560d61ef4c758485a88cf0103b
+v0.3.18 cadenza_linux_amd64.tar.gz 74e56d85a0e113b3981eeeea9f17abfc85e74cec8750b3f540bdc0246d6b641b
+v0.3.18 cadenza_linux_arm64.tar.gz 263e761117e9ada1fe1484638ecbdd7c7a05b6d1d1d7921ac59f409210e7ecad
+v0.3.18 cadenza-server_linux_amd64.tar.gz 8970d550331f0d41674899b3acca12109b68eb9b7500a10be23455a0ae352076
+v0.3.18 cadenza-server_linux_arm64.tar.gz 77e06a8b3e9bcb3f50d854e24d6b8a0ad81cfda4317bd80141f51cabd7624164
 v0.3.17 cadenza_linux_amd64.tar.gz 9cd72e1c4438ed887e82fab1c769842998c884d234104a8267bc614a601f9f74
 v0.3.17 cadenza_linux_arm64.tar.gz 1ccfe6d0b1974f055ed343ce34f7764830080b356ebfa2ee87de273e627a51f6
 v0.3.17 cadenza-server_linux_amd64.tar.gz 4f65f1d2a6d774c7616da9c7836867b8a3ca241d9281dd397d51d0ce906bd252

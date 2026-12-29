@@ -200,10 +200,10 @@ func testPasskeys(t *testing.T, a access.Store) {
 	if pks, _ := a.ListPasskeys(ctx, owner); len(pks) != 1 {
 		t.Fatalf("passkeys = %+v", pks)
 	}
-	keys, old, err := a.PasskeySettings(ctx, owner)
+	own, err := a.PasskeySettings(ctx, owner)
 	must(t, err)
-	if old || len(keys) != 1 || keys[0].Name != pk.Name || !keys[0].RequireVerification || !keys[0].BackupState {
-		t.Fatalf("passkey settings = %+v, reminder = %v", keys, old)
+	if keys := own.Passkeys; own.OldCodes || own.Server != nil || len(keys) != 1 || keys[0].Name != pk.Name || !keys[0].RequireVerification || !keys[0].BackupState {
+		t.Fatalf("passkey settings = %+v", own)
 	}
 	if ok, _ := a.DeletePasskey(ctx, owner, pk.ID); !ok {
 		t.Fatal("delete passkey")
@@ -216,9 +216,9 @@ func testRecoveryCodes(t *testing.T, a access.Store) {
 	t.Helper()
 	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c1", "c2"}, t0))
 	must(t, a.ReplaceRecoveryCodes(ctx, owner, []string{"c3"}, t0))
-	keys, old, err := a.PasskeySettings(ctx, owner)
+	own, err := a.PasskeySettings(ctx, owner)
 	must(t, err)
-	if !old || len(keys) != 0 {
+	if !own.OldCodes || len(own.Passkeys) != 0 {
 		t.Fatal("missing reminder")
 	}
 	_, err = a.UseRecoveryCode(ctx, "c1", t0)
@@ -227,9 +227,9 @@ func testRecoveryCodes(t *testing.T, a access.Store) {
 	if err != nil || who != owner {
 		t.Fatalf("use code: %q %v", who, err)
 	}
-	_, old, err = a.PasskeySettings(ctx, owner)
+	own, err = a.PasskeySettings(ctx, owner)
 	must(t, err)
-	if old {
+	if own.OldCodes {
 		t.Fatal("no unused codes left")
 	}
 	_, err = a.UseRecoveryCode(ctx, "c3", t0)
@@ -242,7 +242,11 @@ func testSteps(t *testing.T, a access.Store) {
 		CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}
 	must(t, a.CreateStep(ctx, st))
 	must(t, a.CreateStep(ctx, &access.Step{IDHash: "sh2", Kind: access.StepSSO, Data: []byte("{}"), CreatedAt: t0, ExpiresAt: t0}))
-	_, err := a.TakeStep(ctx, access.StepSSO, "sh1")
+	must(t, a.CreateStep(ctx, &access.Step{IDHash: "sh3", Kind: access.StepAppCode, Data: []byte("{}"), CreatedAt: t0, ExpiresAt: t0.Add(time.Minute)}))
+	must(t, a.DeleteSteps(ctx, access.StepAppCode))
+	_, err := a.TakeStep(ctx, access.StepAppCode, "sh3")
+	wantNotFound(t, err)
+	_, err = a.TakeStep(ctx, access.StepSSO, "sh1")
 	wantNotFound(t, err)
 	got, err := a.TakeStep(ctx, access.StepEmailVerify, "sh1")
 	must(t, err)
@@ -286,5 +290,8 @@ func testSSOAndLog(t *testing.T, a access.Store) {
 	raw, err := a.SigninSettings(ctx)
 	if err != nil || string(raw) != `{"passkey":false}` {
 		t.Fatalf("settings = %s %v", raw, err)
+	}
+	if own, err := a.PasskeySettings(ctx, owner); err != nil || string(own.Server) != `{"passkey":false}` {
+		t.Fatalf("settings read with the passkeys = %s %v", own.Server, err)
 	}
 }

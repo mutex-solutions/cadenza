@@ -11,7 +11,10 @@ export function AppBar(props: { onAdd: () => void; onMore: () => void; onNote?: 
     <View testID="app-bar" style={styles.bar}>
       <View style={styles.brand} accessible accessibilityRole="header" accessibilityLabel="Cadenza">
         <FermataIcon size={19} color={colors.text} />
-        <Text style={[styles.name, { color: colors.text }]}>Cadenza</Text>
+        {/* Larger, the name would push More off a phone's edge. */}
+        <Text maxFontSizeMultiplier={1.55} style={[styles.name, { color: colors.text }]}>
+          Cadenza
+        </Text>
       </View>
       <View style={styles.fill} />
       {props.onNote ? <IconButton icon="pen" label="New note" onPress={props.onNote} testID="new-note" /> : null}

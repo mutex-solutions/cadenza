@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { addSource } from "@cadenza/app-state";
+import { addSource, serializeSources } from "@cadenza/app-state";
 import { placeOfSource } from "./newPlace";
 import type { SecureStoreLike } from "./session";
 import { createSourceStore, devicesOf } from "./sourceStore";
@@ -8,6 +8,7 @@ import {
   staysHere,
   tokenKey,
   accountKey,
+  notifySettingsKey,
   shareDestKey,
   signInKey,
   syncNewCopiesKey,
@@ -388,7 +389,79 @@ it("opens signed in when the phone can't say whether the sign-ins were protected
   expect(mem.data.has(STORE_KEYS.tokensLocal)).toBe(false);
   mem.getItemAsync = get;
   await createSourceStore(mem).load();
-  expect(mem.data.get(STORE_KEYS.tokensLocal)).toBe("1");
+  expect(mem.data.get(STORE_KEYS.tokensLocal)).toBe("2");
+});
+
+it("writes everything that stays on this phone once more, also on a phone that did so for its sign-ins only", async () => {
+  const a = addSource([], "https://a.example.com", 1);
+  if (!a.ok) throw new Error(a.error);
+  const { id } = a.source;
+  const kept = {
+    [tokenKey(id)]: JSON.stringify({ kind: "password", token: "a" }),
+    [accountKey(id)]: "ana",
+    [notifySettingsKey(id)]: "{}",
+    [STORE_KEYS.recent]: "[]",
+    [STORE_KEYS.legacyToken]: "old",
+  };
+  for (const sources of [serializeSources(a.list), undefined]) {
+    const mem = memStore({
+      ...kept,
+      ...(sources ? { [SOURCES_KEY]: sources } : {}),
+      [STORE_KEYS.tokensLocal]: "1",
+      [STORE_KEYS.look]: "{}",
+    });
+    const written: string[] = [];
+    const set = mem.setItemAsync;
+    mem.setItemAsync = async (k, v) => (written.push(k), set(k, v));
+    await createSourceStore(mem).load();
+    const own = sources ? Object.keys(kept) : [STORE_KEYS.recent, STORE_KEYS.legacyToken];
+    expect(written).toEqual(expect.arrayContaining(own));
+    expect(written).not.toContain(STORE_KEYS.look);
+    for (const k of own) expect(mem.data.get(k)).toBe(kept[k]);
+    written.length = 0;
+    await createSourceStore(mem).load();
+    expect(written).toEqual([]);
+  }
+});
+
+describe("a phone set up from a backup, which has no account ids", () => {
+  /** The phone after a restore: what stays on the old phone is missing. */
+  async function restored() {
+    const mem = memStore();
+    await createSourceStore(mem).signedInAs("home", "ana", false);
+    for (const k of [...mem.data.keys()]) if (staysHere(k)) mem.data.delete(k);
+    expect([...mem.data.values()].join()).not.toContain("ana");
+    const store = createSourceStore(mem);
+    const left: string[] = [];
+    store.onLeft((id) => void left.push(id));
+    return { mem, store, left };
+  }
+
+  it("knows the same person again, so their notes stay", async () => {
+    const { mem, store, left } = await restored();
+    const was = mem.data.get(signInKey("home"));
+    expect(await store.signedInAs("home", "ana", true)).toBe(false);
+    expect(left).toEqual([]);
+    expect(mem.data.get(signInKey("home"))).toBe(was);
+    expect(mem.data.get(accountKey("home"))).toBe("ana");
+  });
+
+  it("takes anybody else for someone else", async () => {
+    const { store, left } = await restored();
+    expect(await store.signedInAs("home", "ben", true)).toBe(true);
+    expect(left).toEqual(["home"]);
+    expect(await store.signedInAs("home", "ana", true)).toBe(true);
+  });
+
+  it("knows the person of an earlier version too, once this one has run", async () => {
+    const a = addSource([], "https://a.example.com", 1);
+    if (!a.ok) throw new Error(a.error);
+    const { id } = a.source;
+    const mem = memStore({ [SOURCES_KEY]: serializeSources(a.list), [accountKey(id)]: "ana", [STORE_KEYS.tokensLocal]: "1" });
+    await createSourceStore(mem).load();
+    mem.data.delete(accountKey(id));
+    expect(await createSourceStore(mem).signedInAs(id, "ana", true)).toBe(false);
+  });
 });
 
 describe("Allow notifications", () => {

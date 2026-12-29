@@ -5,22 +5,12 @@ import type { CatalogEntry } from "@cadenza/app-transport/api";
 import { pickPhotos } from "../../native/photos";
 import { ShellContext } from "../../app/shell";
 import { fakeShell } from "../../test/artifact";
+import { FakeFileReader } from "../../test/fileReader";
 import { SafeArea } from "../../test/safeArea";
 import { fakeClient, InSource } from "../../test/source";
 import { PageForm } from "./PageForm";
 
-/** React Native's, which Node does not have. */
-class Reader {
-  result = "";
-  onload = () => undefined;
-  readAsDataURL(blob: Blob) {
-    void blob.arrayBuffer().then((b) => {
-      this.result = `data:application/octet-stream;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}`;
-      this.onload();
-    });
-  }
-}
-Object.assign(globalThis, { FileReader: Reader });
+Object.assign(globalThis, { FileReader: FakeFileReader });
 
 let shown: { resolveFile: (sha256: string) => Promise<string> } | undefined;
 jest.mock("../artifact/PostWebView", () => ({

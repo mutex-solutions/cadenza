@@ -85,7 +85,7 @@ func httpVersion(ctx context.Context, base string) (spec.Version, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return v, fmt.Errorf("the server answered %s", resp.Status)
+		return v, fmt.Errorf("the server answered %d", resp.StatusCode)
 	}
 	return v, json.NewDecoder(resp.Body).Decode(&v)
 }

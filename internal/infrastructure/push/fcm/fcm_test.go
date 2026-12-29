@@ -178,8 +178,12 @@ func TestSendOK(t *testing.T) {
 	if d["k"] != "v" || d["thread_id"] != "t_1" || d["url"] != "/t/t_1" {
 		t.Errorf("data = %v", d)
 	}
-	if m["android"].(map[string]any)["priority"] != "high" {
-		t.Errorf("android = %v", m["android"])
+	android := m["android"].(map[string]any)
+	if android["priority"] != "high" {
+		t.Errorf("android = %v", android)
+	}
+	if n, _ := android["notification"].(map[string]any); n["channel_id"] != "default" {
+		t.Errorf("android = %v, want the app's own channel", android)
 	}
 	if s.Provider() != "fcm" {
 		t.Errorf("provider = %s", s.Provider())

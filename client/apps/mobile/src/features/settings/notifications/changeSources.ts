@@ -1,11 +1,12 @@
 // What the presses on the Notifications page do at the sources. What a server didn't take is kept for Retry.
+import type { NotificationSettings } from "@cadenza/app-transport/api";
 import type { SourceConn } from "../../../app/connections";
 import { NotAllowed } from "../../../lib/notifyAsk";
 import type { NotifyChange } from "../../../lib/keptNotify";
-import { dropOwed, oweNotifySettings, sendNotifySettings } from "../../../lib/notifySettings";
+import { cameTooLate, dropOwed, oweNotifySettings, sendNotifySettings } from "../../../lib/notifySettings";
 import { missingPushSetup } from "../../../lib/push";
 import { devicesOf } from "../../../lib/sourceStore";
-import { disableNotifications, enableNotifications, ensureNotifications, pushProblem } from "../../../native/notifications";
+import { askPermission, disableNotifications, enableNotifications, ensureNotifications, pushProblem } from "../../../native/notifications";
 import type { NotifySourceState, Store } from "./readSources";
 
 /** The sources, by id, that couldn't be turned on or off. */
@@ -63,8 +64,9 @@ export async function allowAll(at: Desk, signedIn: readonly SourceConn[], on: bo
     return;
   }
   const [first, ...rest] = chosen;
-  if (!first) return;
   try {
+    // No server is chosen yet: the system is asked all the same, or each server's own switch would rest for good.
+    if (!first) return await askPermission();
     // One asks the system, the others find it allowed.
     const ok = await connect(at, first);
     if (!ok && single && !wanting[0] && !was) await store.setNotificationsOff(true);
@@ -75,11 +77,22 @@ export async function allowAll(at: Desk, signedIn: readonly SourceConn[], on: bo
   }
 }
 
-/** Changes the settings of these sources. What a server doesn't take waits on the phone for it. */
-export async function changeAll({ store }: Desk, conns: readonly SourceConn[], change: NotifyChange): Promise<void> {
+/**
+ * Changes the settings of these sources. What a server doesn't take waits on the phone for it. shown: what the page showed
+ * of each. Says whether a choice to show more came too late somewhere: the newer one there stays.
+ */
+export async function changeAll(
+  { store }: Desk,
+  conns: readonly SourceConn[],
+  change: NotifyChange,
+  shown: ReadonlyMap<string, NotificationSettings | undefined>,
+): Promise<boolean> {
   // Written down first, so closing the app loses nothing.
   await Promise.all(conns.map((c) => oweNotifySettings(store, c.source.id, change)));
-  await Promise.all(conns.map((c) => sendNotifySettings(store, c.source.id, c.client, change).catch(() => undefined)));
+  const late = await Promise.all(
+    conns.map(({ source: { id }, client }) => sendNotifySettings(store, id, client, change, shown.get(id)).then(() => false, cameTooLate)),
+  );
+  return late.includes(true);
 }
 
 /** The one remedy of a source's trouble. allowed: Allow notifications is on. */

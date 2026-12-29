@@ -85,6 +85,31 @@ func (r *repo) DropClosedClaimed(ctx context.Context, owner kernel.OwnerID) (int
 	return int(n), wrap(err, "drop closed notifications")
 }
 
+// ClaimedAbout lists the claimed notifications that say what they are about.
+func (r *repo) ClaimedAbout(ctx context.Context, owner kernel.OwnerID) ([]notifydomain.Entry, error) {
+	rows, err := r.q.ClaimedAbout(ctx, string(owner))
+	if err != nil {
+		return nil, wrap(err, "list claimed notifications")
+	}
+	out := make([]notifydomain.Entry, 0, len(rows))
+	for _, row := range rows {
+		parts := strings.SplitN(row.ID, ":", 4)
+		if len(parts) != 4 {
+			continue
+		}
+		out = append(out, notifydomain.Entry{ID: row.ID, Owner: owner, ThreadID: row.ThreadID, Status: notifydomain.StatusSummarizing,
+			About: notifydomain.About{Kind: parts[1], SessionID: parts[2], RefID: parts[3]}})
+	}
+	return out, nil
+}
+
+// DropClaimed deletes a claimed notification that ClaimedAbout listed; false
+// when it isn't claimed any more.
+func (r *repo) DropClaimed(ctx context.Context, owner kernel.OwnerID, id string) (bool, error) {
+	n, err := r.q.DropClaimed(ctx, db.DropClaimedParams{OwnerID: string(owner), ID: id})
+	return n > 0, wrap(err, "drop a settled notification")
+}
+
 // ClaimHeld moves the owner's held notifications to summarizing and returns
 // how many it claimed.
 func (r *repo) ClaimHeld(ctx context.Context, owner kernel.OwnerID) (int, error) {
@@ -166,6 +191,11 @@ func (r *repo) CreateNotification(ctx context.Context, e *notifydomain.Entry) er
 	if e.Attempt > 0 && status == notifydomain.StatusFailed {
 		id += ":" + strconv.Itoa(e.Attempt) + ":" + e.QuestionID
 		status = "retry"
+	}
+	// What a held notification is about is kept the same way; its own
+	// reference is last, since that may hold the separator.
+	if a := e.About; a.Kind != "" && status == notifydomain.StatusHeld {
+		id += ":" + a.Kind + ":" + a.SessionID + ":" + a.RefID
 	}
 	return wrap(r.q.CreateNotification(ctx, db.CreateNotificationParams{ID: id, OwnerID: string(e.Owner), DeviceID: device,
 		Provider: e.Provider, Title: e.Title, Body: e.Body, ThreadID: e.ThreadID, Status: status, Error: e.Error,

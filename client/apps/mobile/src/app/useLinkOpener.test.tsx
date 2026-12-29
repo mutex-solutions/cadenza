@@ -1,9 +1,10 @@
 import { expect, it, jest } from "@jest/globals";
-import { act, render } from "@testing-library/react-native";
+import { act, render, waitFor } from "@testing-library/react-native";
 import { modalTurns } from "../lib/modalTurns";
 import { aSource, shellOf } from "../test/shellSources";
 import * as WebBrowser from "expo-web-browser";
 import { fakeClient } from "../test/artifact";
+import { sendsOnTo } from "../test/sendsOnTo";
 import { useLinkOpener } from "./useLinkOpener";
 
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => undefined) }));
@@ -61,6 +62,38 @@ it("opens a link to somebody's artifact in the app where the server shares artif
     expect(turn).toHaveBeenCalledTimes(features.length ? 0 : 1);
     turn.mockRestore();
     expect(opened).not.toHaveBeenCalled();
+  }
+});
+
+it("names a public page by the one answer that was checked, and asks nothing where a second one would lead", async () => {
+  const link = "https://pages.test/p/abcd1234";
+  const asked: string[] = [];
+  const real = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = sendsOnTo(asked, "http://127.0.0.1:9000/x") as never;
+  const fetch = jest.spyOn(globalThis, "fetch").mockImplementation(async (at) => {
+    asked.push(String(at));
+    return new Response("<title>Notes · Cadenza</title>");
+  });
+  try {
+    const recent = { opened: jest.fn(), retitle: jest.fn() };
+    const { Wrapper } = shellOf([aSource("https://home.test")], { over: { recent: recent as never } });
+    let open!: (text: string) => boolean;
+    function Probe() {
+      open = useLinkOpener().open;
+      return null;
+    }
+    await render(
+      <Wrapper>
+        <Probe />
+      </Wrapper>,
+    );
+    await act(async () => void open(link));
+    await waitFor(() => expect(recent.retitle).toHaveBeenCalled());
+    expect(asked).toEqual([link]);
+    expect(recent.retitle).toHaveBeenCalledWith(link, "Notes");
+  } finally {
+    fetch.mockRestore();
+    globalThis.XMLHttpRequest = real;
   }
 });
 

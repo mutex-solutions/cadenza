@@ -166,11 +166,11 @@ WHERE sc.sync = 'auto' AND sc.removed_at IS NULL AND t.post_count > sc.version
 ORDER BY sc.updated_at, sc.id LIMIT CAST(sqlc.arg(row_limit) AS BIGINT);
 
 -- name: CountSendsSince :one
--- One count per address. A page's email invite counts instead of the
+-- One count per address, and one per public page. A page's email invite counts instead of the
 -- reader it brings; a person copy already counts the email it went to.
 SELECT
   CAST((SELECT COUNT(*) FROM copies pc
-    WHERE pc.owner_id = sqlc.arg(owner_id) AND pc.audience = 'person' AND pc.created_at >= sqlc.arg(since)) AS BIGINT) AS copies_sent,
+    WHERE pc.owner_id = sqlc.arg(owner_id) AND pc.audience IN ('person', 'public') AND pc.created_at >= sqlc.arg(since)) AS BIGINT) AS copies_sent,
   CAST((SELECT COUNT(*) FROM shared_pages p
     WHERE p.from_id = sqlc.arg(owner_id) AND p.told_at >= sqlc.arg(since) AND p.told_at > 0) +
     (SELECT COUNT(*) FROM share_invites i JOIN copies c ON c.id = i.copy_id
@@ -255,12 +255,12 @@ ORDER BY r.created_at, c.id;
 SELECT * FROM share_profiles WHERE owner_id = sqlc.arg(owner_id);
 
 -- name: SaveProfile :exec
-INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken)
+INSERT INTO share_profiles (owner_id, handle, name, email, who_can_send, kept, kept_from, handle_key, asked, changed_at, taken, search_words)
 VALUES (sqlc.arg(owner_id), sqlc.arg(handle), sqlc.arg(name), sqlc.arg(email), sqlc.arg(who_can_send), sqlc.arg(kept),
-  sqlc.arg(kept_from), sqlc.arg(handle_key), sqlc.arg(asked), sqlc.arg(changed_at), sqlc.arg(taken))
+  sqlc.arg(kept_from), sqlc.arg(handle_key), sqlc.arg(asked), sqlc.arg(changed_at), sqlc.arg(taken), sqlc.arg(search_words))
 ON CONFLICT (owner_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, email = excluded.email,
   who_can_send = excluded.who_can_send, kept = excluded.kept, kept_from = excluded.kept_from, handle_key = excluded.handle_key,
-  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken;
+  asked = excluded.asked, changed_at = excluded.changed_at, taken = excluded.taken, search_words = excluded.search_words;
 
 -- name: CountHandlesLike :one
 -- The other accounts whose live or kept handle has this look-alike form.
@@ -291,8 +291,7 @@ SELECT * FROM share_profiles p WHERE p.handle <> '' AND p.owner_id IN (
 -- name: KnownOldHandles :many
 -- The handles those people had, with how each appears today.
 SELECT o.*, CAST(CASE WHEN p.name <> '' THEN p.name WHEN p.handle <> '' THEN '@' || p.handle ELSE '' END AS TEXT) AS name FROM share_old_handles o LEFT JOIN share_profiles p ON p.owner_id = o.owner_id
--- Do not build the set of known people when no handles changed.
-WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
+WHERE o.why = 'changed' AND o.owner_id IN (
   SELECT c.person_id FROM share_contacts c WHERE c.owner_id = sqlc.arg(viewer)
   UNION SELECT s.recipient_id FROM sent_copies s WHERE s.owner_id = sqlc.arg(viewer) AND s.recipient_id <> ''
     AND (s.to_person LIKE '@%' OR s.to_person NOT LIKE '%@%')
@@ -303,16 +302,14 @@ WHERE CASE WHEN o.why = 'changed' THEN o.owner_id IN (
   UNION SELECT b.person_id FROM share_people b WHERE b.owner_id = sqlc.arg(viewer) AND (b.came_by = 'handle' OR b.state IN ('in', 'left'))
   UNION SELECT d.person_id FROM copy_recipients d JOIN copies e ON e.id = d.copy_id
     WHERE e.owner_id = sqlc.arg(viewer) AND e.audience = 'link' AND d.state IN ('accepted', 'removed')
-) ELSE FALSE END ORDER BY o.ended_at DESC, o.id;
+) ORDER BY o.ended_at DESC, o.id;
 
--- name: MovedAway :many
--- Who blocked viewer and got another handle since, with the first one they
--- gave up after that: the one viewer knew.
-SELECT b.owner_id, CAST(COALESCE((SELECT o.handle FROM share_old_handles o WHERE o.owner_id = b.owner_id AND o.ended_at >= b.created_at
-  ORDER BY o.ended_at, o.id LIMIT 1), '') AS TEXT) AS handle
-FROM share_blocks b JOIN share_profiles p ON p.owner_id = b.owner_id
-WHERE b.person_id = sqlc.arg(viewer) AND (p.changed_at >= b.created_at
-  OR EXISTS (SELECT 1 FROM share_old_handles t WHERE t.owner_id = b.owner_id AND t.ended_at >= b.created_at));
+-- name: ListBlockers :many
+-- Who blocked viewer, with the handle and the name they had at that moment,
+-- and the handle they have now.
+SELECT b.owner_id, b.created_at, b.handle, b.name, COALESCE(p.handle, '') AS handle_now
+FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.owner_id
+WHERE b.person_id = sqlc.arg(viewer);
 
 -- name: CountAccount :one
 SELECT COUNT(*) FROM accounts WHERE id = sqlc.arg(id);
@@ -356,13 +353,17 @@ SELECT CAST((SELECT COUNT(*) FROM share_contacts c
     WHERE b.owner_id = sqlc.arg(person_id) AND b.person_id = sqlc.arg(owner_id)) AS BIGINT) AS blocked_by;
 
 -- name: ListContacts :many
-SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT c.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_contacts c LEFT JOIN share_profiles p ON p.owner_id = c.person_id
 WHERE c.owner_id = sqlc.arg(owner_id) ORDER BY c.created_at, c.person_id;
 
 -- name: AddBlock :exec
-INSERT INTO share_blocks (owner_id, person_id, created_at) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at))
+-- The block keeps how its owner is known now: that is what the person they
+-- blocked sees from then on.
+INSERT INTO share_blocks (owner_id, person_id, created_at, handle, name) VALUES (sqlc.arg(owner_id), sqlc.arg(person_id), sqlc.arg(created_at),
+  COALESCE((SELECT p.handle FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id)), ''),
+  COALESCE((SELECT p.name FROM share_profiles p WHERE p.owner_id = sqlc.arg(owner_id)), ''))
 ON CONFLICT (owner_id, person_id) DO NOTHING;
 
 -- name: RemoveBlock :exec
@@ -372,7 +373,7 @@ DELETE FROM share_blocks WHERE owner_id = sqlc.arg(owner_id) AND person_id = sql
 SELECT COUNT(*) FROM share_blocks WHERE owner_id = sqlc.arg(owner_id) AND person_id = sqlc.arg(person_id);
 
 -- name: ListBlocked :many
-SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name, COALESCE(p.email, '') AS email,
+SELECT b.person_id, COALESCE(p.handle, '') AS handle, COALESCE(p.name, '') AS name,
   COALESCE(p.who_can_send, '') AS who_can_send
 FROM share_blocks b LEFT JOIN share_profiles p ON p.owner_id = b.person_id
 WHERE b.owner_id = sqlc.arg(owner_id) ORDER BY b.created_at, b.person_id;
@@ -470,19 +471,22 @@ WHERE owner_id = sqlc.arg(owner_id) AND id = sqlc.arg(id) AND status = 'publishi
 
 -- name: ReleasePublishRequest :execrows
 -- Puts a claimed allow whose copy failed back to open for another try, or
--- closes it when the machine that asked was removed or the artifact deleted
--- meanwhile. The caller holds the locks of both.
+-- closes it when the machine that asked was removed, its session revoked or the
+-- artifact deleted meanwhile. The caller holds the locks of both.
 UPDATE publish_requests SET decided_at = 0, status = CASE WHEN EXISTS (
     SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  OR EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL)
   OR NOT EXISTS (SELECT 1 FROM threads t WHERE t.owner_id = publish_requests.owner_id AND t.id = publish_requests.artifact_id)
   THEN 'expired' ELSE 'open' END
 WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'publishing';
 
 -- name: ReopenPublishRequest :execrows
--- Takes back a no, unless the machine that asked was removed meanwhile.
+-- Takes back a no, unless the machine that asked was removed or its session
+-- revoked meanwhile.
 UPDATE publish_requests SET status = 'open', decided_at = 0
 WHERE publish_requests.owner_id = sqlc.arg(owner_id) AND publish_requests.id = sqlc.arg(id) AND publish_requests.status = 'denied'
-  AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL);
+  AND NOT EXISTS (SELECT 1 FROM machines m WHERE m.id = publish_requests.machine_id AND m.removed_at IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM agent_sessions s WHERE s.id = publish_requests.session_id AND s.revoked_at IS NOT NULL);
 
 -- name: SetPublishRequestReason :execrows
 UPDATE publish_requests SET reason = sqlc.arg(reason)

@@ -1,11 +1,13 @@
 package httpapi_test
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mutex-solutions/cadenza/internal/domain/librarydomain"
+	"github.com/mutex-solutions/cadenza/internal/kernel/mention"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 	"github.com/mutex-solutions/cadenza/internal/usecase/library"
 	"github.com/mutex-solutions/cadenza/internal/usecase/sharing"
@@ -326,5 +328,33 @@ func TestAnOlderAppsAllowIsForOneArtifact(t *testing.T) {
 	h.mustCall(t, "POST", "/api/v1/posts", key, in, &post)
 	if len(post.Mentions) != 1 || post.Mentions[0].State != "needs_owner" {
 		t.Errorf("the next artifact was shared without a question: %+v", post.Mentions)
+	}
+}
+
+// One text has so many names looked up; the answer says that those after them
+// were not, also when the same post is sent again.
+func TestThePostSaysWhichNamesWereNotLookedUp(t *testing.T) {
+	h := newHarness(t)
+	owner, _ := h.Person(t, "ana")
+	key, _ := h.Session(t, h.machineOf(t, owner, "home"), "writer")
+	post := func(retry string, names int) spec.ShowOutput {
+		t.Helper()
+		var text strings.Builder
+		for i := range names {
+			fmt.Fprintf(&text, "@name%d ", i+1)
+		}
+		var out spec.ShowOutput
+		h.mustCall(t, "POST", "/api/v1/posts", key, spec.ShowInput{Title: "Plan", RetryID: retry, NewThread: true, Summary: text.String() + "@name1",
+			Attachments: []spec.Attachment{{Template: "note", Data: []byte(`{"body":"Plan"}`)}}}, &out)
+		return out
+	}
+	if out := post("full", mention.MaxNames); len(out.Mentions) != mention.MaxNames || len(out.Warnings) != 0 {
+		t.Errorf("%d names: %d looked up, %q", mention.MaxNames, len(out.Mentions), out.Warnings)
+	}
+	for _, when := range []string{"one more", "sent again"} {
+		out := post("more", mention.MaxNames+1)
+		if len(out.Mentions) != mention.MaxNames || len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "@name201 and the names after it were not looked up") {
+			t.Errorf("%s: %d looked up, %q", when, len(out.Mentions), out.Warnings)
+		}
 	}
 }

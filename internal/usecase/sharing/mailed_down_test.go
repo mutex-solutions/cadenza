@@ -153,6 +153,108 @@ func TestATakenDownMailedLinkDoesNotOutlastTheInvitationByHandle(t *testing.T) {
 	wantKind(t, err, kernel.KindNotFound, "the answer")
 }
 
+// The owner's list says of an invitation by email that its link was taken down,
+// and still calls it invited, which is all that older apps know.
+func TestTheOwnerSeesThatAMailedLinkWasTakenDown(t *testing.T) {
+	f := setup(t)
+	id := f.gives(t, "new@acme.dev", librarydomain.RoleView).LinkID
+	f.gives(t, "@bao", librarydomain.RoleView)
+	down := func() map[string]bool {
+		t.Helper()
+		out := map[string]bool{}
+		for _, p := range f.sharing(t, f.ana).People {
+			if p.State != librarydomain.ShareInvited {
+				t.Errorf("%+v is not invited any more", p)
+			}
+			out[p.To] = p.TakenDown
+		}
+		return out
+	}
+	wants(t, "before", down(), map[string]bool{"new@acme.dev": false, "": false})
+	f.takesDown("/l/" + id)
+	wants(t, "taken down", down(), map[string]bool{"new@acme.dev": true, "": false})
+	if again := f.gives(t, "new@acme.dev", librarydomain.RoleView); !again.TakenDown {
+		t.Errorf("given again it says %+v", again)
+	}
+	f.restores()
+	wants(t, "restored", down(), map[string]bool{"new@acme.dev": false, "": false})
+}
+
+// Somebody invited by handle and by email who accepts while the link is down has
+// the role of the email, when that is higher, once an admin restores the link.
+func TestARestoredLinkGivesItsHigherRole(t *testing.T) {
+	accepted := func(t *testing.T, role string) (*fixture, string) {
+		f := setup(t)
+		f.gives(t, "@bao", librarydomain.RoleView)
+		id := f.gives(t, "bao@example.com", role).LinkID
+		f.takesDown("/l/" + id)
+		f.decides(t, f.bao, sharingdomain.ShareAcceptOnce)
+		f.wantRole(t, "accepted while it is down", f.bao, librarydomain.RoleView)
+		must(t, f.Sharing.TellReaders(ctx, "/l/"+id))
+		f.wantRole(t, "told that it is down", f.bao, librarydomain.RoleView)
+		return f, id
+	}
+	restore := func(t *testing.T, f *fixture, id string) {
+		t.Helper()
+		f.restores()
+		must(t, f.Sharing.TellReaders(ctx, "/l/"+id))
+	}
+	t.Run("higher", func(t *testing.T) {
+		f, id := accepted(t, librarydomain.RoleEdit)
+		ana, bao := f.told(t, f.ana, sharingdomain.EventSharingChanged), f.told(t, f.bao, sharingdomain.EventSharedChanged)
+		restore(t, f, id)
+		f.wantRole(t, "restored", f.bao, librarydomain.RoleEdit)
+		if f.told(t, f.ana, sharingdomain.EventSharingChanged) == ana || f.told(t, f.bao, sharingdomain.EventSharedChanged) == bao {
+			t.Error("their apps don't hear of the new role")
+		}
+		ana = f.told(t, f.ana, sharingdomain.EventSharingChanged)
+		restore(t, f, id)
+		if n := f.told(t, f.ana, sharingdomain.EventSharingChanged); n != ana {
+			t.Errorf("a second time it says %d things more", n-ana)
+		}
+	})
+	t.Run("opened again after that", func(t *testing.T) {
+		f := setup(t)
+		f.gives(t, "@bao", librarydomain.RoleView)
+		id := f.gives(t, "bao@example.com", librarydomain.RoleEdit).LinkID
+		token := tokenIn(t, f.lastMail(t))
+		f.takesDown("/l/" + id)
+		f.decides(t, f.bao, sharingdomain.ShareAcceptOnce)
+		f.restores()
+		_, err := f.Sharing.ClaimInvite(ctx, f.bao, token)
+		must(t, err)
+		f.wantRole(t, "opened again", f.bao, librarydomain.RoleEdit)
+	})
+	t.Run("the owner chose another since", func(t *testing.T) {
+		f, id := accepted(t, librarydomain.RoleEdit)
+		for _, role := range []string{librarydomain.RoleEdit, librarydomain.RoleView} {
+			_, err := f.Sharing.SetSharePerson(ctx, library.Caller{Account: f.ana}, f.artifact, string(f.bao), sharing.PersonSet{Role: role})
+			must(t, err)
+		}
+		restore(t, f, id)
+		f.wantRole(t, "restored", f.bao, librarydomain.RoleView)
+	})
+	t.Run("removed since", func(t *testing.T) {
+		f, id := accepted(t, librarydomain.RoleEdit)
+		_, err := f.Sharing.SetSharePerson(ctx, library.Caller{Account: f.ana}, f.artifact, string(f.bao), sharing.PersonSet{Removed: true})
+		must(t, err)
+		restore(t, f, id)
+		f.wantRole(t, "restored", f.bao, "")
+	})
+	t.Run("the email's invitation had ended", func(t *testing.T) {
+		f := setup(t)
+		f.gives(t, "@bao", librarydomain.RoleView)
+		out, err := f.Sharing.Give(ctx, library.Caller{Account: f.ana}, f.artifact,
+			sharing.GiveInput{To: "bao@example.com", Role: librarydomain.RoleEdit, EndsAt: kernel.Millis(f.Clock.Now().Add(time.Hour))})
+		must(t, err)
+		f.Clock.Advance(2 * time.Hour)
+		f.decides(t, f.bao, sharingdomain.ShareAcceptOnce)
+		f.takesDown("/l/" + out.With.LinkID)
+		restore(t, f, out.With.LinkID)
+		f.wantRole(t, "restored", f.bao, librarydomain.RoleView)
+	})
+}
+
 // The person's apps read their list again when the link goes down or comes back.
 func TestTakingAMailedLinkDownRefreshesThePersonsApps(t *testing.T) {
 	f := setup(t)
@@ -161,6 +263,30 @@ func TestTakingAMailedLinkDownRefreshesThePersonsApps(t *testing.T) {
 	must(t, f.Sharing.TellReaders(ctx, "/l/"+id))
 	if n := f.told(t, f.bao, sharingdomain.EventSharedChanged) - before; n != 1 {
 		t.Errorf("%d events for Bao, want 1", n)
+	}
+}
+
+// So do the apps of somebody who came in by the link, left and followed its
+// email again: their invitation waits, and goes and comes back with the link.
+func TestTakingAUsedMailedLinkDownRefreshesWhoWaitsAgain(t *testing.T) {
+	f := setup(t)
+	id := f.gives(t, "bao@example.com", librarydomain.RoleView).LinkID
+	token := tokenIn(t, f.lastMail(t))
+	f.accept(t, f.bao, token)
+	f.leaves(t, f.bao)
+	_, err := f.Sharing.ClaimInvite(ctx, f.bao, token)
+	must(t, err)
+	wants(t, "it waits again", f.originals(t, f.bao), []string{"request view"})
+	for _, down := range []bool{true, false} {
+		f.restores()
+		if down {
+			f.takesDown("/l/" + id)
+		}
+		before := f.told(t, f.bao, sharingdomain.EventSharedChanged)
+		must(t, f.Sharing.TellReaders(ctx, "/l/"+id))
+		if n := f.told(t, f.bao, sharingdomain.EventSharedChanged) - before; n != 1 {
+			t.Errorf("taken down %v: %d events for Bao, want 1", down, n)
+		}
 	}
 }
 

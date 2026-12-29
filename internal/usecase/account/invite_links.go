@@ -9,11 +9,12 @@ import (
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 )
 
-// NewInviteLink reserves places under the same lock and daily limit as email invites.
-func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in InviteLinkInput) (InviteLinkOutput, error) {
-	if !s.Public() {
-		return InviteLinkOutput{}, kernel.Conflict("Local mode has no other accounts")
-	}
+// maxLinkPeople bounds one link where no daily limit does, so that adding up
+// places never overflows.
+const maxLinkPeople = 1_000_000
+
+// check fills in one person and 7 days, and refuses what a link can't be for.
+func (in *InviteLinkInput) check() error {
 	if in.People == 0 {
 		in.People = 1
 	}
@@ -21,7 +22,21 @@ func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web s
 		in.Days = 7
 	}
 	if in.People < 1 || !slices.Contains([]int{1, 7, 30}, in.Days) {
-		return InviteLinkOutput{}, kernel.Invalid("choose at least one person and 1, 7 or 30 days")
+		return kernel.Invalid("choose at least one person and 1, 7 or 30 days")
+	}
+	if in.People > maxLinkPeople {
+		return kernel.Invalid("one link is for at most %d people", maxLinkPeople)
+	}
+	return nil
+}
+
+// NewInviteLink reserves places under the same lock and daily limit as email invites.
+func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web string, in InviteLinkInput) (InviteLinkOutput, error) {
+	if !s.Public() {
+		return InviteLinkOutput{}, kernel.Conflict("Local mode has no other accounts")
+	}
+	if err := in.check(); err != nil {
+		return InviteLinkOutput{}, err
 	}
 	token := kernel.NewSecret("cz_join_")
 	now := s.d.Clock.Now()
@@ -41,8 +56,8 @@ func (s *Service) NewInviteLink(ctx context.Context, actor kernel.OwnerID, web s
 		if err != nil {
 			return err
 		}
-		if link.People > int64(s.d.Config.InvitesPerDay)-n {
-			return kernel.Forbidden("this link would exceed your limit of %d invites a day", s.d.Config.InvitesPerDay).WithFix("invite fewer people or try again tomorrow")
+		if limit := s.Limits(actor).InvitesPerDay; limit > 0 && link.People > int64(limit)-n {
+			return kernel.Forbidden("this link would exceed your limit of %d invites a day", limit).WithFix("invite fewer people or try again tomorrow")
 		}
 		if err := r.CreateInviteLink(ctx, link, kernel.HashSecret(token), now); err != nil {
 			return err
@@ -103,15 +118,33 @@ type JoinRepo interface {
 	UseInviteLink(ctx context.Context, hash string, member kernel.OwnerID, now time.Time) error
 }
 
+// CheckJoin refuses what JoinByLink would refuse now. It only reads, so a
+// link that is no use never waits for the database's writer.
+func (s *Service) CheckJoin(ctx context.Context, token, name string) error {
+	if !s.Public() {
+		return kernel.Conflict("Local mode has no other accounts")
+	}
+	err := s.d.Store.CheckInviteLink(ctx, kernel.HashSecret(token), s.d.Clock.Now())
+	// Keep the same answer for a blank name even when the link has ended.
+	if !kernel.HasName(kernel.ShortName(name)) {
+		return errNoName()
+	}
+	return err
+}
+
+func joinName(name string) string { return kernel.CleanName(kernel.ShortName(name)) }
+
+func errNoName() error { return kernel.Invalid("enter your name") }
+
 // JoinByLink creates only a fresh member, never a verified address. A refused
 // claim rolls back the account along with the rest of the sign-in.
 func (s *Service) JoinByLink(ctx context.Context, r JoinRepo, token, name string) (kernel.OwnerID, error) {
 	if !s.Public() {
 		return "", kernel.Conflict("Local mode has no other accounts")
 	}
-	name = kernel.CleanName(name)
+	name = joinName(name)
 	if name == "" {
-		return "", kernel.Invalid("enter your name")
+		return "", errNoName()
 	}
 	a, err := s.create(ctx, r, NewAccount{Name: name, Role: RoleMember}, false)
 	if err != nil {

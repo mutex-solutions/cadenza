@@ -27,13 +27,18 @@ func (p *Pages) public(w http.ResponseWriter, r *http.Request) {
 		p.fail(w, err)
 		return
 	}
-	v := copyView(c, p.d.Sharing.Readable(c), "/p/"+c.Slug, "Public page · read-only")
-	v.Report = reportLink(p.d.PublicURL, "/p/"+c.Slug, c.Content.Version)
+	base := "/p/" + c.Slug
+	kept, err := p.kept.page(c, base, func() view { return copyView(c, p.d.Sharing.Readable(c), base, "Public page · read-only") })
+	if err != nil {
+		p.fail(w, err)
+		return
+	}
+	v := view{Title: c.Content.Title, Copy: c, Report: reportLink(p.d.PublicURL, base, c.Content.Version)}
 	v.App = p.appBar(r)
 	if p.mayRemove(r, c) {
-		v.Remove, v.RemoveAs = "/p/"+c.Slug+"/remove", "Unpublish"
+		v.Remove, v.RemoveAs = base+"/remove", "Unpublish"
 	}
-	p.render(w, http.StatusOK, v)
+	p.renderKept(w, v, kept)
 }
 
 // switchedOff is the page at an address that was switched off or ended. The
@@ -154,7 +159,7 @@ func (p *Pages) person(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := copyView(c, p.d.Sharing.Readable(c), "/s/"+c.Slug, "Shared with you · read-only")
-	from, err := p.d.Sharing.Sender(r.Context(), c)
+	from, err := p.d.Sharing.Sender(r.Context(), viewer, c)
 	if err != nil {
 		p.fail(w, err)
 		return

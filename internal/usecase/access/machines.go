@@ -121,8 +121,8 @@ func (s *Service) RevokeSession(ctx context.Context, owner kernel.OwnerID, id st
 			return err // revoked already, and its access ended then
 		}
 		// Revoking is final (its agent session id gets no new key on this
-		// machine), and what the session was given ends with it.
-		ended, err := r.EndSessionAccess(ctx, owner, id)
+		// machine), and what the session was given and still asks ends with it.
+		ended, err := r.EndSessionAccess(ctx, owner, id, now)
 		if err != nil {
 			return err
 		}
@@ -168,9 +168,13 @@ func endedLine(e eventlogdomain.Event, questionNo int) (librarydomain.TraceLine,
 	return l.About(librarydomain.SubjectQuestion, e.RefID), true
 }
 
+// maxListedSessions bounds the list of sessions. EndAgents ends the ones past
+// it with their machine.
+const maxListedSessions = 1000
+
 // Sessions lists live agent sessions, most recently used first.
 func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (SessionList, error) {
-	rows, err := s.store.ListAgentSessions(ctx, owner)
+	rows, err := s.store.ListAgentSessions(ctx, owner, maxListedSessions)
 	if err != nil {
 		return SessionList{}, err
 	}
@@ -180,6 +184,19 @@ func (s *Service) Sessions(ctx context.Context, owner kernel.OwnerID) (SessionLi
 			Cwd: r.Cwd, Repo: r.Repo, CreatedAt: kernel.Millis(r.CreatedAt), LastUsedAt: kernel.Millis(r.LastUsedAt)})
 	}
 	return out, nil
+}
+
+// unusedSessionsKept is how long a session that left nothing behind outlives
+// its last use, and maxCleaned how many of them one clean-up deletes.
+const (
+	unusedSessionsKept = 90 * 24 * time.Hour
+	maxCleaned         = 1000
+)
+
+// CleanSessions deletes agent sessions that were not used for long and that
+// nothing refers to; the server runs it now and then.
+func (s *Service) CleanSessions(ctx context.Context) (int, error) {
+	return s.store.DeleteUnusedSessions(ctx, s.clock.Now().Add(-unusedSessionsKept), maxCleaned)
 }
 
 // CountActiveSessions counts matching sessions used at or after since that have not ended.
@@ -220,7 +237,7 @@ func (s *Service) EndAgents(ctx context.Context, owner kernel.OwnerID) error {
 			errs = append(errs, err)
 		}
 	}
-	sessions, err := s.store.ListAgentSessions(ctx, owner)
+	sessions, err := s.store.ListAgentSessions(ctx, owner, maxListedSessions)
 	keep(err)
 	for _, x := range sessions {
 		keep(s.RevokeSession(ctx, owner, x.ID))

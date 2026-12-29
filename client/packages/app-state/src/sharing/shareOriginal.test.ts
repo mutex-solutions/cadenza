@@ -289,6 +289,8 @@ describe("people", () => {
     const thu: SharedWith = { to: "thu@example.com", role: "view", state: "invited", link_id: "sl9", at: NOW };
     expect(sharedName(thu)).toBe("thu@example.com");
     expect(sharedPersonLine(thu, [], NOW)).toBe("Invited today\u00a021:55");
+    // The mailed link was taken down after a report.
+    expect(sharedPersonLine({ ...thu, taken_down: true }, [], NOW)).toBe("Invited today\u00a021:55 · taken down");
     // Where the page says how they came, the line doesn't.
     expect(sharedPersonLine(hoa, undefined, NOW)).toBe("@hoa · today\u00a018:05");
     expect([personKey(hoa), personKey(thu)]).toEqual(["p_Hoa", "sl9"]);

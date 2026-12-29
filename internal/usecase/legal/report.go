@@ -28,6 +28,11 @@ const (
 	maxNotices = 200
 )
 
+// maxMissing is how many undecided reports about addresses that showed nothing
+// are kept in all: anybody can make up such an address. It is more than one
+// page can have, so a page's own limits answer the same for any address.
+const maxMissing = 500
+
 // IsNotice reports whether a report for this reason claims that the content
 // breaks the law. The store's queries name the same reasons.
 func IsNotice(reason string) bool { return reason == ReasonCopyright || reason == ReasonIllegal }
@@ -118,10 +123,11 @@ func NewReport(in ReportInput, hosts []string, now time.Time) (*Report, error) {
 		return nil, kernel.Invalid("unknown reason %q", in.Reason).
 			WithFix("use one of copyright, malware, phishing, illegal, harassment or other")
 	}
-	in.Name = textform.Compose(in.Name)
+	in.Name = textform.Compose(kernel.ShortName(in.Name))
 	if err := checkFields(reportFields(in)); err != nil {
 		return nil, err
 	}
+	in.Name, in.Signature = kernel.CleanName(in.Name), kernel.CleanName(in.Signature)
 	path, err := TargetPath(in.URL, hosts)
 	if err != nil {
 		return nil, err
@@ -169,10 +175,11 @@ func (r *Report) AddCounter(in CounterInput, now time.Time) error {
 	if !takesCounter(r.Status) {
 		return kernel.Conflict("report %s is %s; a counter-notice answers content that was taken down", r.ID, r.Status)
 	}
-	in.Name = textform.Compose(in.Name)
+	in.Name = textform.Compose(kernel.ShortName(in.Name))
 	if err := checkFields(counterFields(in)); err != nil {
 		return err
 	}
+	in.Name, in.Address, in.Signature = kernel.CleanName(in.Name), kernel.CleanName(in.Address), kernel.CleanName(in.Signature)
 	if err := requireAll(counterFields(in)); err != nil {
 		return err
 	}
@@ -219,10 +226,8 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 		return ReportDisabled, nil
 	case action == ActionReject && r.Status == ReportReceived:
 		return ReportRejected, nil
-	case action == ActionRestore && r.Status == ReportDisabled:
-		return ReportRestored, nil
-	case action == ActionRestore && r.Status == ReportCountered:
-		return r.restoreCountered(now)
+	case action == ActionRestore && (r.Status == ReportDisabled || r.Status == ReportCountered):
+		return r.restore(now)
 	case action == ActionUphold && (r.Status == ReportDisabled || r.Status == ReportCountered):
 		return ReportUpheld, nil
 	case action == ActionReopen && r.Status == ReportCountered:
@@ -235,9 +240,10 @@ func (r *Report) next(action string, now time.Time) (string, error) {
 		WithFix("reload the reports to see where it stands")
 }
 
-// restoreCountered restores countered content once its waiting period ended.
-func (r *Report) restoreCountered(now time.Time) (string, error) {
-	if now.Before(r.Counter.RestoreAfter) {
+// restore brings content back, after a counter-notice only once its waiting
+// period ended, also when the operator set the counter-notice aside since.
+func (r *Report) restore(now time.Time) (string, error) {
+	if r.Counter != nil && now.Before(r.Counter.RestoreAfter) {
 		return "", kernel.Conflict("the waiting period after the counter-notice runs until %s",
 			DateText(r.Counter.RestoreAfter)).
 			WithFix("restore it after that date, or uphold the takedown if the reporter went to court")

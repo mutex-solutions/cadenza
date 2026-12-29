@@ -44,6 +44,9 @@ const fromPrivate = (privateTitles: boolean): Shows => (privateTitles ? "nothing
 
 const isShows = (v: unknown): v is Shows => CHOICES.some((c) => c.value === v);
 
+/** Whether a shows more than b. */
+export const showsMore = (a: Shows, b: Shows): boolean => CHOICES.findIndex((c) => c.value === a) > CHOICES.findIndex((c) => c.value === b);
+
 /** What notifications show now; an older server says it as private titles. */
 export const showsNow = (s: NotificationSettings): Shows => (isShows(s.shows) ? s.shows : fromPrivate(s.private_titles));
 

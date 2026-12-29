@@ -80,7 +80,8 @@ jest.mock("expo-file-system", () => {
     async base64() {
       return btoa(mockFiles.get(this.uri) ?? "");
     }
-    async write(text: string) {
+    async write(given: string, as?: { encoding: string }) {
+      const text = as ? atob(given) : given;
       await mockHold.until;
       change(() => mockFiles.set(this.uri, text.slice(0, text.length / 2)));
       change(() => mockFiles.set(this.uri, text));
@@ -151,6 +152,13 @@ describe("a source's kept files on the phone", () => {
     expect(await disk.read("viewer.js")).toBe("v2");
     expect(await disk.base64("viewer.js")).toBe(btoa("v2"));
     expect(await disk.list()).toEqual([{ name: "viewer.js", size: 2, at: 1 }]);
+  });
+
+  it("writes bytes given as base64", async () => {
+    const disk = sourceDisk("cz.test:8443");
+    await disk.write("t-a", btoa("webp"), "base64");
+    expect(await disk.base64("t-a")).toBe(btoa("webp"));
+    expect(await disk.read("t-a")).toBe("webp");
   });
 
   it("downloads a file under its name and tells its size", async () => {

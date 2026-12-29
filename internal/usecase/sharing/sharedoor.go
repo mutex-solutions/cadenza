@@ -27,7 +27,21 @@ func (s *Service) byShareToken(ctx context.Context, r Repo, token string) (*Open
 	if kernel.Is(err, kernel.KindNotFound) || err == nil && (s.suspended(l.Owner) || s.isDown(shareLinkPath+l.ID)) {
 		return nil, noSuchLink()
 	}
+	if err != nil || l.SentToSealed == "" || l.UsedBy != "" {
+		return l, err
+	}
+	l.Stopped, err = mailStopped(ctx, r, l)
 	return l, err
+}
+
+// mailStopped reports whether the invite in the email l is in ended before l
+// does: both are made with the same end, and only stopping all invites changes it.
+func mailStopped(ctx context.Context, r Repo, l *OpenLink) (bool, error) {
+	inv, err := r.ShareInviteByHash(ctx, l.TokenHash)
+	if kernel.Is(err, kernel.KindNotFound) {
+		return false, nil
+	}
+	return err == nil && inv.ExpiresAt.Before(l.Page.EndsAt), err
 }
 
 // lets says whether viewer may accept l now, and in whether they are in the
@@ -76,6 +90,9 @@ func roomFor(ctx context.Context, r Repo, owner kernel.OwnerID, artifactID strin
 // linkOpen refuses a link that lets nobody new in: viewer is "" for somebody
 // who is not signed in.
 func (s *Service) linkOpen(l *OpenLink, viewer kernel.OwnerID) error {
+	if l.Stopped {
+		return errOff()
+	}
 	switch l.State(s.d.Clock.Now()) {
 	case sharingdomain.ShareLinkOff, sharingdomain.ShareLinkEnded:
 		return errOff()
@@ -204,7 +221,7 @@ func (s *Service) AcceptShareLink(ctx context.Context, viewer kernel.OwnerID, to
 		if err := library.LockBoth(ctx, r, l.Owner, viewer); err != nil {
 			return err
 		}
-		if err := s.checkActive(viewer); err != nil {
+		if err := r.CheckAccount(ctx, viewer); err != nil {
 			return err
 		}
 		if err := holdLinked(ctx, r, &l.ShareLink); err != nil {

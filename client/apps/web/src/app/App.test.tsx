@@ -149,13 +149,13 @@ describe("the sign-in page of somebody signed in", () => {
   });
 
   it("shows why a sign-in failed on the way back, then opens the app", async () => {
-    history.replaceState(null, "", "/signin?error=Sign+in+again%2C+then+connect+it.");
+    history.replaceState(null, "", "/signin?error=sso_sign_in_again");
     const { services, f } = makeServices({ ...signedIn, "GET /api/v1/library": () => libPage([]) });
     renderWith(<App />, services);
-    expect((await screen.findByRole("alert")).textContent).toBe("Sign in again, then connect it.");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^To connect your company account, sign in again first/);
     fireEvent.click(screen.getByRole("button", { name: "Back to Cadenza" }));
     await waitFor(() => expect(location.pathname + location.search).toBe("/"));
-    expect(screen.queryByText("Sign in again, then connect it.")).toBeNull();
+    expect(screen.queryByText(/^To connect your company account, sign in again first/)).toBeNull();
     expect(f.of("POST", "/api/v1/auth/logout")).toHaveLength(0);
   });
 

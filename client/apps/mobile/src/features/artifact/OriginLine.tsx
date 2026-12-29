@@ -1,7 +1,7 @@
 /** The line under the title of an artifact opened from a .cadenza file: who sent it, or for a copy saved from another source, what became of the original. */
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { copyLine, isSavedCopy, sourceId, watchOriginal, type Original } from "@cadenza/app-state";
+import { copyLine, isSavedCopy, sourceForUrl, sourceId, watchOriginal, type Original } from "@cadenza/app-state";
 import type { FileOrigin } from "@cadenza/app-transport/api";
 import { useShell } from "../../app/shell";
 import { MONO, useTheme } from "../../theme";
@@ -20,7 +20,7 @@ export function OriginLine({ origin }: { origin: FileOrigin }) {
 function CopyLine({ origin, source, id }: { origin: FileOrigin; source: string; id: string }) {
   const { colors } = useTheme();
   const { sources, nav } = useShell();
-  const from = sources.list?.find((s) => s.id === sourceId(source));
+  const from = sourceForUrl(sources.list ?? [], source);
   const conn = from && sources.conns[from.id];
   // Each source is asked with its own client, so only sources you are signed in to are asked, each with its own sign-in.
   const client = conn?.signedIn ? conn.client : undefined;

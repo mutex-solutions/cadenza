@@ -30,7 +30,8 @@ describe("whereOptions", () => {
 
 describe("whereOptions with two servers on one computer", () => {
   it("gives each the address, since their names match", () => {
-    const opts = whereOptions([lib("192.168.1.5:8080", "Cadenza", true, []), lib("192.168.1.5:9090", "Cadenza", true, [])]);
+    const at = (host: string): SourceLibrary => ({ ...lib(host, "Cadenza", true, []), source: { id: host, name: "Cadenza", host } });
+    const opts = whereOptions([at("192.168.1.5:8080"), at("192.168.1.5:9090")]);
     expect(opts.filter((o) => o.value.startsWith("src:")).map((o) => o.hint)).toEqual(["192.168.1.5:8080", "192.168.1.5:9090"]);
   });
 });
