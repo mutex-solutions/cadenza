@@ -45,8 +45,10 @@ func notThere(list, id string, ids map[string]object) error {
 		return kernel.Invalid(`%s names a shape without its "id"`, list).WithFix("%s", idsFix(ids))
 	}
 	err := kernel.Invalid("%s: the drawing has no shape %s", list, quoted(id))
-	if near := kernel.Nearest(id, sortedIDs(ids)); near != "" && len(id) <= maxFieldName {
-		return err.WithFix("did you mean %s? %s", quoted(near), idsFix(ids))
+	if len(id) <= maxFieldName { // a longer one would be asked about with its end cut off
+		if near := kernel.Nearest(id, sortedIDs(ids)); near != "" {
+			return err.WithFix("did you mean %s? %s", quoted(near), idsFix(ids))
+		}
 	}
 	return err.WithFix("%s", idsFix(ids))
 }
