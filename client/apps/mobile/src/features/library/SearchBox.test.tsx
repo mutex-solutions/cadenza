@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { SearchBox } from "./SearchBox";
 import { screenReaderProblems } from "../../test/a11y";
+import { textAt } from "../../test/textSize";
 
 function setup(value: string) {
   const fns = { onChange: jest.fn(), onGroup: jest.fn(), onOpenLink: jest.fn() };
@@ -24,6 +25,17 @@ describe("SearchBox", () => {
     expect([field.height, field.minHeight]).toEqual([undefined, 44]);
     const group = StyleSheet.flatten(screen.getByRole("button", { name: "Group by: Author" }).props.style);
     expect([group.height, group.minHeight]).toEqual([undefined, 46]);
+  });
+  it.each([
+    [1.3, undefined, undefined],
+    [2, "100%", "wrap"],
+  ])("gives the search the whole line with very large text: at %s", async (scale, basis, wrap) => {
+    textAt(scale);
+    await render(setup("").ui);
+    const box = screen.getByTestId("search-box");
+    expect((StyleSheet.flatten(box.props.style) as { flexBasis?: string }).flexBasis).toBe(basis);
+    // Group by goes below only on a line that wraps.
+    expect((StyleSheet.flatten(box.parent?.props.style) as { flexWrap?: string }).flexWrap).toBe(wrap);
   });
   it("names the current Group by and opens it", async () => {
     const { fns, ui } = setup("");

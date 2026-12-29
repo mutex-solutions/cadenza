@@ -18,7 +18,10 @@ import { useSpokenOnIOS } from "../../ui/spoken";
 import { useLargeText } from "../../ui/useLargeText";
 import { MONO, useTheme } from "../../theme";
 
-/** One line that scrolls sideways; with large text the chips wrap, so none is out of sight. */
+/**
+ * One line that scrolls sideways; with large text the chips wrap, so none is out of sight. A tap on a chip counts while
+ * the keyboard is up for the search too: without "handled" the line takes it only to put the keyboard away.
+ */
 function Chips({ children }: { children: ReactNode }) {
   if (useLargeText())
     return (
@@ -28,7 +31,13 @@ function Chips({ children }: { children: ReactNode }) {
     );
   return (
     <SidewaysArea>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+      <ScrollView
+        testID="chips"
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.chips}
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
     </SidewaysArea>
