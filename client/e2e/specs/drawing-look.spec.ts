@@ -61,6 +61,21 @@ test("a drawing takes the theme's dark sheet and stays at its own size", async (
   await expect.poll(() => corner(page, ".cz-pick-area img")).toEqual([255, 255, 255]);
 });
 
+test.describe("on a screen with two pixels to a point", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test("an uploaded drawing has its own size, for everybody who opens it", async ({ page }) => {
+    await upload(page, true);
+    const picture = page.locator(".cz-pick-area img").first();
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.reload();
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(268);
+      expect((await picture.boundingBox())!.width).toBe(268);
+    }
+  });
+});
+
 test("the editor offers only tools whose shapes can be saved", async ({ page }) => {
   await add(page, "New drawing");
   await page.locator(".App-toolbar__extra-tools-trigger").first().click();
