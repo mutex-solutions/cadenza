@@ -14,7 +14,8 @@
 #
 # Env overrides:
 #   CADENZA_VERSION=v0.3.0         a specific release (default: latest)
-#   CADENZA_COMPOSE_DIR=~/cadenza  the folder for the stacks and .env
+#   CADENZA_COMPOSE_DIR=~/cadenza  the folder for the stacks and .env; no other account may be able to change it
+#   CADENZA_TRUST_FOLDER=1         take the folder without looking at who can change it (a Windows drive in WSL, a network share)
 #   CADENZA_SKIP_CHECKSUM=1        install without verifying checksums.txt or its signature (not recommended)
 #   CADENZA_SKIP_SIGNATURE=1       install without checking who signed the release (not recommended)
 #   CADENZA_UPDATE_CHECK=off       no daily question for the newest version; saved in .env from v0.3.8 on, like DO_NOT_TRACK=1
@@ -49,6 +50,9 @@ err()  { printf 'error: %s\n' "$1" >&2; exit 1; }
 # Escape a folder name inside double quotes in a command to paste.
 inside_quotes() { printf '%s' "$1" | sed 's/[\\$"`]/\\&/g'; }
 
+# quoted prints $1 as one word for sh.
+quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+
 main() {
   [ $# -le 1 ] || err "give one stack (sqlite, postgres, sqlite-rustfs, postgres-rustfs)"
   stack="${1:-}"
@@ -60,14 +64,21 @@ main() {
   command -v docker >/dev/null 2>&1 || err "Docker is not installed: https://docs.docker.com/get-docker/"
   docker compose version >/dev/null 2>&1 || err "this Docker has no Compose (docker compose): https://docs.docker.com/compose/install/"
 
+  umask go-w # nobody else gets to change what this script and up.sh write
   dir="${CADENZA_COMPOSE_DIR:-$HOME/cadenza}"
   if [ -e "$dir" ] && [ ! -f "$dir/up.sh" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     err "$dir has other files in it; set CADENZA_COMPOSE_DIR to a new or empty folder"
   fi
+  tmp="" made=""
+  trap '[ -z "$tmp" ] || rm -rf "$tmp"; [ -z "$made" ] || rmdir "$dir" 2>/dev/null || true' EXIT
+  # A folder made here goes again when nothing gets into it.
+  [ -d "$dir" ] || { mkdir -p "$dir"; made=1; }
+  check_folder
 
   old=""
   if [ -f "$dir/.env" ]; then
     # The stack comes first; files of your own may follow it.
+    check_stack_files
     current=$(get COMPOSE_FILE | sed 's/[:;].*//')
     case "$current" in
       ""|sqlite.yml|postgres.yml|sqlite-rustfs.yml|postgres-rustfs.yml) ;;
@@ -89,7 +100,6 @@ main() {
   base="${CADENZA_RELEASE_URL:-https://github.com/$REPO/releases/download/$version}"
 
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
   info "Downloading the Compose stacks of Cadenza $version…"
   curl -fsSL "$base/$ARCHIVE" -o "$tmp/$ARCHIVE" \
     || err "download failed: $base/$ARCHIVE (older releases have no Compose stacks to download)"
@@ -98,7 +108,7 @@ main() {
   tar -xzf "$tmp/$ARCHIVE" -C "$tmp/stacks" || err "extract failed"
   [ -f "$tmp/stacks/up.sh" ] || err "up.sh not found in $ARCHIVE"
 
-  mkdir -p "$dir"
+  check_folder # again: the download took a while
   copy_stacks
   chmod +x "$dir/up.sh"
   # up.sh writes the release to .env once nothing but the start is left; until
@@ -130,6 +140,254 @@ main() {
   info "  cadenza login $(get CADENZA_PUBLIC_URL)"
   info "  cadenza setup"
   info "Guide: https://mutex.solutions/docs/cadenza/self-host/docker/"
+}
+
+# check_folder stops unless the folder for the stacks and the files in it are
+# yours or root's and no other account can change them. An empty folder, as one
+# made just now, is put right here; for one with files the message has the
+# command that does it. A folder others need too stays as it is: for that one
+# there is no command. Folders inside it are not looked at: a container may
+# keep its data in one, as an account of its own.
+check_folder() {
+  [ "${CADENZA_TRUST_FOLDER:-}" != 1 ] || return 0
+  trusted=" 0 $(id -u) " own_groups=" " mac="" unpacked=none
+  [ "$(uname -s)" != Darwin ] || mac=1
+  # Under sudo and doas, what belongs to the person who ran them is yours, too.
+  if [ "$(id -u)" = 0 ]; then
+    trusted="$trusted${SUDO_UID:-} "
+    [ -z "${DOAS_USER:-}" ] || trusted="$trusted$(id -u "$DOAS_USER" 2>/dev/null || true) "
+    # Files of the release's archive that root unpacked by hand have the number
+    # of the account that made it. Without such an account here they are nobody's.
+    if [ -z "$mac" ] && ! accounts | awk -F: '$3 == 1001 { found = 1 } END { exit !found }'; then unpacked=1001; fi
+  fi
+  here=$(CDPATH='' cd -- "$dir" && pwd -P) || err "can't open $dir; set CADENZA_COMPOSE_DIR to a folder of your own"
+  needed=""
+  look "$dir/."
+  if for_everybody "$here"; then needed=$dir; fi
+  if [ -z "$needed" ] && inside=$(ls -A "$dir/" 2>/dev/null) && [ -z "$inside" ]; then close_folder; fi
+  why="" fix="" sudo=""
+  for f in "$dir/." "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    if [ "$f" != "$dir/." ] && { [ -L "$f" ] || [ -d "$f" ] || [ ! -e "$f" ]; }; then continue; fi
+    look "$f"
+    [ -n "$why" ] || why=$(wrong "${f%/.}")
+    # Without the right to change root's folder, closing it to others closes it to you: it becomes yours.
+    if ! mine; then sudo="sudo " foreign="$foreign$open"; fi
+    for command in "${foreign:+chown $(id -u)}" "${open:+chmod go-w}" "${listed_too:+chmod -N}"; do
+      case "$command:$fix" in :*|*" -exec $command "*) ;; *) fix="$fix -exec $command {} +" ;; esac
+    done
+  done
+  if [ -n "$why" ]; then
+    # In -path, the characters of a pattern stand for themselves behind a \.
+    itself=$(printf '%s' "$dir/" | sed 's/[][*?\\]/\\&/g')
+    stop "$dir" "${sudo}find $(quoted "$dir/") -maxdepth 1 \\( -type f -o -path $(quoted "$itself") \\)$fix"
+  fi
+  for f in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    if [ -L "$f" ]; then check_path "${f#"$dir"/}" folder; fi
+  done
+}
+
+# close_folder makes the empty folder one that only you can change. It works
+# from inside, so it is the folder it looked at whatever its name leads to now.
+close_folder() {
+  look "$dir/."
+  [ -n "$foreign$open$listed_too" ] || return 0
+  (
+    CDPATH='' cd -- "$dir" || exit
+    [ -z "$(ls -A)" ] || exit
+    [ -z "$foreign" ] || chown "$(id -u)" . || exit
+    # New files would get the folder's list of accounts.
+    if [ -n "$mac" ]; then chmod -N .; else case "$mode" in *+) setfacl -b . ;; esac; fi
+    chmod go-w .
+  ) 2>/dev/null || true
+  look "$dir/."
+  [ -n "$foreign$open$listed_too" ] || info "Only you can change $dir now."
+}
+
+# check_stack_files does the same for every file COMPOSE_FILE names.
+check_stack_files() {
+  [ "${CADENZA_TRUST_FOLDER:-}" != 1 ] || return 0
+  files=$(get COMPOSE_FILE | sed -e 's/[[:space:]]#.*//' -e 's/[[:space:]]*$//' | tr ':' '\n' | tr ';' '\n')
+  while IFS= read -r f; do
+    [ -z "$f" ] || check_path "$f"
+  done <<EOF
+$files
+EOF
+}
+
+# check_path checks the file $1, named from the folder, and each folder and
+# link on the way to it: from the folder on, or from / when it is elsewhere.
+# A link in the folder may lead to a folder ($2 is folder): that one is not
+# looked at, as a folder inside is not.
+check_path() {
+  rest=${1#"$here"/} at=$here links=0
+  while [ -n "$rest" ]; do
+    case "$rest" in /*) at=""; check_entry / above ;; esac
+    part=${rest%%/*}
+    case "$rest" in */*) rest=${rest#*/} ;; *) rest="" ;; esac
+    while [ "${rest#/}" != "$rest" ]; do rest=${rest#/}; done # a/b, also when it is written a//b
+    case "$part" in
+      ""|.) continue ;;
+      ..) if [ "$at" = "$here" ]; then rest="${here%/*}/$rest"; else at=${at%/*}; fi
+        continue ;;
+    esac
+    next="$at/$part"
+    if [ -L "$next" ]; then
+      links=$((links + 1))
+      [ "$links" -le 40 ] || err "$1 leads through too many links; set CADENZA_COMPOSE_DIR to another folder"
+      check_entry "$next" link
+      to=$(readlink "$next") || err "can't read the link $next"
+      rest="$to/$rest"
+      continue
+    fi
+    [ -e "$next" ] || return 0
+    if [ -z "$rest" ] && [ "${2:-}" = folder ] && [ -d "$next" ]; then
+      # Where others may add to the folder around it, it is yours or root's.
+      look "${at:-/}"
+      [ -z "$open$listed_too" ] || check_entry "$next" link
+      return 0
+    fi
+    check_entry "$next" above
+    at=$next
+  done
+  check_entry "${at:-/}"
+}
+
+# check_entry stops when look finds something wrong with $1.
+check_entry() {
+  look "$1" "${2:-}"
+  why=$(wrong "$1")
+  [ -n "$why" ] || return 0
+  sudo="" needed=""
+  mine || sudo="sudo "
+  name=$(quoted "$1") around=$(dirname "$1")
+  if [ -d "$1" ] && [ "${2:-}" != link ]; then around=$1; fi
+  if for_everybody "$1"; then needed=$1; stop "$around" ""; fi
+  if [ "${2:-}" = link ]; then stop "$around" "${sudo}chown -h $(id -u) $name"; fi
+  fix="${foreign:+ && ${sudo}chown $(id -u) $name}${open:+ && ${sudo}chmod go-w $name}${listed_too:+ && ${sudo}chmod -N $name}"
+  stop "$around" "${fix# && }"
+}
+
+# for_everybody reports whether $1, which look just saw, is a folder that the
+# system or other people need as it is: one of the system's, a drive, or
+# somebody else's home folder. Closed to others or given to another account, it
+# would stop their programs.
+for_everybody() {
+  for s in / /bin /boot /dev /dev/shm /etc /home /lib /lib32 /lib64 /media /mnt /opt /proc /root /run /run/lock /run/media \
+    /run/user /sbin /srv /sys /tmp /usr /usr/bin /usr/include /usr/lib /usr/lib32 /usr/lib64 /usr/libexec /usr/local \
+    /usr/local/bin /usr/local/etc /usr/local/lib /usr/local/sbin /usr/local/share /usr/sbin /usr/share /usr/src /var \
+    /var/cache /var/lib /var/log /var/opt /var/run /var/spool /var/tmp /var/www /Applications /Library /System /Users \
+    /Users/Shared /Volumes /private /private/etc /private/tmp /private/var; do
+    if same "$1" "$s"; then return 0; fi
+  done
+  case "$1" in /dev/shm/*) ;; /dev/*|/proc/*|/sys/*) return 0 ;; esac
+  up=$(dirname "$1")
+  for s in /mnt /media /run/media /run/user /Volumes; do
+    if same "$up" "$s"; then return 0; fi
+  done
+  # /media/name/drive
+  over=$(dirname "$up")
+  if same "$over" /media || same "$over" /run/media; then return 0; fi
+  [ -n "$foreign" ] && { same "$up" /home || same "$up" /Users; }
+}
+
+# same reports whether $1 is the folder $2, also when it has two paths, as on a
+# disk that ignores case. A link is not the folder it leads to.
+same() {
+  [ "$1" != "$2" ] || return 0
+  # shellcheck disable=SC3013 # a shell without -ef goes by the paths
+  [ ! -L "$1" ] && [ "$1" -ef "$2" ] 2>/dev/null
+}
+
+# mine reports whether this account may change the rights of what look saw.
+mine() { [ "$(id -u)" = 0 ] || [ "$owner" = "$(id -u)" ]; }
+
+# look sets $foreign when $1 is neither yours nor root's, $open when its mode
+# lets another account write to it, and $listed_too when its access list on a
+# Mac does. For a folder on the way ($2 is above), others may add to it where
+# they can't replace what is there, as in /tmp. A link ($2 is link) has no rights.
+look() {
+  foreign="" open="" listed_too=""
+  # shellcheck disable=SC2012 # one entry, in the form every system prints
+  entry=$(ls -ldn "$1" 2>/dev/null) || err "can't look at $1; set CADENZA_COMPOSE_DIR to a folder of your own"
+  read -r mode _ owner group _ <<EOF
+$entry
+EOF
+  case "$trusted$mode:$owner" in
+    *" $owner "*|*" -"*":$unpacked") ;;
+    *) foreign=1 ;;
+  esac
+  case "${2:-}:$mode" in link:*|above:?????????[tT]*) return 0 ;; esac
+  case "$mode" in
+    ????????w*) open=1 ;;
+    ?????w????+*) open=1 ;; # it has a list of accounts, and the group's w stands for theirs
+    ?????w*) own_group "$group" || open=1 ;;
+  esac
+  if [ -n "$mac" ] && shared_on_mac "$1"; then listed_too=1; fi
+}
+
+# wrong says what look found, about the name $1.
+wrong() {
+  if [ -n "$foreign" ]; then
+    printf '%s belongs to another account' "$1"
+  elif [ -n "$open$listed_too" ]; then
+    printf 'other accounts can change %s' "$1"
+  fi
+}
+
+# stop ends the script because of $why, with the command $2 that puts it right,
+# or without one when $needed is to stay as it is.
+# On a drive that shows every file as open, no command does: a file made in the
+# folder $1 just now tells.
+stop() {
+  if probe=$(umask 077; mktemp "$1/.cadenza-XXXXXX" 2>/dev/null); then
+    look "$probe"
+    rm -f "$probe"
+    [ -z "$foreign$open" ] || err "$why, and the drive it is on shows that for every file, as Windows drives in WSL (/mnt/c) and some network shares do, so nothing was installed or started: use a folder in your home folder, such as ~/cadenza, or, if you know that nobody else can change this one, run this again with CADENZA_TRUST_FOLDER=1 in front of sh"
+  fi
+  [ -z "$needed" ] || [ "$needed" != "$dir" ] \
+    || err "$why, so nothing was installed or started. Leave $needed as it is, others need it too: set CADENZA_COMPOSE_DIR to a folder of your own, such as ~/cadenza"
+  [ -z "$needed" ] \
+    || err "$why, so nothing was installed or started. Leave $needed as it is, others need it too: keep the files that $dir/.env names in COMPOSE_FILE, and those that links in $dir lead to, in a folder of your own, such as $dir"
+  err "$why, so nothing was installed or started: set CADENZA_COMPOSE_DIR to a folder only you can change or, if you know everything in this one, run $2 and then this again"
+}
+
+# own_group reports whether only trusted accounts are in the group with number
+# $1: many Linux systems give each person a group of their own and let it write.
+# On a Mac everybody starts in the same one, staff.
+own_group() {
+  [ -z "$mac" ] || return 1
+  case "$own_groups" in *" $1 "*) return 0 ;; esac
+  entry=$(getent group "$1" 2>/dev/null || awk -F: -v g="$1" '$3 == g' /etc/group)
+  [ -n "$entry" ] || return 1
+  # A directory service may not list everybody in a group; one named after its person is theirs.
+  awk -F: -v g="$1" '$3 == g { found = 1 } END { exit !found }' /etc/group || is_trusted "${entry%%:*}" || return 1
+  members=$(printf '%s\n' "${entry##*:}" | tr ',' '\n')
+  # Group 0 is root's: the accounts that start in it are the system's own.
+  [ "$1" = 0 ] || members=$(printf '%s\n' "$members"; accounts | awk -F: -v g="$1" '$4 == g { print $1 }')
+  while IFS= read -r name; do
+    [ -z "$name" ] || is_trusted "$name" || return 1
+  done <<EOF
+$members
+EOF
+  own_groups="$own_groups$1 "
+}
+
+# accounts prints the accounts of this computer as in /etc/passwd.
+accounts() { getent passwd 2>/dev/null || cat /etc/passwd; }
+
+# is_trusted reports whether the account named $1 is one of the trusted ones.
+is_trusted() {
+  number=$(id -u "$1" 2>/dev/null) || return 1
+  case "$trusted" in *" $number "*) return 0 ;; esac
+  return 1
+}
+
+# shared_on_mac reports whether the access list of $1, which its mode does not
+# show, lets another account change it.
+shared_on_mac() {
+  /bin/ls -lden "$1" | ME=$(id -un) awk '
+    NR > 1 && $2 != "user:" ENVIRON["ME"] && / allow / && /write|append|add_|delete|chown/ { found = 1 }
+    END { exit !found }'
 }
 
 # copy_stacks puts the release's files in the folder; .env, compose.override.yml

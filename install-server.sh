@@ -1014,8 +1014,10 @@ pair_later() {
   printf '\n'
   info "The cadenza CLI is not paired yet: $1"
   info "Once the server runs, pair the CLI and teach your agents ($SETUP_AGENTS) with:"
-  printf '    %s login http://localhost:%s --console-key %s\n    %s setup\n' \
-    "$(pasted "$cli")" "${later_port:-<port>}" "$(pasted_file "$later_dir/console.key")" "$(pasted "$cli")"
+  url="http://localhost:$later_port"
+  [ -n "$later_port" ] || url=$(quoted "http://localhost:<port>")
+  printf '    %s login %s --console-key %s\n    %s setup\n' \
+    "$(pasted "$cli")" "$url" "$(pasted_file "$later_dir/console.key")" "$(pasted "$cli")"
   [ -n "$later_port" ] || info "<port> is in the address the server prints when it starts."
 }
 

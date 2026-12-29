@@ -256,16 +256,19 @@ jobs:
       - name: Installers and the phone check
         run: |
           shellcheck install.sh install-server.sh install-docker.sh scripts/test-install.sh scripts/test-install-server.sh \
-            scripts/test-signing.sh scripts/test-install-release.sh \
+            scripts/test-signing.sh scripts/test-guard.sh scripts/test-guard-test.sh scripts/test-install-release.sh \
             packaging/keyhelper/linux/install.sh \
-            scripts/test-install-docker.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh \
+            scripts/test-install-docker.sh scripts/test-install-docker-folder.sh deploy/compose/up.sh scripts/test-compose-up.sh scripts/test-modes-android.sh \
             scripts/ios-e2e.sh scripts/test-ios-e2e.sh
           shellcheck scripts/sign-android.sh scripts/sign-ios.sh
+          sh scripts/test-guard-test.sh
           sh scripts/test-install.sh
           CADENZA_TEST_AS=darwin sh scripts/test-install.sh
           pwsh -NoLogo -NoProfile -File scripts/test-install-older.ps1
           sh scripts/test-install-server.sh
           sh scripts/test-install-docker.sh
+          sh scripts/test-install-docker-folder.sh
+          CADENZA_TEST_AS=darwin sh scripts/test-install-docker-folder.sh
           pwsh -NoLogo -NoProfile -File scripts/test-install.ps1
           sh scripts/test-compose-up.sh
           sh scripts/test-modes-android.sh

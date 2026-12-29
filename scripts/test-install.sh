@@ -6,8 +6,11 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=scripts/test-guard.sh
+. "$root/scripts/test-guard.sh"
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
+guard "$t"
 fails=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; fails=$((fails + 1)); }
 has() { grep -qF -- "$2" "$1" || fail "$1 lacks: $2"; }
@@ -54,7 +57,7 @@ mkdir -p "$home"
 # run installs release $VER (default 9.9.9); $DIR, when set, is CADENZA_INSTALL_DIR,
 # $SCRIPT another copy of install.sh, $SET one more setting.
 run() {
-  env -i PATH="${XPATH:-}${as:+$as:}${BIN:-/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
+  env -i PATH="${XPATH:-}${as:+$as:}${BIN:-$t/guard:/usr/bin:/bin}" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} \
     CADENZA_VERSION="v${VER:-9.9.9}" CADENZA_RELEASE_URL="file://$t/release-${VER:-9.9.9}" \
     ${DIR:+CADENZA_INSTALL_DIR=$DIR} ${SET:+"$SET"} sh "${SCRIPT:-$t/install.sh}" </dev/null >"$t/out" 2>&1
 }
@@ -71,8 +74,8 @@ has "$t/out" "v0.2.11 is from before releases were signed: only its checksum is 
 
 odd="$t/\$HOME"
 VER=0.2.11 DIR="$odd" run || fail "a dollar in the folder's name"
-line=$(grep 'export PATH=' "$t/out")
-[ "$(sh -c "$line; printf '%s' \"\$PATH\"")" = "$odd:$PATH" ] || fail "PATH changed the folder's name"
+line=$(printed_under 'in this terminal, run this first:' "$t/out")
+same_words "$line" export "PATH=$odd:$path_here" || fail "the line for the PATH"
 
 # 2. A rerun updates it in place, says from which version, and keeps the pairing.
 DIR="$t/bin" run || { cat "$t/out"; fail "update"; }
@@ -178,7 +181,7 @@ case "$*" in *api.github.com*) echo '"tag_name": "v0.2.11",'; exit 0 ;; esac
 exec /usr/bin/curl "$@"
 SH
 chmod +x "$t/web/curl"
-if env -i PATH="$t/web:${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_RELEASE_URL="file://$t/release-0.2.11" CADENZA_INSTALL_DIR="$t/bin" \
+if env -i PATH="$t/web:${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_RELEASE_URL="file://$t/release-0.2.11" CADENZA_INSTALL_DIR="$t/bin" \
   sh "$t/install.sh" </dev/null >"$t/out" 2>&1; then fail "an unsigned latest release must be named"; fi
 has "$t/out" "the latest release, v0.2.11, has no signature"
 has "$t/out" "name it: CADENZA_VERSION=v0.2.11"
@@ -231,7 +234,7 @@ latest() {
   chmod +x "$t/newer/cadenza"
   echo "$2" >"$t/latest"
   (sign_release "$t/ca" "$rel" "$2") # it sets variables of its own
-  env -i PATH="$t/fakebin:${as:+$as:}/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
+  env -i PATH="$t/fakebin:${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" ${TMPDIR:+TMPDIR=$TMPDIR} CADENZA_INSTALL_DIR="$t/newer" \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" </dev/null >"$t/out" 2>&1 || { cat "$t/out"; fail "$1 with latest $2"; }
 }
 while read -r installed release; do
@@ -281,7 +284,7 @@ paired() {
   printf '{\n  "installs": [\n    {\n      "agent": "codex",\n      "dir": "/work/my app",\n      "version": "0.3.0"\n    }\n  ]\n}\n' >"$conf/installed.json"
 }
 remove() {
-  env -i PATH="${as:+$as:}/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 ${CONF:+CADENZA_CONFIG_DIR="$CONF"} \
+  env -i PATH="${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" CADENZA_INSTALL_DIR="$t/gone" CADENZA_VERSION=v9.9.9 ${CONF:+CADENZA_CONFIG_DIR="$CONF"} \
     CADENZA_RELEASE_URL="file://$t/release-9.9.9" sh "$t/install.sh" "$@" </dev/null >"$t/out" 2>&1
 }
 paired
@@ -327,7 +330,7 @@ if remove --uninstall --purge; then fail "--uninstall went on when the guide sta
 { [ -x "$t/gone/cadenza" ] && [ -f "$conf/machine.key" ]; } || fail "a stopped --uninstall removed something"
 rm "$t/setup-fails"
 # Homebrew removes its own, and a word it doesn't know installs nothing.
-if env -i PATH="$t/opt/homebrew/bin:${as:+$as:}/usr/bin:/bin" HOME="$home" sh "$t/install.sh" --uninstall </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
+if env -i PATH="$t/opt/homebrew/bin:${as:+$as:}$t/guard:/usr/bin:/bin" HOME="$home" sh "$t/install.sh" --uninstall </dev/null >"$t/out" 2>&1; then fail "a Homebrew install must be left to brew"; fi
 has "$t/out" "brew uninstall cadenza"
 for wrong in --remove --purge; do
   rm -rf "$t/gone"
@@ -393,7 +396,8 @@ has "$t/out" "Removed what stopped upgrades left in $t/gone."
 remove --uninstall || fail "--uninstall with nothing left"
 lacks "$t/out" "Removed what stopped upgrades"
 
-if [ "$fails" -gt 0 ]; then
+if nothing_refused || fail "outside of the test's folder: $(cat "$t/guard/refused")"
+[ "$fails" -gt 0 ]; then
   echo "$fails install.sh test(s) failed" >&2
   exit 1
 fi

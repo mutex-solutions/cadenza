@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mutex-solutions/cadenza/internal/cli/prepare"
 	"github.com/mutex-solutions/cadenza/internal/kernel"
 	"github.com/mutex-solutions/cadenza/internal/spec"
 )
@@ -123,8 +124,12 @@ func loginLocal(ctx context.Context, a *App, server, name string, v spec.Version
 	}
 	if v.SetupNeeded {
 		if f.bool("no-wait") {
+			again := "run this again"
+			if word, ok := prepare.QuotePath(a.Self.GOOS, keyFile); ok {
+				again = "run `cadenza login " + server + " --console-key " + word + "`"
+			}
 			return kernel.Conflict("the server at %s is not set up yet", server).
-				WithFix("open %s on this computer, %s, then run `cadenza login %s --console-key %s`", server, setupSteps(v), server, keyFile)
+				WithFix("open %s on this computer, %s, then %s", server, setupSteps(v), again)
 		}
 		if err := waitForSetup(ctx, a, server, setupSteps(v), f.bool("no-browser")); err != nil {
 			return err

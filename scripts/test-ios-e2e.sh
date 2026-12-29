@@ -83,6 +83,8 @@ echo '{"inputText": "pass-word-1"}' >"$2/commands.json"
 [ ! -e "$TEST_DIR/crash" ] || echo report >"$HOME/Library/Logs/DiagnosticReports/Cadenza-new.ips"
 [ ! -e "$TEST_DIR/flow-fails" ]
 EOF
+# On a drive that runs no programs the shell would go past the stand-ins to the real ones.
+"$t/bin/make" 2>/dev/null || { echo "error: no program runs in $t; set TMPDIR to a folder where one does" >&2; exit 2; }
 mkfifo "$t/never"
 exec 8<>"$t/never" # held open, so the server waits
 
