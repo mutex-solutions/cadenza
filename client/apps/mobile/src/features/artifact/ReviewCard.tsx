@@ -13,6 +13,7 @@ import {
   postParts,
   questionWords,
   recipient,
+  saidIn,
   sameWords,
   sendWords,
   wordsKey,
@@ -93,7 +94,7 @@ export function ReviewCard(props: {
   const [asked, setAsked] = useState(false);
   const changesField = useFieldFocus(asked);
   const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useSendError();
+  const [failed, setFailed] = useSendError(saidIn(words));
   const [openedRound, setOpenedRound] = useState<string | undefined>(q.post_id || props.latestPostId);
   useEffect(() => {
     if (!openedRound && props.latestPostId) setOpenedRound(props.latestPostId);

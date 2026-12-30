@@ -157,20 +157,19 @@ describe("Send all", () => {
   });
 
   it.each([
-    ["an outage goes", offline(), 0],
-    ["a refusal stays", new ApiError("conflict", "Not now", 409), 1],
-  ])("once the connection is back, the line of %s", async (_, error, left) => {
+    ["an outage stays", offline(), questionWords.maybeSent],
+    ["a refusal stays", new ApiError("conflict", "Not now", 409), "Not now."],
+  ])("once the connection is back, the line of %s", async (_, error, said) => {
     await unsent.load(phone(), "src1");
     const o = await openArtifact(asking([ask("a")]), { "send-answers": () => Promise.reject(error) });
     await queueRed();
     await press("question-send-all");
-    const said = left ? "Not now." : questionWords.maybeSent;
     const lines = () => within(screen.getByTestId("question-bar")).queryAllByText(said);
     expect(lines()).toHaveLength(1);
     await o.becomes({ connection: "offline" });
     expect(lines()).toHaveLength(1);
     await o.becomes({ connection: "live" });
-    expect(lines()).toHaveLength(left);
+    expect(lines()).toHaveLength(1);
     expect(unsent.read("src1", "a")).toMatchObject({ queued: "1" });
   });
 

@@ -104,6 +104,12 @@ export function waitingNow({ store, view, postId }: Pick<SendQueue, "store" | "v
   };
 }
 
+/** Keep a failed Send all warning while any of its items still waits unchanged. */
+export function waitsStill(o: Pick<SendQueue, "store" | "view" | "postId">, was: Pressed): boolean {
+  const now = waitingNow(o);
+  return [...was.answers].some(([id, words]) => now.answers.get(id) === words) || [...was.comments].some((c) => now.comments.has(c));
+}
+
 /** What goes: what waited at the press and still says the same. What was queued or changed since waits for the next press. */
 function collect(o: SendQueue, view: ThreadView, pressed: Pressed): { batch: Batch; comments: QueuedComment[] } {
   const read = (key: string) => o.store.read(key);

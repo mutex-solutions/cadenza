@@ -18,7 +18,7 @@ import { Attachments } from "./attach/Attachments.tsx";
 import { useAttached } from "./attach/useAttached.ts";
 import { subscribeAnswers, useAnswers } from "./cards/answers.ts";
 import { Dialog } from "./ui/Dialog.tsx";
-import { useNotSentGone } from "./useWhenBack.ts";
+import { unanswered, useUnsentLine } from "./useWhenBack.ts";
 
 /** What else goes with the words: the ids of the artifacts attached to them. */
 export type WithWords = ReturnType<typeof artifactsBody>;
@@ -125,7 +125,9 @@ export function WriteDialog({
     if (waits) attached.queued();
     else attached.sent();
   });
-  useNotSentGone(send.setError);
+  useUnsentLine(keepAs, send);
+  // Its kept words went while this still shows them: the artifact has the comment, so the lost answer doesn't matter.
+  const error = unanswered(send.error) && text.trim() && !written(answers.read(keepAs)) ? null : send.error;
   // Files go alone too, but what points at a part needs words.
   const enough = optional || !!text.trim() || (attached.files.length > 0 && !part && !pointed);
   const ok = enough && !send.busy && !disabled && !held && !attached.files.some((f) => f.state === "up");
@@ -170,7 +172,7 @@ export function WriteDialog({
           attached={attached}
           off={send.busy}
           needsWords={!enough}
-          said={send.error ? errorLine(send.error) : undefined}
+          said={error ? errorLine(error) : undefined}
           computer={computer}
           onChange={() => send.setError(null)}
         >
@@ -181,8 +183,8 @@ export function WriteDialog({
             {warning}
           </p>
         )}
-        <ErrorText error={send.error} />
-        {!send.busy && !send.error && !!answers.read(keepAs).failed && (
+        <ErrorText error={error} />
+        {!send.busy && !error && !!answers.read(keepAs).failed && (
           <p className="cz-hint" role="status">
             {answerWords.notSentYet}
           </p>

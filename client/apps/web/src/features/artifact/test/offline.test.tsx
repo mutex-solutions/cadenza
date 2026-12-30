@@ -51,10 +51,10 @@ it("Send without a connection says that nothing was sent and the words are kept"
       .getByRole("radio", { name: /Retry once/ })
       .getAttribute("aria-checked"),
   ).toBe("true");
-  // The line is over with the outage; the answer still waits for Send.
+  // The answer still waits for Send, so the line stays when the outage is over.
   online.mockReturnValue(true);
   act(() => void window.dispatchEvent(new Event("online")));
-  expect(within(card).queryByRole("alert")).toBeNull();
+  expect(within(card).getByRole("alert").textContent).toBe(NOTHING);
 });
 
 it("Send stays in doubt on a server beside you: it may answer while the browser says offline", async () => {

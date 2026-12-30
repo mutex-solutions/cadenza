@@ -143,6 +143,7 @@ export {
   holdsWords,
   keepWhileSending,
   lastTry,
+  saidIn,
   sameWords,
   sendWords,
   stillThere,

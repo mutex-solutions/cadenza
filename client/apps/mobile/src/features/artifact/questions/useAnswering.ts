@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import {
   answerBody,
   artifactsBody,
@@ -11,6 +11,7 @@ import {
   keepWhileSending,
   questionWords,
   queueAnswer,
+  saidIn,
   sendQueue,
   sendWords,
   namesOf,
@@ -18,6 +19,7 @@ import {
   sentLine,
   takeOut,
   waitingNow,
+  waitsStill,
   wordsKey,
   type Asked,
   type AttachPlace,
@@ -35,6 +37,7 @@ import { useSourceHere, useWhenBack } from "../../../app/useWhenBack";
 import { errorText, useApp } from "../../../context";
 import type { QuestionAct } from "../../../lib/hostQuestions";
 import { choose } from "../../../lib/questionCard";
+import { unsent } from "../../../lib/unsent";
 import { haptics } from "../../../native/haptics";
 import { attachingOf, wordsPlace } from "../attach/attaching";
 import type { useAsked } from "./useAsked";
@@ -74,35 +77,64 @@ function useTogether(ask: boolean): { together: boolean | undefined; unreached: 
   return { together, unreached, canQueue: together ?? unreached };
 }
 
-/** Runs one send at a time: which one is under way, and what went wrong with the last. */
-function useOneSend() {
+/** A send that went wrong. */
+interface Failed {
+  id: string;
+  error: unknown;
+  /** Where its question stood at the press. */
+  at: string;
+  /** What its words said when it failed. */
+  said: string;
+  /** What waited at the press of Send all, and on which version. */
+  all?: { postId: string; was: Pressed };
+}
+
+/** Nothing was sent, or it may have gone through. */
+const unanswered = (f: Failed) => f.error instanceof ApiError && f.error.offline;
+
+/** Runs one send at a time. Each question keeps its own warning until the draft changes or an answer arrives. */
+function useOneSend(store: WordsStore, view: ThreadView | undefined, postId: string | undefined) {
   // The ref stops a second tap before the first one shows as busy.
   const under = useRef(false);
   const [busy, setBusy] = useState("");
-  const [failed, setFailed] = useState<{ id: string; error: unknown }>();
-  // "Can't reach the server" is over once it answers again.
-  useWhenBack(useCallback(() => setFailed((f) => (f?.error instanceof ApiError && f.error.offline ? undefined : f)), []));
-  async function run(id: string, work: () => Promise<unknown>): Promise<boolean> {
+  const [failures, setFailures] = useState<readonly Failed[]>([]);
+  const at = (id: string) =>
+    `${view?.questions.find((q) => q.id === id)?.status} ${view?.replies.filter((r) => r.question === id).at(-1)?.id}`;
+  const said = (id: string) =>
+    [wordsKey.answer(id), wordsKey.again(id)].map((key) => saidIn(store.read(key)) + (store.read(key).queued ?? "")).join();
+  useSyncExternalStore(unsent.subscribe, () => failures.map((f) => said(f.id)).join());
+  const stands = (f: Failed) =>
+    !view ||
+    !unanswered(f) ||
+    (f.all ? waitsStill({ store, view, postId: f.all.postId }, f.all.was) : f.at === at(f.id) && f.said === said(f.id));
+  const failed = failures.filter(stands);
+  // Editing back to the original words must not bring an old warning back.
+  if (failed.length < failures.length) setFailures(failed);
+  const clear = (id: string) => setFailures((all) => all.filter((f) => f.id !== id));
+  async function run(id: string, work: () => Promise<unknown>, was?: Pressed): Promise<boolean> {
     if (under.current) return false;
     under.current = true;
     setBusy(id);
-    setFailed(undefined);
+    setFailures((all) => all.filter((f) => f.id !== id && unanswered(f)));
     try {
       await work();
       haptics.success();
       return true;
     } catch (error) {
-      setFailed({ id, error });
+      const all = was && postId ? { postId, was } : undefined;
+      setFailures((others) => [...others, { id, error, at: at(id), said: said(id), all }]);
       return false;
     } finally {
       under.current = false;
       setBusy("");
     }
   }
-  const errors: Record<string, string> = failed
-    ? { [failed.id]: (failed.id === ALL && notSentLine(failed.error)) || errorText(failed.error) }
-    : {};
-  return { busy, errors, run, clear: () => setFailed(undefined) };
+  const errors: Record<string, string> = Object.fromEntries(
+    failed
+      .filter((f) => !f.all || f.all.postId === postId)
+      .map((f) => [f.id, (f.id === ALL && notSentLine(f.error)) || errorText(f.error)]),
+  );
+  return { busy, errors, run, clear };
 }
 
 /** What you had written before you skipped is there again when you answer after all. */
@@ -228,7 +260,8 @@ function useSendAll({ store, asked }: At, o: Answering, { run, taking: { refresh
   const sendAll = (review?: ReviewDecision, waited?: Pressed): Promise<boolean> => {
     const { view, postId } = o;
     if (!view || !postId) return Promise.resolve(false);
-    return run(ALL, async () => {
+    const was = waited ?? pressed();
+    const send = async () => {
       const sessionFor = sessionsFor(asked, o);
       const files = attachingOf(client, sourceId);
       const out = await sendQueue({
@@ -239,12 +272,13 @@ function useSendAll({ store, asked }: At, o: Answering, { run, taking: { refresh
         refresh,
         sessionFor,
         files,
-        pressed: waited,
+        pressed: was,
         ...(review ? { review } : {}),
       });
       if (out) toast(sentLine(namesOf(out.to, o.agent), out.open));
       await refresh().catch(() => undefined);
-    }).then((ok) => {
+    };
+    return run(ALL, send, was).then((ok) => {
       if (!ok) o.reload();
       return ok;
     });
@@ -258,7 +292,7 @@ export function useAnswering(at: At, o: Answering) {
   const { together, unreached, canQueue } = useTogether(
     at.comments.length > 0 || !!o.view?.questions.some((q) => q.status === "open" || store.read(wordsKey.answer(q.id)).queued),
   );
-  const { busy, errors, run, clear } = useOneSend();
+  const { busy, errors, run, clear } = useOneSend(store, o.view, o.postId);
   const attached = useAnswerFiles(asked, store);
   const taking = useTakeBack(o.view?.thread.id ?? "");
   const { refresh, takeBack } = taking;
