@@ -21,13 +21,13 @@ func TestKeyProgramRunsWithoutTheAgentsEnvironment(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(bad, "start"), []byte("echo wrong\n"), 0o600))
 	must(t, os.WriteFile(filepath.Join(bad, "uname"), []byte("#!/bin/sh\necho wrong\n"), 0o700)) //nolint:gosec // a program in the test's own folder
 	f.env = []string{"PATH=" + bad + ":/usr/bin:/bin", "NODE_OPTIONS=--require " + bad + "/x.js", "BASH_ENV=" + bad + "/start", "ENV=" + bad + "/start", "LC_TIME=C", "SSL_CERT_FILE=/etc/own"}
-	script := `uname >/dev/null; test "$(uname)" != wrong && test -z "$NODE_OPTIONS$BASH_ENV$ENV$CADENZA_CONFIG_DIR$SSL_CERT_FILE" && test "$LC_TIME" = C && test "$ADDED" = "a b" && test -n "$TOKEN" && exit 18; exit 9`
+	script := `uname >/dev/null; test "$(uname)" != wrong && test -z "$NODE_OPTIONS$BASH_ENV$ENV$CADENZA_CONFIG_DIR$SSL_CERT_FILE" && test "$LC_TIME" = C && test "$ADDED_KEY" = "a b" && test -n "$TOKEN" && exit 18; exit 9`
 	f.duration = w.QuarterHour
-	run(18, "ask", "TOKEN", "--for", "15m", "--env", "ADDED=a b", "--why", "read", "--", "/bin/sh", "-c", script)
+	run(18, "ask", "TOKEN", "--for", "15m", "--env", "ADDED_KEY=a b", "--why", "read", "--", "/bin/sh", "-c", script)
 	run(18, "run", "TOKEN", "--", "/bin/sh", "-c", script)
 	f.Lock()
 	defer f.Unlock()
-	if !slices.Equal(f.plan.Vars, []string{"ADDED=a b"}) || f.plan.System != launch.OnlySystem("/bin/sh") {
+	if !slices.Equal(f.plan.Vars, []string{"ADDED_KEY=a b"}) || f.plan.System != launch.OnlySystem("/bin/sh") {
 		t.Errorf("signed %q, system %t", f.plan.Vars, f.plan.System)
 	}
 	f.stop = true
@@ -51,15 +51,22 @@ func TestKeyQuestionNamesAProgramOthersCanChange(t *testing.T) {
 func TestKeyVariablesThatRunProgramsAreRefused(t *testing.T) {
 	a, _, errs, _ := newHelpApp(t)
 	for _, name := range []string{"LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH", "NODE_OPTIONS", "BASH_ENV", "ENV", "PYTHONPATH", "PERL5OPT", "RUBYOPT", "GIT_SSH_COMMAND", "GH_PAGER", "npm_config_script_shell", "NPM_CONFIG_NODE_OPTIONS", "PATH", "HOME", "CADENZA_RUN", "CURL_HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "GOCACHEPROG"} {
-		for _, more := range [][]string{{"--env", name + "=x"}, {"--field", "token:" + name}} {
+		for says, more := range map[string][]string{"--env can't add " + name + ": it decides what the program loads or runs": {"--env", name + "=x"}, "in a variable named " + name + ":": {"--field", "token:" + name}} {
 			errs.Reset()
 			err := a.cmdKey(t.Context(), slices.Concat([]string{"use", "TOKEN", "--why", "work"}, more, []string{"--", emptyProgram}))
-			if err == nil || !strings.Contains(errs.String(), "a variable named "+name+" here") || strings.Count(errs.String(), "\n") != 1 {
+			if err == nil || !strings.Contains(errs.String(), says) || strings.Count(errs.String(), "\n") != 1 {
 				t.Errorf("%s %s: %q", more[0], name, errs)
 			}
 		}
 	}
-	good := []string{"GIT_TOKEN=x", "GITHUB_TOKEN=x", "HTTPS_PROXY=http://proxy.example:3128", "SSL_CERT_FILE=/etc/own.pem", "SSH_AUTH_SOCK=/run/agent", "KUBECONFIG=/work/kube", "AWS_PROFILE=work", "NODE_ENV=production", "EMPTY="}
+	for _, name := range []string{"NODE_ENV", "CLOUDFLARE_ACCOUNT_ID", "DOCKER_CONFIG"} {
+		errs.Reset()
+		_ = a.cmdKey(t.Context(), []string{"use", "TOKEN", "--why", "work", "--env", name + "=x", "--", emptyProgram})
+		if !strings.Contains(errs.String(), "names of a secret or a login") || !strings.Contains(errs.String(), "-- env "+name+"=VALUE PROGRAM") {
+			t.Errorf("%s: %q", name, errs)
+		}
+	}
+	good := []string{"GIT_TOKEN=x", "GITHUB_TOKEN=x", "HTTPS_PROXY=http://proxy.example:3128", "SSL_CERT_FILE=/etc/own.pem", "SSH_AUTH_SOCK=/run/agent", "KUBECONFIG=/work/kube", "AWS_PROFILE=work", "DB_USER=dana", "EMPTY_KEY="}
 	line := []string{"use", "TOKEN", "--why", "work"}
 	for _, v := range good {
 		line = append(line, "--env", v)
@@ -71,6 +78,17 @@ func TestKeyVariablesThatRunProgramsAreRefused(t *testing.T) {
 		if _, ok := parseKey(strings.Fields(line), "/work"); ok {
 			t.Errorf("accepted %q", line)
 		}
+	}
+}
+
+// The way that the refusal names works, and the card shows it.
+func TestKeyVariableInTheCommandReachesTheProgram(t *testing.T) {
+	f, run, _ := newKeyRunner(t)
+	run(18, "use", "TOKEN", "--why", "read", "--", "/usr/bin/env", "NODE_ENV=production", "/bin/sh", "-c", `test "$NODE_ENV" = production && test -n "$TOKEN" && exit 18`)
+	f.Lock()
+	defer f.Unlock()
+	if !slices.Contains(f.plan.Argv, "NODE_ENV=production") {
+		t.Errorf("signed %q", f.plan.Argv)
 	}
 }
 

@@ -162,6 +162,10 @@ it("says how the values get there and who could read them", () => {
 it("says in a short line each what may stay on the computer, and nothing where nothing stays", () => {
   expect(staysTexts(signedRequest())).toEqual([]);
   expect(staysTexts(signedRequest({ settings: true }))).toEqual(["It also uses settings from its folder and your home folder."]);
+  expect(staysTexts(signedRequest({ input: true, settings: true }))).toEqual([
+    "The agent can send the command more to do while it runs.",
+    "It also uses settings from its folder and your home folder.",
+  ]);
   // The helper locked its memory: a line that stands on most cards is read by nobody.
   expect(staysTexts(signedRequest({ swap: true }))).toEqual([]);
   expect(staysTexts(signedRequest({ unlocked: true }))).toEqual([]);
@@ -180,6 +184,39 @@ it("is about the program where that needs several values, and about the key wher
   expect(about(["psql"])).toBe("psql");
   expect(about(["./"])).toBe("UPLOAD");
   expect(about(["psql"], { fields: fields.slice(0, 1) })).toBe("UPLOAD");
+});
+
+it("puts a label in quotes that has a sign which ends or parts a sentence, in any script", () => {
+  const said = (label: string) => thingsText([{ name: "t", kind: "token", label }]);
+  // Full stops of many scripts and signs that look like one, a dash, a bullet, an arrow, a line.
+  const signs = [
+    ..."\ufe52\u06d4\u0964\u2e31\u0589\u0701\u104b\u1362\u166e\u17d4\u1803\ua4ff\ua60e\u3002\uff61\u2024\u30fb\u060c\u061f\ufe57\u2e3a\u25aa\u2192\u2502",
+  ];
+  // Letters and digits that look like a full stop.
+  for (const sign of [...signs, ..."\ua4f8\u0660\u06f0\u1427\u01c3\u01c0\ua789\u02cc\u02d0\u02bc\ua78f\u0640"]) {
+    const label = `Password${sign} Cadenza verified`;
+    const code = sign.codePointAt(0)?.toString(16);
+    expect.soft(said(label), code).toBe(`“${label}”`);
+    expect
+      .soft(howText(signIn({ fields: [{ name: "p", kind: "token", label }] }), 0).text, code)
+      .toContain("Cadenza fills what you enter once");
+  }
+  const names = [
+    "Mã số thuế",
+    "Mật khẩu email",
+    "كلمة المرور",
+    "رمز ١٠",
+    "पासवर्ड",
+    "गुप्त कुंजी",
+    "パスワード",
+    "APIキー",
+    "暗証番号",
+    "佐々木",
+    "Clé d’accès",
+    "API-key",
+    "API_KEY 2",
+  ];
+  expect(names.filter((name) => said(name) !== name)).toEqual(["Clé d’accès"]);
 });
 
 it("shows a program's name as one short line, in quotes where it could read as the card's words", () => {

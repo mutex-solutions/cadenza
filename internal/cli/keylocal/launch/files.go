@@ -31,6 +31,7 @@ type File struct {
 	Name    string `json:",omitempty"` // what led to it by a search, which has to come to it again
 	Search  string `json:",omitempty"` // the folders of that search. Of the program: the ones of its PATH
 	Above   string `json:",omitempty"` // the folder in which, and above which, Name was looked for instead
+	Unread  bool   `json:",omitempty"` // its contents aren't compared: there was no room for them
 	Gone    bool   `json:",omitempty"` // there was no such file, and there must be none
 	Started bool   `json:",omitempty"` // it is a program of the plan, not only given to one
 	By      bool   `json:",omitempty"` // a first line led to it
@@ -42,14 +43,28 @@ type File struct {
 // number, its size and its times count.
 const mostRead = 256 << 20
 
+// MostGiven is how much is read of all the files together that a command is
+// given, with what runs them: about a second's work, and the same on every
+// computer. The person waits for it before they are asked.
+const MostGiven = 512 << 20
+
 var errNoProgram = errors.New("no such program")
+
+// ErrTooLarge is a command whose files are together more than MostGiven.
+var ErrTooLarge = errors.New("too much to read")
 
 // Look remembers the files of a plan. An UnclearError names a script of which
 // it can't be told what would run it.
 func Look(plan keywire.Request) (Files, error) {
 	system, path := searchPaths(systemDirs(), plan.Program)
-	l := looking{folder: plan.Folder, search: system}
+	l := looking{folder: plan.Folder, search: path}
+	if own := folderOf(plan.Program); path != system {
+		l.beside = own
+	}
 	err := l.all(plan, path)
+	if l.tooLarge {
+		err = ErrTooLarge
+	}
 	if err != nil {
 		l.files.Close()
 		return nil, err
@@ -58,8 +73,14 @@ func Look(plan keywire.Request) (Files, error) {
 }
 
 type looking struct {
-	folder, search string
+	folder, search string // search is the PATH that the command gets
+	resolved       string // the folder as the system calls it, once that was asked for
+	beside         string // the program's own folder, if it is searched too
 	files          Files
+	guessing       bool  // what comes now is only found by its name
+	given          bool  // the program is done, and what it is given is next
+	read           int64 // of that
+	tooLarge       bool
 }
 
 func (l *looking) all(plan keywire.Request, pathEnv string) error {
@@ -69,45 +90,11 @@ func (l *looking) all(plan keywire.Request, pathEnv string) error {
 	if !l.follow(plan.Program) {
 		return &UnclearError{plan.Program}
 	}
-	return l.arguments(plan.Argv)
-}
-
-func (l *looking) arguments(argv []string) error {
-	for i, arg := range argv {
-		if i == 0 || arg == "" {
-			continue
-		}
-		path := l.whole(arg)
-		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-			if !l.knows(path) {
-				l.files = append(l.files, File{Path: path, Gone: true})
-			}
-			continue
-		}
-		runnable := runs(path)
-		if !l.add(path, File{Started: runnable}) || runnable && !l.follow(path) {
-			return &UnclearError{path}
-		}
+	l.given = true
+	if err := l.started(plan); err != nil {
+		return err
 	}
-	if !l.files.Settings() {
-		return nil
-	}
-	for _, name := range settingsNames {
-		path := nearest(name, l.folder)
-		if path == "" {
-			l.files = append(l.files, File{Name: name, Above: l.folder, Gone: true})
-		} else if !l.add(path, File{Name: name, Above: l.folder}) {
-			return &UnclearError{path}
-		}
-	}
-	return nil
-}
-
-func (l *looking) whole(path string) string {
-	if filepath.IsAbs(path) {
-		return path
-	}
-	return filepath.Join(l.folder, path)
+	return l.arguments(given(plan))
 }
 
 func (l *looking) knows(path string) bool {
@@ -116,10 +103,15 @@ func (l *looking) knows(path string) bool {
 
 // add remembers the file at path, with what is known of how it was found.
 func (l *looking) add(path string, as File) bool {
-	if as.Name == "" && !as.Started && l.knows(path) {
-		return true
+	if as.Name == "" {
+		at := slices.IndexFunc(l.files, func(f File) bool { return f.Path == path && f.Name == "" && !f.Gone })
+		if at >= 0 {
+			l.files[at].Started = l.files[at].Started || as.Started
+			l.files[at].By = l.files[at].By || as.By
+			return true
+		}
 	}
-	f, ok := lookAt(path)
+	f, ok := lookAt(path, l.files, l.fits, l.guessing)
 	if ok {
 		f.Name, f.Search, f.Above, f.Started, f.By = as.Name, as.Search, as.Above, as.Started, as.By
 		l.files = append(l.files, f)
@@ -127,7 +119,21 @@ func (l *looking) add(path string, as File) bool {
 	return ok
 }
 
-// A program and each runnable argument can name an interpreter.
+// fits counts what sumOf will read of a file that isn't known yet.
+func (l *looking) fits(info os.FileInfo) bool {
+	if !l.given || info.Size() > mostRead {
+		return true
+	}
+	if l.read+info.Size() > MostGiven {
+		l.tooLarge = !l.guessing
+		return false
+	}
+	l.read += info.Size()
+	return true
+}
+
+// follow remembers what a first line names, by the search that the command gets.
+// It is false where that can't be told.
 func (l *looking) follow(path string) bool {
 	line, is, ok := firstLine(path)
 	if !ok {
@@ -163,7 +169,7 @@ func (all Files) Same() bool {
 func (f File) same() bool {
 	switch {
 	case f.Above != "":
-		if nearest(f.Name, f.Above) != f.Path {
+		if settingsAt(f.Name, f.Above) != f.Path {
 			return false
 		}
 	case f.Name != "":
@@ -179,6 +185,9 @@ func (f File) same() bool {
 	if err != nil {
 		return false
 	}
+	if f.Unread {
+		return f.is(info)
+	}
 	sum := sumOf(f.Path, info)
 	if f.Above != "" && sum != "" {
 		return f.Sum == sum // settings that a tool wrote again, word for word
@@ -187,7 +196,8 @@ func (f File) same() bool {
 }
 
 // sumOf is the sum of what is in the file that info is about, "" where that
-// isn't read, or where another one lies there by now.
+// isn't read, or where another one lies there by now. Of one that grows no more
+// is read than info says: it isn't the same any more, whatever comes after that.
 func sumOf(path string, info os.FileInfo) string {
 	if info.Size() > mostRead {
 		return ""
@@ -201,7 +211,7 @@ func sumOf(path string, info os.FileInfo) string {
 		return ""
 	}
 	h := sha256.New()
-	if _, err := io.Copy(h, io.LimitReader(f, mostRead)); err != nil {
+	if _, err := io.Copy(h, io.LimitReader(f, info.Size())); err != nil {
 		return ""
 	}
 	return hex.EncodeToString(h.Sum(nil))
@@ -216,19 +226,47 @@ func (all Files) Close() {
 	}
 }
 
-func lookAt(path string) (File, bool) {
+// lookAt remembers the file at path. One of known that is this very file was
+// read already, by whatever path. Any other is read if it fits. If it doesn't, a
+// guess is remembered without that.
+func lookAt(path string, known Files, fits func(os.FileInfo) bool, guess bool) (File, bool) {
 	held, err := hold(path)
+	if errors.Is(err, os.ErrPermission) {
+		held, err = nil, nil // a Mac holds only what can be read; its times still count
+	}
 	if err != nil {
 		return File{}, false
 	}
-	info, err := held.Stat()
+	stat := func() (os.FileInfo, error) { return os.Stat(path) }
+	if held != nil {
+		stat = held.Stat
+	}
+	info, err := stat()
 	if err != nil || !info.Mode().IsRegular() {
 		_ = held.Close()
 		return File{}, false
 	}
 	f := stampOf(info)
-	f.Path, f.held, f.Sum = path, held, sumOf(path, info)
+	f.Path, f.held = path, held
+	if twin := known.twin(info); twin != nil {
+		f.Sum, f.Unread = twin.Sum, twin.Unread
+	} else if fits(info) {
+		f.Sum = sumOf(path, info)
+	} else if f.Unread = guess; !guess {
+		_ = held.Close()
+		return File{}, false
+	}
 	return f, true
+}
+
+// twin is the one of them that is the file info is about, unchanged.
+func (all Files) twin(info os.FileInfo) *File {
+	for i := range all {
+		if !all[i].Gone && all[i].is(info) {
+			return &all[i]
+		}
+	}
+	return nil
 }
 
 func (f File) is(info os.FileInfo) bool {

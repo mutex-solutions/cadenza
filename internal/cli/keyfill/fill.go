@@ -25,12 +25,14 @@ type Page struct {
 	*socket
 	plan        w.Request
 	doc, loader string
+	frame       string // the top one, whose document is filled
 }
 
 // Result distinguishes no write, a partial write and a lost reply.
 type Result struct {
 	Checked, Filled, Unknown bool
-	Submitted                bool // filled, and its button pressed too
+	Pressed                  bool // filled, and its button pressed too
+	Submitted                bool // and the browser was seen to send the form to the site
 	Wrote                    int
 	Reason                   string // one of reasons, never the page's words
 	Fits                     int    // how many fields would fit, where not one is meant
@@ -154,7 +156,7 @@ func (p *Page) document(fresh bool) Result {
 		p.call("Runtime.evaluate", object{"contextId": world.ExecutionContextID, "expression": "document"}, &doc) != nil || doc.Result.ObjectID == "" {
 		return fail
 	}
-	p.doc, p.loader = doc.Result.ObjectID, f.LoaderID
+	p.doc, p.loader, p.frame = doc.Result.ObjectID, f.LoaderID, f.ID
 	return Result{Checked: true}
 }
 
@@ -175,7 +177,53 @@ func (p *Page) Fill(values [][]byte, ready func() bool) Result {
 	if !ready() {
 		return Result{Reason: w.Expired}
 	}
-	return p.invoke(values)
+	if p.plan.Submit == "" {
+		return p.invoke(values)
+	}
+	watch := &sending{site: p.plan.Site, frame: p.frame}
+	p.event = watch.hear
+	defer func() { p.event = nil }()
+	if p.watch() != nil {
+		return Result{Reason: w.PageChanged}
+	}
+	r := p.invoke(values)
+	if r.Pressed {
+		// Each call reads what the browser has said up to its answer.
+		for end := time.Now().Add(seenWithin); !watch.any && time.Now().Before(end) && p.watch() == nil; {
+			time.Sleep(50 * time.Millisecond)
+		}
+		r.Submitted = watch.seen
+	}
+	if !r.Unknown {
+		_ = p.call("Network.disable", object{}, &struct{}{})
+	}
+	return r
+}
+
+// seenWithin is how long a pressed button has to lead to a sent form.
+var seenWithin = 3 * time.Second
+
+// watch has the browser say what it sends, and keep nothing of it.
+func (p *Page) watch() error {
+	return p.call("Network.enable", object{"maxTotalBufferSize": 0, "maxResourceBufferSize": 0, "maxPostDataSize": 0}, &struct{}{})
+}
+
+// sending is what the browser says of the first page it asks for in the place
+// of the filled one. The page itself has no say in that.
+type sending struct {
+	site, frame string
+	any, seen   bool
+}
+
+func (s *sending) hear(method string, params json.RawMessage) {
+	var p struct {
+		FrameID, Type string
+		Request       struct{ URL, Method string }
+	}
+	if s.any || method != "Network.requestWillBeSent" || json.Unmarshal(params, &p) != nil || p.Type != "Document" || p.FrameID != s.frame {
+		return
+	}
+	s.any, s.seen = true, p.Request.Method == "POST" && origin(p.Request.URL) == s.site
 }
 
 func (p *Page) invoke(values [][]byte) Result {

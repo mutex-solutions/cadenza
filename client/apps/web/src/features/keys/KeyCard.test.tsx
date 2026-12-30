@@ -58,6 +58,14 @@ it("says what the computer signed about what may stay there, and only then", asy
   expect(await said({ ...gitHub, swap: true, unlocked: true, keeps: true })).toEqual([true, true]);
 });
 
+it("says that the agent can send the command more to do, only where the computer signed so", async () => {
+  for (const input of [false, true]) {
+    const { unmount } = await openKeys(stub, stub.ask({ input }).id);
+    expect(card().includes("The agent can send the command more to do while it runs.")).toBe(input);
+    unmount();
+  }
+});
+
 describe("a key for one command", () => {
   it("says who asks for what, shows the whole command and offers no time", async () => {
     await openKeys(stub, stub.ask({ argv: ["npm", "publish", "a b"], why: "Publish it." }).id);

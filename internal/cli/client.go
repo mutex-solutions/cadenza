@@ -298,5 +298,9 @@ func retryAfter(h string) time.Duration {
 	if err != nil || n < 0 {
 		return time.Minute
 	}
-	return time.Duration(n) * time.Second
+	return time.Duration(min(n, longestWait)) * time.Second
 }
+
+// longestWait is a day in seconds: no server means more, and a larger number
+// would not even fit into a time.
+const longestWait = 24 * 60 * 60

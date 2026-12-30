@@ -94,7 +94,7 @@ type Run struct {
 	Result    string
 	Code      int
 	Reason    string // a word of a fixed list
-	Submitted bool   // the button was pressed after the page was filled
+	Submitted bool   // the browser was seen to send the filled form to the site
 }
 
 // NewRun is the start s that was just allowed.

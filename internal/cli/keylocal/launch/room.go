@@ -63,6 +63,10 @@ func (a Action) start(cmd *exec.Cmd) (control *os.File, how How) {
 		return nil, NotStarted
 	}
 	defer theirs.Close()
+	if writeParts(control, [][]byte{[]byte(a.Mark)}) != nil { // it waits there for the watcher
+		_ = control.Close()
+		return nil, NotStarted
+	}
 	if how = a.startWith(cmd, theirs); how != ByItself {
 		_ = control.Close()
 		return nil, how

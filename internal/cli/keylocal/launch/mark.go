@@ -7,16 +7,15 @@ import "bytes"
 // MarkName is the variable that names the run a process came from.
 const MarkName = "CADENZA_RUN"
 
-// markIn is the mark in an environment, "" if there is none.
-func markIn(env []byte) string {
+// hasMark looks at every variable of that name: a program may have added one.
+func hasMark(env []byte, mark string) bool {
+	if mark == "" {
+		return false
+	}
 	for v := range bytes.SplitSeq(env, []byte{0}) {
-		if mark, ok := bytes.CutPrefix(v, []byte(MarkName+"=")); ok {
-			return string(mark)
+		if bytes.HasPrefix(v, []byte(MarkName+"="+mark)) {
+			return true
 		}
 	}
-	return ""
-}
-
-func hasMark(env []byte, mark string) bool {
-	return mark != "" && bytes.HasPrefix([]byte(markIn(env)), []byte(mark))
+	return false
 }

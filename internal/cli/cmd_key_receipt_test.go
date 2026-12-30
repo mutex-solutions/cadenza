@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -19,6 +20,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mutex-solutions/cadenza/internal/cli/keyfill"
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal"
+	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/sleepclock"
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
@@ -151,6 +154,47 @@ func TestKeyExpiredBeforeUse(t *testing.T) {
 	}
 }
 
+// What would fail after the person answered is looked at first: a clock that a
+// sandbox hides, and the socket that later commands come to.
+func TestKeyHelperIsReadyBeforeAnybodyIsAsked(t *testing.T) {
+	plan := w.Request{Name: "TOKEN", Why: "read", Method: w.Env, Fields: []w.Field{{Name: "TOKEN", Kind: w.Token, Label: "TOKEN"}}, Program: emptyProgram, Argv: []string{"true"}, Folder: "/"}
+	for name, c := range map[string]struct {
+		op    string
+		clock keylocal.Clock
+		path  string // in the helper's folder
+		want  string
+	}{
+		"no clock":              {"use", &keySleep{since: sleepclock.Unreadable}, "job", keyNoClock},
+		"no clock, for a time":  {"ask", &keySleep{since: sleepclock.Unreadable}, "job", keyNoClock},
+		"no socket, for a time": {"ask", &keySleep{since: time.Hour}, "missing/job", keyNoSocket},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asAnAgent()
+			h, f := testKeeper(t)
+			h.a.HTTP = &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+				t.Error("the server was asked")
+				return nil, errors.New("not here")
+			})}
+			h.c = &client{a: h.a, server: h.server, sess: agentSession{Agent: "agent", ID: "thread"}}
+			h.clock, h.path = c.clock, filepath.Join(h.dir, c.path)
+			sender, caller := testKeySocket(t)
+			h.keep(t.Context(), keyArgs{Op: c.op, Plan: plan}, sender)
+			var reply keyReply
+			for keyRead(caller, &reply) && len(reply.Notes) > 0 {
+				reply = keyReply{}
+			}
+			if reply.Error != c.want || f.reached {
+				t.Errorf("%+v, want %s", reply, c.want)
+			}
+			a, _, errs, _ := newHelpApp(t)
+			_ = (&keyAgent{a: a}).refuse(reply.Error)
+			if got := errs.String(); !strings.Contains(got, "Your human was not asked") {
+				t.Errorf("the agent hears %q", got)
+			}
+		})
+	}
+}
+
 func TestKeyCancelWithdrawsWaitingRequest(t *testing.T) {
 	h, f := testKeeper(t)
 	sender, caller := testKeySocket(t)
@@ -185,12 +229,16 @@ func TestKeyPasskeySignedInByThePerson(t *testing.T) {
 	}
 }
 
-func TestKeySaysWhetherTheButtonWasPressed(t *testing.T) {
+func TestKeySaysWhetherTheFormWasSubmitted(t *testing.T) {
 	h, _ := testKeeper(t)
-	for said, submitted := range map[string]bool{"filled and submitted": true, "filled, not submitted": false} {
+	for said, reply := range map[string]keyReply{
+		"filled and submitted\n":           {Pressed: true, Submitted: true},
+		"filled, not known if submitted.":  {Pressed: true},
+		"filled. No button was pressed.\n": {},
+	} {
 		a, _, errs, _ := newHelpApp(t)
-		h.a = a
-		must(t, h.deliver(t.Context(), nil, keyArgs{Plan: h.plan}, keyReply{ID: h.plan.ID, Filled: true, Submitted: submitted}))
+		h.a, reply.ID, reply.Filled = a, h.plan.ID, true
+		must(t, h.deliver(t.Context(), nil, keyArgs{Plan: h.plan}, reply))
 		if !strings.Contains(errs.String(), said) {
 			t.Errorf("said %q, want %q", errs, said)
 		}
@@ -472,7 +520,7 @@ func TestKeyTimeEndsARunningProgramButNotOneGivenOnce(t *testing.T) {
 	for once, want := range map[bool]int{false: 137, true: 7} {
 		h, f := timedKeeper(t)
 		h.clock = lateClock{f, h.clock.Awake()}
-		h.once = once
+		h.once, h.plan.Input = once, true
 		sender, caller := testKeySocket(t)
 		in, input, e := os.Pipe()
 		must(t, e)

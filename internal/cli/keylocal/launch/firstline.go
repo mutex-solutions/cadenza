@@ -45,12 +45,13 @@ func firstLine(path string) (line string, script, ok bool) {
 	return line, script, true
 }
 
-// Accept one absolute interpreter, or one system name.
-var interpreter = regexp.MustCompile(`^(/[A-Za-z0-9_+./-]+)$`)
-var viaEnv = regexp.MustCompile(`^/usr/bin/env ([A-Za-z0-9_][A-Za-z0-9_+.-]*)$`)
+// One interpreter by its whole path, with at most one option that holds no path,
+// or one name. Every system reads these alike.
+var interpreter = regexp.MustCompile(`^(/[A-Za-z0-9_+@./-]+)(?:[ \t]+--?[A-Za-z][A-Za-z0-9-]*)?$`)
+var viaEnv = regexp.MustCompile(`^/usr/bin/env[ \t]+([A-Za-z0-9_][A-Za-z0-9_+@.-]*)$`)
 
 func parseLine(line string) (by, name string, ok bool) {
-	line = strings.TrimSuffix(line, "\n")
+	line = strings.Trim(strings.TrimSuffix(line, "\n"), " \t")
 	if len(line) > maxNamed {
 		return "", "", false
 	}
@@ -66,7 +67,7 @@ func parseLine(line string) (by, name string, ok bool) {
 
 func lookup(name, search string, runs func(string) bool) string {
 	for _, dir := range filepath.SplitList(search) {
-		if path := filepath.Join(dir, name); runs(path) {
+		if path := strings.TrimSuffix(dir, "/") + "/" + name; runs(path) {
 			return path
 		}
 	}

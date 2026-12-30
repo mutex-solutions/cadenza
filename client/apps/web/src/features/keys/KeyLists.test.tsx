@@ -101,7 +101,7 @@ describe("a receipt", () => {
     [
       "filled, but the button couldn't be pressed",
       () => (stub.run(spent(gitHub), { submitted: false }), stub.rows[0]!),
-      /^Filled atgithub\.com.*Username and password · Not submitted/,
+      /^Filled atgithub\.com.*Username and password · Not known if submitted/,
       true,
     ],
     [

@@ -85,6 +85,9 @@ func (k *keyAgent) grant(ctx context.Context, name string) (w.Grant, error) {
 func (k *keyAgent) contact(ctx context.Context, args keyArgs) (*net.UnixConn, error) {
 	a := k.a
 	info, _ := os.Lstat(k.path)
+	if info == nil { // no helper: a sandbox may forbid to try, whatever is there
+		return k.reconcile(ctx, args, nil, false)
+	}
 	c, e := keyDial(k.path)
 	if e == nil {
 		if args.Op == "run" && keyPeer(c) {
@@ -94,6 +97,10 @@ func (k *keyAgent) contact(ctx context.Context, args keyArgs) (*net.UnixConn, er
 			}
 		}
 		_ = c.Close()
+	} else if errors.Is(e, os.ErrPermission) { // a sandbox; the lock says whether a helper has the name
+		if args.Op == "run" {
+			return nil, k.refuse(keySandbox)
+		}
 	} else if !errors.Is(e, syscall.ENOENT) && !errors.Is(e, syscall.ECONNREFUSED) {
 		return nil, a.keyError("no key: offline")
 	}
@@ -102,19 +109,19 @@ func (k *keyAgent) contact(ctx context.Context, args keyArgs) (*net.UnixConn, er
 
 func (k *keyAgent) reconcile(ctx context.Context, args keyArgs, info os.FileInfo, connected bool) (*net.UnixConn, error) {
 	a := k.a
-	lock := lockKey(k.path)
+	lock, unwritable := lockKey(k.path)
 	if lock != nil {
 		defer lock.Close()
+	}
+	if unwritable != nil && args.Op != "run" {
+		return nil, a.keyFolder(k.dir)
 	}
 	g, err := k.grant(ctx, args.Plan.Name)
 	if err != nil {
 		return nil, a.keyReadError(err)
 	}
 	if lock == nil || connected {
-		if g.State == w.Closed {
-			return nil, k.refuse(g.Result)
-		}
-		return nil, a.keyError("busy " + g.ID)
+		return nil, k.taken(args.Op, g, unwritable != nil)
 	}
 	launch.EndMarked(k.mark()) // nobody watches over what is left of an earlier helper's runs
 	if info != nil {
@@ -128,7 +135,7 @@ func (k *keyAgent) reconcile(ctx context.Context, args keyArgs, info os.FileInfo
 		if g.Result == "" || g.Result == w.Ended && g.Until == 0 { // nothing was ever given that could have been stopped
 			return nil, k.refuse(w.Refused)
 		}
-		return nil, k.refuse(g.Result)
+		return nil, k.lastEnd(args.Op, g.Result)
 	}
 	c := k.spawn(lock, args)
 	if c == nil {
@@ -137,23 +144,54 @@ func (k *keyAgent) reconcile(ctx context.Context, args keyArgs, info os.FileInfo
 	return c, nil
 }
 
-const unclearScript = "no key: unclear. cadenza can't tell what would run %s: its first line has to name a program that is there. Your human was not asked. Give the interpreter and the script as the command instead."
+// taken is why this command can't have the name: its key ended, or a helper
+// has it, or nobody can have it in this folder.
+func (k *keyAgent) taken(op string, g w.Grant, unwritable bool) error {
+	if g.State == w.Closed {
+		return k.lastEnd(op, g.Result)
+	}
+	if unwritable {
+		return k.a.keyFolder(k.dir)
+	}
+	return k.a.keyError("busy " + g.ID)
+}
+
+// lastEnd says how the key ended that the name had.
+func (k *keyAgent) lastEnd(op, result string) error {
+	if op == "run" && result == w.Lost {
+		return k.refuse(keyGone)
+	}
+	return k.refuse(result)
+}
+
+const unclearScript = "no key: unclear. cadenza can't tell what would run %s: its first line has to name a program that is in the PATH the command gets. Your human was not asked. Give the interpreter and the script as the command instead."
+
+// notAsked is what the agent hears where the helper saw by itself that it
+// couldn't give or keep the key.
+var notAsked = map[string]string{
+	keyTooLarge: fmt.Sprintf("no key: too_large. The files this command is given are together more than %d MB, and cadenza reads them all before it asks. Your human was not asked. Give it fewer or smaller files, or the folder they are in.", launch.MostGiven>>20),
+	keyNoTree:   "no key: sandbox. The helper can't tell which agent will run later commands. Your human was not asked: use cadenza key use here, or keep the shell that started this open until it ends.",
+	keyNoSocket: "no key: sandbox. The helper can't take later commands here. Your human was not asked: use cadenza key use here.",
+	keyNoClock:  "no key: clock. The helper can't read here how long this computer has been on, so it couldn't end a key in time. Your human was not asked. Run this outside the sandbox.",
+	keyUnlocked: "no key: unlocked. This computer doesn't lock memory for keys (ulimit -l), and its swap isn't known to be encrypted. Your human was not asked. If they accept that a key may reach the disk, add --unlocked.",
+}
 
 func (k *keyAgent) refuse(reason string) error {
+	if words := notAsked[reason]; words != "" {
+		return k.a.keyError(words)
+	}
 	switch reason {
 	case w.Lost:
 		return k.a.keyError("no key: lost. If this follows every ask, this sandbox ends the keeper: use key use.")
 	case w.Refused, w.Stopped, w.Expired, w.Offline, w.FieldMissing, w.FieldAmbiguous, w.PageChanged, w.FieldBlocked, w.FillFailed, w.WrongSite:
 	case keyChanged:
 		return k.a.keyError("no key: changed. The program, what runs it, a file it is given or a settings file of its folder is another one now than when your human was asked. Ask again.")
+	case keyGone:
+		return k.a.keyError("no key: lost. The program that asked, or the helper that kept the key, has ended. Ask again, with ask as a command of its own.")
 	case keyUnfit:
 		return k.a.keyError(checkCommand)
-	case keyNoTree:
-		return k.a.keyError("no key: sandbox. The helper can't tell which agent will run later commands: use cadenza key use here.")
 	case keySandbox:
-		return k.a.keyError("no key: sandbox. The helper can't confirm the same rules here. Run from the process tree that asked, or ask for the key inside the sandbox under another NAME.")
-	case keyUnlocked:
-		return k.a.keyError("no key: unlocked. This computer doesn't lock memory for keys (ulimit -l), and its swap isn't known to be encrypted. Your human was not asked. If they accept that a key may reach the disk, add --unlocked.")
+		return k.a.keyError("no key: sandbox. The helper can't confirm the same rules here. Run from the process tree that asked, once the first command has ended, or ask for the key inside the sandbox under another NAME.")
 	case kernel.ReasonNotPaired:
 		return k.a.keyError("no key: not_paired. Your human has to allow this computer first: cadenza key pair.")
 	case kernel.ReasonBlocked:
@@ -228,10 +266,13 @@ func (k *keyAgent) deliver(ctx context.Context, c *net.UnixConn, args keyArgs, r
 		a.tell("once\n")
 	}
 	if reply.Filled {
-		if reply.Submitted {
+		switch {
+		case reply.Submitted:
 			a.tell("filled and submitted\n")
-		} else {
-			a.tell("filled, not submitted\n")
+		case reply.Pressed:
+			a.tell("filled, not known if submitted. The button was pressed, but no form was seen to go to the site. Look at the page.\n")
+		default:
+			a.tell("filled. No button was pressed.\n")
 		}
 		return nil
 	}
@@ -280,7 +321,11 @@ func keyCancelSignals() []os.Signal {
 }
 
 func (a *App) keyWait(wait time.Duration) error {
-	return a.keyError(fmt.Sprintf("no key: too_many. Too many requests. Ask again in %s.", max(wait, time.Second).Round(time.Second)))
+	return a.keyError(fmt.Sprintf("no key: too_many. Too many requests. Try again in %s.", max(wait, time.Second).Round(time.Second)))
+}
+
+func (a *App) keyFolder(dir string) error {
+	return a.keyError(fmt.Sprintf("no key: folder. cadenza can't use its own folder %s here, or can only read it. Your human was not asked. If this is a sandbox, run cadenza outside it.", dir))
 }
 
 func (a *App) keyReadError(err error) error {
