@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LibraryCounts, LibraryItem, LibraryPage, Machine } from "@cadenza/app-transport/api";
 import { ApiError, type Client } from "@cadenza/app-transport";
 import type { Source } from "../sources/sources.ts";
-import { libItem } from "../test/library.ts";
+import { fakeLibrary, libItem } from "../test/library.ts";
 import { EMPTY_FILTER } from "./sourceFilter.ts";
 import { SourcesLibraryStore } from "./sourcesStore.ts";
 import type { KeptLibraries, KeptLibrary } from "./sourceLibrary.ts";
@@ -48,6 +48,39 @@ describe("the library kept for a start without the server", () => {
     const s = store(client(page([libItem("a1")])), kept);
     await s.setFilter({ ...EMPTY_FILTER, q: "plan" });
     expect(kept.saved).toEqual({});
+  });
+
+  it("keeps one plain page for an offline start when the first view is a search", async () => {
+    const kept = keptIn();
+    const lib = fakeLibrary([libItem("b"), libItem("a", { title: "plan" })]);
+    const s = store(lib.client, kept);
+    await s.setFilter({ ...EMPTY_FILTER, q: "plan" });
+    await s.reload();
+    expect(s.getState().libs[0]?.items.map((i) => i.id)).toEqual(["a"]);
+    expect(lib.asked.filter((q) => !q.q)).toEqual([{ limit: 50 }]);
+    const next = store(client(OFFLINE), kept);
+    await next.setFilter(EMPTY_FILTER);
+    expect(next.getState().libs[0]?.items.map((i) => i.id)).toEqual(["b", "a"]);
+  });
+
+  it("a search asks for no extra page when the library is already kept", async () => {
+    const kept = keptIn({ home: { items: [libItem("saved")], machines: [], at: NOW } });
+    const lib = fakeLibrary([libItem("a")]);
+    await store(lib.client, kept).setFilter({ ...EMPTY_FILTER, q: "plan" });
+    expect(lib.asked.map((q) => q.q)).toEqual(["plan"]);
+  });
+
+  it("a late first page never replaces a library kept meanwhile", async () => {
+    const kept = keptIn();
+    const lib = fakeLibrary([libItem("a")]);
+    const s = store(lib.client, kept);
+    const good = { items: [libItem("new")], machines: [], at: NOW };
+    lib.meanwhile = () => {
+      if (!lib.asked.at(-1)?.q) kept.saved.home = good;
+    };
+    await s.setFilter({ ...EMPTY_FILTER, q: "plan" });
+    await s.reload();
+    expect(kept.saved.home).toBe(good);
   });
 
   it("shows the kept rows as saved when the server can't be reached on a fresh start", async () => {
