@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { type GestureResponderEvent, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Title } from "./Title";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MONO, useTheme } from "../theme";
@@ -39,6 +39,8 @@ export function Sheet(props: {
   screen?: string;
   /** The least height of what scrolls, for a sheet whose words come later: it does not jump up when they do. */
   minBody?: number;
+  /** A sheet that can shrink while open waits for the last finger to lift. */
+  onTouching?: (touching: boolean) => void;
   /** Android's scrollbar stays in sight, for a sheet that may look finished where it is cut off. */
   scrollbar?: boolean;
   /** A sheet of the settings: no grip and no ×, for a button in the footer closes it. Without a footer × comes with large text. */
@@ -70,6 +72,7 @@ export function Sheet(props: {
   useSheetOpen(props.visible);
   // On iOS it may have waited for the sheet before it.
   const [opened, setOpened] = useState(0);
+  const touch = props.onTouching ? (e: GestureResponderEvent) => props.onTouching?.(e.nativeEvent.touches.length > 0) : undefined;
   const opening = useOpeningTap(props.visible && `${opened} ${props.step}`);
   return (
     <SheetModal
@@ -97,6 +100,9 @@ export function Sheet(props: {
         />
         <View
           testID={props.testID}
+          onTouchStart={touch}
+          onTouchEnd={touch}
+          onTouchCancel={touch}
           accessibilityViewIsModal
           style={[
             styles.sheet,

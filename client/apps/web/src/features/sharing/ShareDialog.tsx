@@ -70,7 +70,7 @@ export function ShareDialog({ onClose, ...props }: Omit<Shared, "reload" | "put"
       ) : (
         <>
           {!error && <p className="cz-hint">Loading…</p>}
-          <ErrorText error={error} />
+          <ErrorText error={error} onRetry={reload} />
           {/* It needs none of the answers. */}
           {!!error && !what.showPeople && <OwnLink link={link} here={here} />}
         </>

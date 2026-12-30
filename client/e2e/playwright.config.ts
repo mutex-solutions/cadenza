@@ -69,6 +69,7 @@ export default defineConfig({
             name: "firefox",
             testMatch: [
               "attach.spec.ts",
+              "share-steady.spec.ts",
               "engines.spec.ts",
               "first-read.spec.ts",
               "first-script.spec.ts",

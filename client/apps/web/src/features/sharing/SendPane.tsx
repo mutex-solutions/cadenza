@@ -1,4 +1,5 @@
 /** Share → Send a copy: a private copy of one version for one or several people, and the way to the copies sent. */
+import { useState } from "react";
 import {
   addressOf,
   copiesSentCount,
@@ -15,7 +16,6 @@ import {
 } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useCopyLink } from "./useCopyLink.tsx";
-import { ErrorText } from "@cadenza/ui-web";
 import { picturesStored } from "../../app/drawnPictures.ts";
 import { HostSelect } from "./HostSelect.tsx";
 import { useServices } from "../../app/services.tsx";
@@ -23,6 +23,8 @@ import { Alone } from "./Alone.tsx";
 import { Cell } from "./Cell.tsx";
 import { PeopleForm } from "./PeopleForm.tsx";
 import type { Shared } from "./shared.ts";
+import { HostRetry } from "./HostRetry.tsx";
+import { useQuietSpace } from "./useQuietSpace.ts";
 import { useHostCan } from "./useHostCan.ts";
 import { useSending } from "./useSending.ts";
 import type { ViaNow } from "./useVia.ts";
@@ -61,10 +63,16 @@ export function SendPane({
   // An email address can become an invite, so it waits for what the other server does with those.
   const { can, error, retry } = useHostCan(gone ? undefined : hostId || undefined);
   const invites = !!hostId && hasEmails(sending.people);
-  const limits = [limitLine(sending.people, hostId, data.left), invites && can && !can.matchEmail && openInviteLine(server)];
+  // Keep room for the warning only if an address was typed before Via answered.
+  const [waitingFor, setWaitingFor] = useState("");
+  const early = invites && (!can || waitingFor === hostId) ? hostId : "";
+  if (early !== waitingFor) setWaitingFor(early);
+  const warning = invites && can && !can.matchEmail && openInviteLine(server);
   const sent = personCopies(copies);
-  const link = useCopyLink(what, hostId, sending.line, sending.busy);
   const offer = allowLinks && (hostId ? can?.copyLinks : here.mode === "public");
+  const link = useCopyLink(what, hostId, sending.line, sending.busy, !offer);
+  const { start, reserve } = useQuietSpace(allowLinks && !!hostId && !gone && !can);
+  const problem = <HostRetry subject="Via" error={error} retry={retry} />;
   const out = sent.length > 0 && (
     <div className="cell-g">
       <Cell line={copiesTitle(sent)} more={copiesSentCount(sent)} onOpen={onCopies} />
@@ -89,16 +97,39 @@ export function SendPane({
         here={addressOf(here.url)}
         choice={pick}
         lately={!hostId && here.mode === "public"}
-        limit={limits.filter(Boolean).join(" ")}
+        limit={
+          warning ||
+          (early ? (
+            <span className="share-space" aria-hidden="true" data-line={openInviteLine(server)} />
+          ) : (
+            limitLine(sending.people, hostId, data.left)
+          ))
+        }
         hint={accountFirstLine(sending.people, hostId, data)}
         disabled={gone || (invites && !can) || link.busy}
-        beside={offer && link.button}
+        server={addressOf(hosts.find((h) => h.id === hostId)?.url ?? "")}
+        beside={
+          offer
+            ? link.button
+            : reserve && (
+                <span aria-hidden="true" className="btn share-space">
+                  {S.shareOriginal.copyLink}
+                </span>
+              )
+        }
       >
         {pick && <HostSelect label="Via" value={hostId} gone={gone} onChange={setHostId} options={options} disabled={link.busy} />}
-        {offer && link.fields}
+        {(offer || reserve) && (
+          <div ref={start} className="share-slot">
+            <div className="share-options" inert={!offer} aria-hidden={!offer}>
+              {link.fields}
+            </div>
+            {problem}
+          </div>
+        )}
       </PeopleForm>
       {offer && link.result}
-      {invites && <ErrorText error={error} onRetry={retry} />}
+      {!offer && !reserve && problem}
       <p className="note">{S.shareOriginal.accept}</p>
       {out}
     </>

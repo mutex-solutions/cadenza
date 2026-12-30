@@ -15,6 +15,7 @@ import {
 import type { SentCopy } from "@cadenza/app-transport/api";
 import { Button, Dialog, ErrorText, Segmented, Select, SwitchRow, TextField, useAction } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
+import { HostRetry } from "./HostRetry.tsx";
 import { useHostCan } from "./useHostCan.ts";
 
 const ENDS = PAGE_ENDS.map(({ days, label }) => ({ value: String(days), label }));
@@ -55,16 +56,16 @@ function ChangeDialog({
     await onDone(f);
     onClose();
   });
+  const old = `${OLD_HOST}${f.days ? " So this page would not end." : ""}`;
   return (
     <Dialog className="share-dlg" title="Change" onClose={onClose}>
       {above}
-      {canSet === false ? (
-        <p className="dlg-hint">
-          {OLD_HOST}
-          {f.days ? " So this page would not end." : ""}
+      <div className="share-slot">
+        <p className="dlg-hint" aria-hidden={canSet !== false} data-line={canSet === false ? undefined : old}>
+          {canSet === false && old}
         </p>
-      ) : (
-        <div className="fld">
+        {error}
+        <div className="fld" aria-hidden={canSet === false || !!error}>
           <span className="fld-l">Expires</span>
           <Segmented
             label="Expires"
@@ -81,8 +82,7 @@ function ChangeDialog({
                 : "Open until you turn it off."}
           </p>
         </div>
-      )}
-      {error}
+      </div>
       <div className="cell-g">
         <SwitchRow
           label="Keep up to date"
@@ -116,7 +116,7 @@ export function ChangePage({ page, onChanged, onClose }: { page: SentCopy; onCha
       start={start}
       endNow={endLine(page.ends_at)}
       canSet={can?.setPages}
-      error={<ErrorText error={error} onRetry={retry} />}
+      error={error ? <HostRetry error={error} retry={retry} /> : null}
       syncHint={(on) =>
         syncHint(
           page,
@@ -178,7 +178,7 @@ export function ChangeNewPage({
     <ChangeDialog
       start={choices}
       canSet={can?.setPages}
-      error={<ErrorText error={error} onRetry={retry} />}
+      error={error ? <HostRetry error={error} retry={retry} /> : null}
       noSync={older}
       syncHint={() => "New versions go to the page on their own."}
       above={places.length > 1 && <Select label="Where it lives" value={hostId} onChange={setHostId} options={placeOptions(places)} />}

@@ -4,9 +4,17 @@ import { NameLine } from "@cadenza/app-state";
 import type { Client } from "@cadenza/app-transport";
 
 /** The line for this source, or for the one it sends through (host). off: nothing here goes to a person. */
-export function useNameLine(client: Client | undefined, host = "", off = false): NameLine | undefined {
+export function useNameLine(client: Client | undefined, host = "", off = false, onRead?: (host: string) => void): NameLine | undefined {
   const line = useMemo(() => (client && !off ? new NameLine(client) : undefined), [client, off]);
-  useEffect(() => void line?.load(host), [line, host]);
+  useEffect(() => {
+    let live = true;
+    void line?.load(host).then(() => {
+      if (live) onRead?.(host);
+    });
+    return () => {
+      live = false;
+    };
+  }, [line, host, onRead]);
   return line;
 }
 

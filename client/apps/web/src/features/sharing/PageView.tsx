@@ -22,6 +22,7 @@ import { useServices } from "../../app/services.tsx";
 import { Cell } from "./Cell.tsx";
 import { ChangePage } from "./ChangePage.tsx";
 import { LinkRow } from "./LinkRow.tsx";
+import { HostRetry } from "./HostRetry.tsx";
 import { useHostCan } from "./useHostCan.ts";
 
 export function PageView({
@@ -76,6 +77,7 @@ export function PageView({
           }
           more={place.disconnected && state !== "taken_down" ? `${place.name} is not connected any more.` : pageStateLine(page)}
         >
+          {open && !can?.setPages && state !== "ended" && <span className="sw share-space" aria-hidden="true" />}
           {can?.setPages && state !== "ended" && (
             <Switch
               on={state === "active"}
@@ -103,13 +105,21 @@ export function PageView({
           {page.behind > 0 && <Cell line={`Update to version ${newest}`} disabled={act.busy} onOpen={() => void act.run(update)} />}
         </div>
       )}
-      {can && !can.setPages && <p className="note">{OLD_HOST}</p>}
       <div className="cell-g">
-        {can?.setPages && <Cell line="Reset link" onOpen={() => setAsking("address")} />}
+        {open && (
+          <div className="share-slot">
+            <div className="cell" aria-hidden={!can || can.setPages}>
+              <span className="note" data-line={can && !can.setPages ? undefined : OLD_HOST}>
+                {can && !can.setPages && OLD_HOST}
+              </span>
+            </div>
+            <HostRetry error={error} retry={retry} />
+            {can?.setPages && <Cell line="Reset link" onOpen={() => setAsking("address")} />}
+          </div>
+        )}
         <Cell danger={!last.onlyHere} line={last.action} more={last.line} onOpen={() => setAsking("unpublish")} />
       </div>
       <ErrorText error={act.error ?? unread} />
-      <ErrorText error={error} onRetry={retry} />
       {asking === "change" && <ChangePage page={page} onChanged={onChanged} onClose={() => setAsking(null)} />}
       {asking === "address" && (
         <Confirm
