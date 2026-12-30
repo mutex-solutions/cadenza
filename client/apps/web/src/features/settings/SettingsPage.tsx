@@ -183,11 +183,11 @@ export default function SettingsPage({ params }: RouteProps) {
             {narrow && chip}
             <PaneTitle title={shown.label} />
             <ErrorText error={state.error} />
-            {!state.loaded && <p className="set-hint loading">Loading…</p>}
             {/* Server becomes Account once the mode is known: the same section, so what is in it stays. */}
             <div key={shown.key === "account" ? "server" : shown.key} className="set-pane-body">
               {body(shown.key)}
             </div>
+            {!state.loaded && <p className="set-hint loading">Loading…</p>}
           </div>
         )}
         <Notice message={notice.message} onDone={notice.clear} />

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mutex-solutions/cadenza/internal/cli/keyfill"
 	"github.com/mutex-solutions/cadenza/internal/cli/keylocal/launch"
+	"github.com/mutex-solutions/cadenza/internal/kernel"
 	w "github.com/mutex-solutions/cadenza/internal/pkg/keywire"
 )
 
@@ -63,7 +64,7 @@ func (h *keeper) start(ctx context.Context, c *net.UnixConn, r w.Request, auto b
 	if auto {
 		limit = h.automatic
 	}
-	fail := func(reason string) bool { keyWrite(c, keyReply{Error: reason}); return h.once }
+	fail := func(reason string) bool { keyWrite(c, keyReply{Error: reason, Wait: h.wait}); return h.once }
 	s, ok := h.command(r, auto)
 	if !ok {
 		return fail(w.Refused)
@@ -75,6 +76,11 @@ func (h *keeper) start(ctx context.Context, c *net.UnixConn, r w.Request, auto b
 	start := keyStart{plan: r, statement: s, limit: limit}
 	if !auto && h.page == nil { // the first command's caller started this helper: both live in one place
 		if start.room, ok = h.tree.Room(c); !ok {
+			if h.tree.Gone() {
+				h.over, h.why = w.EndLost, w.Lost
+				fail(keyGone)
+				return true
+			}
 			return fail(keySandbox)
 		}
 	}
@@ -99,14 +105,20 @@ type keyStart struct {
 func (h *keeper) authorize(ctx context.Context, c *net.UnixConn, start keyStart, ready func() bool, fail func(string) bool) bool {
 	s := start.statement
 	h.attempt = s.Attempt
-	state, valid := h.statement(ctx, s)
+	said := h.say(ctx, s)
+	if said.wait > 0 { // the server never saw this start
+		h.attempt--
+		h.wait = said.wait
+		return fail(kernel.ReasonTooMany)
+	}
+	state, valid := said.state, said.ok
 	notRun := func(reason string) {
 		report := w.Statement{ID: s.ID, Op: w.OpReport, Attempt: s.Attempt, Result: w.DidNotRun}
 		if h.page != nil {
 			report.Method = w.Fill
 			report.Reason = reason
 		}
-		h.statement(context.WithoutCancel(ctx), report)
+		h.tell(context.WithoutCancel(ctx), report)
 	}
 	if !valid || !state.Authorized || state.Attempt != s.Attempt {
 		if valid && state.State == w.Closed {
@@ -155,11 +167,11 @@ func (h *keeper) fillResult(ctx context.Context, c *net.UnixConn, r keyfill.Resu
 		s.Result = w.Failed
 		s.Status = 1
 	}
-	h.statement(ctx, s)
+	h.tell(ctx, s)
 	if s.Result != w.DidNotRun {
 		h.filled.Store(&s)
 	}
-	keyWrite(c, keyReply{ID: h.plan.ID, Error: r.Reason, Fits: r.Fits, Filled: r.Filled, Submitted: r.Submitted, Until: h.until})
+	keyWrite(c, keyReply{ID: h.plan.ID, Error: r.Reason, Fits: r.Fits, Filled: r.Filled, Pressed: r.Pressed, Submitted: r.Submitted, Until: h.until})
 	if r.Reason == w.PageChanged {
 		h.over = w.EndCancel
 	}

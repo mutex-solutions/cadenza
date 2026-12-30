@@ -33,7 +33,9 @@ function Card({ item, questions, agent, access, posts, notify, title, viewsOnly 
   const asker = askedBy(q.asked_by, access, agent);
   if (viewsOnly && (state === "open" || state === "waiting")) return <ReadCard q={q} posts={posts} />;
   const titled = questions.asked.length === 1 && titleAsks(q, title);
-  if (state === "open") {
+  const undo = notify.reopening;
+  const reopening = undo && item.reply?.id === undo.reply && !undo.failed && !viewsOnly;
+  if (state === "open" || reopening) {
     const first = questions.asked.find((a) => a.state === "open");
     const singleFile = questions.asked.length === 1 && item.at && !item.at.block;
     return (
@@ -41,7 +43,7 @@ function Card({ item, questions, agent, access, posts, notify, title, viewsOnly 
         q={q}
         {...asker}
         notify={notify}
-        canQueue={questions.canQueue}
+        canQueue={notify.reopening?.question !== q.id && questions.canQueue}
         explain={!singleFile && first?.q.id === q.id}
         place={placeOf(questions.asked, q.id)}
         titled={titled}
@@ -73,6 +75,11 @@ function Shown({ item, ...props }: Omit<SpotProps, "onList"> & { item: Asked }) 
     card.tabIndex = -1;
     card.focus({ preventScroll: true });
   }, [state]);
+  // Undo can come from the toast instead of this card. The next number belongs here.
+  const takingBack = props.notify.reopening?.question === q.id;
+  useLayoutEffect(() => {
+    if (takingBack) box.current?.querySelector<HTMLElement>("[role=radio]")?.focus();
+  }, [takingBack]);
   const used = () => {
     inside.current = true;
     at(q.id);

@@ -59,7 +59,9 @@ export function usageText(row: KeyRequestRow): string {
 const endOf = (row: KeyRequestRow) => row.until || row.given + row.duration;
 /** Only a server update ends a permission. The reader's clock estimates the countdown. */
 const open = (row: KeyRequestRow) => !!row.given && (row.state === "sent" || row.state === "live");
-const secondsLeft = (row: KeyRequestRow, now: number): number => (row.duration && open(row) ? Math.max(0, endOf(row) - now) : 0);
+/** Never more than the person chose, however far behind the reader's clock is. */
+const secondsLeft = (row: KeyRequestRow, now: number): number =>
+  row.duration && open(row) ? Math.max(0, Math.min(row.duration, endOf(row) - now)) : 0;
 
 /** A single command can also be stopped after consuming its permission. @internal Exported for its test. */
 export const canStop = (row: KeyRequestRow): boolean => open(row) || (row.result === "consumed" && row.runs.some(isRunning));
@@ -87,17 +89,17 @@ const isInUse = (row: KeyRequestRow): boolean => IN_USE.includes(stageOf(row, fa
 const isFill = (request: SignedRequest | undefined) => request?.method === "fill";
 const SECONDS_TO_REPORT = 90;
 
-/** Whether the button was pressed, where the agent asked for that too. */
+/** Whether the form went to the site, where the agent asked for that too. The page may have sent it by itself, unseen. */
 function pressText({ submitted }: KeyRun, request: SignedRequest | undefined): string {
   if (!request?.submit) return "";
-  return submitted ? " · Submitted" : " · Not submitted";
+  return submitted ? " · Submitted" : " · Not known if submitted";
 }
 
 /** How the computer ended a command, where the command didn't end by itself. */
 const ENDS: Record<string, string> = {
   stopped: "Stopped",
   expired: "Ended with its time",
-  lost: "Ended with Cadenza on the computer",
+  lost: "Ended with the agent or Cadenza on the computer",
 };
 
 /** What became of one start. */
@@ -187,6 +189,10 @@ function endedAt(row: KeyRequestRow, now: number): string {
   return endText(row.closed || endOf(row), now);
 }
 
+function historyEnd(row: KeyRequestRow, now: number): string {
+  return `${row.closed ? "until" : "scheduled until"} ${endedAt(row, now)}`;
+}
+
 function lineOf(stage: KeyStage, row: KeyRequestRow, request: SignedRequest, now: number): [before: string, after: string] {
   const by = `${agentOf(request)} on `;
   const given = endText(row.given || row.asked, now);
@@ -274,10 +280,10 @@ function belowOf(stage: KeyStage, row: KeyRequestRow, request: SignedRequest, no
   if (stage === "live" || stage === "still") return undefined;
   if (stage === "stopped") {
     // Without its closing nobody knows how long it had: only its start and its scheduled end.
-    if (!row.closed) return `${scope}, ${endText(row.given, now)} until ${endedAt(row, now)}`;
-    return `${scope}, until ${endedAt(row, now)} (${spentText(row.closed - row.given, row.duration as Duration)})`;
+    if (!row.closed) return `${scope}, ${endText(row.given, now)} ${historyEnd(row, now)}`;
+    return `${scope}, ${historyEnd(row, now)} (${spentText(row.closed - row.given, row.duration as Duration)})`;
   }
-  if (stage === "over") return `${scope}, until ${endedAt(row, now)}`;
+  if (stage === "over") return `${scope}, ${historyEnd(row, now)}`;
   if (stage === "self") return `${things} · Nothing was filled`;
   if (fill && stage === "unused") return undefined;
   if (stage === "filled") return `${things}${last ? pressText(last, request) : ""}`;
@@ -429,7 +435,11 @@ export function rowFace(known: KnownRow, now: number, use = false): KeyRowFace {
   const from = `${agentOf(request)} on ${computer}`;
   const word = wordOf(row, now, request);
   const first = commandOf(request).split("\n");
-  const until = row.given && duration ? `until ${stage === "live" ? endText(endOf(row), now) : endedAt(row, now)}` : "";
+  let until = "";
+  if (row.given && duration) {
+    if (stage === "live") until = `until ${endText(endOf(row), now)}`;
+    else until = use ? `until ${endedAt(row, now)}` : historyEnd(row, now);
+  }
   // In history the end stands behind the start, in the line that is never cut.
   const span = until ? (use ? `, ${until}` : "") : duration ? `, ${FULL[duration]}` : "";
   const about = fill

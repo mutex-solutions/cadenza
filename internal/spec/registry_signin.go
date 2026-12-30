@@ -48,7 +48,7 @@ var signinEndpoints = []Endpoint{
 	{Name: "signin-devices", Method: "GET", Path: "/api/v1/auth/devices", Auth: AuthOwner, Guard: GuardOwnerOnly,
 		Summary: "Browsers and phones where you are signed in.", Output: SigninDeviceList{}},
 	{Name: "signin-device-end", Method: "DELETE", Path: "/api/v1/auth/devices/{id}", Auth: AuthOwner, Guard: GuardOwnerOnly,
-		Summary: "Sign out one device."},
+		Summary: "Sign out one device; a device approved by code only itself and those it approved."},
 	{Name: "signin-devices-end-others", Method: "POST", Path: "/api/v1/auth/devices/end-others", Auth: AuthOwner,
 		Guard: GuardOwnerOnly, Summary: "Sign out everywhere else; not from a device approved by code."},
 	{Name: "security-log", Method: "GET", Path: "/api/v1/auth/log", Auth: AuthOwner, Guard: GuardOwnerOnly,

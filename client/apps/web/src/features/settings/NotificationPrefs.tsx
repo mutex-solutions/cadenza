@@ -4,6 +4,7 @@ import {
   changeNotificationSettings,
   KIND_SWITCHES,
   newestOnly,
+  onSettingsSaved,
   quietLine,
   quietTimeError,
   settingsToast,
@@ -35,8 +36,13 @@ export function NotificationPrefs({ say }: { say: Say }) {
   useEffect(() => {
     load();
     window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
-  }, [load]);
+    // Settings sync brings another device's choices after the page has read its own.
+    const off = onSettingsSaved(client, (_, bySync) => bySync && load());
+    return () => {
+      window.removeEventListener("focus", load);
+      off();
+    };
+  }, [load, client]);
 
   const save = useAction(async (change: (now: NotificationSettings) => NotificationSettings) => {
     const { before, after } = await changeNotificationSettings(client, change);

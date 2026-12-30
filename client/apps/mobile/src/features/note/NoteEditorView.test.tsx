@@ -9,6 +9,7 @@ interface WebProps {
   source?: { html?: string; baseUrl?: string };
   onMessage: (e: { nativeEvent: { data: string } }) => void;
   originWhitelist: string[];
+  scrollEnabled?: boolean;
   onLoadStart: (e: { nativeEvent: { url: string } }) => void;
   onShouldStartLoadWithRequest: (req: { url: string }) => boolean;
 }
@@ -39,6 +40,12 @@ describe("the note editor's page", () => {
     await act(async () => mockPage.give("<html>the page</html>"));
     expect(screen.getByTestId("webview")).toBeTruthy();
     expect(mockPage.props?.source).toEqual({ html: "<html>the page</html>", baseUrl: "about:blank" });
+  });
+
+  it("stays in its place: only the text inside it scrolls", async () => {
+    await render(<NoteEditorView text="# A" readOnly={false} vim={false} pictures={{}} />);
+    await act(async () => mockPage.give("<html></html>"));
+    expect(mockPage.props?.scrollEnabled).toBe(false);
   });
 
   it("keeps Android listener inputs stable while forwarding to the latest handler", async () => {

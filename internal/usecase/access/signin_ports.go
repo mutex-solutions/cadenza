@@ -106,7 +106,10 @@ type SSOClaims struct {
 	EmailVerified bool
 	Name          string
 	Groups        []string
-	Expiry        time.Time
+	// HostedDomain is the company a Google account belongs to (hd); empty for
+	// a private one. It means nothing from another provider.
+	HostedDomain string
+	Expiry       time.Time
 }
 
 // Accounts is the account model as sign-in needs it.

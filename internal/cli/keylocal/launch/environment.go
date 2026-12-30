@@ -5,7 +5,6 @@ package launch
 import (
 	"os"
 	"os/user"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -58,7 +57,7 @@ func (a Action) environment() []string {
 		all = append(all, MarkName+"="+a.Mark)
 	}
 	all = append(append(all, a.Plan.Vars...), "PATH="+search)
-	if u, err := user.LookupId(strconv.Itoa(os.Getuid())); err == nil {
+	if u, err := owner(); err == nil {
 		all = append(all, "HOME="+u.HomeDir, "USER="+u.Username)
 	}
 	taken := map[string]bool{}
@@ -77,6 +76,18 @@ func (a Action) environment() []string {
 	return env
 }
 
+// owner is who runs this. Tests are somebody else.
+var owner = func() (*user.User, error) { return user.LookupId(strconv.Itoa(os.Getuid())) }
+
+// homeFolder is the home that a program gets, whatever the caller's says.
+func homeFolder() string {
+	if u, err := owner(); err == nil {
+		return u.HomeDir
+	}
+	home, _ := os.UserHomeDir()
+	return home
+}
+
 // SearchPath puts the program's own folder last, after the system folders.
 func SearchPath(program string) string { _, path := searchPaths(systemDirs(), program); return path }
 
@@ -91,12 +102,21 @@ func systemDirs() []string {
 	return dirs
 }
 
-// Only the system path can supply an interpreter.
+// searchPaths are the folders of the system, and those with the program's own.
 func searchPaths(dirs []string, program string) (system, path string) {
 	system = strings.Join(dirs, ":")
-	own := filepath.Dir(program)
+	own := folderOf(program)
 	if !slices.Contains(dirs, own) && !strings.Contains(own, ":") {
 		dirs = append(dirs, own)
 	}
 	return system, strings.Join(dirs, ":")
+}
+
+// folderOf is the folder of a program as its path is written: the system
+// follows a link in it before a "..".
+func folderOf(program string) string {
+	if at := strings.LastIndexByte(program, '/'); at > 0 {
+		return program[:at]
+	}
+	return "/"
 }

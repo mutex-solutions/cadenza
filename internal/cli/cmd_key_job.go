@@ -185,7 +185,7 @@ func (h *keeper) running(ctx context.Context, s w.Statement, started int) func()
 		if arrived && started > listedStarts {
 			return
 		}
-		if _, ok := h.statement(ctx, w.Statement{Op: w.OpReport, ID: s.ID, Attempt: s.Attempt, Result: w.Running}); ok {
+		if h.statement(ctx, w.Statement{Op: w.OpReport, ID: s.ID, Attempt: s.Attempt, Result: w.Running}) {
 			arrived = true
 		}
 	}
@@ -269,9 +269,9 @@ func (h *keeper) reportEnd(ctx context.Context, s w.Statement, end launch.Ending
 		r.Result = w.Worked
 	}
 	ctx = context.WithoutCancel(ctx)
-	if _, ok := h.statement(ctx, r); !ok && r.Reason != "" {
+	if !h.tell(ctx, r) && r.Reason != "" {
 		r.Reason = "" // a server that doesn't know the reasons
-		h.statement(ctx, r)
+		h.tell(ctx, r)
 	}
 }
 
@@ -320,10 +320,11 @@ func (h *keeper) watchJob(ctx context.Context, cancel context.CancelCauseFunc) {
 	}
 }
 
-// stopped reports whether the server says that the one use of a key was stopped.
-func (h *keeper) stopped(ctx context.Context, id string) bool {
-	state, ok := h.inUse(ctx, id)
-	return ok && state.State == w.Closed && state.Result == w.Stopped
+// stopped reports whether the server says that the one use of a key was stopped,
+// or how long it takes no other question.
+func (h *keeper) stopped(ctx context.Context, id string) (stopped bool, wait time.Duration) {
+	said := h.inUse(ctx, id)
+	return said.ok && said.state.State == w.Closed && said.state.Result == w.Stopped, said.wait
 }
 
 // watchStop ends the one run of a key given once as soon as the person stopped
@@ -332,15 +333,21 @@ func (h *keeper) stopped(ctx context.Context, id string) bool {
 func (h *keeper) watchStop(ctx context.Context, cancel context.CancelCauseFunc, id string) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
+	var quiet time.Duration
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			if h.stopped(ctx, id) {
+			if h.clock.Awake() < quiet {
+				continue
+			}
+			stopped, wait := h.stopped(ctx, id)
+			if stopped {
 				cancel(endedBy(w.Stopped))
 				return
 			}
+			quiet = h.clock.Awake() + wait
 		}
 	}
 }

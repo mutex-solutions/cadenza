@@ -1678,7 +1678,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Remove an approved device; it is signed out."
+      "summary": "Remove an approved device; it is signed out. A device approved by code removes only itself and those it approved."
     },
     {
       "name": "version",
@@ -2702,7 +2702,7 @@
       "auth": "owner",
       "guard": "owner-only",
       "agent": false,
-      "summary": "Sign out one device."
+      "summary": "Sign out one device; a device approved by code only itself and those it approved."
     },
     {
       "name": "signin-devices-end-others",

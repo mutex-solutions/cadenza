@@ -24,9 +24,18 @@ async function syncedStart(): Promise<boolean> {
   }
 }
 
+type Choice = (key: "notes_start" | "everything_seen", value: string | boolean) => void;
+const listeners = new Set<Choice>();
+/** A press counts even if the next one returns to the previous value. */
+export function onNoteChoice(f: Choice) {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+}
+
 export const notePrefs = {
   flag: async (name: Flag): Promise<boolean> => (await read(STORE_KEYS[name])) === "1",
-  setFlag(name: Flag, on: boolean): Promise<void> {
+  setFlag(name: Flag, on: boolean, bySync = false): Promise<void> {
+    if (name === "notesNoticeSeen" && !bySync) listeners.forEach((f) => f("everything_seen", on));
     const KEY = STORE_KEYS[name];
     return quiet(on ? secureStore.setItemAsync(KEY, "1") : secureStore.deleteItemAsync(STORE_KEYS[name]));
   },
@@ -40,7 +49,10 @@ export const notePrefs = {
   },
   /** "owner": a new note is Only you and hidden from agents until the person allows it. "level": it follows the access level, so agents see its title. */
   start: async (): Promise<"level" | "owner"> => (await notePrefs.chosenStart()) ?? "owner",
-  setStart: (start: "level" | "owner"): Promise<void> => quiet(secureStore.setItemAsync(STORE_KEYS.notesStart, start)),
+  setStart(start: "level" | "owner", bySync = false): Promise<void> {
+    if (!bySync) listeners.forEach((f) => f("notes_start", start));
+    return quiet(secureStore.setItemAsync(STORE_KEYS.notesStart, start));
+  },
   /** The person left this phone: the next one hasn't chosen how notes start, nor seen the notice. Fails when a choice stays. */
   async forget(): Promise<void> {
     await Promise.all([

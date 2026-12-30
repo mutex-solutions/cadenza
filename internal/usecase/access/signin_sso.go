@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -128,6 +129,9 @@ func (s *Signin) SSOFinish(ctx context.Context, c Client, state, code string) (G
 	claims, err := s.d.SSO.Exchange(ctx, st.SSO.config(), code, step.Verifier, s.RedirectURI())
 	if err != nil {
 		return Grant{}, "", err
+	}
+	if "https://"+claims.Issuer == googleIssuer {
+		claims.Issuer = googleIssuer
 	}
 	if err := checkClaims(claims, st.SSO.Issuer, step.Nonce); err != nil {
 		return Grant{}, "", err
@@ -281,6 +285,23 @@ func errSSOOff() error {
 func errMayNotJoin() error {
 	return kernel.Forbidden("Your company account may not join this server.").WithFix("ask your admin to allow your email domain or group").
 		WithReason(kernel.ReasonSSOMayNotJoin)
+}
+
+// errNotCompany refuses a Google account of none of the companies that may
+// join. The log says which company it belongs to.
+func errNotCompany(hostedDomain string) error {
+	e := kernel.Forbidden("This Google account doesn't belong to a company that may join this server.").
+		WithFix("sign in with your company's Google account, or ask your admin").WithReason(kernel.ReasonSSONotCompany)
+	e.Err = &NotCompanyError{HostedDomain: hostedDomain}
+	return e
+}
+
+// NotCompanyError says which company domain Google named for a refused
+// account; empty for a private account. The words are the provider's.
+type NotCompanyError struct{ HostedDomain string }
+
+func (e *NotCompanyError) Error() string {
+	return fmt.Sprintf("the account's hosted domain is %q", e.HostedDomain)
 }
 
 func errNoVerifiedEmail() error {

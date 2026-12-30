@@ -205,7 +205,7 @@ func checkCardText(t *testing.T, r Request) {
 			case "variable":
 				bad.Vars = []string{value + "=test"}
 			case "value":
-				bad.Vars = []string{"LANG=" + value}
+				bad.Vars = []string{"API_KEY=" + value}
 			case "machine":
 				bad.Machine = value
 			}

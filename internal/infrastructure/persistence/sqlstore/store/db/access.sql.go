@@ -313,14 +313,19 @@ func (q *Queries) DeleteUncollectedMachines(ctx context.Context) error {
 }
 
 const deleteWebSession = `-- name: DeleteWebSession :one
-DELETE FROM web_sessions WHERE token_hash = ?1 RETURNING owner_id
+DELETE FROM web_sessions WHERE token_hash = ?1 RETURNING owner_id, device_id
 `
 
-func (q *Queries) DeleteWebSession(ctx context.Context, tokenHash string) (string, error) {
+type DeleteWebSessionRow struct {
+	OwnerID  string
+	DeviceID string
+}
+
+func (q *Queries) DeleteWebSession(ctx context.Context, tokenHash string) (DeleteWebSessionRow, error) {
 	row := q.db.QueryRowContext(ctx, deleteWebSession, tokenHash)
-	var owner_id string
-	err := row.Scan(&owner_id)
-	return owner_id, err
+	var i DeleteWebSessionRow
+	err := row.Scan(&i.OwnerID, &i.DeviceID)
+	return i, err
 }
 
 const getAgentSession = `-- name: GetAgentSession :one

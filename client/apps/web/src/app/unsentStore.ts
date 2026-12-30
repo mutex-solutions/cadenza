@@ -68,13 +68,21 @@ export function dropOldAnswer(key: string): void {
   if (oldAnswer(key) !== null) sessionStorage.removeItem(OLD_ANSWERS + key);
 }
 
+/** One account name for the address, whichever server is there. */
+const whoKey = (source: string) => `${placeOf(`${source}|`)}who`;
+
+/** Who signed in to another source last, at the server that is there now; null once they signed out. */
+export function personAt(source: string): string | null {
+  const who = read(whoKey(source));
+  return who && placeOf(source) + who;
+}
+
 /**
  * Someone signed in to another source: what anyone else wrote there goes. Without a name it may be anyone. server is its
  * own id: at another server than before, what this person wrote waits in its place for the one it was for.
  */
 export function enterSource(source: string, account: string | undefined, server?: string): void {
-  // One account name for the address, as before. Changing servers needs no room for a second name.
-  const who = `${placeOf(`${source}|`)}who`;
+  const who = whoKey(source);
   if (!account || read(who) !== account) forgetWords(source);
   noteServer(source, server);
   if (account) write(who, account);

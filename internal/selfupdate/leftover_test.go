@@ -80,8 +80,13 @@ func TestALeftoverOfAKilledUpgradeGoes(t *testing.T) {
 	if names := namesIn(t, dir); len(names) != 2 {
 		t.Fatalf("the killed upgrade left nothing, so this shows nothing: %v", names)
 	}
+	want := []string{"cadenza"}
+	if !fixtureBelongsToUser(t, parts[0]) {
+		want = append(want, filepath.Base(parts[0]))
+		slices.Sort(want)
+	}
 	RemoveLeftovers(exe)
-	if names := namesIn(t, dir); !slices.Equal(names, []string{"cadenza"}) {
+	if names := namesIn(t, dir); !slices.Equal(names, want) {
 		t.Errorf("after a killed upgrade: %v", names)
 	}
 }
@@ -117,19 +122,29 @@ func TestRemoveLeftoversTakesOnlyWhatAnUpgradeWrote(t *testing.T) {
 	for _, name := range stay {
 		put(name, old)
 	}
-	put(".cadenza-new-12", old)
-	put(".cadenza-new-0", old)
-	put(".cadenza-new-4294967295", old)
-	put(".cadenza-new-2147483647-0", time.Now()) // no system gives a process this number
+	putLeftover := func(name string, age time.Time) {
+		t.Helper()
+		put(name, age)
+		if !fixtureBelongsToUser(t, filepath.Join(dir, name)) {
+			stay = append(stay, name)
+		}
+	}
+	putLeftover(".cadenza-new-12", old)
+	putLeftover(".cadenza-new-0", old)
+	putLeftover(".cadenza-new-4294967295", old)
+	putLeftover(".cadenza-new-2147483647-0", time.Now()) // no system gives a process this number
 	put(".cadenza-new-34", time.Now())
 	if err := os.MkdirAll(filepath.Join(dir, ".cadenza-new-56", "mine"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(dir, ".cadenza-new-notes"), filepath.Join(dir, ".cadenza-new-78")); err != nil {
-		t.Skip("no links here: ", err)
-	}
+	want := append(stay, "cadenza", ".cadenza-new-34", ".cadenza-new-56")
+	t.Run("symlink", func(t *testing.T) {
+		if err := os.Symlink(filepath.Join(dir, ".cadenza-new-notes"), filepath.Join(dir, ".cadenza-new-78")); err != nil {
+			t.Skip("no links here: ", err)
+		}
+		want = append(want, ".cadenza-new-78")
+	})
 	RemoveLeftovers(exe)
-	want := append(stay, "cadenza", ".cadenza-new-34", ".cadenza-new-56", ".cadenza-new-78")
 	slices.Sort(want)
 	if got := namesIn(t, dir); !slices.Equal(got, want) {
 		t.Errorf("left %q\nwant %q", got, want)

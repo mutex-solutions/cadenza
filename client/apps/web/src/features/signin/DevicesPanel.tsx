@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { byClientKind, deviceSubtitle, newestOnly } from "@cadenza/app-state";
-import type { SigninDevice } from "@cadenza/app-transport/api";
+import type { SigninDevice, SigninDeviceList } from "@cadenza/app-transport/api";
 import { Confirm, ErrorText, Icon } from "@cadenza/ui-web";
 import { useServices } from "../../app/services.tsx";
 import { ApproveDevice } from "./ApproveDevice.tsx";
@@ -14,7 +14,8 @@ const SHOWN = 6;
  */
 export function DevicesPanel({ say }: { say: (message: string) => void }) {
   const { client, onChange } = useServices();
-  const [list, setList] = useState<SigninDevice[] | null>(null);
+  const [result, setList] = useState<SigninDeviceList | null>(null);
+  const list = result?.devices ?? null;
   const [error, setError] = useState<unknown>(null);
   const [all, setAll] = useState(false);
   const [approving, setApproving] = useState(false);
@@ -24,7 +25,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
     const newest = ask();
     setError(null);
     client.call("signin-devices").then(
-      (r) => newest() && setList(r.devices),
+      (r) => newest() && setList(r),
       (e: unknown) => {
         if (!newest()) return;
         setList(null);
@@ -51,7 +52,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
   };
   const others = (list ?? []).filter((d) => !d.current).length;
   // A device approved by code can't sign the others out: the server refuses it.
-  const byCode = !!(list ?? []).find((d) => d.current)?.approved_by;
+  const byCode = result?.end_others_refused ?? !!(list ?? []).find((d) => d.current)?.approved_by;
   // This browser first, then the most recent.
   const sorted = [...(list ?? [])].sort((a, b) => Number(!!b.current) - Number(!!a.current));
   // The sign-in in use here is always this browser, whatever it was recorded as.
@@ -68,7 +69,7 @@ export function DevicesPanel({ say }: { say: (message: string) => void }) {
           {deviceSubtitle(d, Date.now(), sorted)}
         </small>
       </span>
-      {!d.current && (
+      {!d.current && !d.end_refused && (
         <button type="button" className="set-link bad" onClick={() => setConfirm(d)} aria-label={`Sign out ${d.name}`}>
           Sign out
         </button>

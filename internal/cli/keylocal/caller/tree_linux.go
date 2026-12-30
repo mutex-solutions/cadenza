@@ -3,135 +3,153 @@ package caller
 import (
 	"net"
 	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
+	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-// Tree holds the agent above the asking command. Later commands
-// can be its children too, even after the asking command has exited.
+// Tree is what stood above the asking command. Later commands come from there
+// too, also after the asking command has ended.
 type Tree struct {
-	root int
-	hold *os.File
+	mu    sync.Mutex
+	above Above
+	asker *os.File // held until it is known what ended with it
+	quit  *os.File // its end tells settle to stop
+	done  chan struct{}
 }
 
-// Asking finds a root for later commands while the asker is still connected.
-// An unrestricted helper does not need a tree.
-func Asking(c *net.UnixConn) (Tree, bool) {
+// settling is how long after the asking command its shell may still go on and
+// count as one that ended with it.
+const settling = 3 * time.Second
+
+// Asking takes over what the asking command found above itself, while that is
+// still connected. An unrestricted helper does not need a tree.
+func Asking(c *net.UnixConn, above Above) (*Tree, bool) {
 	own, err := look(os.Getpid())
-	if err != nil {
-		return Tree{}, false
+	if err != nil || !own.restricted() {
+		above.Close()
+		return &Tree{}, err == nil
 	}
-	if !own.restricted() {
-		return Tree{}, true
-	}
+	tree := &Tree{above: above}
 	pid, hold, err := peer(c)
 	if err != nil {
-		return Tree{}, false
-	}
-	defer unix.Close(hold)
-	asker, err := look(pid)
-	if err != nil || asker != own {
-		return Tree{}, false
-	}
-	tree := askingRoot(pid, holdParent)
-	if !tree.contains(pid) || unix.PidfdSendSignal(hold, 0, nil, 0) != nil {
 		tree.Close()
-		return Tree{}, false
+		return nil, false
+	}
+	tree.asker = os.NewFile(uintptr(hold), "asking command")
+	asker, err := look(pid)
+	if err != nil || asker != own || ended(tree.asker) || tree.root() == nil {
+		tree.Close()
+		return nil, false
+	}
+	if tree.settle(time.After) != nil {
+		tree.Close()
+		return nil, false
 	}
 	return tree, true
 }
 
-// askingRoot is the nearest program above pid that isn't a shell: a shell can
-// go away as soon as ask returns. Where no such program can be seen, as inside
-// a sandbox of its own, it is the last shell below that, and later commands
-// are taken while it lives. It is never process 1.
+// settle decides by itself who the agent is, once a while has passed since the
+// asking command ended: what is still there then doesn't pass its place on any
+// more. The while begins with that end, whenever anybody else looks here.
+func (tree *Tree) settle(after func(time.Duration) <-chan time.Time) error {
+	hear, quit, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	tree.quit, tree.done = quit, make(chan struct{})
+	go func() {
+		defer close(tree.done)
+		defer hear.Close()
+		if waitFor(tree.asker, hear) {
+			return
+		}
+		while := after(settling)
+		quitted := make(chan struct{})
+		go func() { defer close(quitted); waitFor(hear) }()
+		select {
+		case <-while:
+			tree.decide()
+			<-quitted // hear is closed after that
+		case <-quitted:
+		}
+	}()
+	return nil
+}
+
+func (tree *Tree) decide() {
+	tree.mu.Lock()
+	defer tree.mu.Unlock()
+	if root := tree.root(); root != nil {
+		root.Passing = false
+	}
+}
+
+// waitFor waits until one of them has something to say, as a program that ended
+// has, and reports whether the last one did.
+func waitFor(files ...*os.File) bool {
+	poll := make([]unix.PollFd, len(files))
+	for i, f := range files {
+		poll[i] = unix.PollFd{Fd: int32(f.Fd()), Events: unix.POLLIN} //nolint:gosec // a file number
+	}
+	for {
+		if _, err := unix.Poll(poll, -1); err != unix.EINTR {
+			return err != nil || poll[len(poll)-1].Revents != 0
+		}
+	}
+}
+
+// root is the agent: the nearest program above the asking command that isn't
+// gone, or nil. A shell that is still there may be the agent itself. The key
+// isn't for what else the program above it started.
 //
 // The root only says whose commands these are. It may be less shut in than
 // they are, as an agent that shuts in each command anew: Room compares every
 // command itself.
-func askingRoot(pid int, step func(int) (Tree, bool)) Tree {
-	var last Tree
-	for range 256 {
-		tree, shell := step(pid)
-		if tree.root <= 1 {
-			tree.Close()
-			return last
+func (tree *Tree) root() *Step {
+	for i, step := range tree.above.Steps {
+		if !ended(tree.above.holds[i]) {
+			return &tree.above.Steps[i]
 		}
-		last.Close()
-		if !shell {
-			return tree
-		}
-		last, pid = tree, tree.root
-	}
-	last.Close()
-	return Tree{}
-}
-
-func holdParent(pid int) (Tree, bool) {
-	root := parent(pid)
-	if root <= 1 {
-		return Tree{}, false
-	}
-	fd, err := unix.PidfdOpen(root, 0)
-	if err != nil {
-		return Tree{}, false
-	}
-	shell, known := shellOf("/proc/" + strconv.Itoa(root))
-	if !known || parent(pid) != root || unix.PidfdSendSignal(fd, 0, nil, 0) != nil {
-		_ = unix.Close(fd)
-		return Tree{}, false
-	}
-	return Tree{root, os.NewFile(uintptr(fd), "asking parent")}, shell
-}
-
-func shellOf(dir string) (shell, known bool) {
-	exe, err := os.Readlink(dir + "/exe")
-	if err != nil {
-		return false, false
-	}
-	name := filepath.Base(strings.TrimSuffix(exe, " (deleted)"))
-	if name == "busybox" || name == "toybox" {
-		// One executable does many jobs. Only go past a known shell.
-		comm, err := os.ReadFile(dir + "/comm")
-		return true, err == nil && isShell(strings.TrimSuffix(string(comm), "\n"))
-	}
-	return isShell(name), true
-}
-
-func isShell(name string) bool {
-	switch name {
-	case "sh", "ash", "bash", "dash", "zsh", "ksh", "ksh93", "mksh", "csh", "tcsh", "fish", "nu", "pwsh":
-		return true
-	}
-	return false
-}
-
-// Close releases the process reference.
-func (tree Tree) Close() {
-	if tree.hold != nil {
-		_ = tree.hold.Close()
-	}
-}
-
-func parent(pid int) int {
-	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
-	if err != nil {
-		return 0
-	}
-	for line := range strings.Lines(string(raw)) {
-		if value, ok := strings.CutPrefix(line, "PPid:"); ok {
-			n, _ := strconv.Atoi(strings.TrimSpace(value))
-			return n
+		if !step.Passing {
+			break
 		}
 	}
-	return 0
+	return nil
 }
 
-func (tree Tree) contains(pid int) bool {
-	return tree.hold != nil && descends(pid, tree.root, parent) && unix.PidfdSendSignal(int(tree.hold.Fd()), 0, nil, 0) == nil
+// Gone reports that the asking command has ended and nobody is left whose later
+// commands could use the key.
+func (tree *Tree) Gone() bool {
+	if tree == nil {
+		return false
+	}
+	tree.mu.Lock()
+	defer tree.mu.Unlock()
+	return tree.asker != nil && ended(tree.asker) && tree.root() == nil
+}
+
+// Close releases the process references.
+func (tree *Tree) Close() {
+	if tree == nil {
+		return
+	}
+	if tree.quit != nil {
+		_ = tree.quit.Close()
+		<-tree.done
+	}
+	tree.above.Close()
+	if tree.asker != nil {
+		_ = tree.asker.Close()
+	}
+}
+
+func (tree *Tree) contains(pid int) bool {
+	tree.mu.Lock()
+	defer tree.mu.Unlock()
+	root := tree.root()
+	return root != nil && descends(pid, root.PID, func(pid int) int { return stat(pid).parent }) && tree.root() == root
 }
 
 func descends(pid, root int, above func(int) int) bool {
@@ -142,4 +160,16 @@ func descends(pid, root int, above func(int) int) bool {
 		pid = above(pid)
 	}
 	return false
+}
+
+// ended reports whether a held program is gone, also where nobody has asked yet
+// how it ended.
+func ended(hold *os.File) bool {
+	poll := []unix.PollFd{{Fd: int32(hold.Fd()), Events: unix.POLLIN}} //nolint:gosec // a file number
+	for {
+		n, err := unix.Poll(poll, 0)
+		if err != unix.EINTR {
+			return err != nil || n > 0
+		}
+	}
 }

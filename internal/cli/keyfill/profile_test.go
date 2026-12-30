@@ -107,8 +107,8 @@ func TestAProfileGoesWhenItsBrowserEnds(t *testing.T) {
 	if !gone || there(dir) || there(dir+madeSuffix) {
 		t.Errorf("said gone %t, and there is %t", gone, there(dir))
 	}
-	if second.RemoveAfter(t.Context(), over) {
-		t.Error("the second claimed a removal it could not verify")
+	if !second.RemoveAfter(t.Context(), over) {
+		t.Error("the second says that something was kept")
 	}
 }
 
@@ -533,6 +533,38 @@ func TestAProfileIsKeptOnlyIfAFileOfItIs(t *testing.T) {
 			}
 			if has := openFiles(t); has != had {
 				t.Errorf("%d files open, %d before", has, had)
+			}
+		})
+	}
+}
+
+// Two helpers may fill one browser, first the password and then the code. The
+// one that comes second finds nothing to remove, and nothing was kept.
+func TestAProfileThatAnotherHelperRemovedIsGone(t *testing.T) {
+	for name, c := range map[string]struct {
+		meanwhile func(t *testing.T, dir string)
+		gone      bool
+	}{
+		"removed": {gone: true},
+		"moved away": {meanwhile: func(t *testing.T, dir string) {
+			check(t, os.Rename(dir, filepath.Join(t.TempDir(), "x")))
+		}},
+		"a file kept": {meanwhile: func(t *testing.T, dir string) {
+			check(t, os.Link(filepath.Join(dir, "Default", "Login Data"), filepath.Join(t.TempDir(), "x")))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state := t.TempDir()
+			dir := madeProfile(t, state, "1")
+			first, second := opened(t, state, dir), opened(t, state, dir)
+			if c.meanwhile != nil {
+				c.meanwhile(t, dir)
+			}
+			if got := first.RemoveAfter(t.Context(), over); got != c.gone {
+				t.Errorf("the first says %t", got)
+			}
+			if got := second.RemoveAfter(t.Context(), over); got != c.gone {
+				t.Errorf("the second says %t", got)
 			}
 		})
 	}

@@ -36,7 +36,9 @@ func appKeyTests() map[string]func(*testing.T, Store) {
 			must(t, svc.RemoveDevice(ctx, &accessdomain.Principal{Owner: owner}, "dv_leaf"))
 		}, []string{"d_local_app"}},
 		{"ElsewhereFromTheApp", endOthersAs("d_app"), []string{"d_local_app", "d_lone"}},
-		{"ElsewhereFromTheLocalApp", endOthersAs("d_local_app"), []string{"d_app", "d_lone"}},
+		{"ElsewhereFromTheLocalApp", func(t *testing.T, _ access.Store, sg *access.Signin) {
+			wantEndRefused(t, sg.EndOtherDevices(ctx, &accessdomain.Principal{Owner: owner, DeviceID: "d_local_app"}))
+		}, nil},
 		{"ElsewhereFromAnother", endOthersAs("d_other"), []string{"d_app", "d_local_app", "d_lone"}},
 	} {
 		tests["AppKeys"+tc.name] = func(t *testing.T, s Store) {

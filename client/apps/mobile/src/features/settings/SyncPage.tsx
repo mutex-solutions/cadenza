@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PlainError } from "@cadenza/app-transport";
-import { sourceHint, sourceWords, sourceId, whenShort, type JoinMode, type SyncCategory } from "@cadenza/app-state";
+import { sourceHint, sourceWords, sourceId, whenShort, type JoinMode, type SyncCategory, type SyncChoice } from "@cadenza/app-state";
 import { S } from "@cadenza/strings";
 import { useShell } from "../../app/shell";
 import { errorText } from "../../context";
@@ -34,10 +34,14 @@ export function SyncPage() {
   const { settingsSync: sync, sources, nav } = useShell();
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(!!sync?.proposal);
+  const cancel = sync?.cancel;
+  useEffect(() => cancel, [cancel]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const resumed = useRef(false);
+  /** What sync was before choosing another source or category: closing the question goes back to that. */
+  const before = useRef<SyncChoice>(sync?.proposal && sync.choice.joined ? sync.choice : undefined);
   const waiting = !!sync && sync.choice.on && !sync.choice.joined && !busy && !asking;
   const waitingOn = waiting && !syncPausedFor(sync.choice, sources);
   // Sync chosen while adding a source, when that source already holds settings: ask here whose to keep.
@@ -47,7 +51,7 @@ export function SyncPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the source picked is signed in
   }, [waitingOn]);
   if (!sync) return null;
-  const { choice } = sync;
+  const choice = sync.proposal ?? sync.choice;
   const signedIn = Object.values(sources.conns).filter((c) => c.signedIn);
   // Never another source in place of the one picked: a signed-out pick pauses sync.
   const paused = syncPausedFor(choice, sources) !== undefined;
@@ -64,10 +68,16 @@ export function SyncPage() {
       setBusy(false);
     }
   };
-  const start = (url: string, categories = choice.categories) =>
+  const start = (url: string, categories = choice.categories, was?: SyncChoice) =>
     run(async () => {
       resumed.current = true;
-      if (await sync.turnOn(url, categories)) setAsking(true);
+      before.current = was;
+      try {
+        if (await sync.turnOn(url, categories)) setAsking(true);
+      } catch (e) {
+        if (was) sync.setChoice(was);
+        throw e;
+      }
     });
   const turn = (on: boolean) => {
     if (!on) return sync.setChoice({ ...choice, on: false });
@@ -77,11 +87,11 @@ export function SyncPage() {
   const pick = (url: string) => {
     // It closes at once: whose settings to keep may be asked next.
     setPicking(false);
-    if (!choice.on || url !== choice.through) void start(url);
+    if (!choice.on || url !== choice.through) void start(url, choice.categories, choice.joined ? choice : undefined);
   };
   const toggle = (c: SyncCategory) => {
     if (choice.categories.includes(c)) sync.setChoice({ ...choice, categories: choice.categories.filter((x) => x !== c) });
-    else void start(choice.through, [...choice.categories, c]);
+    else void start(choice.through, [...choice.categories, c], choice.joined ? choice : undefined);
   };
   const answer = (mode: JoinMode) =>
     run(async () => {
@@ -174,7 +184,8 @@ export function SyncPage() {
         close={W.cancel}
         onClose={() => {
           setAsking(false);
-          sync.setChoice({ ...choice, on: false, joined: false });
+          cancel?.();
+          sync.setChoice(before.current ?? { ...choice, on: false, joined: false });
         }}
         testID="sync-join"
         act={

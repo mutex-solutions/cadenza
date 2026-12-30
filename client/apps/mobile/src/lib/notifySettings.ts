@@ -2,7 +2,7 @@
  * The notification settings a person sets once for every server: what this phone last saw at each, and what a server
  * hasn't taken yet. That waits on the phone, also after the app was closed, and goes when the server answers.
  */
-import { saveNotificationChanges, showsMore, showsNow, withShows, type Shows } from "@cadenza/app-state";
+import { choosing, notificationTurn, saveNotificationChanges, showsMore, showsNow, withShows, type Shows } from "@cadenza/app-state";
 import { ApiError, PlainError, type Client } from "@cadenza/app-transport";
 import type { NotificationSettings } from "@cadenza/app-transport/api";
 import { S } from "@cadenza/strings";
@@ -63,15 +63,6 @@ function stillOwed(
 
 type Store = Pick<SourceStore, "notifyKept" | "notifySettings" | "changeNotifySettings" | "signInOf">;
 
-/** Reading and sending take turns at each server, so no old answer counts as somebody's change. */
-const turns = new WeakMap<Client, Promise<unknown>>();
-
-function inTurn<T>(client: Client, work: () => Promise<T>): Promise<T> {
-  const done = (turns.get(client) ?? Promise.resolve()).then(work, work);
-  turns.set(client, done);
-  return done;
-}
-
 /** The numbers this phone's own choices took a server through: a second tap may come before the page shows the first. */
 const own = new WeakMap<Client, { from: number; to: number }>();
 
@@ -101,7 +92,7 @@ const withPress = (k: KeptNotify, change: NotifyChange, client?: Client, on?: No
 /** Notes what the server has. It changes nothing there. */
 export function readNotifySettings(store: Store, id: string, client: Client): Promise<KeptNotify> {
   const signIn = store.signInOf(id);
-  return inTurn(client, async () => {
+  return notificationTurn(client, async () => {
     const now = await client.call("notification-settings");
     return store.changeNotifySettings(id, signIn, (k) => ({ seen: now, ...stillOwed(k, now) }), "server");
   });
@@ -132,9 +123,11 @@ export function sendNotifySettings(
   on?: NotificationSettings,
 ): Promise<void> {
   const signIn = store.signInOf(id);
-  return inTurn(client, async () => {
+  let fields: string[] = [];
+  const sending = notificationTurn(client, async () => {
     if (!pressed && !(await store.notifySettings(id)).owed) return;
     if ((await store.notifyKept(id)).record === null) return void (await dropOwed(store, id, signIn));
+    let after: NotificationSettings | undefined;
     const now = await client.call("notification-settings");
     const late = !!pressed?.shows && !!on && tooLate(client, pressed.shows, on, now);
     const { owed } = await store.changeNotifySettings(
@@ -147,15 +140,23 @@ export function sendNotifySettings(
       },
       "server",
     );
+    fields = Object.keys({ ...owed, ...pressed });
     const shows = late ? undefined : pressed?.shows;
     try {
-      if (owed || (shows && now.shows_rev)) await save(store, { id, signIn, client }, now, owed, shows);
+      if (owed || (shows && now.shows_rev)) after = await save(store, { id, signIn, client }, now, owed, shows);
     } catch (e) {
       // The rest waits and is shown so; that the choice came too late is said only here.
       if (!late) throw e;
     }
     if (late) throw new ChoseSince(S.notifications.choseSince);
+    return after;
   });
+  return choosing(
+    client,
+    sending,
+    () => store.signInOf(id) === signIn,
+    () => fields,
+  ).then(() => undefined);
 }
 
 /** Sends what is owed on top of now, and notes what the server has then. */
@@ -165,7 +166,7 @@ async function save(
   now: NotificationSettings,
   owed?: NotifyChange,
   shows?: Shows,
-) {
+): Promise<NotificationSettings> {
   try {
     const after = await saveNotificationChanges(client, now, withChange(now, owed), shows);
     // One choice moves the number on by one. Further on, or without a choice sent, somebody else chose meanwhile.
@@ -174,6 +175,7 @@ async function save(
     // What was pressed meanwhile is still to go, and this phone's own choice is no reason to hold it back.
     const next = (k: KeptNotify) => (mine && k.owedOn === mine ? { ...k, owedOn: mine + 1 } : k);
     await store.changeNotifySettings(id, signIn, (k) => ({ seen: after, ...stillOwed({ ...next(k), seen: undefined }, after) }), "server");
+    return after;
   } catch (e) {
     // Somebody chose between the reading and this: the choice to show more waits no longer, the rest does.
     if (cameTooLate(e)) {

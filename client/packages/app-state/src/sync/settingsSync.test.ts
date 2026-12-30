@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Client } from "@cadenza/app-transport";
 import {
   asksWhose,
@@ -6,6 +6,7 @@ import {
   joinStamps,
   knowSources,
   newerStamps,
+  noteNotifications,
   notificationValues,
   parseSyncChoice,
   sourceEntries,
@@ -13,10 +14,27 @@ import {
   stampOwnChanges,
   syncCategory,
   syncNotifications,
+  toSynced,
   withNotifications,
+  type SeenChoices,
+  type Stamps,
+  type Values,
 } from "./settingsSync.ts";
+import { choosing } from "../notifications/choices.ts";
 import { markRemovedElsewhere, renameSource } from "../sources/sources.ts";
 import { DEFAULT_NOTIFICATION_SETTINGS } from "../notifications/preferences.ts";
+
+afterEach(() => void vi.useRealTimers());
+
+/** One round of a category in which nothing changes here meanwhile. */
+const round = async (client: Client, category: "appearance", local: Values, stamps: Stamps, by: string, join?: "theirs") =>
+  (await syncCategory(client, category, { local, stamps, by, join, latest: () => stamps }))!;
+
+/** One round of the notification choices at a time, with what the client keeps. */
+async function syncPrefs(client: Client, kept: SeenChoices, by: string, now: number, through = client) {
+  vi.setSystemTime(now);
+  return (await syncNotifications(client, () => kept, { by, join: undefined, through }))!;
+}
 
 describe("settings sync", () => {
   it("stamps only the keys that changed", () => {
@@ -50,13 +68,7 @@ describe("settings sync", () => {
 
   it("applies only values newer than this client's", async () => {
     const call = vi.fn().mockResolvedValue({ settings: { theme: { v: "light", t: 20 }, font: { v: "mono", t: 5 } } });
-    const out = await syncCategory(
-      { call } as unknown as Client,
-      "appearance",
-      { theme: "dark", font: "geist" },
-      { theme: 10, font: 9 },
-      "web",
-    );
+    const out = await round({ call } as unknown as Client, "appearance", { theme: "dark", font: "geist" }, { theme: 10, font: 9 }, "web");
     expect(out.apply).toEqual({ theme: "light" });
     expect(out.stamps).toEqual({ theme: 20, font: 9 });
   });
@@ -65,14 +77,14 @@ describe("settings sync", () => {
     const call = vi.fn().mockResolvedValue({ settings: { appearance: { v: "auto", t: 0 } } });
     const client = { call } as unknown as Client;
     const local = { appearance: "dark" };
-    expect((await syncCategory(client, "appearance", local, { appearance: 0 }, "browser")).apply).toEqual({});
-    expect((await syncCategory(client, "appearance", local, { appearance: 0 }, "browser", "theirs")).apply).toEqual({ appearance: "auto" });
+    expect((await round(client, "appearance", local, { appearance: 0 }, "browser")).apply).toEqual({});
+    expect((await round(client, "appearance", local, { appearance: 0 }, "browser", "theirs")).apply).toEqual({ appearance: "auto" });
   });
 
   it("sends local values with their stamps, never-stamped ones as 0, and applies the answer", async () => {
     const call = vi.fn().mockResolvedValue({ settings: { theme: { v: "light", t: 7, by: "laptop" }, size: { v: "m", t: 0 } } });
     const client = { call } as unknown as Client;
-    const out = await syncCategory(client, "appearance", { theme: "dark", size: "m" }, { theme: 3 }, "phone");
+    const out = await round(client, "appearance", { theme: "dark", size: "m" }, { theme: 3 }, "phone");
     expect(call).toHaveBeenCalledWith("synced-settings-merge", {
       params: { category: "appearance" },
       body: { settings: { theme: { v: "dark", t: 3, by: "phone" }, size: { v: "m", t: 0, by: "phone" } } },
@@ -108,6 +120,14 @@ describe("settings sync", () => {
     const remote = { theme: { v: "light", t: 4 } };
     expect(joinStamps("theirs", { theme: "dark", font: "geist" }, remote, { theme: 9, font: 2 }, 50)).toEqual({ theme: 0, font: 2 });
     expect(joinStamps("mine", { theme: "dark", font: "geist" }, remote, { theme: 9 }, 50)).toEqual({ theme: 50, font: 50 });
+  });
+
+  it("takes what notifications show as one choice from a source that knows one of its names", () => {
+    const local = { shows: "everything", private_titles: false, question: true };
+    const stamps = joinStamps("theirs", local, { private_titles: { v: true, t: 4 } }, { shows: 9, private_titles: 9, question: 2 }, 50);
+    expect(stamps).toEqual({ shows: 0, private_titles: 0, question: 2 });
+    expect(Object.keys(toSynced(local, stamps, "browser", "theirs"))).toEqual(["question"]);
+    expect(Object.keys(toSynced(local, { ...stamps, shows: 60, private_titles: 60 }, "browser", "theirs"))).toHaveLength(3);
   });
 
   it("lists sources one key each, and a stamped source no longer listed as removed", () => {
@@ -199,7 +219,7 @@ describe("what a notification shows, synced", () => {
       return { settings: { shows: sent.shows!.t > 50 ? sent.shows : { v: "nothing", t: 50 } } };
     });
     const { shows: _, ...seen } = notificationValues(D);
-    await syncNotifications({ call } as unknown as Client, { stamps: {}, seen }, "phone", 60);
+    await syncPrefs({ call } as unknown as Client, { stamps: {}, seen }, "phone", 60);
     expect(home.shows).toBe("nothing");
   });
 });
@@ -221,7 +241,7 @@ describe("notification sync", () => {
       if (name === "synced-settings-merge") return { settings: { review: { v: false, t: 50 } } };
       return opts?.body;
     });
-    const out = await syncNotifications(
+    const out = await syncPrefs(
       { call } as unknown as Client,
       { stamps: { review: 10 }, seen: { ...notificationValues(prefs) } },
       "phone",
@@ -240,7 +260,7 @@ describe("notification sync", () => {
       name === "version" ? { server: "0.3.3" } : name === "notification-settings" ? prefs : opts?.body,
     );
     const through = vi.fn(async () => ({ settings: { review: { v: false, t: 50 } } }));
-    await syncNotifications({ call: home } as unknown as Client, { stamps: {} }, "browser", 1, { call: through } as unknown as Client);
+    await syncPrefs({ call: home } as unknown as Client, { stamps: {} }, "browser", 1, { call: through } as unknown as Client);
     expect(through).toHaveBeenCalledTimes(1);
     expect(through).toHaveBeenCalledWith("synced-settings-merge", expect.objectContaining({ params: { category: "notifications" } }));
     expect(home).toHaveBeenCalledWith("notification-settings-set", { body: { ...prefs, review: false } });
@@ -252,7 +272,7 @@ describe("notification sync", () => {
       if (name === "version") return { features: ["one-setting"] };
       return name === "synced-settings-merge" ? { settings: { review: { v: false, t: 50 } } } : prefs;
     });
-    await syncNotifications({ call } as unknown as Client, { stamps: {} }, "phone", 1);
+    await syncPrefs({ call } as unknown as Client, { stamps: {} }, "phone", 1);
     expect(call).toHaveBeenLastCalledWith("notification-settings-change", { body: { review: false } });
   });
 
@@ -268,15 +288,96 @@ describe("notification sync", () => {
       return { settings: doc };
     };
     const client = { call } as unknown as Client;
-    const first = await syncNotifications(client, { stamps: { publish: 10 }, seen: notificationValues(prefs) }, "phone", 60);
+    const first = await syncPrefs(client, { stamps: { publish: 10 }, seen: notificationValues(prefs) }, "phone", 60);
     expect(home).toMatchObject({ publish: false, review: false });
-    await syncNotifications(client, first, "phone", 70);
+    await syncPrefs(client, first, "phone", 70);
     expect(doc.publish).toMatchObject({ v: false, t: 70 });
   });
 
   it("saves nothing when the sync source has nothing newer", async () => {
     const call = vi.fn(async (name: string) => (name === "notification-settings" ? prefs : { settings: {} }));
-    await syncNotifications({ call } as unknown as Client, { stamps: {} }, "browser", 1);
+    await syncPrefs({ call } as unknown as Client, { stamps: {} }, "browser", 1);
     expect(call).not.toHaveBeenCalledWith("notification-settings-set", expect.anything());
+  });
+
+  /** One server that keeps the choices, and whose synced copy says `doc`; asked runs before the first answer comes back. */
+  function server(doc: Record<string, { v: unknown; t: number }>, asked: () => unknown = () => undefined) {
+    const at = { prefs: { ...DEFAULT_NOTIFICATION_SETTINGS }, sent: [] as object[] };
+    const call = vi.fn(async (name: string, opts?: { body: object }) => {
+      if (name === "version") return { features: ["one-setting"] };
+      if (name === "notification-settings") return at.prefs;
+      if (name === "notification-settings-change") return (at.prefs = { ...at.prefs, ...opts!.body });
+      at.sent.push((opts!.body as { settings: object }).settings);
+      if (at.sent.length === 1) await asked();
+      return { settings: doc };
+    });
+    return { at, client: { call } as unknown as Client };
+  }
+  const seen = notificationValues(DEFAULT_NOTIFICATION_SETTINGS);
+
+  it("takes the synced defaults the first time when they were chosen", async () => {
+    const { at, client } = server({ question: { v: true, t: 0 } });
+    at.prefs.question = false;
+    await syncNotifications(client, () => ({ stamps: { question: 0 } }), { by: "phone", join: undefined });
+    expect(at.prefs.question).toBe(false);
+    await syncNotifications(client, () => ({ stamps: { question: 0 } }), { by: "phone", join: "theirs" });
+    expect(at.prefs.question).toBe(true);
+  });
+
+  it("keeps a choice made while the source answered, and takes the others", async () => {
+    vi.setSystemTime(100);
+    const kept: SeenChoices = { stamps: {}, seen };
+    const { at, client } = server({ question: { v: false, t: 50 }, publish: { v: false, t: 50 }, review: { v: false, t: 50 } }, () => {
+      at.prefs = { ...at.prefs, publish: false };
+      at.prefs = { ...at.prefs, publish: true, request: false };
+    });
+    at.prefs.review = false;
+    const out = (await syncNotifications(client, () => kept, { by: "phone", join: undefined }))!;
+    expect(at.prefs).toMatchObject({ question: false, request: false, review: false });
+    expect(out.stamps).toMatchObject({ question: 50, request: 100, review: 100 });
+    await syncNotifications(client, () => out, { by: "phone", join: undefined });
+    expect(at.sent[1]).toMatchObject({ request: { v: false, t: 100 } });
+  });
+
+  it("never shows more than was chosen meanwhile, also under the name older apps know", async () => {
+    vi.setSystemTime(100);
+    const doc = { shows: { v: "everything", t: 50 }, private_titles: { v: false, t: 50 } };
+    const { at, client } = server(doc, () => (at.prefs = { ...at.prefs, shows: "nothing" }));
+    const out = (await syncNotifications(client, () => ({ stamps: {}, seen }), { by: "phone", join: undefined }))!;
+    expect(at.prefs).toMatchObject({ shows: "nothing", private_titles: true });
+    // Both go together: a source with only one of them new would say that an older app shows everything.
+    await syncNotifications(client, () => out, { by: "phone", join: undefined });
+    expect(at.sent[1]).toMatchObject({ shows: { v: "nothing", t: 100 }, private_titles: { v: true, t: 100 } });
+  });
+
+  it("waits for a choice that is still on its way before it saves", async () => {
+    vi.setSystemTime(100);
+    let press = () => {};
+    const pressed = new Promise<void>((r) => (press = r));
+    const { at, client } = server({ question: { v: false, t: 50 }, shows: { v: "nothing", t: 50 } }, () => {
+      const saving = pressed.then(() => (at.prefs = { ...at.prefs, shows: "everything", private_titles: false }));
+      void choosing(client, saving);
+    });
+    const syncing = syncNotifications(client, () => ({ stamps: {}, seen }), { by: "phone", join: undefined });
+    await vi.waitFor(() => expect(at.sent).toHaveLength(1));
+    press();
+    await syncing;
+    expect(at.prefs).toMatchObject({ shows: "everything", question: false });
+  });
+
+  it("saves nothing for somebody who left while the source answered", async () => {
+    let kept: SeenChoices | undefined = { stamps: {}, seen };
+    const { at, client } = server({ question: { v: false, t: 50 } }, () => (kept = undefined));
+    expect(await syncNotifications(client, () => kept, { by: "phone", join: undefined })).toBeUndefined();
+    expect(at.prefs.question).toBe(true);
+  });
+
+  it("notes the time of a choice when it is saved, but not before the first sync", () => {
+    const saved = { ...DEFAULT_NOTIFICATION_SETTINGS, publish: false };
+    expect(noteNotifications({ stamps: { question: 0 }, seen }, saved, 9)).toEqual({
+      stamps: { question: 0, publish: 9 },
+      seen: notificationValues(saved),
+    });
+    expect(noteNotifications({ stamps: {} }, saved, 9)).toEqual({ stamps: {} });
   });
 });

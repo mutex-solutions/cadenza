@@ -122,11 +122,16 @@ const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).jo
 
 const alone = (fields: AskedField[], { kind }: AskedField) => fields.filter((f) => f.kind === kind).length < 2;
 
-/** A word without a sign that ends or joins sentences. Written as ranges: a class of Unicode's would be a large table in the phone's code. */
+/**
+ * A word without a sign that ends or joins sentences: no punctuation and no symbol of any script, but for - and _. Some
+ * letters look like one: the modifiers of every script, of which only those that repeat or lengthen what stands before
+ * them count, the clicks of African languages, and a few dots. Two zeros of Arabic look like a full stop, so such a zero
+ * has to follow another digit. Made from a string: the phone's build would else write out a large table for the classes.
+ */
 const WORD =
-  "[^\\s!-,./:-@[-^`{-~\\u00a1-\\u00bf\\u2000-\\u206f\\u3000-\\u303f\\uff00-\\uff0f\\uff1a-\\uff20\\uff3b-\\uff40\\uff5b-\\uff65]+";
+  "(?:[^\\s\\p{P}\\p{S}\\p{Lm}\\u01c0-\\u01c3\\u1427-\\u1429\\ua78f\\u0660-\\u0669\\u06f0-\\u06f9][\\u0e46\\u0ec6\\u3005\\u303b\\u309d\\u309e\\u30fc-\\u30fe\\uff70]*|[-_]|[\\u0661-\\u0669\\u06f1-\\u06f9][\\u0660\\u06f0]*)+";
 /** A label that is a name of at most three words: only such a one may stand in a sentence of Cadenza's own. */
-const NAME = new RegExp(`^${WORD}( ${WORD}){0,2}$`);
+const NAME = new RegExp(`^${WORD}( ${WORD}){0,2}$`, "u");
 
 /**
  * "Username and password", or two passwords by what the agent calls them: in quotes where that is more than a name. A
@@ -179,11 +184,12 @@ export const couldText = (r: SignedRequest): string =>
     : "The agent doesn’t get this key from Cadenza, but a program it runs could reveal it.";
 
 /**
- * What else its helper found on the computer and signed: settings that the program reads by itself, and what may stay of
+ * What else its helper signed: that the agent can write to the program while it runs, settings that the program reads by itself, and what may stay of
  * it there. A line each, and none where nothing does. A swap others may read counts only where the helper couldn't lock
  * its memory: a line on every card is read by nobody.
  */
 export const staysTexts = (r: SignedRequest): string[] => [
+  ...(r.input ? ["The agent can send the command more to do while it runs."] : []),
   ...(r.settings ? ["It also uses settings from its folder and your home folder."] : []),
   ...(r.swap && r.unlocked ? [`${r.fields.length > 1 ? "They" : "It"} may end up on the computer’s disk.`] : []),
   ...(r.keeps ? ["This browser keeps what is filled in."] : []),

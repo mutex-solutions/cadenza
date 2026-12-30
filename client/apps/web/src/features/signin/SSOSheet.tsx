@@ -81,6 +81,7 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
     sheet.scrollTop += distance < 0 ? -Math.round(-left) : Math.round(left);
   }, [stale, test.error, test.busy]);
   const issuer = (s = "") => s.trim().replace(/\/+$/, "");
+  const google = issuer(f.issuer) === "https://accounts.google.com";
   const newIssuer = !!cur?.issuer && issuer(f.issuer) !== issuer(cur.issuer);
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -129,12 +130,12 @@ export function SSOSheet({ settings, onSaved, onClose, go = (u) => location.assi
         />
         <TextField
           id="sso-dom"
-          label="Who can join (email domains)"
+          label={google ? T.googleDomainsLabel : T.domainsLabel}
           autoComplete="off"
           value={f.domains}
           onChange={(e) => set("domains")(e.target.value)}
           placeholder="acme.dev"
-          hint="Separate with commas. Leave empty to allow anyone your provider signs in."
+          hint={google ? T.googleDomains : "Separate with commas. Leave empty to allow anyone your provider signs in."}
         />
         <TextField
           id="sso-adm"

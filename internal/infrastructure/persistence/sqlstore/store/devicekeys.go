@@ -18,23 +18,29 @@ const notOver = `(state <> 'closed' OR (result = 'consumed' AND EXISTS (SELECT 1
   WHERE u.owner_id = key_requests.owner_id AND u.request_id = key_requests.id AND u.result IN ('unknown', 'running'))))`
 
 // webSessionsEnded is signInsEnded for Local web sessions, by their hashes:
-// answers and apps name the session, not the device that has it.
-func (r *repo) webSessionsEnded(ctx context.Context, owner kernel.OwnerID, at time.Time, hashes []string) error {
-	signIns := make([]string, len(hashes))
-	for i, hash := range hashes {
-		signIns[i] = accessdomain.ParentWebSession + hash
+// answers and apps name the session, and approvals the devices that had it.
+func (r *repo) webSessionsEnded(ctx context.Context, owner kernel.OwnerID, at time.Time, hashes []string, devices ...string) error {
+	signIns := make([]string, 0, len(hashes)+len(devices))
+	for _, hash := range hashes {
+		signIns = append(signIns, accessdomain.ParentWebSession+hash)
+	}
+	for _, id := range devices {
+		if id != "" { // a session from before devices were approved has none
+			signIns = append(signIns, id)
+		}
 	}
 	return r.signInsEnded(ctx, owner, at, signIns)
 }
 
-// signInsEnded is what the end of sign-ins means for keys, whichever way they
-// ended in this transaction: what they gave is closed, and so is what the apps
-// handed from them gave, which are signed out with them. An app can't hand its
+// signInsEnded is what the end of sign-ins means for keys and approvals,
+// whichever way they ended in this transaction: what they gave is closed, what
+// they approved and no device collected is cancelled, and so it is for the apps
+// handed from them, which are signed out with them. An app can't hand its
 // sign-in on, so there is nothing further down. A program that uses a key
 // given once is told to stop; when that key was used up stays as it was.
 //
-// The caller took the account's lock first (LockOwner), as whoever gives a key
-// does. The number of parameters stays bounded.
+// The caller took the account's lock first (LockOwner), as whoever gives a key,
+// approves a device or collects an approval does. The number of parameters stays bounded.
 func (r *repo) signInsEnded(ctx context.Context, owner kernel.OwnerID, at time.Time, signIns []string) error {
 	if len(signIns) == 0 {
 		return nil
@@ -43,16 +49,27 @@ func (r *repo) signInsEnded(ctx context.Context, owner kernel.OwnerID, at time.T
 		return err
 	}
 	for batch := range slices.Chunk(signIns, 500) {
-		places, args := make([]string, len(batch)), []any{ms(at), string(owner)}
+		ids := make([]any, len(batch))
 		for i, id := range batch {
-			places[i] = "$" + strconv.Itoa(i+3)
-			args = append(args, id)
+			ids[i] = id
 		}
-		if _, err := r.write.ExecContext(ctx, CloseGivenSQL(places), args...); err != nil {
+		if _, err := r.write.ExecContext(ctx, CloseGivenSQL(placesFrom(3, len(ids))), append([]any{ms(at), string(owner)}, ids...)...); err != nil {
 			return wrap(err, "stop what signed-out devices gave")
+		}
+		if _, err := r.write.ExecContext(ctx, CancelApprovedSQL(placesFrom(2, len(ids))), append([]any{string(owner)}, ids...)...); err != nil {
+			return wrap(err, "cancel what signed-out devices approved")
 		}
 	}
 	return nil
+}
+
+// placesFrom are n placeholders, the first one numbered first.
+func placesFrom(first, n int) []string {
+	places := make([]string, n)
+	for i := range places {
+		places[i] = "$" + strconv.Itoa(first+i)
+	}
+	return places
 }
 
 // CloseGivenSQL closes what the sign-ins at places gave, and their apps.
@@ -62,6 +79,18 @@ func CloseGivenSQL(places []string) string {
   state = 'closed', result = 'stopped', sealed = NULL
 WHERE owner_id = $2 AND (answered_by IN (` + ended + `) OR answered_by IN (
   SELECT id FROM signin_devices WHERE owner_id = $2 AND parent_id IN (` + ended + `))) AND ` + notOver
+}
+
+// CancelApprovedSQL cancels what the sign-ins at places approved, and their
+// apps, and no device collected. In Local mode a link beside the request says
+// who approved it.
+func CancelApprovedSQL(places []string) string {
+	ended := strings.Join(places, ", ")
+	byEnded := `(approved_by IN (` + ended + `) OR approved_by IN (
+  SELECT id FROM signin_devices WHERE owner_id = $1 AND parent_id IN (` + ended + `)))`
+	return `UPDATE device_requests SET status = 'cancelled'
+WHERE owner_id = $1 AND status = 'approved' AND (` + byEnded + ` OR device_id IN (
+  SELECT device_id FROM device_requests WHERE owner_id = $1 AND status = 'linked' AND ` + byEnded + `))`
 }
 
 // LockGivenSQL is LockRequests (permission.sql) for each computer with a key

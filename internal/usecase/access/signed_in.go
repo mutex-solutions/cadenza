@@ -10,8 +10,9 @@ import (
 )
 
 // SignedIn reports whether the sign-in ref names (Principal.SignIn) still
-// holds: a device not signed out, expired or handed from one that was, or
-// a Local-mode web session that still exists. "" holds.
+// holds. A device must itself be signed in. For an app, signing out or
+// removing its browser ends access, but browser expiry alone does not.
+// A Local web session must still be valid. "" holds.
 func (s *Service) SignedIn(ctx context.Context, ref string) (bool, error) {
 	return signInHolds(ctx, s.store, ref, s.clock.Now())
 }

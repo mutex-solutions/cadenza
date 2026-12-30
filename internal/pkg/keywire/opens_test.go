@@ -17,7 +17,7 @@ func TestOnlyTheCommandCanOpenAnAnswer(t *testing.T) {
 	opened := false
 	for _, dir := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(root+dir, func(path string, d fs.DirEntry, err error) error {
-			rel := filepath.ToSlash(strings.TrimPrefix(path, root))
+			rel := strings.TrimPrefix(filepath.ToSlash(path), root)
 			if err != nil || d.IsDir() || !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") ||
 				strings.HasPrefix(rel, "internal/pkg/keywire/") || strings.Contains(rel, "/storetest/") {
 				return err

@@ -255,11 +255,32 @@ func (p *Profile) empty() error { return p.emptyFolder(p.folder, 0) }
 func (p *Profile) remove() bool {
 	err := p.empty()
 	var st unix.Stat_t
-	if unix.Fstatat(fd(p.home), p.name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || madeOf(&st) != p.is || unix.Unlinkat(fd(p.home), p.name, unix.AT_REMOVEDIR) != nil {
+	named := unix.Fstatat(fd(p.home), p.name, &st, unix.AT_SYMLINK_NOFOLLOW)
+	if named == nil {
+		if madeOf(&st) != p.is {
+			return false
+		}
+		named = unix.Unlinkat(fd(p.home), p.name, unix.AT_REMOVEDIR)
+	}
+	if errors.Is(named, unix.ENOENT) && p.removed() {
+		return !p.unclear && !p.left() // another helper that filled this browser was faster
+	}
+	if named != nil {
 		return false
 	}
 	_ = unix.Unlinkat(fd(p.home), p.name+madeSuffix, 0)
 	return err == nil && !p.unclear && !p.left()
+}
+
+// removed reports that the folder itself is gone, not only moved from its name:
+// nothing can be made in it any more. A Mac doesn't count its names.
+func (p *Profile) removed() bool {
+	const probe = "cadenza-probe"
+	err := unix.Mkdirat(fd(p.folder), probe, 0o700)
+	if err == nil {
+		_ = unix.Unlinkat(fd(p.folder), probe, unix.AT_REMOVEDIR)
+	}
+	return errors.Is(err, unix.ENOENT)
 }
 
 // maxDepth is more than a browser's folders have.

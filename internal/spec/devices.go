@@ -99,6 +99,8 @@ type TrustedDevice struct {
 
 	CreatedAt  int64 `json:"created_at"`
 	LastSeenAt int64 `json:"last_seen_at"`
+	// EndRefused is SigninDevice's, for removing the device.
+	EndRefused bool `json:"end_refused,omitempty"`
 }
 
 // TrustedDeviceList is the approved devices.

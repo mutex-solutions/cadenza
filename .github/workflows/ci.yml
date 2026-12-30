@@ -415,7 +415,7 @@ jobs:
             exit
           fi
           go test -tags nodynamic,nopgxregisterdefaulttypes -race ${FLAKY:+-skip "$FLAKY"} ./internal/infrastructure/persistence/sqlstore ./internal/infrastructure/backup/...
-          go test -tags nodynamic,nopgxregisterdefaulttypes -race -count=1 -run '^TestSharedReadsBatchTheirQueriesPostgres$' ./internal/bench/harness
+          go test -tags nodynamic,nopgxregisterdefaulttypes -race -count=1 -run '^(TestSharedReadsBatchTheirQueriesPostgres|TestAnEndedSessionStoresNothingPostgres)$' ./internal/bench/harness
           go test -tags nodynamic,nopgxregisterdefaulttypes -race -count=1 -run 'AgentKey|RemoteAgentsGetNoToolForKeys' ${FLAKY:+-skip "$FLAKY"} ./internal/app
 
   s3:

@@ -1,6 +1,7 @@
 import { noteServer } from "@cadenza/app-state/test/notes";
 import { screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { keepUnsentNote } from "../../../app/keptNotes.ts";
 import { makeServices, renderWith } from "../../../app/test/helpers.tsx";
 import EditScreen from "./EditScreen.tsx";
 // Both editors, loaded with the file: their first load is not what a test here waits for.
@@ -63,6 +64,63 @@ it("opens nothing while that source can't say what it can do, and asks again", a
   down = false;
   screen.getByRole("button", { name: "Try again" }).click();
   await waitFor(() => expect(made.length).toBe(before + 1));
+});
+
+/** A note of other.example with words here that the server did not get. */
+const wrote = (artifactId: string) =>
+  keepUnsentNote("e1", {
+    scope: other.id,
+    note: `a:${artifactId}`,
+    kept: {
+      text: { title: "Plan", body: "words that wait", files: [] },
+      state: { newId: "d_1", artifactId, revision: 0, baseVersion: 1, base: { title: "Plan", body: "", files: [] } },
+    },
+    at: 1,
+  });
+
+it("opens a note whose words wait here, while its source can't be reached", async () => {
+  const sent: string[] = [];
+  /** It answers what it is, and how often it was asked since. */
+  const back = { on: false, asked: 0 };
+  const { services } = makeServices(
+    {},
+    {
+      fetch: async (input, init) => {
+        const { pathname } = new URL(String(input), "http://x");
+        if (init?.method && init.method !== "GET") sent.push(`${init.method} ${pathname}`);
+        if (back.on && pathname === "/api/v1/version") {
+          back.asked++;
+          return Response.json({ server: "0.3.4", features: ["editing"] });
+        }
+        throw new TypeError("network");
+      },
+    },
+  );
+  expect(wrote("t1")).toBeTruthy();
+  const before = made.length;
+  renderWith(<EditScreen id="t1" />, { ...services, source: other });
+  await waitFor(() => expect(made.length).toBe(before + 1));
+  expect(made.at(-1)?.text()).toContain("words that wait");
+  // It comes back as an older version, which would publish them.
+  sent.length = 0;
+  back.on = true;
+  (await screen.findByRole("button", { name: /Try again/ })).click();
+  await waitFor(() => expect(back.asked).toBeGreaterThan(0));
+  expect(await screen.findByRole("button", { name: /Not saved/ })).toBeTruthy();
+  expect(sent).toEqual([]);
+  localStorage.clear();
+});
+
+it("asks to try again for another note of that source", async () => {
+  const { services } = makeServices({
+    "GET /api/v1/version": () => {
+      throw new TypeError("network");
+    },
+  });
+  wrote("t1");
+  renderWith(<EditScreen id="t2" />, { ...services, source: other });
+  expect(await screen.findByText(/Couldn't reach Other\./)).toBeTruthy();
+  localStorage.clear();
 });
 
 const theirs = { role: "view", owner: { id: "", handle: "long", name: "Long", server: "" }, people: [], links: [], copies: [] };

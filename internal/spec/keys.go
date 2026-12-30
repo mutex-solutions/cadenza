@@ -54,7 +54,7 @@ type KeyRun struct {
 	Cut      bool     `json:"cut"`
 	Reason   string   `json:"reason"`
 	Page     string   `json:"page"`
-	// Submitted: the page was filled and its button pressed too.
+	// Submitted: the page was filled, and the browser was seen to send its form to the site.
 	Submitted bool `json:"submitted"`
 }
 

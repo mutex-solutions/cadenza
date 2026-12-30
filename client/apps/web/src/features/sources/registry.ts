@@ -137,13 +137,13 @@ export class SourceRegistry {
     this.publish();
   }
 
-  /** Drops every source, name, token and sign-in on its way from this device. */
-  forgetDevice(): void {
+  /** Ends every sign-in. Only a replacement home keeps the list. */
+  forgetDevice(replacement?: string): void {
     for (const id of [...this.scopes.keys()]) this.dropScope(id);
     this.tokens.clearAll(this.list.map((s) => s.id));
-    this.list = [];
+    this.list = replacement ? readList(this.d) : [];
     this.homeName = homeNameOf(this.d.origin);
-    forgetKept(this.d);
+    forgetKept(this.d, replacement);
     this.only = null;
   }
 

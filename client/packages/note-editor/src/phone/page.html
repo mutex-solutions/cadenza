@@ -14,6 +14,12 @@
         background: var(--bg);
         color: var(--ink);
       }
+      /* An iPhone zooms into a field with letters under 16px, and this page doesn't scroll back: Close was left outside. */
+      @supports (-webkit-touch-callout: none) {
+        .cm-editor .cm-panel.cm-search input.cm-textfield {
+          font-size: max(16px, min(0.875rem, 22vh));
+        }
+      }
     </style>
   </head>
   <body>

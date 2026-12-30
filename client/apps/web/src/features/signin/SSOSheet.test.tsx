@@ -98,3 +98,20 @@ it("asks for the secret again when the issuer is another one", () => {
   expect(secret().placeholder).toBe("");
   expect(screen.getByText(/Another issuer needs its own secret/)).toBeTruthy();
 });
+
+it("says with Google that its Workspace domains count, and what an empty field allows", () => {
+  open(settings({ issuer: "https://accounts.google.com" }));
+  const google = "Your Google Workspace domains, such as example.com. If empty, anybody with a Google account can join.";
+  const others = "Separate with commas. Leave empty to allow anyone your provider signs in.";
+  expect(screen.getByLabelText("Who can join")).toBeTruthy();
+  expect(screen.getByText(google)).toBeTruthy();
+  expect(screen.queryByText(others)).toBeNull();
+  const issuer = screen.getByLabelText("Issuer URL");
+  fireEvent.change(issuer, { target: { value: "https://id.acme.dev" } });
+  expect(screen.getByLabelText("Who can join (email domains)")).toBeTruthy();
+  expect(screen.getByText(others)).toBeTruthy();
+  expect(screen.queryByText(google)).toBeNull();
+  fireEvent.change(issuer, { target: { value: " https://accounts.google.com/ " } });
+  expect(screen.getByLabelText("Who can join")).toBeTruthy();
+  expect(screen.getByText(google)).toBeTruthy();
+});

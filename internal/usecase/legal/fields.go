@@ -60,7 +60,7 @@ func checkEmail(v string) error {
 		return err
 	}
 	a, err := mail.ParseAddress(v)
-	if err != nil || a.Address != strings.TrimSpace(v) {
+	if err != nil || a.Address != strings.TrimSpace(v) || strings.ContainsAny(v, "?&%") {
 		return kernel.Invalid("%q is not an email address", v).WithFix("enter an address like you@example.com")
 	}
 	return nil
