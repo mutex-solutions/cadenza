@@ -52,7 +52,9 @@ type Device struct {
 	Idle    time.Duration
 	EndedAt *time.Time
 	// Parent is the sign-in an app device was handed from: a device ID, or
-	// ParentWebSession and a session hash. The app is signed out with it.
+	// ParentWebSession and a session hash. Signing out the browser ends the
+	// app's sign-in. Browser expiry alone does not. A Local web session must
+	// still be valid.
 	Parent string
 	// ApprovedBy is the signed-in device that approved this one by its code,
 	// or "". Such a device is its own sign-in, but never a fresh one.
